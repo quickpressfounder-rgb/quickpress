@@ -655,7 +655,7 @@ function OtpStep({
       <div className="mt-5 flex items-center gap-2 rounded-2xl bg-muted/60 px-3.5 py-3">
         <MessageSquareLock className="size-[18px] shrink-0 text-brand-green" aria-hidden />
         <p className="text-[12.5px] font-medium text-muted-foreground">
-          Enter the 6-digit code from your SMS
+          Enter the 6-digit code sent to your WhatsApp
         </p>
       </div>
 
@@ -755,7 +755,7 @@ function OtpStep({
                 setSeconds(30);
                 try {
                   await requestOtp(phone);
-                  toast.success("New OTP sent successfully!");
+                  toast.success("New WhatsApp OTP sent!");
                 } catch (err: any) {
                   toast.error(err?.message || "Failed to resend OTP.");
                 }

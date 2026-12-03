@@ -145,7 +145,7 @@ export function OtpVerificationScreen() {
       lastAttemptedCodeRef.current = "";
       setDigits("");
       restart();
-      toast.success("New OTP sent via SMS! Please check your messages.");
+      toast.success("New OTP sent on WhatsApp! Please check your WhatsApp.");
       inputRef.current?.focus();
     } catch (cause) {
       toast.error(
@@ -194,7 +194,7 @@ export function OtpVerificationScreen() {
             Verify OTP Code
           </h2>
           <p className="text-center text-sm font-medium text-zinc-600 mt-1 mb-6 px-3">
-            Enter the 6-digit code sent to{" "}
+            Enter the 6-digit WhatsApp code sent to{" "}
             <span className="font-bold text-zinc-950">{displayPhone()}</span>
           </p>
 
@@ -295,7 +295,7 @@ export function OtpVerificationScreen() {
                   {resending
                     ? "Sending OTP..."
                     : canResend
-                    ? "Resend OTP SMS"
+                    ? "Resend WhatsApp OTP"
                     : `Resend OTP in ${remaining}s`}
                 </span>
               </button>

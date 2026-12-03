@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -1221,28 +1221,82 @@ async def update_crm_status(
     return {"status": "ok", "entityId": req.entityId, "newStatus": new_status}
 
 
+async def _resolve_entity_contact(entity_type: str, entity_id: str) -> Tuple[str, str]:
+    """Lookup phone & display name for a customer, partner, or rider."""
+    e_type = (entity_type or "").lower()
+    e_id = str(entity_id or "")
+    doc = None
+    if e_type == "partner":
+        doc = await database.find_one("partner_profiles", {"$or": [{"_id": e_id}, {"id": e_id}, {"partnerId": e_id}, {"userId": e_id}]})
+        if doc:
+            return str(doc.get("phone") or doc.get("ownerPhone") or "").strip(), str(doc.get("ownerName") or doc.get("storeName") or "Partner")
+    elif e_type == "rider":
+        doc = await database.find_one("rider_profiles", {"$or": [{"_id": e_id}, {"id": e_id}, {"riderId": e_id}, {"userId": e_id}]})
+        if doc:
+            return str(doc.get("phone") or "").strip(), str(doc.get("name") or "Captain")
+
+    user_doc = await database.find_one("users", {"$or": [{"_id": e_id}, {"id": e_id}]})
+    if user_doc:
+        return str(user_doc.get("phone") or "").strip(), str(user_doc.get("name") or "Valued Customer")
+    cust_doc = await database.find_one("customers", {"$or": [{"_id": e_id}, {"id": e_id}, {"user_id": e_id}]})
+    if cust_doc:
+        return str(cust_doc.get("phone") or "").strip(), str(cust_doc.get("name") or "Valued Customer")
+    return "", "Valued User"
+
+
 @router.post("/send-communication")
 async def send_crm_communication(
     req: CrmCommunicationRequest,
     user: User = Depends(current_user),
 ):
-    """Dispatch a push, WhatsApp, SMS, or in-app communication log."""
+    """Dispatch a push, WhatsApp (Meta Cloud API), SMS, or in-app communication log."""
     now_str = datetime.now(timezone.utc).isoformat()
     comm_id = f"comm_{uuid.uuid4().hex[:10]}"
+    channel_lower = req.channel.lower().strip()
+
+    delivery_status = "dispatched"
+    wa_message_id: Optional[str] = None
+    wa_error: Optional[str] = None
+
+    if channel_lower == "whatsapp":
+        from app.core.whatsapp_service import whatsapp_service
+        from app.config import get_settings
+
+        settings = get_settings()
+        phone, name = await _resolve_entity_contact(req.entityType, req.entityId)
+        if phone:
+            tpl_name = settings.whatsapp_promo_template if req.couponCode else settings.whatsapp_broadcast_template
+            ok, msg_id, err = await whatsapp_service.send_admin_message(
+                phone=phone,
+                recipient_name=name,
+                template_name=tpl_name,
+                message_body=req.message,
+                title=req.title or "QuickPress Update",
+                coupon_code=req.couponCode,
+                mode="template" if settings.whatsapp_use_templates else "text",
+            )
+            delivery_status = "sent" if ok else "failed"
+            wa_message_id = msg_id or None
+            wa_error = err
+        else:
+            delivery_status = "failed"
+            wa_error = "Target user phone number not found."
 
     comm_doc = {
         "id": comm_id,
         "_id": comm_id,
         "entityType": req.entityType.lower(),
         "entityId": req.entityId,
-        "channel": req.channel.lower(),
+        "channel": channel_lower,
         "title": req.title,
         "message": req.message,
         "couponCode": req.couponCode,
         "sentBy": getattr(user, "name", None) or getattr(user, "email", None) or "Admin Staff",
         "sentById": str(user.id),
         "createdAt": now_str,
-        "deliveryStatus": "dispatched",
+        "deliveryStatus": delivery_status,
+        "messageId": wa_message_id,
+        "error": wa_error,
     }
     await database.insert("crm_communications", comm_doc)
 
@@ -1256,7 +1310,13 @@ async def send_crm_communication(
         "createdAt": now_str,
     })
 
-    return {"status": "ok", "communicationId": comm_id}
+    return {
+        "status": "ok" if delivery_status != "failed" else "failed",
+        "communicationId": comm_id,
+        "deliveryStatus": delivery_status,
+        "messageId": wa_message_id,
+        "error": wa_error,
+    }
 
 
 @router.get("/timeline/{entity_type}/{entity_id}")
@@ -1365,7 +1425,27 @@ async def perform_crm_bulk_action(
     if req.action == "notify":
         title = req.payload.get("title", "Update from QuickPress")
         message = req.payload.get("message", "")
-        channel = req.payload.get("channel", "push")
+        channel = str(req.payload.get("channel", "push")).lower()
+        coupon_code = req.payload.get("couponCode")
+        if channel == "whatsapp":
+            from app.core.whatsapp_service import whatsapp_service
+            from app.config import get_settings
+
+            settings = get_settings()
+            recipients = []
+            for eid in req.ids:
+                ph, nm = await _resolve_entity_contact(req.entityType, eid)
+                if ph:
+                    recipients.append({"phone": ph, "name": nm})
+            if recipients:
+                await whatsapp_service.send_bulk_whatsapp(
+                    recipients=recipients,
+                    template_name=settings.whatsapp_promo_template if coupon_code else settings.whatsapp_broadcast_template,
+                    title=title,
+                    message_body=message,
+                    coupon_code=coupon_code,
+                    mode="template" if settings.whatsapp_use_templates else "text",
+                )
         for eid in req.ids:
             await database.insert("crm_communications", {
                 "id": f"comm_{uuid.uuid4().hex[:10]}",

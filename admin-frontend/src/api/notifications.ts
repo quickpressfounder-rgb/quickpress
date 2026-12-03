@@ -305,8 +305,65 @@ export async function sendAdminWhatsApp(payload: {
   templateName: string;
   messageBody: string;
   orderId?: string;
+  mode?: "auto" | "template" | "text";
+  title?: string;
+  couponCode?: string;
+  templateParams?: string[];
 }) {
   return await apiPostJson<{ ok: boolean; messageId: string; recipient: string }>("/api/admin/whatsapp/send", payload);
+}
+
+export type WhatsAppTemplateStatus = {
+  key: string;
+  name: string;
+  category: string;
+  language: string;
+  description: string;
+  metaStatus: string;
+};
+
+export async function sendAdminWhatsAppBroadcast(payload: {
+  audience: string;
+  city?: string;
+  segment?: string;
+  templateName: string;
+  title: string;
+  messageBody: string;
+  couponCode?: string;
+  phones?: string[];
+  mode?: "template" | "text";
+}) {
+  return await apiPostJson<{
+    ok: boolean;
+    audience: string;
+    templateName: string;
+    total: number;
+    sent: number;
+    failed: number;
+    errors?: Array<{ phone: string; error?: string }>;
+  }>("/api/admin/whatsapp/broadcast", payload);
+}
+
+export async function fetchWhatsAppTemplates() {
+  try {
+    return await apiGetJson<{
+      configured: boolean;
+      wabaId?: string | null;
+      recommended: WhatsAppTemplateStatus[];
+      error?: string;
+    }>("/api/admin/whatsapp/templates");
+  } catch {
+    return { configured: false, wabaId: null, recommended: [] as WhatsAppTemplateStatus[] };
+  }
+}
+
+export async function bootstrapWhatsAppTemplates() {
+  return await apiPostJson<{
+    ok: boolean;
+    wabaId?: string;
+    error?: string;
+    results: Array<{ name: string; category: string; status: string; ok: boolean; error?: string }>;
+  }>("/api/admin/whatsapp/templates/bootstrap", {});
 }
 
 export async function fetchSmsLogs(limit: number = 50, provider?: string, search?: string): Promise<SmsLog[]> {

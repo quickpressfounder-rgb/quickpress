@@ -1,5 +1,36 @@
 # QuickPress — Engineering Work History
 
+## Session: December 3, 2026 (Part 105)
+
+### Meta WhatsApp Business Cloud API Integration (3-App Login OTP + Order Lifecycle Templates + Admin Mass Broadcast & CRM)
+
+1. **Configuration & Meta Cloud API Template Service (`backend-python/app/config.py`, `backend-python/app/core/whatsapp_service.py`):**
+   - Added `otp_provider` (`"whatsapp"`), `whatsapp_template_language` (`"en_US"`), `whatsapp_use_templates` (`True`), and configurable template names (`whatsapp_otp_template_name`, `whatsapp_order_confirmed_template`, `whatsapp_captain_assigned_template`, `whatsapp_pickup_otp_template`, `whatsapp_clothes_inspected_template`, `whatsapp_out_for_delivery_template`, `whatsapp_order_delivered_template`, `whatsapp_broadcast_template`, `whatsapp_promo_template`).
+   - Built `_build_template_payload(...)` supporting Meta `v20.0` `type: "template"` Authentication OTP payloads (body + `sub_type: "url"` Copy Code button) and Utility/Marketing template parameters with clean readable audit logging in PostgreSQL (`whatsapp_logs`).
+   - Added `send_login_otp_whatsapp` + `verify_login_otp_code` using PostgreSQL-persisted OTP storage (`omni_channel_repo.store_phone_otp` / `verify_phone_otp`).
+   - Upgraded order lifecycle alerts (`order_confirmed`, `captain_assigned`, `pickup_otp`, `clothes_inspected`, `out_for_delivery`, `order_delivered`) to Meta `"type": "template"` when `whatsapp_use_templates=True`.
+   - Added `send_admin_message`, `resolve_broadcast_recipients`, `send_bulk_whatsapp`, `list_meta_templates`, and `bootstrap_meta_templates` (`POST /{WABA_ID}/message_templates`).
+
+2. **Authentication Gateway Migration Off Twilio (`backend-python/app/models/auth.py`, `backend-python/app/api/auth.py`):**
+   - Replaced Twilio (`send_twilio_sms_otp` / `verify_phone_otp_code`) in `/api/auth/phone/send-otp` and `/api/auth/phone/verify` with `whatsapp_service.send_login_otp_whatsapp` + `verify_login_otp_code` (with explicit optional `channel="sms"` Fast2SMS/MSG91 fallback).
+   - Guarded dev OTP bypass (`706513`) so it is automatically disabled whenever `app_env == "production"` and `whatsapp_configured` is `True`.
+
+3. **Admin Mass WhatsApp Broadcast, CRM Cloud Outreach & Template Sync (`backend-python/app/api/whatsapp_api.py`, `backend-python/app/api/admin_crm.py`, `backend-python/app/db/admin_repositories.py`):**
+   - Updated `/api/admin/whatsapp/send` to dispatch approved Meta templates cleanly via `whatsapp_service.send_admin_message`.
+   - Added `/api/admin/whatsapp/broadcast`, `/api/admin/whatsapp/templates`, and `/api/admin/whatsapp/templates/bootstrap`.
+   - Wired CRM direct outreach (`send_crm_communication`), CRM bulk notify (`perform_crm_bulk_action`), and Admin Campaign `broadcast(...)` (when `channel` includes WhatsApp) to dispatch live Meta Cloud API messages instead of passive DB/popup logs.
+
+4. **All 4 Frontend Apps Updated (`customer-frontend`, `partner-frontend`, `rider-frontend`, `admin-frontend`):**
+   - Updated Customer (`login.tsx`), Partner (`OtpVerificationScreen.tsx`), and Captain (`RiderOtpScreen.tsx` + `auth-service.ts` + `rider-auth-api.ts`) OTP screens to reflect WhatsApp delivery and forward `channel`.
+   - Updated `admin-frontend` (`notifications.ts`, `notifications.tsx`, `crm.tsx`) with **Mass WhatsApp Broadcast**, **Meta Templates Approval Status & 1-Click Sync**, Campaign Broadcast WhatsApp channel options, and direct Meta Cloud API CRM outreach.
+
+5. **Verification:**
+   - `cd backend-python && ./venv/bin/python -m py_compile ...` and `import app.main` passed (`OK templates: 9`, `PY_COMPILE_OK`).
+   - Added `backend-python/tests/test_whatsapp_otp_and_broadcast.py`: `pytest` **4 passed in 0.74s** (`test_build_auth_template_payload`, `test_recommended_meta_templates_complete`, `test_whatsapp_login_otp_store_and_verify_flow`, `test_bulk_whatsapp_deduplicates_phones`).
+   - Ran production `npm run build` across all 4 frontends (`admin-frontend`, `customer-frontend`, `partner-frontend`, `rider-frontend`): all 4 exited with code 0.
+
+---
+
 ## Session: November 28, 2026 (Part 104)
 
 ### QuickPress Customer APK & AAB Release (MapPicker Safe-Area + Scoped Statutory Icons)

@@ -34,9 +34,28 @@ router = APIRouter(tags=["whatsapp-sms"])
 class AdminWhatsAppSendPayload(BaseModel):
     toPhone: str = Field(..., description="10-digit Indian phone number or international E.164")
     recipientName: str = Field("Valued User")
-    templateName: str = Field("custom_announcement")
+    templateName: str = Field("quickpress_announcement")
     messageBody: str = Field(..., min_length=2)
     orderId: Optional[str] = None
+    mode: str = Field("auto", description="template | text | auto")
+    languageCode: Optional[str] = None
+    templateParams: Optional[List[str]] = None
+    title: Optional[str] = "QuickPress Update"
+    couponCode: Optional[str] = None
+
+
+class AdminWhatsAppBroadcastPayload(BaseModel):
+    audience: str = Field("customers", description="customers | partners | riders | all | custom")
+    city: Optional[str] = "all"
+    segment: Optional[str] = "all"
+    templateName: str = Field("quickpress_announcement")
+    title: str = Field("QuickPress Update")
+    messageBody: str = Field(..., min_length=2)
+    couponCode: Optional[str] = None
+    languageCode: Optional[str] = None
+    templateParams: Optional[List[str]] = None
+    phones: Optional[List[str]] = None
+    mode: str = Field("template", description="template | text")
 
 
 class AdminSmsSendPayload(BaseModel):
@@ -124,17 +143,68 @@ async def admin_send_whatsapp(
     payload: AdminWhatsAppSendPayload,
     user: User = Depends(require_roles(Role.admin)),
 ):
-    """Sends manual WhatsApp message via Meta Cloud API / simulation."""
-    ok, msg_id, err = await whatsapp_service._send_meta_request(
-        to_phone=payload.toPhone,
-        message_payload={"type": "text", "text": {"body": payload.messageBody}},
-        template_name=payload.templateName,
+    """Sends manual WhatsApp message via Meta Cloud API approved template or session text."""
+    ok, msg_id, err = await whatsapp_service.send_admin_message(
+        phone=payload.toPhone,
         recipient_name=payload.recipientName,
+        template_name=payload.templateName,
+        message_body=payload.messageBody,
         order_id=payload.orderId,
+        mode=payload.mode,
+        language_code=payload.languageCode,
+        template_params=payload.templateParams,
+        title=payload.title or "QuickPress Update",
+        coupon_code=payload.couponCode,
     )
     if not ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=err or "WhatsApp dispatch failed")
     return {"ok": True, "messageId": msg_id, "recipient": payload.toPhone}
+
+
+@router.post("/api/admin/whatsapp/broadcast")
+async def admin_broadcast_whatsapp(
+    payload: AdminWhatsAppBroadcastPayload,
+    user: User = Depends(require_roles(Role.admin)),
+):
+    """Dispatches mass WhatsApp messages to filtered Customers, Partners, Riders, or custom phone list."""
+    audience_lower = (payload.audience or "customers").strip().lower().rstrip("s")
+    if audience_lower == "custom" and payload.phones:
+        recipients = [{"phone": p.strip(), "name": "Valued User"} for p in payload.phones if p and p.strip()]
+    else:
+        recipients = await whatsapp_service.resolve_broadcast_recipients(
+            audience=payload.audience,
+            city=payload.city or "all",
+            segment=payload.segment or "all",
+        )
+
+    summary = await whatsapp_service.send_bulk_whatsapp(
+        recipients=recipients,
+        template_name=payload.templateName,
+        title=payload.title,
+        message_body=payload.messageBody,
+        language_code=payload.languageCode,
+        template_params=payload.templateParams,
+        coupon_code=payload.couponCode,
+        mode=payload.mode,
+    )
+    return {
+        "ok": True,
+        "audience": payload.audience,
+        "templateName": payload.templateName,
+        **summary,
+    }
+
+
+@router.get("/api/admin/whatsapp/templates")
+async def get_whatsapp_templates(user: User = Depends(require_roles(Role.admin))):
+    """Lists live Meta WhatsApp Business templates and QuickPress required template statuses."""
+    return await whatsapp_service.list_meta_templates()
+
+
+@router.post("/api/admin/whatsapp/templates/bootstrap")
+async def bootstrap_whatsapp_templates(user: User = Depends(require_roles(Role.admin))):
+    """Submits QuickPress authentication, utility, and broadcast templates directly to Meta WABA."""
+    return await whatsapp_service.bootstrap_meta_templates()
 
 
 @router.get("/api/admin/sms/logs")

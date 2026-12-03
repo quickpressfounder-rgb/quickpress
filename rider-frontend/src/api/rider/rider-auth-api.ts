@@ -53,7 +53,7 @@ function toE164(phone: string): string {
 
 export async function requestOtp(phone: string, channel?: "sms" | "whatsapp" | string) {
   const e164 = toE164(phone);
-  return sendPhoneOtp(e164, ROLE);
+  return sendPhoneOtp(e164, ROLE, channel);
 }
 export const sendOtp = requestOtp;
 

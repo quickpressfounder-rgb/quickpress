@@ -7985,7 +7985,32 @@ class NotificationRepository:
         except Exception as wp_err:
             logger.warning("WebPush broadcast dispatch notice: %s", wp_err)
 
-        return {"ok": True, "reached": len(target_accounts), "campaignId": campaign_id}
+        # 6d. Optional Mass WhatsApp Cloud API Dispatch when channel includes WhatsApp
+        whatsapp_summary: Optional[Dict[str, Any]] = None
+        if "whatsapp" in str(channel or "").lower():
+            try:
+                from app.core.whatsapp_service import whatsapp_service
+                from app.config import get_settings
+
+                settings = get_settings()
+                wa_recipients = await whatsapp_service.resolve_broadcast_recipients(
+                    audience=audience,
+                    city=city or "all",
+                    segment=segment or "all",
+                )
+                tpl_name = settings.whatsapp_promo_template if (coupon_code or is_promo) else settings.whatsapp_broadcast_template
+                whatsapp_summary = await whatsapp_service.send_bulk_whatsapp(
+                    recipients=wa_recipients,
+                    template_name=tpl_name,
+                    title=title or "QuickPress Announcement",
+                    message_body=message or "",
+                    coupon_code=coupon_code,
+                    mode="template" if settings.whatsapp_use_templates else "text",
+                )
+            except Exception as wa_err:
+                logger.warning("WhatsApp broadcast dispatch notice: %s", wa_err)
+
+        return {"ok": True, "reached": len(target_accounts), "campaignId": campaign_id, "whatsapp": whatsapp_summary}
 
 
 notification_repository = NotificationRepository()

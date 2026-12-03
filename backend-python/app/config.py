@@ -109,6 +109,18 @@ class Settings(BaseSettings):
     whatsapp_access_token: str = ""
     whatsapp_business_account_id: str = ""
     whatsapp_webhook_verify_token: str = "quickpress_meta_verify_2026"
+    whatsapp_template_language: str = "en_US"
+    whatsapp_use_templates: bool = True
+    whatsapp_otp_template_name: str = "quickpress_login_otp"
+    whatsapp_order_confirmed_template: str = "order_confirmed"
+    whatsapp_captain_assigned_template: str = "captain_assigned"
+    whatsapp_pickup_otp_template: str = "pickup_otp"
+    whatsapp_clothes_inspected_template: str = "clothes_inspected"
+    whatsapp_out_for_delivery_template: str = "out_for_delivery"
+    whatsapp_order_delivered_template: str = "order_delivered"
+    whatsapp_broadcast_template: str = "quickpress_announcement"
+    whatsapp_promo_template: str = "quickpress_promo_offer"
+    otp_provider: str = "whatsapp"  # whatsapp | sms | auto
     # --- Indian SMS Gateways (Fast2SMS / MSG91) --------------------------
     fast2sms_api_key: str = ""
     msg91_auth_key: str = ""

@@ -2208,18 +2208,18 @@ function FullPageDossierView({
     setIsSubmittingComm(true);
     try {
       if (commChannel === "whatsapp") {
-        const cleanPhone = pPhone.replace(/[^0-9]/g, "");
-        const formattedPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-        const encodedText = encodeURIComponent(customMsg);
-        window.open(`https://wa.me/${formattedPhone}?text=${encodedText}`, "_blank");
-        await sendCrmCommunication({
+        const res: any = await sendCrmCommunication({
           entityType: target.entityType,
           entityId: target.id,
           channel: "whatsapp",
           title: "WhatsApp Outreach",
           message: customMsg,
         });
-        toast.success("WhatsApp chat launched & logged to CRM!");
+        if (res?.deliveryStatus === "failed") {
+          toast.error(res?.error || "WhatsApp Cloud API dispatch failed.");
+        } else {
+          toast.success(`WhatsApp message dispatched via Cloud API to ${pName}!`);
+        }
       } else if (commChannel === "push") {
         await sendCrmCommunication({
           entityType: target.entityType,
@@ -3725,7 +3725,7 @@ function FullPageDossierView({
                     className="text-xs bg-emerald-50/20 border-emerald-200"
                   />
                   <span className="text-[10px] text-zinc-400 mt-1 block">
-                    Will open WhatsApp chat to <strong>{pPhone}</strong> with pre-filled text.
+                    Dispatches via Meta WhatsApp Business Cloud API directly to <strong>{pPhone}</strong>.
                   </span>
                 </div>
               </>

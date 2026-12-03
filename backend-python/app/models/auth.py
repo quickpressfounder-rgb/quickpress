@@ -16,12 +16,14 @@ from app.models.user import Role, User
 class SendOtpRequest(BaseModel):
     phone: str = Field(min_length=6, max_length=20)
     role: Role
+    channel: Optional[str] = None
 
 
 class SendOtpResponse(BaseModel):
     ok: bool = True
     expiresInSeconds: int
     isNewAccount: bool
+    channel: str = "whatsapp"
 
 
 class VerifyPhoneRequest(BaseModel):

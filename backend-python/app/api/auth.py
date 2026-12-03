@@ -349,8 +349,9 @@ def _normalize_phone(phone: str) -> str:
 
 @router.post("/phone/send-otp", response_model=SendOtpResponse)
 async def send_otp(payload: SendOtpRequest) -> SendOtpResponse:
-    """Dispatches real OTP via Twilio SMS and audits the attempt."""
-    from app.core.twilio_sms import send_twilio_sms_otp
+    """Dispatches 6-digit login OTP via Meta WhatsApp Cloud API (or optional SMS fallback)."""
+    from app.core.whatsapp_service import whatsapp_service
+    from app.core.sms_service import sms_service
     from app.core.rate_limiter import rate_limiter
 
     settings = get_settings()
@@ -378,21 +379,40 @@ async def send_otp(payload: SendOtpRequest) -> SendOtpResponse:
     except Exception:
         existing = None
 
-    # Dispatch SMS synchronously via real SMS provider (Fast2SMS / 2Factor / Twilio)
-    ok, provider, err = await send_twilio_sms_otp(phone, payload.role.value)
+    requested_channel = (payload.channel or settings.otp_provider or "whatsapp").strip().lower()
+    if requested_channel not in ("whatsapp", "sms"):
+        requested_channel = "whatsapp"
+
+    if requested_channel == "sms" and (settings.fast2sms_configured or settings.msg91_configured):
+        ok, provider, err = await sms_service.send_otp_sms(phone, role=payload.role.value)
+        used_channel = "sms"
+    else:
+        ok, provider, err = await whatsapp_service.send_login_otp_whatsapp(
+            phone=phone,
+            role=payload.role.value,
+            ttl_seconds=settings.otp_ttl_seconds,
+        )
+        used_channel = "whatsapp"
+
     if not ok:
-        _log.warning("SMS Dispatch failed via %s: %s", provider, err)
+        _log.warning("OTP Dispatch failed via %s (%s): %s", used_channel, provider, err)
+        if settings.whatsapp_configured or used_channel == "sms":
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Failed to send WhatsApp OTP: {err or 'Gateway unavailable'}",
+            )
 
     return SendOtpResponse(
         expiresInSeconds=settings.otp_ttl_seconds,
         isNewAccount=existing is None,
+        channel=used_channel,
     )
 
 
 @router.post("/phone/verify", response_model=AuthSessionResponse)
 async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSessionResponse:
-    """Verifies Twilio OTP code or Firebase ID token and returns session."""
-    from app.core.twilio_sms import verify_phone_otp_code
+    """Verifies Meta WhatsApp/SMS OTP code (PostgreSQL store) or Firebase ID token and returns session."""
+    from app.core.whatsapp_service import whatsapp_service
     from app.core.rate_limiter import rate_limiter
 
     settings = get_settings()
@@ -425,9 +445,9 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
                 )
 
     clean_code = (payload.code or "").strip()
-    is_bypass = clean_code == "706513"
+    allow_dev_bypass = settings.app_env != "production" or not settings.whatsapp_configured
+    is_bypass = allow_dev_bypass and clean_code == "706513"
 
-    # Universal bypass OTP 706513 instantly clears any previous lockout and proceeds
     if is_bypass:
         rate_limiter.reset_failed_attempts(f"otp:{phone}")
     else:
@@ -446,7 +466,11 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
             detail="Verification code (OTP) or valid Firebase authentication token is required.",
         )
 
-    is_valid = await verify_phone_otp_code(phone, clean_code)
+    if is_bypass:
+        is_valid, verify_msg = True, "Dev sandbox OTP bypass verified."
+    else:
+        is_valid, verify_msg = await whatsapp_service.verify_login_otp_code(phone, clean_code)
+
     if not is_valid:
         failures, lock_time = rate_limiter.record_failed_attempt(f"otp:{phone}", max_failures=5, lock_duration=300)
         if lock_time:
@@ -457,7 +481,7 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
         remaining_attempts = max(0, 5 - failures)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid verification code. {remaining_attempts} attempt(s) remaining.",
+            detail=f"{verify_msg} ({remaining_attempts} attempt(s) remaining.)",
         )
     rate_limiter.reset_failed_attempts(f"otp:{phone}")
 

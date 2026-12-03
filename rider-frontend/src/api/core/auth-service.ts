@@ -46,14 +46,15 @@ function persist(session: AuthSession): AuthSession {
 
 /* ------------------------------------------------------------------ phone */
 
-/** POST /api/auth/phone/send-otp — Sends OTP via Twilio SMS Gateway. */
+/** POST /api/auth/phone/send-otp — Sends OTP via Meta WhatsApp Cloud API (or optional SMS fallback). */
 export async function sendPhoneOtp(
   phone: string,
   explicitRole?: AccountRole,
+  channel?: "whatsapp" | "sms" | string,
 ): Promise<RequestOtpResult> {
   const audit = await apiPostJson<{ ok: true; expiresInSeconds: number; isNewAccount: boolean }>(
     AUTH_ENDPOINTS.sendOtp,
-    { phone, role: role(explicitRole) },
+    { phone, role: role(explicitRole), ...(channel ? { channel } : {}) },
     { anonymous: true, timeoutMs: 35000 },
   );
   return {

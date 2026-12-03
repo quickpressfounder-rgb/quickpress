@@ -246,7 +246,7 @@ export function RiderOtpScreen() {
       setInvalidMsg(null);
       lastAttemptedCodeRef.current = "";
       setDigits(["", "", "", "", "", ""]);
-      toast.success("New OTP sent via SMS! Please check your messages.");
+      toast.success("New OTP sent on WhatsApp! Please check your WhatsApp.");
       inputRefs.current[0]?.focus();
     } catch (err: any) {
       toast.error(err?.message || "Failed to resend OTP");
@@ -293,7 +293,7 @@ export function RiderOtpScreen() {
             {t("otp.title", "Enter 6-digit OTP")}
           </h2>
           <p className="text-xs font-semibold text-neutral-500 mt-1">
-            {t("otp.sentTo", "Sent to")}{" "}
+            {t("otp.sentTo", "Sent via WhatsApp to")}{" "}
             <span className="text-neutral-950 font-bold">
               +91 {formattedPhone || "••••••••••"}
             </span>

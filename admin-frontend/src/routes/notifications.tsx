@@ -60,6 +60,9 @@ import {
   sendTestPush,
   fetchWhatsAppLogs,
   sendAdminWhatsApp,
+  sendAdminWhatsAppBroadcast,
+  fetchWhatsAppTemplates,
+  bootstrapWhatsAppTemplates,
   fetchSmsLogs,
   sendAdminSms,
   fetchOmniStats,
@@ -111,9 +114,14 @@ const WA_TEMPLATE_PRESETS = [
     body: "Hello {name}, your order #{orderId} has been delivered! View your GST Tax Invoice and rate your experience.",
   },
   {
-    id: "custom_announcement",
-    name: "Custom Announcement",
-    body: "QuickPress Update: Monsoon Express service is now active in your area with water-sealed garment bags.",
+    id: "quickpress_announcement",
+    name: "QuickPress Service Announcement",
+    body: "Important QuickPress Update: Express 45-min doorstep pickup is now active across your service area.",
+  },
+  {
+    id: "quickpress_promo_offer",
+    name: "Promotional Offer Campaign",
+    body: "Get Flat 25% OFF on Laundry & Dry Cleaning above ₹299 with free doorstep pickup!",
   },
 ];
 
@@ -229,6 +237,10 @@ export function NotificationsPage() {
     queryKey: ["admin", "omni-settings"],
     queryFn: fetchOmniSettings,
   });
+  const whatsappTemplates = useQuery({
+    queryKey: ["admin", "whatsapp-templates"],
+    queryFn: fetchWhatsAppTemplates,
+  });
 
   // Main navigation tab
   const [activeTab, setActiveTab] = useState<
@@ -293,6 +305,16 @@ export function NotificationsPage() {
   });
   const [waStatusFilter, setWaStatusFilter] = useState("all");
   const [waSearch, setWaSearch] = useState("");
+  const [waBroadcastForm, setWaBroadcastForm] = useState({
+    audience: "customers",
+    city: "all",
+    segment: "all",
+    templateName: "quickpress_announcement",
+    title: "Service Update",
+    messageBody: "Express 45-min doorstep pickup & steam press is now live in your area!",
+    couponCode: "",
+    customPhones: "",
+  });
 
   // SMS form state
   const [smsForm, setSmsForm] = useState({
@@ -350,6 +372,36 @@ export function NotificationsPage() {
     },
     onError: (err: any) => {
       toast.error(err?.message || "Failed to dispatch WhatsApp message.");
+    },
+  });
+
+  const sendWaBroadcastMutation = useMutation({
+    mutationFn: sendAdminWhatsAppBroadcast,
+    onSuccess: (data) => {
+      toast.success(
+        `Mass WhatsApp complete: ${data.sent}/${data.total} sent${data.failed ? ` (${data.failed} failed)` : ""}.`
+      );
+      queryClient.invalidateQueries({ queryKey: ["admin", "whatsapp-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "omni-stats"] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to dispatch mass WhatsApp broadcast.");
+    },
+  });
+
+  const bootstrapWaTemplatesMutation = useMutation({
+    mutationFn: bootstrapWhatsAppTemplates,
+    onSuccess: (data) => {
+      if (!data.ok) {
+        toast.error(data.error || "Meta WABA credentials required in server .env");
+        return;
+      }
+      const created = data.results.filter((r) => r.ok).length;
+      toast.success(`Meta template sync finished: ${created}/${data.results.length} submitted.`);
+      queryClient.invalidateQueries({ queryKey: ["admin", "whatsapp-templates"] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to submit Meta templates.");
     },
   });
 
@@ -724,6 +776,8 @@ export function NotificationsPage() {
                       </SelectTrigger>
                       <SelectContent className="bg-white border-zinc-200">
                         <SelectItem value="All Channels">In-App + FCM Push</SelectItem>
+                        <SelectItem value="All Channels + WhatsApp">In-App + FCM Push + WhatsApp</SelectItem>
+                        <SelectItem value="WhatsApp Business">WhatsApp Cloud API Only</SelectItem>
                         <SelectItem value="In-App Feed">In-App Feed Only</SelectItem>
                         <SelectItem value="FCM Mobile Push">FCM High-Priority Push Only</SelectItem>
                       </SelectContent>
@@ -1776,6 +1830,204 @@ export function NotificationsPage() {
                       </div>
                       <div className="p-2.5 rounded-lg bg-white border border-zinc-200 text-center text-xs font-bold text-zinc-900">
                         Track Order Live
+                      </div>
+                    </div>
+                  </SectionCard>
+                </div>
+              </div>
+
+              {/* Mass / Bulk WhatsApp Campaign Broadcast & Meta Template Sync */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7">
+                  <SectionCard
+                    title="Mass WhatsApp Broadcast (Customers / Partners / Captains)"
+                    description="Send approved Meta WhatsApp templates in bulk to segmented users across cities or a custom phone list."
+                  >
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold text-zinc-800">Audience</Label>
+                          <Select
+                            value={waBroadcastForm.audience}
+                            onValueChange={(val) => setWaBroadcastForm((p) => ({ ...p, audience: val }))}
+                          >
+                            <SelectTrigger className="h-9 text-xs bg-white border-zinc-200">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="bg-white border-zinc-200">
+                              <SelectItem value="customers">All Customers</SelectItem>
+                              <SelectItem value="partners">All Partners</SelectItem>
+                              <SelectItem value="riders">All Captains</SelectItem>
+                              <SelectItem value="all">Everyone (All Roles)</SelectItem>
+                              <SelectItem value="custom">Custom Phone Numbers</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold text-zinc-800">City Hub</Label>
+                          <Select
+                            value={waBroadcastForm.city}
+                            onValueChange={(val) => setWaBroadcastForm((p) => ({ ...p, city: val }))}
+                          >
+                            <SelectTrigger className="h-9 text-xs bg-white border-zinc-200">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="bg-white border-zinc-200">
+                              <SelectItem value="all">All Cities</SelectItem>
+                              {availableCities.map((c) => (
+                                <SelectItem key={c} value={c}>
+                                  {c}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold text-zinc-800">Template</Label>
+                          <Select
+                            value={waBroadcastForm.templateName}
+                            onValueChange={(val) => setWaBroadcastForm((p) => ({ ...p, templateName: val }))}
+                          >
+                            <SelectTrigger className="h-9 text-xs bg-white border-zinc-200">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="bg-white border-zinc-200">
+                              <SelectItem value="quickpress_announcement">Service Announcement (Utility)</SelectItem>
+                              <SelectItem value="quickpress_promo_offer">Promo / Discount Offer (Marketing)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      {waBroadcastForm.audience === "custom" && (
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold text-zinc-800">
+                            Target Mobile Numbers (comma or newline separated)
+                          </Label>
+                          <Textarea
+                            rows={2}
+                            placeholder="9876543210, 9123456789"
+                            value={waBroadcastForm.customPhones}
+                            onChange={(e) => setWaBroadcastForm((p) => ({ ...p, customPhones: e.target.value }))}
+                            className="text-xs font-mono bg-white border-zinc-200"
+                          />
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold text-zinc-800">Headline / Subject</Label>
+                          <Input
+                            value={waBroadcastForm.title}
+                            onChange={(e) => setWaBroadcastForm((p) => ({ ...p, title: e.target.value }))}
+                            className="h-9 text-xs bg-white border-zinc-200"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold text-zinc-800">Promo Code (for Promo Template)</Label>
+                          <Input
+                            placeholder="e.g. FESTIVE25"
+                            value={waBroadcastForm.couponCode}
+                            onChange={(e) => setWaBroadcastForm((p) => ({ ...p, couponCode: e.target.value.toUpperCase() }))}
+                            className="h-9 text-xs font-mono uppercase bg-white border-zinc-200"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-bold text-zinc-800">Broadcast Message Body</Label>
+                        <Textarea
+                          rows={3}
+                          value={waBroadcastForm.messageBody}
+                          onChange={(e) => setWaBroadcastForm((p) => ({ ...p, messageBody: e.target.value }))}
+                          className="text-xs bg-white border-zinc-200"
+                        />
+                      </div>
+
+                      <Button
+                        onClick={() => {
+                          const phones =
+                            waBroadcastForm.audience === "custom"
+                              ? waBroadcastForm.customPhones
+                                  .split(/[\n,;]+/)
+                                  .map((s) => s.trim())
+                                  .filter(Boolean)
+                              : undefined;
+                          if (waBroadcastForm.audience === "custom" && (!phones || phones.length === 0)) {
+                            toast.error("Please enter at least one valid phone number.");
+                            return;
+                          }
+                          sendWaBroadcastMutation.mutate({
+                            audience: waBroadcastForm.audience,
+                            city: waBroadcastForm.city,
+                            segment: waBroadcastForm.segment,
+                            templateName: waBroadcastForm.templateName,
+                            title: waBroadcastForm.title,
+                            messageBody: waBroadcastForm.messageBody,
+                            couponCode: waBroadcastForm.couponCode || undefined,
+                            phones,
+                            mode: "template",
+                          });
+                        }}
+                        disabled={sendWaBroadcastMutation.isPending || !waBroadcastForm.messageBody.trim()}
+                        className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-2"
+                      >
+                        <Megaphone className="size-4" />
+                        <span>
+                          {sendWaBroadcastMutation.isPending ? "Sending Bulk WhatsApp..." : "Dispatch Mass WhatsApp Campaign"}
+                        </span>
+                      </Button>
+                    </div>
+                  </SectionCard>
+                </div>
+
+                <div className="lg:col-span-5">
+                  <SectionCard
+                    title="Meta Templates Approval Status"
+                    description="Verify & auto-submit QuickPress OTP, Order Alerts & Broadcast templates to Meta WABA."
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-zinc-600">
+                          {whatsappTemplates.data?.configured
+                            ? `WABA Connected (${whatsappTemplates.data?.wabaId || "Active"})`
+                            : "Add WABA & Token in EC2 .env to sync"}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => bootstrapWaTemplatesMutation.mutate()}
+                          disabled={bootstrapWaTemplatesMutation.isPending}
+                          className="h-8 text-[11px] font-bold"
+                        >
+                          <RefreshCw className={`size-3 mr-1.5 ${bootstrapWaTemplatesMutation.isPending ? "animate-spin" : ""}`} />
+                          Sync Templates to Meta
+                        </Button>
+                      </div>
+
+                      <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+                        {(whatsappTemplates.data?.recommended ?? []).map((tpl) => (
+                          <div
+                            key={tpl.key}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-zinc-900 font-mono truncate">{tpl.name}</p>
+                              <p className="text-[10px] text-zinc-500">{tpl.category}</p>
+                            </div>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                                tpl.metaStatus === "APPROVED"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : tpl.metaStatus === "PENDING" || tpl.metaStatus === "SUBMITTED"
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                              }`}
+                            >
+                              {tpl.metaStatus}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   </SectionCard>
