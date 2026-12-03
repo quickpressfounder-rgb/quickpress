@@ -146,7 +146,7 @@ def get_recommended_meta_templates(language_code: str = "en_US") -> List[Dict[st
                         "type": "BODY",
                         "text": (
                             "Hello {{1}}, Captain {{2}} is on the way to {{3}} for Order #{{4}}. "
-                            "ETA: ~{{5}} mins | Captain Contact: {{6}}."
+                            "ETA: ~{{5}} mins | Captain Contact: {{6}}. Please track live in the QuickPress app."
                         ),
                         "example": {
                             "body_text": [["Rahul", "Amit Kumar", "pickup your laundry", "QP-2026", "15", "+919876543210"]]
@@ -236,7 +236,7 @@ def get_recommended_meta_templates(language_code: str = "en_US") -> List[Dict[st
                         "type": "BODY",
                         "text": (
                             "Hello {{1}}, your QuickPress order #{{2}} has been delivered safely! "
-                            "Download your GST invoice in the app or review your experience here: {{3}}"
+                            "Download your GST invoice in the app or review your experience here: {{3}}. Thank you for choosing QuickPress!"
                         ),
                         "example": {"body_text": [["Rahul", "QP-2026", "https://g.page/r/withquickpress/review"]]},
                     }
@@ -256,7 +256,7 @@ def get_recommended_meta_templates(language_code: str = "en_US") -> List[Dict[st
                 "components": [
                     {
                         "type": "BODY",
-                        "text": "QuickPress Update — {{1}}: {{2}}",
+                        "text": "QuickPress Update — {{1}}: {{2}}. Open the QuickPress app for full details.",
                         "example": {
                             "body_text": [["Service Notice", "Express 45-min doorstep pickup is now active in your hub."]]
                         },

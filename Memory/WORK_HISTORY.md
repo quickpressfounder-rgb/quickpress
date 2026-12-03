@@ -1,5 +1,14 @@
 # QuickPress — Engineering Work History
 
+## Session: December 3, 2026 (Part 107)
+
+### Fix Trailing Variables in Meta WhatsApp Templates (`whatsapp_service.py`)
+
+- Updated `captain_assigned`, `order_delivered`, and `quickpress_announcement` body text in `get_recommended_meta_templates` (`backend-python/app/core/whatsapp_service.py`) so no template ends directly on a `{{N}}` variable (Meta rejects trailing variables with `"Variables can't be at the start or end of the template"`).
+- Verified `pytest tests/test_whatsapp_otp_and_broadcast.py -v`: **7/7 passed**.
+
+---
+
 ## Session: December 3, 2026 (Part 106)
 
 ### Security Checkup & Hardening (Meta Webhook HMAC + Constant-Time OTP + 2FA Bypass Lockdown)
