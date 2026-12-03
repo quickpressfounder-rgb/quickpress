@@ -236,10 +236,16 @@ def get_recommended_meta_templates(language_code: str = "en_US") -> List[Dict[st
                         "type": "BODY",
                         "text": (
                             "Hello {{1}}, your QuickPress order #{{2}} has been delivered safely! "
-                            "Download your GST invoice in the app or review your experience here: {{3}}. Thank you for choosing QuickPress!"
+                            "Download your GST invoice in the app or review your experience here. Thank you for choosing QuickPress!"
                         ),
-                        "example": {"body_text": [["Rahul", "QP-2026", "https://g.page/r/withquickpress/review"]]},
-                    }
+                        "example": {"body_text": [["Rahul", "QP-2026"]]},
+                    },
+                    {
+                        "type": "BUTTONS",
+                        "buttons": [
+                            {"type": "URL", "text": "Write Review To Claim Off", "url": "https://g.page/r/withquickpress/review"}
+                        ],
+                    },
                 ],
             },
         },
@@ -753,7 +759,7 @@ class WhatsAppService:
             payload = _build_template_payload(
                 settings.whatsapp_order_delivered_template,
                 settings.whatsapp_template_language,
-                [customer_name, order_id, google_review_url],
+                [customer_name, order_id],
             )
         else:
             payload = {
@@ -822,7 +828,7 @@ class WhatsAppService:
             elif used_template == settings.whatsapp_clothes_inspected_template:
                 params = [recipient_name or "Customer", "QuickPress Hub", order_id or "QP-2026", "Garments"]
             elif used_template == settings.whatsapp_order_delivered_template:
-                params = [recipient_name or "Customer", order_id or "QP-2026", "https://g.page/r/withquickpress/review"]
+                params = [recipient_name or "Customer", order_id or "QP-2026"]
             else:
                 # Default quickpress_announcement: {{1}}=Title/Subject, {{2}}=Body
                 used_template = (
