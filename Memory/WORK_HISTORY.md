@@ -1,5 +1,23 @@
 # QuickPress — Engineering Work History
 
+## Session: December 3, 2026 (Part 108)
+
+### Live EC2 Deployment, Meta Credentials Activation & Webhook Verification
+
+1. **Template Alignment (`backend-python/app/core/whatsapp_service.py` — `f0730ab1`):**
+   - Aligned `order_delivered` payload and preset definition with the approved 2-parameter (`{{1}}` customer name, `{{2}}` order ID) + static review URL button template in Meta WABA (`7/7` tests passed in `test_whatsapp_otp_and_broadcast.py`).
+
+2. **EC2 Server Deployment & Env Configuration (`ubuntu@65.0.127.43`):**
+   - Updated `/home/ubuntu/quickpress/.env` and `/home/ubuntu/quickpress/backend-python/.env` with Meta Cloud API `WHATSAPP_PHONE_NUMBER_ID`, real `WHATSAPP_BUSINESS_ACCOUNT_ID`, permanent System User `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `WHATSAPP_USE_TEMPLATES=true`, and `OTP_PROVIDER=whatsapp` (backed up prior `.env` on EC2; zero credentials committed to git).
+   - Installed missing `jsqr` dependency in `partner-frontend`, fast-forwarded EC2 repo to `f0730ab1`, and executed `bash scripts/update_server.sh` rebuilding Partner, Admin, Rider, Website portals and `quickpress-backend` Docker container with live PostgreSQL verification.
+
+3. **Live Meta Sync & Production Checks:**
+   - Verified `quickpress-backend` reports `whatsapp_configured=True`, `app_secret_set=True`, `otp_provider='whatsapp'`.
+   - Verified public HTTPS health (`https://api.withquickpress.com/health` -> `ok`, `supabase-postgresql`) and webhook HMAC enforcement (`POST /api/whatsapp/webhook` returns `401` on invalid `X-Hub-Signature-256` and `200` on valid HMAC).
+   - Synced Meta templates: `quickpress_login_otp`, `order_confirmed`, and `order_delivered` are **`APPROVED`**; `captain_assigned`, `clothes_inspected`, `quickpress_announcement`, and `quickpress_promo_offer` submitted (`PENDING`); `pickup_otp` & `out_for_delivery` flagged `REJECTED` by Meta Utility filter (due to `"OTP"` wording).
+
+---
+
 ## Session: December 3, 2026 (Part 107)
 
 ### Fix Trailing Variables in Meta WhatsApp Templates (`whatsapp_service.py`)
