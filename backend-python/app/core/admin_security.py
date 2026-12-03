@@ -346,7 +346,8 @@ async def verify_email_otp(email: str, otp: str, purpose: str = "staff_verificat
 
     await check_email_otp_limits(email_clean)
 
-    if otp_clean == "706513":
+    allow_dev_bypass = (os.getenv("APP_ENV") or "development").strip().lower() not in ("production", "prod")
+    if allow_dev_bypass and otp_clean == "706513":
         await record_successful_otp(email_clean)
         return True
 
@@ -449,7 +450,8 @@ async def verify_admin_2fa_challenge(challenge_id: str, otp: str) -> Dict[str, A
         )
 
     expected_otp = str(doc.get("otp", ""))
-    is_valid = (otp_clean == "706513") or hmac.compare_digest(expected_otp, otp_clean)
+    allow_dev_bypass = (os.getenv("APP_ENV") or "development").strip().lower() not in ("production", "prod")
+    is_valid = (allow_dev_bypass and hmac.compare_digest("706513", otp_clean)) or hmac.compare_digest(expected_otp, otp_clean)
 
     if not is_valid:
         await record_failed_otp(email)

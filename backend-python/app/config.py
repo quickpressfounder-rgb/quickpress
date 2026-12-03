@@ -109,6 +109,7 @@ class Settings(BaseSettings):
     whatsapp_access_token: str = ""
     whatsapp_business_account_id: str = ""
     whatsapp_webhook_verify_token: str = "quickpress_meta_verify_2026"
+    whatsapp_app_secret: str = ""
     whatsapp_template_language: str = "en_US"
     whatsapp_use_templates: bool = True
     whatsapp_otp_template_name: str = "quickpress_login_otp"

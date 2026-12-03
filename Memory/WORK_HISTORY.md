@@ -1,5 +1,25 @@
 # QuickPress — Engineering Work History
 
+## Session: December 3, 2026 (Part 106)
+
+### Security Checkup & Hardening (Meta Webhook HMAC + Constant-Time OTP + 2FA Bypass Lockdown)
+
+1. **Meta Webhook HMAC-SHA256 Verification & Token Safety (`backend-python/app/config.py`, `backend-python/app/api/whatsapp_api.py`):**
+   - Added `whatsapp_app_secret` (`WHATSAPP_APP_SECRET`) config setting and `_verify_meta_signature` validating `X-Hub-Signature-256` against raw request bytes on `POST /api/whatsapp/webhook` (HTTP `401` on invalid/missing signature when configured).
+   - Hardened `GET /api/whatsapp/webhook` token verification with `hmac.compare_digest` and non-empty token guard, restricted status callbacks to `{"sent", "delivered", "read", "failed"}`, capped custom broadcast phone lists to 5,000, enforced `mode` pattern (`template|text`), and added immutable `admin_audit_logs` records for WhatsApp mass broadcasts.
+
+2. **OTP Brute-Force, Log Hygiene & Admin 2FA Lockdown (`omni_channel_repositories.py`, `whatsapp_service.py`, `auth.py`, `admin_security.py`, `twilio_sms.py`):**
+   - Switched `omni_channel_repo.verify_phone_otp` to constant-time `hmac.compare_digest` with strict 6-digit numeric validation.
+   - Restricted sandbox plaintext OTP log lines strictly to non-production (`app_env != "production"`), and sanitized template body parameters in `_build_template_payload` (`\r`, `\n`, `\t`, multi-space collapse, 1,000-char limit) to stop Meta `#132018` rejections and parameter formatting injection.
+   - Added 10–15 digit phone validation + Admin/Super-Admin account pre-check in `/api/auth/phone/send-otp` so unvetted numbers cannot trigger paid OTP sends.
+   - Locked down `"706513"` OTP bypasses in `admin_security.py` (`verify_email_otp`, `verify_admin_2fa_challenge`) and `twilio_sms.py` so they are strictly disabled when `APP_ENV=production`.
+
+3. **Security Tests (`backend-python/tests/test_whatsapp_otp_and_broadcast.py`, `test_admin_security_9_points.py`):**
+   - `py_compile` passed cleanly across all modified backend files.
+   - `pytest tests/test_whatsapp_otp_and_broadcast.py tests/test_admin_security_9_points.py -v`: **14 passed in 8.96s**.
+
+---
+
 ## Session: December 3, 2026 (Part 105)
 
 ### Meta WhatsApp Business Cloud API Integration (3-App Login OTP + Order Lifecycle Templates + Admin Mass Broadcast & CRM)

@@ -1,10 +1,17 @@
-"""Unit tests for Meta WhatsApp Business Cloud API OTP & Admin Broadcast integration."""
+"""Unit tests for Meta WhatsApp Business Cloud API OTP, Security & Admin Broadcast integration."""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 from types import SimpleNamespace
 import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
+from app.api.whatsapp_api import _verify_meta_signature
+from app.core.admin_security import verify_admin_2fa_challenge
 from app.core.whatsapp_service import (
     WhatsAppService,
     _build_template_payload,
@@ -12,6 +19,7 @@ from app.core.whatsapp_service import (
     get_recommended_meta_templates,
 )
 from app.db.omni_channel_repositories import OmniChannelRepository
+from app.main import create_app
 
 
 class _MemCollection:
@@ -168,3 +176,76 @@ async def test_bulk_whatsapp_deduplicates_phones(monkeypatch):
     assert summary["sent"] == 2
     assert summary["failed"] == 0
     assert _sanitize_wa_phone("09876543210") == "919876543210"
+
+
+def test_template_param_sanitizes_newlines_and_tabs():
+    payload = _build_template_payload(
+        "quickpress_announcement",
+        "en_US",
+        ["Line1\nLine2\t\tExtra   Spaces", "Body\r\nText"],
+    )
+    params = payload["template"]["components"][0]["parameters"]
+    assert params[0]["text"] == "Line1 Line2 Extra Spaces"
+    assert params[1]["text"] == "Body Text"
+
+
+def test_meta_webhook_hmac_signature_verification(monkeypatch):
+    secret = "meta_app_secret_test_123"
+    body = json.dumps({"entry": [{"changes": [{"value": {"statuses": []}}]}]}).encode("utf-8")
+    good_sig = "sha256=" + hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+
+    assert _verify_meta_signature(body, good_sig, secret) is True
+    assert _verify_meta_signature(body, "sha256=badhex", secret) is False
+    assert _verify_meta_signature(body, None, secret) is False
+
+    fake_settings = SimpleNamespace(
+        whatsapp_app_secret=secret,
+        whatsapp_webhook_verify_token="quickpress_meta_verify_2026",
+        whatsapp_configured=True,
+        app_env="production",
+    )
+    monkeypatch.setattr("app.api.whatsapp_api.get_settings", lambda: fake_settings)
+
+    with TestClient(create_app()) as client:
+        # Missing / invalid signature rejected with 401
+        res_bad = client.post(
+            "/api/whatsapp/webhook",
+            content=body,
+            headers={"Content-Type": "application/json", "X-Hub-Signature-256": "sha256=invalid"},
+        )
+        assert res_bad.status_code == 401
+
+        # Valid HMAC signature accepted
+        res_good = client.post(
+            "/api/whatsapp/webhook",
+            content=body,
+            headers={"Content-Type": "application/json", "X-Hub-Signature-256": good_sig},
+        )
+        assert res_good.status_code == 200
+        assert res_good.json() == {"status": "ok"}
+
+
+@pytest.mark.asyncio
+async def test_admin_2fa_rejects_706513_bypass_in_production(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+
+    async def fake_find_one(col, query):
+        return {
+            "_id": "chg_test_prod",
+            "email": "admin@quickpress.online",
+            "otp": "948271",
+            "expiresAt": 9999999999.0,
+        }
+
+    async def fake_noop(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr("app.core.admin_security.database.find_one", fake_find_one)
+    monkeypatch.setattr("app.core.admin_security.check_email_otp_limits", fake_noop)
+    monkeypatch.setattr("app.core.admin_security.record_failed_otp", fake_noop)
+
+    with pytest.raises(HTTPException) as exc:
+        await verify_admin_2fa_challenge("chg_test_prod", "706513")
+    assert exc.value.status_code == 400
+
+

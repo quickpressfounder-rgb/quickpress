@@ -41,6 +41,12 @@ def _extract_display_text(message_payload: Dict[str, Any], display_body: Optiona
     return f"Template: {tpl.get('name', 'custom')}"
 
 
+def _sanitize_template_param(val: Any) -> str:
+    """Meta rejects template parameters with tabs, newlines, or >4 consecutive spaces (#132018)."""
+    cleaned = " ".join(str(val or "-").replace("\r", " ").replace("\n", " ").replace("\t", " ").split())
+    return (cleaned or "-")[:1000]
+
+
 def _build_template_payload(
     template_name: str,
     language_code: str,
@@ -53,7 +59,7 @@ def _build_template_payload(
         components.append(
             {
                 "type": "body",
-                "parameters": [{"type": "text", "text": str(p)} for p in body_params],
+                "parameters": [{"type": "text", "text": _sanitize_template_param(p)} for p in body_params],
             }
         )
     if otp_copy_code:
@@ -442,14 +448,14 @@ class WhatsAppService:
             otp_copy_code=otp_code,
         )
 
-        # Mask live OTP inside whatsapp_logs in production; log code only in non-configured/dev mode
+        # Never leak OTP codes to logs in production; log sandbox code only in non-production
         audit_body = (
             f"Login OTP (role={role}) dispatched via template '{template_name}' (valid {ttl // 60}m)"
-            if settings.whatsapp_configured
+            if (settings.whatsapp_configured or settings.app_env == "production")
             else f"[SANDBOX] Login OTP {otp_code} (role={role}, valid {ttl // 60}m)"
         )
-        if not settings.whatsapp_configured or settings.app_env != "production":
-            logger.info("[WHATSAPP OTP] +%.15s (role=%s) OTP=%s", clean_phone, role, otp_code)
+        if settings.app_env != "production":
+            logger.info("[WHATSAPP OTP SANDBOX] +%s (role=%s) OTP=%s", clean_phone, role, otp_code)
 
         ok, msg_id, err = await self._send_meta_request(
             to_phone=clean_phone,

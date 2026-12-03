@@ -6,6 +6,7 @@ SMS transactions, and secure atomic OTP verification records in Supabase Postgre
 
 from __future__ import annotations
 
+import hmac
 import logging
 import secrets
 import time
@@ -273,7 +274,7 @@ class OmniChannelRepository:
         )
 
         stored_code = str(doc.get("code", "")).strip()
-        if stored_code == clean_code:
+        if len(clean_code) == 6 and clean_code.isdigit() and stored_code and hmac.compare_digest(stored_code, clean_code):
             # Mark verified & invalidate
             await database.collection(PHONE_OTPS_COLLECTION).delete_one({"_id": f"otp:{clean_phone}"})
             return True, "Phone number successfully verified."

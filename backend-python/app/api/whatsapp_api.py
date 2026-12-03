@@ -9,7 +9,12 @@ Handles:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import logging
+import uuid
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -54,8 +59,8 @@ class AdminWhatsAppBroadcastPayload(BaseModel):
     couponCode: Optional[str] = None
     languageCode: Optional[str] = None
     templateParams: Optional[List[str]] = None
-    phones: Optional[List[str]] = None
-    mode: str = Field("template", description="template | text")
+    phones: Optional[List[str]] = Field(None, max_length=5000)
+    mode: str = Field("template", pattern="^(template|text)$", description="template | text")
 
 
 class AdminSmsSendPayload(BaseModel):
@@ -78,25 +83,48 @@ async def verify_meta_webhook(
     settings = get_settings()
     params = request.query_params
     mode = params.get("hub.mode")
-    token = params.get("hub.verify_token")
-    challenge = params.get("hub.challenge")
+    token = params.get("hub.verify_token") or ""
+    challenge = params.get("hub.challenge") or ""
+    expected_token = (settings.whatsapp_webhook_verify_token or "").strip()
 
-    if mode == "subscribe" and token == settings.whatsapp_webhook_verify_token:
+    if mode == "subscribe" and expected_token and hmac.compare_digest(token, expected_token):
         logger.info("Meta WhatsApp Webhook successfully verified!")
         return Response(content=challenge, media_type="text/plain")
 
-    logger.warning("Meta Webhook verification rejected (invalid token: %s)", token)
+    logger.warning("Meta Webhook verification rejected (token mismatch)")
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Verification token mismatch")
+
+
+def _verify_meta_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
+    """Verify Meta Graph API X-Hub-Signature-256 HMAC-SHA256 digest."""
+    if not signature_header or not signature_header.startswith("sha256="):
+        return False
+    provided = signature_header.split("=", 1)[1].strip()
+    expected = hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(provided, expected)
 
 
 @router.post("/api/whatsapp/webhook")
 async def receive_meta_webhook(request: Request):
     """Meta webhook callback for delivery receipts (delivered, read) and customer replies."""
+    settings = get_settings()
+    raw_body = await request.body()
+
+    app_secret = (settings.whatsapp_app_secret or "").strip()
+    if app_secret:
+        sig_header = request.headers.get("X-Hub-Signature-256") or request.headers.get("x-hub-signature-256")
+        if not _verify_meta_signature(raw_body, sig_header, app_secret):
+            logger.warning("Meta WhatsApp webhook rejected: invalid X-Hub-Signature-256")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook signature")
+    elif settings.app_env == "production" and settings.whatsapp_configured:
+        logger.warning("WHATSAPP_APP_SECRET is unset; Meta webhook signature verification is bypassed.")
+
     try:
-        body = await request.json()
+        body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
     except Exception:
         return {"status": "ok"}
 
+    allowed_statuses = {"sent", "delivered", "read", "failed"}
     entries = body.get("entry", [])
     for entry in entries:
         changes = entry.get("changes", [])
@@ -107,17 +135,16 @@ async def receive_meta_webhook(request: Request):
             statuses = value.get("statuses", [])
             for st in statuses:
                 msg_id = st.get("id")
-                st_name = st.get("status")  # sent, delivered, read, failed
+                st_name = str(st.get("status") or "").lower().strip()
                 ts = st.get("timestamp")
-                if msg_id and st_name:
+                if msg_id and st_name in allowed_statuses:
                     await omni_channel_repo.update_whatsapp_status(msg_id, st_name, timestamp=ts)
 
             # 2. Handle Inbound Customer Messages / Button Clicks
             messages = value.get("messages", [])
             for msg in messages:
-                sender_phone = msg.get("from")
                 msg_type = msg.get("type")
-                logger.info("Inbound WhatsApp message from %s (type=%s)", sender_phone, msg_type)
+                logger.info("Inbound WhatsApp webhook message received (type=%s)", msg_type)
 
     return {"status": "ok"}
 
@@ -187,6 +214,23 @@ async def admin_broadcast_whatsapp(
         coupon_code=payload.couponCode,
         mode=payload.mode,
     )
+    try:
+        from app.db.client import database
+
+        await database.insert("admin_audit_logs", {
+            "id": f"audit_{uuid.uuid4().hex[:10]}",
+            "action": "whatsapp.mass_broadcast",
+            "adminId": str(getattr(user, "id", "")),
+            "adminName": getattr(user, "name", None) or getattr(user, "email", None) or "Admin",
+            "audience": payload.audience,
+            "templateName": payload.templateName,
+            "total": summary.get("total", 0),
+            "sent": summary.get("sent", 0),
+            "failed": summary.get("failed", 0),
+            "createdAt": datetime.now(timezone.utc).isoformat(),
+        })
+    except Exception:
+        pass
     return {
         "ok": True,
         "audience": payload.audience,
