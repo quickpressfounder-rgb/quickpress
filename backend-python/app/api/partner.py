@@ -2840,6 +2840,13 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         except Exception as ref_err:
             logger.info(f"Partner referral linking skipped: {ref_err}")
 
+    # Always invalidate partner finance overview cache so updated registration/bank shows immediately
+    try:
+        from app.services.settlement_engine import invalidate_partner_finance_cache
+        invalidate_partner_finance_cache(store_id_str)
+    except Exception:
+        pass
+
     return OnboardingResponse(
         partnerId=store_id_str,
         phone=user.phone or "",
@@ -3238,14 +3245,43 @@ async def remove_staff(staff_id: str, partner_id: str = Depends(_partner_id)) ->
 
 @router.get("/bank")
 async def get_bank_details(partner_id: str = Depends(_partner_id)) -> dict:
-    doc = await database.find_one("partner_bank_accounts", {"partnerId": partner_id}) or {}
+    from app.services.settlement_engine import settlement_engine
+    p_cands = [partner_id]
+    if partner_id.upper().startswith("PRT-"):
+        p_cands.append(partner_id[4:])
+    elif partner_id.isalnum():
+        p_cands.append(f"PRT-{partner_id}")
+
+    doc = await database.find_one(
+        "partner_bank_accounts",
+        {"$or": [{"partnerId": {"$in": p_cands}}, {"_id": {"$in": p_cands}}]},
+    )
+    if doc and (doc.get("accountNumber") or doc.get("bankName") or doc.get("ifscCode")):
+        return {
+            "bankName": str(doc.get("bankName", "")),
+            "accountNumber": str(doc.get("accountNumber", "")),
+            "ifscCode": str(doc.get("ifscCode") or doc.get("ifsc") or ""),
+            "accountHolderName": str(doc.get("accountHolderName") or doc.get("accountHolder") or ""),
+            "upiId": str(doc.get("upiId", "")),
+            "isVerified": bool(doc.get("isVerified", False)),
+        }
+
+    # Fall back directly to registration / KYC / partner_profiles bank data
+    profile, _ = await settlement_engine.resolve_partner_profile_and_bank(partner_id)
+    nested = profile.get("bankDetails") if isinstance(profile.get("bankDetails"), dict) else {}
     return {
-        "bankName": str(doc.get("bankName", "")),
-        "accountNumber": str(doc.get("accountNumber", "")),
-        "ifscCode": str(doc.get("ifscCode", "")),
-        "accountHolderName": str(doc.get("accountHolderName", "")),
-        "upiId": str(doc.get("upiId", "")),
-        "isVerified": bool(doc.get("isVerified", False)),
+        "bankName": str(profile.get("bankName") or nested.get("bankName") or ""),
+        "accountNumber": str(profile.get("accountNumber") or nested.get("accountNumber") or ""),
+        "ifscCode": str(profile.get("ifscCode") or profile.get("ifsc") or nested.get("ifsc") or "").upper(),
+        "accountHolderName": str(
+            profile.get("accountHolderName")
+            or profile.get("accountHolder")
+            or nested.get("accountHolder")
+            or profile.get("ownerName")
+            or ""
+        ),
+        "upiId": str(profile.get("upiId") or nested.get("upiId") or ""),
+        "isVerified": bool(profile.get("bankVerified") or (profile.get("accountNumber") and (profile.get("ifsc") or profile.get("ifscCode")))),
     }
 
 
@@ -3253,6 +3289,7 @@ async def get_bank_details(partner_id: str = Depends(_partner_id)) -> dict:
 @router.put("/bank")
 async def update_bank_details(payload: dict, partner_id: str = Depends(_partner_id)) -> dict:
     from app.services.approval_engine import approval_engine
+    from app.services.settlement_engine import invalidate_partner_finance_cache
     updates = {
         "bankName": str(payload.get("bankName", "")).strip(),
         "accountNumber": str(payload.get("accountNumber", "")).strip(),
@@ -3266,6 +3303,7 @@ async def update_bank_details(payload: dict, partner_id: str = Depends(_partner_
         payload=updates,
         reason="Partner updated bank and payout account details",
     )
+    invalidate_partner_finance_cache(partner_id)
     return {
         "ok": True,
         "pendingApproval": True,
@@ -3636,74 +3674,134 @@ async def get_partner_order_invoice_pdf(
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
 
 
-@router.get("/finance/invoices")
-async def get_finance_invoices(
-    partner_id: str = Depends(_partner_id),
-    user: User = Depends(current_user),
+async def _build_partner_commission_month_data(
+    partner_id: str, period_key: Optional[str] = None
 ) -> dict:
-    """Returns monthly GST commission tax invoices and recent store order invoices strictly from partner join date."""
-    profile = await database.find_one("partner_profiles", {"_id": partner_id}) or {}
-    partner_suffix = (partner_id.replace("PRT-", "") if partner_id else "527735")[-6:]
+    """Shared real-data builder for Partner Monthly GST Commission Invoices (list, PDF, Excel)."""
+    from app.services.settlement_engine import settlement_engine, _partner_cands, _is_synthetic_test_order, _is_delivered_order
+    from app.services.unified_finance_service import unified_finance_service
 
-    # Extract exact partner registration timestamp
-    raw_join = profile.get("createdAt") or profile.get("created_at") or profile.get("joinedAt") or profile.get("signedAt")
-    join_dt: Optional[datetime] = None
-    if raw_join:
+    p_cands = _partner_cands(partner_id)
+    (profile, _), all_orders, fin_rules, order_settlements = await asyncio.gather(
+        settlement_engine.resolve_partner_profile_and_bank(partner_id),
+        database.find_many(
+            "customer_orders",
+            {
+                "$or": [
+                    {"partner.id": {"$in": p_cands}},
+                    {"partnerId": {"$in": p_cands}},
+                    {"partner_id": {"$in": p_cands}},
+                ],
+                "status": {"$nin": ["cancelled", "rejected"]},
+            },
+        ),
+        unified_finance_service.get_active_rules(),
+        database.find_many("order_settlements", {"partnerId": {"$in": p_cands}}),
+    )
+
+    partner_suffix = (partner_id.replace("PRT-", "") if partner_id else "000000")[-6:]
+    join_dt = settlement_engine._extract_partner_join_date(profile)
+    standard_rate = float(fin_rules.get("commission", {}).get("standardRate", 0.15))
+    platform_gst_rate = float(fin_rules.get("gst", {}).get("platformGstRate", 0.18))
+    p_comm = profile.get("commissionRate") or profile.get("commission_rate")
+    comm_rate = standard_rate
+    if p_comm is not None:
         try:
-            join_dt = datetime.fromisoformat(str(raw_join).replace("Z", "+00:00"))
+            r_val = float(p_comm)
+            r_norm = (r_val / 100.0) if r_val > 1.0 else r_val
+            if 0 < r_norm <= 0.50:
+                comm_rate = r_norm
         except Exception:
             pass
 
-    orders = await database.find_many(
-        "customer_orders",
-        {
-            "$or": [
-                {"partner.id": partner_id},
-                {"partnerId": partner_id},
-                {"partner_id": partner_id},
-            ],
-            "status": {"$nin": ["cancelled", "rejected"]},
-        },
-    )
-
-    # Strictly filter out orders before partner joined or dummy test orders
+    settlements_by_oid = {str(s.get("orderId")): s for s in (order_settlements or []) if s.get("orderId")}
     valid_orders = []
-    for o in orders:
-        c_name = (o.get("customer") or {}).get("name") or ""
-        code = o.get("code") or o.get("id") or ""
-        if c_name == "Test Customer" or code == "QP-8BD3":
+    for o in (all_orders or []):
+        if _is_synthetic_test_order(o) or not _is_delivered_order(o):
             continue
-        dt_val = o.get("createdAt") or o.get("placedAt") or o.get("created_at")
+        dt_val = o.get("deliveredAt") or o.get("completedAt") or o.get("createdAt") or o.get("placedAt")
         if join_dt and dt_val:
             try:
                 o_dt = datetime.fromisoformat(str(dt_val).replace("Z", "+00:00"))
+                if o_dt.tzinfo is None:
+                    o_dt = o_dt.replace(tzinfo=timezone.utc)
                 if o_dt < join_dt:
                     continue
             except Exception:
                 pass
         valid_orders.append(o)
-    orders = valid_orders
 
-    # Group orders by YYYY-MM strictly from partner join month onwards
+    def _compute_orders_comm(ords: List[dict]) -> tuple[float, float, float, float]:
+        gross_total = 0.0
+        comm_total = 0.0
+        for o in ords:
+            oid = str(o.get("_id") or o.get("id") or "")
+            s_doc = settlements_by_oid.get(oid)
+            snap = o.get("financialSnapshot") or {}
+            totals = o.get("totals") or {}
+            g_val = float(
+                (s_doc and s_doc.get("itemsSubtotal"))
+                or snap.get("itemsSubtotal")
+                or totals.get("itemsTotal")
+                or totals.get("grandTotal")
+                or o.get("total")
+                or o.get("amount")
+                or 0.0
+            )
+            c_val = float(
+                (s_doc and s_doc.get("platformCommission"))
+                or snap.get("platformEstimatedCommission")
+                or round(g_val * comm_rate, 2)
+            )
+            gross_total += g_val
+            comm_total += c_val
+        gross_total = round(gross_total, 2)
+        comm_total = round(comm_total, 2)
+        gst_total = round(comm_total * platform_gst_rate, 2)
+        return gross_total, comm_total, round(gst_total / 2.0, 2), round(gst_total / 2.0, 2)
+
+    return {
+        "profile": profile,
+        "partner_suffix": partner_suffix,
+        "join_dt": join_dt,
+        "valid_orders": valid_orders,
+        "comm_rate": comm_rate,
+        "platform_gst_rate": platform_gst_rate,
+        "compute_fn": _compute_orders_comm,
+        "period_key": period_key,
+    }
+
+
+@router.get("/finance/invoices")
+async def get_finance_invoices(
+    partner_id: str = Depends(_partner_id),
+    user: User = Depends(current_user),
+) -> dict:
+    """Returns real monthly GST commission tax invoices and order tax invoices from partner join date."""
+    ctx = await _build_partner_commission_month_data(partner_id)
+    join_dt = ctx["join_dt"]
+    orders = ctx["valid_orders"]
+    partner_suffix = ctx["partner_suffix"]
+    compute_fn = ctx["compute_fn"]
+
+    # Group delivered orders by YYYY-MM strictly from partner join month onwards
     months_map: dict[str, list] = {}
     join_month_prefix = join_dt.strftime("%Y-%m") if join_dt else datetime.now(timezone.utc).strftime("%Y-%m")
     for o in orders:
-        dt_str = str(o.get("createdAt") or o.get("placedAt") or "")[:7]
+        dt_str = str(o.get("deliveredAt") or o.get("completedAt") or o.get("createdAt") or o.get("placedAt") or "")[:7]
         if not dt_str or len(dt_str) != 7:
             dt_str = datetime.now(timezone.utc).strftime("%Y-%m")
         if dt_str >= join_month_prefix:
             months_map.setdefault(dt_str, []).append(o)
 
     if not months_map:
-        current_m = datetime.now(timezone.utc).strftime("%Y-%m")
-        months_map[current_m] = []
+        months_map[datetime.now(timezone.utc).strftime("%Y-%m")] = []
 
     commission_invoices = []
     for m_key in sorted(months_map.keys(), reverse=True):
         m_orders = months_map[m_key]
-        m_gross = sum(float(o.get("totals", {}).get("grandTotal") or o.get("amount") or 0) for o in m_orders)
-        comm_val = round(m_gross * 0.15, 2)
-        gst_val = round(comm_val * 0.18, 2)
+        _, comm_val, cgst_val, sgst_val = compute_fn(m_orders)
+        gst_val = round(cgst_val + sgst_val, 2)
 
         try:
             m_dt = datetime.strptime(m_key, "%Y-%m")
@@ -3722,24 +3820,28 @@ async def get_finance_invoices(
             "downloadUrl": f"/api/partner/finance/commission-invoices/{m_key}/pdf",
         })
 
-    # Include actual store order invoices strictly on or after partner join date
+    # Real order-wise tax invoices (from invoices repo + backfill any delivered orders missing an invoice doc)
+    order_invoices: List[dict] = []
+    seen_order_keys = set()
     try:
         order_inv_res = await invoice_repository.list_for_partner(partner_id, limit=50)
-        valid_inv_items = []
         for inv in order_inv_res.items:
             if inv.customer.name == "Test Customer" or inv.orderNumber == "QP-8BD3" or inv.totals.grandTotal <= 0:
                 continue
             if join_dt and inv.invoiceDate:
                 try:
                     inv_dt = datetime.fromisoformat(str(inv.invoiceDate).replace("Z", "+00:00"))
+                    if inv_dt.tzinfo is None:
+                        inv_dt = inv_dt.replace(tzinfo=timezone.utc)
                     if inv_dt < join_dt:
                         continue
                 except Exception:
                     pass
-            valid_inv_items.append(inv)
-
-        order_invoices = [
-            {
+            if inv.orderNumber:
+                seen_order_keys.add(str(inv.orderNumber))
+            if inv.orderId:
+                seen_order_keys.add(str(inv.orderId))
+            order_invoices.append({
                 "invoiceNumber": inv.invoiceNumber,
                 "orderNumber": inv.orderNumber,
                 "period": (inv.invoiceDate[:10] if inv.invoiceDate else "Recent"),
@@ -3749,15 +3851,82 @@ async def get_finance_invoices(
                 "gstAmount": inv.gst.totalTax,
                 "status": inv.status.capitalize(),
                 "downloadUrl": f"/api/partner/orders/{inv.orderNumber}/invoice/pdf",
-            }
-            for inv in valid_inv_items
-        ]
+            })
     except Exception:
-        order_invoices = []
+        pass
+
+    # Include any real delivered orders not yet stored in `invoices` table so Tax Invoices tab never misses an order
+    for o in orders:
+        oid = str(o.get("_id") or o.get("id") or "")
+        ocode = str(o.get("orderNumber") or o.get("code") or oid.replace("ord-", "").upper())
+        if oid in seen_order_keys or ocode in seen_order_keys:
+            continue
+        totals = o.get("totals") or {}
+        snap = o.get("financialSnapshot") or {}
+        g_tot = float(totals.get("grandTotal") or snap.get("grandTotal") or o.get("totalAmount") or o.get("total") or o.get("amount") or 0.0)
+        if g_tot <= 0:
+            continue
+        gst_amt = float(totals.get("gst") or totals.get("tax") or snap.get("gst") or round(g_tot * 0.05, 2))
+        c_name = str((o.get("customer") or {}).get("name") or o.get("customerName") or "Customer")
+        dt_str = str(o.get("deliveredAt") or o.get("completedAt") or o.get("createdAt") or "")[:10] or "Recent"
+        order_invoices.append({
+            "invoiceNumber": f"QP/{dt_str[:4] or '2026'}/{ocode}",
+            "orderNumber": ocode,
+            "period": dt_str,
+            "date": dt_str,
+            "type": f"Tax Invoice · {c_name}",
+            "amount": round(g_tot, 2),
+            "gstAmount": round(gst_amt, 2),
+            "status": "Issued",
+            "downloadUrl": f"/api/partner/orders/{ocode}/invoice/pdf",
+        })
 
     return {
         "invoices": commission_invoices,
-        "orderInvoices": order_invoices,
+        "orderInvoices": order_invoices[:50],
+    }
+
+
+async def _resolve_commission_export_payload(
+    period_key: str,
+    token: Optional[str],
+    credentials: Optional[HTTPAuthorizationCredentials],
+) -> dict:
+    tok = credentials.credentials if isinstance(credentials, HTTPAuthorizationCredentials) and credentials.credentials else (token if isinstance(token, str) else None)
+    if not tok:
+        raise HTTPException(status_code=401, detail="Authentication required to access GST commission invoice")
+    user = await current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tok))
+    partner_id = await partner_repository.resolve_partner_id(user)
+    ctx = await _build_partner_commission_month_data(partner_id, period_key=period_key)
+    profile = ctx["profile"]
+    partner_suffix = ctx["partner_suffix"]
+    month_orders = [
+        o for o in ctx["valid_orders"]
+        if str(o.get("deliveredAt") or o.get("completedAt") or o.get("createdAt") or o.get("placedAt") or "")[:7] == period_key
+    ]
+    m_gross, comm_val, cgst_val, sgst_val = ctx["compute_fn"](month_orders)
+    try:
+        m_dt = datetime.strptime(period_key, "%Y-%m")
+        period_name = m_dt.strftime("%B %Y")
+    except Exception:
+        period_name = period_key
+
+    return {
+        "partner_suffix": partner_suffix,
+        "payload": {
+            "invoice_number": f"INV/QP/COMM/{period_key.replace('-', '')}/{partner_suffix}",
+            "date": datetime.now(timezone.utc).strftime("%d-%b-%Y"),
+            "period": period_name,
+            "partner_name": profile.get("businessName") or profile.get("storeName") or "Partner Store",
+            "partner_id": partner_id,
+            "partner_gst": profile.get("gstin") or "Unregistered / Composition",
+            "partner_city": profile.get("city") or "",
+            "order_count": len(month_orders),
+            "gross_sales": m_gross,
+            "commission_amount": comm_val,
+            "cgst": cgst_val,
+            "sgst": sgst_val,
+        },
     }
 
 
@@ -3768,67 +3937,14 @@ async def get_commission_invoice_pdf(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
 ) -> Response:
     """Streams official 1-page GST Commission Tax Invoice PDF for partner's monthly ITC claim."""
-    user: Optional[User] = None
-    tok = credentials.credentials if isinstance(credentials, HTTPAuthorizationCredentials) and credentials.credentials else (token if isinstance(token, str) else None)
-    if tok:
-        try:
-            user = await current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tok))
-        except Exception:
-            pass
-
-    partner_id = "PRT-527735"
-    if user:
-        try:
-            partner_id = await partner_repository.resolve_partner_id(user)
-        except Exception:
-            pass
-
-    profile = await database.find_one("partner_profiles", {"_id": partner_id}) or {}
-    orders = await database.find_many(
-        "customer_orders",
-        {
-            "$or": [
-                {"partner.id": partner_id},
-                {"partnerId": partner_id},
-                {"partner_id": partner_id},
-            ],
-            "status": {"$nin": ["cancelled", "rejected"]},
-        },
-    )
-    month_orders = [o for o in orders if str(o.get("createdAt") or o.get("placedAt") or "")[:7] in (period_key, "")]
-    m_gross = sum(float(o.get("totals", {}).get("grandTotal") or o.get("amount") or 0) for o in (month_orders or orders))
-    comm_val = round(m_gross * 0.15, 2)
-    cgst_val = round(comm_val * 0.09, 2)
-    sgst_val = round(comm_val * 0.09, 2)
-
-    try:
-        m_dt = datetime.strptime(period_key, "%Y-%m")
-        period_name = m_dt.strftime("%B %Y")
-    except Exception:
-        period_name = period_key
-
     from app.services.invoice_pdf_generator import generate_commission_invoice_pdf
 
-    partner_suffix = (partner_id.replace("PRT-", "") if partner_id else "527735")[-6:]
-    payload = {
-        "invoice_number": f"INV/QP/COMM/{period_key.replace('-', '')}/{partner_suffix}",
-        "date": datetime.now(timezone.utc).strftime("%d-%b-%Y"),
-        "period": period_name,
-        "partner_name": profile.get("businessName") or "Shree Krishna Lundary",
-        "partner_id": partner_id,
-        "partner_gst": profile.get("gstin") or "Unregistered / Composition",
-        "partner_city": profile.get("city") or "Kasganj, Uttar Pradesh",
-        "order_count": len(month_orders or orders),
-        "gross_sales": m_gross,
-        "commission_amount": comm_val,
-        "cgst": cgst_val,
-        "sgst": sgst_val,
-    }
-    pdf_bytes = generate_commission_invoice_pdf(payload)
+    resolved = await _resolve_commission_export_payload(period_key, token, credentials)
+    pdf_bytes = generate_commission_invoice_pdf(resolved["payload"])
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="QuickPress-Commission-{period_key}-{partner_suffix}.pdf"'},
+        headers={"Content-Disposition": f'inline; filename="QuickPress-Commission-{period_key}-{resolved["partner_suffix"]}.pdf"'},
     )
 
 
@@ -3840,67 +3956,14 @@ async def get_commission_invoice_excel(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
 ) -> Response:
     """Streams official GST Commission Tax Invoice in Excel / CSV format (for GSTR-2B / ITC claim)."""
-    user: Optional[User] = None
-    tok = credentials.credentials if isinstance(credentials, HTTPAuthorizationCredentials) and credentials.credentials else (token if isinstance(token, str) else None)
-    if tok:
-        try:
-            user = await current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tok))
-        except Exception:
-            pass
-
-    partner_id = "PRT-527735"
-    if user:
-        try:
-            partner_id = await partner_repository.resolve_partner_id(user)
-        except Exception:
-            pass
-
-    profile = await database.find_one("partner_profiles", {"_id": partner_id}) or {}
-    orders = await database.find_many(
-        "customer_orders",
-        {
-            "$or": [
-                {"partner.id": partner_id},
-                {"partnerId": partner_id},
-                {"partner_id": partner_id},
-            ],
-            "status": {"$nin": ["cancelled", "rejected"]},
-        },
-    )
-    month_orders = [o for o in orders if str(o.get("createdAt") or o.get("placedAt") or "")[:7] in (period_key, "")]
-    m_gross = sum(float(o.get("totals", {}).get("grandTotal") or o.get("amount") or 0) for o in (month_orders or orders))
-    comm_val = round(m_gross * 0.15, 2)
-    cgst_val = round(comm_val * 0.09, 2)
-    sgst_val = round(comm_val * 0.09, 2)
-
-    try:
-        m_dt = datetime.strptime(period_key, "%Y-%m")
-        period_name = m_dt.strftime("%B %Y")
-    except Exception:
-        period_name = period_key
-
     from app.services.invoice_pdf_generator import generate_commission_invoice_csv
 
-    partner_suffix = (partner_id.replace("PRT-", "") if partner_id else "527735")[-6:]
-    payload = {
-        "invoice_number": f"INV/QP/COMM/{period_key.replace('-', '')}/{partner_suffix}",
-        "date": datetime.now(timezone.utc).strftime("%d-%b-%Y"),
-        "period": period_name,
-        "partner_name": profile.get("businessName") or "Shree Krishna Lundary",
-        "partner_id": partner_id,
-        "partner_gst": profile.get("gstin") or "Unregistered / Composition",
-        "partner_city": profile.get("city") or "Kasganj, Uttar Pradesh",
-        "order_count": len(month_orders or orders),
-        "gross_sales": m_gross,
-        "commission_amount": comm_val,
-        "cgst": cgst_val,
-        "sgst": sgst_val,
-    }
-    csv_text = generate_commission_invoice_csv(payload)
+    resolved = await _resolve_commission_export_payload(period_key, token, credentials)
+    csv_text = generate_commission_invoice_csv(resolved["payload"])
     return Response(
         content=csv_text.encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="QuickPress-Commission-{period_key}-{partner_suffix}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="QuickPress-Commission-{period_key}-{resolved["partner_suffix"]}.csv"'},
     )
 
 

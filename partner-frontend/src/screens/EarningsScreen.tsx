@@ -164,14 +164,56 @@ export function EarningsScreen() {
   const currentCycle = financeData?.currentCycle;
   const pastCycles = financeData?.pastCycles || [];
 
-  const bankDetails = financeData?.bankDetails || {
-    accountHolder: profile?.businessName || profile?.ownerName || "Merchant Partner",
-    bankName: "Bank Account",
-    accountNumberMasked: "•••• ••••",
-    ifsc: "",
-    utr: null,
-    transferMode: "IMPS / NEFT Auto",
-  };
+  const profileAcctDigits = (profile?.accountNumber || "").replace(/\D/g, "");
+  const profileMaskedAcct =
+    profileAcctDigits.length >= 4
+      ? `•••• •••• ${profileAcctDigits.slice(-4)}`
+      : profile?.accountNumber || "";
+
+  const bankDetails = useMemo(() => {
+    const apiBank = financeData?.bankDetails;
+    const apiAcct = apiBank?.accountNumberMasked || "";
+    const apiBankName = apiBank?.bankName || "";
+    const apiHasAccount =
+      apiBank?.isLinked ??
+      (apiAcct.replace(/\D/g, "").length >= 2 &&
+        apiBankName.toLowerCase() !== "bank not linked");
+
+    if (apiBank && (apiHasAccount || !profileAcctDigits)) {
+      return {
+        ...apiBank,
+        accountHolder:
+          apiBank.accountHolder ||
+          profile?.accountHolder ||
+          profile?.businessName ||
+          profile?.ownerName ||
+          "Merchant Partner",
+        bankName: apiBank.bankName || profile?.bankName || "Bank Not Linked",
+        accountNumberMasked: apiAcct || profileMaskedAcct || "—",
+        ifsc: apiBank.ifsc || profile?.ifsc || "",
+        isLinked: Boolean(apiHasAccount),
+        isVerified: Boolean(apiBank.isVerified ?? (apiHasAccount && profile?.isVerified)),
+      };
+    }
+
+    const profileLinked = Boolean(profileAcctDigits && (profile?.ifsc || profile?.bankName));
+    return {
+      accountHolder:
+        profile?.accountHolder ||
+        profile?.businessName ||
+        profile?.ownerName ||
+        "Merchant Partner",
+      bankName: profile?.bankName || (profileLinked ? "Registered Bank" : "Bank Not Linked"),
+      accountNumberMasked: profileMaskedAcct || "—",
+      ifsc: profile?.ifsc || "",
+      upiId: "",
+      isLinked: profileLinked,
+      isVerified: Boolean(profileLinked && profile?.isVerified),
+      utr: apiBank?.utr || null,
+      creditedAt: apiBank?.creditedAt || null,
+      transferMode: apiBank?.transferMode || "IMPS / NEFT Auto",
+    };
+  }, [financeData?.bankDetails, profile, profileAcctDigits, profileMaskedAcct]);
 
   const passbookCycles: PassbookEntry[] = useMemo(() => {
     if (financeData?.passbook && financeData.passbook.length > 0) {
@@ -208,7 +250,9 @@ export function EarningsScreen() {
         grossAmount: currentCycle.grossAmount || 0,
         commissionAmount: currentCycle.commissionAmount || 0,
         tcsAmount: currentCycle.tcsAmount || 0,
-        taxTotal: (currentCycle.commissionAmount || 0) * 0.18 + (currentCycle.tcsAmount || 0),
+        taxTotal:
+          currentCycle.taxTotal ??
+          (currentCycle.commissionAmount || 0) * 0.18 + (currentCycle.tcsAmount || 0),
         netCredit: currentCycle.estPayout,
         bankName: bankDetails.bankName,
         accountNumberMasked: bankDetails.accountNumberMasked,
@@ -286,13 +330,14 @@ export function EarningsScreen() {
     [orderInvoices, searchQuery]
   );
 
-  const totalSettledLifetime = useMemo(
-    () =>
-      passbookCycles
-        .filter((c) => c.status === "SETTLED" || c.status === "PAID")
-        .reduce((sum, c) => sum + (c.netCredit || 0), 0),
-    [passbookCycles]
-  );
+  const totalSettledLifetime = useMemo(() => {
+    if (typeof financeData?.settledLifetime === "number") {
+      return financeData.settledLifetime;
+    }
+    return passbookCycles
+      .filter((c) => c.status === "SETTLED" || c.status === "PAID")
+      .reduce((sum, c) => sum + (c.netCredit || 0), 0);
+  }, [financeData?.settledLifetime, passbookCycles]);
 
   const latestSettledCycle = useMemo(
     () =>
@@ -303,7 +348,10 @@ export function EarningsScreen() {
 
   const currentAccruingBalance = currentCycle?.estPayout || 0;
   const currentCycleGross = currentCycle?.grossAmount || 0;
-  const currentCycleDeduct = Math.max(0, currentCycleGross - currentAccruingBalance);
+  const currentCycleDeduct =
+    typeof currentCycle?.feeAndTaxTotal === "number"
+      ? currentCycle.feeAndTaxTotal
+      : Math.max(0, currentCycleGross - currentAccruingBalance);
 
   // Daily trend chart geometry
   const dailyTrend = financeData?.dailyTrend || [];
@@ -343,9 +391,12 @@ export function EarningsScreen() {
     };
   }, [chartPoints]);
 
-  const commissionPct = financeData?.commissionRatePct || 15;
-  const tcsPct = 1;
-  const takeHomePct = Math.max(0, 100 - commissionPct - tcsPct);
+  const marginSplit = financeData?.realizedMarginSplit;
+  const commissionPct = marginSplit ? marginSplit.commissionPct : financeData?.commissionRatePct || 15;
+  const tcsPct = marginSplit ? marginSplit.taxPct : 1;
+  const takeHomePct = marginSplit
+    ? marginSplit.netPct
+    : Math.max(0, 100 - commissionPct - tcsPct);
 
   return (
     <PartnerLayout activeTab="earnings" title="Settlements & Payouts">
@@ -479,15 +530,29 @@ export function EarningsScreen() {
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                         Payout Destination Rail
                       </span>
-                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                        Verified
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                          bankDetails.isVerified
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : bankDetails.isLinked
+                              ? "border-amber-200 bg-amber-50 text-amber-800"
+                              : "border-rose-200 bg-rose-50 text-rose-700"
+                        }`}
+                      >
+                        {bankDetails.isVerified
+                          ? "Verified"
+                          : bankDetails.isLinked
+                            ? "Linked"
+                            : "Not Linked"}
                       </span>
                     </div>
                     <p className="mt-2.5 text-sm font-bold text-zinc-950">
                       {bankDetails.bankName} · {bankDetails.accountNumberMasked}
                     </p>
                     <p className="mt-0.5 text-[11px] font-medium text-zinc-500 tabular-nums">
+                      {bankDetails.accountHolder ? `${bankDetails.accountHolder} · ` : ""}
                       {bankDetails.ifsc ? `IFSC ${bankDetails.ifsc} · ` : ""}
+                      {bankDetails.upiId ? `UPI ${bankDetails.upiId} · ` : ""}
                       {bankDetails.transferMode}
                     </p>
                   </div>
@@ -824,6 +889,8 @@ export function EarningsScreen() {
                           {hoveredDayIdx !== null && chartPoints[hoveredDayIdx]
                             ? `${chartPoints[hoveredDayIdx]!.item.label}: Net ${inr(
                                 chartPoints[hoveredDayIdx]!.item.netPayout
+                              )} · Gross ${inr(
+                                chartPoints[hoveredDayIdx]!.item.grossAmount
                               )} (${chartPoints[hoveredDayIdx]!.item.orderCount} orders)`
                             : "Net store credits across recent settlement days"}
                         </p>
@@ -903,7 +970,9 @@ export function EarningsScreen() {
                     <div>
                       <h2 className="text-sm font-bold text-zinc-950">Take-Home Margin Split</h2>
                       <p className="text-[11px] font-medium text-zinc-500 mt-0.5">
-                        Net store retention per ₹100 billed
+                        {marginSplit?.grossTotal
+                          ? `Realized split across ₹${Math.round(marginSplit.grossTotal).toLocaleString("en-IN")} billed`
+                          : "Net store retention per ₹100 billed"}
                       </p>
                     </div>
 
@@ -1051,11 +1120,19 @@ export function EarningsScreen() {
                     </div>
 
                     <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-[480px] text-left border-collapse text-xs">
+                      <table className="w-full min-w-[540px] text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-zinc-50/80 border-b border-zinc-100 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                            <th className="py-3 pl-4 pr-3">Invoice &amp; Order</th>
+                            <th className="py-3 px-3">Date &amp; GST</th>
+                            <th className="py-3 px-3 text-right">Amount</th>
+                            <th className="py-3 pl-3 pr-4 text-right">Download</th>
+                          </tr>
+                        </thead>
                         <tbody className="divide-y divide-zinc-100">
                           {filteredOrderInvoices.length === 0 ? (
                             <tr>
-                              <td colSpan={3} className="py-8 text-center text-zinc-500">
+                              <td colSpan={4} className="py-8 text-center text-zinc-500">
                                 No order invoices matched.
                               </td>
                             </tr>
@@ -1071,6 +1148,14 @@ export function EarningsScreen() {
                                       Order #{inv.orderNumber}
                                     </div>
                                   ) : null}
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap">
+                                  <div className="text-zinc-700 tabular-nums">
+                                    {inv.date || inv.period || "—"}
+                                  </div>
+                                  <div className="text-[11px] text-zinc-500 tabular-nums">
+                                    GST {inr(inv.gstAmount || 0)}
+                                  </div>
                                 </td>
                                 <td className="py-3 px-3 text-right font-bold text-zinc-950 tabular-nums whitespace-nowrap">
                                   {inr(inv.amount)}

@@ -1,5 +1,29 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 115)
+
+### Partner Payout Screen, Bank Destination Rail, Cashflow & Tax Invoices Real-Data Overhaul
+
+1. **Real Registered Bank Resolution & Payout Destination Rail (`settlement_engine.py`, `partner.py`, `EarningsScreen.tsx`, `partner-finance-api.ts`):**
+   - Added `resolve_partner_profile_and_bank()` in `backend-python/app/services/settlement_engine.py` querying `partner_bank_accounts`, `partner_profiles`, `admin_partners`, `partners`, and `stores` (`ifscCode` / `ifsc`, `accountHolderName` / `accountHolder`, `bankDetails`) so partners see their exact registered bank account (masked account number, bank name, IFSC, UPI ID, and true `Verified` / `Linked` / `Not Linked` state) with zero hardcoded `"HDFC Bank"` or `"•••• •••• 4545"` fallbacks.
+   - Updated `GET /api/partner/bank` in `backend-python/app/api/partner.py` to fall back cleanly to registration bank details and added `invalidate_partner_finance_cache()` calls on `/onboarding` and `/bank` saves.
+   - Updated `EarningsScreen.tsx` & `partner-finance-api.ts` (`isLinked`, `isVerified`, `upiId`, `profile` registration fallback) to render accurate bank verification state and real holder/IFSC/UPI metadata.
+
+2. **Real Settlement Math, Zero Fake Bonuses/UTRs & Live Cashflow Margin Split (`settlement_engine.py`, `EarningsScreen.tsx`):**
+   - Removed automatic fabricated `100.0`/`50.0` bonus credits and random `NPCI{randint}` fallback UTRs from `settlement_engine.py` (`compute_cycle_breakdown`), reading only real incentive/disbursal ledger records (`utr = None` when unpaid) while preserving exact statutory GST/194O cycle math.
+   - Computed real IST upcoming Monday `payoutDate`, exact `feeAndTaxTotal`, `taxTotal`, `settledLifetime`, rolling 7-day IST `dailyTrend`, and `realizedMarginSplit` in `get_overview()`, wiring all of them directly into `EarningsScreen.tsx` (Summary Cards, SVG Daily Payout Trajectory tooltip, and Take-Home Margin Split bars).
+
+3. **Real Monthly Commission & Order-Wise Tax Invoices (`partner.py`, `invoice_repositories.py`, `EarningsScreen.tsx`):**
+   - Fixed `invoice_repository.list_for_partner()` in `backend-python/app/db/invoice_repositories.py` to match `partnerId`, `partner_id`, and `partner.id` across `PRT-` prefix variants.
+   - Extracted shared `_build_partner_commission_month_data()` in `backend-python/app/api/partner.py` for `/finance/invoices`, `/pdf`, and `/excel`, removing hardcoded `"PRT-527735"`, `"Shree Krishna Lundary"`, and cross-month `month_orders or orders` fallbacks, requiring bearer/token auth on commission PDF/Excel downloads, and backfilling missing order-wise tax invoice rows from delivered orders.
+   - Added explicit `Invoice & Order`, `Date & GST`, `Amount`, and `Download` columns in `EarningsScreen.tsx`.
+
+4. **Verification:**
+   - Added 3 regression tests in `backend-python/tests/test_partner_real_settlements.py`; ran `pytest tests/test_partner_real_settlements.py tests/test_cross_project_finance_sync.py tests/test_finance_rules_precision.py tests/test_live_order_e2e_full_lifecycle.py -v`: **13 passed**.
+   - Ran `cd partner-frontend && npm run build`: exited cleanly (`0`).
+
+---
+
 ## Session: December 4, 2026 (Part 114)
 
 ### Production Android Release Signing Keystore, TLS Manifest Hardening & Signed Release APKs/AABs

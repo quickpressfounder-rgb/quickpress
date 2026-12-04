@@ -57,6 +57,18 @@ export type FinanceOverviewResponse = {
     grossAmount?: number;
     commissionAmount?: number;
     tcsAmount?: number;
+    taxTotal?: number;
+    feeAndTaxTotal?: number;
+  };
+  settledLifetime?: number;
+  realizedMarginSplit?: {
+    netPct: number;
+    commissionPct: number;
+    taxPct: number;
+    grossTotal?: number;
+    netTotal?: number;
+    commissionTotal?: number;
+    taxTotal?: number;
   };
   pastCycles: {
     cycleId: string;
@@ -91,6 +103,9 @@ export type FinanceOverviewResponse = {
     bankName: string;
     accountNumberMasked: string;
     ifsc: string;
+    upiId?: string;
+    isLinked?: boolean;
+    isVerified?: boolean;
     utr?: string | null;
     creditedAt?: string | null;
     transferMode: string;

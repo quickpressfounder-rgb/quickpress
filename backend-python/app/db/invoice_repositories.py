@@ -482,11 +482,24 @@ class InvoiceRepository:
             if existing is None:
                 await self._build(None, order)
 
+        p_str = str(partner_id).strip()
+        p_cands = [p_str]
+        if p_str.upper().startswith("PRT-"):
+            p_cands.append(p_str[4:])
+        elif p_str.isalnum():
+            p_cands.append(f"PRT-{p_str}")
+
         documents = await database.find_many(
             INVOICES,
             {
                 "$and": [
-                    {"$or": [{"partner_id": partner_id}, {"partner.id": partner_id}]},
+                    {
+                        "$or": [
+                            {"partner_id": {"$in": p_cands}},
+                            {"partnerId": {"$in": p_cands}},
+                            {"partner.id": {"$in": p_cands}},
+                        ]
+                    },
                     {"status": {"$ne": "cancelled"}},
                 ]
             },

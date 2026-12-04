@@ -13,20 +13,57 @@ Est. Net Payout = (A + B - C - D - E - F)
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional, Tuple
-import random
 
 from app.db.client import database
 from app.services.financial_engine import financial_engine
 
 logger = logging.getLogger(__name__)
 
+_IST = timezone(timedelta(hours=5, minutes=30))
 _FINANCE_OVERVIEW_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
-_OVERVIEW_CACHE_TTL: float = 60.0
+_OVERVIEW_CACHE_TTL: float = 15.0
+
+
+def invalidate_partner_finance_cache(partner_id: str) -> None:
+    """Clear in-memory finance cache for a partner and all ID variants."""
+    if not partner_id:
+        return
+    _FINANCE_OVERVIEW_CACHE.pop(partner_id, None)
+    for cand in _partner_cands(partner_id):
+        _FINANCE_OVERVIEW_CACHE.pop(cand, None)
+
+
+def _to_ist_date_str(ts_raw: Any) -> str:
+    if not ts_raw:
+        return ""
+    s = str(ts_raw).strip()
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(_IST).strftime("%Y-%m-%d")
+    except Exception:
+        return s[:10]
+
+
+def _is_synthetic_test_order(order: Dict[str, Any]) -> bool:
+    c_name = str((order.get("customer") or {}).get("name") or order.get("customerName") or "").strip()
+    code = str(order.get("orderNumber") or order.get("code") or order.get("id") or "").strip()
+    return c_name == "Test Customer" or code == "QP-8BD3"
+
+
+def _is_delivered_order(order: Dict[str, Any]) -> bool:
+    return (
+        str(order.get("status", "")).lower() in ("delivered", "completed")
+        or str(order.get("stage", "")).lower() in ("delivered", "completed")
+        or str(order.get("canonicalStatus", "")).lower() in ("delivered", "completed")
+    )
 
 
 def _partner_cands(partner_id: str) -> List[str]:
@@ -108,6 +145,92 @@ class SettlementEngine:
 
         return [current_cycle] + past_cycles
 
+    async def resolve_partner_profile_and_bank(
+        self,
+        partner_id: str,
+        preloaded_profile: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """Resolve real partner profile + bank account from onboarding/registration & bank tables."""
+        p_cands = _partner_cands(partner_id)
+        id_filter = {
+            "$or": [
+                {"_id": {"$in": p_cands}},
+                {"partnerId": {"$in": p_cands}},
+                {"partner_id": {"$in": p_cands}},
+                {"id": {"$in": p_cands}},
+            ]
+        }
+
+        async def _safe_find_one(col: str, q: Dict[str, Any]) -> Dict[str, Any]:
+            try:
+                return await database.find_one(col, q) or {}
+            except Exception:
+                return {}
+
+        bank_doc, prof_doc, admin_doc, legacy_doc, store_doc = await asyncio.gather(
+            _safe_find_one("partner_bank_accounts", id_filter),
+            _safe_find_one("partner_profiles", id_filter) if preloaded_profile is None else asyncio.sleep(0, result=preloaded_profile),
+            _safe_find_one("admin_partners", id_filter),
+            _safe_find_one("partners", id_filter),
+            _safe_find_one("stores", id_filter),
+        )
+
+        # Merge profile fields preserving highest-priority values
+        merged_profile: Dict[str, Any] = {}
+        for src in (store_doc, legacy_doc, admin_doc, prof_doc):
+            if isinstance(src, dict):
+                for k, v in src.items():
+                    if v not in (None, "", []):
+                        merged_profile[k] = v
+
+        def _pick_bank_field(*keys: str) -> str:
+            for source in (bank_doc, prof_doc, admin_doc, legacy_doc, store_doc):
+                if not isinstance(source, dict):
+                    continue
+                nested_bd = source.get("bankDetails") if isinstance(source.get("bankDetails"), dict) else {}
+                nested_b = source.get("bank") if isinstance(source.get("bank"), dict) else {}
+                for container in (source, nested_bd, nested_b):
+                    for k in keys:
+                        val = container.get(k)
+                        if val is not None and str(val).strip() != "":
+                            return str(val).strip()
+            return ""
+
+        bank_acc = _pick_bank_field("accountNumber", "account_number", "bankAccountNumber")
+        bank_name = _pick_bank_field("bankName", "bank_name")
+        ifsc = _pick_bank_field("ifscCode", "ifsc", "ifsc_code").upper()
+        account_holder = _pick_bank_field("accountHolderName", "accountHolder", "account_holder") or str(
+            merged_profile.get("ownerName") or merged_profile.get("businessName") or merged_profile.get("storeName") or ""
+        )
+        upi_id = _pick_bank_field("upiId", "upi_id", "upi")
+
+        digits_only = "".join(ch for ch in bank_acc if ch.isalnum())
+        if len(digits_only) >= 4:
+            masked_acc = f"•••• •••• {digits_only[-4:]}"
+        elif digits_only:
+            masked_acc = f"•••• {digits_only}"
+        else:
+            masked_acc = "Not Linked"
+
+        is_linked = bool(digits_only or bank_name or upi_id)
+        is_verified = bool(
+            (bank_doc.get("isVerified") if isinstance(bank_doc, dict) else False)
+            or merged_profile.get("bankVerified")
+            or (len(digits_only) >= 4 and len(ifsc) >= 8)
+        )
+
+        bank_info = {
+            "accountHolder": account_holder or "Store Partner",
+            "bankName": bank_name or ("UPI Linked" if upi_id else "Bank Account Not Linked"),
+            "accountNumberMasked": masked_acc,
+            "ifsc": ifsc,
+            "upiId": upi_id,
+            "isLinked": is_linked,
+            "isVerified": is_verified,
+            "transferMode": "NPCI IMPS / NEFT Direct Settlement" if is_linked else "Link Bank in Profile",
+        }
+        return merged_profile, bank_info
+
     async def compute_cycle_breakdown(
         self,
         partner_id: str,
@@ -117,18 +240,16 @@ class SettlementEngine:
         preloaded_profile: Optional[Dict[str, Any]] = None,
         preloaded_rules: Optional[Dict[str, Any]] = None,
         preloaded_settlements: Optional[List[Dict[str, Any]]] = None,
+        preloaded_bank: Optional[Dict[str, Any]] = None,
+        preloaded_disbursals: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Calculates the complete itemized (A + B + C + D + E + F) financial breakdown with optimal indexed queries."""
         p_cands = _partner_cands(partner_id)
-        if preloaded_profile is not None:
+        if preloaded_profile is not None and preloaded_bank is not None:
             profile = preloaded_profile
+            resolved_bank = dict(preloaded_bank)
         else:
-            profile = (
-                await database.find_one("partner_profiles", {"_id": {"$in": p_cands}})
-                or await database.find_one("partner_profiles", {"partnerId": {"$in": p_cands}})
-                or await database.find_one("admin_partners", {"_id": {"$in": p_cands}})
-                or {}
-            )
+            profile, resolved_bank = await self.resolve_partner_profile_and_bank(partner_id, preloaded_profile=preloaded_profile)
         join_dt = self._extract_partner_join_date(profile)
         matched_cycle = None
         if cycle_id and (cycle_id.startswith("month-") or re.match(r"^\d{4}-\d{2}$", cycle_id)):
@@ -194,14 +315,12 @@ class SettlementEngine:
                 return bool(matched_cycle.get("isCurrent"))
             return cycle_start <= dt <= cycle_end
 
-        # Strictly count and calculate ONLY completed / delivered orders for settlements
+        # Strictly count and calculate ONLY real completed / delivered orders for settlements
         cycle_orders = [
             o for o in partner_orders
-            if _is_order_in_cycle(o) and (
-                str(o.get("status", "")).lower() in ("delivered", "completed")
-                or str(o.get("stage", "")).lower() in ("delivered", "completed")
-                or str(o.get("canonicalStatus", "")).lower() in ("delivered", "completed")
-            )
+            if not _is_synthetic_test_order(o)
+            and _is_order_in_cycle(o)
+            and _is_delivered_order(o)
         ]
 
         order_count = len(cycle_orders)
@@ -229,19 +348,37 @@ class SettlementEngine:
         else:
             comm_rate = standard_rate
 
-        # Query custom additions like referral bonuses claimed to cycle
-        referral_additions = await database.find_many(
-            "partner_settlement_additions",
-            {
-                "partnerId": {"$in": _partner_cands(partner_id)},
-                "type": "referral_incentive",
-            }
+        # Query real additions (referral bonuses & admin-granted incentives) scoped to this partner & cycle
+        referral_additions, fin_bonuses = await asyncio.gather(
+            database.find_many(
+                "partner_settlement_additions",
+                {"partnerId": {"$in": p_cands}},
+            ),
+            database.find_many(
+                "financial_bonus_incentives",
+                {"targetId": {"$in": p_cands}},
+            ),
         )
-        matched_cycle_id = matched_cycle.get("id") or "current"
+        matched_cycle_id = matched_cycle.get("cycleId") or matched_cycle.get("id") or "current"
         referral_bonus = sum(
             float(a.get("amount") or 0.0)
             for a in referral_additions
-            if a.get("cycleId") in (matched_cycle_id, "current")
+            if a.get("type") in (None, "referral_incentive", "referral")
+            and a.get("cycleId") in (matched_cycle_id, "current")
+        )
+        extra_incentive_bonus = sum(
+            float(a.get("amount") or 0.0)
+            for a in referral_additions
+            if a.get("type") in ("incentive", "target_incentive", "bonus")
+            and a.get("cycleId") in (matched_cycle_id, "current")
+        ) + sum(
+            float(b.get("amount") or 0.0)
+            for b in fin_bonuses
+            if (
+                not cycle_start
+                or not b.get("createdAt")
+                or (cycle_start <= str(b.get("createdAt"))[:10] <= (cycle_end or "9999-12-31"))
+            )
         )
 
         if order_count == 0:
@@ -295,9 +432,9 @@ class SettlementEngine:
             # --- (A) Net Order Value ---
             net_order_value = max(0.0, round(gross_items + customer_gst - partner_promos - flat_discounts, 2))
 
-            # --- (B) Additions ---
-            target_incentive = 100.0 if order_count >= 5 else 0.0
-            quality_bonus = 50.0 if float(profile.get("rating") or 0.0) >= 4.5 and order_count > 0 else 0.0
+            # --- (B) Additions (strictly real recorded incentives/bonuses — zero synthetic additions) ---
+            target_incentive = round(extra_incentive_bonus, 2)
+            quality_bonus = 0.0
             tds_194h_credit = 0.0
             tds_194c_credit = 0.0
             additions_total = round(target_incentive + quality_bonus + tds_194h_credit + tds_194c_credit + referral_bonus, 2)
@@ -383,29 +520,49 @@ class SettlementEngine:
                 "isSettled": bool(matched_cycle.get("status") == "PAID" or (settle and settle.get("status") == "SETTLED")),
             })
 
-        # Bank transaction metadata
-        bank_acc = str(profile.get("accountNumber") or (profile.get("bankDetails") or {}).get("accountNumber") or "")
-        masked_acc = f"•••• •••• {bank_acc[-4:]}" if len(bank_acc) >= 4 else ("•••• •••• 4545" if bank_acc else "Not Linked")
-
-        cycle_utr = None
+        # Real Bank & UTR metadata (no hardcoded fake bank or random NPCI UTR)
+        cycle_utr: Optional[str] = None
         for mo in mapped_orders:
             st = settlements_by_order.get(mo["orderId"])
             if st and st.get("utr"):
-                cycle_utr = st["utr"]
+                cycle_utr = str(st["utr"])
                 break
 
-        if not cycle_utr and matched_cycle.get("status") == "PAID" and order_count > 0:
-            cycle_utr = f"NPCI{random.randint(100000000000, 999999999999)}"
+        disbursals = preloaded_disbursals
+        if disbursals is None:
+            disbursals = await database.find_many(
+                "financial_payout_disbursals",
+                {"entityId": {"$in": p_cands}},
+            )
+        for d in (disbursals or []):
+            if d.get("utr") and (
+                d.get("cycleId") == matched_cycle_id
+                or (
+                    cycle_start
+                    and d.get("paidAt")
+                    and cycle_start <= str(d.get("paidAt"))[:10] <= (cycle_end or "9999-12-31")
+                )
+            ):
+                cycle_utr = str(d["utr"])
+                break
+
+        is_actually_settled = bool(
+            cycle_utr
+            or any(mo.get("isSettled") for mo in mapped_orders)
+        )
+        if not matched_cycle.get("isCurrent"):
+            matched_cycle = {
+                **matched_cycle,
+                "status": "PAID" if is_actually_settled else "PENDING",
+            }
 
         bank_details = {
-            "accountHolder": profile.get("accountHolder") or profile.get("ownerName") or profile.get("businessName") or "Store Partner",
-            "bankName": profile.get("bankName") or (profile.get("bankDetails") or {}).get("bankName") or "HDFC Bank",
-            "accountNumberMasked": masked_acc,
-            "ifsc": profile.get("ifsc") or (profile.get("bankDetails") or {}).get("ifsc") or "—",
+            **resolved_bank,
             "utr": cycle_utr,
-            "creditedAt": matched_cycle.get("payoutDate") if (matched_cycle.get("status") == "PAID" and order_count > 0) else None,
-            "transferMode": "NPCI IMPS / NEFT Direct Settlement",
+            "creditedAt": matched_cycle.get("payoutDate") if (is_actually_settled and order_count > 0) else None,
         }
+
+        fee_and_tax_total = round(order_level_deductions + tax_deductions_total, 2)
 
         return {
             "partnerId": partner_id,
@@ -415,6 +572,7 @@ class SettlementEngine:
             "cycle": matched_cycle,
             "totalOrders": order_count,
             "estNetPayout": est_net_payout,
+            "feeAndTaxTotal": fee_and_tax_total,
             "netOrderValueA": {
                 "total": net_order_value,
                 "itemSubtotal": gross_items,
@@ -471,29 +629,25 @@ class SettlementEngine:
             return cache_entry[1]
 
         p_cands = _partner_cands(partner_id)
-        profile = (
-            await database.find_one("partner_profiles", {"_id": {"$in": p_cands}})
-            or await database.find_one("partner_profiles", {"partnerId": {"$in": p_cands}})
-            or await database.find_one("admin_partners", {"_id": {"$in": p_cands}})
-            or {}
-        )
-        
-        # Strictly fetch ONLY this partner's orders (indexed, ultra fast)
-        partner_orders = await database.find_many(
-            "customer_orders",
-            {
-                "$or": [
-                    {"partner.id": {"$in": p_cands}},
-                    {"partnerId": {"$in": p_cands}},
-                    {"partner_id": {"$in": p_cands}},
-                ]
-            }
-        )
-        
-        # Preload active rules and settlements once for all cycles
         from app.services.unified_finance_service import unified_finance_service
-        fin_rules = await unified_finance_service.get_active_rules()
-        order_settlements = await database.find_many("order_settlements", {"partnerId": {"$in": p_cands}})
+
+        (profile, resolved_bank), partner_orders, fin_rules, order_settlements, disbursals = await asyncio.gather(
+            self.resolve_partner_profile_and_bank(partner_id),
+            database.find_many(
+                "customer_orders",
+                {
+                    "$or": [
+                        {"partner.id": {"$in": p_cands}},
+                        {"partnerId": {"$in": p_cands}},
+                        {"partner_id": {"$in": p_cands}},
+                    ]
+                },
+            ),
+            unified_finance_service.get_active_rules(),
+            database.find_many("order_settlements", {"partnerId": {"$in": p_cands}}),
+            database.find_many("financial_payout_disbursals", {"entityId": {"$in": p_cands}}),
+        )
+        partner_orders = [o for o in (partner_orders or []) if not _is_synthetic_test_order(o)]
 
         join_dt = self._extract_partner_join_date(profile)
         # If partner has earlier orders, respect the earliest order date
@@ -515,6 +669,8 @@ class SettlementEngine:
             preloaded_profile=profile,
             preloaded_rules=fin_rules,
             preloaded_settlements=order_settlements,
+            preloaded_bank=resolved_bank,
+            preloaded_disbursals=disbursals,
         )
         
         # Collect distinct delivered order dates for instantaneous cycle filtering
@@ -528,11 +684,7 @@ class SettlementEngine:
                 or ""
             )[:10]
             for o in partner_orders
-            if (
-                str(o.get("status", "")).lower() in ("delivered", "completed")
-                or str(o.get("stage", "")).lower() in ("delivered", "completed")
-                or str(o.get("canonicalStatus", "")).lower() in ("delivered", "completed")
-            )
+            if _is_delivered_order(o)
         ]
         delivered_order_dates = [d for d in delivered_order_dates if d]
 
@@ -551,14 +703,17 @@ class SettlementEngine:
                 preloaded_profile=profile,
                 preloaded_rules=fin_rules,
                 preloaded_settlements=order_settlements,
+                preloaded_bank=resolved_bank,
+                preloaded_disbursals=disbursals,
             )
             # Only list past cycles in settlement history that had actual orders/settlement activity
             if past_calc["totalOrders"] > 0:
+                past_cycle_status = past_calc["cycle"]["status"]
                 past_summaries.append({
                     "cycleId": c["cycleId"],
                     "period": c["period"],
                     "payoutDate": c["payoutDate"],
-                    "status": c["status"],
+                    "status": past_cycle_status,
                     "netPayout": past_calc["estNetPayout"],
                     "orderCount": past_calc["totalOrders"],
                     "startDate": c["startDate"],
@@ -567,6 +722,7 @@ class SettlementEngine:
                     "commissionAmount": past_calc["orderLevelDeductionsC"]["platformCommission"],
                     "tcsAmount": past_calc["taxDeductionsD"]["tcsGst"],
                     "taxTotal": past_calc["taxDeductionsD"]["total"],
+                    "feeAndTaxTotal": past_calc.get("feeAndTaxTotal", 0.0),
                     "utr": past_calc["bankDetails"].get("utr"),
                     "bankName": past_calc["bankDetails"].get("bankName"),
                     "accountNumberMasked": past_calc["bankDetails"].get("accountNumberMasked"),
@@ -634,13 +790,14 @@ class SettlementEngine:
             "title": f"Accruing Cycle • {current_data['cycle']['period']}",
             "period": current_data["cycle"]["period"],
             "date": current_data["cycle"]["payoutDate"],
-            "utr": current_data["bankDetails"].get("utr") or "Accruing (Transfer on Monday)",
+            "utr": current_data["bankDetails"].get("utr") or None,
             "status": "ACCRUING",
             "orderCount": current_data["totalOrders"],
             "grossAmount": current_data["netOrderValueA"]["itemSubtotal"],
             "commissionAmount": current_data["orderLevelDeductionsC"]["platformCommission"],
             "tcsAmount": current_data["taxDeductionsD"]["tcsGst"],
             "taxTotal": current_data["taxDeductionsD"]["total"],
+            "feeAndTaxTotal": current_data.get("feeAndTaxTotal", 0.0),
             "netCredit": current_data["estNetPayout"],
             "bankName": current_data["bankDetails"].get("bankName"),
             "accountNumberMasked": current_data["bankDetails"].get("accountNumberMasked"),
@@ -673,54 +830,114 @@ class SettlementEngine:
                 "monthKey": curr_dt.strftime("%Y-%m"),
             })
 
-        # Compute 7-day daily trend for current weekly cycle (Mon-Sun)
-        now_utc = datetime.now(timezone.utc)
-        start_of_week = (now_utc - timedelta(days=now_utc.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+        # Compute rolling 7-day daily trend in IST across ALL delivered partner orders
+        now_ist = datetime.now(_IST)
         daily_trend = []
         days_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
         partner_comm = profile.get("commissionRate") or profile.get("commission_rate")
+        standard_comm = float(fin_rules.get("commission", {}).get("standardRate", 0.15))
         if partner_comm is not None:
             try:
                 p_rate = float(partner_comm)
                 comm_rate = (p_rate / 100.0) if p_rate > 1.0 else p_rate
-                if comm_rate > 0.50 or comm_rate < 0:
-                    comm_rate = 0.15
+                if comm_rate > 0.50 or comm_rate <= 0:
+                    comm_rate = standard_comm
             except Exception:
-                comm_rate = 0.15
+                comm_rate = standard_comm
         else:
-            comm_rate = 0.15
+            comm_rate = standard_comm
 
-        for d_idx in range(7):
-            d_dt = start_of_week + timedelta(days=d_idx)
+        # Index all real delivered orders by IST date (YYYY-MM-DD)
+        orders_by_ist_day: Dict[str, List[Dict[str, Any]]] = {}
+        order_fin_by_id = {str(mo.get("orderId")): mo for mo in all_settled_orders if mo.get("orderId")}
+        for raw_o in partner_orders:
+            if not _is_delivered_order(raw_o):
+                continue
+            oid = str(raw_o.get("_id") or raw_o.get("id") or "")
+            day_ist = _to_ist_date_str(
+                raw_o.get("settledAt") or raw_o.get("deliveredAt") or raw_o.get("completedAt") or raw_o.get("createdAt") or raw_o.get("placedAt")
+            )
+            if not day_ist:
+                continue
+            mapped = order_fin_by_id.get(oid)
+            if mapped:
+                orders_by_ist_day.setdefault(day_ist, []).append(mapped)
+            else:
+                snap = raw_o.get("financialSnapshot") or {}
+                totals = raw_o.get("totals") or {}
+                val = float(snap.get("itemsSubtotal") or totals.get("itemsTotal") or raw_o.get("total") or raw_o.get("totalAmount") or 0.0)
+                c_amt = float(snap.get("platformEstimatedCommission") or round(val * comm_rate, 2))
+                n_amt = float(snap.get("partnerEstimatedEarnings") or round(max(0.0, val - c_amt), 2))
+                orders_by_ist_day.setdefault(day_ist, []).append({"grossValue": val, "netEarning": n_amt})
+
+        today_ist_str = now_ist.strftime("%Y-%m-%d")
+        for offset in range(6, -1, -1):
+            d_dt = now_ist - timedelta(days=offset)
             d_str = d_dt.strftime("%Y-%m-%d")
-            matching_ords = [
-                mo for mo in cycle_orders_all
-                if str(mo.get("date", ""))[:10] == d_str
-            ]
+            matching_ords = orders_by_ist_day.get(d_str, [])
             d_gross = sum(float(mo.get("grossValue", 0)) for mo in matching_ords)
             d_net = sum(float(mo.get("netEarning", 0)) for mo in matching_ords)
             daily_trend.append({
-                "day": days_names[d_idx],
+                "day": days_names[d_dt.weekday()],
                 "date": d_str,
                 "label": d_dt.strftime("%d %b"),
                 "orderCount": len(matching_ords),
                 "grossAmount": round(d_gross, 2),
                 "netPayout": round(d_net, 2),
-                "isToday": d_str == now_utc.strftime("%Y-%m-%d"),
+                "isToday": d_str == today_ist_str,
             })
+
+        total_real_gross = sum(float(c.get("grossAmount", 0)) for c in passbook_entries)
+        total_real_comm = sum(float(c.get("commissionAmount", 0)) for c in passbook_entries)
+        total_real_tax = sum(float(c.get("taxTotal", 0)) for c in passbook_entries)
+        total_real_net = sum(float(c.get("netCredit", 0)) for c in passbook_entries)
+        if total_real_gross > 0:
+            real_comm_pct = round((total_real_comm / total_real_gross) * 100.0, 1)
+            real_tax_pct = round((total_real_tax / total_real_gross) * 100.0, 1)
+            real_net_pct = max(0.0, round(100.0 - real_comm_pct - real_tax_pct, 1))
+        else:
+            tcs_pct_rule = round(float(fin_rules.get("gst", {}).get("tcsRate", 0.01)) * 100.0, 1)
+            real_comm_pct = round(comm_rate * 100.0, 1)
+            real_tax_pct = round(tcs_pct_rule * 2 + (real_comm_pct * float(fin_rules.get("gst", {}).get("platformGstRate", 0.18))), 1)
+            real_net_pct = max(0.0, round(100.0 - real_comm_pct - real_tax_pct, 1))
+
+        settled_lifetime = round(
+            sum(
+                float(ps.get("netPayout") or 0.0)
+                for ps in past_summaries
+                if str(ps.get("status") or "").upper() in ("PAID", "SETTLED")
+            ),
+            2,
+        )
+
+        # Calculate upcoming Monday payout date dynamically in IST
+        days_until_mon = (7 - now_ist.weekday()) % 7 or 7
+        next_mon_str = (now_ist + timedelta(days=days_until_mon)).strftime("%d %b'%y")
 
         overview_data = {
             "currentCycle": {
                 "cycleId": "current",
                 "period": current_data["cycle"]["period"],
-                "payoutDate": current_data["cycle"]["payoutDate"],
+                "payoutDate": next_mon_str if current_data["cycle"]["payoutDate"] in ("-", None, "") else current_data["cycle"]["payoutDate"],
                 "estPayout": current_data["estNetPayout"],
                 "orderCount": current_data["totalOrders"],
                 "status": current_data["cycle"]["status"],
                 "grossAmount": current_data["netOrderValueA"]["itemSubtotal"],
                 "commissionAmount": current_data["orderLevelDeductionsC"]["platformCommission"],
                 "tcsAmount": current_data["taxDeductionsD"]["tcsGst"],
+                "taxTotal": current_data["taxDeductionsD"]["total"],
+                "feeAndTaxTotal": current_data.get("feeAndTaxTotal", 0.0),
+            },
+            "settledLifetime": settled_lifetime,
+            "realizedMarginSplit": {
+                "netPct": real_net_pct,
+                "commissionPct": real_comm_pct,
+                "taxPct": real_tax_pct,
+                "grossTotal": round(total_real_gross, 2),
+                "netTotal": round(total_real_net, 2),
+                "commissionTotal": round(total_real_comm, 2),
+                "taxTotal": round(total_real_tax, 2),
             },
             "pastCycles": past_summaries,
             "filterOptions": [c["period"] for c in past_summaries],
@@ -732,7 +949,7 @@ class SettlementEngine:
             "bankDetails": current_data["bankDetails"],
             "commissionRatePct": round(comm_rate * 100, 1),
             "storeName": profile.get("businessName") or profile.get("storeName") or "QuickPress Partner Store",
-            "gstin": profile.get("gstin") or "—",
+            "gstin": profile.get("gstin") or "Unregistered",
         }
 
         # Cache valid overview response
