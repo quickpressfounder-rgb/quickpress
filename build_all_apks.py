@@ -111,6 +111,15 @@ def sync_assets(src_dir, dst_dir):
         shutil.rmtree(dst_dir)
     shutil.copytree(src_dir, dst_dir)
 
+def clean_ds_store(root_path):
+    """Remove macOS .DS_Store files that interfere with Gradle :app:clean."""
+    for dirpath, _, filenames in os.walk(root_path):
+        if ".DS_Store" in filenames:
+            try:
+                os.remove(os.path.join(dirpath, ".DS_Store"))
+            except OSError:
+                pass
+
 def copy_to_artifacts(src_apk, apk_name, apks_dir):
     target = os.path.join(apks_dir, apk_name)
     shutil.copy2(src_apk, target)
@@ -174,17 +183,18 @@ def build_customer(apks_dir):
             json.dump(cfg, f, indent=2)
 
     cust_android_dir = os.path.join(ROOT_DIR, "customer-frontend", "android")
-    run_cmd("./gradlew clean assembleDebug", cust_android_dir)
+    clean_ds_store(cust_android_dir)
+    run_cmd("./gradlew clean assembleRelease", cust_android_dir)
 
-    cust_apk_src = os.path.join(cust_android_dir, "app", "build", "outputs", "apk", "debug", "app-debug.apk")
+    cust_apk_src = os.path.join(cust_android_dir, "app", "build", "outputs", "apk", "release", "app-release.apk")
     if os.path.exists(cust_apk_src):
         copy_to_artifacts(cust_apk_src, "QuickPress-Customer.apk", apks_dir)
     else:
-        raise RuntimeError("Customer APK build artifact not found!")
+        raise RuntimeError("Signed Customer release APK artifact not found!")
 
-    # Build AAB for Play Store
-    run_cmd("./gradlew bundleDebug", cust_android_dir)
-    cust_aab_src = os.path.join(cust_android_dir, "app", "build", "outputs", "bundle", "debug", "app-debug.aab")
+    # Build Signed Release AAB for Play Store
+    run_cmd("./gradlew bundleRelease", cust_android_dir)
+    cust_aab_src = os.path.join(cust_android_dir, "app", "build", "outputs", "bundle", "release", "app-release.aab")
     if os.path.exists(cust_aab_src):
         copy_to_artifacts(cust_aab_src, "QuickPress-Customer.aab", apks_dir)
 
@@ -219,18 +229,19 @@ def build_partner(apks_dir):
             json.dump(cfg, f, indent=2)
 
     part_android_dir = os.path.join(ROOT_DIR, "partner-frontend", "android")
-    run_cmd("./gradlew clean assembleDebug", part_android_dir)
+    clean_ds_store(part_android_dir)
+    run_cmd("./gradlew clean assembleRelease", part_android_dir)
 
-    part_apk_src = os.path.join(part_android_dir, "app", "build", "outputs", "apk", "debug", "app-debug.apk")
+    part_apk_src = os.path.join(part_android_dir, "app", "build", "outputs", "apk", "release", "app-release.apk")
     if os.path.exists(part_apk_src):
         copy_to_artifacts(part_apk_src, "QuickPress-Partner.apk", apks_dir)
     else:
-        raise RuntimeError("Partner APK build artifact not found!")
+        raise RuntimeError("Signed Partner release APK artifact not found!")
 
-    # Build AAB for Play Store
-    print("\n--- [Partner App] Building Google Play Store AAB Bundle ---")
-    run_cmd("./gradlew bundleDebug", part_android_dir)
-    part_aab_src = os.path.join(part_android_dir, "app", "build", "outputs", "bundle", "debug", "app-debug.aab")
+    # Build Signed Release AAB for Play Store
+    print("\n--- [Partner App] Building Google Play Store Signed Release AAB Bundle ---")
+    run_cmd("./gradlew bundleRelease", part_android_dir)
+    part_aab_src = os.path.join(part_android_dir, "app", "build", "outputs", "bundle", "release", "app-release.aab")
     if os.path.exists(part_aab_src):
         copy_to_artifacts(part_aab_src, "QuickPress-Partner.aab", apks_dir)
 
@@ -256,18 +267,19 @@ def build_rider(apks_dir):
             json.dump(cfg, f, indent=2)
 
     rdr_android_dir = os.path.join(ROOT_DIR, "rider-frontend", "android")
-    # 1. Build APK (for direct device installation)
-    run_cmd("./gradlew clean assembleDebug", rdr_android_dir)
-    rdr_apk_src = os.path.join(rdr_android_dir, "app", "build", "outputs", "apk", "debug", "app-debug.apk")
+    clean_ds_store(rdr_android_dir)
+    # 1. Build Signed Release APK (for direct device installation)
+    run_cmd("./gradlew clean assembleRelease", rdr_android_dir)
+    rdr_apk_src = os.path.join(rdr_android_dir, "app", "build", "outputs", "apk", "release", "app-release.apk")
     if os.path.exists(rdr_apk_src):
         copy_to_artifacts(rdr_apk_src, "QuickPress-Captain.apk", apks_dir)
     else:
-        raise RuntimeError("Rider APK build artifact not found!")
+        raise RuntimeError("Signed Rider release APK build artifact not found!")
 
-    # 2. Build AAB (for Google Play Console)
-    print("\n--- [Rider App] Building Google Play Store AAB Bundle ---")
-    run_cmd("./gradlew bundleDebug", rdr_android_dir)
-    rdr_aab_src = os.path.join(rdr_android_dir, "app", "build", "outputs", "bundle", "debug", "app-debug.aab")
+    # 2. Build Signed Release AAB (for Google Play Console)
+    print("\n--- [Rider App] Building Google Play Store Signed Release AAB Bundle ---")
+    run_cmd("./gradlew bundleRelease", rdr_android_dir)
+    rdr_aab_src = os.path.join(rdr_android_dir, "app", "build", "outputs", "bundle", "release", "app-release.aab")
     if os.path.exists(rdr_aab_src):
         copy_to_artifacts(rdr_aab_src, "QuickPress-Captain.aab", apks_dir)
 

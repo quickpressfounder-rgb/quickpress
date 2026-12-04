@@ -1,5 +1,26 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 114)
+
+### Production Android Release Signing Keystore, TLS Manifest Hardening & Signed Release APKs/AABs
+
+1. **Dedicated Release Keystore (Stored Outside Git):**
+   - Generated 2048-bit RSA `quickpress-release.jks` (`SHA256: C2:D1:08:FD:CF:BA:3D:CB:B3:CA:44:FE:E2:48:28:5E:B7:D7:2B:EB:A8:F1:A0:2C:8C:A9:9E:28:04:4E:12:C2`, 10,000-day validity) and `keystore.properties` under `~/.quickpress/` (`chmod 600`), with `*.jks`, `*.keystore`, and `keystore.properties` excluded in `.gitignore`.
+
+2. **Gradle Release Signing & Network Security Hardening (`customer-frontend`, `partner-frontend`, `rider-frontend`):**
+   - Added `signingConfigs.release` (v1/v2/v3 signing schemes) and bumped `versionCode 2` / `versionName "1.0.2"` across all 3 `android/app/build.gradle` files.
+   - Set `android:usesCleartextTraffic="false"` in all 3 `AndroidManifest.xml` files and updated all 3 `network_security_config.xml` files to enforce TLS (`cleartextTrafficPermitted="false"`, system CA anchors only) for production domains while keeping cleartext restricted to `localhost` / `127.0.0.1` / `10.0.2.2`.
+   - Updated `build_all_apks.py` to build signed `assembleRelease` APKs & `bundleRelease` AABs cleanly (with macOS `.DS_Store` cleanup).
+
+3. **Signed Release Artifacts Verified & Live on EC2:**
+   - `apksigner verify --verbose --print-certs` passed (`Verified using v2 scheme: true`, `v3 scheme: true`) for all 3 APKs:
+     - `QuickPress-Customer.apk` (`19,601,818` bytes) & `QuickPress-Customer.aab`
+     - `QuickPress-Partner.apk` (`18,037,779` bytes) & `QuickPress-Partner.aab`
+     - `QuickPress-Captain.apk` (`18,026,680` bytes) & `QuickPress-Captain.aab`
+   - All 3 live HTTPS downloads on `https://withquickpress.com/apks/` returned `HTTP/2 200` with matching `content-length`.
+
+---
+
 ## Session: December 4, 2026 (Part 113)
 
 ### Partner App: Online/Offline Sound + Vibration, Toggle Switches, Notification Filter & Sticky Page Headers

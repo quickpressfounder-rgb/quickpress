@@ -76,6 +76,9 @@ coverage/
 # ==================================================
 *.apk
 *.aab
+*.jks
+*.keystore
+keystore.properties
 video/
 .gradle/
 **/android/.gradle/
