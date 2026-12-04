@@ -183,7 +183,7 @@ export function ManageServicesScreen() {
               <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-500 flex items-center gap-1.5">
                 <span>{mounted && profile?.city ? `${profile.city}` : "Catalog & Rates"}</span>
                 <span>•</span>
-                <span className="font-bold text-emerald-700">{mounted ? activeCount : services.length} Live Services</span>
+                <span className="font-bold text-emerald-700">{mounted ? activeCount : services.length} Active Services</span>
               </p>
             </div>
 
@@ -240,11 +240,10 @@ export function ManageServicesScreen() {
                   key={cat.id}
                   type="button"
                   onClick={() => setCategoryFilter(cat.id)}
-                  className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-bold transition-all active:scale-95 cursor-pointer ${
-                    isActive
-                      ? "bg-zinc-950 text-white font-black shadow-2xs"
-                      : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
-                  }`}
+                  className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-bold transition-all active:scale-95 cursor-pointer ${isActive
+                    ? "bg-zinc-950 text-white font-black shadow-2xs"
+                    : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
+                    }`}
                 >
                   {cat.label}
                 </button>
@@ -346,14 +345,17 @@ export function ManageServicesScreen() {
                       )}
                     </div>
 
-                    {/* Right: Instant In-Stock / Live Switch */}
+                    {/* Right: Clean Toggle Switch (no LIVE badge cluttering cards) */}
                     <div className="shrink-0 flex flex-col items-end gap-2">
                       <button
                         type="button"
+                        role="switch"
+                        aria-checked={svc.enabled}
+                        aria-label={`Toggle ${svc.name}`}
                         disabled={Boolean(svc.pendingApproval || svc.approvalStatus === "pending" || svc.approvalStatus === "rejected")}
                         onClick={() => {
                           if (svc.pendingApproval || svc.approvalStatus === "pending") {
-                            toast.error("Yeh service Admin verification ke liye pending hai. Approval ke baad hi live hogi!");
+                            toast.error("Yeh service Admin verification ke liye pending hai. Approval ke baad hi active hogi!");
                             return;
                           }
                           if (svc.approvalStatus === "rejected") {
@@ -363,26 +365,26 @@ export function ManageServicesScreen() {
                           const wasEnabled = svc.enabled;
                           void toggleService(svc.id)
                             .then(() => {
-                              toast.success(`${svc.name} ${wasEnabled ? "paused" : "is now LIVE"}`);
+                              toast.success(`${svc.name} ${wasEnabled ? "paused" : "activated"}`);
                             })
                             .catch((err) => toast.error(err?.message || "Failed to update status"));
                         }}
-                        className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black shadow-2xs transition-all active:scale-95 cursor-pointer ${
-                          svc.pendingApproval || svc.approvalStatus === "pending"
-                            ? "bg-amber-100 text-amber-900 border border-amber-300 cursor-not-allowed opacity-90"
-                            : svc.approvalStatus === "rejected"
-                            ? "bg-rose-100 text-rose-800 border border-rose-300 cursor-not-allowed opacity-90"
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ${svc.pendingApproval || svc.approvalStatus === "pending"
+                          ? "bg-amber-300 cursor-not-allowed opacity-80"
+                          : svc.approvalStatus === "rejected"
+                            ? "bg-rose-300 cursor-not-allowed opacity-80"
                             : svc.enabled
-                            ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                            : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300"
-                        }`}
+                              ? "bg-emerald-600 shadow-xs"
+                              : "bg-zinc-300"
+                          }`}
                       >
                         <span
-                          className={`size-2 rounded-full ${
-                            svc.enabled ? "bg-white animate-pulse" : "bg-zinc-400"
+                          className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-sm transition duration-200 ${
+                            svc.enabled && !svc.pendingApproval && svc.approvalStatus !== "pending" && svc.approvalStatus !== "rejected"
+                              ? "translate-x-5"
+                              : "translate-x-0"
                           }`}
                         />
-                        <span>{svc.enabled ? "LIVE" : "PAUSED"}</span>
                       </button>
                     </div>
                   </div>
@@ -443,11 +445,10 @@ export function ManageServicesScreen() {
                   key={tab.id}
                   type="button"
                   onClick={() => setCategoryFilter(tab.id)}
-                  className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-all active:scale-95 cursor-pointer shrink-0 ${
-                    isActive
-                      ? "border-2 border-zinc-950 bg-zinc-950 text-white font-black shadow-xs"
-                      : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
-                  }`}
+                  className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-all active:scale-95 cursor-pointer shrink-0 ${isActive
+                    ? "border-2 border-zinc-950 bg-zinc-950 text-white font-black shadow-xs"
+                    : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
+                    }`}
                 >
                   <span>{tab.label}</span>
                 </button>

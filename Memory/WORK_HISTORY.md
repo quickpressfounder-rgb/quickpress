@@ -1,5 +1,31 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 118)
+
+### Partner Profile Real Metrics & Helpline (9258730561), Services LIVE Badge Removal, and Upgraded Classic Store Settings
+
+1. **Partner Profile Real Orders, Real Rating & Helpline Number (`partner_repositories.py`, `partner.py`, `PartnerProfileScreen.tsx`, `PartnerHelpScreen.tsx`, `ZomatoHubView.tsx`, `LanguageSelectionModal.tsx`):**
+   - Updated `PartnerRepository.profile()` in `backend-python/app/db/partner_repositories.py` to count real non-synthetic orders (`totalOrders`) and aggregate live customer review ratings from `partner_reviews` (`rating = 0.0`, `reviewsCount = 0` when unrated, avoiding stale `5.0` or inflated mock counts). Updated `PartnerProfileResponse` (`backend-python/app/models/partner.py`) with `rating: float = 0.0` and `reviewsCount: int = 0`.
+   - Updated `PartnerProfileScreen.tsx` to display real `totalOrders` & `rating` (replacing the `"5.0"` reviews row fallback with `"New"`) and updated Call 24/7 (`tel:+919258730561`) across `PartnerProfileScreen.tsx`, `PartnerHelpScreen.tsx`, `ZomatoHubView.tsx`, and `LanguageSelectionModal.tsx`.
+
+2. **Services — Remove `LIVE` Badge Clutter (`ManageServicesScreen.tsx`, `ServiceCard.tsx`):**
+   - Replaced the `● LIVE` / `● PAUSED` pill badge on mobile service cards in `ManageServicesScreen.tsx` with a clean `role="switch"` toggle switch (and changed mobile header label from `Live Services` to `Active Services`).
+   - Updated `StatusPill` in `ServiceCard.tsx` so active/approved services no longer render a `Live Online` / `Paused` pill badge in front of cards, keeping badges strictly for `Pending Approval` or `Rejected`.
+
+3. **Store Settings Real Connection, Clean & Classic UI/UX, Deduplication & Login Devices (`BusinessSettingsScreen.tsx`, `partner.py`):**
+   - Upgraded `GET /api/partner/security/sessions` & `POST /api/partner/security/revoke-others` in `backend-python/app/api/partner.py` (`_extract_session_meta`, `x-forwarded-for` client IP resolution, App/WebView User-Agent parsing, persistent `partner_sessions` tracking without revoking current session).
+   - Redesigned `BusinessSettingsScreen.tsx` into one clean, classic unified responsive layout wired directly to `GET/PUT /api/partner/settings` and `/api/partner/security/sessions`:
+     - Removed `Store Open` (`Store is ONLINE/OFFLINE`), removed `Store Order Alert Ringtone`, and removed duplicate controls already present on `ShopManagementScreen` / `PartnerProfileScreen` (`Accepting New Orders`, `Working Hours`, `Coverage Radius`, `Service PIN Codes`, `Weekly Off Day`).
+     - Kept `Auto-Accept Orders` strictly `disabled` with a **`Coming Soon`** pill badge.
+     - Kept unique settings: `Auto Online & Offline Schedule`, `Express Delivery (12h)`, `Daily Order Cap` (`ShopCapacityModal`), `Background Alerts & Permissions`, `Legal & Policies`, and `Close Store Account` (PAN + DOB verification).
+     - Upgraded inline & modal **Login Devices & Sessions** layout with crisp device icon, platform/IP/last-active metadata grid, refresh trigger, and one-tap logout for other devices.
+
+4. **Verification:**
+   - `./venv/bin/pytest tests/test_partner_real_settlements.py tests/test_partner_offline_schedule_fix.py tests/test_live_order_e2e_full_lifecycle.py -v`: **14 passed**.
+   - `cd partner-frontend && npm run build`: exited cleanly (`0`).
+
+---
+
 ## Session: December 4, 2026 (Part 117)
 
 ### Partner Orders UI: Remove "All" Tab, Color-Coded Buttons (Blue Accept / Green Delivered / Red Cancelled) & 0ms Status Updates

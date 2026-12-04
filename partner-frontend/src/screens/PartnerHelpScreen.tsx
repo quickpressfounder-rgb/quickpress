@@ -278,14 +278,14 @@ export function PartnerHelpScreen() {
         {/* Mobile Contact Quick Actions (Compact 3-Column Strip) */}
         <div className="grid grid-cols-3 gap-2 md:hidden">
           <a
-            href="tel:18008897842"
+            href="tel:+919258730561"
             className="flex flex-col items-center justify-center rounded-2xl border border-zinc-200 bg-white py-2.5 px-1 shadow-2xs active:scale-95 text-center group"
           >
             <div className="flex size-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 mb-1">
               <PhoneCall className="size-4" />
             </div>
-            <p className="text-[11px] font-black text-zinc-950">Call 1800</p>
-            <p className="text-[9px] text-emerald-700 font-semibold">Toll-Free</p>
+            <p className="text-[11px] font-black text-zinc-950">Call 24/7</p>
+            <p className="text-[9px] text-emerald-700 font-semibold">9258730561</p>
           </a>
 
           <a
@@ -316,7 +316,7 @@ export function PartnerHelpScreen() {
         {/* Priority Helpline Quick Strip (Desktop) */}
         <div className="hidden md:grid gap-3 sm:grid-cols-3">
           <a
-            href="tel:18008897842"
+            href="tel:+919258730561"
             className="flex items-center gap-3.5 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-2xs hover:border-zinc-300 transition-all cursor-pointer group"
           >
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 group-hover:scale-105 transition-transform">
@@ -324,8 +324,8 @@ export function PartnerHelpScreen() {
             </div>
             <div>
               <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Priority Helpline</p>
-              <p className="text-sm font-black text-zinc-950">1800-889-QUICK</p>
-              <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">Toll-Free · Instant Connect</p>
+              <p className="text-sm font-black text-zinc-950">+91 92587 30561</p>
+              <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">24/7 Support · Direct Connect</p>
             </div>
           </a>
 

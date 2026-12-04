@@ -1567,7 +1567,7 @@ export function ZomatoHubView() {
                 </p>
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   <a
-                    href="tel:18008890123"
+                    href="tel:+919258730561"
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Headphones className="size-5 text-black" />

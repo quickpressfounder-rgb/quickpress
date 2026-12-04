@@ -152,7 +152,8 @@ class PartnerProfileResponse(BaseModel):
     phone: str = ""
     email: str = ""
     city: str = "Kasganj"
-    rating: float = 5.0
+    rating: float = 0.0
+    reviewsCount: int = 0
     totalOrders: int = 0
     joinedOn: str = "August 2026"
     onTimeRate: float = 98.5

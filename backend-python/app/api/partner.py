@@ -1270,46 +1270,86 @@ async def close_partner_account(
     }
 
 
+def _extract_session_meta(request: Request, user: User) -> dict:
+    import hashlib
+    user_agent = request.headers.get("user-agent", "Mozilla/5.0")
+    forwarded = request.headers.get("x-forwarded-for", "") or request.headers.get("cf-connecting-ip", "")
+    client_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "127.0.0.1")
+
+    ua_lower = user_agent.lower()
+    if "wv)" in ua_lower or "capacitor" in ua_lower or "quickpress" in ua_lower:
+        browser = "QuickPress Partner App"
+    elif "edg" in ua_lower:
+        browser = "Microsoft Edge"
+    elif "firefox" in ua_lower:
+        browser = "Mozilla Firefox"
+    elif "safari" in ua_lower and "chrome" not in ua_lower:
+        browser = "Safari Browser"
+    elif "chrome" in ua_lower:
+        browser = "Chrome Browser"
+    elif "mobile" in ua_lower:
+        browser = "Mobile Browser"
+    else:
+        browser = "Web Browser"
+
+    if "android" in ua_lower:
+        os_name = "Android"
+    elif "iphone" in ua_lower or "ipad" in ua_lower:
+        os_name = "iOS"
+    elif "mac os" in ua_lower or "macintosh" in ua_lower:
+        os_name = "macOS"
+    elif "windows" in ua_lower:
+        os_name = "Windows"
+    elif "linux" in ua_lower:
+        os_name = "Linux"
+    else:
+        os_name = "Desktop"
+
+    sig = hashlib.sha256(f"{user.id or ''}:{os_name}:{browser}".encode()).hexdigest()[:10]
+    return {
+        "id": f"sess-{sig}",
+        "deviceName": f"{os_name} · {browser}",
+        "browser": browser,
+        "os": os_name,
+        "ipAddress": client_ip,
+    }
+
+
 @router.get("/security/sessions")
 async def get_partner_active_sessions(
     request: Request,
     partner_id: str = Depends(_partner_id),
     user: User = Depends(current_user),
 ) -> dict:
-    """Point 3: Login & Device Security - Returns active sessions & current terminal device."""
-    user_agent = request.headers.get("user-agent", "Mozilla/5.0")
-    client_ip = request.client.host if request.client else "127.0.0.1"
-
-    browser = "Chrome / Web"
-    if "Safari" in user_agent and "Chrome" not in user_agent:
-        browser = "Safari Browser"
-    elif "Firefox" in user_agent:
-        browser = "Firefox Browser"
-    elif "Edge" in user_agent:
-        browser = "Edge Browser"
-    elif "Mobile" in user_agent:
-        browser = "Mobile Browser"
-
-    os_name = "Desktop"
-    if "Mac" in user_agent:
-        os_name = "macOS"
-    elif "Windows" in user_agent:
-        os_name = "Windows PC"
-    elif "Android" in user_agent:
-        os_name = "Android Terminal"
-    elif "iPhone" in user_agent or "iPad" in user_agent:
-        os_name = "iOS Device"
-
+    """Point 3: Login & Device Security - Upserts current device session & lists active sessions."""
+    meta = _extract_session_meta(request, user)
     now_iso = datetime.now(timezone.utc).isoformat()
     current_session = {
-        "id": f"sess-{user.id[:8] if user.id else 'curr'}-curr",
-        "deviceName": f"{os_name} · Main Counter Terminal",
-        "browser": browser,
-        "os": os_name,
-        "ipAddress": client_ip,
+        **meta,
         "lastActive": now_iso,
         "isCurrent": True,
     }
+
+    try:
+        await database.update(
+            "partner_sessions",
+            {"_id": f"{partner_id}:{meta['id']}"},
+            {
+                "_id": f"{partner_id}:{meta['id']}",
+                "sessionId": meta["id"],
+                "partnerId": partner_id,
+                "userId": str(user.id or ""),
+                "deviceName": meta["deviceName"],
+                "browser": meta["browser"],
+                "os": meta["os"],
+                "ipAddress": meta["ipAddress"],
+                "lastActive": now_iso,
+                "active": True,
+            },
+            upsert=True,
+        )
+    except Exception as exc:
+        logger.debug("partner_sessions upsert skipped: %s", exc)
 
     # Query stored secondary sessions if any
     stored_sessions = await database.find_many(
@@ -1317,15 +1357,16 @@ async def get_partner_active_sessions(
         {"partnerId": partner_id, "active": True},
     )
     other_sessions = []
-    for s in stored_sessions:
-        if s.get("sessionId") != current_session["id"]:
+    for s in (stored_sessions or []):
+        sid = str(s.get("sessionId") or s.get("_id") or "")
+        if sid and sid != current_session["id"]:
             other_sessions.append({
-                "id": str(s.get("sessionId") or s.get("_id")),
-                "deviceName": s.get("deviceName", "Secondary Store Device"),
-                "browser": s.get("browser", "Chrome Mobile"),
-                "os": s.get("os", "Android"),
-                "ipAddress": s.get("ipAddress", "192.168.1.15"),
-                "lastActive": s.get("lastActive", now_iso),
+                "id": sid,
+                "deviceName": s.get("deviceName") or "Secondary Device",
+                "browser": s.get("browser") or "Web Browser",
+                "os": s.get("os") or "Device",
+                "ipAddress": s.get("ipAddress") or "Unknown IP",
+                "lastActive": s.get("lastActive") or now_iso,
                 "isCurrent": False,
             })
 
@@ -1339,17 +1380,19 @@ async def get_partner_active_sessions(
 
 @router.post("/security/revoke-others")
 async def revoke_other_partner_sessions(
+    request: Request,
     partner_id: str = Depends(_partner_id),
     user: User = Depends(current_user),
 ) -> dict:
-    """Point 3: Revokes all other active sessions for this partner store."""
+    """Point 3: Revokes all other active sessions for this partner store except current."""
+    meta = _extract_session_meta(request, user)
     now_iso = datetime.now(timezone.utc).isoformat()
     revoked_count = 0
 
     try:
         revoked_count = await database.update_many(
             "partner_sessions",
-            {"partnerId": partner_id},
+            {"partnerId": partner_id, "sessionId": {"$ne": meta["id"]}, "active": True},
             {"active": False, "revokedAt": now_iso},
         )
     except Exception as exc:
