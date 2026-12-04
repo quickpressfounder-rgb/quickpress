@@ -1,5 +1,21 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 112)
+
+### Partner & Captain Android APK + AAB Rebuild & EC2 Mirror (Offline Fix + Low-Polling Build)
+
+1. **Build Execution (`python3 build_all_apks.py partner && python3 build_all_apks.py captain`):**
+   - Rebuilt Partner APK/AAB with live offline/30m/1h timed-break controls (`VITE_API_BASE_URL=https://api.withquickpress.com`):
+     - `apks/QuickPress-Partner.apk` (19,340,678 bytes) & `apks/QuickPress-Partner.aab`
+   - Rebuilt Captain (Rider) APK/AAB with visibility-aware reduced offer/nav polling:
+     - `apks/QuickPress-Captain.apk` (19,293,410 bytes) & `apks/QuickPress-Captain.aab` (18,357,101 bytes)
+   - Customer APK remains up-to-date (`apks/QuickPress-Customer.apk`, 21,051,824 bytes).
+
+2. **EC2 Mirror & Live HTTPS Verification:**
+   - Uploaded `QuickPress-Partner.apk` and `QuickPress-Captain.apk` to `/var/www/quickpress/website/apks/` (`www-data:www-data`) and verified `HTTP/2 200` + matching `content-length` on `https://withquickpress.com/apks/QuickPress-{Customer,Partner,Captain}.apk`.
+
+---
+
 ## Session: December 4, 2026 (Part 111)
 
 ### Platform-Wide Database Query Load, Redis & Frontend Polling Optimization
