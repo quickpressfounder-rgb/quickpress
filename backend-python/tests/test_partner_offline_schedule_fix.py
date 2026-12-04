@@ -228,3 +228,66 @@ async def test_store_online_offline_notifications_suppressed():
     assert items[0]["id"] == "ntf-order-1"
     unread = await notification_repository.unread_count_for_partner("usr-test", partner_id="prt-notif-test")
     assert unread == 1
+
+
+@pytest.mark.asyncio
+async def test_manual_hold_never_attaches_timer_or_auto_resumes(monkeypatch):
+    """Verify Manual Hold strips stray durationMinutes, clears autoResumeAt, and never auto-opens."""
+    from app.api.partner import _parse_pause_inputs
+
+    is_online, reason, duration_minutes, pause_mode = _parse_pause_inputs({
+        "isOnline": False,
+        "reason": "Manual Hold",
+        "pauseMode": "manual",
+        "durationMinutes": 30,
+    })
+    assert is_online is False
+    assert reason == "Manual Hold"
+    assert pause_mode == "manual"
+    assert duration_minutes is None
+
+    fake_db = _FakeDb()
+    repo = PartnerRepository()
+    engine = PartnerAutoScheduleEngine()
+
+    monkeypatch.setattr("app.db.partner_repositories.database", fake_db)
+    monkeypatch.setattr("app.services.partner_auto_schedule_engine.database", fake_db)
+    monkeypatch.setattr("app.services.partner_auto_schedule_engine.partner_repository", repo)
+
+    async def noop_broadcast(**kwargs):
+        return None
+
+    monkeypatch.setattr("app.services.socket_service.broadcast_partner_status", noop_broadcast)
+
+    await fake_db.insert("partner_profiles", {"_id": "prt-3", "isOnline": True, "isStoreOpen": True})
+    await fake_db.insert(
+        "partner_settings",
+        {
+            "_id": "prt-3",
+            "partnerId": "prt-3",
+            "isStoreOpen": True,
+            "openingTime": "08:00",
+            "closingTime": "21:00",
+            "autoScheduleEnabled": True,
+        },
+    )
+
+    # First pause for 30 min, then switch to Manual Hold before expiry -> timer must be wiped cleanly
+    timed_doc = await repo.toggle_status("prt-3", False, reason="Short Break", duration_minutes=30, pause_mode="timed")
+    assert timed_doc["pauseMode"] == "timed"
+    assert timed_doc["autoResumeAt"] is not None
+
+    manual_doc = await repo.toggle_status("prt-3", False, reason="Manual Hold", duration_minutes=duration_minutes, pause_mode="manual")
+    assert manual_doc["pauseMode"] == "manual"
+    assert manual_doc["autoResumeAt"] is None
+
+    # Even if evaluating with a stale timed snapshot from earlier, engine must check fresh DB and NOT auto-open!
+    stale_snapshot = {
+        "_id": "prt-3",
+        "partnerId": "prt-3",
+        "isStoreOpen": False,
+        "pauseMode": "timed",
+        "autoResumeAt": "2020-01-01T00:00:00+00:00",
+    }
+    assert await engine.evaluate_partner_status("prt-3", settings_doc=stale_snapshot) is False
+    assert (await fake_db.find_one("partner_profiles", {"_id": "prt-3"}))["isOnline"] is False

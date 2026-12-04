@@ -98,7 +98,7 @@ function matchesStagePill(order: ManagedOrder, tab: StageFilter): boolean {
 
 export function OrdersScreen() {
   const navigate = useNavigate();
-  const { session, isOnline, setOnline } = usePartnerContext();
+  const { session, isOnline, pauseMode, countdownLabel, setOnline } = usePartnerContext();
   const {
     orders,
     isLoading,
@@ -439,9 +439,27 @@ export function OrdersScreen() {
               <div className="flex items-start sm:items-center gap-2.5">
                 <span className="mt-1 sm:mt-0 size-2 shrink-0 rounded-full bg-rose-500" />
                 <div>
-                  <p className="text-xs font-bold text-rose-950">Storefront is currently paused</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-bold text-rose-950">
+                      {pauseMode === "timed" && countdownLabel
+                        ? "Storefront paused on timed break"
+                        : pauseMode === "closing_today"
+                          ? "Storefront closed for today"
+                          : "Storefront on Manual Hold"}
+                    </p>
+                    {pauseMode === "timed" && countdownLabel ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-bold text-rose-700 tabular-nums">
+                        <Clock className="size-3" />
+                        Auto-resumes in {countdownLabel}
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="text-[11px] font-medium text-rose-800/80">
-                    New customer pickup requests are hidden while in-progress orders stay active.
+                    {pauseMode === "timed" && countdownLabel
+                      ? "Timer runs continuously and will switch you back Live automatically."
+                      : pauseMode === "closing_today"
+                        ? "Stays offline until your next scheduled opening."
+                        : "Never auto-opens — stays paused until you switch Live."}
                   </p>
                 </div>
               </div>

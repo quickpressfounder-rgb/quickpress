@@ -2253,17 +2253,19 @@ async def get_store_status(partner_id: str = Depends(_partner_id)) -> dict:
 def _parse_pause_inputs(body: dict) -> tuple[bool, Optional[str], Optional[int], Optional[str]]:
     is_online = bool(body.get("isOnline", body.get("isOpen", True)))
     reason = body.get("reason") or body.get("pauseReason")
+    raw_pause_mode = body.get("pauseMode") or body.get("pause_mode")
+    pause_mode = str(raw_pause_mode).strip().lower() if raw_pause_mode else None
     raw_duration = body.get("durationMinutes") or body.get("duration_minutes")
     duration_minutes: Optional[int] = None
-    if raw_duration is not None:
+    # Manual Hold and Closing for Today must NEVER attach a countdown timer
+    if pause_mode not in ("manual", "closing_today") and raw_duration is not None:
         try:
             d = int(raw_duration)
             if 0 < d <= 1440:
                 duration_minutes = d
         except (TypeError, ValueError):
             duration_minutes = None
-    pause_mode = body.get("pauseMode") or body.get("pause_mode")
-    return is_online, (str(reason).strip() if reason else None), duration_minutes, (str(pause_mode).strip() if pause_mode else None)
+    return is_online, (str(reason).strip() if reason else None), duration_minutes, pause_mode
 
 
 @router.post("/status")

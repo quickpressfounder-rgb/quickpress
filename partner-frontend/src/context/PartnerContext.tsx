@@ -35,6 +35,8 @@ type PartnerContextValue = {
   pauseMode: string | null;
   pauseReason: string | null;
   autoResumeAt: string | null;
+  remainingSeconds: number;
+  countdownLabel: string | null;
   /** True while the stored Firebase + JWT session is being restored on boot. */
   hydrating: boolean;
   setPhone: (phone: string) => void;
@@ -46,7 +48,43 @@ type PartnerContextValue = {
 
 const PENDING_PHONE_KEY = "qp.partner.pendingPhone";
 const ONLINE_STORAGE_KEY = "qp.partner.isOnline";
+const PAUSE_MODE_STORAGE_KEY = "qp_partner_pause_mode_v1";
 const AUTO_RESUME_STORAGE_KEY = "qp_store_auto_resume_at";
+
+function formatCountdownClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const remSecs = s % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(remSecs).padStart(2, "0")}`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(remSecs).padStart(2, "0")}`;
+}
+
+function computeRemainingSeconds(online: boolean, mode: string | null, targetIso: string | null): number {
+  if (online || mode !== "timed" || !targetIso) return 0;
+  const targetMs = new Date(targetIso).getTime();
+  if (!Number.isFinite(targetMs)) return 0;
+  return Math.max(0, Math.ceil((targetMs - Date.now()) / 1000));
+}
+
+function persistPauseStorage(online: boolean, mode: string | null, resumeAt: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(ONLINE_STORAGE_KEY, online ? "1" : "0");
+    if (!online && mode) {
+      window.localStorage.setItem(PAUSE_MODE_STORAGE_KEY, mode);
+    } else {
+      window.localStorage.removeItem(PAUSE_MODE_STORAGE_KEY);
+    }
+    if (!online && mode === "timed" && resumeAt) {
+      window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, resumeAt);
+    } else {
+      window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
+    }
+  } catch {}
+}
 
 function getStoredPhone(): string {
   if (typeof window === "undefined") return "";
@@ -65,16 +103,31 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
   const [phone, setPhoneState] = useState("");
   const [hydrating, setHydrating] = useState(true);
   const [isOnline, setIsOnlineState] = useState<boolean>(true);
-  const [pauseMode, setPauseMode] = useState<string | null>(null);
+  const [pauseMode, setPauseMode] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const onlineStored = window.localStorage.getItem(ONLINE_STORAGE_KEY);
+      if (onlineStored !== "0") return null;
+      return window.localStorage.getItem(PAUSE_MODE_STORAGE_KEY) || "manual";
+    } catch {
+      return null;
+    }
+  });
   const [pauseReason, setPauseReason] = useState<string | null>(null);
   const [autoResumeAt, setAutoResumeAt] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     try {
+      const onlineStored = window.localStorage.getItem(ONLINE_STORAGE_KEY);
+      const modeStored = window.localStorage.getItem(PAUSE_MODE_STORAGE_KEY);
+      if (onlineStored !== "0" || modeStored !== "timed") return null;
       return window.localStorage.getItem(AUTO_RESUME_STORAGE_KEY);
     } catch {
       return null;
     }
   });
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(() =>
+    computeRemainingSeconds(isOnline, pauseMode, autoResumeAt),
+  );
 
   const setPhone = useCallback((newPhone: string) => {
     setPhoneState(newPhone);
@@ -139,16 +192,8 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         setPauseMode(nextPauseMode);
         setPauseReason(online ? null : (prof.pauseReason ?? null));
         setAutoResumeAt(nextAutoResume);
-        if (typeof window !== "undefined") {
-          try {
-            window.localStorage.setItem(ONLINE_STORAGE_KEY, online ? "1" : "0");
-            if (nextAutoResume) {
-              window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, nextAutoResume);
-            } else {
-              window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
-            }
-          } catch {}
-        }
+        setRemainingSeconds(computeRemainingSeconds(online, nextPauseMode, nextAutoResume));
+        persistPauseStorage(online, nextPauseMode, nextAutoResume);
       })
       .catch(() => undefined);
 
@@ -170,14 +215,8 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         setPauseMode(nextPauseMode);
         setPauseReason(online ? null : (data.pauseReason ?? null));
         setAutoResumeAt(nextAutoResume);
-        try {
-          window.localStorage.setItem(ONLINE_STORAGE_KEY, online ? "1" : "0");
-          if (nextAutoResume) {
-            window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, nextAutoResume);
-          } else {
-            window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
-          }
-        } catch {}
+        setRemainingSeconds(computeRemainingSeconds(online, nextPauseMode, nextAutoResume));
+        persistPauseStorage(online, nextPauseMode, nextAutoResume);
       }
     });
     return unsub;
@@ -188,10 +227,16 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined") return;
     const handleCustomStatus = (e: any) => {
       if (e?.detail && typeof e.detail.isOnline === "boolean") {
-        setIsOnlineState(e.detail.isOnline);
-        if ("pauseMode" in e.detail) setPauseMode(e.detail.pauseMode ?? null);
-        if ("pauseReason" in e.detail) setPauseReason(e.detail.pauseReason ?? null);
-        if ("autoResumeAt" in e.detail) setAutoResumeAt(e.detail.autoResumeAt ?? null);
+        const online = e.detail.isOnline;
+        const nextMode = online ? null : (e.detail.pauseMode ?? null);
+        const nextResume = !online && nextMode === "timed" ? (e.detail.autoResumeAt ?? null) : null;
+        setIsOnlineState(online);
+        if ("pauseMode" in e.detail) setPauseMode(nextMode);
+        if ("pauseReason" in e.detail) setPauseReason(online ? null : (e.detail.pauseReason ?? null));
+        if ("autoResumeAt" in e.detail || nextMode !== "timed") {
+          setAutoResumeAt(nextResume);
+          setRemainingSeconds(computeRemainingSeconds(online, nextMode, nextResume));
+        }
       }
     };
     window.addEventListener("qp:partner-status-updated", handleCustomStatus);
@@ -211,6 +256,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     setPauseMode(effPauseMode);
     setPauseReason(effReason);
     setAutoResumeAt(effAutoResume);
+    setRemainingSeconds(computeRemainingSeconds(next, effPauseMode, effAutoResume));
     syncStoreStatusNotification(next);
     if (typeof window !== "undefined") {
       try {
@@ -219,12 +265,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     }
     if (typeof window !== "undefined") {
       try {
-        window.localStorage.setItem(ONLINE_STORAGE_KEY, next ? "1" : "0");
-        if (effAutoResume) {
-          window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, effAutoResume);
-        } else {
-          window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
-        }
+        persistPauseStorage(next, effPauseMode, effAutoResume);
         window.dispatchEvent(
           new CustomEvent("qp:partner-status-updated", {
             detail: {
@@ -254,26 +295,61 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
       });
       if (controller.signal.aborted) return;
       const serverOnline = updated.isOnline ?? updated.isStoreOpen ?? next;
-      const serverResume = !serverOnline && updated.pauseMode === "timed" ? (updated.autoResumeAt ?? effAutoResume) : null;
+      const serverMode = serverOnline ? null : (updated.pauseMode ?? effPauseMode);
+      const serverResume = !serverOnline && serverMode === "timed" ? (updated.autoResumeAt ?? effAutoResume) : null;
       setIsOnlineState(serverOnline);
-      setPauseMode(serverOnline ? null : (updated.pauseMode ?? effPauseMode));
+      setPauseMode(serverMode);
       setPauseReason(serverOnline ? null : (updated.pauseReason ?? effReason));
       setAutoResumeAt(serverResume);
-      if (typeof window !== "undefined") {
-        try {
-          window.localStorage.setItem(ONLINE_STORAGE_KEY, serverOnline ? "1" : "0");
-          if (serverResume) {
-            window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, serverResume);
-          } else {
-            window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
-          }
-        } catch {}
-      }
+      setRemainingSeconds(computeRemainingSeconds(serverOnline, serverMode, serverResume));
+      persistPauseStorage(serverOnline, serverMode, serverResume);
     } catch (err: any) {
       if (err?.name === "AbortError" || controller.signal.aborted) return;
       console.warn("[PartnerContext] Background store status sync:", err?.message || err);
     }
   }, []);
+
+  // Live 1-second timer for timed pauses (30 min / 1 hr) anchored to wall-clock `autoResumeAt`.
+  // Strictly NEVER runs or triggers for Manual Hold (`pauseMode === "manual"`) or Closing for Today.
+  const firedExpiryForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (isOnline || pauseMode !== "timed" || !autoResumeAt) {
+      firedExpiryForRef.current = null;
+      setRemainingSeconds(0);
+      return;
+    }
+
+    const targetMs = new Date(autoResumeAt).getTime();
+    if (!Number.isFinite(targetMs)) {
+      setRemainingSeconds(0);
+      return;
+    }
+
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((targetMs - Date.now()) / 1000));
+      setRemainingSeconds(rem);
+      if (rem <= 0 && firedExpiryForRef.current !== autoResumeAt) {
+        firedExpiryForRef.current = autoResumeAt;
+        void setOnline(true);
+      }
+    };
+
+    tick();
+    const id = window.setInterval(tick, 1000);
+    const onWake = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      tick();
+    };
+    window.addEventListener("focus", onWake);
+    window.addEventListener("pageshow", onWake);
+    document.addEventListener("visibilitychange", onWake);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", onWake);
+      window.removeEventListener("pageshow", onWake);
+      document.removeEventListener("visibilitychange", onWake);
+    };
+  }, [isOnline, pauseMode, autoResumeAt, setOnline]);
 
   // Listen to system notification "Go Online" action clicks
   useEffect(() => {
@@ -350,11 +426,18 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         window.localStorage.removeItem("qp.partner.profile_cache");
         window.localStorage.removeItem("qp.partner.pendingPhone");
         window.localStorage.removeItem("qp.partner.isOnline");
+        window.localStorage.removeItem(PAUSE_MODE_STORAGE_KEY);
+        window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
         window.sessionStorage.removeItem("qp.partner.pendingPhone");
       } catch {}
     }
     void logoutPartner().catch(() => undefined);
   }, []);
+
+  const countdownLabel =
+    !isOnline && pauseMode === "timed" && remainingSeconds > 0
+      ? formatCountdownClock(remainingSeconds)
+      : null;
 
   const value = useMemo<PartnerContextValue>(
     () => ({
@@ -365,6 +448,8 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
       pauseMode,
       pauseReason,
       autoResumeAt,
+      remainingSeconds,
+      countdownLabel,
       hydrating,
       setPhone,
       setOnline,
@@ -379,6 +464,8 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
       pauseMode,
       pauseReason,
       autoResumeAt,
+      remainingSeconds,
+      countdownLabel,
       hydrating,
       setPhone,
       setOnline,

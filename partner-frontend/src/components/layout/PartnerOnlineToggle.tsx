@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { Clock, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { usePartnerContext } from "../../context/PartnerContext";
@@ -9,57 +9,18 @@ interface PartnerOnlineToggleProps {
   showScheduleHint?: boolean;
 }
 
-function formatRemainingCountdown(targetIso: string | null): string | null {
-  if (!targetIso) return null;
-  const diffMs = new Date(targetIso).getTime() - Date.now();
-  if (!Number.isFinite(diffMs) || diffMs <= 0) return null;
-  const mins = Math.ceil(diffMs / 60000);
-  return `${mins}m`;
-}
-
 /**
  * Unified store online/offline header pill backed by the portal-rendered
- * StoreStatusControlModal in both directions (Online <-> Offline) plus server-synced timed auto-resume.
+ * StoreStatusControlModal in both directions (Online <-> Offline) plus shared live 1s countdown.
  */
 export function PartnerOnlineToggle({
   className = "",
   showScheduleHint = false,
 }: PartnerOnlineToggleProps) {
-  const { isOnline, pauseMode, autoResumeAt, setOnline } = usePartnerContext();
+  const { isOnline, pauseMode, countdownLabel, setOnline } = usePartnerContext();
   const [modalMode, setModalMode] = useState<"offline" | "online" | null>(null);
   const [isToggling, setIsToggling] = useState(false);
-  const activeTimedResumeAt = !isOnline && pauseMode === "timed" ? autoResumeAt : null;
-  const [countdownLabel, setCountdownLabel] = useState<string | null>(() =>
-    formatRemainingCountdown(activeTimedResumeAt)
-  );
-
-  // Sync & auto-resume ONLY when a valid server-synced timed break expires
-  useEffect(() => {
-    if (isOnline || !activeTimedResumeAt) {
-      setCountdownLabel(null);
-      return;
-    }
-
-    const tick = () => {
-      const targetMs = new Date(activeTimedResumeAt).getTime();
-      if (!Number.isFinite(targetMs)) {
-        setCountdownLabel(null);
-        return;
-      }
-      const nextLabel = formatRemainingCountdown(activeTimedResumeAt);
-      if (!nextLabel && Date.now() >= targetMs) {
-        setCountdownLabel(null);
-        void setOnline(true);
-        toast.success("Scheduled break ended — Store is back LIVE");
-        return;
-      }
-      setCountdownLabel(nextLabel);
-    };
-
-    tick();
-    const id = window.setInterval(tick, 15000);
-    return () => window.clearInterval(id);
-  }, [isOnline, activeTimedResumeAt, setOnline]);
+  const timedCountdown = !isOnline && pauseMode === "timed" ? countdownLabel : null;
 
   const handleToggleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -67,27 +28,24 @@ export function PartnerOnlineToggle({
     setModalMode(isOnline ? "offline" : "online");
   };
 
+  const handleCloseModal = useCallback(() => setModalMode(null), []);
+
   const handleConfirmOffline = (
     reason: string,
     durationMinutes?: number,
     pauseModeChoice?: "timed" | "closing_today" | "manual",
   ) => {
     setIsToggling(true);
+    const isTimed = pauseModeChoice === "timed" && Boolean(durationMinutes && durationMinutes > 0);
     void setOnline(false, {
       reason,
-      durationMinutes,
-      pauseMode: durationMinutes ? "timed" : (pauseModeChoice ?? "manual"),
+      ...(isTimed ? { durationMinutes } : {}),
+      pauseMode: isTimed ? "timed" : (pauseModeChoice ?? "manual"),
     });
-
-    if (durationMinutes && durationMinutes > 0) {
-      setCountdownLabel(`${durationMinutes}m`);
-    } else {
-      setCountdownLabel(null);
-    }
 
     setModalMode(null);
     toast.warning(`Store paused: ${reason}`, {
-      description: durationMinutes
+      description: isTimed
         ? `Stays offline for ${durationMinutes} minutes, then auto-resumes.`
         : "Stays offline until you switch Live.",
     });
@@ -97,7 +55,6 @@ export function PartnerOnlineToggle({
   const handleConfirmOnline = () => {
     setIsToggling(true);
     void setOnline(true);
-    setCountdownLabel(null);
     setModalMode(null);
     toast.success("Store is now LIVE — ready to receive laundry orders");
     window.setTimeout(() => setIsToggling(false), 250);
@@ -134,10 +91,10 @@ export function PartnerOnlineToggle({
         <span className="tracking-tight">
           {isOnline ? "Online" : "Offline"}
         </span>
-        {showScheduleHint && !isOnline && countdownLabel ? (
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200 tabular-nums">
+        {showScheduleHint && timedCountdown ? (
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200 tabular-nums">
             <Clock className="size-2.5" />
-            {countdownLabel}
+            {timedCountdown}
           </span>
         ) : null}
       </button>
@@ -146,7 +103,7 @@ export function PartnerOnlineToggle({
         isOpen={modalMode !== null}
         mode={modalMode || (isOnline ? "offline" : "online")}
         isLoading={isToggling}
-        onClose={() => setModalMode(null)}
+        onClose={handleCloseModal}
         onConfirmOffline={handleConfirmOffline}
         onConfirmOnline={handleConfirmOnline}
       />

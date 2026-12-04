@@ -218,6 +218,12 @@ class PartnerAutoScheduleEngine:
                     # Break still active — keep strictly offline!
                     return False
 
+                # Re-verify latest DB settings before auto-resuming in case partner switched to Manual Hold
+                fresh_doc = await database.find_one(SETTINGS, {"_id": partner_id}) or settings_doc
+                fresh_mode = str(fresh_doc.get("pauseMode") or "").strip().lower()
+                if bool(fresh_doc.get("isStoreOpen", True)) or fresh_mode != "timed":
+                    return False
+
                 # Timed break finished -> bring store back online cleanly
                 await partner_repository.toggle_status(
                     partner_id,

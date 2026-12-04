@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { PartnerSidebar } from "./PartnerSidebar";
 import { PartnerDesktopTopBar } from "./PartnerDesktopTopBar";
 import { PartnerBottomNav } from "../PartnerBottomNav";
+import { StoreStatusControlModal } from "./OfflineConfirmModal";
 import { partnerRoutes, type PartnerTabId } from "../../navigation/partner-routes";
-import { fetchPartnerProfile, getCachedPartnerProfile, getCleanPartnerName, toggleStoreStatus } from "../../api/partner/partner-profile-api";
+import { fetchPartnerProfile, getCachedPartnerProfile, getCleanPartnerName } from "../../api/partner/partner-profile-api";
 import { usePartnerContext } from "../../context/PartnerContext";
 
 export function PartnerLayout({
@@ -28,7 +29,8 @@ export function PartnerLayout({
   hideBottomNav?: boolean;
 }) {
   const navigate = useNavigate();
-  const { session, hydrating, isOnline, toggleOnline, signOut } = usePartnerContext();
+  const { session, hydrating, isOnline, pauseMode, countdownLabel, setOnline, signOut } = usePartnerContext();
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [shopName, setShopName] = useState<string>(() => {
     const cached = getCachedPartnerProfile();
     return getCleanPartnerName([
@@ -115,13 +117,36 @@ export function PartnerLayout({
     };
   }, []);
 
-  const handleToggleStatus = async () => {
-    try {
-      await toggleOnline();
-    } catch {
-      toast.error("Failed to update status");
-    }
+  const handleToggleStatus = () => {
+    setStatusModalOpen(true);
   };
+
+  const handleConfirmOffline = (
+    reason: string,
+    durationMinutes?: number,
+    pauseModeChoice?: "timed" | "closing_today" | "manual",
+  ) => {
+    const isTimed = pauseModeChoice === "timed" && Boolean(durationMinutes && durationMinutes > 0);
+    setStatusModalOpen(false);
+    void setOnline(false, {
+      reason,
+      ...(isTimed ? { durationMinutes } : {}),
+      pauseMode: isTimed ? "timed" : (pauseModeChoice ?? "manual"),
+    });
+    toast.warning(`Store paused: ${reason}`, {
+      description: isTimed
+        ? `Stays offline for ${durationMinutes} minutes, then auto-resumes.`
+        : "Stays offline until you switch Live.",
+    });
+  };
+
+  const handleConfirmOnline = () => {
+    setStatusModalOpen(false);
+    void setOnline(true);
+    toast.success("Store is now LIVE — ready to receive laundry orders");
+  };
+
+  const activeTimedCountdown = !isOnline && pauseMode === "timed" ? countdownLabel : null;
 
   const handleLogout = async () => {
     try {
@@ -153,6 +178,7 @@ export function PartnerLayout({
         shopName={shopName}
         shopLogo={shopLogo}
         isOnline={isOnline}
+        countdownLabel={activeTimedCountdown}
         onToggleStatus={handleToggleStatus}
         onLogout={handleLogout}
         searchQuery={searchQuery}
@@ -165,6 +191,7 @@ export function PartnerLayout({
           shopName={shopName}
           shopLogo={shopLogo}
           isOnline={isOnline}
+          countdownLabel={activeTimedCountdown}
           onToggleStatus={handleToggleStatus}
           onLogout={handleLogout}
         />
@@ -180,6 +207,13 @@ export function PartnerLayout({
           <PartnerBottomNav active={activeTab} />
         </div>
       ) : null}
+      <StoreStatusControlModal
+        isOpen={statusModalOpen}
+        mode={isOnline ? "offline" : "online"}
+        onClose={() => setStatusModalOpen(false)}
+        onConfirmOffline={handleConfirmOffline}
+        onConfirmOnline={handleConfirmOnline}
+      />
     </div>
   );
 }

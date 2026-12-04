@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Bell,
   ChevronDown,
+  Clock,
   Globe,
   HelpCircle,
   LogOut,
@@ -30,6 +31,7 @@ export function PartnerDesktopTopBar({
   shopName,
   shopLogo,
   isOnline,
+  countdownLabel,
   onToggleStatus,
   onLogout,
   unreadCount = 0,
@@ -41,6 +43,7 @@ export function PartnerDesktopTopBar({
   shopName?: string;
   shopLogo?: string;
   isOnline?: boolean;
+  countdownLabel?: string | null;
   onToggleStatus?: () => void;
   onLogout?: () => void;
   unreadCount?: number;
@@ -209,6 +212,12 @@ export function PartnerDesktopTopBar({
               />
             </span>
             <span>{isOnline ? "Online" : "Offline"}</span>
+            {!isOnline && countdownLabel ? (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200 tabular-nums">
+                <Clock className="size-2.5" />
+                {countdownLabel}
+              </span>
+            ) : null}
             <ChevronDown
               className={`size-3 transition-transform duration-200 ${statusDropdownOpen ? "rotate-180" : ""
                 }`}

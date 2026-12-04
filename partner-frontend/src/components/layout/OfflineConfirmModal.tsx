@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -48,7 +48,7 @@ const OFFLINE_REASONS: PauseReasonOption[] = [
   {
     id: "manual",
     label: "Manual Hold",
-    subtitle: "Never auto-opens — stays paused until you switch Live",
+    subtitle: "No timer — never auto-opens until you switch Live",
     pauseMode: "manual",
     icon: "manual",
   },
@@ -96,20 +96,30 @@ export function StoreStatusControlModal({
 }: StoreStatusControlModalProps) {
   const [selectedReasonId, setSelectedReasonId] = useState<string>("break_30");
   const [mounted, setMounted] = useState(false);
+  const wasOpenRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  // Reset default selection ONLY when modal transitions closed -> open (never on parent re-render!)
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      setSelectedReasonId("break_30");
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen) return;
-    setSelectedReasonId("break_30");
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isLoading) onClose();
+      if (e.key === "Escape" && !isLoading) onCloseRef.current();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, isLoading, onClose]);
+  }, [isOpen, isLoading]);
 
   if (!isOpen || !mounted || typeof document === "undefined") return null;
 

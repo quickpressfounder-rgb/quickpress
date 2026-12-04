@@ -1,5 +1,27 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 116)
+
+### Partner Offline Pause Modes: Zero Timer on Manual Hold & Continuous 1s Live Countdown on 30m / 1h Breaks
+
+1. **Fix `OfflineConfirmModal` Silent Reset Bug (`partner-frontend/src/components/layout/OfflineConfirmModal.tsx`):**
+   - Fixed the modal's `useEffect([isOpen, isLoading, onClose])` that was re-running and resetting `selectedReasonId` back to `"break_30"` (30 min) whenever any parent screen re-rendered while the modal was open. Selection now resets strictly on the closed -> open transition only.
+
+2. **Unified 1-Second Live Countdown Ticker Only for Timed Breaks (`PartnerContext.tsx` & UI):**
+   - Replaced the stale 15-second `30m`-only badge in `PartnerOnlineToggle.tsx` with a single wall-clock anchored 1-second ticker (`countdownLabel`, e.g., `29:59`, `59:59`, plus `visibilitychange`/`focus`/`pageshow` resume wakeups) inside `PartnerContext.tsx` so 30 min & 1 hr breaks keep running continuously without freezing or pausing across WebView backgrounding.
+   - Enforced strict cleanup in `PartnerContext.tsx`: `Manual Hold` (`pauseMode: "manual"`) and `Closing for Today` (`pauseMode: "closing_today"`) clear `autoResumeAt` / storage keys and strictly expose `countdownLabel = null` so NO countdown timer ever renders on Manual Hold.
+   - Wired live `countdownLabel` vs Manual Hold UI cleanly across `PartnerOnlineToggle.tsx`, `ZomatoHubView.tsx` (header switch & offline state), `PartnerDashboardScreen.tsx` (`ZomatoOfflineView`), `OrdersScreen.tsx` (persistent offline banner), `PartnerDesktopTopBar.tsx`, `PartnerSidebar.tsx`, and `PartnerLayout.tsx` (opening `StoreStatusControlModal` consistently from desktop controls).
+
+3. **Backend Guardrails (`backend-python/app/api/partner.py`, `partner_auto_schedule_engine.py`):**
+   - Updated `_parse_pause_inputs()` in `partner.py` to strip stray `durationMinutes` whenever `pauseMode` is `"manual"` or `"closing_today"`.
+   - Updated `PartnerAutoScheduleEngine.evaluate_partner_status()` to re-verify fresh `partner_settings` before auto-resuming an elapsed timed break so switching to `Manual Hold` can never be overridden by a stale snapshot.
+
+4. **Verification:**
+   - Added `test_manual_hold_never_attaches_timer_or_auto_resumes` in `backend-python/tests/test_partner_offline_schedule_fix.py`; ran `pytest tests/test_partner_offline_schedule_fix.py tests/test_partner_auto_schedule_engine.py -v`: **11 passed**.
+   - Ran `cd partner-frontend && npm run build`: exited cleanly (`0`).
+
+---
+
 ## Session: December 4, 2026 (Part 115)
 
 ### Partner Payout Screen, Bank Destination Rail, Cashflow & Tax Invoices Real-Data Overhaul

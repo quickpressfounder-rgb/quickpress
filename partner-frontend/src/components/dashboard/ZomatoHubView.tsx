@@ -128,7 +128,7 @@ type ZomatoKitchenStageTab = "preparing" | "ready" | "out_for_delivery" | "sched
 
 export function ZomatoHubView() {
   const navigate = useNavigate();
-  const { session, isOnline, setOnline, signOut } = usePartnerContext();
+  const { session, isOnline, pauseMode, countdownLabel, setOnline, signOut } = usePartnerContext();
   const cachedProfile = useMemo(getCachedPartnerProfile, []);
   const cachedSummary = useMemo(getCachedDashboardSummary, []);
 
@@ -556,6 +556,12 @@ export function ZomatoHubView() {
                 />
               </span>
               <span>{isOnline ? "Online" : "Offline"}</span>
+              {!isOnline && pauseMode === "timed" && countdownLabel ? (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200 tabular-nums">
+                  <Clock className="size-2.5" />
+                  {countdownLabel}
+                </span>
+              ) : null}
             </button>
 
             {/* Search Icon */}
@@ -755,12 +761,26 @@ export function ZomatoHubView() {
                       ? activeStageTab === "preparing"
                         ? "Waiting for new orders"
                         : `No orders in "${activeStageTab.replace(/_/g, " ")}"`
-                      : "Offline as directed by you"}
+                      : pauseMode === "timed" && countdownLabel
+                        ? "Store on Timed Break"
+                        : pauseMode === "closing_today"
+                          ? "Closed for Today"
+                          : "Manual Hold — Store Offline"}
                   </h4>
+                  {!isOnline && pauseMode === "timed" && countdownLabel ? (
+                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-black text-rose-700 tabular-nums">
+                      <Clock className="size-3.5" />
+                      <span>Auto-resumes in {countdownLabel}</span>
+                    </div>
+                  ) : null}
                   <p className="mt-1.5 text-xs font-medium text-zinc-600 max-w-xs mx-auto leading-relaxed">
                     {isOnline
                       ? `New customer laundry orders in ${locationName} will appear here.`
-                      : "You won't receive any customer orders while offline. Turn on your store when ready."}
+                      : pauseMode === "timed" && countdownLabel
+                        ? "Countdown stays active and will automatically bring your store back Live."
+                        : pauseMode === "closing_today"
+                          ? "Store stays offline until your next scheduled opening."
+                          : "Never auto-opens — stays paused until you switch Live."}
                   </p>
                   {!isOnline && (
                     <button

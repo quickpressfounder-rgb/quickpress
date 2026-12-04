@@ -29,12 +29,14 @@ export function PartnerSidebar({
   shopName,
   shopLogo,
   isOnline,
+  countdownLabel,
   onToggleStatus,
   onLogout,
 }: {
   shopName?: string;
   shopLogo?: string;
   isOnline?: boolean;
+  countdownLabel?: string | null;
   onToggleStatus?: () => void;
   onLogout?: () => void;
 }) {
@@ -126,9 +128,8 @@ export function PartnerSidebar({
 
   return (
     <aside
-      className={`relative sticky top-14 hidden h-[calc(100vh-3.5rem)] flex-col border-r border-zinc-200/90 bg-white transition-all duration-300 md:flex select-none z-20 ${
-        collapsed ? "w-16" : "w-56 lg:w-60"
-      }`}
+      className={`relative sticky top-14 hidden h-[calc(100vh-3.5rem)] flex-col border-r border-zinc-200/90 bg-white transition-all duration-300 md:flex select-none z-20 ${collapsed ? "w-16" : "w-56 lg:w-60"
+        }`}
     >
       {/* Floating Sidebar Collapse Button */}
       <button
@@ -155,17 +156,15 @@ export function PartnerSidebar({
               key={item.id}
               to={item.to}
               title={collapsed ? item.label : undefined}
-              className={`group flex items-center justify-between rounded-xl px-3 py-2.5 text-xs transition-all cursor-pointer ${
-                active
-                  ? "bg-[#5B63D3]/10 text-[#5B63D3] font-black shadow-2xs border border-[#5B63D3]/20"
-                  : "font-semibold text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950"
-              }`}
+              className={`group flex items-center justify-between rounded-xl px-3 py-2.5 text-xs transition-all cursor-pointer ${active
+                ? "bg-[#5B63D3]/10 text-[#5B63D3] font-black shadow-2xs border border-[#5B63D3]/20"
+                : "font-semibold text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950"
+                }`}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Icon
-                  className={`size-4.5 shrink-0 stroke-[2] transition-colors ${
-                    active ? "text-[#5B63D3]" : "text-zinc-500 group-hover:text-zinc-950"
-                  }`}
+                  className={`size-4.5 shrink-0 stroke-[2] transition-colors ${active ? "text-[#5B63D3]" : "text-zinc-500 group-hover:text-zinc-950"
+                    }`}
                 />
                 {!collapsed && (
                   <span className="truncate tracking-tight">{item.label}</span>
@@ -205,12 +204,11 @@ export function PartnerSidebar({
           <div className="flex items-center justify-between rounded-xl bg-zinc-50/70 p-2 border border-zinc-200/50">
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className={`size-2 shrink-0 rounded-full ${
-                  isOnline ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
-                }`}
+                className={`size-2 shrink-0 rounded-full ${isOnline ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
+                  }`}
               />
               <span className="text-[11px] font-bold text-zinc-800 truncate">
-                {isOnline ? "Store Online" : "Store Offline"}
+                {isOnline ? "Store Online" : countdownLabel ? `Paused (${countdownLabel})` : "Store Offline"}
               </span>
             </div>
 
@@ -221,14 +219,12 @@ export function PartnerSidebar({
                 aria-checked={isOnline}
                 onClick={onToggleStatus}
                 title={isOnline ? "Switch Store Offline" : "Switch Store Online"}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
-                  isOnline ? "bg-emerald-600" : "bg-zinc-400"
-                }`}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${isOnline ? "bg-emerald-600" : "bg-zinc-400"
+                  }`}
               >
                 <span
-                  className={`size-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
-                    isOnline ? "translate-x-4" : "translate-x-0"
-                  }`}
+                  className={`size-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${isOnline ? "translate-x-4" : "translate-x-0"
+                    }`}
                 />
               </button>
             )}

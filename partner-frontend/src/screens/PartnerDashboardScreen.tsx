@@ -129,6 +129,7 @@ function getCachedDashboard(): {
 }
 
 function ZomatoOfflineView({ onGoOnline }: { onGoOnline: () => void }) {
+  const { pauseMode, countdownLabel } = usePartnerContext();
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 py-16 text-center select-none animate-in fade-in duration-200">
       {/* Exact Zomato Hanging CLOSED Board from Image 1 */}
@@ -222,8 +223,24 @@ function ZomatoOfflineView({ onGoOnline }: { onGoOnline: () => void }) {
 
       {/* Title matching Image 1 */}
       <h2 className="text-base sm:text-lg font-bold text-zinc-800">
-        You are offline
+        {pauseMode === "timed" && countdownLabel
+          ? "Store on Timed Break"
+          : pauseMode === "closing_today"
+            ? "Closed for Today"
+            : "Manual Hold — You are offline"}
       </h2>
+
+      {pauseMode === "timed" && countdownLabel ? (
+        <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1 text-xs font-bold text-rose-700 tabular-nums">
+          <span>Auto-resumes in {countdownLabel}</span>
+        </div>
+      ) : (
+        <p className="mt-1.5 text-xs font-medium text-zinc-500">
+          {pauseMode === "closing_today"
+            ? "Stays offline until next scheduled opening"
+            : "No timer — stays offline until you switch Live"}
+        </p>
+      )}
 
       {/* Subtitle with dotted underline matching Image 1 */}
       <p className="mt-1.5 text-xs text-zinc-500">
