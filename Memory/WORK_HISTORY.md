@@ -1,5 +1,26 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 119)
+
+### Partner Android APK Hardening (Play Protect Flag Remediation, v1.0.3 / versionCode 3)
+
+1. **Manifest & Permissions Minimization (`partner-frontend/android/app/src/main/AndroidManifest.xml`):**
+   - Removed unused/high-risk restricted permissions (`SYSTEM_ALERT_WINDOW`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `USE_FULL_SCREEN_INTENT`, `FOREGROUND_SERVICE`, `RECEIVE_BOOT_COMPLETED`, `SCHEDULE_EXACT_ALARM`) and lockscreen bypass activity flags (`android:showWhenLocked`, `android:turnScreenOn`).
+   - Disabled unencrypted ADB backup (`android:allowBackup="false"`).
+   - Verified via `aapt dump permissions apks/QuickPress-Partner.apk`: only standard merchant permissions remain (`INTERNET`, `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `POST_NOTIFICATIONS`, `CAMERA`, `READ_MEDIA_IMAGES`, `READ_EXTERNAL_STORAGE maxSdkVersion=32`, `VIBRATE`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, Firebase `RECEIVE`, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`).
+
+2. **WebView & Native Bridge Security Hardening (`MainActivity.java`, `capacitor.config.ts`, `__root.tsx`, `onesignal.ts`, `merchant-device-opt.ts`, `MerchantPermissionsScreen.tsx`):**
+   - Removed `injectApiUrlFix()` / `startPeriodicApiFix()` and `__root.tsx` `window.fetch` / `XMLHttpRequest.prototype.open` monkey-patching (updated `onesignal.ts` to use `apiBaseUrl()` directly).
+   - Disabled mixed content (`WebSettings.MIXED_CONTENT_NEVER_ALLOW` in `MainActivity.java`, `allowMixedContent: false` in `capacitor.config.ts`).
+   - Replaced deprecated `SCREEN_BRIGHT_WAKE_LOCK` / `ACQUIRE_CAUSES_WAKEUP` / `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` / `ACTION_MANAGE_OVERLAY_PERMISSION` / `setFullScreenIntent` with safe `PARTIAL_WAKE_LOCK`, `FLAG_KEEP_SCREEN_ON`, `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`, and removed the unused overlay card from `MerchantPermissionsScreen.tsx`.
+
+3. **Release R8 Shrinking & Version Bump (`partner-frontend/android/app/build.gradle`, `proguard-rules.pro`):**
+   - Bumped `versionCode 3`, `versionName "1.0.3"`.
+   - Enabled `minifyEnabled true` and `shrinkResources true` with Capacitor / Firebase / `@JavascriptInterface` keep rules (`proguard-rules.pro`).
+   - Verified signed release `apks/QuickPress-Partner.apk` (`15,129,159` bytes, `apksigner verify` v2+v3 passed) and confirmed live `HTTP/2 200` on `https://withquickpress.com/apks/QuickPress-Partner.apk?v=1.0.3`.
+
+---
+
 ## Session: December 4, 2026 (Part 118)
 
 ### Partner Profile Real Metrics & Helpline (9258730561), Services LIVE Badge Removal, and Upgraded Classic Store Settings

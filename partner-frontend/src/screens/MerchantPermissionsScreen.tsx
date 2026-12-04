@@ -6,7 +6,6 @@ import {
   BellRing,
   Camera,
   Check,
-  Layers,
   MapPin,
   Smartphone,
   Volume2,
@@ -17,7 +16,6 @@ import { toast } from "sonner";
 
 import {
   areNotificationsEnabled,
-  canDrawOverlays,
   isBatteryOptimizationIgnored,
   isCameraGranted,
   isLocationGranted,
@@ -26,7 +24,6 @@ import {
   requestCameraPermission,
   requestIgnoreBatteryOptimization,
   requestLocationPermission,
-  requestOverlayPermission,
   hasCompletedPermissionsOnboarding,
   setPermissionsOnboardingCompleted,
 } from "../lib/merchant-device-opt";
@@ -39,7 +36,6 @@ import { partnerRoutes } from "../navigation/partner-routes";
 const STORAGE_KEYS = {
   battery: "qp_perm_battery",
   notifications: "qp_perm_notifications",
-  overlay: "qp_perm_overlay",
   location: "qp_perm_location",
   camera: "qp_perm_camera",
 };
@@ -62,16 +58,6 @@ export function MerchantPermissionsScreen() {
       return (
         areNotificationsEnabled() ||
         localStorage.getItem(STORAGE_KEYS.notifications) === "true"
-      );
-    }
-    return false;
-  });
-
-  const [overlaysAllowed, setOverlaysAllowed] = useState(() => {
-    if (typeof window !== "undefined") {
-      return (
-        canDrawOverlays() ||
-        localStorage.getItem(STORAGE_KEYS.overlay) === "true"
       );
     }
     return false;
@@ -109,10 +95,6 @@ export function MerchantPermissionsScreen() {
       setNotificationsAllowed(true);
       localStorage.setItem(STORAGE_KEYS.notifications, "true");
     }
-    if (canDrawOverlays()) {
-      setOverlaysAllowed(true);
-      localStorage.setItem(STORAGE_KEYS.overlay, "true");
-    }
     if (isLocationGranted()) {
       setLocationAllowed(true);
       localStorage.setItem(STORAGE_KEYS.location, "true");
@@ -143,7 +125,6 @@ export function MerchantPermissionsScreen() {
       const allGranted =
         batteryIgnored &&
         notificationsAllowed &&
-        overlaysAllowed &&
         locationAllowed &&
         cameraAllowed;
       if (allGranted || hasCompletedPermissionsOnboarding()) {
@@ -154,7 +135,6 @@ export function MerchantPermissionsScreen() {
   }, [
     batteryIgnored,
     notificationsAllowed,
-    overlaysAllowed,
     locationAllowed,
     cameraAllowed,
     navigate,
@@ -167,7 +147,7 @@ export function MerchantPermissionsScreen() {
     toast.success("Battery optimization disabled for instant order alerts");
     try {
       requestIgnoreBatteryOptimization();
-    } catch {}
+    } catch { }
   };
 
   const handleAllowNotifications = () => {
@@ -179,16 +159,7 @@ export function MerchantPermissionsScreen() {
         Notification.requestPermission();
       }
       openNotificationSettings();
-    } catch {}
-  };
-
-  const handleAllowOverlay = () => {
-    setOverlaysAllowed(true);
-    localStorage.setItem(STORAGE_KEYS.overlay, "true");
-    toast.success("Order screen popup overlay enabled");
-    try {
-      requestOverlayPermission();
-    } catch {}
+    } catch { }
   };
 
   const handleAllowLocation = () => {
@@ -198,13 +169,13 @@ export function MerchantPermissionsScreen() {
     try {
       if (typeof navigator !== "undefined" && navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
-          () => {},
-          () => {},
+          () => { },
+          () => { },
           { timeout: 5000 }
         );
       }
       requestLocationPermission();
-    } catch {}
+    } catch { }
   };
 
   const handleAllowCamera = () => {
@@ -213,10 +184,10 @@ export function MerchantPermissionsScreen() {
     toast.success("Camera enabled for tag scanning");
     try {
       if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-        navigator.mediaDevices.getUserMedia({ video: true }).catch(() => {});
+        navigator.mediaDevices.getUserMedia({ video: true }).catch(() => { });
       }
       requestCameraPermission();
-    } catch {}
+    } catch { }
   };
 
   const handleToggleSoundTest = () => {
@@ -257,14 +228,6 @@ export function MerchantPermissionsScreen() {
       icon: BellRing,
       isAllowed: notificationsAllowed,
       onAllow: handleAllowNotifications,
-    },
-    {
-      id: "overlay",
-      title: "Display Over Other Apps",
-      description: "Show instant order popup over WhatsApp or other apps when a new order arrives.",
-      icon: Layers,
-      isAllowed: overlaysAllowed,
-      onAllow: handleAllowOverlay,
     },
     {
       id: "location",
@@ -349,11 +312,10 @@ export function MerchantPermissionsScreen() {
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <div
-                    className={`flex size-10 shrink-0 items-center justify-center rounded-xl border ${
-                      item.isAllowed
+                    className={`flex size-10 shrink-0 items-center justify-center rounded-xl border ${item.isAllowed
                         ? "bg-zinc-100 text-zinc-900 border-zinc-200"
                         : "bg-zinc-50 text-zinc-600 border-zinc-200"
-                    }`}
+                      }`}
                   >
                     <Icon className="size-5" />
                   </div>
@@ -412,11 +374,10 @@ export function MerchantPermissionsScreen() {
           <button
             type="button"
             onClick={handleToggleSoundTest}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-xs ${
-              isTestingSound
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-xs ${isTestingSound
                 ? "bg-red-600 text-white hover:bg-red-700 animate-pulse"
                 : "bg-zinc-950 text-white hover:bg-black active:scale-95"
-            }`}
+              }`}
           >
             {isTestingSound ? (
               <>

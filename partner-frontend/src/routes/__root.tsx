@@ -165,28 +165,7 @@ function RootShell({ children }: { children: ReactNode }) {
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `
-              window.__QUICKPRESS_CONFIG__ = { API_BASE_URL: '${envApiBase}' };
-              (function() {
-                if (window.__qp_fetch_patched) return;
-                window.__qp_fetch_patched = true;
-                var _origFetch = window.fetch;
-                var _base = '${envApiBase}';
-                window.fetch = function(input, init) {
-                  if (typeof input === 'string') {
-                    input = input.replace(/quickpress-api-production(-3292)?\\.up\\.railway\\.app/g, 'api.withquickpress.com');
-                    if (input.startsWith('/api/')) { input = _base + input; }
-                  } else if (input && input.url) {
-                    try {
-                      var newUrl = input.url.replace(/quickpress-api-production(-3292)?\\.up\\.railway\\.app/g, 'api.withquickpress.com');
-                      if (newUrl.startsWith('/api/')) { newUrl = _base + newUrl; }
-                      input = new Request(newUrl, input);
-                    } catch(e) {}
-                  }
-                  return _origFetch.call(this, input, init);
-                };
-              })();
-            `,
+            __html: `window.__QUICKPRESS_CONFIG__ = { API_BASE_URL: '${envApiBase}' };`,
           }}
         />
         <HeadContent />
