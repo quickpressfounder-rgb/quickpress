@@ -6,6 +6,7 @@ import {
   BellRing,
   Camera,
   Check,
+  Layers,
   MapPin,
   Smartphone,
   Volume2,
@@ -16,6 +17,7 @@ import { toast } from "sonner";
 
 import {
   areNotificationsEnabled,
+  canDrawOverlays,
   isBatteryOptimizationIgnored,
   isCameraGranted,
   isLocationGranted,
@@ -24,6 +26,7 @@ import {
   requestCameraPermission,
   requestIgnoreBatteryOptimization,
   requestLocationPermission,
+  requestOverlayPermission,
   hasCompletedPermissionsOnboarding,
   setPermissionsOnboardingCompleted,
 } from "../lib/merchant-device-opt";
@@ -36,6 +39,7 @@ import { partnerRoutes } from "../navigation/partner-routes";
 const STORAGE_KEYS = {
   battery: "qp_perm_battery",
   notifications: "qp_perm_notifications",
+  overlay: "qp_perm_overlay",
   location: "qp_perm_location",
   camera: "qp_perm_camera",
 };
@@ -58,6 +62,16 @@ export function MerchantPermissionsScreen() {
       return (
         areNotificationsEnabled() ||
         localStorage.getItem(STORAGE_KEYS.notifications) === "true"
+      );
+    }
+    return false;
+  });
+
+  const [overlaysAllowed, setOverlaysAllowed] = useState(() => {
+    if (typeof window !== "undefined") {
+      return (
+        canDrawOverlays() ||
+        localStorage.getItem(STORAGE_KEYS.overlay) === "true"
       );
     }
     return false;
@@ -95,6 +109,10 @@ export function MerchantPermissionsScreen() {
       setNotificationsAllowed(true);
       localStorage.setItem(STORAGE_KEYS.notifications, "true");
     }
+    if (canDrawOverlays()) {
+      setOverlaysAllowed(true);
+      localStorage.setItem(STORAGE_KEYS.overlay, "true");
+    }
     if (isLocationGranted()) {
       setLocationAllowed(true);
       localStorage.setItem(STORAGE_KEYS.location, "true");
@@ -125,6 +143,7 @@ export function MerchantPermissionsScreen() {
       const allGranted =
         batteryIgnored &&
         notificationsAllowed &&
+        overlaysAllowed &&
         locationAllowed &&
         cameraAllowed;
       if (allGranted || hasCompletedPermissionsOnboarding()) {
@@ -135,6 +154,7 @@ export function MerchantPermissionsScreen() {
   }, [
     batteryIgnored,
     notificationsAllowed,
+    overlaysAllowed,
     locationAllowed,
     cameraAllowed,
     navigate,
@@ -159,6 +179,15 @@ export function MerchantPermissionsScreen() {
         Notification.requestPermission();
       }
       openNotificationSettings();
+    } catch { }
+  };
+
+  const handleAllowOverlay = () => {
+    setOverlaysAllowed(true);
+    localStorage.setItem(STORAGE_KEYS.overlay, "true");
+    toast.success("Order screen popup overlay enabled");
+    try {
+      requestOverlayPermission();
     } catch { }
   };
 
@@ -228,6 +257,14 @@ export function MerchantPermissionsScreen() {
       icon: BellRing,
       isAllowed: notificationsAllowed,
       onAllow: handleAllowNotifications,
+    },
+    {
+      id: "overlay",
+      title: "Display Over Other Apps",
+      description: "Show instant order popup over WhatsApp or other apps when a new order arrives.",
+      icon: Layers,
+      isAllowed: overlaysAllowed,
+      onAllow: handleAllowOverlay,
     },
     {
       id: "location",

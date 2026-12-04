@@ -51,6 +51,18 @@ public class MainActivity extends BridgeActivity {
         );
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
+        // Turn Screen On & Show Over Lockscreen for Incoming Orders (Zomato / Swiggy style)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON |
+                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+            );
+        }
+
         // 2. Unlock Highest Supported Display Refresh Rate (90Hz / 120Hz / 144Hz)
         unlockHighRefreshRate();
 
@@ -206,18 +218,20 @@ public class MainActivity extends BridgeActivity {
             if (isAlarmRinging) return;
             isAlarmRinging = true;
 
-            // 1. Keep CPU active briefly while order ringtone starts
+            // 1. Wake screen up and keep active for incoming order alert
             try {
                 PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
                 if (pm != null) {
                     if (orderAlarmWakeLock == null) {
                         orderAlarmWakeLock = pm.newWakeLock(
-                            PowerManager.PARTIAL_WAKE_LOCK,
-                            "quickpress:merchant_order_alarm"
+                            PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
+                            PowerManager.ACQUIRE_CAUSES_WAKEUP |
+                            PowerManager.ON_AFTER_RELEASE,
+                            "quickpress:merchant_order_wakeup"
                         );
                     }
                     if (!orderAlarmWakeLock.isHeld()) {
-                        orderAlarmWakeLock.acquire(25000L);
+                        orderAlarmWakeLock.acquire(25000);
                     }
                 }
             } catch (Exception ignored) {}
@@ -308,9 +322,10 @@ public class MainActivity extends BridgeActivity {
                     .setSmallIcon(R.mipmap.ic_launcher)
                     .setContentTitle("🚨 NEW ORDER #" + displayCode + " RECEIVED")
                     .setContentText(descText)
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setFullScreenIntent(viewPendingIntent, true)
                     .setContentIntent(viewPendingIntent)
                     .setOngoing(true)
                     .setAutoCancel(false)
@@ -489,6 +504,16 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 try {
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    if (pm != null) {
+                        PowerManager.WakeLock wl = pm.newWakeLock(
+                            PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
+                            PowerManager.ACQUIRE_CAUSES_WAKEUP |
+                            PowerManager.ON_AFTER_RELEASE,
+                            "quickpress:merchant_order_wakeup"
+                        );
+                        wl.acquire(20000);
+                    }
                 } catch (Exception ignored) {}
             });
         }
@@ -507,10 +532,17 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     try {
-                        Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
-                        startActivity(intent);
+                        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                        if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                            intent.setData(Uri.parse("package:" + getPackageName()));
+                            startActivity(intent);
+                        }
                     } catch (Exception e) {
-                        openAppSettings();
+                        try {
+                            Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                            startActivity(intent);
+                        } catch (Exception ignored) {}
                     }
                 }
             });
@@ -518,12 +550,27 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean canDrawOverlays() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                return Settings.canDrawOverlays(MainActivity.this);
+            }
             return true;
         }
 
         @JavascriptInterface
         public void requestOverlayPermission() {
-            // Overlay permission is not required by Partner app
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    try {
+                        if (!Settings.canDrawOverlays(MainActivity.this)) {
+                            Intent intent = new Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName())
+                            );
+                            startActivity(intent);
+                        }
+                    } catch (Exception ignored) {}
+                }
+            });
         }
 
         @JavascriptInterface
@@ -595,7 +642,19 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void requestAllPermissions() {
-            runOnUiThread(MainActivity.this::requestDevicePermissions);
+            runOnUiThread(() -> {
+                requestDevicePermissions();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                        try {
+                            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                            intent.setData(Uri.parse("package:" + getPackageName()));
+                            startActivity(intent);
+                        } catch (Exception ignored) {}
+                    }
+                }
+            });
         }
 
         @JavascriptInterface

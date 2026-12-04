@@ -1,5 +1,16 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 120)
+
+### Restore Active Merchant Alert Features in Hardened Partner v1.0.3 APK/AAB
+
+1. **Merchant Alert Capabilities Restored (`AndroidManifest.xml`, `MainActivity.java`, `merchant-device-opt.ts`, `MerchantPermissionsScreen.tsx`):**
+   - Per user approval, restored active Partner urgent order alert features: `SYSTEM_ALERT_WINDOW`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `USE_FULL_SCREEN_INTENT`, `android:showWhenLocked="true"`, `android:turnScreenOn="true"`, lockscreen bright wake (`SCREEN_BRIGHT_WAKE_LOCK | ACQUIRE_CAUSES_WAKEUP`), `setFullScreenIntent`, and the 5-card onboarding checklist (`MerchantPermissionsScreen.tsx` & `areAllMerchantPermissionsGranted()`).
+   - Preserved all non-feature-impacting security & cleanup improvements: `MIXED_CONTENT_NEVER_ALLOW` (`MainActivity.java`), `allowMixedContent: false` (`capacitor.config.ts`), `allowBackup="false"`, zero `fetch`/`XHR` injection hooks, zero unused permissions (`RECEIVE_BOOT_COMPLETED`, `SCHEDULE_EXACT_ALARM`, `FOREGROUND_SERVICE` omitted), and R8 minification (`versionCode 3`, `1.0.3`).
+   - Built, signed (`apksigner verify` v2+v3 passed), verified (`apks/QuickPress-Partner.apk`: `15,129,494` bytes, `apks/QuickPress-Partner.aab`: `15,781,955` bytes), and confirmed live (`HTTP/2 200` on `https://withquickpress.com/apks/QuickPress-Partner.apk`).
+
+---
+
 ## Session: December 4, 2026 (Part 119)
 
 ### Partner Android APK Hardening (Play Protect Flag Remediation, v1.0.3 / versionCode 3)
