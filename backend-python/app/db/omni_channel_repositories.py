@@ -6,6 +6,7 @@ SMS transactions, and secure atomic OTP verification records in Supabase Postgre
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 import secrets
@@ -13,6 +14,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.redis_cache import hybrid_cache
 from app.db.client import database
 
 logger = logging.getLogger(__name__)
@@ -287,24 +289,31 @@ class OmniChannelRepository:
     # -------------------------------------------------------------------------
 
     async def get_omni_stats(self) -> Dict[str, Any]:
-        """Computes aggregate analytics for WhatsApp and SMS dispatches."""
+        """Computes aggregate analytics for WhatsApp and SMS dispatches via SQL GROUP BY."""
+        cache_key = "omni:stats"
+        cached = await hybrid_cache.get(cache_key)
+        if isinstance(cached, dict):
+            return cached
+
         try:
-            wa_logs = await database.collection(WHATSAPP_LOGS_COLLECTION).find_many({})
-            sms_logs = await database.collection(SMS_LOGS_COLLECTION).find_many({})
+            wa_counts, sms_counts = await asyncio.gather(
+                database.count_group_by(WHATSAPP_LOGS_COLLECTION, "status"),
+                database.count_group_by(SMS_LOGS_COLLECTION, "status"),
+            )
         except Exception:
-            wa_logs = []
-            sms_logs = []
+            wa_counts = {}
+            sms_counts = {}
 
-        total_wa = len(wa_logs)
-        delivered_wa = sum(1 for w in wa_logs if w.get("status") in ("delivered", "read"))
-        read_wa = sum(1 for w in wa_logs if w.get("status") == "read")
-        failed_wa = sum(1 for w in wa_logs if w.get("status") == "failed")
+        total_wa = sum(wa_counts.values())
+        delivered_wa = wa_counts.get("delivered", 0) + wa_counts.get("read", 0)
+        read_wa = wa_counts.get("read", 0)
+        failed_wa = wa_counts.get("failed", 0)
 
-        total_sms = len(sms_logs)
-        sent_sms = sum(1 for s in sms_logs if s.get("status") == "sent")
-        failed_sms = sum(1 for s in sms_logs if s.get("status") == "failed")
+        total_sms = sum(sms_counts.values())
+        sent_sms = sms_counts.get("sent", 0)
+        failed_sms = sms_counts.get("failed", 0)
 
-        return {
+        stats = {
             "whatsapp": {
                 "total": total_wa,
                 "delivered": delivered_wa,
@@ -320,6 +329,8 @@ class OmniChannelRepository:
                 "successRate": round((sent_sms / total_sms * 100), 1) if total_sms else 100.0,
             },
         }
+        await hybrid_cache.set(cache_key, stats, ttl_seconds=30)
+        return stats
 
 
 omni_channel_repo = OmniChannelRepository()

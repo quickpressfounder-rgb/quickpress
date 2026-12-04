@@ -98,3 +98,42 @@ async def test_catalog_invalidation_on_seed():
     await catalog.ensure_seed()
     # Cache must be wiped
     assert await hybrid_cache.get("catalog:banners") is None
+
+
+@pytest.mark.asyncio
+async def test_distributed_limiter_uses_standard_redis_and_scan_delete(monkeypatch):
+    """Verify DistributedRateLimiter activates for standard Redis URL and delete_pattern uses SCAN."""
+    from app.core import redis_cache as rc_mod
+    from app.core import redis_limiter as rl_mod
+
+    commands_seen = []
+
+    async def fake_cmd(*args):
+        commands_seen.append(args)
+        cmd = str(args[0]).upper()
+        if cmd == "SCAN":
+            return ["0", ["qp:cache:pat:1", "qp:cache:pat:2"]]
+        if cmd == "TTL":
+            return 120
+        return 1
+
+    async def fake_pipe(cmds):
+        return [0, 1, 3, 1]
+
+    monkeypatch.setattr(rc_mod, "_is_redis_active", lambda: True)
+    monkeypatch.setattr(rc_mod, "_upstash_command", fake_cmd)
+    monkeypatch.setattr(rl_mod, "_is_redis_active", lambda: True)
+    monkeypatch.setattr(rl_mod, "_upstash_command", fake_cmd)
+    monkeypatch.setattr(rl_mod, "_upstash_pipeline", fake_pipe)
+
+    purged = await hybrid_cache.delete_pattern("pat:*")
+    assert purged == 2
+    assert any(c[0] == "SCAN" for c in commands_seen)
+    assert not any(c[0] == "KEYS" for c in commands_seen)
+
+    locked, ttl = await rl_mod.DistributedRateLimiter.is_locked("9876543210")
+    assert locked is True
+    assert ttl == 120
+
+    allowed = await rl_mod.DistributedRateLimiter.check_limit("9876543210", max_requests=5, window_seconds=60)
+    assert allowed is True

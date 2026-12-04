@@ -225,8 +225,9 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       })
       .catch(() => {});
 
-    // 4. Snappy 3-second heartbeat polling
+    // 4. Visibility-aware fallback polling (Socket.IO handles instant push)
     const pollInterval = setInterval(async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       try {
         const offers = await fetchRiderOffers();
         if (Array.isArray(offers) && offers.length > 0) {
@@ -244,7 +245,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       } catch {
         // Quiet fallback
       }
-    }, 3000);
+    }, 12000);
 
     return () => {
       unsubscribeOffers();

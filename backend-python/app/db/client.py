@@ -203,6 +203,28 @@ class InMemoryCollection:
         async with self._lock:
             return sum(1 for d in self._docs if _matches(d, query))
 
+    async def count_group_by(self, field: str, query: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
+        async with self._lock:
+            counts: Dict[str, int] = {}
+            q = query or {}
+            for d in self._docs:
+                if _matches(d, q):
+                    val = str(_get_nested(d, field) or "")
+                    counts[val] = counts.get(val, 0) + 1
+            return counts
+
+    async def sum_field(self, field: str, query: Optional[Dict[str, Any]] = None) -> float:
+        async with self._lock:
+            total = 0.0
+            q = query or {}
+            for d in self._docs:
+                if _matches(d, q):
+                    try:
+                        total += float(_get_nested(d, field) or 0.0)
+                    except (TypeError, ValueError):
+                        pass
+            return total
+
     async def find_many(self, query: Dict[str, Any]) -> List[Dict[str, Any]]:
         async with self._lock:
             return [dict(d) for d in self._docs if _matches(d, query)]
@@ -283,6 +305,24 @@ class ReconnectingCollection:
     async def update_one(self, query: Dict[str, Any], update: Dict[str, Any], upsert: bool = False) -> Any:
         coll = await self._get_real()
         return await coll.update_one(query, update, upsert=upsert)
+
+    async def update_many(self, query: Dict[str, Any], update: Dict[str, Any], upsert: bool = False) -> Any:
+        coll = await self._get_real()
+        return await coll.update_many(query, update)
+
+    async def find_one_and_update(
+        self, query: Dict[str, Any], update: Dict[str, Any], return_document: Any = None, upsert: bool = False
+    ) -> Optional[Dict[str, Any]]:
+        coll = await self._get_real()
+        return await coll.find_one_and_update(query, update, return_document=return_document, upsert=upsert)
+
+    async def count_group_by(self, field: str, query: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
+        coll = await self._get_real()
+        return await coll.count_group_by(field, query or {})
+
+    async def sum_field(self, field: str, query: Optional[Dict[str, Any]] = None) -> float:
+        coll = await self._get_real()
+        return await coll.sum_field(field, query or {})
 
     async def update(self, query: Dict[str, Any], update: Dict[str, Any], upsert: bool = False) -> Any:
         coll = await self._get_real()
@@ -533,15 +573,19 @@ class Database:
             docs = await collection.find_many(query)  # type: ignore[attr-defined]
             for key, direction in reversed(sort or []):
                 docs.sort(key=lambda doc: _sort_key(doc.get(key)), reverse=direction < 0)
+            if skip:
+                docs = docs[skip:]
+            if limit is not None:
+                docs = docs[:limit]
         else:
             cursor = collection.find(query)  # type: ignore[attr-defined]
             if sort:
                 cursor = cursor.sort(sort)
-            docs = await cursor.to_list(length=2000)
-        if skip:
-            docs = docs[skip:]
-        if limit is not None:
-            docs = docs[:limit]
+            if skip:
+                cursor = cursor.skip(skip)
+            if limit is not None:
+                cursor = cursor.limit(limit)
+            docs = await cursor.to_list(length=limit if limit is not None else 2000)
         return [_with_id(d) for d in docs]
 
     async def paginate(
@@ -572,6 +616,14 @@ class Database:
     async def count(self, name: str, query: Optional[Dict[str, Any]] = None) -> int:
         return await self.collection(name).count_documents(query or {})
 
+    async def count_group_by(self, name: str, field: str, query: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
+        """Group-by counts computed inside SQL without fetching full documents."""
+        return await self.collection(name).count_group_by(field, query or {})  # type: ignore[attr-defined]
+
+    async def sum_field(self, name: str, field: str, query: Optional[Dict[str, Any]] = None) -> float:
+        """Numeric sum computed inside SQL without fetching full documents."""
+        return await self.collection(name).sum_field(field, query or {})  # type: ignore[attr-defined]
+
     async def find_one(self, name: str, query: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return await self.collection(name).find_one(query)
 
@@ -598,8 +650,7 @@ class Database:
         upsert: bool = False,
     ) -> Optional[Dict[str, Any]]:
         update_doc = changes if any(str(k).startswith("$") for k in changes.keys()) else {"$set": changes}
-        await self.collection(name).update_one(query, update_doc, upsert=upsert)
-        return await self.find_one(name, query)
+        return await self.collection(name).find_one_and_update(query, update_doc, upsert=upsert)  # type: ignore[attr-defined]
 
     async def update_one(
         self,

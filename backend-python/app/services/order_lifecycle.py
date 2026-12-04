@@ -815,6 +815,13 @@ async def transition(
         except Exception as r_err:
             logger.warning(f"Rider profile real stats update warning: {r_err}")
 
+    if target in (PLACED, PENDING, PARTNER_ACCEPTED, RIDER_SEARCHING, PICKUP_RIDER_ASSIGNED, RIDER_ASSIGNED):
+        try:
+            from app.services.order_timeline_engine import order_timeline_engine
+            order_timeline_engine.notify_active_orders()
+        except Exception:
+            pass
+
     return updated
 
 

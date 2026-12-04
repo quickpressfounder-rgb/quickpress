@@ -9,6 +9,7 @@ Provides:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -538,12 +539,23 @@ async def get_crm_geo_pulse(
     week_ago_str = (now - timedelta(days=7)).strftime("%Y-%m-%d")
     month_ago_str = (now - timedelta(days=30)).strftime("%Y-%m-%d")
 
-    # Fetch orders
-    try:
-        all_orders = await database.find_many("customer_orders", {})
-    except Exception as exc:
-        logger.warning("Error querying orders: %s", exc)
-        all_orders = []
+    # Fetch orders, riders, and partners concurrently to cut GeoPulse cold-load time
+    async def _safe_find(col: str) -> List[Dict[str, Any]]:
+        try:
+            return await database.find_many(col, {})
+        except Exception as exc:
+            logger.warning("Error querying %s: %s", col, exc)
+            return []
+
+    all_orders, all_riders, all_partners = await asyncio.gather(
+        _safe_find("customer_orders"),
+        _safe_find("rider_profiles"),
+        _safe_find("partner_profiles"),
+    )
+    if not all_riders:
+        all_riders = await _safe_find("riders")
+    if not all_partners:
+        all_partners = await _safe_find("partners")
 
     # Filter orders by geo and timeframe
     matched_orders: List[Dict[str, Any]] = []
@@ -594,14 +606,6 @@ async def get_crm_geo_pulse(
             active_count += 1
             total_sales += amt
 
-    # Fetch Riders in this geo from rider_profiles
-    try:
-        all_riders = await database.find_many("rider_profiles", {})
-        if not all_riders:
-            all_riders = await database.find_many("riders", {})
-    except Exception:
-        all_riders = []
-
     geo_riders = []
     for r in all_riders:
         r_city = str(r.get("city") or r.get("preferredCity") or "Kasganj")
@@ -618,14 +622,6 @@ async def get_crm_geo_pulse(
 
     # Calculate Rider Incentives & Bonuses
     rider_incentives_sum = sum(float(r.get("incentivesEarned") or (int(r.get("completedOrders") or r.get("totalDeliveries") or 0) * 35)) for r in geo_riders)
-
-    # Fetch Partners in this geo from partner_profiles
-    try:
-        all_partners = await database.find_many("partner_profiles", {})
-        if not all_partners:
-            all_partners = await database.find_many("partners", {})
-    except Exception:
-        all_partners = []
 
     geo_partners = []
     for p in all_partners:
@@ -788,14 +784,16 @@ async def get_crm_leaderboard(
     week_ago_str = (now - timedelta(days=7)).strftime("%Y-%m-%d")
     month_ago_str = (now - timedelta(days=30)).strftime("%Y-%m-%d")
 
-    orders = await database.find_many("customer_orders", {})
-    partners = await database.find_many("partner_profiles", {})
+    orders, partners, riders, users = await asyncio.gather(
+        database.find_many("customer_orders", {}),
+        database.find_many("partner_profiles", {}),
+        database.find_many("rider_profiles", {}),
+        database.find_many("users", {}),
+    )
     if not partners:
         partners = await database.find_many("partners", {})
-    riders = await database.find_many("rider_profiles", {})
     if not riders:
         riders = await database.find_many("riders", {})
-    users = await database.find_many("users", {})
 
     # 1. Partner Leaderboard
     partner_stats: Dict[str, Dict[str, Any]] = {}

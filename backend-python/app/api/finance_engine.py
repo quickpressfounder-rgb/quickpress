@@ -14,12 +14,14 @@ Provides full admin and cross-app control over:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.deps import current_user, optional_user, require_roles
+from app.core.redis_cache import hybrid_cache
 from app.db.client import database
 from app.models.user import Role, User
 from app.services.unified_finance_service import unified_finance_service
@@ -663,17 +665,31 @@ async def get_payouts_overview() -> Dict[str, Any]:
     """
     from datetime import datetime, timezone, timedelta
 
-    # 1. Fetch real collections from database
-    partners_db = await database.find_many("partner_profiles", {})
+    cache_key = "finance:payouts:overview"
+    cached = await hybrid_cache.get(cache_key)
+    if isinstance(cached, dict):
+        return cached
+
+    # 1. Fetch real collections from database concurrently
+    (
+        partners_db,
+        riders_db,
+        orders_db,
+        disbursals_db,
+        bonuses_db,
+        compensations_db,
+        batches_db,
+    ) = await asyncio.gather(
+        database.find_many("partner_profiles", {}),
+        database.find_many("riders", {}),
+        database.find_many("orders", {}),
+        database.find_many("financial_payout_disbursals", {}),
+        database.find_many("financial_bonus_incentives", {}),
+        database.find_many("financial_customer_compensations", {}),
+        database.find_many("financial_settlement_batches", {}),
+    )
     if not partners_db:
         partners_db = await database.find_many("stores", {})
-
-    riders_db = await database.find_many("riders", {})
-    orders_db = await database.find_many("orders", {})
-    disbursals_db = await database.find_many("financial_payout_disbursals", {})
-    bonuses_db = await database.find_many("financial_bonus_incentives", {})
-    compensations_db = await database.find_many("financial_customer_compensations", {})
-    batches_db = await database.find_many("financial_settlement_batches", {})
 
     now = datetime.now(timezone.utc)
     weekday = now.weekday()  # 0 is Monday
@@ -858,7 +874,7 @@ async def get_payouts_overview() -> Dict[str, Any]:
     total_bonus_val = sum(float(b.get("amount") or 0.0) for b in bonuses_db)
     total_comp_val = sum(float(c.get("amount") or 0.0) for c in compensations_db)
 
-    return {
+    overview_payload = {
         "ok": True,
         "kpis": {
             "totalDisbursedCycle": round(total_partner_disbursed + total_rider_disbursed, 2),
@@ -883,6 +899,8 @@ async def get_payouts_overview() -> Dict[str, Any]:
         "batches": batches_db,
         "compensations": compensations_db,
     }
+    await hybrid_cache.set(cache_key, overview_payload, ttl_seconds=20)
+    return overview_payload
 
 
 @router.post("/payouts/disburse", summary="Disburse Single Payout with Bank UTR")

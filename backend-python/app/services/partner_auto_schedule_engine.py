@@ -131,22 +131,40 @@ class PartnerAutoScheduleEngine:
         """Periodic loop scanning partner operating schedules."""
         while self._running:
             try:
-                await self.evaluate_all_active_partners()
+                await self.evaluate_all_active_partners(use_cache=True)
             except asyncio.CancelledError:
                 break
             except Exception as exc:
                 logger.error("Error in Partner Auto Schedule Engine loop: %s", exc, exc_info=True)
             await asyncio.sleep(interval_seconds)
 
-    async def evaluate_all_active_partners(self) -> int:
+    async def evaluate_all_active_partners(self, use_cache: bool = False) -> int:
         """Scan all partner stores and transition them according to scheduled hours & overrides."""
         async with self._lock:
-            try:
-                # Find all partners with settings
-                settings_list = await database.find_many(SETTINGS, {})
-            except Exception as err:
-                logger.error("Failed to query partner_settings: %s", err)
-                return 0
+            settings_list: Optional[List[Dict[str, Any]]] = None
+            cache_key = "partner_schedule:all_settings"
+            if use_cache:
+                try:
+                    from app.core.redis_cache import hybrid_cache
+                    cached = await hybrid_cache.get(cache_key)
+                    if isinstance(cached, list):
+                        settings_list = cached
+                except Exception:
+                    settings_list = None
+
+            if settings_list is None:
+                try:
+                    # Find all partners with settings
+                    settings_list = await database.find_many(SETTINGS, {})
+                    if use_cache:
+                        try:
+                            from app.core.redis_cache import hybrid_cache
+                            await hybrid_cache.set(cache_key, settings_list, ttl_seconds=120)
+                        except Exception:
+                            pass
+                except Exception as err:
+                    logger.error("Failed to query partner_settings: %s", err)
+                    return 0
 
             transitions_count = 0
             for doc in settings_list:
@@ -159,6 +177,13 @@ class PartnerAutoScheduleEngine:
                         transitions_count += 1
                 except Exception as p_err:
                     logger.debug("Error evaluating partner %s: %s", doc.get("_id"), p_err)
+
+            if transitions_count > 0 and use_cache:
+                try:
+                    from app.core.redis_cache import hybrid_cache
+                    await hybrid_cache.delete(cache_key)
+                except Exception:
+                    pass
 
             return transitions_count
 

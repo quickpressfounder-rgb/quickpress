@@ -13,19 +13,30 @@ echo "========================================================"
 echo "🚀 Updating QuickPress Production Services on EC2"
 echo "========================================================"
 
-# 0. Redis Server Setup & Auto-configuration
-echo "⚡ [0/5] Verifying Redis in-memory cache server..."
-if ! command -v redis-server &> /dev/null; then
-    echo "  -> Installing Redis server on host..."
-    sudo apt-get update -y && sudo apt-get install -y redis-server
+# 0. Redis Server Setup & Docker Network Wiring
+echo "⚡ [0/5] Verifying Redis in-memory cache server on Docker network..."
+if command -v docker &> /dev/null; then
+    sudo docker network create quickpress-net 2>/dev/null || true
+    if ! sudo docker ps --format '{{.Names}}' | grep -q "^quickpress-redis$"; then
+        echo "  -> Starting quickpress-redis container on quickpress-net..."
+        sudo docker start quickpress-redis 2>/dev/null || sudo docker run -d \
+            --name quickpress-redis \
+            --restart always \
+            --network quickpress-net \
+            redis:7-alpine \
+            redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --save "" --appendonly no
+    fi
+    sudo docker network connect quickpress-net quickpress-redis 2>/dev/null || true
 fi
-sudo systemctl enable --now redis-server 2>/dev/null || sudo service redis-server start 2>/dev/null || true
 
-# Ensure REDIS_URL is in .env files
+# Ensure container-reachable REDIS_URL=redis://quickpress-redis:6379/0 is configured
 for ENV_FILE in "$REPO_ROOT/.env" "$REPO_ROOT/backend-python/.env"; do
     if [ -f "$ENV_FILE" ]; then
-        if ! grep -q "^REDIS_URL=" "$ENV_FILE"; then
-            echo "REDIS_URL=redis://127.0.0.1:6379/0" >> "$ENV_FILE"
+        if grep -q "^REDIS_URL=redis://127\.0\.0\.1:6379" "$ENV_FILE"; then
+            sed -i 's|^REDIS_URL=redis://127\.0\.0\.1:6379.*|REDIS_URL=redis://quickpress-redis:6379/0|' "$ENV_FILE"
+            echo "  -> Updated loopback REDIS_URL to docker quickpress-redis in $ENV_FILE"
+        elif ! grep -q "^REDIS_URL=" "$ENV_FILE"; then
+            echo "REDIS_URL=redis://quickpress-redis:6379/0" >> "$ENV_FILE"
             echo "  -> Added REDIS_URL to $ENV_FILE"
         fi
     fi

@@ -26,6 +26,7 @@ Provides:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import random
 from datetime import datetime, timezone, timedelta
@@ -375,20 +376,17 @@ async def update_b2b_status(
 @router.get("/admin/stats")
 async def get_b2b_admin_stats() -> Dict[str, Any]:
     """Top Dashboard KPI summary ribbon for B2B Enterprise."""
-    try:
-        clients = await database.find_many(B2B_CLIENTS_COL, {})
-    except Exception:
-        clients = []
+    async def _safe_find(col: str) -> List[Dict[str, Any]]:
+        try:
+            return await database.find_many(col, {})
+        except Exception:
+            return []
 
-    try:
-        orders = await database.find_many(B2B_ORDERS_COL, {})
-    except Exception:
-        orders = []
-
-    try:
-        invoices = await database.find_many(B2B_INVOICES_COL, {})
-    except Exception:
-        invoices = []
+    clients, orders, invoices = await asyncio.gather(
+        _safe_find(B2B_CLIENTS_COL),
+        _safe_find(B2B_ORDERS_COL),
+        _safe_find(B2B_INVOICES_COL),
+    )
 
     # 1. Active Corporate Clients
     active_clients = [c for c in clients if c.get("status") in ("CONTRACT_ACTIVE", "TRIAL_SCHEDULED")]

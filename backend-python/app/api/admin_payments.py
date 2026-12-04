@@ -1,9 +1,11 @@
 """Admin payments dashboard, settlements, refunds, wallet monitor, withdrawals."""
 from __future__ import annotations
 
+import asyncio
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.deps import require_roles
+from app.core.redis_cache import hybrid_cache
 from app.db import payment_repositories as repo
 from app.db.client import database
 from app.models.payment import ApproveSettlementPayload, ApproveWithdrawalPayload, RejectReasonPayload
@@ -138,25 +140,30 @@ async def reject_withdrawal(
 
 @router.get("/admin/wallet/kpis")
 async def admin_wallet_kpis(user: User = Depends(require_roles(Role.admin))) -> list[dict]:
-    """Calculate real platform financial KPIs from live MongoDB collections."""
-    orders = await database.find_many("customer_orders", {})
-    total_order_revenue = sum(int(o.get("grand_total") or o.get("total") or 0) for o in orders if o.get("status") != "cancelled")
-    
-    mbs_txns = await database.find_many("membership_transactions", {})
-    total_mbs_revenue = sum(int(m.get("amount") or 0) for m in mbs_txns if m.get("payment_status") == "paid")
-    
+    """Calculate real platform financial KPIs concurrently with distributed short-TTL cache."""
+    cache_key = "admin:wallet:kpis"
+    cached = await hybrid_cache.get(cache_key)
+    if isinstance(cached, list):
+        return cached
+
+    orders, mbs_txns, total_wallet_balance_f, pending_settlements_f = await asyncio.gather(
+        database.find_many("customer_orders", {"status": {"$ne": "cancelled"}}),
+        database.find_many("membership_transactions", {"payment_status": "paid"}),
+        database.sum_field("wallets", "current_balance"),
+        database.sum_field("partner_withdrawals", "amount", {"status": "pending"}),
+    )
+
+    total_order_revenue = sum(int(o.get("grand_total") or o.get("total") or 0) for o in orders)
+    total_mbs_revenue = sum(int(m.get("amount") or 0) for m in mbs_txns)
+
     total_revenue = total_order_revenue + total_mbs_revenue
     platform_commission = int(total_order_revenue * 0.15 + total_mbs_revenue)
     partner_payouts = int(total_order_revenue * 0.70)
     rider_earnings = int(total_order_revenue * 0.15)
-    
-    wallets = await database.find_many("wallets", {})
-    total_wallet_balance = sum(int(w.get("current_balance") or 0) for w in wallets)
-    
-    withdrawals = await database.find_many("partner_withdrawals", {"status": "pending"})
-    pending_settlements = sum(int(w.get("amount") or 0) for w in withdrawals)
+    total_wallet_balance = int(total_wallet_balance_f)
+    pending_settlements = int(pending_settlements_f)
 
-    return [
+    result = [
         {"id": "total_revenue", "label": "Total Revenue", "value": total_revenue, "positive": True},
         {"id": "platform_commission", "label": "Platform Profit", "value": platform_commission, "positive": True},
         {"id": "partner_payouts", "label": "Partner Payouts", "value": partner_payouts, "positive": True},
@@ -164,6 +171,8 @@ async def admin_wallet_kpis(user: User = Depends(require_roles(Role.admin))) -> 
         {"id": "wallet_balance", "label": "Customer Float", "value": total_wallet_balance, "positive": True},
         {"id": "pending_settlements", "label": "Pending Payouts", "value": pending_settlements, "positive": False},
     ]
+    await hybrid_cache.set(cache_key, result, ttl_seconds=30)
+    return result
 
 
 @router.get("/admin/wallet/revenue-split")
@@ -177,13 +186,20 @@ async def admin_revenue_split(user: User = Depends(require_roles(Role.admin))) -
 
 @router.get("/admin/wallet/partner-earnings")
 async def admin_partner_earnings(user: User = Depends(require_roles(Role.admin))) -> list[dict]:
-    partners = await database.find_many("partner_profiles", {})
+    cache_key = "admin:wallet:partner_earnings"
+    cached = await hybrid_cache.get(cache_key)
+    if isinstance(cached, list):
+        return cached
+
+    partners, orders = await asyncio.gather(
+        database.find_many("partner_profiles", {}),
+        database.find_many("customer_orders", {}),
+    )
     if not partners:
         partners = await database.find_many("admin_partners", {})
     if not partners:
         partners = await database.find_many("partners", {})
-    orders = await database.find_many("customer_orders", {})
-    
+
     rows = []
     for p in partners:
         p_id = str(p.get("_id") or p.get("id") or p.get("partnerId") or "")
@@ -203,18 +219,26 @@ async def admin_partner_earnings(user: User = Depends(require_roles(Role.admin))
             "commission": commission,
             "net": net,
         })
+    await hybrid_cache.set(cache_key, rows, ttl_seconds=30)
     return rows
 
 
 @router.get("/admin/wallet/rider-earnings")
 async def admin_rider_earnings(user: User = Depends(require_roles(Role.admin))) -> list[dict]:
-    riders = await database.find_many("rider_profiles", {})
+    cache_key = "admin:wallet:rider_earnings"
+    cached = await hybrid_cache.get(cache_key)
+    if isinstance(cached, list):
+        return cached
+
+    riders, orders = await asyncio.gather(
+        database.find_many("rider_profiles", {}),
+        database.find_many("customer_orders", {}),
+    )
     if not riders:
         riders = await database.find_many("admin_riders", {})
     if not riders:
         riders = await database.find_many("riders", {})
-    orders = await database.find_many("customer_orders", {})
-    
+
     rows = []
     for r in riders:
         r_id = str(r.get("_id") or r.get("id") or r.get("riderId") or "")
@@ -234,6 +258,7 @@ async def admin_rider_earnings(user: User = Depends(require_roles(Role.admin))) 
             "commission": commission,
             "net": net,
         })
+    await hybrid_cache.set(cache_key, rows, ttl_seconds=30)
     return rows
 
 

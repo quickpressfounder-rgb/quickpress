@@ -122,32 +122,32 @@ export function AdminLiveMap({
     };
   }, [queryClient]);
 
-  // 1. Fetch live telemetry fixes from backend
+  // 1. Fetch live telemetry fixes from backend (Socket.IO streams realtime moves)
   const liveMap = useQuery({
     queryKey: ["admin", "maps", "live"],
     queryFn: fetchLiveMap,
-    refetchInterval: 10000,
+    refetchInterval: 20000,
   });
 
   // 2. Fetch fleet riders
   const ridersQuery = useQuery({
     queryKey: ["admin", "riders"],
     queryFn: fetchRiders,
-    refetchInterval: 15000,
+    refetchInterval: 30000,
   });
 
   // 3. Fetch partner stores
   const partnersQuery = useQuery({
     queryKey: ["admin", "partners"],
     queryFn: () => fetchPartners(1, 50),
-    refetchInterval: 30000,
+    refetchInterval: 60000,
   });
 
   // 4. Fetch orders in progress
   const ordersQuery = useQuery({
     queryKey: ["admin", "orders"],
     queryFn: fetchOrders,
-    refetchInterval: 15000,
+    refetchInterval: 30000,
   });
 
   // Merge real telemetry data from live collections

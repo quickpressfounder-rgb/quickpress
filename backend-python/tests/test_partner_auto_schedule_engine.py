@@ -97,7 +97,7 @@ async def test_engine_evaluates_auto_online_and_manual_override():
         }
         res1 = await engine.evaluate_partner_status("p-101", partner_doc, now_ist=now_ist)
         assert res1 is True
-        mock_repo.toggle_status.assert_called_once_with("p-101", True)
+        mock_repo.toggle_status.assert_called_once_with("p-101", True, source="auto_schedule")
 
         # Scenario 2: Partner manually switched offline TODAY during operating hours (e.g. lunch/break)
         mock_repo.toggle_status.reset_mock()
@@ -118,7 +118,7 @@ async def test_engine_evaluates_auto_online_and_manual_override():
         assert res2 is False
         mock_repo.toggle_status.assert_not_called()
 
-        # Scenario 3: Next day arrives, old manual override expires -> Engine automatically turns store ONLINE
+        # Scenario 3: Next day arrives, old closing_today override expires -> Engine automatically turns store ONLINE
         mock_repo.toggle_status.reset_mock()
         partner_doc_old_override = {
             "_id": "p-103",
@@ -130,10 +130,11 @@ async def test_engine_evaluates_auto_online_and_manual_override():
             "manualOverride": True,
             "manualOverrideAction": "offline",
             "manualOverrideDate": "2026-10-15",  # Yesterday!
+            "pauseMode": "closing_today",
         }
         res3 = await engine.evaluate_partner_status("p-103", partner_doc_old_override, now_ist=now_ist)
         assert res3 is True
-        mock_repo.toggle_status.assert_called_once_with("p-103", True)
+        mock_repo.toggle_status.assert_called_once_with("p-103", True, source="auto_schedule")
 
         # Scenario 4: Auto-schedule is DISABLED by partner -> Engine never alters status
         mock_repo.toggle_status.reset_mock()

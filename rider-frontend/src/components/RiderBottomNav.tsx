@@ -62,7 +62,10 @@ export function RiderBottomNav({ active = "dashboard", ordersBadgeCount }: Rider
       }
     });
 
-    const interval = setInterval(fetchLiveCount, 20000);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void fetchLiveCount();
+    }, 30000);
     return () => {
       isMounted = false;
       clearInterval(interval);

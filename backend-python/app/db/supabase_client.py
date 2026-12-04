@@ -308,6 +308,15 @@ def _compile_filter(
                     else:
                         params.append(str(op_val))
                         sub_clauses.append(f"{json_field} {op_symbol} ${len(params)}")
+                elif op == "$regex":
+                    opts = str(val.get("$options", ""))
+                    params.append(str(op_val))
+                    if "i" in opts:
+                        sub_clauses.append(f"({json_field} ~* ${len(params)})")
+                    else:
+                        sub_clauses.append(f"({json_field} ~ ${len(params)})")
+                elif op == "$options":
+                    continue
                 else:
                     return None
             return " AND ".join(sub_clauses) if sub_clauses else None
@@ -659,8 +668,120 @@ class SupabaseCollection:
         return doc
 
     async def insert_many(self, documents: Sequence[Dict[str, Any]]) -> None:
-        for doc in documents:
-            await self._save_doc(dict(doc))
+        if not documents:
+            return
+        if len(documents) == 1:
+            await self._save_doc(dict(documents[0]))
+            return
+
+        prepared: List[Tuple[str, str, str]] = []
+        docs_to_cache: List[Dict[str, Any]] = []
+        for raw_doc in documents:
+            doc = dict(raw_doc)
+            doc_id = str(doc.get("_id") or doc.get("id") or uuid.uuid4().hex)
+            if "_id" not in doc:
+                doc["_id"] = doc_id
+            if "id" not in doc:
+                doc["id"] = doc_id
+            prepared.append((f"{self._name}:{doc_id}", self._name, json.dumps(doc, default=str)))
+            docs_to_cache.append(doc)
+
+        self._invalidate_query_cache()
+        if self._cache is not None:
+            existing_map = {str(d.get("_id") or d.get("id")): i for i, d in enumerate(self._cache)}
+            for doc in docs_to_cache:
+                doc_id = str(doc.get("_id") or doc.get("id"))
+                if doc_id in existing_map:
+                    self._cache[existing_map[doc_id]] = dict(doc)
+                else:
+                    self._cache.insert(0, dict(doc))
+                    existing_map = {str(d.get("_id") or d.get("id")): i for i, d in enumerate(self._cache)}
+            self._cache_ts = time.time()
+
+        try:
+            pool = await self._db.get_pool()
+            async with pool.acquire() as conn:
+                async with conn.transaction():
+                    await conn.executemany(
+                        """
+                        INSERT INTO quickpress_documents (id, collection, data, updated_at)
+                        VALUES ($1, $2, $3::jsonb, NOW())
+                        ON CONFLICT (id) DO UPDATE
+                        SET data = EXCLUDED.data, updated_at = NOW();
+                        """,
+                        prepared,
+                    )
+        except Exception as e:
+            logger.warning("Batch insert_many error for %s (%s). Falling back sequentially.", self._name, e)
+            for doc in docs_to_cache:
+                await self._save_doc(doc)
+
+    async def count_group_by(self, field: str, query: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
+        """Execute PostgreSQL GROUP BY count inside DB without loading full JSONB documents."""
+        if not re.match(r"^[a-zA-Z0-9_.]+$", field or ""):
+            return {}
+        path_parts = field.split(".")
+        if len(path_parts) == 1:
+            json_expr = f"data->>'{path_parts[0]}'"
+        else:
+            intermediates = "->".join(f"'{p}'" for p in path_parts[:-1])
+            json_expr = f"data->{intermediates}->>'{path_parts[-1]}'"
+
+        where_clause, params = _compile_filter(self._name, query or {})
+        if where_clause is not None:
+            try:
+                pool = await self._db.get_pool()
+                async with pool.acquire() as conn:
+                    sql = (
+                        f"SELECT COALESCE({json_expr}, '') AS grp, COUNT(*)::bigint AS cnt "
+                        f"FROM quickpress_documents WHERE {where_clause} GROUP BY grp"
+                    )
+                    rows = await conn.fetch(sql, *params)
+                    return {str(r["grp"]): int(r["cnt"] or 0) for r in rows}
+            except Exception as e:
+                logger.debug("SQL count_group_by fallback for %s.%s: %s", self._name, field, e)
+
+        docs = await self.find_many(query or {})
+        counts: Dict[str, int] = {}
+        for d in docs:
+            val = str(_get_nested(d, field) or "")
+            counts[val] = counts.get(val, 0) + 1
+        return counts
+
+    async def sum_field(self, field: str, query: Optional[Dict[str, Any]] = None) -> float:
+        """Execute PostgreSQL numeric SUM() inside DB without transferring JSONB rows."""
+        if not re.match(r"^[a-zA-Z0-9_.]+$", field or ""):
+            return 0.0
+        path_parts = field.split(".")
+        if len(path_parts) == 1:
+            json_expr = f"data->>'{path_parts[0]}'"
+        else:
+            intermediates = "->".join(f"'{p}'" for p in path_parts[:-1])
+            json_expr = f"data->{intermediates}->>'{path_parts[-1]}'"
+
+        where_clause, params = _compile_filter(self._name, query or {})
+        if where_clause is not None:
+            try:
+                pool = await self._db.get_pool()
+                async with pool.acquire() as conn:
+                    sql = (
+                        f"SELECT COALESCE(SUM(CASE WHEN ({json_expr}) ~ '^-?[0-9]+(\\.[0-9]+)?$' "
+                        f"THEN ({json_expr})::numeric ELSE 0 END), 0)::double precision "
+                        f"FROM quickpress_documents WHERE {where_clause}"
+                    )
+                    val = await conn.fetchval(sql, *params)
+                    return float(val or 0.0)
+            except Exception as e:
+                logger.debug("SQL sum_field fallback for %s.%s: %s", self._name, field, e)
+
+        docs = await self.find_many(query or {})
+        total = 0.0
+        for d in docs:
+            try:
+                total += float(_get_nested(d, field) or 0.0)
+            except (TypeError, ValueError):
+                pass
+        return total
 
     async def update_one(
         self, query: Dict[str, Any], update: Dict[str, Any], upsert: bool = False
@@ -967,8 +1088,75 @@ class SupabaseDatabase:
     async def update(
         self, name: str, query: Dict[str, Any], changes: Dict[str, Any], *, upsert: bool = False
     ) -> Optional[Dict[str, Any]]:
-        await self.collection(name).update_one(query, {"$set": changes}, upsert=upsert)
-        return await self.find_one(name, query)
+        update_doc = changes if any(str(k).startswith("$") for k in changes.keys()) else {"$set": changes}
+        return await self.collection(name).find_one_and_update(query, update_doc, upsert=upsert)
+
+    async def count_group_by(self, field: str, query: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
+        """Execute PostgreSQL GROUP BY count inside DB without loading full JSONB documents."""
+        if not re.match(r"^[a-zA-Z0-9_.]+$", field or ""):
+            return {}
+        path_parts = field.split(".")
+        if len(path_parts) == 1:
+            json_expr = f"data->>'{path_parts[0]}'"
+        else:
+            intermediates = "->".join(f"'{p}'" for p in path_parts[:-1])
+            json_expr = f"data->{intermediates}->>'{path_parts[-1]}'"
+
+        where_clause, params = _compile_filter(self._name, query or {})
+        if where_clause is not None:
+            try:
+                pool = await self._db.get_pool()
+                async with pool.acquire() as conn:
+                    sql = (
+                        f"SELECT COALESCE({json_expr}, '') AS grp, COUNT(*)::bigint AS cnt "
+                        f"FROM quickpress_documents WHERE {where_clause} GROUP BY grp"
+                    )
+                    rows = await conn.fetch(sql, *params)
+                    return {str(r["grp"]): int(r["cnt"] or 0) for r in rows}
+            except Exception as e:
+                logger.debug("SQL count_group_by fallback for %s.%s: %s", self._name, field, e)
+
+        docs = await self.find_many(query or {})
+        counts: Dict[str, int] = {}
+        for d in docs:
+            val = str(_get_nested(d, field) or "")
+            counts[val] = counts.get(val, 0) + 1
+        return counts
+
+    async def sum_field(self, field: str, query: Optional[Dict[str, Any]] = None) -> float:
+        """Execute PostgreSQL numeric SUM() inside DB without transferring JSONB rows."""
+        if not re.match(r"^[a-zA-Z0-9_.]+$", field or ""):
+            return 0.0
+        path_parts = field.split(".")
+        if len(path_parts) == 1:
+            json_expr = f"data->>'{path_parts[0]}'"
+        else:
+            intermediates = "->".join(f"'{p}'" for p in path_parts[:-1])
+            json_expr = f"data->{intermediates}->>'{path_parts[-1]}'"
+
+        where_clause, params = _compile_filter(self._name, query or {})
+        if where_clause is not None:
+            try:
+                pool = await self._db.get_pool()
+                async with pool.acquire() as conn:
+                    sql = (
+                        f"SELECT COALESCE(SUM(CASE WHEN ({json_expr}) ~ '^-?[0-9]+(\\.[0-9]+)?$' "
+                        f"THEN ({json_expr})::numeric ELSE 0 END), 0)::double precision "
+                        f"FROM quickpress_documents WHERE {where_clause}"
+                    )
+                    val = await conn.fetchval(sql, *params)
+                    return float(val or 0.0)
+            except Exception as e:
+                logger.debug("SQL sum_field fallback for %s.%s: %s", self._name, field, e)
+
+        docs = await self.find_many(query or {})
+        total = 0.0
+        for d in docs:
+            try:
+                total += float(_get_nested(d, field) or 0.0)
+            except (TypeError, ValueError):
+                pass
+        return total
 
     async def update_one(
         self, name: str, query: Dict[str, Any], changes: Dict[str, Any], *, upsert: bool = False

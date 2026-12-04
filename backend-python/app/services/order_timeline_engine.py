@@ -46,24 +46,35 @@ class OrderTimelineEngine:
         self._running = False
         self._task: Optional[asyncio.Task] = None
         self._lock = asyncio.Lock()
+        self._last_active_count: int = 0
+        self._wake_event: Optional[asyncio.Event] = None
+
+    def notify_active_orders(self) -> None:
+        """Hint the background loop that active orders exist so it immediately uses fast SLA cadence."""
+        self._last_active_count = max(1, self._last_active_count)
+        if self._wake_event is not None:
+            self._wake_event.set()
 
     def start(self, interval_seconds: int = 5) -> None:
         """Start the background SLA heartbeat worker."""
         if self._running and self._task and not self._task.done():
             return
         self._running = True
+        self._wake_event = asyncio.Event()
         self._task = asyncio.create_task(self._ticker_loop(interval_seconds))
         logger.info("⏱️ Order Timeline SLA Engine background ticker started (interval=%ds)", interval_seconds)
 
     def stop(self) -> None:
         """Stop the background SLA worker."""
         self._running = False
+        if self._wake_event is not None:
+            self._wake_event.set()
         if self._task and not self._task.done():
             self._task.cancel()
             logger.info("⏱️ Order Timeline SLA Engine background ticker stopped")
 
     async def _ticker_loop(self, interval_seconds: int) -> None:
-        """Periodic loop checking and expiring breached order SLAs."""
+        """Periodic loop checking and expiring breached order SLAs (adaptive idle cadence)."""
         while self._running:
             try:
                 await self.check_and_expire_sla_timeouts()
@@ -71,7 +82,15 @@ class OrderTimelineEngine:
                 break
             except Exception as exc:
                 logger.error("Error in Order Timeline SLA Engine loop: %s", exc, exc_info=True)
-            await asyncio.sleep(interval_seconds)
+            sleep_for = interval_seconds if self._last_active_count > 0 else max(interval_seconds, 15)
+            if self._wake_event is not None:
+                self._wake_event.clear()
+                try:
+                    await asyncio.wait_for(self._wake_event.wait(), timeout=sleep_for)
+                except asyncio.TimeoutError:
+                    pass
+            else:
+                await asyncio.sleep(sleep_for)
 
     async def tick(self) -> Dict[str, List[str]]:
         """Alias for check_and_expire_sla_timeouts."""
@@ -166,25 +185,31 @@ class OrderTimelineEngine:
             expired_partner_orders: List[str] = []
             expired_rider_orders: List[str] = []
 
-            # =========================================================================
-            # SLA RULE 1: Partner Acceptance Timeout (2 Minutes / 120 Seconds)
-            # CRITICAL RULE: If Partner or Rider has accepted, NEVER auto-cancel!
-            # Only manually cancellable once accepted by partner/rider.
-            # =========================================================================
-            pending_partner_orders = await database.find_many(
+            # Combined single-query fetch for both Partner & Rider SLA windows (cuts SLA DB reads by 50%)
+            partner_pending_statuses = {
+                lifecycle.PLACED,
+                lifecycle.PENDING,
+                "new",
+                "ORDER_CREATED",
+                "order_created",
+            }
+            rider_pending_statuses = {
+                lifecycle.PARTNER_ACCEPTED,
+                lifecycle.RIDER_SEARCHING,
+                lifecycle.PICKUP_RIDER_ASSIGNED,
+                lifecycle.RIDER_ASSIGNED,
+            }
+            active_sla_orders = await database.find_many(
                 lifecycle.ORDERS,
-                {
-                    "status": {
-                        "$in": [
-                            lifecycle.PLACED,
-                            lifecycle.PENDING,
-                            "new",
-                            "ORDER_CREATED",
-                            "order_created",
-                        ]
-                    }
-                },
-            )
+                {"status": {"$in": list(partner_pending_statuses | rider_pending_statuses)}},
+            ) or []
+            self._last_active_count = len(active_sla_orders)
+            pending_partner_orders = [
+                o for o in active_sla_orders if lifecycle.order_status(o) in partner_pending_statuses
+            ]
+            pending_rider_orders = [
+                o for o in active_sla_orders if lifecycle.order_status(o) in rider_pending_statuses
+            ]
 
             for order in (pending_partner_orders or []):
                 order_id = lifecycle.order_id_of(order)
@@ -277,19 +302,6 @@ class OrderTimelineEngine:
             # =========================================================================
             # SLA RULE 2: Rider Acceptance Timeout (2 Minutes / 120 Seconds)
             # =========================================================================
-            pending_rider_orders = await database.find_many(
-                lifecycle.ORDERS,
-                {
-                    "status": {
-                        "$in": [
-                            lifecycle.PARTNER_ACCEPTED,
-                            lifecycle.RIDER_SEARCHING,
-                            lifecycle.PICKUP_RIDER_ASSIGNED,
-                            lifecycle.RIDER_ASSIGNED,
-                        ]
-                    }
-                },
-            )
 
             for order in (pending_rider_orders or []):
                 order_id = lifecycle.order_id_of(order)

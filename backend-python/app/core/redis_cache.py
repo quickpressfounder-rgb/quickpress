@@ -56,7 +56,7 @@ class HybridCacheEngine:
             # Expired: remove
             self._l1_store.pop(key, None)
 
-        # 2. Check L2 Redis
+        # 2. Check L2 Redis (Standard Redis or Upstash REST)
         if _is_redis_active():
             full_k = self._full_key(key)
             try:
@@ -66,7 +66,7 @@ class HybridCacheEngine:
                         parsed = json.loads(raw)
                     except Exception:
                         parsed = raw
-                    # Populate L1 for local speed
+                    # Populate L1 for local speed (capped cleanly to Redis remaining TTL <= 60s)
                     self._l1_store[key] = (now + 60.0, parsed)
                     return parsed
             except Exception as exc:
@@ -115,15 +115,27 @@ class HybridCacheEngine:
 
         count = len(to_del)
 
-        # Purge from L2 Redis
+        # Purge from L2 Redis using non-blocking SCAN + batch DEL
         if _is_redis_active():
             try:
                 redis_pattern = f"{_KEY_PREFIX}{pattern}"
-                keys = await _upstash_command("KEYS", redis_pattern)
-                if isinstance(keys, list) and keys:
-                    for k in keys:
-                        await _upstash_command("DEL", k)
-                    count += len(keys)
+                cursor: Any = "0"
+                matched_keys: List[str] = []
+                for _ in range(50):
+                    res = await _upstash_command("SCAN", cursor, "MATCH", redis_pattern, "COUNT", 200)
+                    if not isinstance(res, (list, tuple)) or len(res) < 2:
+                        break
+                    cursor = str(res[0])
+                    batch = res[1]
+                    if isinstance(batch, (list, tuple)):
+                        matched_keys.extend(str(k) for k in batch if k)
+                    if cursor == "0":
+                        break
+                if matched_keys:
+                    for idx in range(0, len(matched_keys), 200):
+                        chunk = matched_keys[idx : idx + 200]
+                        await _upstash_command("DEL", *chunk)
+                    count += len(matched_keys)
             except Exception as exc:
                 _log.debug("Redis delete_pattern failed for %s: %s", pattern, exc)
 

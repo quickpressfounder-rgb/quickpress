@@ -1,5 +1,36 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 111)
+
+### Platform-Wide Database Query Load, Redis & Frontend Polling Optimization
+
+1. **EC2 Docker Redis Connectivity, Rate Limiter & Non-Blocking Cache Purge (`scripts/update_server.sh`, `backend-python/app/core/redis_limiter.py`, `backend-python/app/core/redis_cache.py`):**
+   - Fixed live production Redis failure (`ConnectionError 111` caused by container loopback `redis://127.0.0.1:6379/0`) by wiring a dedicated `quickpress-redis` (`redis:7-alpine`, `--maxmemory 256mb --maxmemory-policy allkeys-lru`) container on `quickpress-net` and updating `REDIS_URL=redis://quickpress-redis:6379/0`.
+   - Fixed `DistributedRateLimiter` (`is_locked`, `check_limit`, `record_failed_attempt`, `reset_failed_attempts`) checking `_get_upstash_client()` instead of `_is_redis_active()`, which previously skipped standard Redis completely, and added collision-free unique ZSET members.
+   - Replaced blocking `KEYS` + sequential `DEL` in `HybridCacheEngine.delete_pattern` with non-blocking `SCAN` (`COUNT 200`) + batched `DEL`.
+
+2. **PostgreSQL SQL Pushdown, Batch Inserts, Pagination & Aggregation Helpers (`backend-python/app/db/supabase_client.py`, `backend-python/app/db/client.py`):**
+   - Compiled `$regex` (+ `$options: "i"`) inside `_compile_filter` to PostgreSQL POSIX regex (`~*` / `~`) so search, email, phone-suffix, and coupon queries run in SQL instead of falling back to `_fetch_all()` (500 JSONB row download).
+   - Fixed `Database.find_sorted()` (`paginate()`) to pass `.skip()` / `.limit()` down to `SupabaseCursor` in SQL instead of fetching `length=2000` rows per page.
+   - Eliminated redundant 3rd DB round-trip (`find_one` after update) in `Database.update()` via `find_one_and_update`, and upgraded `SupabaseCollection.insert_many` to batched `executemany` inside a transaction.
+   - Added SQL pushdown `count_group_by()` (`COUNT(*) GROUP BY`) and `sum_field()` (`SUM(...)`) on `SupabaseCollection`, `InMemoryCollection`, `ReconnectingCollection`, and `Database`.
+
+3. **24x7 Background Ticker Engines (`order_timeline_engine.py`, `order_lifecycle.py`, `partner_auto_schedule_engine.py`, `partner_repositories.py`):**
+   - Merged the two separate `orders` queries in `OrderTimelineEngine.check_and_expire_sla_timeouts()` into one combined indexed `$in` query and added adaptive idle backoff (`5s` when active orders exist -> `15s` when idle, woken immediately via `order_timeline_engine.notify_active_orders()`).
+   - Cached background `PartnerAutoScheduleEngine` schedule scans in `hybrid_cache` (`partner_schedule:all_settings`, 120s TTL) with immediate invalidation on `partner_repositories.update_settings`, `toggle_status`, and status transitions.
+
+4. **Heavy Dashboard, Omni & Finance Parallelization/Caching (`omni_channel_repositories.py`, `admin_payments.py`, `finance_engine.py`, `b2b_api.py`, `admin_crm.py`, `unified_finance_service.py`):**
+   - Converted `omni_channel_repo.get_omni_stats()` from full-collection `whatsapp_logs`/`sms_logs` downloads to SQL `count_group_by` + `hybrid_cache`.
+   - Parallelized independent queries (`asyncio.gather`) and added short-TTL `hybrid_cache` + SQL pushdown filters on `admin_payments`, `finance_engine.get_payouts_overview`, `b2b_api.get_b2b_admin_stats`, `admin_crm` (GeoPulse + Leaderboard), and `unified_finance_service` (`generate_settlement_cycle`, `get_accounting_statements`, `get_profitability_analytics`).
+
+5. **Frontend Visibility-Aware Polling Reduction (`rider-frontend`, `admin-frontend`):**
+   - Updated `GlobalOrderDispatchListener.tsx` (`3s` -> `12s` visibility-aware fallback alongside Socket.IO push), `RiderBottomNav.tsx` (`20s` -> `30s` visibility-aware), and `AdminLiveMap.tsx` (`10s/15s/30s` -> `20s/30s/60s` alongside Socket.IO listeners).
+
+6. **Verification:**
+   - Added regression tests in `tests/test_hybrid_redis_cache.py` and `tests/test_db_pool_and_metrics.py`, aligned `tests/test_partner_auto_schedule_engine.py`, and passed `45/45` backend tests + production `npm run build` for `rider-frontend` and `admin-frontend`.
+
+---
+
 ## Session: December 4, 2026 (Part 110)
 
 ### Fix Partner Store Auto-Online Flip Bug (Manual Hold, 30-Min Break & 1-Hour Break)

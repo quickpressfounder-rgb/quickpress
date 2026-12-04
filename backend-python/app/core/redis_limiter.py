@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import uuid
 from typing import Any, List, Optional, Tuple
 
 import httpx
@@ -196,8 +197,7 @@ class DistributedRateLimiter:
     @staticmethod
     async def is_locked(key: str) -> Tuple[bool, int]:
         """Checks whether the given IP or phone number is currently locked out."""
-        client = _get_upstash_client()
-        if client is not None:
+        if _is_redis_active():
             try:
                 lock_key = f"qp:lockout:{key}"
                 ttl = await _upstash_command("TTL", lock_key)
@@ -211,29 +211,29 @@ class DistributedRateLimiter:
 
     @staticmethod
     async def check_limit(key: str, max_requests: int, window_seconds: int) -> bool:
-        """Atomic sliding-window rate limiter using Upstash Redis sorted sets (ZSET).
+        """Atomic sliding-window rate limiter using Redis sorted sets (ZSET).
         
         Returns:
             True if request is permitted under rate limit.
             False if request rate limit has been exceeded.
         """
-        client = _get_upstash_client()
-        if client is not None:
+        if _is_redis_active():
             try:
                 now = time.time()
                 cutoff = now - window_seconds
                 set_key = f"qp:ratelimit:{key}"
+                member = f"{now}:{uuid.uuid4().hex[:8]}"
 
                 # Pipeline: [ZREMRANGEBYSCORE, ZADD, ZCARD, EXPIRE]
                 results = await _upstash_pipeline([
                     ["ZREMRANGEBYSCORE", set_key, 0, cutoff],
-                    ["ZADD", set_key, now, str(now)],
+                    ["ZADD", set_key, now, member],
                     ["ZCARD", set_key],
                     ["EXPIRE", set_key, window_seconds + 5],
                 ])
 
                 if results and len(results) >= 3 and results[2] is not None:
-                    count = results[2]
+                    count = int(results[2])
                     return count <= max_requests
             except Exception:
                 pass
@@ -247,8 +247,7 @@ class DistributedRateLimiter:
         lock_duration: int = 900,
     ) -> Tuple[int, Optional[int]]:
         """Records a failed authentication attempt with lockout trigger."""
-        client = _get_upstash_client()
-        if client is not None:
+        if _is_redis_active():
             try:
                 attempt_key = f"qp:fail_attempts:{key}"
                 lock_key = f"qp:lockout:{key}"
@@ -260,7 +259,7 @@ class DistributedRateLimiter:
                 ])
 
                 if results and results[0] is not None:
-                    attempts = results[0]
+                    attempts = int(results[0])
                     if attempts >= max_failures:
                         await _upstash_pipeline([
                             ["SET", lock_key, "1", "EX", lock_duration],
@@ -276,8 +275,7 @@ class DistributedRateLimiter:
     @staticmethod
     async def reset_failed_attempts(key: str) -> None:
         """Resets failed attempt counters upon successful authentication."""
-        client = _get_upstash_client()
-        if client is not None:
+        if _is_redis_active():
             try:
                 attempt_key = f"qp:fail_attempts:{key}"
                 lock_key = f"qp:lockout:{key}"

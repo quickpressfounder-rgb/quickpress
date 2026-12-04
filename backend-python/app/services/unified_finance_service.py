@@ -16,6 +16,7 @@ Implements the Technical Requirements Document (TRD) specifications:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import uuid
@@ -23,6 +24,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.redis_cache import hybrid_cache
 from app.db.client import database
 
 logger = logging.getLogger(__name__)
@@ -1485,8 +1487,18 @@ class UnifiedFinanceService:
         cycle_suffix = f"-{partner_id[:6]}" if partner_id else (f"-{rider_id[:6]}" if rider_id else "")
         cycle_id = f"CYCLE-{c_start.replace('-', '')}-{c_end.replace('-', '')}{cycle_suffix}"
 
-        # Fetch eligible orders completed in cycle
-        all_fin = await database.find_many("order_financials", {})
+        # Push optional entity filters down to SQL & fetch profiles concurrently
+        fin_query: Dict[str, Any] = {}
+        if partner_id:
+            fin_query["partnerId"] = str(partner_id)
+        if rider_id:
+            fin_query["riderId"] = str(rider_id)
+
+        all_fin, partner_profiles_raw, rider_profiles_raw = await asyncio.gather(
+            database.find_many("order_financials", fin_query),
+            database.find_many("partner_profiles", {}),
+            database.find_many("rider_profiles", {}),
+        )
         cycle_orders = [
             f for f in all_fin
             if str(f.get("createdAt", ""))[:10] >= c_start and str(f.get("createdAt", ""))[:10] <= c_end
@@ -1497,10 +1509,7 @@ class UnifiedFinanceService:
         if rider_id:
             cycle_orders = [f for f in cycle_orders if str(f.get("riderId") or "") == str(rider_id)]
 
-        # Fetch partner and rider profiles for enrichment
-        partner_profiles_raw = await database.find_many("partner_profiles", {})
         partner_map = {str(p.get("partnerId") or p.get("id") or p.get("_id")): p for p in partner_profiles_raw}
-        rider_profiles_raw = await database.find_many("rider_profiles", {})
         rider_map = {str(r.get("riderId") or r.get("id") or r.get("_id")): r for r in rider_profiles_raw}
 
         # Group by Laundry Partner
@@ -2469,9 +2478,18 @@ class UnifiedFinanceService:
 
     async def get_accounting_statements(self, period: Optional[str] = None) -> Dict[str, Any]:
         """Generates real GAAP-standard P&L, Balance Sheet, Cash Flow, and AR/AP Aging from database."""
-        all_fin = await database.find_many("order_financials", {})
-        orders = await database.find_many("customer_orders", {}) or await database.find_many("orders", {})
-        expenses_res = await self.get_expenses(limit=500)
+        cache_key = f"finance:accounting:{period or 'all'}"
+        cached = await hybrid_cache.get(cache_key)
+        if isinstance(cached, dict):
+            return cached
+
+        all_fin, orders, expenses_res = await asyncio.gather(
+            database.find_many("order_financials", {}),
+            database.find_many("customer_orders", {}),
+            self.get_expenses(limit=500),
+        )
+        if not orders:
+            orders = await database.find_many("orders", {})
         expenses_list = expenses_res.get("expenses", [])
         total_opex = float(expenses_res.get("totalOpex", 0.0))
 
@@ -2546,7 +2564,7 @@ class UnifiedFinanceService:
             "90+ days": 0.0,
         }
 
-        return {
+        stmt_payload = {
             "ok": True,
             "period": period or "Current Fiscal Year 2026-27",
             "pnl": {
@@ -2614,6 +2632,8 @@ class UnifiedFinanceService:
                 "accountsPayable": ap_buckets,
             },
         }
+        await hybrid_cache.set(cache_key, stmt_payload, ttl_seconds=20)
+        return stmt_payload
 
     # =========================================================================
     # PHASE 2: PROFITABILITY ANALYTICS (CITY, SERVICE, PARTNER, RIDER)
@@ -2621,8 +2641,12 @@ class UnifiedFinanceService:
 
     async def get_profitability_analytics(self, period: Optional[str] = None) -> Dict[str, Any]:
         """Calculates multi-dimensional profitability heatmaps across cities, service categories, and partners."""
-        all_orders = await database.find_many("customer_orders", {}) or await database.find_many("orders", {})
-        all_fin = await database.find_many("order_financials", {})
+        all_orders, all_fin = await asyncio.gather(
+            database.find_many("customer_orders", {}),
+            database.find_many("order_financials", {}),
+        )
+        if not all_orders:
+            all_orders = await database.find_many("orders", {})
         fin_map = {str(f.get("orderId")): f for f in all_fin}
 
         # 1. City Profitability

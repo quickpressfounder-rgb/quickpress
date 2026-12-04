@@ -327,11 +327,18 @@ class PartnerRepository:
                 await database.update("admin_partners", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]}, profile_sync)
             except Exception:
                 pass
-            # Invalidate Redis / in-memory catalog cache so customer panel updates immediately
+            # Invalidate Redis / in-memory catalog & schedule caches so changes take effect immediately
             try:
                 from app.core.redis_cache import hybrid_cache
                 await hybrid_cache.delete_pattern("catalog:*")
                 await hybrid_cache.delete_pattern(f"partner:{partner_id}*")
+                await hybrid_cache.delete("partner_schedule:all_settings")
+            except Exception:
+                pass
+        else:
+            try:
+                from app.core.redis_cache import hybrid_cache
+                await hybrid_cache.delete("partner_schedule:all_settings")
             except Exception:
                 pass
         return doc
@@ -473,12 +480,13 @@ class PartnerRepository:
                 upsert=True,
             )
 
-        # Invalidate catalog caches so customers immediately see store online/offline
+        # Invalidate catalog & schedule caches so customers/schedule-engine see store online/offline immediately
         try:
             from app.core.redis_cache import hybrid_cache
             await hybrid_cache.delete_pattern("catalog:*")
             await hybrid_cache.delete_pattern("partners:*")
             await hybrid_cache.delete_pattern(f"partner:{partner_id}*")
+            await hybrid_cache.delete("partner_schedule:all_settings")
         except Exception:
             pass
 
