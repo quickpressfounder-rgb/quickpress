@@ -1,5 +1,20 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 109)
+
+### Full 3-App Android APK & AAB Release (Customer, Partner, Captain — WhatsApp OTP UI)
+
+1. **Build Execution (`python3 build_all_apks.py all`):**
+   - Compiled fresh Capacitor SSR bundles (`VITE_API_BASE_URL=https://api.withquickpress.com`), debug APKs, and Play Store AABs across all three mobile apps including WhatsApp OTP verification copy updates (`login.tsx`, `OtpVerificationScreen.tsx`, `RiderOtpScreen.tsx`) and latest Customer/Partner/Rider UI fixes.
+   - `apks/QuickPress-Customer.apk` (21,051,824 bytes) & `apks/QuickPress-Customer.aab`
+   - `apks/QuickPress-Partner.apk` (19,339,938 bytes) & `apks/QuickPress-Partner.aab`
+   - `apks/QuickPress-Captain.apk` (19,293,338 bytes) & `apks/QuickPress-Captain.aab`
+
+2. **EC2 Mirror & Live HTTPS Download Verification:**
+   - Uploaded all three APKs cleanly to `/var/www/quickpress/website/apks/` (`www-data:www-data`) and verified `HTTP/2 200` `content-length` matches on `withquickpress.com/apks/QuickPress-{Customer,Partner,Captain}.apk`.
+
+---
+
 ## Session: December 3, 2026 (Part 108)
 
 ### Live EC2 Deployment, Meta Credentials Activation & Webhook Verification
