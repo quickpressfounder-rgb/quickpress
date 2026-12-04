@@ -1016,19 +1016,40 @@ async def update_settings(
     # If partner manually toggles store status:
     if "isStoreOpen" in data or "isOpen" in data or "acceptingNewOrders" in data:
         is_online_flag = bool(data.get("isStoreOpen", data.get("isOpen", data.get("acceptingNewOrders", True))))
-        # Explicit manual intervention by partner:
+        req_duration = data.get("durationMinutes") if "durationMinutes" in data else None
+        req_pause_mode = data.get("pauseMode")
+        req_reason = data.get("pauseReason")
+        await partner_repository.toggle_status(
+            partner_id,
+            is_online_flag,
+            reason=req_reason,
+            duration_minutes=req_duration,
+            pause_mode=req_pause_mode,
+            source="partner",
+        )
+        # Keep override flags aligned in update_settings return payload
         data["manualOverride"] = True
         data["manualOverrideAction"] = "online" if is_online_flag else "offline"
         data["manualOverrideDate"] = today_str
         data["manualOverrideAt"] = now_iso
-        data["scheduleStatusText"] = "Manually Online" if is_online_flag else "Manually Paused (Offline)"
-        await partner_repository.toggle_status(partner_id, is_online_flag)
+        if is_online_flag:
+            data["pauseMode"] = None
+            data["pauseReason"] = None
+            data["autoResumeAt"] = None
+            data["scheduleStatusText"] = "Manually Online"
+        elif not data.get("pauseMode"):
+            data["pauseMode"] = "closing_today" if req_pause_mode == "closing_today" else "manual"
+            data["autoResumeAt"] = None
+            data["scheduleStatusText"] = "Manually Paused (Offline)"
     elif data.get("manualOverride") is False:
         # Partner clicked "Resume Auto Schedule": Clear override and re-evaluate immediately
         data["manualOverride"] = False
         data["manualOverrideAction"] = None
         data["manualOverrideDate"] = None
         data["manualOverrideAt"] = None
+        data["pauseMode"] = None
+        data["pauseReason"] = None
+        data["autoResumeAt"] = None
 
     doc = await partner_repository.update_settings(partner_id, data)
 
@@ -2215,33 +2236,56 @@ async def get_analytics(
 @router.get("/status")
 async def get_store_status(partner_id: str = Depends(_partner_id)) -> dict:
     profile = await partner_repository.profile(partner_id) or {}
-    is_online = bool(profile.get("isOnline", True))
+    is_online = bool(profile.get("isOnline", profile.get("isStoreOpen", True)))
     return {
         "ok": True,
         "partnerId": partner_id,
         "isOnline": is_online,
         "isStoreOpen": is_online,
         "status": "open" if is_online else "closed",
+        "pauseMode": profile.get("pauseMode"),
+        "pauseReason": profile.get("pauseReason"),
+        "autoResumeAt": profile.get("autoResumeAt"),
         "lastOnlineAt": profile.get("lastOnlineAt") or profile.get("updatedAt"),
     }
 
 
+def _parse_pause_inputs(body: dict) -> tuple[bool, Optional[str], Optional[int], Optional[str]]:
+    is_online = bool(body.get("isOnline", body.get("isOpen", True)))
+    reason = body.get("reason") or body.get("pauseReason")
+    raw_duration = body.get("durationMinutes") or body.get("duration_minutes")
+    duration_minutes: Optional[int] = None
+    if raw_duration is not None:
+        try:
+            d = int(raw_duration)
+            if 0 < d <= 1440:
+                duration_minutes = d
+        except (TypeError, ValueError):
+            duration_minutes = None
+    pause_mode = body.get("pauseMode") or body.get("pause_mode")
+    return is_online, (str(reason).strip() if reason else None), duration_minutes, (str(pause_mode).strip() if pause_mode else None)
+
+
 @router.post("/status")
 async def set_store_status(body: dict, partner_id: str = Depends(_partner_id)) -> dict:
-    is_online = bool(body.get("isOnline", body.get("isOpen", True)))
-    doc = await partner_repository.toggle_status(partner_id, is_online)
-    try:
-        from app.core.redis_cache import hybrid_cache
-        await hybrid_cache.delete_pattern("catalog:*")
-        await hybrid_cache.delete_pattern("partners:*")
-    except Exception:
-        pass
+    is_online, reason, duration_minutes, pause_mode = _parse_pause_inputs(body)
+    doc = await partner_repository.toggle_status(
+        partner_id,
+        is_online,
+        reason=reason,
+        duration_minutes=duration_minutes,
+        pause_mode=pause_mode,
+        source="partner",
+    )
     return {
         "ok": True,
         "partnerId": partner_id,
         "isOnline": is_online,
         "isStoreOpen": is_online,
         "status": "open" if is_online else "closed",
+        "pauseMode": doc.get("pauseMode"),
+        "pauseReason": doc.get("pauseReason"),
+        "autoResumeAt": doc.get("autoResumeAt"),
         "profile": {k: v for k, v in doc.items() if k in PartnerProfileResponse.model_fields},
     }
 
@@ -2250,20 +2294,29 @@ async def set_store_status(body: dict, partner_id: str = Depends(_partner_id)) -
 async def update_store_status(
     body: dict, partner_id: str = Depends(_partner_id)
 ) -> PartnerProfileResponse:
-    is_online = bool(body.get("isOnline", body.get("isOpen", True)))
-    doc = await partner_repository.toggle_status(partner_id, is_online)
-    try:
-        from app.core.redis_cache import hybrid_cache
-        await hybrid_cache.delete_pattern("catalog:*")
-        await hybrid_cache.delete_pattern("partners:*")
-    except Exception:
-        pass
+    is_online, reason, duration_minutes, pause_mode = _parse_pause_inputs(body)
+    doc = await partner_repository.toggle_status(
+        partner_id,
+        is_online,
+        reason=reason,
+        duration_minutes=duration_minutes,
+        pause_mode=pause_mode,
+        source="partner",
+    )
     try:
         from app.services.order_notifications import send_partner_notification
         await send_partner_notification(
             partner_id,
             title="Store is Online — Accepting Orders" if is_online else "Store is Offline / Paused",
-            description="Your laundry store is now active and accepting new customer bookings." if is_online else "Your store has been paused. Customers cannot place new orders until you re-open.",
+            description=(
+                "Your laundry store is now active and accepting new customer bookings."
+                if is_online
+                else (
+                    f"Store paused ({duration_minutes} mins). Auto-resumes after {duration_minutes} minutes."
+                    if duration_minutes
+                    else "Your store has been paused manually and stays offline until you switch Live."
+                )
+            ),
             kind="alert",
             category="system",
         )

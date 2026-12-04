@@ -1,5 +1,24 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 110)
+
+### Fix Partner Store Auto-Online Flip Bug (Manual Hold, 30-Min Break & 1-Hour Break)
+
+1. **Root Causes Identified & Resolved:**
+   - `PartnerProfileResponse` (`backend-python/app/models/partner.py`) omitted `isOnline`, `isStoreOpen`, `acceptingNewOrders`, `pauseMode`, `pauseReason`, and `autoResumeAt`, causing `/api/partner/profile` hydration in `PartnerContext.tsx` (`prof.isOnline ?? prof.isStoreOpen ?? true`) to default back to `true`.
+   - `PATCH /api/partner/store/status` / `POST /api/partner/status` (`partner.py`) and `partner_repository.toggle_status()` (`partner_repositories.py`) did not persist `manualOverride`, `pauseMode`, or `autoResumeAt` in `partner_settings`, causing `PartnerAutoScheduleEngine` (15s ticker + `GET /api/partner/settings`) to forcefully flip stores back online within seconds during open hours.
+   - `StoreStatusConfirmModal.tsx` (`ZomatoHubView.tsx` & `PartnerDashboardScreen.tsx`) dropped `reason` and `durationMinutes` from `OfflineConfirmModal`.
+
+2. **Backend State Machine (`partner.py`, `partner_repositories.py`, `partner_auto_schedule_engine.py`, `models/partner.py`):**
+   - Added full `pauseMode` (`"manual"` | `"timed"` | `"closing_today"`), `pauseReason`, and `autoResumeAt` persistence across `PROFILES`, `SETTINGS`, and Socket.IO `broadcast_partner_status`.
+   - Enforced strict schedule rules: `"manual"` offline stays offline indefinitely (even across midnight) until manually turned Live; `"closing_today"` stays closed for today's IST date; `"timed"` (30m / 60m breaks) stays strictly offline while `now_utc < autoResumeAt` and resumes cleanly once expired.
+
+3. **Partner Frontend & Verification (`partner-frontend/src/`):**
+   - Updated `PartnerContext.tsx`, `PartnerOnlineToggle.tsx`, `OfflineConfirmModal.tsx`, `StoreStatusConfirmModal.tsx`, `ZomatoHubView.tsx`, `PartnerDashboardScreen.tsx`, `PartnerShopContext.tsx`, `partner-profile-api.ts`, and `partner-dashboard-api.ts`.
+   - Verified `pytest tests/test_partner_offline_schedule_fix.py tests/test_whatsapp_otp_and_broadcast.py -v`: **11/11 passed**; `cd partner-frontend && npm run build`: exited 0.
+
+---
+
 ## Session: December 4, 2026 (Part 109)
 
 ### Full 3-App Android APK & AAB Release (Customer, Partner, Captain — WhatsApp OTP UI)

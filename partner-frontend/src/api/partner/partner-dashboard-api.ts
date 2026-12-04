@@ -85,13 +85,13 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
 
 export async function setStoreOpen(isOpen: boolean) {
   const { toggleStoreStatus } = await import("./partner-profile-api");
-  await Promise.all([
-    apiRequest<BusinessSettings>("PUT", "/api/partner/settings", { body: { isStoreOpen: isOpen, acceptingNewOrders: isOpen } }),
-    toggleStoreStatus(isOpen).catch(() => null),
-  ]);
+  await toggleStoreStatus(isOpen, undefined, { pauseMode: isOpen ? undefined : "manual" });
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem("qp.partner.isOnline", isOpen ? "1" : "0");
+      if (isOpen) {
+        window.localStorage.removeItem("qp_store_auto_resume_at");
+      }
       window.dispatchEvent(new CustomEvent("qp:partner-status-updated", { detail: { isOnline: isOpen } }));
     } catch {}
   }

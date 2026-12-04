@@ -17,6 +17,7 @@ export type PauseReasonOption = {
   label: string;
   subtitle: string;
   durationMinutes?: number;
+  pauseMode: "timed" | "closing_today" | "manual";
   icon: "clock" | "capacity" | "closing" | "manual";
 };
 
@@ -24,27 +25,31 @@ const OFFLINE_REASONS: PauseReasonOption[] = [
   {
     id: "break_30",
     label: "Short Break (30 min)",
-    subtitle: "Pause new pickup requests temporarily",
+    subtitle: "Stays offline for 30 min, then auto-resumes",
     durationMinutes: 30,
+    pauseMode: "timed",
     icon: "clock",
   },
   {
     id: "busy_60",
     label: "Machines at Capacity (1 hr)",
-    subtitle: "Clear active wash & press loads first",
+    subtitle: "Stays offline for 1 hr, then auto-resumes",
     durationMinutes: 60,
+    pauseMode: "timed",
     icon: "capacity",
   },
   {
     id: "closing_today",
     label: "Closing for Today",
-    subtitle: "Stay offline until next opening hours",
+    subtitle: "Stays offline until next opening hours",
+    pauseMode: "closing_today",
     icon: "closing",
   },
   {
     id: "manual",
     label: "Manual Hold",
-    subtitle: "Remain paused until you switch Live",
+    subtitle: "Never auto-opens — stays paused until you switch Live",
+    pauseMode: "manual",
     icon: "manual",
   },
 ];
@@ -68,7 +73,11 @@ export interface StoreStatusControlModalProps {
   mode?: "offline" | "online";
   isLoading?: boolean;
   onClose: () => void;
-  onConfirmOffline: (reason: string, durationMinutes?: number) => void;
+  onConfirmOffline: (
+    reason: string,
+    durationMinutes?: number,
+    pauseMode?: "timed" | "closing_today" | "manual",
+  ) => void;
   onConfirmOnline?: () => void;
 }
 
@@ -111,7 +120,7 @@ export function StoreStatusControlModal({
   const handleConfirm = () => {
     if (isLoading) return;
     if (isGoingOffline) {
-      onConfirmOffline(selectedOption.label, selectedOption.durationMinutes);
+      onConfirmOffline(selectedOption.label, selectedOption.durationMinutes, selectedOption.pauseMode);
     } else if (onConfirmOnline) {
       onConfirmOnline();
     }
@@ -281,7 +290,11 @@ export function StoreStatusControlModal({
 interface OfflineConfirmModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirmOffline: (reason: string, durationMinutes?: number) => void;
+  onConfirmOffline: (
+    reason: string,
+    durationMinutes?: number,
+    pauseMode?: "timed" | "closing_today" | "manual",
+  ) => void;
 }
 
 /** Backward-compatible export wrapping StoreStatusControlModal in offline mode. */

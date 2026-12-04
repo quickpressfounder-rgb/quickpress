@@ -16,7 +16,11 @@ import {
   restorePartnerSession,
   startPartnerAutoRefresh,
 } from "@/api/partner/partner-auth-api";
-import { toggleStoreStatus, fetchPartnerProfile } from "@/api/partner/partner-profile-api";
+import {
+  toggleStoreStatus,
+  fetchPartnerProfile,
+  type ToggleStoreStatusOptions,
+} from "@/api/partner/partner-profile-api";
 import { initPartnerSocket, subscribePartnerStatus } from "@/lib/partner-socket";
 import { hasActiveSessionToken, readSession, writeSession } from "@/api/core/session-store";
 import { isOperationalRoute } from "@/lib/auth-guard";
@@ -27,10 +31,13 @@ type PartnerContextValue = {
   phone: string;
   isOnline: boolean;
   isStoreOpen: boolean;
+  pauseMode: string | null;
+  pauseReason: string | null;
+  autoResumeAt: string | null;
   /** True while the stored Firebase + JWT session is being restored on boot. */
   hydrating: boolean;
   setPhone: (phone: string) => void;
-  setOnline: (next: boolean) => Promise<void>;
+  setOnline: (next: boolean, options?: ToggleStoreStatusOptions) => Promise<void>;
   toggleOnline: () => Promise<void>;
   signIn: (session: PartnerSession) => void;
   signOut: () => void;
@@ -38,6 +45,7 @@ type PartnerContextValue = {
 
 const PENDING_PHONE_KEY = "qp.partner.pendingPhone";
 const ONLINE_STORAGE_KEY = "qp.partner.isOnline";
+const AUTO_RESUME_STORAGE_KEY = "qp_store_auto_resume_at";
 
 function getStoredPhone(): string {
   if (typeof window === "undefined") return "";
@@ -56,6 +64,16 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
   const [phone, setPhoneState] = useState("");
   const [hydrating, setHydrating] = useState(true);
   const [isOnline, setIsOnlineState] = useState<boolean>(true);
+  const [pauseMode, setPauseMode] = useState<string | null>(null);
+  const [pauseReason, setPauseReason] = useState<string | null>(null);
+  const [autoResumeAt, setAutoResumeAt] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return window.localStorage.getItem(AUTO_RESUME_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
 
   const setPhone = useCallback((newPhone: string) => {
     setPhoneState(newPhone);
@@ -106,7 +124,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     };
   }, [setPhone]);
 
-  // Sync real store status from backend on session restore
+  // Sync real store status & break schedule from backend on session restore
   useEffect(() => {
     if (!isOperationalRoute() || !session || !hasActiveSessionToken("partner")) return;
     let active = true;
@@ -114,10 +132,20 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
       .then((prof) => {
         if (!active || !prof) return;
         const online = prof.isOnline ?? prof.isStoreOpen ?? true;
+        const nextPauseMode = online ? null : (prof.pauseMode ?? "manual");
+        const nextAutoResume = !online && nextPauseMode === "timed" ? (prof.autoResumeAt ?? null) : null;
         setIsOnlineState(online);
+        setPauseMode(nextPauseMode);
+        setPauseReason(online ? null : (prof.pauseReason ?? null));
+        setAutoResumeAt(nextAutoResume);
         if (typeof window !== "undefined") {
           try {
             window.localStorage.setItem(ONLINE_STORAGE_KEY, online ? "1" : "0");
+            if (nextAutoResume) {
+              window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, nextAutoResume);
+            } else {
+              window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
+            }
           } catch {}
         }
       })
@@ -134,9 +162,20 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     initPartnerSocket();
     const unsub = subscribePartnerStatus((data) => {
       if (data && typeof data.isOnline === "boolean") {
-        setIsOnlineState(data.isOnline);
+        const online = data.isOnline;
+        const nextPauseMode = online ? null : (data.pauseMode ?? "manual");
+        const nextAutoResume = !online && nextPauseMode === "timed" ? (data.autoResumeAt ?? null) : null;
+        setIsOnlineState(online);
+        setPauseMode(nextPauseMode);
+        setPauseReason(online ? null : (data.pauseReason ?? null));
+        setAutoResumeAt(nextAutoResume);
         try {
-          window.localStorage.setItem(ONLINE_STORAGE_KEY, data.isOnline ? "1" : "0");
+          window.localStorage.setItem(ONLINE_STORAGE_KEY, online ? "1" : "0");
+          if (nextAutoResume) {
+            window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, nextAutoResume);
+          } else {
+            window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
+          }
         } catch {}
       }
     });
@@ -149,6 +188,9 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     const handleCustomStatus = (e: any) => {
       if (e?.detail && typeof e.detail.isOnline === "boolean") {
         setIsOnlineState(e.detail.isOnline);
+        if ("pauseMode" in e.detail) setPauseMode(e.detail.pauseMode ?? null);
+        if ("pauseReason" in e.detail) setPauseReason(e.detail.pauseReason ?? null);
+        if ("autoResumeAt" in e.detail) setAutoResumeAt(e.detail.autoResumeAt ?? null);
       }
     };
     window.addEventListener("qp:partner-status-updated", handleCustomStatus);
@@ -157,14 +199,36 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
 
   const activeToggleAbortRef = useRef<AbortController | null>(null);
 
-  const setOnline = useCallback((next: boolean) => {
+  const setOnline = useCallback(async (next: boolean, options?: ToggleStoreStatusOptions) => {
+    const mins = !next && options?.durationMinutes && options.durationMinutes > 0 ? options.durationMinutes : undefined;
+    const effPauseMode = next ? null : (mins ? "timed" : (options?.pauseMode ?? "manual"));
+    const effReason = next ? null : (options?.reason ?? (effPauseMode === "closing_today" ? "Closing for Today" : "Manual Hold"));
+    const effAutoResume = !next && mins ? new Date(Date.now() + mins * 60000).toISOString() : null;
+
     // 1. Instant optimistic state update (< 1ms)
     setIsOnlineState(next);
+    setPauseMode(effPauseMode);
+    setPauseReason(effReason);
+    setAutoResumeAt(effAutoResume);
     syncStoreStatusNotification(next);
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem(ONLINE_STORAGE_KEY, next ? "1" : "0");
-        window.dispatchEvent(new CustomEvent("qp:partner-status-updated", { detail: { isOnline: next } }));
+        if (effAutoResume) {
+          window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, effAutoResume);
+        } else {
+          window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
+        }
+        window.dispatchEvent(
+          new CustomEvent("qp:partner-status-updated", {
+            detail: {
+              isOnline: next,
+              pauseMode: effPauseMode,
+              pauseReason: effReason,
+              autoResumeAt: effAutoResume,
+            },
+          }),
+        );
       } catch {}
     }
 
@@ -175,11 +239,34 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     activeToggleAbortRef.current = controller;
 
-    // 3. Background server persistence with graceful catch
-    toggleStoreStatus(next, controller.signal).catch((err: any) => {
+    // 3. Server persistence (sets manualOverride + pauseMode + autoResumeAt in DB)
+    try {
+      const updated = await toggleStoreStatus(next, controller.signal, {
+        ...options,
+        ...(effPauseMode ? { pauseMode: effPauseMode } : {}),
+        ...(effReason ? { reason: effReason } : {}),
+      });
+      if (controller.signal.aborted) return;
+      const serverOnline = updated.isOnline ?? updated.isStoreOpen ?? next;
+      const serverResume = !serverOnline && updated.pauseMode === "timed" ? (updated.autoResumeAt ?? effAutoResume) : null;
+      setIsOnlineState(serverOnline);
+      setPauseMode(serverOnline ? null : (updated.pauseMode ?? effPauseMode));
+      setPauseReason(serverOnline ? null : (updated.pauseReason ?? effReason));
+      setAutoResumeAt(serverResume);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(ONLINE_STORAGE_KEY, serverOnline ? "1" : "0");
+          if (serverResume) {
+            window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, serverResume);
+          } else {
+            window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
+          }
+        } catch {}
+      }
+    } catch (err: any) {
       if (err?.name === "AbortError" || controller.signal.aborted) return;
       console.warn("[PartnerContext] Background store status sync:", err?.message || err);
-    });
+    }
   }, []);
 
   // Listen to system notification "Go Online" action clicks
@@ -269,6 +356,9 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
       phone,
       isOnline,
       isStoreOpen: isOnline,
+      pauseMode,
+      pauseReason,
+      autoResumeAt,
       hydrating,
       setPhone,
       setOnline,
@@ -276,7 +366,20 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
       signIn,
       signOut,
     }),
-    [session, phone, isOnline, hydrating, setPhone, setOnline, toggleOnline, signIn, signOut],
+    [
+      session,
+      phone,
+      isOnline,
+      pauseMode,
+      pauseReason,
+      autoResumeAt,
+      hydrating,
+      setPhone,
+      setOnline,
+      toggleOnline,
+      signIn,
+      signOut,
+    ],
   );
 
   return <PartnerContext.Provider value={value}>{children}</PartnerContext.Provider>;

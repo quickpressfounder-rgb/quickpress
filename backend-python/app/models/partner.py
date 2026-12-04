@@ -159,6 +159,12 @@ class PartnerProfileResponse(BaseModel):
     tier: Literal["Bronze", "Silver", "Platinum", "Gold"] = "Silver"
     isVerified: bool = False
     status: str = "pending"
+    isOnline: bool = True
+    isStoreOpen: bool = True
+    acceptingNewOrders: bool = True
+    pauseMode: Optional[str] = None
+    pauseReason: Optional[str] = None
+    autoResumeAt: Optional[str] = None
     logo: Optional[str] = None
     logoUrl: Optional[str] = None
     banner: Optional[str] = None
@@ -247,9 +253,15 @@ class BusinessSettingsResponse(BaseModel):
     manualOverride: bool = False
     manualOverrideAction: Optional[str] = None
     manualOverrideDate: Optional[str] = None
+    pauseMode: Optional[str] = None
+    pauseReason: Optional[str] = None
+    autoResumeAt: Optional[str] = None
     manualOverrideAt: Optional[str] = None
     scheduleStatusText: Optional[str] = None
     nextScheduledTransition: Optional[str] = None
+    pauseMode: Optional[str] = None
+    pauseReason: Optional[str] = None
+    autoResumeAt: Optional[str] = None
 
 
 class BusinessSettingsUpdate(BaseModel):
@@ -269,6 +281,9 @@ class BusinessSettingsUpdate(BaseModel):
     manualOverride: Optional[bool] = None
     manualOverrideAction: Optional[str] = None
     manualOverrideDate: Optional[str] = None
+    pauseMode: Optional[str] = None
+    pauseReason: Optional[str] = None
+    autoResumeAt: Optional[str] = None
 
 
 class PartnerServiceResponse(BaseModel):

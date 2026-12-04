@@ -1,16 +1,17 @@
+import type { ToggleStoreStatusOptions } from "@/api/partner/partner-profile-api";
 import { StoreStatusControlModal } from "../layout/OfflineConfirmModal";
 
 interface StoreStatusConfirmModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentOnline: boolean;
-  onConfirm: () => void;
+  onConfirm: (options?: ToggleStoreStatusOptions) => void;
   isLoading?: boolean;
 }
 
 /**
  * Shared confirmation modal wrapper for PartnerDashboardScreen and ZomatoHubView,
- * delegating directly to the unified StoreStatusControlModal.
+ * delegating directly to the unified StoreStatusControlModal while preserving pause duration/mode.
  */
 export function StoreStatusConfirmModal({
   isOpen,
@@ -25,8 +26,10 @@ export function StoreStatusConfirmModal({
       mode={currentOnline ? "offline" : "online"}
       isLoading={isLoading}
       onClose={onClose}
-      onConfirmOffline={() => onConfirm()}
-      onConfirmOnline={onConfirm}
+      onConfirmOffline={(reason, durationMinutes, pauseMode) =>
+        onConfirm({ reason, durationMinutes, pauseMode })
+      }
+      onConfirmOnline={() => onConfirm()}
     />
   );
 }

@@ -281,6 +281,12 @@ export type PartnerProfile = {
   area?: string;
   isVerified?: boolean;
   status?: string;
+  isOnline?: boolean;
+  isStoreOpen?: boolean;
+  acceptingNewOrders?: boolean;
+  pauseMode?: string | null;
+  pauseReason?: string | null;
+  autoResumeAt?: string | null;
   gallery?: string[];
   pan?: string;
   panCard?: string;
@@ -325,6 +331,10 @@ export type BusinessSettings = {
   manualOverrideAt?: string | null;
   scheduleStatusText?: string | null;
   nextScheduledTransition?: string | null;
+  pauseMode?: string | null;
+  pauseReason?: string | null;
+  autoResumeAt?: string | null;
+  durationMinutes?: number;
 };
 
 export type PartnerNotification = {

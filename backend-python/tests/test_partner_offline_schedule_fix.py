@@ -1,0 +1,174 @@
+"""Regression tests for Partner Store Offline, Timed Break (30m/60m), and Auto-Schedule Engine."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import pytest
+
+from app.models.partner import PartnerProfileResponse
+from app.db.partner_repositories import PartnerRepository
+from app.services.partner_auto_schedule_engine import IST, PartnerAutoScheduleEngine
+
+
+class _FakeCol:
+    def __init__(self, rows: dict[str, dict]) -> None:
+        self.rows = rows
+
+
+class _FakeDb:
+    def __init__(self) -> None:
+        self.cols: dict[str, dict[str, dict]] = {}
+
+    async def find_one(self, col: str, query: dict):
+        store = self.cols.setdefault(col, {})
+        key = str(query.get("_id") or query.get("partnerId") or "")
+        doc = store.get(key)
+        return dict(doc) if doc else None
+
+    async def insert(self, col: str, doc: dict):
+        store = self.cols.setdefault(col, {})
+        key = str(doc.get("_id") or doc.get("partnerId") or "")
+        store[key] = dict(doc)
+        return dict(doc)
+
+    async def update(self, col: str, query: dict, patch: dict, upsert: bool = False):
+        store = self.cols.setdefault(col, {})
+        key = str(query.get("_id") or query.get("partnerId") or "")
+        cur = store.get(key)
+        if cur is None:
+            if not upsert:
+                return None
+            cur = {"_id": key}
+        cur.update(dict(patch))
+        store[key] = cur
+        return dict(cur)
+
+
+def test_partner_profile_response_preserves_online_and_pause_fields():
+    model = PartnerProfileResponse(
+        partnerId="prt-2001",
+        isOnline=False,
+        isStoreOpen=False,
+        acceptingNewOrders=False,
+        pauseMode="manual",
+        pauseReason="Manual Hold",
+        autoResumeAt=None,
+    )
+    dumped = model.model_dump()
+    assert dumped["isOnline"] is False
+    assert dumped["isStoreOpen"] is False
+    assert dumped["pauseMode"] == "manual"
+    assert dumped["pauseReason"] == "Manual Hold"
+
+
+@pytest.mark.asyncio
+async def test_manual_offline_never_auto_resumes_in_open_hours_or_next_day(monkeypatch):
+    fake_db = _FakeDb()
+    repo = PartnerRepository()
+    engine = PartnerAutoScheduleEngine()
+
+    monkeypatch.setattr("app.db.partner_repositories.database", fake_db)
+    monkeypatch.setattr("app.services.partner_auto_schedule_engine.database", fake_db)
+    monkeypatch.setattr("app.services.partner_auto_schedule_engine.partner_repository", repo)
+
+    async def noop_broadcast(**kwargs):
+        return None
+
+    monkeypatch.setattr("app.services.socket_service.broadcast_partner_status", noop_broadcast)
+
+    await fake_db.insert("partner_profiles", {"_id": "prt-1", "partnerId": "prt-1", "businessName": "Hub 1", "isOnline": True})
+    await fake_db.insert(
+        "partner_settings",
+        {
+            "_id": "prt-1",
+            "partnerId": "prt-1",
+            "isStoreOpen": True,
+            "acceptingNewOrders": True,
+            "openingTime": "08:00",
+            "closingTime": "21:00",
+            "weeklyOff": "None",
+            "autoScheduleEnabled": True,
+        },
+    )
+
+    # Partner turns store manually offline
+    await repo.toggle_status("prt-1", False, reason="Manual Hold", pause_mode="manual", source="partner")
+
+    # 2 minutes later during open hours -> must stay offline
+    now_open = datetime.now(timezone.utc).astimezone(IST).replace(hour=14, minute=0, second=0, microsecond=0)
+    changed_same_day = await engine.evaluate_partner_status("prt-1", now_ist=now_open)
+    assert changed_same_day is False
+    settings_now = await fake_db.find_one("partner_settings", {"_id": "prt-1"})
+    assert settings_now["isStoreOpen"] is False
+    assert settings_now["pauseMode"] == "manual"
+
+    # Next day morning during open hours -> Manual Hold MUST STILL stay offline!
+    next_morning = now_open + timedelta(days=1)
+    changed_next_day = await engine.evaluate_partner_status("prt-1", now_ist=next_morning)
+    assert changed_next_day is False
+    settings_next = await fake_db.find_one("partner_settings", {"_id": "prt-1"})
+    assert settings_next["isStoreOpen"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("duration_mins", [30, 60])
+async def test_timed_break_stays_offline_until_duration_expires(monkeypatch, duration_mins):
+    fake_db = _FakeDb()
+    repo = PartnerRepository()
+    engine = PartnerAutoScheduleEngine()
+
+    monkeypatch.setattr("app.db.partner_repositories.database", fake_db)
+    monkeypatch.setattr("app.services.partner_auto_schedule_engine.database", fake_db)
+    monkeypatch.setattr("app.services.partner_auto_schedule_engine.partner_repository", repo)
+
+    async def noop_broadcast(**kwargs):
+        return None
+
+    monkeypatch.setattr("app.services.socket_service.broadcast_partner_status", noop_broadcast)
+
+    await fake_db.insert("partner_profiles", {"_id": "prt-2", "partnerId": "prt-2", "businessName": "Hub 2", "isOnline": True})
+    await fake_db.insert(
+        "partner_settings",
+        {
+            "_id": "prt-2",
+            "partnerId": "prt-2",
+            "isStoreOpen": True,
+            "acceptingNewOrders": True,
+            "openingTime": "08:00",
+            "closingTime": "21:00",
+            "weeklyOff": "None",
+            "autoScheduleEnabled": True,
+        },
+    )
+
+    doc = await repo.toggle_status(
+        "prt-2",
+        False,
+        reason=f"Break ({duration_mins} min)",
+        duration_minutes=duration_mins,
+        pause_mode="timed",
+        source="partner",
+    )
+    assert doc["isOnline"] is False
+    assert doc["pauseMode"] == "timed"
+    resume_dt = datetime.fromisoformat(doc["autoResumeAt"].replace("Z", "+00:00")).astimezone(IST)
+
+    # 2 minutes into break -> MUST stay offline
+    early_check = resume_dt - timedelta(minutes=duration_mins - 2)
+    assert await engine.evaluate_partner_status("prt-2", now_ist=early_check) is False
+    assert (await fake_db.find_one("partner_settings", {"_id": "prt-2"}))["isStoreOpen"] is False
+
+    # 1 minute before expiry -> MUST STILL stay offline
+    just_before = resume_dt - timedelta(minutes=1)
+    assert await engine.evaluate_partner_status("prt-2", now_ist=just_before) is False
+    assert (await fake_db.find_one("partner_settings", {"_id": "prt-2"}))["isStoreOpen"] is False
+
+    # After full 30m / 60m duration -> auto-resumes ONLINE cleanly
+    after_expiry = resume_dt + timedelta(seconds=5)
+    assert await engine.evaluate_partner_status("prt-2", now_ist=after_expiry) is True
+    final_settings = await fake_db.find_one("partner_settings", {"_id": "prt-2"})
+    final_profile = await fake_db.find_one("partner_profiles", {"_id": "prt-2"})
+    assert final_settings["isStoreOpen"] is True
+    assert final_settings["pauseMode"] is None
+    assert final_settings["autoResumeAt"] is None
+    assert final_profile["isOnline"] is True

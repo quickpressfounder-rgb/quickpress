@@ -317,14 +317,32 @@ export function PartnerShopProvider({ children }: { children: ReactNode }) {
   const setStatus = useCallback(async (next: ShopStatusId) => {
     const isStoreOpen = next !== "offline" && next !== "temporarily_closed" && next !== "vacation";
     const acceptingNewOrders = next === "online";
+    const pauseMode = isStoreOpen ? null : "manual";
+    const pauseReason = isStoreOpen ? null : `Shop status: ${next}`;
     syncStoreStatusNotification(isStoreOpen);
-    const updated = await updateBusinessSettings({ isStoreOpen, acceptingNewOrders });
+    const updated = await updateBusinessSettings({
+      isStoreOpen,
+      acceptingNewOrders,
+      pauseMode,
+      pauseReason,
+    });
     setStatusState(next);
     setSettings((current) => (current ? { ...current, ...updated.patch } : current));
     setHours((current) => ({
       ...current,
       temporarilyClosed: next === "temporarily_closed" || next === "vacation",
     }));
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("qp.partner.isOnline", isStoreOpen ? "1" : "0");
+        window.localStorage.removeItem("qp_store_auto_resume_at");
+        window.dispatchEvent(
+          new CustomEvent("qp:partner-status-updated", {
+            detail: { isOnline: isStoreOpen, pauseMode, pauseReason, autoResumeAt: null },
+          }),
+        );
+      } catch {}
+    }
   }, []);
 
   const updateHours = useCallback(async (patch: Partial<BusinessHours>) => {

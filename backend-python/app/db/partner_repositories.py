@@ -336,31 +336,105 @@ class PartnerRepository:
                 pass
         return doc
 
-    async def toggle_status(self, partner_id: str, is_online: bool) -> Dict[str, Any]:
-        from datetime import datetime, timezone
+    async def toggle_status(
+        self,
+        partner_id: str,
+        is_online: bool,
+        *,
+        reason: Optional[str] = None,
+        duration_minutes: Optional[int] = None,
+        pause_mode: Optional[str] = None,
+        source: str = "partner",
+    ) -> Dict[str, Any]:
+        from datetime import datetime, timedelta, timezone
         from app.services.socket_service import broadcast_partner_status
 
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_utc = datetime.now(timezone.utc)
+        now_iso = now_utc.isoformat()
+        now_ist = now_utc.astimezone(timezone(timedelta(hours=5, minutes=30)))
+        today_ist_str = now_ist.strftime("%Y-%m-%d")
         is_online_b = bool(is_online)
+
+        clean_reason = str(reason).strip() if reason else None
+        mins = int(duration_minutes) if duration_minutes and int(duration_minutes) > 0 else None
+
+        if is_online_b:
+            eff_pause_mode = None
+            eff_pause_reason = None
+            auto_resume_at = None
+            schedule_text = "Live — Accepting Orders"
+            next_trans = None
+        elif mins:
+            eff_pause_mode = "timed"
+            eff_pause_reason = clean_reason or f"Timed Pause ({mins} min)"
+            resume_utc = now_utc + timedelta(minutes=mins)
+            auto_resume_at = resume_utc.isoformat()
+            resume_ist_hm = resume_utc.astimezone(timezone(timedelta(hours=5, minutes=30))).strftime("%I:%M %p")
+            schedule_text = f"Paused ({mins}m break)"
+            next_trans = f"Auto-resumes at {resume_ist_hm}"
+        elif source == "auto_schedule":
+            eff_pause_mode = None
+            eff_pause_reason = clean_reason
+            auto_resume_at = None
+            schedule_text = None
+            next_trans = None
+        else:
+            eff_pause_mode = "closing_today" if pause_mode == "closing_today" else "manual"
+            eff_pause_reason = clean_reason or ("Closing for Today" if eff_pause_mode == "closing_today" else "Manual Hold")
+            auto_resume_at = None
+            schedule_text = "Closed for Today" if eff_pause_mode == "closing_today" else "Manually Paused (Offline)"
+            next_trans = (
+                "Resumes next scheduled opening"
+                if eff_pause_mode == "closing_today"
+                else "Stays offline until you switch Live"
+            )
+
+        override_patch: Dict[str, Any] = {}
+        if source != "auto_schedule":
+            override_patch = {
+                "manualOverride": True,
+                "manualOverrideAction": "online" if is_online_b else "offline",
+                "manualOverrideDate": today_ist_str,
+                "manualOverrideAt": now_iso,
+                "pauseMode": eff_pause_mode,
+                "pauseReason": eff_pause_reason,
+                "autoResumeAt": auto_resume_at,
+                "scheduleStatusText": schedule_text,
+                "nextScheduledTransition": next_trans,
+            }
+        else:
+            override_patch = {
+                "manualOverride": False,
+                "manualOverrideAction": None,
+                "manualOverrideDate": None,
+                "manualOverrideAt": None,
+                "pauseMode": None,
+                "pauseReason": None,
+                "autoResumeAt": None,
+            }
 
         # 1. Update partner_profiles
         patch: Dict[str, Any] = {
             "isOnline": is_online_b,
             "isStoreOpen": is_online_b,
             "acceptingNewOrders": is_online_b,
+            "pauseMode": override_patch.get("pauseMode"),
+            "pauseReason": override_patch.get("pauseReason"),
+            "autoResumeAt": override_patch.get("autoResumeAt"),
             "updatedAt": now_iso,
         }
         if is_online_b:
             patch["lastOnlineAt"] = now_iso
         await database.update(PROFILES, {"_id": partner_id}, patch, upsert=True)
 
-        # 2. Update partner_settings
-        await database.update(
-            SETTINGS,
-            {"_id": partner_id},
-            {"isStoreOpen": is_online_b, "acceptingNewOrders": is_online_b, "updatedAt": now_iso},
-            upsert=True,
-        )
+        # 2. Update partner_settings (single source of truth for Auto-Schedule Engine)
+        settings_patch: Dict[str, Any] = {
+            "isStoreOpen": is_online_b,
+            "acceptingNewOrders": is_online_b,
+            "updatedAt": now_iso,
+            **override_patch,
+        }
+        await database.update(SETTINGS, {"_id": partner_id}, settings_patch, upsert=True)
 
         # 3. Update partners collection (Legacy / admin sync)
         await database.update(
@@ -399,12 +473,26 @@ class PartnerRepository:
                 upsert=True,
             )
 
+        # Invalidate catalog caches so customers immediately see store online/offline
+        try:
+            from app.core.redis_cache import hybrid_cache
+            await hybrid_cache.delete_pattern("catalog:*")
+            await hybrid_cache.delete_pattern("partners:*")
+            await hybrid_cache.delete_pattern(f"partner:{partner_id}*")
+        except Exception:
+            pass
+
         # 6. Realtime Socket.IO Broadcast to Admins, Partners, and Customers
         await broadcast_partner_status(
             partner_id=partner_id,
             is_online=is_online_b,
             is_store_open=is_online_b,
             accepting_orders=is_online_b,
+            extra={
+                "pauseMode": override_patch.get("pauseMode"),
+                "pauseReason": override_patch.get("pauseReason"),
+                "autoResumeAt": override_patch.get("autoResumeAt"),
+            },
         )
 
         return await self.profile(partner_id)

@@ -4,8 +4,6 @@ import { toast } from "sonner";
 import { usePartnerContext } from "../../context/PartnerContext";
 import { StoreStatusControlModal } from "./OfflineConfirmModal";
 
-const AUTO_RESUME_STORAGE_KEY = "qp_store_auto_resume_at";
-
 interface PartnerOnlineToggleProps {
   className?: string;
   showScheduleHint?: boolean;
@@ -21,53 +19,36 @@ function formatRemainingCountdown(targetIso: string | null): string | null {
 
 /**
  * Unified store online/offline header pill backed by the portal-rendered
- * StoreStatusControlModal in both directions (Online <-> Offline) plus optional timed auto-resume.
+ * StoreStatusControlModal in both directions (Online <-> Offline) plus server-synced timed auto-resume.
  */
 export function PartnerOnlineToggle({
   className = "",
   showScheduleHint = false,
 }: PartnerOnlineToggleProps) {
-  const { isOnline, setOnline } = usePartnerContext();
+  const { isOnline, pauseMode, autoResumeAt, setOnline } = usePartnerContext();
   const [modalMode, setModalMode] = useState<"offline" | "online" | null>(null);
   const [isToggling, setIsToggling] = useState(false);
-  const [autoResumeAt, setAutoResumeAt] = useState<string | null>(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      return window.localStorage.getItem(AUTO_RESUME_STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const activeTimedResumeAt = !isOnline && pauseMode === "timed" ? autoResumeAt : null;
   const [countdownLabel, setCountdownLabel] = useState<string | null>(() =>
-    formatRemainingCountdown(autoResumeAt)
+    formatRemainingCountdown(activeTimedResumeAt)
   );
 
-  // Sync & auto-resume when a timed pause expires
+  // Sync & auto-resume ONLY when a valid server-synced timed break expires
   useEffect(() => {
-    if (isOnline) {
-      if (autoResumeAt) {
-        setAutoResumeAt(null);
-        setCountdownLabel(null);
-        try {
-          window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
-        } catch {}
-      }
-      return;
-    }
-
-    if (!autoResumeAt) {
+    if (isOnline || !activeTimedResumeAt) {
       setCountdownLabel(null);
       return;
     }
 
     const tick = () => {
-      const nextLabel = formatRemainingCountdown(autoResumeAt);
-      if (!nextLabel) {
-        setAutoResumeAt(null);
+      const targetMs = new Date(activeTimedResumeAt).getTime();
+      if (!Number.isFinite(targetMs)) {
         setCountdownLabel(null);
-        try {
-          window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
-        } catch {}
+        return;
+      }
+      const nextLabel = formatRemainingCountdown(activeTimedResumeAt);
+      if (!nextLabel && Date.now() >= targetMs) {
+        setCountdownLabel(null);
         void setOnline(true);
         toast.success("Scheduled break ended — Store is back LIVE");
         return;
@@ -78,7 +59,7 @@ export function PartnerOnlineToggle({
     tick();
     const id = window.setInterval(tick, 15000);
     return () => window.clearInterval(id);
-  }, [isOnline, autoResumeAt, setOnline]);
+  }, [isOnline, activeTimedResumeAt, setOnline]);
 
   const handleToggleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -86,30 +67,29 @@ export function PartnerOnlineToggle({
     setModalMode(isOnline ? "offline" : "online");
   };
 
-  const handleConfirmOffline = (reason: string, durationMinutes?: number) => {
+  const handleConfirmOffline = (
+    reason: string,
+    durationMinutes?: number,
+    pauseModeChoice?: "timed" | "closing_today" | "manual",
+  ) => {
     setIsToggling(true);
-    void setOnline(false);
+    void setOnline(false, {
+      reason,
+      durationMinutes,
+      pauseMode: durationMinutes ? "timed" : (pauseModeChoice ?? "manual"),
+    });
 
     if (durationMinutes && durationMinutes > 0) {
-      const resumeIso = new Date(Date.now() + durationMinutes * 60000).toISOString();
-      setAutoResumeAt(resumeIso);
       setCountdownLabel(`${durationMinutes}m`);
-      try {
-        window.localStorage.setItem(AUTO_RESUME_STORAGE_KEY, resumeIso);
-      } catch {}
     } else {
-      setAutoResumeAt(null);
       setCountdownLabel(null);
-      try {
-        window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
-      } catch {}
     }
 
     setModalMode(null);
     toast.warning(`Store paused: ${reason}`, {
       description: durationMinutes
-        ? `Auto-resumes in ${durationMinutes} minutes.`
-        : "Switch back to Live anytime to accept orders.",
+        ? `Stays offline for ${durationMinutes} minutes, then auto-resumes.`
+        : "Stays offline until you switch Live.",
     });
     window.setTimeout(() => setIsToggling(false), 250);
   };
@@ -117,11 +97,7 @@ export function PartnerOnlineToggle({
   const handleConfirmOnline = () => {
     setIsToggling(true);
     void setOnline(true);
-    setAutoResumeAt(null);
     setCountdownLabel(null);
-    try {
-      window.localStorage.removeItem(AUTO_RESUME_STORAGE_KEY);
-    } catch {}
     setModalMode(null);
     toast.success("Store is now LIVE — ready to receive laundry orders");
     window.setTimeout(() => setIsToggling(false), 250);

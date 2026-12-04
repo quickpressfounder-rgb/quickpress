@@ -175,6 +175,37 @@ class PartnerAutoScheduleEngine:
         if settings_doc is None:
             settings_doc = await database.find_one(SETTINGS, {"_id": partner_id}) or {}
 
+        # 0. Check explicit timed break (`pauseMode == "timed"` + `autoResumeAt`)
+        pause_mode = str(settings_doc.get("pauseMode") or "").strip().lower()
+        auto_resume_raw = settings_doc.get("autoResumeAt")
+        current_store_open = bool(settings_doc.get("isStoreOpen", True))
+        if not current_store_open and pause_mode == "timed" and auto_resume_raw:
+            try:
+                resume_dt = datetime.fromisoformat(str(auto_resume_raw).replace("Z", "+00:00"))
+                if resume_dt.tzinfo is None:
+                    resume_dt = resume_dt.replace(tzinfo=timezone.utc)
+                now_utc = (
+                    now_ist.astimezone(timezone.utc)
+                    if now_ist is not None
+                    else datetime.now(timezone.utc)
+                )
+                if now_utc < resume_dt:
+                    # Break still active — keep strictly offline!
+                    return False
+
+                # Timed break finished -> bring store back online cleanly
+                await partner_repository.toggle_status(
+                    partner_id,
+                    True,
+                    reason="Scheduled timed break ended",
+                    source="auto_schedule",
+                )
+                logger.info("⏰ Partner %s timed break expired; store auto-resumed ONLINE.", partner_id)
+                return True
+            except Exception as parse_err:
+                logger.warning("Invalid autoResumeAt '%s' for %s: %s", auto_resume_raw, partner_id, parse_err)
+                return False
+
         # 1. Check if auto scheduling is enabled (default True)
         auto_enabled = bool(settings_doc.get("autoScheduleEnabled", True))
         if not auto_enabled:
@@ -183,7 +214,6 @@ class PartnerAutoScheduleEngine:
         opening_time = str(settings_doc.get("openingTime") or "08:00")
         closing_time = str(settings_doc.get("closingTime") or "21:00")
         weekly_off = str(settings_doc.get("weeklyOff") or "None")
-        current_store_open = bool(settings_doc.get("isStoreOpen", True))
 
         current_ist = now_ist if now_ist is not None else get_current_ist()
         today_date_str = current_ist.strftime("%Y-%m-%d")
@@ -193,28 +223,41 @@ class PartnerAutoScheduleEngine:
             opening_time, closing_time, weekly_off, now_ist=current_ist
         )
 
-        # 3. Check Manual Override:
-        # If partner manually toggled offline during today's open hours, respect it!
+        # 3. Check Manual Override & Pause Modes:
         has_manual_override = bool(settings_doc.get("manualOverride", False))
         override_action = settings_doc.get("manualOverrideAction")  # "offline" or "online"
         override_date = settings_doc.get("manualOverrideDate")
 
+        # Permanent manual hold: NEVER auto-open regardless of schedule or midnight rollover!
+        if not current_store_open and (
+            pause_mode == "manual"
+            or (has_manual_override and override_action == "offline" and pause_mode != "closing_today")
+        ):
+            if settings_doc.get("scheduleStatusText") != "Manually Paused (Offline)":
+                await database.update(
+                    SETTINGS,
+                    {"_id": partner_id},
+                    {
+                        "scheduleStatusText": "Manually Paused (Offline)",
+                        "nextScheduledTransition": "Stays offline until you switch Live",
+                    },
+                )
+            return False
+
         if has_manual_override and override_date == today_date_str:
             if override_action == "offline" and is_scheduled_open:
-                # Partner manually went offline during business hours: DO NOT OVERWRITE!
-                # Update status metadata only
-                if settings_doc.get("scheduleStatusText") != "Manually Paused":
+                if settings_doc.get("scheduleStatusText") != "Closed for Today":
                     await database.update(
                         SETTINGS,
                         {"_id": partner_id},
                         {
-                            "scheduleStatusText": "Manually Paused (Offline)",
+                            "scheduleStatusText": "Closed for Today",
                             "nextScheduledTransition": f"Resumes auto-schedule tomorrow at {opening_time}",
                         },
                     )
                 return False
 
-        # If day has rolled over (override_date != today_date_str), clear stale manual override
+        # Clear "closing_today" or same-day "online" override once the day rolls over
         if has_manual_override and override_date != today_date_str:
             await database.update(
                 SETTINGS,
@@ -223,6 +266,7 @@ class PartnerAutoScheduleEngine:
                     "manualOverride": False,
                     "manualOverrideAction": None,
                     "manualOverrideDate": None,
+                    "pauseMode": None,
                 },
             )
 
@@ -270,7 +314,7 @@ class PartnerAutoScheduleEngine:
         )
 
         # Sync across partner collections (profiles, catalog_partners, live_locations)
-        await partner_repository.toggle_status(partner_id, target_open)
+        await partner_repository.toggle_status(partner_id, target_open, source="auto_schedule")
 
         # Log to Partner Audit Trail
         from app.services.partner_activity_logger import log_partner_activity

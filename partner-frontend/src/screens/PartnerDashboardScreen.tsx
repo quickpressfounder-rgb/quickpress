@@ -254,7 +254,7 @@ function ZomatoOfflineView({ onGoOnline }: { onGoOnline: () => void }) {
 
 export function PartnerDashboardScreen() {
   const navigate = useNavigate();
-  const { session, isOnline, toggleOnline } = usePartnerContext();
+  const { session, isOnline, setOnline } = usePartnerContext();
   const { orders, isLoading: ordersLoading, refresh: refreshOrders } = usePartnerOrders();
   const { handleAction, sheetNode, overlay, busy } = useOrderActionHandler();
   const { t, language } = useLanguage();
@@ -695,19 +695,28 @@ export function PartnerDashboardScreen() {
   const [showStatusConfirmModal, setShowStatusConfirmModal] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
-  const handleConfirmToggleOnline = useCallback(() => {
-    const nextState = !isOnline;
-    if (isOnline) {
-      stopPartnerOrderAlertRing();
-    }
-    setShowStatusConfirmModal(false);
-    toggleOnline();
-    toast.success(
-      nextState
-        ? "Store is now ONLINE! Ready to receive laundry orders."
-        : "Store is now OFFLINE. New customer orders are paused."
-    );
-  }, [isOnline, toggleOnline]);
+  const handleConfirmToggleOnline = useCallback(
+    (options?: {
+      reason?: string;
+      durationMinutes?: number;
+      pauseMode?: "timed" | "manual" | "closing_today";
+    }) => {
+      const nextState = !isOnline;
+      if (isOnline) {
+        stopPartnerOrderAlertRing();
+      }
+      setShowStatusConfirmModal(false);
+      void setOnline(nextState, nextState ? undefined : options);
+      toast.success(
+        nextState
+          ? "Store is now ONLINE! Ready to receive laundry orders."
+          : options?.durationMinutes
+            ? `Store paused for ${options.durationMinutes} minutes.`
+            : "Store is now OFFLINE until you switch Live."
+      );
+    },
+    [isOnline, setOnline],
+  );
 
   const handleAccept = (order: LiveOrder) => {
     const full = findOrder(order.id);

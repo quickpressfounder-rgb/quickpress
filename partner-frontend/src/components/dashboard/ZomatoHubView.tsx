@@ -128,7 +128,7 @@ type ZomatoKitchenStageTab = "preparing" | "ready" | "out_for_delivery" | "sched
 
 export function ZomatoHubView() {
   const navigate = useNavigate();
-  const { session, isOnline, toggleOnline, signOut } = usePartnerContext();
+  const { session, isOnline, setOnline, signOut } = usePartnerContext();
   const cachedProfile = useMemo(getCachedPartnerProfile, []);
   const cachedSummary = useMemo(getCachedDashboardSummary, []);
 
@@ -262,15 +262,21 @@ export function ZomatoHubView() {
     };
   }, []);
 
-  // Toggle online/offline
-  const handleConfirmStatusChange = () => {
+  // Toggle online/offline with full pause duration/mode persistence
+  const handleConfirmStatusChange = (options?: {
+    reason?: string;
+    durationMinutes?: number;
+    pauseMode?: "timed" | "manual" | "closing_today";
+  }) => {
     const nextState = !isOnline;
     setShowStatusConfirmModal(false);
-    toggleOnline();
+    void setOnline(nextState, nextState ? undefined : options);
     toast.success(
       nextState
         ? "Store is now ONLINE! Ready to receive laundry orders."
-        : "Store is now OFFLINE. New customer orders are paused."
+        : options?.durationMinutes
+          ? `Store paused for ${options.durationMinutes} minutes.`
+          : "Store is now OFFLINE until you switch Live."
     );
   };
 
