@@ -107,30 +107,35 @@ export function PartnerOnlineToggle({
     <div className={`inline-flex items-center gap-2 ${className}`}>
       <button
         type="button"
+        role="switch"
+        aria-checked={isOnline}
         disabled={isToggling}
         onClick={handleToggleClick}
-        aria-pressed={isOnline}
-        title={isOnline ? "Click to pause new orders" : "Click to go live"}
-        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 cursor-pointer select-none ${
+        title={isOnline ? "Click to switch store offline" : "Click to switch store online"}
+        className={`inline-flex items-center gap-2 rounded-full border pl-2 pr-2.5 py-1 text-xs font-bold transition-all active:scale-95 cursor-pointer select-none ${
           isOnline
-            ? "border-emerald-200 bg-emerald-50/75 text-emerald-800 hover:bg-emerald-100/80"
-            : "border-rose-200 bg-rose-50/80 text-rose-800 hover:bg-rose-100/80"
+            ? "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100/80"
+            : "border-zinc-300 bg-zinc-100 text-zinc-700 hover:bg-zinc-200/70"
         }`}
       >
-        {isToggling ? (
-          <Loader2 className="size-3 animate-spin" />
-        ) : (
+        <span
+          className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
+            isOnline ? "bg-emerald-600" : "bg-zinc-400"
+          }`}
+        >
           <span
-            className={`size-2 rounded-full ${
-              isOnline ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
+            className={`flex size-3.5 items-center justify-center rounded-full bg-white shadow-xs transition-transform duration-200 ${
+              isOnline ? "translate-x-3.5" : "translate-x-0"
             }`}
-          />
-        )}
+          >
+            {isToggling ? <Loader2 className="size-2.5 animate-spin text-zinc-500" /> : null}
+          </span>
+        </span>
         <span className="tracking-tight">
-          {isOnline ? "Live" : "Offline"}
+          {isOnline ? "Online" : "Offline"}
         </span>
         {showScheduleHint && !isOnline && countdownLabel ? (
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200/70 tabular-nums">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200 tabular-nums">
             <Clock className="size-2.5" />
             {countdownLabel}
           </span>

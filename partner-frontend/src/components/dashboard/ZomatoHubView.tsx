@@ -56,7 +56,7 @@ import { toast } from "sonner";
 import { partnerRoutes } from "../../navigation/partner-routes";
 import { fetchDashboardSummary, getCachedDashboardSummary } from "../../api/partner/partner-dashboard-api";
 import { fetchEarnings } from "../../api/partner/partner-earnings-api";
-import { fetchPartnerProfile, fetchPartnerUnreadCount, getCachedPartnerProfile, getCleanPartnerName } from "../../api/partner/partner-profile-api";
+import { fetchPartnerProfile, fetchPartnerUnreadCount, getCachedPartnerProfile, getCleanPartnerName, isStoreStatusNotification } from "../../api/partner/partner-profile-api";
 import { subscribePartnerNotifications } from "../../lib/partner-socket";
 import { usePartnerContext } from "../../context/PartnerContext";
 import { usePartnerOrders } from "../../context/PartnerOrdersContext";
@@ -253,7 +253,8 @@ export function ZomatoHubView() {
     void fetchPartnerUnreadCount().then((cnt) => {
       if (mounted) setUnreadCount(cnt);
     });
-    const unsub = subscribePartnerNotifications(() => {
+    const unsub = subscribePartnerNotifications((incoming) => {
+      if (isStoreStatusNotification(incoming)) return;
       if (mounted) setUnreadCount((prev) => prev + 1);
     });
     return () => {
@@ -530,23 +531,31 @@ export function ZomatoHubView() {
 
           {/* Right Action Controls: Online Pill, Search, Bag, Hamburger Menu */}
           <div className="flex items-center gap-1.5 shrink-0">
-            {/* Status Pill Button */}
+            {/* Online / Offline Switch Toggle */}
             <button
               type="button"
+              role="switch"
+              aria-checked={isOnline}
               onClick={() => setShowStatusConfirmModal(true)}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-xs ${
+              className={`flex items-center gap-1.5 rounded-full pl-1.5 pr-2.5 py-1 text-xs font-black transition-all active:scale-95 cursor-pointer shadow-xs border ${
                 isOnline
-                  ? "bg-emerald-50 text-emerald-950 border border-emerald-500 font-black"
-                  : "bg-white text-zinc-700 border border-zinc-300"
+                  ? "bg-emerald-50 text-emerald-950 border-emerald-500"
+                  : "bg-zinc-100 text-zinc-700 border-zinc-300"
               }`}
+              title={isOnline ? "Switch Store Offline" : "Switch Store Online"}
             >
               <span
-                className={`size-2 rounded-full shrink-0 ${
+                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
                   isOnline ? "bg-emerald-600" : "bg-zinc-400"
                 }`}
-              />
+              >
+                <span
+                  className={`size-3 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                    isOnline ? "translate-x-3" : "translate-x-0"
+                  }`}
+                />
+              </span>
               <span>{isOnline ? "Online" : "Offline"}</span>
-              <ChevronRight className="size-3 stroke-[2.5]" />
             </button>
 
             {/* Search Icon */}

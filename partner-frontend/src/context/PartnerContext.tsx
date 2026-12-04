@@ -25,6 +25,7 @@ import { initPartnerSocket, subscribePartnerStatus } from "@/lib/partner-socket"
 import { hasActiveSessionToken, readSession, writeSession } from "@/api/core/session-store";
 import { isOperationalRoute } from "@/lib/auth-guard";
 import { syncStoreStatusNotification } from "@/lib/order-alarm";
+import { playPartnerOrderChime } from "@/lib/partner-order-alert-sound";
 
 type PartnerContextValue = {
   session: PartnerSession | null;
@@ -205,12 +206,17 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     const effReason = next ? null : (options?.reason ?? (effPauseMode === "closing_today" ? "Closing for Today" : "Manual Hold"));
     const effAutoResume = !next && mins ? new Date(Date.now() + mins * 60000).toISOString() : null;
 
-    // 1. Instant optimistic state update (< 1ms)
+    // 1. Instant optimistic state update (< 1ms) + Play Alerts On chime & haptic vibration on ON/OFF
     setIsOnlineState(next);
     setPauseMode(effPauseMode);
     setPauseReason(effReason);
     setAutoResumeAt(effAutoResume);
     syncStoreStatusNotification(next);
+    if (typeof window !== "undefined") {
+      try {
+        playPartnerOrderChime();
+      } catch {}
+    }
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem(ONLINE_STORAGE_KEY, next ? "1" : "0");

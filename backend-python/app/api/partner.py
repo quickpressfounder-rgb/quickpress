@@ -2303,25 +2303,6 @@ async def update_store_status(
         pause_mode=pause_mode,
         source="partner",
     )
-    try:
-        from app.services.order_notifications import send_partner_notification
-        await send_partner_notification(
-            partner_id,
-            title="Store is Online — Accepting Orders" if is_online else "Store is Offline / Paused",
-            description=(
-                "Your laundry store is now active and accepting new customer bookings."
-                if is_online
-                else (
-                    f"Store paused ({duration_minutes} mins). Auto-resumes after {duration_minutes} minutes."
-                    if duration_minutes
-                    else "Your store has been paused manually and stays offline until you switch Live."
-                )
-            ),
-            kind="alert",
-            category="system",
-        )
-    except Exception:
-        pass
     return PartnerProfileResponse(**{k: v for k, v in doc.items() if k in PartnerProfileResponse.model_fields})
 
 

@@ -122,7 +122,7 @@ export function AnalyticsScreen() {
       try {
         const d = new Date(raw);
         if (!Number.isNaN(d.getTime())) return getLocalDateStr(d);
-      } catch {}
+      } catch { }
       return String(raw).slice(0, 10);
     };
 
@@ -490,18 +490,18 @@ export function AnalyticsScreen() {
   const onlinePct =
     clientAggregated.onlineCount + clientAggregated.codCount > 0
       ? Math.round(
-          (clientAggregated.onlineCount /
-            (clientAggregated.onlineCount + clientAggregated.codCount)) *
-            100
-        )
+        (clientAggregated.onlineCount /
+          (clientAggregated.onlineCount + clientAggregated.codCount)) *
+        100
+      )
       : 0;
   const expressPct =
     clientAggregated.expressOrders + clientAggregated.standardOrders > 0
       ? Math.round(
-          (clientAggregated.expressOrders /
-            (clientAggregated.expressOrders + clientAggregated.standardOrders)) *
-            100
-        )
+        (clientAggregated.expressOrders /
+          (clientAggregated.expressOrders + clientAggregated.standardOrders)) *
+        100
+      )
       : 0;
 
   const activeHoverPoint =
@@ -515,7 +515,7 @@ export function AnalyticsScreen() {
     >
       <div className="min-h-full bg-[#FAFAFA] pb-20 text-zinc-950">
         {/* Sticky Clean Header */}
-        <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
+        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
           <div className="app-header-safe mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 pb-3 md:px-6 md:pt-4">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900">
@@ -590,11 +590,10 @@ export function AnalyticsScreen() {
                         setPeriod(item.id);
                         setShowCustomPicker(item.id === "custom");
                       }}
-                      className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                        active
+                      className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${active
                           ? "bg-zinc-900 text-white shadow-2xs"
                           : "text-zinc-600 hover:text-zinc-950"
-                      }`}
+                        }`}
                     >
                       {item.label}
                     </button>
@@ -606,11 +605,10 @@ export function AnalyticsScreen() {
                 <button
                   type="button"
                   onClick={() => setShowFilterDrawer((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                    activeFilterCount > 0 || showFilterDrawer
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${activeFilterCount > 0 || showFilterDrawer
                       ? "border-zinc-900 bg-zinc-900 text-white"
                       : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800"
-                  }`}
+                    }`}
                 >
                   <SlidersHorizontal className="size-3.5" />
                   Filters
@@ -809,11 +807,10 @@ export function AnalyticsScreen() {
                     {activeHoverPoint
                       ? `${activeHoverPoint.label}: ${inr(activeHoverPoint.rev)} · ${activeHoverPoint.ord} orders`
                       : peakDayIndex >= 0
-                        ? `Peak day: ${trendLabels[peakDayIndex]} (${
-                            chartMode === "revenue"
-                              ? inr(revenueTrend[peakDayIndex] ?? 0)
-                              : `${ordersTrend[peakDayIndex] ?? 0} orders`
-                          })`
+                        ? `Peak day: ${trendLabels[peakDayIndex]} (${chartMode === "revenue"
+                          ? inr(revenueTrend[peakDayIndex] ?? 0)
+                          : `${ordersTrend[peakDayIndex] ?? 0} orders`
+                        })`
                         : "Hover chart points to inspect daily metrics"}
                   </p>
                 </div>
@@ -823,18 +820,16 @@ export function AnalyticsScreen() {
                     <button
                       type="button"
                       onClick={() => setChartMode("revenue")}
-                      className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${
-                        chartMode === "revenue" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
-                      }`}
+                      className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${chartMode === "revenue" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
+                        }`}
                     >
                       Revenue
                     </button>
                     <button
                       type="button"
                       onClick={() => setChartMode("orders")}
-                      className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${
-                        chartMode === "orders" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
-                      }`}
+                      className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${chartMode === "orders" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
+                        }`}
                     >
                       Orders
                     </button>
@@ -844,18 +839,16 @@ export function AnalyticsScreen() {
                     <button
                       type="button"
                       onClick={() => setChartView("area")}
-                      className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${
-                        chartView === "area" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
-                      }`}
+                      className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${chartView === "area" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
+                        }`}
                     >
                       Spline
                     </button>
                     <button
                       type="button"
                       onClick={() => setChartView("bars")}
-                      className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${
-                        chartView === "bars" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
-                      }`}
+                      className={`rounded-lg px-2.5 py-1 cursor-pointer transition-colors ${chartView === "bars" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
+                        }`}
                     >
                       Bars
                     </button>
@@ -952,9 +945,8 @@ export function AnalyticsScreen() {
                           className="group flex-1 h-full flex flex-col justify-end items-center gap-1 cursor-pointer"
                         >
                           <div
-                            className={`w-full max-w-[28px] rounded-t-md transition-all ${
-                              active ? "bg-emerald-600" : "bg-zinc-900 group-hover:bg-zinc-700"
-                            }`}
+                            className={`w-full max-w-[28px] rounded-t-md transition-all ${active ? "bg-emerald-600" : "bg-zinc-900 group-hover:bg-zinc-700"
+                              }`}
                             style={{ height: `${pct}%` }}
                           />
                         </button>
@@ -968,8 +960,8 @@ export function AnalyticsScreen() {
                   {trendLabels.length <= 8
                     ? trendLabels.map((lbl, i) => <span key={i}>{lbl}</span>)
                     : [0, Math.floor(trendLabels.length / 2), trendLabels.length - 1].map((idx) => (
-                        <span key={idx}>{trendLabels[idx]}</span>
-                      ))}
+                      <span key={idx}>{trendLabels[idx]}</span>
+                    ))}
                 </div>
               </div>
             </section>
@@ -1065,11 +1057,11 @@ export function AnalyticsScreen() {
                         <div className="flex-1 h-1.5 rounded-full bg-zinc-100 overflow-hidden">
                           <div
                             className="h-full rounded-full bg-emerald-600"
-                            style={{ width: `${Math.max(4, Number(svc.sharePercent ?? 0))}%` }}
+                            style={{ width: `${Math.max(4, svc.sharePercent)}%` }}
                           />
                         </div>
                         <span className="text-[11px] font-semibold text-zinc-500 tabular-nums w-20 text-right">
-                          {svc.count} pcs · {svc.sharePercent ?? 0}%
+                          {svc.count} pcs · {svc.sharePercent}%
                         </span>
                       </div>
                     </div>
@@ -1123,11 +1115,10 @@ export function AnalyticsScreen() {
                         </td>
                         <td className="py-2.5 pl-3 pr-4 text-right">
                           <span
-                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                              row.status === "Accruing"
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${row.status === "Accruing"
                                 ? "border-amber-200 bg-amber-50 text-amber-800"
                                 : "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            }`}
+                              }`}
                           >
                             {row.status}
                           </span>

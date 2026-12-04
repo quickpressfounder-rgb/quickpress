@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowDownLeft,
+  ArrowLeft,
   ArrowUpRight,
   Banknote,
   Clock3,
@@ -57,7 +58,30 @@ export function WalletScreen() {
       title="Store Wallet"
       subtitle="Manage live wallet balance, settlement transactions and withdrawal ledger"
     >
-      <div className="mx-auto w-full max-w-7xl px-4 py-4 md:px-8 md:py-6">
+      <div className="min-h-full bg-[#FAFAFA] pb-20">
+        {/* Sticky Clean Wallet Header */}
+        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
+          <div className="app-header-safe mx-auto flex max-w-7xl items-center gap-3 px-4 pb-3 md:px-8 md:pt-3.5">
+            <button
+              type="button"
+              onClick={() => navigate({ to: partnerRoutes.earnings })}
+              aria-label="Back to earnings"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all cursor-pointer md:hidden"
+            >
+              <ArrowLeft className="size-4" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-base font-bold tracking-tight text-zinc-950 truncate">
+                Store Wallet
+              </h1>
+              <p className="text-[11px] font-medium text-zinc-500 truncate">
+                Available balance, settlements &amp; ledger
+              </p>
+            </div>
+          </div>
+        </header>
+
+        <div className="mx-auto w-full max-w-7xl px-4 py-4 md:px-8 md:py-6">
         {!wallet || !transactions ? (
           <PartnerCardsSkeleton />
         ) : (
@@ -180,6 +204,7 @@ export function WalletScreen() {
             </section>
           </div>
         )}
+        </div>
       </div>
 
       <Toaster />

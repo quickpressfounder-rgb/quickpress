@@ -351,7 +351,7 @@ export function EarningsScreen() {
     <PartnerLayout activeTab="earnings" title="Settlements & Payouts">
       <div className="min-h-full bg-[#FAFAFA] pb-20 text-zinc-950">
         {/* Ultra-Clean Sticky Header (ONLY "Settlements & Payouts" — nothing else) */}
-        <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
+        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
           <div className="app-header-safe mx-auto max-w-6xl px-4 pb-3.5 md:px-6 md:pt-4">
             <h1 className="text-base sm:text-lg font-bold tracking-tight text-zinc-950">
               Settlements &amp; Payouts

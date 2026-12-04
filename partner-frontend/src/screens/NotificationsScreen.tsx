@@ -24,6 +24,7 @@ import { usePartnerResource } from "../hooks/use-partner-resource";
 import { partnerRoutes } from "../navigation/partner-routes";
 import {
   fetchPartnerNotifications,
+  isStoreStatusNotification,
   markNotificationsRead,
   markSingleNotificationRead,
   toPartnerNotification,
@@ -131,23 +132,26 @@ export function NotificationsScreen() {
     } catch {}
   }, []);
 
-  // Guarantee that items is always a safe array
+  // Guarantee that items is always a safe array (excluding Store Online/Offline status alerts)
   const safeItems = useMemo<PartnerNotification[]>(() => {
-    if (Array.isArray(items)) return items;
-    if (items && typeof items === "object") {
+    let rawList: PartnerNotification[] = [];
+    if (Array.isArray(items)) rawList = items;
+    else if (items && typeof items === "object") {
       const anyItems = items as any;
-      if (Array.isArray(anyItems.items)) return anyItems.items;
-      if (Array.isArray(anyItems.notifications)) return anyItems.notifications;
-      if (Array.isArray(anyItems.data)) return anyItems.data;
+      if (Array.isArray(anyItems.items)) rawList = anyItems.items;
+      else if (Array.isArray(anyItems.notifications)) rawList = anyItems.notifications;
+      else if (Array.isArray(anyItems.data)) rawList = anyItems.data;
     }
-    return [];
+    return rawList.filter((item) => !isStoreStatusNotification(item));
   }, [items]);
 
   // Realtime notification event subscription
   useEffect(() => {
     const unsub = subscribePartnerNotifications((incoming) => {
       try {
+        if (isStoreStatusNotification(incoming)) return;
         const parsed = toPartnerNotification(incoming);
+        if (isStoreStatusNotification(parsed)) return;
         setData((prev) => {
           const currentList = Array.isArray(prev) ? prev : [];
           if (currentList.some((n) => n.id === parsed.id)) return currentList;
@@ -222,7 +226,7 @@ export function NotificationsScreen() {
   return (
     <PartnerLayout activeTab="dashboard" hideBottomNav={false}>
       {/* Top Mobile & Desktop Sticky Bar */}
-      <div className="sticky top-0 z-20 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md app-header-safe">
+      <div className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md app-header-safe">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <button

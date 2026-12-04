@@ -1,5 +1,27 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 113)
+
+### Partner App: Online/Offline Sound + Vibration, Toggle Switches, Notification Filter & Sticky Page Headers
+
+1. **Alerts Sound + Vibration on Store ON/OFF & Switch Toggles (`partner-frontend/src/`):**
+   - Triggered `playPartnerOrderChime()` (which fires the Alerts On commercial bell chime + commercial haptic vibration) inside `PartnerContext.tsx` `setOnline()` whenever switching Store **ON** or **OFF**.
+   - Replaced oval status pills / text links with sliding `role="switch"` Online/Offline toggle switches across `PartnerOnlineToggle.tsx`, `ZomatoHubView.tsx`, `PartnerSidebar.tsx`, and `PartnerDesktopTopBar.tsx`.
+
+2. **Suppress Store Online/Offline Alerts from Notifications Tab (`backend-python/app/`, `partner-frontend/src/`):**
+   - Removed `send_partner_notification` creation for Store Online/Offline changes in `backend-python/app/api/partner.py` (`PATCH /store/status`).
+   - Added `_is_store_status_notification` filtering in `backend-python/app/db/notification_repositories.py` (`list_for_partner` & `unread_count_for_partner`) and `isStoreStatusNotification` filtering in `partner-profile-api.ts`, `NotificationsScreen.tsx`, `ZomatoHubView.tsx`, and `PartnerDesktopTopBar.tsx` so neither historical DB entries nor real-time socket events show Store Online/Offline alerts in the Notifications tab.
+
+3. **Sticky Headers Across All Requested Partner Screens:**
+   - Replaced `overflow-x-hidden` + inner scroll traps on `PartnerLayout.tsx` with `overflow-x-clip`, restoring native `position: sticky` behavior across all Partner screens so page content slides cleanly underneath fixed headers.
+   - Aligned responsive sticky headers (`sticky top-0 md:top-14 z-30` clearing the 56px `PartnerDesktopTopBar`) across `AnalyticsScreen.tsx`, `WalletScreen.tsx` (added sticky header), `EarningsScreen.tsx`, `PartnerProfileScreen.tsx`, `ManageServicesScreen.tsx`, `ShopManagementScreen.tsx`, `NotificationsScreen.tsx`, `OrdersScreen.tsx`, and `PartnerHelpScreen.tsx`.
+
+4. **Verification:**
+   - `pytest tests/test_partner_offline_schedule_fix.py tests/test_partner_auto_schedule_engine.py -v`: **10 passed** (including new `test_store_online_offline_notifications_suppressed`).
+   - `cd partner-frontend && npm run build`: exited cleanly (`0`).
+
+---
+
 ## Session: December 4, 2026 (Part 112)
 
 ### Partner & Captain Android APK + AAB Rebuild & EC2 Mirror (Offline Fix + Low-Polling Build)

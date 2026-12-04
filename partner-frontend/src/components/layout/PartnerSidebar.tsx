@@ -217,10 +217,19 @@ export function PartnerSidebar({
             {onToggleStatus && (
               <button
                 type="button"
+                role="switch"
+                aria-checked={isOnline}
                 onClick={onToggleStatus}
-                className="text-[10px] font-black text-[#5B63D3] hover:underline cursor-pointer"
+                title={isOnline ? "Switch Store Offline" : "Switch Store Online"}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
+                  isOnline ? "bg-emerald-600" : "bg-zinc-400"
+                }`}
               >
-                Toggle
+                <span
+                  className={`size-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                    isOnline ? "translate-x-4" : "translate-x-0"
+                  }`}
+                />
               </button>
             )}
           </div>

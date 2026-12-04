@@ -774,7 +774,7 @@ export function PartnerProfileScreen() {
       {/* ========================================================================= */}
       <div className="min-h-full bg-[#FAFAFA] pb-24 text-zinc-950">
         {/* Sticky Clean Header */}
-        <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
+        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
           <div className="app-header-safe mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 pb-3 md:px-6 md:pt-3.5">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -2413,7 +2413,7 @@ export function PartnerProfileScreen() {
                     </div>
 
                     {/* Right 1/3 Sticky Pre-Submit Change Diff Card */}
-                    <div className="rounded-2xl border border-zinc-200 bg-white p-4 space-y-3.5 lg:sticky lg:top-0">
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-4 space-y-3.5 lg:sticky lg:top-28">
                       <div className="flex items-center justify-between pb-2.5 border-b border-zinc-100">
                         <div>
                           <h4 className="text-[13px] font-extrabold text-zinc-950">Pre-Submit Change Diff</h4>

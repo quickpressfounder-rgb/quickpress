@@ -20,7 +20,7 @@ import { toast } from "sonner";
 
 import { partnerRoutes } from "../../navigation/partner-routes";
 import { useLanguage } from "../../lib/i18n";
-import { fetchPartnerUnreadCount } from "@/api/partner/partner-profile-api";
+import { fetchPartnerUnreadCount, isStoreStatusNotification } from "@/api/partner/partner-profile-api";
 import { subscribePartnerNotifications } from "../../lib/partner-socket";
 import { playPartnerOrderAlertChime } from "../../lib/partner-order-alert-sound";
 
@@ -60,7 +60,8 @@ export function PartnerDesktopTopBar({
     void fetchPartnerUnreadCount().then((cnt) => {
       if (mounted) setLiveUnreadCount(cnt);
     });
-    const unsub = subscribePartnerNotifications(() => {
+    const unsub = subscribePartnerNotifications((incoming) => {
+      if (isStoreStatusNotification(incoming)) return;
       if (mounted) setLiveUnreadCount((prev) => prev + 1);
     });
     return () => {
@@ -188,16 +189,25 @@ export function PartnerDesktopTopBar({
         <div className="relative" ref={statusRef}>
           <button
             type="button"
+            role="switch"
+            aria-checked={isOnline}
             onClick={() => setStatusDropdownOpen((prev) => !prev)}
-            className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-all cursor-pointer shadow-2xs ${isOnline
-              ? "border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50"
-              : "border-rose-300 bg-white text-rose-600 hover:bg-rose-50"
+            className={`flex items-center gap-2 rounded-full border pl-1.5 pr-2.5 py-1 text-xs font-bold transition-all cursor-pointer shadow-2xs ${isOnline
+              ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/70"
+              : "border-zinc-300 bg-zinc-100 text-zinc-700 hover:bg-zinc-200/70"
               }`}
           >
             <span
-              className={`size-2 rounded-full ${isOnline ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
+              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
+                isOnline ? "bg-emerald-600" : "bg-zinc-400"
+              }`}
+            >
+              <span
+                className={`size-3 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                  isOnline ? "translate-x-3" : "translate-x-0"
                 }`}
-            />
+              />
+            </span>
             <span>{isOnline ? "Online" : "Offline"}</span>
             <ChevronDown
               className={`size-3 transition-transform duration-200 ${statusDropdownOpen ? "rotate-180" : ""

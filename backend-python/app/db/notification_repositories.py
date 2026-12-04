@@ -40,6 +40,26 @@ from app.models.user import utcnow
 COLLECTION = "notifications"
 
 
+def _is_store_status_notification(doc: Dict[str, Any]) -> bool:
+    """Suppress store online/offline status notifications from the Partner Notifications tab."""
+    cat = str(doc.get("category") or "").strip().lower()
+    kind = str(doc.get("kind") or "").strip().lower()
+    title = str(doc.get("title") or "").strip().lower()
+    if cat in ("store_status", "online_offline") or kind in ("store_status", "online_offline"):
+        return True
+    status_titles = (
+        "store is online",
+        "store is offline",
+        "store online",
+        "store offline",
+        "store paused",
+        "store closed",
+        "store resumed",
+        "store back live",
+    )
+    return any(tok in title for tok in status_titles)
+
+
 def category_for(kind: str) -> str:
     return CATEGORY_BY_KIND.get(kind, "system")
 
@@ -249,6 +269,8 @@ class NotificationRepository:
 
         results = []
         for doc in documents:
+            if _is_store_status_notification(doc):
+                continue
             k = map_kind(doc)
             if wanted and wanted != "all" and k != wanted:
                 continue
@@ -274,7 +296,7 @@ class NotificationRepository:
 
     async def unread_count_for_partner(self, user_id: str, partner_id: Optional[str] = None) -> int:
         documents = await self._all_for_partner(user_id, partner_id)
-        return sum(1 for doc in documents if not doc.get("read"))
+        return sum(1 for doc in documents if not doc.get("read") and not _is_store_status_notification(doc))
 
     async def mark_read_for_partner(self, user_id: str, partner_id: Optional[str], notification_id: str) -> bool:
         ids = [str(user_id)] if user_id else []

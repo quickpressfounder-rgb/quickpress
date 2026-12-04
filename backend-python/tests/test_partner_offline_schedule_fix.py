@@ -172,3 +172,59 @@ async def test_timed_break_stays_offline_until_duration_expires(monkeypatch, dur
     assert final_settings["pauseMode"] is None
     assert final_settings["autoResumeAt"] is None
     assert final_profile["isOnline"] is True
+
+
+@pytest.mark.asyncio
+async def test_store_online_offline_notifications_suppressed():
+    """Verify Partner Notifications tab & unread count exclude Store Online/Offline alerts."""
+    from app.db.client import database
+    from app.db.notification_repositories import notification_repository
+
+    col = "notifications"
+    await database.delete_many(col, {})
+
+    await database.insert(
+        col,
+        {
+            "_id": "ntf-status-1",
+            "partnerId": "prt-notif-test",
+            "role": "partner",
+            "kind": "alert",
+            "category": "system",
+            "title": "Store is Online — Accepting Orders",
+            "description": "Your laundry store is now active.",
+            "read": False,
+        },
+    )
+    await database.insert(
+        col,
+        {
+            "_id": "ntf-status-2",
+            "partnerId": "prt-notif-test",
+            "role": "partner",
+            "kind": "alert",
+            "category": "store_status",
+            "title": "Store Offline / Paused",
+            "description": "Manual pause",
+            "read": False,
+        },
+    )
+    await database.insert(
+        col,
+        {
+            "_id": "ntf-order-1",
+            "partnerId": "prt-notif-test",
+            "role": "partner",
+            "kind": "order_created",
+            "category": "order",
+            "title": "New Order #QP-9001 Received",
+            "description": "Pickup scheduled",
+            "read": False,
+        },
+    )
+
+    items = await notification_repository.list_for_partner("usr-test", partner_id="prt-notif-test")
+    assert len(items) == 1
+    assert items[0]["id"] == "ntf-order-1"
+    unread = await notification_repository.unread_count_for_partner("usr-test", partner_id="prt-notif-test")
+    assert unread == 1

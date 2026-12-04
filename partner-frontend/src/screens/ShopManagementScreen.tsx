@@ -306,7 +306,7 @@ function ShopManagementContent() {
 
       <div className="min-h-full bg-[#F8F9FA] pb-24 md:pb-12">
         {/* Clean Minimalist Top Bar & Editorial Underline Tabs */}
-        <header className="sticky top-0 z-30 bg-white border-b border-zinc-200/80 app-header-safe">
+        <header className="sticky top-0 md:top-14 z-30 bg-white border-b border-zinc-200/80 app-header-safe">
           <div className="mx-auto max-w-4xl px-4 sm:px-6">
             <div className="flex h-14 items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">

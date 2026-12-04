@@ -343,8 +343,8 @@ export function OrdersScreen() {
       onSearchChange={setQuery}
     >
       <div className="min-h-full bg-[#FAFAFA] pb-16">
-        {/* Clean Minimalist Sticky Header (Mobile & Tablet; Desktop uses TopBar + Subheader) */}
-        <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
+        {/* Clean Minimalist Sticky Header (Mobile & Tablet; Desktop sits cleanly below TopBar) */}
+        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
           <div className="app-header-safe mx-auto max-w-6xl px-4 pb-3 md:pt-3.5 md:px-6">
             <div className="flex items-center justify-between gap-3">
               {/* Left: Partner Shop Logo & Storefront Identity */}

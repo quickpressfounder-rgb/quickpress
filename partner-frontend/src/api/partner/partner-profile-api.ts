@@ -194,6 +194,27 @@ export async function updateBusinessSettings(patch: Partial<BusinessSettings>) {
   return { ok: true as const, patch, settings };
 }
 
+export function isStoreStatusNotification(raw: any): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  const cat = String(raw.category || "").trim().toLowerCase();
+  const kind = String(raw.kind || "").trim().toLowerCase();
+  const title = String(raw.title || "").trim().toLowerCase();
+  if (cat === "store_status" || cat === "online_offline" || kind === "store_status" || kind === "online_offline") {
+    return true;
+  }
+  const suppressed = [
+    "store is online",
+    "store is offline",
+    "store online",
+    "store offline",
+    "store paused",
+    "store closed",
+    "store resumed",
+    "store back live",
+  ];
+  return suppressed.some((tok) => title.includes(tok));
+}
+
 export async function fetchPartnerNotifications(): Promise<PartnerNotification[]> {
   try {
     const raw = await apiGetJson<any>("/api/partner/notifications");
@@ -207,7 +228,7 @@ export async function fetchPartnerNotifications(): Promise<PartnerNotification[]
     } else if (raw && Array.isArray(raw.data)) {
       arr = raw.data;
     }
-    return arr.map(toPartnerNotification);
+    return arr.filter((item) => !isStoreStatusNotification(item)).map(toPartnerNotification);
   } catch (err) {
     console.warn("Failed to fetch partner notifications from /api/partner/notifications, falling back to /api/notifications:", err);
     try {
@@ -220,7 +241,7 @@ export async function fetchPartnerNotifications(): Promise<PartnerNotification[]
       } else if (resp && Array.isArray(resp.notifications)) {
         arr = resp.notifications;
       }
-      return arr.map(toPartnerNotification);
+      return arr.filter((item) => !isStoreStatusNotification(item)).map(toPartnerNotification);
     } catch {
       return [];
     }

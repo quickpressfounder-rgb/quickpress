@@ -434,8 +434,8 @@ export function ManageServicesScreen() {
       {/* ========================================================================= */}
       <div className="hidden mx-auto w-full max-w-7xl px-4 py-4 md:block md:px-8 md:py-6 select-none">
         <PullToRefresh onRefresh={refresh}>
-          {/* Zomato-style Category Tabs Bar */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-4 border-b border-zinc-100">
+          {/* Zomato-style Sticky Category Tabs Bar (Desktop) */}
+          <div className="md:sticky md:top-14 md:z-20 bg-white/95 backdrop-blur-md flex items-center gap-2 overflow-x-auto py-3 border-b border-zinc-200/80">
             {CATEGORY_TABS.map((tab) => {
               const isActive = categoryFilter === tab.id;
               return (
