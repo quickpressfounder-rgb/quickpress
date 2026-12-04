@@ -284,7 +284,7 @@ export function PartnerDashboardScreen() {
   const [error, setError] = useState<string | null>(null);
   const [trackingOrder, setTrackingOrder] = useState<LiveOrder | null>(null);
   const [orderViewMode, setOrderViewMode] = useState<"cards" | "table">("cards");
-  const [selectedTab, setSelectedTab] = useState<"new" | "processing" | "ready" | "dispatched" | "completed" | "cancelled" | "all">("new");
+  const [selectedTab, setSelectedTab] = useState<"new" | "processing" | "ready" | "dispatched" | "completed" | "cancelled">("new");
   const [searchQuery, setSearchQuery] = useState("");
   const [overviewTimeframe, setOverviewTimeframe] = useState<"today" | "yesterday" | "week" | "month" | "all">("today");
 
@@ -952,7 +952,6 @@ export function PartnerDashboardScreen() {
                     { id: "dispatched", label: "Dispatched", count: zomatoStageCounts.dispatched },
                     { id: "completed", label: "Completed", count: zomatoStageCounts.completed },
                     { id: "cancelled", label: "Cancelled", count: zomatoStageCounts.cancelled },
-                    { id: "all", label: "All Orders", count: zomatoStageCounts.all },
                   ].map((tab) => {
                     const isActive = selectedTab === tab.id;
                     return (
@@ -1176,11 +1175,32 @@ export function PartnerDashboardScreen() {
                                         <button
                                           type="button"
                                           onClick={() => handleAction(order, "accept")}
-                                          className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
+                                          className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-bold text-white shadow-xs hover:bg-blue-700 active:scale-95 transition-all cursor-pointer"
                                         >
                                           Accept
                                         </button>
                                       </>
+                                    ) : order.stage === "cancelled" || (order.stage as string) === "refunded" ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAction(order, "view_reason")}
+                                        className="rounded-lg bg-rose-600 px-3 py-1 text-xs font-bold text-white shadow-xs hover:bg-rose-700 active:scale-95 transition-all cursor-pointer"
+                                      >
+                                        Cancelled
+                                      </button>
+                                    ) : order.stage === "completed" || (order.stage as string) === "delivered" ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          navigate({
+                                            to: partnerRoutes.orderDetails,
+                                            params: { orderId: order.id },
+                                          })
+                                        }
+                                        className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer"
+                                      >
+                                        Delivered ✓
+                                      </button>
                                     ) : (
                                       <button
                                         type="button"

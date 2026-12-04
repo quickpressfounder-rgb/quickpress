@@ -62,7 +62,6 @@ import {
 import { inr } from "../lib/currency";
 
 type StageFilter =
-  | "all"
   | "new"
   | "accepted"
   | "pickup_pending"
@@ -72,7 +71,6 @@ type StageFilter =
   | "cancelled";
 
 const STAGE_PILLS: { id: StageFilter; label: string }[] = [
-  { id: "all", label: "All" },
   { id: "new", label: "New" },
   { id: "accepted", label: "Accepted" },
   { id: "pickup_pending", label: "Pickup" },
@@ -91,8 +89,9 @@ const PROCESSING_STAGES = new Set<OrderStage>([
 ]);
 
 function matchesStagePill(order: ManagedOrder, tab: StageFilter): boolean {
-  if (tab === "all") return true;
   if (tab === "processing") return PROCESSING_STAGES.has(order.stage);
+  if (tab === "cancelled") return order.stage === "cancelled" || (order.stage as string) === "refunded";
+  if (tab === "completed") return order.stage === "completed" || (order.stage as string) === "delivered";
   return order.stage === tab;
 }
 
@@ -136,14 +135,14 @@ export function OrdersScreen() {
     const s = session as any;
     return String(
       p?.logo ||
-        p?.logoUrl ||
-        p?.storeImage ||
-        p?.image ||
-        p?.documents?.store_logo ||
-        s?.logo ||
-        s?.logoUrl ||
-        s?.storeImage ||
-        ""
+      p?.logoUrl ||
+      p?.storeImage ||
+      p?.image ||
+      p?.documents?.store_logo ||
+      s?.logo ||
+      s?.logoUrl ||
+      s?.storeImage ||
+      ""
     );
   });
   const [logoFailed, setLogoFailed] = useState(false);
@@ -153,7 +152,7 @@ export function OrdersScreen() {
   const [unreadCount, setUnreadCount] = useState<number>(0);
 
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<StageFilter>("all");
+  const [activeTab, setActiveTab] = useState<StageFilter>("new");
   const [spotlightOrderId, setSpotlightOrderId] = useState<string | null>(null);
   const [showScanModal, setShowScanModal] = useState(false);
 
@@ -188,12 +187,12 @@ export function OrdersScreen() {
         if (name) setShopName(name);
         const foundLogo = String(
           p.logo ||
-            p.logoUrl ||
-            p.storeImage ||
-            p.image ||
-            p.shopLogo ||
-            p.documents?.store_logo ||
-            ""
+          p.logoUrl ||
+          p.storeImage ||
+          p.image ||
+          p.shopLogo ||
+          p.documents?.store_logo ||
+          ""
         );
         if (foundLogo) {
           setShopLogo(foundLogo);
@@ -237,7 +236,6 @@ export function OrdersScreen() {
   // Tab counts computed live from real orders
   const stageCounts = useMemo(() => {
     const counts: Record<StageFilter, number> = {
-      all: orders.length,
       new: 0,
       accepted: 0,
       pickup_pending: 0,
@@ -252,8 +250,8 @@ export function OrdersScreen() {
       else if (order.stage === "pickup_pending") counts.pickup_pending += 1;
       else if (PROCESSING_STAGES.has(order.stage)) counts.processing += 1;
       else if (order.stage === "ready") counts.ready += 1;
-      else if (order.stage === "completed") counts.completed += 1;
-      else if (order.stage === "cancelled" || order.stage === "refunded") counts.cancelled += 1;
+      else if (order.stage === "completed" || (order.stage as string) === "delivered") counts.completed += 1;
+      else if (order.stage === "cancelled" || (order.stage as string) === "refunded") counts.cancelled += 1;
     }
     return counts;
   }, [orders]);
@@ -297,7 +295,7 @@ export function OrdersScreen() {
       playPartnerOrderAcceptedTone();
       setSpotlightOrderId(orderId);
       if (activeTab === "new") {
-        setActiveTab("all");
+        setActiveTab("accepted");
       }
       toast.success("Order accepted — dispatch pipeline active");
     },
@@ -510,9 +508,8 @@ export function OrdersScreen() {
               </p>
               <div className="mt-1.5 h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    loadPercent >= 85 ? "bg-rose-500" : "bg-zinc-900"
-                  }`}
+                  className={`h-full rounded-full transition-all duration-500 ${loadPercent >= 85 ? "bg-rose-500" : "bg-zinc-900"
+                    }`}
                   style={{ width: `${loadPercent}%` }}
                 />
               </div>
@@ -570,11 +567,10 @@ export function OrdersScreen() {
               <button
                 type="button"
                 onClick={handleToggleSound}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all active:scale-95 cursor-pointer ${
-                  isAlarmMuted
-                    ? "border-zinc-200 bg-zinc-100 text-zinc-600"
-                    : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800"
-                }`}
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all active:scale-95 cursor-pointer ${isAlarmMuted
+                  ? "border-zinc-200 bg-zinc-100 text-zinc-600"
+                  : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800"
+                  }`}
               >
                 {isAlarmMuted ? (
                   <VolumeX className="size-3.5 text-zinc-500" />
@@ -628,22 +624,20 @@ export function OrdersScreen() {
                   key={pill.id}
                   type="button"
                   onClick={() => setActiveTab(pill.id)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                    selected
-                      ? "border-zinc-900 bg-zinc-900 text-white"
-                      : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
-                  }`}
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${selected
+                    ? "border-zinc-900 bg-zinc-900 text-white"
+                    : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
+                    }`}
                 >
                   <span>{pill.label}</span>
                   {count > 0 ? (
                     <span
-                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
-                        selected
-                          ? "bg-white/20 text-white"
-                          : pill.id === "new"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-zinc-100 text-zinc-700"
-                      }`}
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${selected
+                        ? "bg-white/20 text-white"
+                        : pill.id === "new"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-zinc-100 text-zinc-700"
+                        }`}
                     >
                       {count}
                     </span>
@@ -683,16 +677,14 @@ export function OrdersScreen() {
               <p className="mt-3 text-sm font-bold text-zinc-950">
                 {query
                   ? "No matching orders found"
-                  : activeTab === "all"
-                    ? "No orders in queue yet"
-                    : `No ${STAGE_PILLS.find((p) => p.id === activeTab)?.label.toLowerCase()} orders`}
+                  : `No ${STAGE_PILLS.find((p) => p.id === activeTab)?.label.toLowerCase()} orders`}
               </p>
-              {query || activeTab !== "all" ? (
+              {query || activeTab !== "new" ? (
                 <button
                   type="button"
                   onClick={() => {
                     setQuery("");
-                    setActiveTab("all");
+                    setActiveTab("new");
                   }}
                   className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-800 cursor-pointer"
                 >
@@ -804,12 +796,30 @@ export function OrdersScreen() {
                                     type="button"
                                     disabled={busy?.orderId === order.id}
                                     onClick={() => handleWrappedAction(order, "accept")}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
                                   >
                                     <Check className="size-3" />
                                     Accept
                                   </button>
                                 </>
+                              ) : order.stage === "cancelled" || (order.stage as string) === "refunded" ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleWrappedAction(order, "view_reason")}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                                >
+                                  Cancelled
+                                </button>
+                              ) : order.stage === "completed" || (order.stage as string) === "delivered" ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    navigate({ to: partnerRoutes.orderDetails, params: { orderId: order.id } })
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                                >
+                                  Delivered ✓
+                                </button>
                               ) : isWaitingHandover ? (
                                 <button
                                   type="button"

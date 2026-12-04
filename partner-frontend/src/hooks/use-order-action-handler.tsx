@@ -25,20 +25,19 @@ export function useOrderActionHandler() {
   const [success, setSuccess] = useState<string | null>(null);
 
   const run = useCallback(
-    async (order: ManagedOrder, actionId: OrderActionId, message: string, mutate: () => Promise<void>) => {
-      // Synchronous Mutex Lock: Prevent double-click partner actions
+    async (_order: ManagedOrder, _actionId: OrderActionId, message: string, mutate: () => Promise<void>) => {
+      // Synchronous Mutex Lock (250ms debounce): Prevents accidental double-taps
+      // WITHOUT blocking the UI with an "Updating order..." spinner during background sync!
       if (busyActionRef.current) return;
       busyActionRef.current = true;
-      setBusy({ orderId: order.id, actionId });
-      try {
-        await mutate();
-        setSuccess(message);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Something went wrong. Please try again.");
-      } finally {
+      window.setTimeout(() => {
         busyActionRef.current = false;
-        setBusy(null);
-      }
+      }, 250);
+
+      toast.success(message);
+      void mutate().catch((err) => {
+        toast.error(err instanceof Error ? err.message : "Failed to sync order status. Retrying...");
+      });
     },
     [],
   );

@@ -80,42 +80,70 @@ function normalizeRemoteOrder(remote: any): ManagedOrder {
   const cancelledEntry = timeline.find((entry: any) => /reject|cancel/i.test(entry?.label || ""));
   const rawStatus = String(remote?.status || remote?.canonicalStatus || "").toLowerCase();
 
+  const isAlreadyAccepted = Boolean(
+    remote?.partnerAccepted ||
+      remote?.partnerAcceptedAt ||
+      remote?.partner_accepted_at ||
+      remote?.assignedRider ||
+      remote?.riderName
+  );
+
   const normalizedStage =
-    rawStatus === "at_store" ||
-    rawStatus === "at_partner" ||
-    rawStatus === "at-store" ||
-    rawStatus === "at-partner" ||
-    rawStatus === "store_received" ||
-    rawStatus === "store_drop_confirmed"
-      ? "at_partner"
-      : rawStatus === "processing_started" ||
-          rawStatus === "processing" ||
-          rawStatus === "washing" ||
-          rawStatus === "sorting" ||
-          rawStatus === "dry_cleaning" ||
-          rawStatus === "ironing" ||
-          rawStatus === "drying"
-        ? "processing"
-        : rawStatus === "ready_for_delivery" ||
-            rawStatus === "ready" ||
-            rawStatus === "packed" ||
-            rawStatus === "processing_completed"
-          ? "ready"
+    rawStatus === "cancelled" ||
+    rawStatus === "rejected" ||
+    rawStatus === "store_rejected" ||
+    rawStatus === "cancelled_by_customer" ||
+    rawStatus === "cancelled_by_partner" ||
+    rawStatus === "cancelled_by_admin" ||
+    rawStatus === "auto_cancelled" ||
+    rawStatus === "payment_failed" ||
+    Boolean(remote?.autoCancelled || remote?.cancelledBy || remote?.cancelledReason || remote?.cancellationReason)
+      ? "cancelled"
+      : rawStatus === "refund_pending" || rawStatus === "refunded"
+        ? "refunded"
+        : rawStatus === "delivered" || rawStatus === "completed"
+          ? "completed"
           : rawStatus === "out_for_delivery" ||
               rawStatus === "delivery_otp_pending" ||
               rawStatus === "dispatch_otp_verified"
-            ? "out_for_delivery"
-            : rawStatus === "delivered"
-              ? "delivered"
-              : rawStatus === "completed"
-                ? "completed"
-                : rawStatus === "cancelled" ||
-                    rawStatus === "store_rejected" ||
-                    rawStatus === "payment_failed"
-                  ? "cancelled"
-                  : rawStatus === "refund_pending" || rawStatus === "refunded"
-                    ? "refunded"
-                    : remote?.status || "new";
+            ? "ready"
+            : rawStatus === "ready_for_delivery" ||
+                rawStatus === "ready" ||
+                rawStatus === "packed" ||
+                rawStatus === "processing_completed"
+              ? "ready"
+              : rawStatus === "processing_started" ||
+                  rawStatus === "processing" ||
+                  rawStatus === "washing" ||
+                  rawStatus === "sorting" ||
+                  rawStatus === "dry_cleaning" ||
+                  rawStatus === "ironing" ||
+                  rawStatus === "drying"
+                ? "processing"
+                : rawStatus === "at_store" ||
+                    rawStatus === "at_partner" ||
+                    rawStatus === "at-store" ||
+                    rawStatus === "at-partner" ||
+                    rawStatus === "store_received" ||
+                    rawStatus === "store_drop_confirmed"
+                  ? "at_partner"
+                  : rawStatus === "pickup_pending" ||
+                      rawStatus === "pickup_rider_assigned" ||
+                      rawStatus === "pickup_rider_accepted" ||
+                      rawStatus === "picked" ||
+                      rawStatus === "picked_up" ||
+                      rawStatus === "in_transit_to_store"
+                    ? "pickup_pending"
+                    : rawStatus === "accepted" || rawStatus === "partner_accepted"
+                      ? "accepted"
+                      : rawStatus === "new" ||
+                          rawStatus === "placed" ||
+                          rawStatus === "pending" ||
+                          rawStatus === "pending_partner_acceptance" ||
+                          rawStatus === "order_created" ||
+                          !rawStatus
+                        ? (isAlreadyAccepted ? "accepted" : "new")
+                        : "new";
 
   const defects = Array.isArray(remote?.garmentDefects)
     ? remote.garmentDefects
@@ -209,6 +237,38 @@ function getPipelineIndex(stage: string, isPartnerHandoverConfirmed: boolean): n
   return 0;
 }
 
+function stageRank(stage?: string): number {
+  switch ((stage || "").toLowerCase()) {
+    case "new":
+    case "placed":
+    case "pending":
+      return 0;
+    case "accepted":
+    case "partner_accepted":
+      return 1;
+    case "pickup_pending":
+      return 2;
+    case "at_partner":
+      return 3;
+    case "processing":
+    case "washing":
+    case "dry_cleaning":
+    case "ironing":
+      return 4;
+    case "ready":
+    case "out_for_delivery":
+      return 5;
+    case "completed":
+    case "delivered":
+      return 6;
+    case "cancelled":
+    case "refunded":
+      return 7;
+    default:
+      return 0;
+  }
+}
+
 export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string }) {
   const navigate = useNavigate();
   const routeParams = (useParams({ strict: false }) as { orderId?: string }) || {};
@@ -293,7 +353,28 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     };
   }, [orderId, loadRemoteOrder]);
 
-  const order = fetchedOrder || matchedOrder;
+  // Merge polled remote order with live PartnerOrdersContext so 0ms optimistic state transitions
+  // NEVER wait on the 4-second polling loop or network refetch!
+  const order = useMemo(() => {
+    if (!fetchedOrder) return matchedOrder;
+    if (!matchedOrder) return fetchedOrder;
+    const contextAhead = stageRank(matchedOrder.stage) > stageRank(fetchedOrder.stage);
+    const contextHandoverNewer =
+      Boolean((matchedOrder as any).partnerHandoverConfirmed) &&
+      !Boolean((fetchedOrder as any).partnerHandoverConfirmed);
+    if (contextAhead || contextHandoverNewer) {
+      return {
+        ...fetchedOrder,
+        stage: matchedOrder.stage,
+        cancelReason: matchedOrder.cancelReason ?? fetchedOrder.cancelReason,
+        estimatedReadyAt: (matchedOrder as any).estimatedReadyAt ?? (fetchedOrder as any).estimatedReadyAt,
+        prepTimeMinutes: (matchedOrder as any).prepTimeMinutes ?? (fetchedOrder as any).prepTimeMinutes,
+        partnerHandoverConfirmed:
+          (matchedOrder as any).partnerHandoverConfirmed ?? (fetchedOrder as any).partnerHandoverConfirmed,
+      } as ManagedOrder;
+    }
+    return fetchedOrder;
+  }, [fetchedOrder, matchedOrder]);
   const isScreenLoading = (isLoading && !order) || (fetchLoading && !order);
 
   const stageLabel = order ? STAGE_LABEL[order.stage] || order.stage || "Active" : "";
@@ -433,13 +514,36 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     }
   };
 
+  const handleDetailsAction = useCallback(
+    (targetOrder: ManagedOrder, actionId: any) => {
+      if (actionId === "accept") {
+        setFetchedOrder((prev) =>
+          prev ? ({ ...prev, stage: "accepted" } as ManagedOrder) : prev
+        );
+      } else if (actionId === "start_washing") {
+        setFetchedOrder((prev) =>
+          prev ? ({ ...prev, stage: "washing" } as ManagedOrder) : prev
+        );
+      } else if (actionId === "mark_ready") {
+        setFetchedOrder((prev) =>
+          prev ? ({ ...prev, stage: "ready" } as ManagedOrder) : prev
+        );
+      }
+      handleAction(targetOrder, actionId);
+    },
+    [handleAction]
+  );
+
   const handleConfirmShopHandover = async () => {
     if (!order || handoverBusy) return;
     setHandoverBusy(true);
+    setFetchedOrder((prev) =>
+      prev ? ({ ...prev, stage: "at_partner", partnerHandoverConfirmed: true } as any) : prev
+    );
     try {
       await confirmHandover(order.id);
       toast.success("Shop handover verified — ready to start washing");
-      await loadRemoteOrder();
+      void loadRemoteOrder();
     } catch (err: any) {
       toast.error(err?.message || "Failed to confirm shop handover");
     } finally {
@@ -528,17 +632,17 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       <span
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
                           isOrderCancelled
-                            ? "border-rose-200 bg-rose-50 text-rose-700"
+                            ? "border-rose-600 bg-rose-600 text-white"
                             : isCompletedStage
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                              ? "border-emerald-600 bg-emerald-600 text-white"
                               : isReadyStage
                                 ? "border-blue-200 bg-blue-50 text-blue-800"
                                 : order.stage === "new"
-                                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                                  ? "border-blue-200 bg-blue-50 text-blue-700"
                                   : "border-zinc-200 bg-zinc-100 text-zinc-900"
                         }`}
                       >
-                        {stageLabel}
+                        {isOrderCancelled ? "Cancelled" : isCompletedStage ? "Delivered ✓" : stageLabel}
                       </span>
                       {order.isExpress ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
@@ -742,17 +846,22 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
 
                   {/* Contextual Live Action Box */}
                   {isOrderCancelled ? (
-                    <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 flex items-start gap-2.5">
-                      <AlertCircle className="size-4 text-rose-600 shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-xs font-bold text-rose-950">Order Cancelled</p>
-                        <p className="text-[11px] font-medium text-rose-800 mt-0.5">
-                          {order.cancelReason || "This order has been closed or refunded."}
-                        </p>
+                    <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <AlertCircle className="size-4 text-rose-600 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="text-xs font-bold text-rose-950">Order Cancelled</p>
+                          <p className="text-[11px] font-medium text-rose-800 mt-0.5">
+                            {order.cancelReason || "This order has been closed or refunded."}
+                          </p>
+                        </div>
                       </div>
+                      <span className="shrink-0 inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white">
+                        Cancelled
+                      </span>
                     </div>
                   ) : order.stage === "new" ? (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <p className="text-xs font-bold text-zinc-950">
                           Incoming request waiting for store acceptance
@@ -764,17 +873,15 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
-                          disabled={Boolean(busy)}
-                          onClick={() => handleAction(order, "reject")}
+                          onClick={() => handleDetailsAction(order, "reject")}
                           className="rounded-xl border border-rose-200 bg-white hover:bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-600 cursor-pointer"
                         >
                           Decline
                         </button>
                         <button
                           type="button"
-                          disabled={Boolean(busy)}
-                          onClick={() => handleAction(order, "accept")}
-                          className="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                          onClick={() => handleDetailsAction(order, "accept")}
+                          className="rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
                         >
                           Accept Order
                         </button>
@@ -855,9 +962,8 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         </button>
                         <button
                           type="button"
-                          disabled={Boolean(busy)}
-                          onClick={() => handleAction(order, "mark_ready")}
-                          className="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                          onClick={() => handleDetailsAction(order, "mark_ready")}
+                          className="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
                         >
                           Mark Ready
                         </button>
@@ -881,9 +987,8 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       {isReadyToStartProcessing ? (
                         <button
                           type="button"
-                          disabled={Boolean(busy)}
-                          onClick={() => handleAction(order, "start_washing")}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shrink-0 cursor-pointer"
+                          onClick={() => handleDetailsAction(order, "start_washing")}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shrink-0 cursor-pointer active:scale-95 transition-all"
                         >
                           <WashingMachine className="size-3.5" />
                           Start Washing
@@ -1266,7 +1371,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
               <OrderActionBar
                 order={order}
                 size="compact"
-                onAction={(actionId) => handleAction(order, actionId)}
+                onAction={(actionId) => handleDetailsAction(order, actionId)}
                 busyAction={busy?.orderId === order.id ? busy.actionId : null}
               />
             </div>

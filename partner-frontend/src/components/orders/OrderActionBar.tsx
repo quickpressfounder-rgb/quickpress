@@ -135,7 +135,9 @@ export function OrderActionBar({
             className={`flex min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl font-black tracking-tight transition-all duration-200 active:scale-[0.98] ${sizeClass} ${
               busy || Boolean(busyAction) ? "pointer-events-none opacity-60 cursor-not-allowed" : ""
             } ${
-              isPrimary
+              action.id === "accept"
+                ? "bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
+                : isPrimary
                 ? "bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm"
                 : action.intent === "danger"
                 ? "bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200"

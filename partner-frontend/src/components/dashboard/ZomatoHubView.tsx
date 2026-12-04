@@ -124,7 +124,7 @@ function getCustomerInitials(name?: string): string {
   return (cleanName[0] || "C").toUpperCase();
 }
 
-type ZomatoKitchenStageTab = "preparing" | "ready" | "out_for_delivery" | "scheduled" | "completed";
+type ZomatoKitchenStageTab = "preparing" | "ready" | "out_for_delivery" | "scheduled" | "completed" | "cancelled";
 
 export function ZomatoHubView() {
   const navigate = useNavigate();
@@ -368,12 +368,15 @@ export function ZomatoHubView() {
     let outForDelivery = 0;
     let scheduled = 0;
     let completed = 0;
+    let cancelled = 0;
 
     for (const o of orders) {
       const s = ((o.stage || (o as any).status || "") as string).toLowerCase();
       const isSched = Boolean((o as any).isScheduled || o.pickupTime?.toLowerCase().includes("tomorrow"));
 
-      if (isSched) {
+      if (s === "cancelled" || s === "rejected" || s === "store_rejected" || s === "refunded" || Boolean(o.cancelReason)) {
+        cancelled++;
+      } else if (isSched) {
         scheduled++;
       } else if (
         [
@@ -396,7 +399,7 @@ export function ZomatoHubView() {
       }
     }
 
-    return { preparing, ready, outForDelivery, scheduled, completed };
+    return { preparing, ready, outForDelivery, scheduled, completed, cancelled };
   }, [orders]);
 
   const activeOrdersCount = useMemo(() => {
@@ -428,6 +431,12 @@ export function ZomatoHubView() {
       }
       if (activeStageTab === "out_for_delivery") {
         return ["out_for_delivery", "delivery_assigned", "delivery_rider_assigned", "delivery_rider_accepted", "dispatch"].includes(s);
+      }
+      if (activeStageTab === "cancelled") {
+        return ["cancelled", "rejected", "store_rejected", "refunded"].includes(s) || Boolean(o.cancelReason);
+      }
+      if (s === "cancelled" || s === "rejected" || s === "store_rejected" || s === "refunded" || Boolean(o.cancelReason)) {
+        return false;
       }
       if (activeStageTab === "completed") {
         return ["delivered", "completed"].includes(s);
@@ -677,6 +686,7 @@ export function ZomatoHubView() {
               { id: "out_for_delivery" as const, label: "Out for delivery", count: stageCounts.outForDelivery },
               { id: "scheduled" as const, label: "Scheduled", count: stageCounts.scheduled },
               { id: "completed" as const, label: "Completed", count: stageCounts.completed },
+              { id: "cancelled" as const, label: "Cancelled", count: stageCounts.cancelled },
             ].map((tab) => {
               const isActive = activeStageTab === tab.id;
               return (
@@ -1088,12 +1098,34 @@ export function ZomatoHubView() {
                           <button
                             type="button"
                             onClick={() => handleAction(order, "accept")}
-                            className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
+                            className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-blue-600 hover:bg-blue-700 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
                           >
                             <Check className="size-3.5" />
                             <span>Accept</span>
                           </button>
                         </div>
+                      ) : order.stage === "cancelled" || (order.stage as string) === "refunded" || Boolean(order.cancelReason) ? (
+                        <button
+                          type="button"
+                          onClick={() => handleAction(order, "view_reason")}
+                          className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-700 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
+                        >
+                          <span>Cancelled</span>
+                        </button>
+                      ) : order.stage === "completed" || (order.stage as string) === "delivered" ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate({
+                              to: partnerRoutes.orderDetails,
+                              params: { orderId: order.id },
+                            })
+                          }
+                          className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
+                        >
+                          <Check className="size-3.5" />
+                          <span>Delivered ✓</span>
+                        </button>
                       ) : order.stage === "accepted" || order.stage === "pickup_pending" ? (
                         <div className="flex-1 flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 py-2.5 px-3 text-xs font-bold text-zinc-800 shadow-xs">
                           <Bike className="size-3.5 text-zinc-700" />

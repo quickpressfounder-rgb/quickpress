@@ -1,5 +1,30 @@
 # QuickPress — Engineering Work History
 
+## Session: December 4, 2026 (Part 117)
+
+### Partner Orders UI: Remove "All" Tab, Color-Coded Buttons (Blue Accept / Green Delivered / Red Cancelled) & 0ms Status Updates
+
+1. **Remove `"All"` Stage Tab (`OrdersScreen.tsx`, `PartnerDashboardScreen.tsx`):**
+   - Removed `"all"` from `STAGE_PILLS` / `StageFilter` in `partner-frontend/src/screens/OrdersScreen.tsx` and switched default tab to `"new"` (transitioning to `"accepted"` on accept).
+   - Removed `{ id: "all", label: "All Orders" }` from `partner-frontend/src/screens/PartnerDashboardScreen.tsx` desktop tabs.
+
+2. **Uniform Color-Coded Action & Status Buttons (`OrderCard.tsx`, `ZomatoHubView.tsx`, `OrderActionBar.tsx`, `OrdersScreen.tsx`, `PartnerDashboardScreen.tsx`, `OrderDetailsScreen.tsx`):**
+   - **Accept (`new` / `placed` / `pending`):** Styled solid **Blue** (`bg-blue-600 hover:bg-blue-700 text-white`) both on outer cards/tables and inside `OrderDetailsScreen` & `OrderActionBar`. Added an explicit `Decline` button beside `Accept Order` on `OrderCard.tsx`.
+   - **Delivered (`delivered` / `completed`):** Styled solid **Green** (`bg-emerald-600 text-white`) `Delivered ✓`.
+   - **Cancelled (`cancelled` / `rejected` / `store_rejected` / `refunded`):** Fixed the `OrderCard.tsx` fallback bug where cancelled orders fell through into blue `"Order Completed ✓"`, rendering solid **Red** (`bg-rose-600 text-white`) `Cancelled` across cards, mobile hub, tables, and Order Details (plus a `Cancelled` tab in `ZomatoHubView.tsx`).
+
+3. **Zero-Delay Status Updates & Reliable Accept in Order Details (`PartnerOrdersContext.tsx`, `use-order-action-handler.tsx`, `OrderDetailsScreen.tsx`):**
+   - Fixed `toManagedOrder()` in `PartnerOrdersContext.tsx` so newly placed store orders carrying `partnerId` without `partnerAccepted`/`partnerAcceptedAt` remain in `stage: "new"` instead of prematurely jumping to `"accepted"`.
+   - Fixed `normalizeRemoteOrder()` in `OrderDetailsScreen.tsx` to normalize `"placed"`, `"pending"`, `"pending_partner_acceptance"`, and `"order_created"` to `"new"` so `Accept Order` appears inside Order Details too.
+   - Merged `matchedOrder` with `fetchedOrder` in `OrderDetailsScreen.tsx` using lifecycle stage priority (`stageRank`) and patched `fetchedOrder` synchronously on actions so status updates happen at `0ms` without waiting on the 4-second poll.
+   - Updated `use-order-action-handler.tsx` so optimistic state transitions never render a blocking `"Updating order..."` spinner or 1.2s overlay over active buttons.
+
+4. **Verification:**
+   - `cd partner-frontend && npm run build`: exited cleanly (`0`).
+   - `pytest tests/test_partner_offline_schedule_fix.py tests/test_live_order_e2e_full_lifecycle.py -v`: **7 passed**.
+
+---
+
 ## Session: December 4, 2026 (Part 116)
 
 ### Partner Offline Pause Modes: Zero Timer on Manual Hold & Continuous 1s Live Countdown on 30m / 1h Breaks

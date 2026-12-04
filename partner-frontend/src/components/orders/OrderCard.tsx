@@ -84,15 +84,25 @@ export const OrderCard = React.memo(function OrderCard({
   const menuRef = useRef<HTMLDivElement>(null);
   const { verifyDispatchOtp, extendOrderTime, confirmHandover, confirmedHandoverIds } = usePartnerOrders();
 
-  const isNew = order.stage === "new";
-  const isAccepted = order.stage === "accepted";
-  const isProcessing = order.stage === "processing" || order.stage === "washing" || order.stage === "ironing" || order.stage === "dry_cleaning";
-  const isReady = order.stage === "ready" || order.stage === "ready_for_delivery";
-  const isOutForDelivery = order.stage === "out_for_delivery" || order.stage === "dispatched";
-  const isDelivered = order.stage === "delivered";
+  const rawStatus = String((order as any).status || (order as any).canonicalStatus || "").toLowerCase().trim();
+  const isCancelled = Boolean(
+    order.stage === "cancelled" ||
+    (order.stage as string) === "refunded" ||
+    (order.stage as string) === "rejected" ||
+    rawStatus === "cancelled" ||
+    rawStatus === "rejected" ||
+    rawStatus === "store_rejected" ||
+    rawStatus === "refunded" ||
+    Boolean(order.cancelReason)
+  );
+  const isNew = !isCancelled && order.stage === "new";
+  const isAccepted = !isCancelled && order.stage === "accepted";
+  const isProcessing = !isCancelled && (order.stage === "processing" || order.stage === "washing" || order.stage === "ironing" || order.stage === "dry_cleaning");
+  const isReady = !isCancelled && (order.stage === "ready" || (order.stage as string) === "ready_for_delivery");
+  const isOutForDelivery = !isCancelled && ((order.stage as string) === "out_for_delivery" || (order.stage as string) === "dispatched");
+  const isDelivered = !isCancelled && ((order.stage as string) === "delivered" || order.stage === "completed" || rawStatus === "delivered" || rawStatus === "completed");
 
   // Real Order Handover Lifecycle:
-  const rawStatus = String((order as any).status || "").toLowerCase().trim();
   const isRiderHandedOver = Boolean(
     order.stage === "at_partner" ||
     rawStatus === "at_partner" ||
@@ -174,18 +184,18 @@ export const OrderCard = React.memo(function OrderCard({
   // Primary Action Button Handler
   const handlePrimaryClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isNew) {
+    if (isCancelled) {
+      onAction(order, "view_reason");
+    } else if (isNew) {
       onAction(order, "accept");
     } else if (isAwaitingCaptainDrop) {
       toast.info(riderName ? `Clothes are with Captain ${riderName}. Awaiting store handover.` : "Captain is picking up clothes. Awaiting handover.");
     } else if (isReadyToConfirmHandover) {
       void confirmHandover(order.id);
     } else if (isReadyToStartProcessing || isAccepted) {
-      onAction(order, "process");
+      onAction(order, "start_washing");
     } else if (isProcessing) {
-      onAction(order, "ready");
-    } else if (isReady) {
-      navigate({ to: partnerRoutes.orderDetails, params: { orderId: order.id } });
+      onAction(order, "mark_ready");
     } else {
       navigate({ to: partnerRoutes.orderDetails, params: { orderId: order.id } });
     }
@@ -271,8 +281,10 @@ export const OrderCard = React.memo(function OrderCard({
       <div className="mt-1 flex items-center gap-2.5">
         <span
           className={`rounded px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white ${
-            isNew
-              ? "bg-amber-500"
+            isCancelled
+              ? "bg-rose-600"
+              : isNew
+              ? "bg-blue-600"
               : isProcessing
               ? "bg-[#5B63D3]"
               : isReady
@@ -280,11 +292,13 @@ export const OrderCard = React.memo(function OrderCard({
               : isOutForDelivery
               ? "bg-blue-600"
               : isDelivered
-              ? "bg-emerald-700"
+              ? "bg-emerald-600"
               : "bg-[#5B63D3]"
           }`}
         >
-          {isNew
+          {isCancelled
+            ? "CANCELLED"
+            : isNew
             ? "INCOMING"
             : isAccepted
             ? "CONFIRMED"
@@ -420,26 +434,42 @@ export const OrderCard = React.memo(function OrderCard({
             </button>
           )}
         </div>
-      ) : (
+      ) : !isCancelled && !isDelivered ? (
         <div className="mt-3.5 flex items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2.5 text-xs text-zinc-700 font-medium">
           <Bike className="size-4 shrink-0 text-zinc-600" />
           <span className="truncate font-semibold text-zinc-800">
             Assigning delivery captain soon
           </span>
         </div>
-      )}
+      ) : null}
 
       {/* ========================================================================= */}
       {/* 7. ACTION ROW (Image 4 & 5): Order Ready (16:22) + Need More Time Button */}
       {/* ========================================================================= */}
       <div className="mt-3.5 flex items-center gap-2">
+        {isNew ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAction(order, "reject");
+            }}
+            className="px-3.5 py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-black text-rose-700 active:scale-[0.98] transition-all cursor-pointer shrink-0"
+          >
+            Decline
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={handlePrimaryClick}
           disabled={busyAction !== null || isAwaitingCaptainDrop}
           className={`flex-1 py-3 rounded-xl text-center text-sm font-black text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${
-            isNew
-              ? "bg-amber-600 hover:bg-amber-700 cursor-pointer"
+            isCancelled
+              ? "bg-rose-600 hover:bg-rose-700 cursor-pointer"
+              : isNew
+              ? "bg-blue-600 hover:bg-blue-700 cursor-pointer"
+              : isDelivered
+              ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
               : isAwaitingCaptainDrop
               ? "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
               : isReadyToConfirmHandover
@@ -450,7 +480,7 @@ export const OrderCard = React.memo(function OrderCard({
               ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
               : isReady
               ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-              : "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
+              : "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
           }`}
         >
           {busyAction ? (
@@ -458,8 +488,12 @@ export const OrderCard = React.memo(function OrderCard({
               <Loader2 className="size-4 animate-spin shrink-0" />
               <span>Updating order...</span>
             </span>
+          ) : isCancelled ? (
+            <span>Cancelled</span>
           ) : isNew ? (
-            <span>Accept Order (01:45)</span>
+            <span>Accept Order</span>
+          ) : isDelivered ? (
+            <span>Delivered ✓</span>
           ) : isAwaitingCaptainDrop ? (
             <span className="flex items-center gap-1.5 text-xs font-bold truncate px-1">
               <Bike className="size-4 shrink-0 text-white" />

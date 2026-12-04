@@ -224,9 +224,6 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
     order?.partnerAccepted ||
     order?.partnerAcceptedAt ||
     order?.partner_accepted_at ||
-    (order?.partner && (order?.partner?.id || order?.partner?.name)) ||
-    order?.partnerId ||
-    order?.partner_id ||
     order?.assignedRider ||
     order?.rider ||
     order?.riderName
@@ -776,20 +773,29 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       // INSTANTANEOUS OPTIMISTIC ACTION (0ms lag):
       setOrders((prev) =>
         prev.map((o) =>
-          o.id === orderId
+          o.id === orderId || o.code === orderId
             ? {
               ...o,
               stage: "accepted" as OrderStage,
+              status: "partner_accepted",
+              canonicalStatus: "partner_accepted",
               partnerAccepted: true,
+              partnerAcceptedAt: new Date().toISOString(),
               prepTimeMinutes,
               estimatedReadyAt: new Date(Date.now() + prepTimeMinutes * 60000).toISOString(),
-            }
+            } as any
             : o
         )
       );
 
       try {
-        await acceptPartnerOrder(orderId, prepTimeMinutes);
+        const res = await acceptPartnerOrder(orderId, prepTimeMinutes);
+        if (res) {
+          const managed = toManagedOrder(res);
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId || o.code === orderId ? { ...o, ...managed, partnerAccepted: true } : o))
+          );
+        }
       } catch (err) {
         console.error("[PartnerOrdersContext] accept error:", err);
       }
@@ -834,14 +840,26 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
 
       setOrders((prev) =>
         prev.map((o) =>
-          o.id === orderId
-            ? { ...o, stage: "cancelled" as OrderStage }
+          o.id === orderId || o.code === orderId
+            ? {
+              ...o,
+              stage: "cancelled" as OrderStage,
+              status: "cancelled",
+              canonicalStatus: "cancelled",
+              cancelReason: reason || "Rejected by store",
+            } as any
             : o
         )
       );
 
       try {
-        await rejectPartnerOrder(orderId, reason);
+        const res = await rejectPartnerOrder(orderId, reason);
+        if (res) {
+          const managed = toManagedOrder(res);
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId || o.code === orderId ? { ...o, ...managed, stage: "cancelled" } : o))
+          );
+        }
       } catch (err) {
         console.error("[PartnerOrdersContext] reject error:", err);
       }
@@ -916,12 +934,14 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       // Mark handover confirmed and keep at store so "Start Processing" button displays immediately
       setOrders((prev) =>
         prev.map((o) =>
-          o.id === orderId
+          o.id === orderId || o.code === orderId
             ? {
               ...o,
               stage: "at_partner" as OrderStage,
+              status: "store_received",
+              canonicalStatus: "store_received",
               partnerHandoverConfirmed: true,
-            }
+            } as any
             : o
         )
       );
@@ -946,8 +966,8 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       // Immediately advances to "washing" so the next step button ("Mark Ready for Delivery") appears!
       setOrders((prev) =>
         prev.map((o) =>
-          o.id === orderId
-            ? { ...o, stage: "washing" as OrderStage }
+          o.id === orderId || o.code === orderId
+            ? { ...o, stage: "washing" as OrderStage, status: "processing", canonicalStatus: "processing" } as any
             : o
         )
       );
@@ -971,8 +991,8 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       // Immediately advances to "ready"
       setOrders((prev) =>
         prev.map((o) =>
-          o.id === orderId
-            ? { ...o, stage: "ready" as OrderStage }
+          o.id === orderId || o.code === orderId
+            ? { ...o, stage: "ready" as OrderStage, status: "ready_for_delivery", canonicalStatus: "ready_for_delivery" } as any
             : o
         )
       );
