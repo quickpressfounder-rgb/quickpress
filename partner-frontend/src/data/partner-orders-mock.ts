@@ -49,6 +49,17 @@ export type ManagedOrder = {
   id: string;
   code: string;
   stage: OrderStage;
+  status?: string;
+  refundStatus?: string;
+  estimatedReadyAt?: string;
+  prepTimeMinutes?: number;
+  riderPhone?: string;
+  total?: number;
+  customerAddress?: string;
+  itemsSummary?: string;
+  placedAtRaw?: string;
+  eta?: string;
+  bagTagToken?: string;
   customerName: string;
   customerRating: number;
   customerPhone: string;

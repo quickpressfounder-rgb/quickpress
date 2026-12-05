@@ -421,12 +421,12 @@ export function PartnerProfileScreen() {
       }
     }
     return (
-      (import.meta.env.VITE_CUSTOMER_URL as string | undefined) ||
-      "https://withquickpress.com"
+      (import.meta.env["VITE_CUSTOMER_URL"] as string | undefined) ||
+      "https://app.withquickpress.com"
     );
   })();
 
-  const storeCustomerUrl = `${customerBaseUrl}/store/${encodeURIComponent(partnerId)}`;
+  const storeCustomerUrl = `${customerBaseUrl}/partner/${encodeURIComponent(partnerId)}`;
 
   const handleCopyStoreLink = async () => {
     try {
@@ -1238,7 +1238,7 @@ export function PartnerProfileScreen() {
                   </div>
                 </div>
                 <a
-                  href="tel:18008890123"
+                  href="tel:+919258730561"
                   className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 active:scale-95 transition-all shrink-0"
                 >
                   <PhoneCall className="size-3" />

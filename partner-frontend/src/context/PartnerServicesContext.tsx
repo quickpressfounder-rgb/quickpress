@@ -140,8 +140,8 @@ function toManagedService(rate: PartnerServiceRate): ManagedService {
     imageLabel: rate.image || (rate as any).image || null,
     pendingApproval: Boolean(rate.pendingApproval),
     approvalStatus: rate.approvalStatus || (rate.pendingApproval ? "pending" : "approved"),
-    rejectionReason: rate.rejectionReason,
-    pendingChanges: rate.pendingChanges,
+    ...(rate.rejectionReason !== undefined ? { rejectionReason: rate.rejectionReason } : {}),
+    ...(rate.pendingChanges !== undefined ? { pendingChanges: rate.pendingChanges } : {}),
   };
 }
 

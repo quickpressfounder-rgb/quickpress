@@ -1,5 +1,25 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 129)
+
+### Partner Panel Production Cleanup, Bug Fixes, Firebase Setup & Signed APK v1.0.6
+
+1. **Support Numbers, Store Share URL, OneSignal & Deep Links (`partner-frontend`):**
+   - Replaced all fake helpline (`18008890123`, `18008897842`, `+918005550199`, `1800-889-QUICK`), placeholder `+91 98765 43210`, fake WhatsApp (`918006000000`), and legacy `+91 95823 91824` links across `PartnerProfileScreen.tsx`, `PartnerHelpScreen.tsx`, `PartnerSuspendedScreen.tsx`, `ZomatoHubView.tsx`, `LanguageSelectionModal.tsx`, `PartnerAuthScreen.tsx`, and `OtpVerificationScreen.tsx` with official support `+91 92587 30561` (`tel:` and `wa.me/919258730561`).
+   - Updated Customer store share URL in `PartnerProfileScreen.tsx` to `https://app.withquickpress.com/partner/${partnerId}`.
+   - Updated `partner-frontend/src/api/core/onesignal.ts` to use `apiBaseUrl()`.
+   - Added deep links (`quickpresspartner://`, `com.quickpress.partner://`, `https://quickpress.online`, `www.quickpress.online`, `partner.withquickpress.com`) to `partner-frontend/android/app/src/main/AndroidManifest.xml`.
+
+2. **Runtime Bug Fixes & Full Strict TypeScript Zero-Error Pass (`partner-frontend`):**
+   - Fixed missing React hooks import (`useCallback`, `useEffect`) in `OrderFlowCard.tsx`.
+   - Fixed missing `playPartnerOrderAlertChime` import in `partner-frontend/src/api/core/native-push.ts`.
+   - Fixed pincode serviceability property (`serviceable` vs `isServiceable`) in `BusinessRegistrationScreen.tsx`.
+   - Resolved all strict `tsc --noEmit -p tsconfig.typecheck.json` errors (0 errors across all files) and removed deprecated `esbuild.drop` in `partner-frontend/vite.config.ts`.
+
+3. **Firebase Console & Signed Partner APK `v1.0.6` (`versionCode 6`):**
+   - Added release keystore SHA-1 `a2:e7:f6:cc:1a:9e:af:91:53:d3:92:cd:12:a6:36:c4:0a:5b:2e:6c` to Android app `com.quickpress.partner` and added `partner.withquickpress.com` to Firebase Authentication Authorised domains (`quickpress-b1e19`).
+   - Synced `partner-frontend/package.json` & `partner-frontend/android/app/build.gradle` to `1.0.6` (`versionCode 6`) and built, aligned, signed, and deployed `QuickPress-Partner.apk`.
+
 ## Session: December 5, 2026 (Part 128)
 
 ### Customer App Full Typecheck Cleanup, Membership Razorpay Bugfix, Firebase Setup & APK v1.0.5

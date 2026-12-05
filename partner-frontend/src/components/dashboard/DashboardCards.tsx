@@ -466,7 +466,7 @@ export function OrderStatusFlowCard({
   }, [orders, selectedStage]);
 
   const activeOrders = useMemo(
-    () => orders.filter((o) => o.stage !== "completed" && o.stage !== "delivered" && o.stage !== "cancelled"),
+    () => orders.filter((o) => o.stage !== "completed" && String(o.stage) !== "delivered" && o.stage !== "cancelled"),
     [orders]
   );
   const pipelineValue = activeOrders.reduce((sum, o) => sum + (o.amount || 0), 0);
@@ -601,7 +601,7 @@ export function OrderStatusFlowCard({
                   ? `${activeOrders.length} bookings are currently moving through other pipeline stages.`
                   : "All clear! New incoming customer orders will appear here in real time."}
               </p>
-              {stageCounts[defaultStage] > 0 && defaultStage !== selectedStage ? (
+              {(stageCounts[defaultStage] ?? 0) > 0 && defaultStage !== selectedStage ? (
                 <button
                   type="button"
                   onClick={() => setSelectedStage(defaultStage)}

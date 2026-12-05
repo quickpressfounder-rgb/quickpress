@@ -526,6 +526,7 @@ export function PartnerDevicePermissionsCard({
             {/* Selected Brand Instruction List */}
             {(() => {
               const guide = BRAND_GUIDES.find((b) => b.id === selectedBrand) || BRAND_GUIDES[0];
+              if (!guide) return null;
               return (
                 <div className="rounded-xl bg-amber-50/70 border border-amber-200/70 p-3">
                   <div className="flex items-center justify-between mb-2">

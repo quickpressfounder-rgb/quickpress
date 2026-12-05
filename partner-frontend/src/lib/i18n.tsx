@@ -2789,7 +2789,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
         const children = node.childNodes;
         for (let i = 0; i < children.length; i++) {
-          translateNode(children[i]);
+          const child = children[i];
+          if (child) translateNode(child);
         }
       }
     };

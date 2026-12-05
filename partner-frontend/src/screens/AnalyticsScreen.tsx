@@ -591,8 +591,8 @@ export function AnalyticsScreen() {
                         setShowCustomPicker(item.id === "custom");
                       }}
                       className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${active
-                          ? "bg-zinc-900 text-white shadow-2xs"
-                          : "text-zinc-600 hover:text-zinc-950"
+                        ? "bg-zinc-900 text-white shadow-2xs"
+                        : "text-zinc-600 hover:text-zinc-950"
                         }`}
                     >
                       {item.label}
@@ -606,8 +606,8 @@ export function AnalyticsScreen() {
                   type="button"
                   onClick={() => setShowFilterDrawer((prev) => !prev)}
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${activeFilterCount > 0 || showFilterDrawer
-                      ? "border-zinc-900 bg-zinc-900 text-white"
-                      : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800"
+                    ? "border-zinc-900 bg-zinc-900 text-white"
+                    : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800"
                     }`}
                 >
                   <SlidersHorizontal className="size-3.5" />
@@ -1057,7 +1057,7 @@ export function AnalyticsScreen() {
                         <div className="flex-1 h-1.5 rounded-full bg-zinc-100 overflow-hidden">
                           <div
                             className="h-full rounded-full bg-emerald-600"
-                            style={{ width: `${Math.max(4, svc.sharePercent)}%` }}
+                            style={{ width: `${Math.max(4, svc.sharePercent ?? 0)}%` }}
                           />
                         </div>
                         <span className="text-[11px] font-semibold text-zinc-500 tabular-nums w-20 text-right">
@@ -1116,8 +1116,8 @@ export function AnalyticsScreen() {
                         <td className="py-2.5 pl-3 pr-4 text-right">
                           <span
                             className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${row.status === "Accruing"
-                                ? "border-amber-200 bg-amber-50 text-amber-800"
-                                : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              ? "border-amber-200 bg-amber-50 text-amber-800"
+                              : "border-emerald-200 bg-emerald-50 text-emerald-700"
                               }`}
                           >
                             {row.status}

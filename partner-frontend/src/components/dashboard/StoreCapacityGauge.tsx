@@ -14,7 +14,7 @@ export function StoreCapacityGauge({ orders, maxCapacity = 50 }: StoreCapacityGa
   });
 
   const activeOrders = orders.filter(
-    (o) => o.stage !== "completed" && o.stage !== "delivered" && o.stage !== "cancelled"
+    (o) => o.stage !== "completed" && String(o.stage) !== "delivered" && o.stage !== "cancelled"
   );
 
   const activeCount = activeOrders.length;

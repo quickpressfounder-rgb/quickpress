@@ -93,7 +93,7 @@ export function RegistrationSubmittedScreen() {
           signIn({
             partnerId: result.partnerId || session?.partnerId || "",
             phone: session?.phone || "",
-            email: session?.email,
+            ...(session?.email !== undefined ? { email: session.email } : {}),
             businessName: result.businessName || session?.businessName || "Your Partner Store",
             isVerified: true,
             isOnboarded: true,
@@ -128,7 +128,7 @@ export function RegistrationSubmittedScreen() {
       const res = await resendPartnerAgreementEmail({
         token: agreementToken,
         partnerId,
-        email: session?.email,
+        ...(session?.email ? { email: session.email } : {}),
       });
       if (res.ok) {
         toast.success(res.message || "Merchant agreement link sent to your registered email.");
@@ -164,7 +164,7 @@ export function RegistrationSubmittedScreen() {
         signIn({
           partnerId: data.partnerId || data.id || session?.partnerId || "",
           phone: session?.phone || "",
-          email: session?.email,
+          ...(session?.email !== undefined ? { email: session.email } : {}),
           businessName: data.businessName || session?.businessName || "Your Partner Store",
           isVerified: true,
           isOnboarded: true,

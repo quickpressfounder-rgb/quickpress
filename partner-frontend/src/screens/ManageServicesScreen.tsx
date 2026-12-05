@@ -318,7 +318,7 @@ export function ManageServicesScreen() {
                         </span>
                         <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-600 border border-zinc-200/60">
                           <Clock className="size-3 text-zinc-500" />
-                          <span>{svc.turnaroundHours ? `${svc.turnaroundHours}h SLA` : "24h SLA"}</span>
+                          <span>{svc.estimatedHours ? `${svc.estimatedHours}h SLA` : "24h SLA"}</span>
                         </span>
                         <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200/70">
                           <Zap className="size-3 text-amber-600" />
@@ -338,7 +338,7 @@ export function ManageServicesScreen() {
                       ) : null}
 
                       {/* Active Offer Pill */}
-                      {svcOffers.length > 0 && (
+                      {svcOffers[0] && (
                         <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-black text-indigo-700 border border-indigo-200">
                           <Percent className="size-3 text-indigo-600" />
                           <span>{svcOffers[0].title}</span>
@@ -549,7 +549,7 @@ export function ManageServicesScreen() {
         onClose={() => setCatalogModalOpen(false)}
       />
 
-      <ServiceSuccessOverlay message={success} onDismiss={() => setSuccess(null)} />
+      <ServiceSuccessOverlay message={success} onDone={() => setSuccess(null)} />
       <Toaster />
     </PartnerLayout>
   );

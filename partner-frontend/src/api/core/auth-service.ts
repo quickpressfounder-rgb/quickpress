@@ -221,11 +221,12 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
       account.linkedId ||
       stored.account?.linkedId
     );
+    const resolvedLinkedId = account.linkedId || stored.account?.linkedId;
     const mergedAccount = {
       ...stored.account,
       ...account,
       name: (account.name && account.name !== "QuickPress User") ? account.name : (stored.account?.name || account.name),
-      linkedId: account.linkedId || stored.account?.linkedId,
+      ...(resolvedLinkedId ? { linkedId: resolvedLinkedId } : {}),
       isOnboarded: isStoredOnboarded,
       isVerified: isStoredVerified,
       status: isStoredVerified ? "active" : (account.status || stored.account?.status || "pending"),
@@ -234,7 +235,7 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
       ...stored,
       isOnboarded: isStoredOnboarded,
       isVerified: isStoredVerified,
-      status: isStoredVerified ? "active" : (stored.status || account.status),
+      status: isStoredVerified ? "active" : (stored.status || account.status || "pending"),
       account: mergedAccount,
     });
   } catch (error: any) {

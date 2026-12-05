@@ -86,9 +86,9 @@ export function OrderActionBar({
       const swipeLabel =
         primaryAction.id === "confirm_handover"
           ? "Swipe to Confirm Handover"
-          : primaryAction.id === "start_washing" || primaryAction.id === "processing" || primaryAction.id === "wash" || primaryAction.id === "dry_clean"
+          : String(primaryAction.id) === "start_washing" || String(primaryAction.id) === "processing" || String(primaryAction.id) === "wash" || String(primaryAction.id) === "dry_clean"
           ? "Swipe to Start Processing"
-          : primaryAction.id === "mark_ready" || primaryAction.id === "ready"
+          : primaryAction.id === "mark_ready" || String(primaryAction.id) === "ready"
           ? "Swipe: Process Complete"
           : `Swipe to ${primaryAction.label}`;
 

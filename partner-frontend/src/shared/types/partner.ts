@@ -50,6 +50,8 @@ export type BusinessRegistrationPayload = {
   dob?: string;
   servicePrices?: Record<string, number>;
   serviceTurnarounds?: Record<string, number>;
+  serviceUnits?: Record<string, string>;
+  serviceConfigs?: any;
   experience?: string;
   pickupRadiusKm?: number;
   deliveryRadiusKm?: number;
@@ -223,6 +225,8 @@ export type EarningsPoint = {
 
 export type EarningsSummary = {
   today: number;
+  todayEarnings?: number;
+  total?: number;
   week: number;
   month: number;
   pendingPayout: number;
@@ -259,7 +263,10 @@ export type PartnerWalletTransaction = {
 export type PartnerProfile = {
   partnerId: string;
   businessName: string;
+  name?: string;
+  storeName?: string;
   ownerName: string;
+  ownerPhone?: string;
   phone: string;
   email: string;
   city: string;
@@ -274,6 +281,7 @@ export type PartnerProfile = {
   bannerUrl?: string;
   cover?: string;
   image?: string;
+  storeImage?: string;
   description?: string;
   category?: string;
   gstin?: string;

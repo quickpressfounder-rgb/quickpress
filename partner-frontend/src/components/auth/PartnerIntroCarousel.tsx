@@ -63,11 +63,13 @@ export function PartnerIntroCarousel({
 
   const handleTouchStart = (e: React.TouchEvent) => {
     setTouchEnd(null);
-    setTouchStart(e.targetTouches[0].clientX);
+    const touch = e.targetTouches[0];
+    if (touch) setTouchStart(touch.clientX);
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    setTouchEnd(e.targetTouches[0].clientX);
+    const touch = e.targetTouches[0];
+    if (touch) setTouchEnd(touch.clientX);
   };
 
   const handleTouchEnd = () => {
@@ -138,12 +140,12 @@ export function PartnerIntroCarousel({
 
           {/* Slide Heading */}
           <h2 className="text-2xl sm:text-[26px] font-black text-white leading-tight mb-2 drop-shadow-md">
-            {currentSlide.title}
+            {currentSlide?.title}
           </h2>
 
           {/* Slide Subtitle */}
           <p className="text-xs sm:text-sm text-white/80 line-clamp-2 leading-relaxed mb-4">
-            {currentSlide.subtitle}
+            {currentSlide?.subtitle}
           </p>
 
           {/* Carousel Pagination Dots (Exact 3-dot style in Image 1) */}

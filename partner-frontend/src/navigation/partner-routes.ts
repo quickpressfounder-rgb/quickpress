@@ -98,4 +98,4 @@ export const partnerMenuLinks = [
   { id: "registration", label: "Business Profile", icon: Building2, to: partnerRoutes.registration },
 ] as const;
 
-export type PartnerTabId = (typeof partnerTabs)[number]["id"] | "profile" | "services";
+export type PartnerTabId = (typeof partnerTabs)[number]["id"] | "profile" | "services" | "dashboard" | "settings";

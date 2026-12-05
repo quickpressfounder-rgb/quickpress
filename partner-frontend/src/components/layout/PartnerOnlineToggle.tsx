@@ -39,7 +39,7 @@ export function PartnerOnlineToggle({
     const isTimed = pauseModeChoice === "timed" && Boolean(durationMinutes && durationMinutes > 0);
     void setOnline(false, {
       reason,
-      ...(isTimed ? { durationMinutes } : {}),
+      ...(isTimed && durationMinutes !== undefined ? { durationMinutes } : {}),
       pauseMode: isTimed ? "timed" : (pauseModeChoice ?? "manual"),
     });
 

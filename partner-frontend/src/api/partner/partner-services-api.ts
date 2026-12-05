@@ -48,8 +48,8 @@ function toServiceRate(raw: RawService): PartnerServiceRate {
     image: raw.image || "",
     pendingApproval: Boolean(raw.pendingApproval),
     approvalStatus: raw.approvalStatus || (raw.pendingApproval ? "pending" : "approved"),
-    rejectionReason: raw.rejectionReason,
-    pendingChanges: raw.pendingChanges,
+    ...(raw.rejectionReason !== undefined ? { rejectionReason: raw.rejectionReason } : {}),
+    ...(raw.pendingChanges !== undefined ? { pendingChanges: raw.pendingChanges } : {}),
   };
 }
 

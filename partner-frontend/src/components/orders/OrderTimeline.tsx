@@ -142,7 +142,8 @@ export function OrderTimeline({
 
     for (let i = 0; i < TIMELINE_STEPS.length; i++) {
       const step = TIMELINE_STEPS[i];
-      const entry = timelineList[i];
+      if (!step) continue;
+      const entry = timelineList[i] as (typeof timelineList[number] & { done?: boolean }) | undefined;
       const hasTime = Boolean(
         entry?.time &&
         entry.time !== "Pending" &&
@@ -160,7 +161,7 @@ export function OrderTimeline({
           key: step.key,
           label: step.label,
           subtext: STEP_SUBTEXTS[step.key] || "",
-          time: entry?.time,
+          ...(entry?.time !== undefined ? { time: entry.time } : {}),
         });
       }
     }
@@ -170,14 +171,14 @@ export function OrderTimeline({
       completedSteps.push({
         key: "pending",
         label: "Order Placed",
-        subtext: STEP_SUBTEXTS.pending,
+        subtext: STEP_SUBTEXTS["pending"] || "",
         time: (order as any)?.placedAt,
       });
       if ((order as any)?.partnerAcceptedAt || (order as any)?.acceptedAt) {
         completedSteps.push({
           key: "accepted",
           label: "Accepted",
-          subtext: STEP_SUBTEXTS.accepted,
+          subtext: STEP_SUBTEXTS["accepted"] || "",
           time: (order as any)?.partnerAcceptedAt || (order as any)?.acceptedAt,
         });
       }
@@ -300,7 +301,7 @@ export function OrderTimeline({
       {/* 2. Interactive Stepper List */}
       <ol className="relative pl-1">
         {TIMELINE_STEPS.map((step, index) => {
-          const entry = timelineList[index];
+          const entry = timelineList[index] as (typeof timelineList[number] & { done?: boolean }) | undefined;
           const hasTime = Boolean(entry?.time && entry.time !== "Pending" && entry.time !== "");
           const done = index <= activeIndex || Boolean(entry?.done || hasTime);
           const current = index === activeIndex;

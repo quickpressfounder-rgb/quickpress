@@ -408,7 +408,7 @@ export function PartnerAuthScreen() {
 
             <div className="space-y-2.5 pt-1">
               <a
-                href="https://wa.me/919582391824?text=Hi%20QuickPress%20Partner%20Support%2C%20I%20need%20help%20logging%20in%20to%20my%20store."
+                href="https://wa.me/919258730561?text=Hi%20QuickPress%20Partner%20Support%2C%20I%20need%20help%20logging%20in%20to%20my%20store."
                 target="_blank"
                 rel="noreferrer"
                 className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
@@ -418,11 +418,11 @@ export function PartnerAuthScreen() {
               </a>
 
               <a
-                href="tel:+919582391824"
+                href="tel:+919258730561"
                 className="w-full py-3 px-4 rounded-xl border border-zinc-200 hover:bg-zinc-50 text-zinc-800 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <Phone className="size-4" />
-                <span>Call Helpline (+91 95823 91824)</span>
+                <span>Call Helpline (+91 92587 30561)</span>
               </a>
             </div>
 

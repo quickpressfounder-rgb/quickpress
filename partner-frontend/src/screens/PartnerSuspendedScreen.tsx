@@ -123,7 +123,7 @@ export function PartnerSuspendedScreen() {
     const text = encodeURIComponent(
       `Hello QuickPress Trust & Safety Team, my Partner Store ID is: ${partnerId}. My store is suspended and I would like assistance regarding my appeal.`
     );
-    window.open(`https://wa.me/918006000000?text=${text}`, "_blank");
+    window.open(`https://wa.me/919258730561?text=${text}`, "_blank");
   };
 
   const handleLogout = () => {
@@ -304,7 +304,7 @@ export function PartnerSuspendedScreen() {
 
             {/* Helpline */}
             <a
-              href="tel:+918005550199"
+              href="tel:+919258730561"
               className="flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-3 py-3 text-xs font-black text-slate-200 hover:bg-slate-700 active:scale-[0.98] transition-all"
             >
               <Phone className="size-4" />

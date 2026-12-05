@@ -130,7 +130,7 @@ export function PartnerLayout({
     setStatusModalOpen(false);
     void setOnline(false, {
       reason,
-      ...(isTimed ? { durationMinutes } : {}),
+      ...(isTimed && durationMinutes !== undefined ? { durationMinutes } : {}),
       pauseMode: isTimed ? "timed" : (pauseModeChoice ?? "manual"),
     });
     toast.warning(`Store paused: ${reason}`, {
@@ -173,16 +173,16 @@ export function PartnerLayout({
     <div className="min-h-screen bg-white text-black flex flex-col w-full max-w-full overflow-x-clip">
       {/* Full-Width Desktop Top Bar (>= md) matching Zomato layout */}
       <PartnerDesktopTopBar
-        title={title}
-        subtitle={subtitle}
+        {...(title !== undefined ? { title } : {})}
+        {...(subtitle !== undefined ? { subtitle } : {})}
         shopName={shopName}
         shopLogo={shopLogo}
         isOnline={isOnline}
         countdownLabel={activeTimedCountdown}
         onToggleStatus={handleToggleStatus}
         onLogout={handleLogout}
-        searchQuery={searchQuery}
-        onSearchChange={onSearchChange}
+        {...(searchQuery !== undefined ? { searchQuery } : {})}
+        {...(onSearchChange !== undefined ? { onSearchChange } : {})}
       />
 
       <div className="flex flex-1 min-h-0 w-full max-w-full overflow-x-clip">

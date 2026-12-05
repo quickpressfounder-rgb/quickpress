@@ -24,7 +24,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import type { ManagedOrder } from "../../data/partner-orders-mock";
@@ -251,17 +251,16 @@ export function OrderFlowCard({
         </div>
 
         <span
-          className={`rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wide border ${
-            milestone.statusTheme === "emerald"
+          className={`rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wide border ${milestone.statusTheme === "emerald"
               ? "bg-emerald-50 text-emerald-700 border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-400"
               : milestone.statusTheme === "amber"
-              ? "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-400"
-              : milestone.statusTheme === "blue"
-              ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-400"
-              : milestone.statusTheme === "purple"
-              ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-400"
-              : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-400"
-          }`}
+                ? "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-400"
+                : milestone.statusTheme === "blue"
+                  ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-400"
+                  : milestone.statusTheme === "purple"
+                    ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-400"
+                    : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-400"
+            }`}
         >
           {milestone.badgeText}
         </span>
@@ -282,13 +281,12 @@ export function OrderFlowCard({
                   {/* Step Item with Icon */}
                   <div className="flex flex-col items-center gap-1.5 relative z-10">
                     <div
-                      className={`flex size-9 sm:size-10 items-center justify-center rounded-full transition-all duration-300 select-none ${
-                        isPast
+                      className={`flex size-9 sm:size-10 items-center justify-center rounded-full transition-all duration-300 select-none ${isPast
                           ? "bg-emerald-600 text-white shadow-xs"
                           : isCurrent
-                          ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/35 ring-4 ring-emerald-500/25 scale-110"
-                          : "bg-slate-100 text-slate-400 border border-slate-200/80 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-500"
-                      }`}
+                            ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/35 ring-4 ring-emerald-500/25 scale-110"
+                            : "bg-slate-100 text-slate-400 border border-slate-200/80 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-500"
+                        }`}
                     >
                       {isPast ? (
                         <Check className="size-4 stroke-[3]" />
@@ -299,13 +297,12 @@ export function OrderFlowCard({
                       )}
                     </div>
                     <span
-                      className={`text-[9.5px] sm:text-[10.5px] tracking-tight text-center truncate max-w-[58px] ${
-                        isCurrent
+                      className={`text-[9.5px] sm:text-[10.5px] tracking-tight text-center truncate max-w-[58px] ${isCurrent
                           ? "font-black text-emerald-700 dark:text-emerald-400"
                           : isPast
-                          ? "font-bold text-slate-800 dark:text-zinc-200"
-                          : "font-semibold text-slate-400 dark:text-zinc-500"
-                      }`}
+                            ? "font-bold text-slate-800 dark:text-zinc-200"
+                            : "font-semibold text-slate-400 dark:text-zinc-500"
+                        }`}
                     >
                       {step.label}
                     </span>
@@ -315,13 +312,12 @@ export function OrderFlowCard({
                   {!isLast && (
                     <div className="flex-1 h-1 mx-1.5 rounded-full overflow-hidden bg-slate-200 dark:bg-zinc-800">
                       <div
-                        className={`h-full transition-all duration-500 ${
-                          isPast
+                        className={`h-full transition-all duration-500 ${isPast
                             ? "w-full bg-emerald-500"
                             : isCurrent
-                            ? "w-1/2 bg-emerald-500 animate-pulse"
-                            : "w-0"
-                        }`}
+                              ? "w-1/2 bg-emerald-500 animate-pulse"
+                              : "w-0"
+                          }`}
                       />
                     </div>
                   )}
@@ -350,15 +346,14 @@ export function OrderFlowCard({
       {/* 3. Current Milestone Highlight & Workflow Action Box */}
       {!isCancelled && (
         <div
-          className={`rounded-2xl p-4 transition-all border ${
-            milestone.statusTheme === "emerald"
+          className={`rounded-2xl p-4 transition-all border ${milestone.statusTheme === "emerald"
               ? "bg-gradient-to-br from-emerald-50/90 via-white to-white border-emerald-500/25 dark:from-emerald-950/30 dark:to-card"
               : milestone.statusTheme === "amber"
-              ? "bg-gradient-to-br from-amber-50/90 via-white to-white border-amber-300/40 dark:from-amber-950/30 dark:to-card"
-              : milestone.statusTheme === "purple"
-              ? "bg-gradient-to-br from-purple-50/90 via-white to-white border-purple-200/80 dark:from-purple-950/30 dark:to-card"
-              : "bg-gradient-to-br from-blue-50/90 via-white to-white border-blue-200/80 dark:from-blue-950/30 dark:to-card"
-          }`}
+                ? "bg-gradient-to-br from-amber-50/90 via-white to-white border-amber-300/40 dark:from-amber-950/30 dark:to-card"
+                : milestone.statusTheme === "purple"
+                  ? "bg-gradient-to-br from-purple-50/90 via-white to-white border-purple-200/80 dark:from-purple-950/30 dark:to-card"
+                  : "bg-gradient-to-br from-blue-50/90 via-white to-white border-blue-200/80 dark:from-blue-950/30 dark:to-card"
+            }`}
         >
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -413,85 +408,85 @@ export function OrderFlowCard({
             order.stage === "processing" ||
             order.stage === "dry_cleaning" ||
             order.stage === "ironing") && (
-            <div className="mt-3.5 pt-1 border-t border-emerald-500/15 space-y-2.5">
-              {/* Real-time Turnaround Countdown Card */}
-              <div className="flex items-center justify-between rounded-2xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 px-3.5 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex size-7 items-center justify-center rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
-                    <Clock className="size-4 animate-spin-slow" />
+              <div className="mt-3.5 pt-1 border-t border-emerald-500/15 space-y-2.5">
+                {/* Real-time Turnaround Countdown Card */}
+                <div className="flex items-center justify-between rounded-2xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 px-3.5 py-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex size-7 items-center justify-center rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                      <Clock className="size-4 animate-spin-slow" />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 block">
+                        Target Turnaround SLA
+                      </span>
+                      <span className="text-xs font-bold text-slate-700 dark:text-zinc-300">
+                        Processing in store
+                      </span>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 block">
-                      Target Turnaround SLA
+                  <div className="text-right">
+                    <span className="font-mono text-base font-black text-amber-700 dark:text-amber-400">
+                      {formatRemaining(remainingSecs)}
                     </span>
-                    <span className="text-xs font-bold text-slate-700 dark:text-zinc-300">
-                      Processing in store
+                    <span className="text-[10px] font-bold text-muted-foreground block">
+                      {remainingSecs > 0 ? "Real Time Remaining" : "Ready Now"}
                     </span>
                   </div>
                 </div>
-                <div className="text-right">
-                  <span className="font-mono text-base font-black text-amber-700 dark:text-amber-400">
-                    {formatRemaining(remainingSecs)}
-                  </span>
-                  <span className="text-[10px] font-bold text-muted-foreground block">
-                    {remainingSecs > 0 ? "Real Time Remaining" : "Ready Now"}
-                  </span>
-                </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => onAction?.("mark_ready")}
-                disabled={Boolean(busyAction)}
-                className="w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 py-3 text-xs font-black text-white shadow-md shadow-emerald-600/25 active:scale-95 transition-all cursor-pointer"
-              >
-                <PackageCheck className="size-4" />
-                <span>Mark Cleaned & Ready for Delivery</span>
-              </button>
-            </div>
-          )}
+                <button
+                  type="button"
+                  onClick={() => onAction?.("mark_ready")}
+                  disabled={Boolean(busyAction)}
+                  className="w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 py-3 text-xs font-black text-white shadow-md shadow-emerald-600/25 active:scale-95 transition-all cursor-pointer"
+                >
+                  <PackageCheck className="size-4" />
+                  <span>Mark Cleaned & Ready for Delivery</span>
+                </button>
+              </div>
+            )}
 
           {(order.stage === "ready" ||
             (order.stage as string) === "ready_for_delivery" ||
             (order.stage as string) === "delivery_rider_assigned" ||
             (order.stage as string) === "dispatch_otp_pending") && (
-            <div className="mt-3.5 pt-2 border-t border-purple-200/60 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-purple-950 dark:text-purple-300">
-                  Captain Dispatch Handover OTP
-                </span>
-                <span className="text-[10px] font-bold text-purple-700 bg-purple-100 dark:bg-purple-950/60 px-2 py-0.5 rounded-full">
-                  Handover Verification
-                </span>
+              <div className="mt-3.5 pt-2 border-t border-purple-200/60 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-purple-950 dark:text-purple-300">
+                    Captain Dispatch Handover OTP
+                  </span>
+                  <span className="text-[10px] font-bold text-purple-700 bg-purple-100 dark:bg-purple-950/60 px-2 py-0.5 rounded-full">
+                    Handover Verification
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={4}
+                    inputMode="numeric"
+                    placeholder="4-digit OTP"
+                    value={dispatchInputOtp || ""}
+                    onChange={(e) =>
+                      setDispatchInputOtp?.(e.target.value.replace(/\D/g, "").slice(0, 4))
+                    }
+                    className="w-32 rounded-xl border-2 border-emerald-400 bg-white dark:bg-zinc-900 px-3 py-2 text-center font-mono text-lg font-black tracking-widest text-emerald-950 dark:text-emerald-400 placeholder:text-zinc-300 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-2xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={!dispatchInputOtp || dispatchInputOtp.trim().length !== 4 || isVerifyingDispatch}
+                    onClick={handleVerifyPartnerDispatch}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-zinc-200 disabled:text-zinc-400 px-3.5 py-2.5 text-xs font-black text-white shadow-xs transition-all cursor-pointer"
+                  >
+                    {isVerifyingDispatch ? (
+                      <span className="inline-block size-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    ) : (
+                      <CheckCircle2 className="size-4" />
+                    )}
+                    <span>Verify & Release to Captain</span>
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  maxLength={4}
-                  inputMode="numeric"
-                  placeholder="4-digit OTP"
-                  value={dispatchInputOtp || ""}
-                  onChange={(e) =>
-                    setDispatchInputOtp?.(e.target.value.replace(/\D/g, "").slice(0, 4))
-                  }
-                  className="w-32 rounded-xl border-2 border-emerald-400 bg-white dark:bg-zinc-900 px-3 py-2 text-center font-mono text-lg font-black tracking-widest text-emerald-950 dark:text-emerald-400 placeholder:text-zinc-300 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-2xs"
-                />
-                <button
-                  type="button"
-                  disabled={!dispatchInputOtp || dispatchInputOtp.trim().length !== 4 || isVerifyingDispatch}
-                  onClick={handleVerifyPartnerDispatch}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-zinc-200 disabled:text-zinc-400 px-3.5 py-2.5 text-xs font-black text-white shadow-xs transition-all cursor-pointer"
-                >
-                  {isVerifyingDispatch ? (
-                    <span className="inline-block size-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  ) : (
-                    <CheckCircle2 className="size-4" />
-                  )}
-                  <span>Verify & Release to Captain</span>
-                </button>
-              </div>
-            </div>
-          )}
+            )}
 
           {((order.stage as string) === "delivered" || order.stage === "completed") && (
             <div className="mt-3.5 pt-2 border-t border-emerald-500/15 flex items-center justify-between">
@@ -537,9 +532,8 @@ export function OrderFlowCard({
             <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
               <span>{showFullHistory ? "Hide Log" : "View Full Log"}</span>
               <ChevronDown
-                className={`size-3.5 transition-transform duration-200 ${
-                  showFullHistory ? "rotate-180" : ""
-                }`}
+                className={`size-3.5 transition-transform duration-200 ${showFullHistory ? "rotate-180" : ""
+                  }`}
               />
             </span>
           </div>

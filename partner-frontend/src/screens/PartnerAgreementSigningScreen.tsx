@@ -101,8 +101,9 @@ export function PartnerAgreementSigningScreen() {
 
     isDrawingRef.current = true;
     const rect = canvas.getBoundingClientRect();
-    const x = ("touches" in e ? e.touches[0].clientX : e.clientX) - rect.left;
-    const y = ("touches" in e ? e.touches[0].clientY : e.clientY) - rect.top;
+    const touch = "touches" in e ? e.touches[0] : undefined;
+    const x = (touch ? touch.clientX : ("clientX" in e ? e.clientX : 0)) - rect.left;
+    const y = (touch ? touch.clientY : ("clientY" in e ? e.clientY : 0)) - rect.top;
 
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -126,8 +127,9 @@ export function PartnerAgreementSigningScreen() {
     }
 
     const rect = canvas.getBoundingClientRect();
-    const x = ("touches" in e ? e.touches[0].clientX : e.clientX) - rect.left;
-    const y = ("touches" in e ? e.touches[0].clientY : e.clientY) - rect.top;
+    const touch = "touches" in e ? e.touches[0] : undefined;
+    const x = (touch ? touch.clientX : ("clientX" in e ? e.clientX : 0)) - rect.left;
+    const y = (touch ? touch.clientY : ("clientY" in e ? e.clientY : 0)) - rect.top;
 
     ctx.lineTo(x, y);
     ctx.stroke();
@@ -170,9 +172,9 @@ export function PartnerAgreementSigningScreen() {
     try {
       const res = await signAndApprovePartnerAgreement({
         token,
-        partnerId: agreementData?.partnerId,
+        ...(agreementData?.partnerId ? { partnerId: agreementData.partnerId } : {}),
         signatureUrl: signatureUrl || agreementData?.signatureUrl || "",
-        signedByName: agreementData?.ownerName,
+        ...(agreementData?.ownerName ? { signedByName: agreementData.ownerName } : {}),
         agreementVersion: agreementData?.agreementVersion || "QP-SLA-2026-v4.2",
       });
 
@@ -197,8 +199,8 @@ export function PartnerAgreementSigningScreen() {
     try {
       const res = await resendPartnerAgreementEmail({
         token,
-        partnerId: agreementData?.partnerId,
-        email: agreementData?.email,
+        ...(agreementData?.partnerId ? { partnerId: agreementData.partnerId } : {}),
+        ...(agreementData?.email ? { email: agreementData.email } : {}),
       });
       if (res.ok) {
         toast.success(res.message || "Signing link resent to your email.");

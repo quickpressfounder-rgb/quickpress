@@ -131,8 +131,8 @@ export function PartnerAgreementSignaturePad({
           signatureUrl: result,
           signedAt: new Date().toISOString(),
           signerName: effectiveSignerName,
-          signerAadhaar: aadhaar,
-          signerPan: pan,
+          ...(aadhaar !== undefined ? { signerAadhaar: aadhaar } : {}),
+          ...(pan !== undefined ? { signerPan: pan } : {}),
           agreementVersion: "QP-SLA-2026.4",
           consentAgreed: true,
           aadhaarEsignVerified: true,
@@ -150,6 +150,7 @@ export function PartnerAgreementSignaturePad({
 
     if ("touches" in e) {
       const touch = e.touches[0];
+      if (!touch) return { x: 0, y: 0 };
       return {
         x: touch.clientX - rect.left,
         y: touch.clientY - rect.top,
@@ -199,8 +200,8 @@ export function PartnerAgreementSignaturePad({
           signatureUrl: dataUrl,
           signedAt: new Date().toISOString(),
           signerName: effectiveSignerName,
-          signerAadhaar: aadhaar,
-          signerPan: pan,
+          ...(aadhaar !== undefined ? { signerAadhaar: aadhaar } : {}),
+          ...(pan !== undefined ? { signerPan: pan } : {}),
           agreementVersion: "QP-SLA-2026.4",
           consentAgreed: true,
           aadhaarEsignVerified: true,
@@ -260,8 +261,8 @@ export function PartnerAgreementSignaturePad({
         signatureUrl: dataUrl,
         signedAt: new Date().toISOString(),
         signerName: effectiveSignerName,
-        signerAadhaar: aadhaar,
-        signerPan: pan,
+        ...(aadhaar !== undefined ? { signerAadhaar: aadhaar } : {}),
+        ...(pan !== undefined ? { signerPan: pan } : {}),
         agreementVersion: "QP-SLA-2026.4",
         consentAgreed: true,
         aadhaarEsignVerified: true,
@@ -277,8 +278,8 @@ export function PartnerAgreementSignaturePad({
         signatureUrl: signatureData || "data:image/png;base64,adopted",
         signedAt: new Date().toISOString(),
         signerName: effectiveSignerName,
-        signerAadhaar: aadhaar,
-        signerPan: pan,
+        ...(aadhaar !== undefined ? { signerAadhaar: aadhaar } : {}),
+        ...(pan !== undefined ? { signerPan: pan } : {}),
         agreementVersion: "QP-SLA-2026.4",
         consentAgreed: true,
         aadhaarEsignVerified: true,

@@ -124,7 +124,7 @@ export function ServiceForm({
           value={values.description}
           error={errors.description}
           placeholder="What's included, fabric care notes, packaging…"
-          onChange={(next) => onChange("description", next)}
+          onChange={(next: string) => onChange("description", next)}
         />
       </SectionCard>
 

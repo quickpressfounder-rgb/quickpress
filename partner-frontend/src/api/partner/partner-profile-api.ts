@@ -88,6 +88,8 @@ export function toPartnerNotification(item: RawNotification): PartnerNotificatio
     resolvedKind = "promo";
   }
 
+  const notifOrderId = item.orderId || item.order_id;
+  const notifOrderCode = item.orderCode || item.order_code;
   return {
     id: String(item.id || item._id || `notif-${Math.random().toString(36).substring(2, 9)}`),
     title: item.title || "Notification",
@@ -95,9 +97,9 @@ export function toPartnerNotification(item: RawNotification): PartnerNotificatio
     time: item.date || item.createdAt || item.created_at || new Date().toISOString(),
     read: Boolean(item.read),
     kind: resolvedKind,
-    orderId: item.orderId || item.order_id,
-    orderCode: item.orderCode || item.order_code,
-    category: item.category,
+    ...(notifOrderId ? { orderId: notifOrderId } : {}),
+    ...(notifOrderCode ? { orderCode: notifOrderCode } : {}),
+    ...(item.category ? { category: item.category } : {}),
   };
 }
 

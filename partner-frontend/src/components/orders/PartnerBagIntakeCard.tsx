@@ -57,7 +57,7 @@ export function PartnerBagIntakeCard({ order, onIntakeVerified }: PartnerBagInta
         bagTag: finalTag,
         piecesReceived: piecesCount,
         hasDiscrepancy,
-        discrepancyType: hasDiscrepancy ? discrepancyType : undefined,
+        ...(hasDiscrepancy && discrepancyType ? { discrepancyType } : {}),
         notes: notes.trim(),
         intakeStatus: hasDiscrepancy ? "discrepancy" : "verified",
       });

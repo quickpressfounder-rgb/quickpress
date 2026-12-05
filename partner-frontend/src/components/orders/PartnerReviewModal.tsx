@@ -73,12 +73,14 @@ export function PartnerReviewModal({
     e.preventDefault();
     setSubmitting(true);
     try {
+      const trimmedRider = riderFeedback.trim();
+      const trimmedCustomer = customerFeedback.trim();
       const payload: PartnerReviewPayload = {
         riderRating,
-        riderFeedback: riderFeedback.trim() || undefined,
+        ...(trimmedRider ? { riderFeedback: trimmedRider } : {}),
         riderTags: selectedRiderTags,
         customerRating,
-        customerFeedback: customerFeedback.trim() || undefined,
+        ...(trimmedCustomer ? { customerFeedback: trimmedCustomer } : {}),
         customerTags: selectedCustomerTags,
       };
 

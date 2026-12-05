@@ -682,7 +682,9 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
             const idx = prev.findIndex((o) => o.id === orderId || o.code === code);
             if (idx === -1) return prev;
             const next = [...prev];
-            next[idx] = { ...next[idx], stage: newStage, status: status as any };
+            const existingOrder = next[idx];
+            if (!existingOrder) return prev;
+            next[idx] = { ...existingOrder, stage: newStage, status: status as any };
             writeCachedOrders(next);
             return next;
           });
@@ -1052,12 +1054,15 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       new: 0,
       accepted: 0,
       pickup_pending: 0,
+      at_partner: 0,
+      processing: 0,
       washing: 0,
       dry_cleaning: 0,
       ironing: 0,
       ready: 0,
       completed: 0,
       cancelled: 0,
+      refunded: 0,
     };
     for (const order of orders) {
       if (order && order.stage) {

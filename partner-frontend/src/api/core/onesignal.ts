@@ -7,6 +7,7 @@
  * 3. High-priority foreground notification listener & continuous Zomato siren alarm trigger
  */
 
+import { apiBaseUrl } from "@/api/core/config";
 import { startOrderAlarm } from "@/lib/order-alarm";
 
 export const ONESIGNAL_APP_ID =
@@ -102,7 +103,7 @@ async function syncPlayerIdWithBackend(playerId: string): Promise<void> {
       localStorage.getItem("qp_access_token");
     if (!token) return;
 
-    await fetch("/api/notifications/onesignal/player-id", {
+    await fetch(`${apiBaseUrl().replace(/\/+$/, "")}/api/notifications/onesignal/player-id`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

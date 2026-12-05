@@ -54,8 +54,8 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
     await PushNotifications.addListener("pushNotificationReceived", async (notification) => {
       console.log("[NativePush] Notification received in foreground:", notification);
       try {
-        const { playPartnerOrderAlertSound } = await import("@/lib/partner-order-alert-sound");
-        playPartnerOrderAlertSound();
+        const { playPartnerOrderAlertChime } = await import("@/lib/partner-order-alert-sound");
+        playPartnerOrderAlertChime();
       } catch {}
       try {
         const { toast } = await import("sonner");

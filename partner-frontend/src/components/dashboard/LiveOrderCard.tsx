@@ -148,7 +148,7 @@ export function LiveOrderCard({
           </div>
           <DirectContactActions
             customerName={order.customerName}
-            customerPhone={order.customerPhone}
+            {...(order.customerPhone ? { customerPhone: order.customerPhone } : {})}
             orderCode={order.code}
           />
         </div>

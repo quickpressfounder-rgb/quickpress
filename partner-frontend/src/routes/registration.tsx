@@ -9,12 +9,21 @@ import {
   isPartnerSuspended,
 } from "../lib/auth-guard";
 
+type RegistrationSearch = {
+  resubmit?: boolean;
+  edit?: boolean;
+};
+
 export const Route = createFileRoute("/registration")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    resubmit: search?.resubmit === true || search?.resubmit === "true" || search?.resubmit === "1",
-    edit: search?.edit === true || search?.edit === "true" || search?.edit === "1",
+  validateSearch: (search: Record<string, unknown>): RegistrationSearch => ({
+    ...(search?.["resubmit"] === true || search?.["resubmit"] === "true" || search?.["resubmit"] === "1"
+      ? { resubmit: true }
+      : {}),
+    ...(search?.["edit"] === true || search?.["edit"] === "true" || search?.["edit"] === "1"
+      ? { edit: true }
+      : {}),
   }),
-  beforeLoad: ({ search }: { search: { resubmit?: boolean; edit?: boolean } }) => {
+  beforeLoad: ({ search }: { search: RegistrationSearch }) => {
     if (typeof window === "undefined") return;
     const sess = readSession("partner");
     if (!sess || !sess.token) {

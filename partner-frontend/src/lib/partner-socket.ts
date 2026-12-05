@@ -24,7 +24,7 @@ function getSocketUrl(): string {
       return base.replace(/\/+$/, "");
     }
   } catch {}
-  const custom = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_BASE_URL;
+  const custom = import.meta.env["VITE_SOCKET_URL"] || import.meta.env["VITE_API_BASE_URL"];
   if (custom && typeof custom === "string" && custom.trim()) {
     let clean = custom.trim().replace(/\/+$/, "");
     if (clean.includes("quickpress-api-production-3292.up.railway.app")) {

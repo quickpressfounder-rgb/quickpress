@@ -59,7 +59,7 @@ export function LanguageSelectionModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => alert("QuickPress 24x7 Partner Support: 1800-889-QUICK")}
+              onClick={() => { window.location.href = "tel:+919258730561"; }}
               className="flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md transition-all active:scale-95 cursor-pointer shadow-sm"
             >
               <HelpCircle className="size-3.5 text-sky-400" />

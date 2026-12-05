@@ -681,7 +681,7 @@ export function BusinessRegistrationScreen() {
   const [confirmAccountNumber, setConfirmAccountNumber] = useState("");
   const [ifsc, setIfsc] = useState("");
   const [verifyingIfsc, setVerifyingIfsc] = useState(false);
-  const [ifscDetails, setIfscDetails] = useState<{ bank: string; branch: string; city: string } | null>(null);
+  const [ifscDetails, setIfscDetails] = useState<{ bank: string; branch: string; city: string; state?: string } | null>(null);
   const [chequePhotoUrl, setChequePhotoUrlUrl] = useState("");
   const [isUploadingCheque, setIsUploadingCheque] = useState(false);
 
@@ -1064,7 +1064,7 @@ export function BusinessRegistrationScreen() {
       checkPincodeServiceability(cleanPin)
         .then((res) => {
           setPincodeServiceability(res);
-          if (res.isServiceable && res.city) {
+          if (res.serviceable && res.city) {
             const match = approvedCities.find((c) => c.toLowerCase() === res.city?.toLowerCase());
             if (match) setCity(match);
           }
@@ -1508,29 +1508,36 @@ export function BusinessRegistrationScreen() {
       const cleanPan = panNumber.trim().toUpperCase();
       const cleanAadhaar = aadhaarNumber.replace(/\D/g, "");
 
+      const cleanGstin = gstin.trim().toUpperCase();
+      const cleanArea = area.trim();
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanPhone = mobile.replace(/\D/g, "");
+      const cleanAltPhone = alternatePhone.trim();
+      const cleanReferral = referralCode ? referralCode.trim().toUpperCase() : "";
+
       const payload: BusinessRegistrationPayload = {
         businessName: shopName.trim(),
         ownerName: ownerName.trim(),
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         category: (BUSINESS_TYPES.find((b) => b.id === businessType)?.category || "laundry") as BusinessCategory,
-        gstin: gstin.trim().toUpperCase() || undefined,
+        ...(cleanGstin ? { gstin: cleanGstin } : {}),
         address: shopAddress.trim(),
         city: city.trim(),
         state: "Uttar Pradesh",
-        area: area.trim() || undefined,
+        ...(cleanArea ? { area: cleanArea } : {}),
         pincode: pincode.trim(),
         servicePincodes: [pincode.trim()],
-        sectors: area.trim() ? [area.trim()] : ["Central Sector"],
+        sectors: cleanArea ? [cleanArea] : ["Central Sector"],
         openingTime,
         closingTime,
         weeklyOff,
-        email: email.trim().toLowerCase() || undefined,
+        ...(cleanEmail ? { email: cleanEmail } : {}),
         isEmailVerified: Boolean(isEmailVerified),
-        phone: mobile.replace(/\D/g, "") || undefined,
-        alternatePhone: alternatePhone.trim() || undefined,
+        ...(cleanPhone ? { phone: cleanPhone } : {}),
+        ...(cleanAltPhone ? { alternatePhone: cleanAltPhone } : {}),
         gender,
-        dob: dob || undefined,
+        ...(dob ? { dob } : {}),
         pan: cleanPan,
         aadhaar: cleanAadhaar,
         ownerPhoto: ownerPhotoUrl,
@@ -1545,8 +1552,8 @@ export function BusinessRegistrationScreen() {
         bankName: effectiveBankName,
         accountNumber: cleanAcc,
         ifsc: cleanIfsc,
-        logo: logoUrl || undefined,
-        banner: bannerUrl || undefined,
+        ...(logoUrl ? { logo: logoUrl } : {}),
+        ...(bannerUrl ? { banner: bannerUrl } : {}),
         gallery: galleryUrls,
         latitude: pickedLatitude,
         longitude: pickedLongitude,
@@ -1583,8 +1590,7 @@ export function BusinessRegistrationScreen() {
         serviceConfigs,
         agreementSigned: false,
         agreementStatus: "PENDING_SIGNATURE",
-        referral_code: referralCode ? referralCode.trim().toUpperCase() : undefined,
-        referralCode: referralCode ? referralCode.trim().toUpperCase() : undefined,
+        ...(cleanReferral ? { referral_code: cleanReferral, referralCode: cleanReferral } : {}),
       };
 
       const result = await registerBusiness(payload);
@@ -1737,7 +1743,7 @@ export function BusinessRegistrationScreen() {
         <div className="px-4 pb-2.5">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-xs font-black text-neutral-800 tracking-tight">
-              {t(STEPS[currentStep - 1]?.title, STEPS[currentStep - 1]?.title)}
+              {t(STEPS[currentStep - 1]?.title || "", STEPS[currentStep - 1]?.title || "")}
             </span>
             <span className="text-[11px] font-bold text-emerald-700">
               {Math.round((currentStep / 5) * 100)}% {t("Completed", "Completed")}
@@ -2528,23 +2534,23 @@ export function BusinessRegistrationScreen() {
               {pincodeServiceability && (
                 <div
                   className={`p-2.5 rounded-xl text-xs flex items-center justify-between border ${
-                    pincodeServiceability.isServiceable
+                    pincodeServiceability.serviceable
                       ? "bg-emerald-50 border-emerald-200 text-emerald-800"
                       : "bg-amber-50 border-amber-200 text-amber-800"
                   }`}
                 >
                   <span className="font-semibold flex items-center gap-1.5">
-                    {pincodeServiceability.isServiceable ? (
+                    {pincodeServiceability.serviceable ? (
                       <Check className="w-3.5 h-3.5 text-emerald-600" />
                     ) : (
                       <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
                     )}
-                    {pincodeServiceability.isServiceable
+                    {pincodeServiceability.serviceable
                       ? `Serviceable Territory (${pincodeServiceability.city || city})`
                       : `Service pending launch in ${pincode}`}
                   </span>
                   <span className="text-[10px] font-bold uppercase">
-                    {pincodeServiceability.isServiceable ? "Instant Active" : "Waitlist"}
+                    {pincodeServiceability.serviceable ? "Instant Active" : "Waitlist"}
                   </span>
                 </div>
               )}

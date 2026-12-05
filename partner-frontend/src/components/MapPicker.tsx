@@ -238,7 +238,7 @@ export function MapPicker({
             placeId: `pin_${point.latitude}_${point.longitude}`,
             latitude: point.latitude,
             longitude: point.longitude,
-            area: searchQuery ? searchQuery.split(",")[0].trim() : "Selected Shop Location",
+            area: searchQuery ? (searchQuery.split(",")[0]?.trim() || "Selected Shop Location") : "Selected Shop Location",
             city: "",
             state: "",
             pincode: "",
@@ -392,8 +392,9 @@ export function MapPicker({
     setResolving(true);
     setError(null);
     try {
-      if (suggestions.length > 0) {
-        await handleSelectSuggestion(suggestions[0]);
+      const firstSuggestion = suggestions[0];
+      if (firstSuggestion) {
+        await handleSelectSuggestion(firstSuggestion);
         return;
       }
       const geo = await geocodeAddress(searchQuery.trim());
@@ -422,7 +423,7 @@ export function MapPicker({
             placeId: `osm_${item.place_id}`,
             latitude: lat,
             longitude: lng,
-            area: searchQuery.split(",")[0].trim(),
+            area: searchQuery.split(",")[0]?.trim() || "",
             city: "",
             state: "",
             pincode: "",
@@ -473,7 +474,7 @@ export function MapPicker({
       address: formatted,
       area: (details?.area && details.area !== "Selected Shop Location" && details.area !== "Current Location")
         ? details.area
-        : (searchQuery ? searchQuery.split(",")[0].trim() : "Selected Area"),
+        : (searchQuery ? (searchQuery.split(",")[0]?.trim() || "Selected Area") : "Selected Area"),
       city: resolvedCity || "Kasganj",
       state: details?.state || "Uttar Pradesh",
       pincode: details?.pincode || "207123",
@@ -728,7 +729,7 @@ export function MapPicker({
             <h3 className="truncate text-base font-black text-foreground mt-0.5">
               {(details?.area && details.area !== "Selected Shop Location" && details.area !== "Current Location")
                 ? details.area
-                : (searchQuery ? searchQuery.split(",")[0].trim() : null) ||
+                : (searchQuery ? searchQuery.split(",")[0]?.trim() : null) ||
                   details?.city ||
                   "Selected Shop Location"}
             </h3>
@@ -750,7 +751,7 @@ export function MapPicker({
               </span>
               {(details?.city || details?.area || searchQuery) && (
                 <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-400">
-                  <MapPin className="size-3" /> {details?.area || (searchQuery ? searchQuery.split(",")[0].trim() : "")}, {details?.city || "Kasganj"}
+                  <MapPin className="size-3" /> {details?.area || (searchQuery ? (searchQuery.split(",")[0]?.trim() ?? "") : "")}, {details?.city || "Kasganj"}
                 </span>
               )}
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">

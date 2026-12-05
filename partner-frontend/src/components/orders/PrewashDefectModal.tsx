@@ -50,7 +50,7 @@ export function PrewashDefectModal({
 }: PrewashDefectModalProps) {
   if (!isOpen) return null;
 
-  const defaultItemName = availableItems.length > 0 ? availableItems[0].name : "";
+  const defaultItemName = availableItems[0]?.name ?? "";
   const [selectedItemName, setSelectedItemName] = useState<string>(defaultItemName || "Garment");
   const [customItemName, setCustomItemName] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<DefectType>("stain");

@@ -394,7 +394,7 @@ export const STANDARD_CATALOG: CatalogTemplate[] = [
   {
     id: "std-bag-leather-jacket",
     name: "Leather Jacket & Coat Spa",
-    category: "leather",
+    category: "premium",
     categoryName: "Bag & Leather Cleaning",
     iconEmoji: "",
     price: 499,
@@ -406,7 +406,7 @@ export const STANDARD_CATALOG: CatalogTemplate[] = [
   {
     id: "std-bag-leather-handbag",
     name: "Luxury Handbag & Purse Spa",
-    category: "leather",
+    category: "premium",
     categoryName: "Bag & Leather Cleaning",
     iconEmoji: "",
     price: 399,

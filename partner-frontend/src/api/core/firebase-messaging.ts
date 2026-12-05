@@ -138,8 +138,8 @@ export async function requestPushNotificationPermission(): Promise<string | null
       undefined;
 
     const token = await getToken(messaging, {
-      vapidKey: vapidKey || undefined,
-      serviceWorkerRegistration: serviceWorkerRegistration || undefined,
+      ...(vapidKey ? { vapidKey } : {}),
+      ...(serviceWorkerRegistration ? { serviceWorkerRegistration } : {}),
     });
 
     if (token) {
@@ -175,9 +175,9 @@ export async function setupForegroundMessageListener(
       const notification = payload.notification || {};
       const data = payload.data || {};
 
-      const title = notification.title || data.title || "New Partner Order!";
-      const body = notification.body || data.body || data.message || "A new order requires attention.";
-      const clickUrl = data.url || (data.orderId ? `/orders/${data.orderId}` : "/orders");
+      const title = notification.title || data["title"] || "New Partner Order!";
+      const body = notification.body || data["body"] || data["message"] || "A new order requires attention.";
+      const clickUrl = data["url"] || (data["orderId"] ? `/orders/${data["orderId"]}` : "/orders");
 
       toast(title, {
         description: body,

@@ -133,7 +133,15 @@ export function PartnerReviewsScreen() {
     try {
       const updated = await submitPartnerReviewReply(reviewId, replyText);
       setReviews((prev) =>
-        prev.map((r) => (r.id === reviewId ? { ...r, reply: updated.reply, repliedAt: updated.repliedAt } : r))
+        prev.map((r) =>
+          r.id === reviewId
+            ? {
+                ...r,
+                ...(updated.reply !== undefined ? { reply: updated.reply } : {}),
+                ...(updated.repliedAt !== undefined ? { repliedAt: updated.repliedAt } : {}),
+              }
+            : r
+        )
       );
       toast.success("✓ Reply posted successfully! It will now be visible on your customer store profile.");
       setActiveReplyId(null);

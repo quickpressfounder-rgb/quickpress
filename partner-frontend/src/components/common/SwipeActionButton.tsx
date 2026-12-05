@@ -90,8 +90,14 @@ export function SwipeActionButton({
   };
 
   // Touch event handlers
-  const onTouchStart = (e: React.TouchEvent) => handleStart(e.touches[0].clientX);
-  const onTouchMove = (e: React.TouchEvent) => handleMove(e.touches[0].clientX);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    if (touch) handleStart(touch.clientX);
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    if (touch) handleMove(touch.clientX);
+  };
   const onTouchEnd = () => handleEnd();
 
   // Mouse event handlers

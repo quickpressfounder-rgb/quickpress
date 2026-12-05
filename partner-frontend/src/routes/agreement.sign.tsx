@@ -3,7 +3,7 @@ import { PartnerAgreementSigningScreen } from "../screens/PartnerAgreementSignin
 
 export const Route = createFileRoute("/agreement/sign")({
   validateSearch: (search: Record<string, unknown>) => ({
-    token: typeof search.token === "string" ? search.token : "",
+    token: typeof search["token"] === "string" ? search["token"] : "",
   }),
   head: () => ({
     meta: [

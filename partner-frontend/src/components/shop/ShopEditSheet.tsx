@@ -314,7 +314,7 @@ export function ShopEditSheet({
           value={form.description}
           error={errors.description}
           placeholder="Tell customers what makes your shop different (e.g. 100% Eco-friendly, German Steam Press)"
-          onChange={(value) => set("description", value)}
+          onChange={(value: string) => set("description", value)}
         />
         <FormField
           id="shop-contact"

@@ -95,7 +95,7 @@ export function DailyAnalyticsSection({
   const dailyMetrics = useMemo(() => {
     const map = new Map<string, { revenue: number; orders: number }>();
     for (const d of daysList) {
-      map.set(d.isoDate, { revenue: 0, orders: 0 });
+      if (d.isoDate) map.set(d.isoDate, { revenue: 0, orders: 0 });
     }
 
     // Accumulate strictly from completed/delivered orders
@@ -112,9 +112,10 @@ export function DailyAnalyticsSection({
     // Merge with analyticsData if available
     if (analyticsData?.trendLabels && analyticsData.trendLabels.length > 0) {
       analyticsData.trendLabels.forEach((label, idx) => {
-        const found = daysList.find((d) => d.isoDate.includes(label) || d.dayName.toLowerCase() === label.toLowerCase());
-        if (found && map.has(found.isoDate)) {
-          const curr = map.get(found.isoDate)!;
+        const found = daysList.find((d) => (d.isoDate || "").includes(label) || d.dayName.toLowerCase() === label.toLowerCase());
+        const foundIso = found?.isoDate;
+        if (foundIso && map.has(foundIso)) {
+          const curr = map.get(foundIso)!;
           const apiRev = analyticsData.revenueTrend?.[idx] || 0;
           const apiOrd = analyticsData.ordersTrend?.[idx] || 0;
           curr.revenue = Math.max(curr.revenue, apiRev);
@@ -124,9 +125,11 @@ export function DailyAnalyticsSection({
     }
 
     return daysList.map((d) => {
-      const item = map.get(d.isoDate) || { revenue: 0, orders: 0 };
+      const iso = d.isoDate || "";
+      const item = map.get(iso) || { revenue: 0, orders: 0 };
       return {
         ...d,
+        isoDate: iso,
         revenue: item.revenue,
         orders: item.orders,
       };
@@ -348,7 +351,7 @@ export function DailyAnalyticsSection({
 
               return (
                 <div
-                  key={item.isoDate + idx}
+                  key={`${item.isoDate || ""}${idx}`}
                   onMouseEnter={() => setHoveredIdx(idx)}
                   onMouseLeave={() => setHoveredIdx(null)}
                   className="group relative flex flex-1 flex-col items-center justify-end h-full cursor-pointer"

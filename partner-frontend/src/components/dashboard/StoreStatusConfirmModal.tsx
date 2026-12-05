@@ -27,7 +27,11 @@ export function StoreStatusConfirmModal({
       isLoading={isLoading}
       onClose={onClose}
       onConfirmOffline={(reason, durationMinutes, pauseMode) =>
-        onConfirm({ reason, durationMinutes, pauseMode })
+        onConfirm({
+          reason,
+          ...(durationMinutes !== undefined ? { durationMinutes } : {}),
+          ...(pauseMode !== undefined ? { pauseMode } : {}),
+        })
       }
       onConfirmOnline={() => onConfirm()}
     />

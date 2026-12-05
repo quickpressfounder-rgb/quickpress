@@ -85,7 +85,7 @@ export async function fetchDashboardSummary(): Promise<DashboardSummary> {
 
 export async function setStoreOpen(isOpen: boolean) {
   const { toggleStoreStatus } = await import("./partner-profile-api");
-  await toggleStoreStatus(isOpen, undefined, { pauseMode: isOpen ? undefined : "manual" });
+  await toggleStoreStatus(isOpen, undefined, isOpen ? undefined : { pauseMode: "manual" });
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem("qp.partner.isOnline", isOpen ? "1" : "0");

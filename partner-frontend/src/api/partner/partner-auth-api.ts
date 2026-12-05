@@ -28,11 +28,10 @@ function toPartnerSession(session: AuthSession): PartnerSession {
   const isVerified = Boolean(
     acc?.isVerified === true ||
     (session as any).isVerified === true ||
-    acc?.kycStatus === "verified" ||
+    acc?.["kycStatus"] === "verified" ||
     (session as any).kycStatus === "verified" ||
     acc?.status === "approved" ||
-    (session as any).status === "approved" ||
-    (acc?.status === "active" && acc?.isVerified === true)
+    (session as any).status === "approved"
   );
 
   // A genuine linked partner ID exists only if it differs from the user's auth ID
@@ -148,10 +147,11 @@ export async function registerBusiness(
   }>("/api/partner/onboarding", payload, { timeoutMs: 120000 });
 
   const currentSession = readSession(ROLE);
+  const resolvedEmail = currentSession?.account?.email ?? payload.email;
   const updatedSession: PartnerSession = {
     partnerId: res.partnerId,
     phone: res.phone || currentSession?.account?.phone || payload.phone || "",
-    email: currentSession?.account?.email || payload.email,
+    ...(resolvedEmail !== undefined ? { email: resolvedEmail } : {}),
     businessName: res.businessName || payload.businessName,
     ownerName: payload.ownerName,
     city: payload.city,
@@ -219,6 +219,31 @@ export type PartnerVerificationResult = {
   resubmitted?: boolean;
   resubmittedAt?: string;
   resubmissionCount?: number;
+  agreementStatus?: string;
+  agreementApproved?: boolean;
+  agreementSignedAt?: string;
+  agreementToken?: string;
+  agreementSigningUrl?: string;
+  draftData?: any;
+};
+
+type VerificationStatusPayload = {
+  isVerified?: boolean;
+  status?: string;
+  kycStatus?: string;
+  businessName?: string;
+  ownerName?: string;
+  partnerId?: string;
+  isOnboarded?: boolean;
+  rejectionReason?: string;
+  resubmitted?: boolean;
+  resubmittedAt?: string;
+  resubmissionCount?: number;
+  agreementStatus?: string;
+  agreementApproved?: boolean;
+  agreementSignedAt?: string;
+  agreementToken?: string;
+  agreementSigningUrl?: string;
   draftData?: any;
 };
 
@@ -229,37 +254,19 @@ export async function checkPartnerVerificationStatus(): Promise<PartnerVerificat
   const storedPid = currentSession?.account?.linkedId || "";
 
   try {
-    let res: {
-      isVerified?: boolean;
-      status?: string;
-      kycStatus?: string;
-      businessName?: string;
-      ownerName?: string;
-      partnerId?: string;
-      isOnboarded?: boolean;
-      rejectionReason?: string;
-      resubmitted?: boolean;
-      resubmittedAt?: string;
-      resubmissionCount?: number;
-      agreementStatus?: string;
-      agreementApproved?: boolean;
-      agreementSignedAt?: string;
-      agreementToken?: string;
-      agreementSigningUrl?: string;
-      draftData?: any;
-    } | null = null;
+    let res: VerificationStatusPayload | null = null;
 
     // 1. Try dedicated verification-status endpoint
     try {
       const qParams: Record<string, string> = {};
-      if (storedPid) qParams.partner_id = storedPid;
-      if (storedPhone) qParams.phone = storedPhone;
-      res = await apiGetJson<typeof res>("/api/partner/verification-status", {
+      if (storedPid) qParams["partner_id"] = storedPid;
+      if (storedPhone) qParams["phone"] = storedPhone;
+      res = await apiGetJson<VerificationStatusPayload | null>("/api/partner/verification-status", {
         params: qParams,
       });
     } catch {
       // 2. Fallback to /api/partner/profile
-      res = await apiGetJson<typeof res>("/api/partner/profile");
+      res = await apiGetJson<VerificationStatusPayload | null>("/api/partner/profile");
     }
 
     const isVerified = Boolean(
@@ -295,7 +302,7 @@ export async function checkPartnerVerificationStatus(): Promise<PartnerVerificat
           status: activeStatus,
           isVerified,
           isOnboarded,
-          linkedId: pId || currentSession.account.linkedId,
+          ...(pId || currentSession.account.linkedId ? { linkedId: pId || currentSession.account.linkedId } : {}),
           name: bName,
         },
       };
@@ -310,15 +317,15 @@ export async function checkPartnerVerificationStatus(): Promise<PartnerVerificat
       businessName: bName,
       ownerName: res?.ownerName || "",
       partnerId: pId,
-      rejectionReason: res?.rejectionReason,
-      resubmitted: res?.resubmitted,
-      resubmittedAt: res?.resubmittedAt,
-      resubmissionCount: res?.resubmissionCount,
+      ...(res?.rejectionReason !== undefined ? { rejectionReason: res.rejectionReason } : {}),
+      ...(res?.resubmitted !== undefined ? { resubmitted: res.resubmitted } : {}),
+      ...(res?.resubmittedAt !== undefined ? { resubmittedAt: res.resubmittedAt } : {}),
+      ...(res?.resubmissionCount !== undefined ? { resubmissionCount: res.resubmissionCount } : {}),
       agreementStatus: res?.agreementStatus || (isVerified ? "APPROVED" : "PENDING_SIGNATURE"),
       agreementApproved: Boolean(res?.agreementApproved || isVerified),
-      agreementSignedAt: res?.agreementSignedAt,
-      agreementToken: res?.agreementToken,
-      agreementSigningUrl: res?.agreementSigningUrl,
+      ...(res?.agreementSignedAt !== undefined ? { agreementSignedAt: res.agreementSignedAt } : {}),
+      ...(res?.agreementToken !== undefined ? { agreementToken: res.agreementToken } : {}),
+      ...(res?.agreementSigningUrl !== undefined ? { agreementSigningUrl: res.agreementSigningUrl } : {}),
       draftData: res?.draftData,
     };
   } catch {
@@ -581,8 +588,8 @@ export interface PartnerAgreementDetails {
 
 export async function fetchPartnerAgreementDetails(token?: string, partnerId?: string): Promise<PartnerAgreementDetails> {
   const params: Record<string, string> = {};
-  if (token) params.token = token;
-  if (partnerId) params.partner_id = partnerId;
+  if (token) params["token"] = token;
+  if (partnerId) params["partner_id"] = partnerId;
   return await apiGetJson<PartnerAgreementDetails>("/api/partner/agreement/details", {
     params,
     anonymous: true,

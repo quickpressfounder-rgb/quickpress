@@ -139,14 +139,14 @@ export function LiveDeliveryMap({
           iconAnchor: [22, 22],
         });
 
-        if (markersRef.current.rider) {
-          markersRef.current.rider.setLatLng([riderLocation.lat, riderLocation.lng]);
+        if (markersRef.current["rider"]) {
+          markersRef.current["rider"].setLatLng([riderLocation.lat, riderLocation.lng]);
         } else {
-          markersRef.current.rider = L.marker([riderLocation.lat, riderLocation.lng], {
+          markersRef.current["rider"] = L.marker([riderLocation.lat, riderLocation.lng], {
             icon: riderIcon,
             zIndexOffset: 1000,
           }).addTo(map);
-          markersRef.current.rider.bindPopup(
+          markersRef.current["rider"].bindPopup(
             `<b>${riderLocation.label || "Assigned Captain"}</b><br/>Live Position`
           );
         }
@@ -171,13 +171,13 @@ export function LiveDeliveryMap({
           iconAnchor: [20, 20],
         });
 
-        if (markersRef.current.store) {
-          markersRef.current.store.setLatLng([storeLocation.lat, storeLocation.lng]);
+        if (markersRef.current["store"]) {
+          markersRef.current["store"].setLatLng([storeLocation.lat, storeLocation.lng]);
         } else {
-          markersRef.current.store = L.marker([storeLocation.lat, storeLocation.lng], {
+          markersRef.current["store"] = L.marker([storeLocation.lat, storeLocation.lng], {
             icon: storeIcon,
           }).addTo(map);
-          markersRef.current.store.bindPopup(
+          markersRef.current["store"].bindPopup(
             `<b>${storeLocation.label || "Your Laundry Store"}</b><br/>Pickup Hub`
           );
         }
@@ -202,14 +202,14 @@ export function LiveDeliveryMap({
           iconAnchor: [20, 20],
         });
 
-        if (markersRef.current.dest) {
-          markersRef.current.dest.setLatLng([destinationLocation.lat, destinationLocation.lng]);
+        if (markersRef.current["dest"]) {
+          markersRef.current["dest"].setLatLng([destinationLocation.lat, destinationLocation.lng]);
         } else {
-          markersRef.current.dest = L.marker(
+          markersRef.current["dest"] = L.marker(
             [destinationLocation.lat, destinationLocation.lng],
             { icon: destIcon }
           ).addTo(map);
-          markersRef.current.dest.bindPopup(
+          markersRef.current["dest"].bindPopup(
             `<b>${destinationLocation.label || "Customer Destination"}</b>`
           );
         }
@@ -219,7 +219,7 @@ export function LiveDeliveryMap({
       const p1 = riderLocation || storeLocation;
       const p2 = destinationLocation || storeLocation;
       if (p1 && p2 && p1 !== p2) {
-        const routePoints = [
+        const routePoints: [number, number][] = [
           [p1.lat, p1.lng],
           [p2.lat, p2.lng],
         ];

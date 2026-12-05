@@ -127,8 +127,8 @@ export function ServiceCard({
           <StatusPill
             enabled={service.enabled}
             pendingApproval={isPending}
-            approvalStatus={service.approvalStatus}
-            rejectionReason={service.rejectionReason}
+            {...(service.approvalStatus !== undefined ? { approvalStatus: service.approvalStatus } : {})}
+            {...(service.rejectionReason !== undefined ? { rejectionReason: service.rejectionReason } : {})}
           />
           <Chip icon={Clock3} label={formatTurnaround(service.estimatedHours)} />
           {service.ordersThisMonth > 0 ? (

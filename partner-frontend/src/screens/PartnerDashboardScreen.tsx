@@ -512,7 +512,7 @@ export function PartnerDashboardScreen() {
   const liveOrders = useMemo<LiveOrder[]>(
     () =>
       orders
-        .filter((order) => order.stage !== "completed" && order.stage !== "delivered" && order.stage !== "cancelled")
+        .filter((order) => order.stage !== "completed" && String(order.stage) !== "delivered" && order.stage !== "cancelled")
         .slice(0, 8)
         .map((order) => ({
           id: order.id,
@@ -678,18 +678,19 @@ export function PartnerDashboardScreen() {
 
   // Real-time reactive KPI calculation merging live Supabase orders with backend metrics
   const liveStats: QuickStat[] = useMemo(() => {
+    const sc = stageCounts as Record<string, number>;
     return [
       {
         id: "new",
         label: "New Orders",
-        value: Math.max(stageCounts.pending || 0, quickStats.find((s) => s.id === "new")?.value || 0),
+        value: Math.max(sc["pending"] || 0, quickStats.find((s) => s.id === "new")?.value || 0),
         tone: "primary" as const,
       },
       {
         id: "processing",
         label: "Processing",
         value: Math.max(
-          (stageCounts.washing || 0) + (stageCounts.ironing || 0) + (stageCounts.accepted || 0) + (stageCounts.pickup || 0),
+          (sc["washing"] || 0) + (sc["ironing"] || 0) + (sc["accepted"] || 0) + (sc["pickup"] || 0),
           quickStats.find((s) => s.id === "processing")?.value || 0
         ),
         tone: "primary" as const,
@@ -697,13 +698,13 @@ export function PartnerDashboardScreen() {
       {
         id: "ready",
         label: "Ready for Delivery",
-        value: Math.max(stageCounts.ready || 0, quickStats.find((s) => s.id === "ready")?.value || 0),
+        value: Math.max(sc["ready"] || 0, quickStats.find((s) => s.id === "ready")?.value || 0),
         tone: "green" as const,
       },
       {
         id: "completed",
         label: "Completed",
-        value: Math.max(stageCounts.delivered || 0, quickStats.find((s) => s.id === "completed")?.value || 0),
+        value: Math.max(sc["delivered"] || 0, quickStats.find((s) => s.id === "completed")?.value || 0),
         tone: "green" as const,
       },
     ];
@@ -1100,7 +1101,7 @@ export function PartnerDashboardScreen() {
                             const isNew =
                               order.stage === "new" ||
                               (order as any).status === "new" ||
-                              order.stage === "pending" ||
+                              String(order.stage) === "pending" ||
                               (order as any).status === "placed";
                             const amount =
                               (order as any).totalPrice ||

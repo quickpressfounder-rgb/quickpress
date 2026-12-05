@@ -93,6 +93,7 @@ class OfflineSyncQueue {
         if (typeof navigator !== "undefined" && !navigator.onLine) break;
 
         const current = this.queue[0];
+        if (!current) break;
         try {
           if (current.method === "POST") {
             await apiPostJson(current.endpoint, current.payload);

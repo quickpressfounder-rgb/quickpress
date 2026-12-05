@@ -388,27 +388,29 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
   // Token refresh: keeps the access token valid while the app stays open.
   useEffect(() => startPartnerAutoRefresh(), []);
 
-  const toggleOnline = useCallback(() => {
-    setOnline(!isOnline);
+  const toggleOnline = useCallback(async () => {
+    await setOnline(!isOnline);
   }, [isOnline, setOnline]);
 
   const signIn = useCallback((next: PartnerSession) => {
     setSession(next);
     const curr = readSession("partner");
     if (curr && curr.account) {
+      const nextStatus = next.isVerified ? "active" : (curr.status || "pending");
+      const nextLinkedId = next.partnerId || curr.account.linkedId;
       writeSession(
         {
           ...curr,
-          status: next.isVerified ? "active" : curr.status,
+          status: nextStatus,
           isVerified: Boolean(next.isVerified),
           isOnboarded: Boolean(next.isOnboarded),
           account: {
             ...curr.account,
             name: next.businessName || curr.account.name,
-            linkedId: next.partnerId || curr.account.linkedId,
+            ...(nextLinkedId ? { linkedId: nextLinkedId } : {}),
             isVerified: Boolean(next.isVerified),
             isOnboarded: Boolean(next.isOnboarded),
-            status: next.isVerified ? "active" : curr.account.status,
+            status: next.isVerified ? "active" : (curr.account.status || "pending"),
           },
         },
         "partner",

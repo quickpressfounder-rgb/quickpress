@@ -119,12 +119,9 @@ function toShopProfile(profile: PartnerProfile): ShopProfile {
     area: profile.area || "",
     city: profile.city || "",
     gallery: Array.isArray(profile.gallery) ? profile.gallery : [],
-    logo: logo,
-    logoUrl: logo,
-    banner: banner,
-    bannerUrl: banner,
-    cover: banner,
-    image: logo || banner,
+    ...(logo ? { logo, logoUrl: logo } : {}),
+    ...(banner ? { banner, bannerUrl: banner, cover: banner } : {}),
+    ...(logo || banner ? { image: logo || banner } : {}),
     logoTint: "from-primary/35 to-secondary/25",
     bannerTint: "from-emerald-600/20 via-primary/20 to-emerald-800/10",
   };
@@ -305,11 +302,11 @@ export function PartnerShopProvider({ children }: { children: ReactNode }) {
       name: doc.profile.businessName || current.name,
       email: doc.profile.email || current.email,
       contactNumber: doc.profile.phone || current.contactNumber,
-      logo: doc.profile.logo || current.logo,
-      banner: doc.profile.banner || current.banner,
-      address: doc.profile.address || current.address,
-      area: doc.profile.area || current.area,
-      city: doc.profile.city || current.city,
+      ...(doc.profile.logo || current.logo ? { logo: doc.profile.logo || current.logo } : {}),
+      ...(doc.profile.banner || current.banner ? { banner: doc.profile.banner || current.banner } : {}),
+      ...(doc.profile.address || current.address ? { address: doc.profile.address || current.address } : {}),
+      ...(doc.profile.area || current.area ? { area: doc.profile.area || current.area } : {}),
+      ...(doc.profile.city || current.city ? { city: doc.profile.city || current.city } : {}),
       gallery: doc.profile.gallery || current.gallery || [],
     }));
   }, []);
@@ -456,6 +453,7 @@ export function usePartnerShop(): PartnerShopValue {
     return {
       profile: EMPTY_PROFILE,
       gallery: [],
+      rawGallery: [],
       hours: EMPTY_HOURS,
       area: EMPTY_AREA,
       stats: EMPTY_STATS,
@@ -472,8 +470,9 @@ export function usePartnerShop(): PartnerShopValue {
       addImage: async () => false,
       removeImage: async () => {},
       moveImage: () => {},
-      uploadLogo: async () => {},
-      uploadBanner: async () => {},
+      uploadLogo: async () => "",
+      uploadBanner: async () => "",
+      uploadGalleryPhoto: async () => "",
     };
   }
   return context;

@@ -47,7 +47,7 @@ export function OtpVerificationScreen() {
 
   const displayPhone = () => {
     const digitsOnly = targetPhone.replace(/\D/g, "");
-    if (!digitsOnly) return "+91 98765 43210";
+    if (!digitsOnly) return "your mobile number";
     const last10 = digitsOnly.slice(-10);
     return `+91 ${last10.slice(0, 5)} ${last10.slice(5)}`;
   };

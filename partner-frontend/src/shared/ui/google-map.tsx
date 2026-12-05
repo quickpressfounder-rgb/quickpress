@@ -256,6 +256,7 @@ export function GoogleMapView({
         map.off("dragend", handleDragEnd);
       };
     }
+    return undefined;
   }, [ready, engine, onPick, onCenterChange]);
 
   // 4. Redraw markers, polyline and radius whenever inputs change

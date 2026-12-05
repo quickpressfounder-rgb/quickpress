@@ -79,7 +79,7 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
     const { orders } = usePartnerOrders();
     activeOrdersCount =
       orders?.filter(
-        (o) => o.stage !== "completed" && o.stage !== "delivered" && o.stage !== "cancelled"
+        (o) => o.stage !== "completed" && String(o.stage) !== "delivered" && o.stage !== "cancelled"
       ).length || 0;
   } catch {
     activeOrdersCount = 0;
