@@ -1,5 +1,15 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 132)
+
+### Remove All Hardcoded / Seed Blog Posts
+
+1. **Removed Static Seed Blogs (`backend-python`, `website`, `admin-frontend`):**
+   - `backend-python/app/api/promotions.py`: Removed `DEFAULT_BLOGS` list and seed fallbacks from `_list_published_blogs_for_seo()` and `get_public_blog_detail()`, so only live `promotions_blogs` documents from the database are served on `/api/promotions/blogs`, `/api/seo/sitemap.xml`, and `/api/seo/blog/*`.
+   - `website/src/pages/BlogPage.tsx`: Removed `SEED_BLOGS` fallback data; added clean loading skeleton and empty state (`New QuickPress Stories Coming Soon`) when no blog posts exist yet.
+   - `admin-frontend/src/api/promotions.ts`: Removed `DEFAULT_BLOGS` constant.
+   - Verified `pytest tests/test_blog_seo.py -v` (`1 passed`), `website` Vite build, and `admin-frontend` Nitro build.
+
 ## Session: December 5, 2026 (Part 131)
 
 ### Google-Search-Ready Blog System (`/blog/:slug`, Dynamic Sitemap, Bot SSR & Admin SEO CMS)
