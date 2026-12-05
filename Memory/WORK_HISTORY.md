@@ -1,5 +1,16 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 124)
+
+### Option A Applied: WhatsApp-Only OTP Dispatch + Cloudflare-Safe `422` Error + Redis Network Wiring
+
+- Per user direction, removed Twilio/SMS fallback from `send_otp()` / `verify_phone()` in `backend-python/app/api/auth.py` and restored `backend-python/app/core/twilio_sms.py` to keep login OTP **100% WhatsApp-only** (`whatsapp_service.send_login_otp_whatsapp` / `verify_login_otp_code`).
+- Kept `HTTP_422_UNPROCESSABLE_ENTITY` (instead of `502`) when Meta WhatsApp fails so Cloudflare preserves `Access-Control-Allow-Origin` and structured JSON `detail` for Capacitor WebView (`https://localhost`) and browsers instead of triggering `"Failed to fetch"`.
+- Retained `.github/workflows/deploy.yml` `--network quickpress-net` wiring for `quickpress-redis:6379`.
+- Updated `backend-python/tests/test_partner_authentication.py` (`12 passed in 13.15s`).
+
+---
+
 ## Session: December 5, 2026 (Part 123)
 
 ### Fix `POST /api/auth/phone/send-otp` 502/CORS Failure & Add Automatic SMS Fallback

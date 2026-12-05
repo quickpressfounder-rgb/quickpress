@@ -102,38 +102,25 @@ async def test_partner_send_otp_endpoint(partner_test_users):
 
 
 @pytest.mark.asyncio
-async def test_partner_send_otp_whatsapp_blocked_falls_back_or_returns_422(partner_test_users):
-    """Ensure WhatsApp failure falls back to SMS when Twilio is configured, and never returns 502 on failure."""
+async def test_partner_send_otp_whatsapp_only_and_returns_422_on_gateway_error(partner_test_users):
+    """Ensure send-otp uses WhatsApp only and returns 422 JSON (never 502) when Meta blocks dispatch."""
     from unittest.mock import AsyncMock, patch
     from app.config import get_settings
 
     settings = get_settings()
-    orig_sid = settings.twilio_account_sid
-    orig_tok = settings.twilio_auth_token
-    orig_num = settings.twilio_phone_number
     orig_wa_id = settings.whatsapp_phone_number_id
     orig_wa_tok = settings.whatsapp_access_token
     try:
-        settings.twilio_account_sid = "ACtest000000"
-        settings.twilio_auth_token = "toktest000000"
-        settings.twilio_phone_number = "+15550000000"
         settings.whatsapp_phone_number_id = "123456"
         settings.whatsapp_access_token = "test_wa_token"
 
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            # 1. WhatsApp blocked -> SMS fallback succeeds -> 200 channel=sms
-            with (
-                patch(
-                    "app.core.whatsapp_service.whatsapp_service.send_login_otp_whatsapp",
-                    new_callable=AsyncMock,
-                    return_value=(False, "whatsapp_cloud", "Meta #200: API access blocked."),
-                ),
-                patch(
-                    "app.core.twilio_sms.send_twilio_sms_otp",
-                    new_callable=AsyncMock,
-                    return_value=(True, "twilio_sms", None),
-                ),
+            # 1. WhatsApp succeeds -> 200 channel=whatsapp
+            with patch(
+                "app.core.whatsapp_service.whatsapp_service.send_login_otp_whatsapp",
+                new_callable=AsyncMock,
+                return_value=(True, "whatsapp_cloud", None),
             ):
                 resp = await client.post(
                     "/api/auth/phone/send-otp",
@@ -142,31 +129,21 @@ async def test_partner_send_otp_whatsapp_blocked_falls_back_or_returns_422(partn
                 assert resp.status_code == 200
                 data = resp.json()
                 assert data["ok"] is True
-                assert data["channel"] == "sms"
+                assert data["channel"] == "whatsapp"
 
-            # 2. Both WhatsApp & SMS fail -> returns 422 JSON (never 502 which Cloudflare strips CORS from)
-            with (
-                patch(
-                    "app.core.whatsapp_service.whatsapp_service.send_login_otp_whatsapp",
-                    new_callable=AsyncMock,
-                    return_value=(False, "whatsapp_cloud", "Meta #200: API access blocked."),
-                ),
-                patch(
-                    "app.core.twilio_sms.send_twilio_sms_otp",
-                    new_callable=AsyncMock,
-                    return_value=(False, "sms_gateway_error", "Twilio Trial unverified"),
-                ),
+            # 2. WhatsApp blocked (Meta #200) -> returns 422 JSON (never 502 which Cloudflare strips CORS from)
+            with patch(
+                "app.core.whatsapp_service.whatsapp_service.send_login_otp_whatsapp",
+                new_callable=AsyncMock,
+                return_value=(False, "whatsapp_cloud", "Meta #200: API access blocked."),
             ):
                 resp = await client.post(
                     "/api/auth/phone/send-otp",
                     json={"phone": "+919876599997", "role": "partner"},
                 )
                 assert resp.status_code == 422
-                assert "Unable to send OTP right now" in resp.json()["detail"]
+                assert "Failed to send WhatsApp OTP" in resp.json()["detail"]
     finally:
-        settings.twilio_account_sid = orig_sid
-        settings.twilio_auth_token = orig_tok
-        settings.twilio_phone_number = orig_num
         settings.whatsapp_phone_number_id = orig_wa_id
         settings.whatsapp_access_token = orig_wa_tok
 

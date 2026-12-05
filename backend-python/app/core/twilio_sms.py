@@ -48,7 +48,7 @@ def is_test_otp_allowed() -> bool:
 def verify_stored_otp(phone: str, code: str) -> bool:
     """Validates submitted OTP code against stored code and expiry."""
     code_clean = str(code).strip()
-    if is_test_otp_allowed() and code_clean == "706513":
+    if _is_test_otp_allowed() and code_clean == "706513":
         return True
     
     entry = _OTP_STORE.get(phone)
@@ -71,7 +71,7 @@ def verify_stored_otp(phone: str, code: str) -> bool:
 async def verify_phone_otp_code(phone: str, code: str) -> bool:
     """Validates OTP against Twilio Verify API or in-memory store."""
     code_clean = str(code).strip()
-    if is_test_otp_allowed() and code_clean == "706513":
+    if _is_test_otp_allowed() and code_clean == "706513":
         return True
     import os
     settings = get_settings()
@@ -110,26 +110,10 @@ async def send_twilio_sms_otp(phone: str, role: str = "customer") -> Tuple[bool,
     otp_code = generate_otp_code(6)
     store_otp(phone, otp_code, ttl_seconds=settings.otp_ttl_seconds)
 
-    try:
-        from app.db.omni_channel_repositories import omni_channel_repo
-        clean_phone = "".join(filter(str.isdigit, str(phone or "")))
-        if len(clean_phone) == 10:
-            clean_phone = f"91{clean_phone}"
-        if clean_phone:
-            await omni_channel_repo.store_phone_otp(
-                phone=clean_phone,
-                code=otp_code,
-                ttl_seconds=settings.otp_ttl_seconds or 300,
-                role=role,
-            )
-    except Exception as exc:
-        _log.warning("Non-blocking OTP DB sync skipped: %s", exc)
-
     twilio_sid = (settings.twilio_account_sid or os.getenv("TWILIO_ACCOUNT_SID") or "").strip()
     twilio_token = (settings.twilio_auth_token or os.getenv("TWILIO_AUTH_TOKEN") or "").strip()
     twilio_verify_sid = (settings.twilio_verify_service_sid or os.getenv("TWILIO_VERIFY_SERVICE_SID") or "").strip()
     twilio_number = (settings.twilio_phone_number or os.getenv("TWILIO_PHONE_NUMBER") or "").strip()
-    last_error: Optional[str] = None
 
     # 1. Twilio Verify Service (Managed OTP Delivery)
     if twilio_sid and twilio_token and twilio_verify_sid:
@@ -143,10 +127,8 @@ async def send_twilio_sms_otp(phone: str, role: str = "customer") -> Tuple[bool,
                     _log.info("Twilio Verify SMS dispatched successfully to %s", phone)
                     return True, "twilio_verify", None
                 error_text = resp.text
-                last_error = f"Twilio Verify ({resp.status_code}): {error_text}"
                 _log.warning("Twilio Verify API returned %s: %s. Falling back to SMS.", resp.status_code, error_text)
         except Exception as exc:
-            last_error = str(exc)
             _log.warning("Twilio Verify request failed (%s). Falling back to SMS.", exc)
 
     # 2. Twilio Programmable SMS API (Direct SMS dispatch)
@@ -169,15 +151,8 @@ async def send_twilio_sms_otp(phone: str, role: str = "customer") -> Tuple[bool,
                     _log.info("Twilio SMS OTP %s dispatched successfully to %s", otp_code, phone)
                     return True, "twilio_sms", None
                 error_body = resp.text
-                try:
-                    err_json = resp.json()
-                    error_body = str(err_json.get("message") or error_body)
-                except Exception:
-                    pass
-                last_error = f"Twilio SMS ({resp.status_code}): {error_body}"
                 _log.warning("Twilio Programmable SMS API returned %s: %s. Falling back to alternate gateways.", resp.status_code, error_body)
         except Exception as exc:
-            last_error = str(exc)
             _log.warning("Twilio SMS request failed (%s). Falling back to alternate gateways.", exc)
 
     # 3. Indian Gateway: Fast2SMS (Optional fallback if configured)
@@ -203,10 +178,8 @@ async def send_twilio_sms_otp(phone: str, role: str = "customer") -> Tuple[bool,
                     _log.info("Fast2SMS OTP %s dispatched successfully to %s", otp_code, phone)
                     return True, "fast2sms", None
                 err_msg = str(data.get("message") or resp.text)
-                last_error = f"Fast2SMS: {err_msg}"
                 _log.warning("Fast2SMS API returned: %s. Falling back to next gateway.", data)
         except Exception as exc:
-            last_error = str(exc)
             _log.warning("Fast2SMS request failed (%s). Falling back to next gateway.", exc)
 
     # 4. Indian Gateway: 2Factor.in (Optional fallback if configured)
@@ -226,9 +199,6 @@ async def send_twilio_sms_otp(phone: str, role: str = "customer") -> Tuple[bool,
         except Exception as exc:
             _log.error("2Factor request failed: %s", exc)
             return False, "2factor_error", str(exc)
-
-    if last_error:
-        return False, "sms_gateway_error", last_error
 
     # 5. Live Gateway Missing: No mock OTP allowed. Real SMS gateway is required.
     _log.error(

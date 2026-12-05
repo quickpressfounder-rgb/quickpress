@@ -396,67 +396,20 @@ async def send_otp(payload: SendOtpRequest) -> SendOtpResponse:
     except Exception:
         existing = None
 
-    requested_channel = (payload.channel or settings.otp_provider or "whatsapp").strip().lower()
-    if requested_channel not in ("whatsapp", "sms"):
-        requested_channel = "whatsapp"
-
-    from app.core.twilio_sms import send_twilio_sms_otp
-    import os
-
-    twilio_configured = bool(
-        (settings.twilio_account_sid or os.getenv("TWILIO_ACCOUNT_SID") or "").strip()
-        and (settings.twilio_auth_token or os.getenv("TWILIO_AUTH_TOKEN") or "").strip()
-        and (
-            (settings.twilio_phone_number or os.getenv("TWILIO_PHONE_NUMBER") or "").strip()
-            or (settings.twilio_verify_service_sid or os.getenv("TWILIO_VERIFY_SERVICE_SID") or "").strip()
-        )
+    ok, provider, err = await whatsapp_service.send_login_otp_whatsapp(
+        phone=phone,
+        role=payload.role.value,
+        ttl_seconds=settings.otp_ttl_seconds,
     )
-    sms_configured = settings.fast2sms_configured or settings.msg91_configured or twilio_configured
-
-    async def _dispatch_sms_otp() -> tuple[bool, str, str | None]:
-        if settings.fast2sms_configured or settings.msg91_configured:
-            sms_ok, _otp_code, sms_provider, sms_err = await sms_service.send_phone_otp_sms(
-                phone, role=payload.role.value, otp_length=6
-            )
-            if sms_ok:
-                return True, sms_provider, None
-            if not twilio_configured:
-                return False, sms_provider, sms_err
-        if twilio_configured:
-            return await send_twilio_sms_otp(phone, role=payload.role.value)
-        return False, "unconfigured", "SMS gateway is not configured."
-
-    if requested_channel == "sms" and sms_configured:
-        ok, provider, err = await _dispatch_sms_otp()
-        used_channel = "sms"
-    else:
-        ok, provider, err = await whatsapp_service.send_login_otp_whatsapp(
-            phone=phone,
-            role=payload.role.value,
-            ttl_seconds=settings.otp_ttl_seconds,
-        )
-        used_channel = "whatsapp"
-
-        # Automatic fallback to SMS if WhatsApp dispatch fails (e.g. Meta #200 blocked)
-        if not ok and sms_configured:
-            wa_err = err
-            _log.warning("WhatsApp OTP failed (%s). Attempting automatic SMS OTP fallback...", wa_err)
-            sms_ok, sms_provider, sms_err = await _dispatch_sms_otp()
-            if sms_ok:
-                ok = True
-                provider = sms_provider
-                err = None
-                used_channel = "sms"
-            else:
-                err = f"WhatsApp failed ({wa_err}); SMS fallback failed ({sms_err})"
+    used_channel = "whatsapp"
 
     if not ok:
-        _log.warning("OTP Dispatch failed via %s (%s): %s", used_channel, provider, err)
-        if settings.whatsapp_configured or sms_configured:
+        _log.warning("WhatsApp OTP Dispatch failed (%s): %s", provider, err)
+        if settings.whatsapp_configured:
             # Never return HTTP 502 from FastAPI behind Cloudflare (Cloudflare strips CORS headers on 502)
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Unable to send OTP right now: {err or 'OTP gateway unavailable'}. Please try Login with Google or check OTP gateway settings.",
+                detail=f"Failed to send WhatsApp OTP: {err or 'WhatsApp Gateway unavailable'}. Please try again or use Login with Google.",
             )
 
     return SendOtpResponse(
@@ -527,11 +480,6 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
         is_valid, verify_msg = True, "Dev sandbox OTP bypass verified."
     else:
         is_valid, verify_msg = await whatsapp_service.verify_login_otp_code(phone, clean_code)
-        if not is_valid:
-            from app.core.twilio_sms import verify_phone_otp_code
-
-            if await verify_phone_otp_code(phone, clean_code):
-                is_valid, verify_msg = True, "SMS OTP verified successfully."
 
     if not is_valid:
         failures, lock_time = rate_limiter.record_failed_attempt(f"otp:{phone}", max_failures=5, lock_duration=300)
