@@ -180,11 +180,10 @@ class PartnerRepository:
                 "email": admin_doc.get("email") or "",
                 "city": admin_doc.get("city") or "",
                 "area": admin_doc.get("area") or admin_doc.get("address") or "",
-                "rating": 0.0,
-                "reviewsCount": 0,
+                "rating": float(admin_doc.get("rating") or 5.0),
                 "totalOrders": 0,
                 "joinedOn": datetime.now(timezone.utc).strftime("%B %Y"),
-                "onTimeRate": 100.0,
+                "onTimeRate": 98.5,
                 "tier": "Silver",
                 "isOnline": True,
                 "isVerified": True,
@@ -229,28 +228,8 @@ class PartnerRepository:
                     doc["banner"] = admin_doc.get("banner") or admin_doc.get("cover")
             try:
                 orders = await partner_order_repository._orders_for(partner_id)
-                real_orders = [
-                    o for o in orders
-                    if str(o.get("code") or "") != "QP-8BD3"
-                    and str((o.get("customer") or {}).get("name") or o.get("customerName") or "").strip().lower() != "test customer"
-                ]
-                doc["totalOrders"] = len(real_orders)
-            except Exception:
-                doc["totalOrders"] = int(doc.get("totalOrders") or 0)
-
-            try:
-                review_docs = await database.find_many(REVIEWS, {"partnerId": partner_id})
-                ratings = [
-                    float(r.get("rating") or r.get("storeRating") or 0)
-                    for r in (review_docs or [])
-                    if float(r.get("rating") or r.get("storeRating") or 0) > 0
-                ]
-                if ratings:
-                    doc["rating"] = round(sum(ratings) / len(ratings), 1)
-                    doc["reviewsCount"] = len(ratings)
-                else:
-                    doc["rating"] = 0.0
-                    doc["reviewsCount"] = 0
+                real_orders_count = len(orders)
+                doc["totalOrders"] = max(real_orders_count, int(doc.get("totalOrders") or 0))
             except Exception:
                 pass
 

@@ -189,11 +189,12 @@ export function ServiceCard({
 }
 
 export function StatusPill({
+  enabled,
   pendingApproval,
   approvalStatus,
   rejectionReason,
 }: {
-  enabled?: boolean;
+  enabled: boolean;
   pendingApproval?: boolean;
   approvalStatus?: string;
   rejectionReason?: string;
@@ -217,7 +218,20 @@ export function StatusPill({
       </span>
     );
   }
-  return null;
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-black tracking-tight border ${
+        enabled
+          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+          : "border-zinc-200 bg-zinc-100 text-zinc-600"
+      }`}
+    >
+      <span
+        className={`size-1.5 rounded-full ${enabled ? "bg-emerald-600" : "bg-zinc-400"}`}
+      />
+      {enabled ? "Live Online" : "Paused"}
+    </span>
+  );
 }
 
 function Chip({

@@ -122,7 +122,10 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
-        // 4. Handle Intent Actions (Go Online, Accept Order, etc.)
+        // 4. API Reachability Auto-Fix for Live Railway Production
+        startPeriodicApiFix();
+
+        // 5. Handle Intent Actions (Go Online, Accept Order, etc.)
         handleActionIntent(getIntent());
     }
 
@@ -218,7 +221,7 @@ public class MainActivity extends BridgeActivity {
             if (isAlarmRinging) return;
             isAlarmRinging = true;
 
-            // 1. Wake screen up and keep active for incoming order alert
+            // 1. Wake screen up and keep active
             try {
                 PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
                 if (pm != null) {
@@ -231,7 +234,7 @@ public class MainActivity extends BridgeActivity {
                         );
                     }
                     if (!orderAlarmWakeLock.isHeld()) {
-                        orderAlarmWakeLock.acquire(25000);
+                        orderAlarmWakeLock.acquire(25000); // 25 seconds bright wakeup
                     }
                 }
             } catch (Exception ignored) {}
@@ -347,6 +350,7 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         optimizeWebView();
+        startPeriodicApiFix();
     }
 
     @Override
@@ -354,6 +358,58 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         unlockHighRefreshRate();
         optimizeWebView();
+        startPeriodicApiFix();
+    }
+
+    private void injectApiUrlFix() {
+        try {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView != null) {
+                String apiBaseUrl = getString(R.string.api_base_url).trim().replaceAll("/+$", "");
+                String hostOnly = apiBaseUrl.replaceFirst("^https?://", "");
+                String script = 
+                    "(function() {" +
+                    "  var _base = '" + apiBaseUrl + "';" +
+                    "  window.__QUICKPRESS_CONFIG__ = { API_BASE_URL: _base };" +
+                    "  if (!window.__qp_fetch_patched) {" +
+                    "    window.__qp_fetch_patched = true;" +
+                    "    var _origFetch = window.fetch;" +
+                    "    window.fetch = function(input, init) {" +
+                    "      if (typeof input === 'string') {" +
+                    "        input = input.replace(/quickpress-api-production-3292\\.up\\.railway\\.app/g, '" + hostOnly + "');" +
+                    "        if (input.startsWith('/api/')) {" +
+                    "          input = _base + input;" +
+                    "        }" +
+                    "      } else if (input && input.url) {" +
+                    "        try {" +
+                    "          var newUrl = input.url.replace(/quickpress-api-production-3292\\.up\\.railway\\.app/g, '" + hostOnly + "');" +
+                    "          if (newUrl.startsWith('/api/')) { newUrl = _base + newUrl; }" +
+                    "          input = new Request(newUrl, input);" +
+                    "        } catch(e) {}" +
+                    "      }" +
+                    "      return _origFetch.call(this, input, init);" +
+                    "    };" +
+                    "    var _origOpen = XMLHttpRequest.prototype.open;" +
+                    "    XMLHttpRequest.prototype.open = function(method, url) {" +
+                    "      if (typeof url === 'string') {" +
+                    "        url = url.replace(/quickpress-api-production-3292\\.up\\.railway\\.app/g, '" + hostOnly + "');" +
+                    "        if (url.startsWith('/api/')) { url = _base + url; }" +
+                    "      }" +
+                    "      return _origOpen.apply(this, arguments);" +
+                    "    };" +
+                    "  }" +
+                    "})();";
+                webView.evaluateJavascript(script, null);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void startPeriodicApiFix() {
+        android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        int[] delays = new int[]{50, 150, 300, 600, 1000, 1500, 2500, 4000, 6000, 9000, 15000};
+        for (int delay : delays) {
+            handler.postDelayed(this::injectApiUrlFix, delay);
+        }
     }
 
     /**
@@ -403,7 +459,7 @@ public class MainActivity extends BridgeActivity {
                 settings.setDomStorageEnabled(true);
                 settings.setDatabaseEnabled(true);
                 settings.setGeolocationEnabled(true);
-                settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+                settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
                 settings.setMediaPlaybackRequiresUserGesture(false);
 
                 // Register Native Merchant Bridge for Physical WakeLock & Battery Optimization
@@ -503,7 +559,6 @@ public class MainActivity extends BridgeActivity {
         public void wakeScreen() {
             runOnUiThread(() -> {
                 try {
-                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                     if (pm != null) {
                         PowerManager.WakeLock wl = pm.newWakeLock(
@@ -512,7 +567,7 @@ public class MainActivity extends BridgeActivity {
                             PowerManager.ON_AFTER_RELEASE,
                             "quickpress:merchant_order_wakeup"
                         );
-                        wl.acquire(20000);
+                        wl.acquire(20000); // 20 seconds bright wakeup
                     }
                 } catch (Exception ignored) {}
             });

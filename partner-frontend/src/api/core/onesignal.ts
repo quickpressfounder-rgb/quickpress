@@ -8,7 +8,6 @@
  */
 
 import { startOrderAlarm } from "@/lib/order-alarm";
-import { apiBaseUrl } from "./config";
 
 export const ONESIGNAL_APP_ID =
   (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_ONESIGNAL_APP_ID) ||
@@ -103,7 +102,7 @@ async function syncPlayerIdWithBackend(playerId: string): Promise<void> {
       localStorage.getItem("qp_access_token");
     if (!token) return;
 
-    await fetch(`${apiBaseUrl()}/api/notifications/onesignal/player-id`, {
+    await fetch("/api/notifications/onesignal/player-id", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

@@ -167,7 +167,7 @@ export function MerchantPermissionsScreen() {
     toast.success("Battery optimization disabled for instant order alerts");
     try {
       requestIgnoreBatteryOptimization();
-    } catch { }
+    } catch {}
   };
 
   const handleAllowNotifications = () => {
@@ -179,7 +179,7 @@ export function MerchantPermissionsScreen() {
         Notification.requestPermission();
       }
       openNotificationSettings();
-    } catch { }
+    } catch {}
   };
 
   const handleAllowOverlay = () => {
@@ -188,7 +188,7 @@ export function MerchantPermissionsScreen() {
     toast.success("Order screen popup overlay enabled");
     try {
       requestOverlayPermission();
-    } catch { }
+    } catch {}
   };
 
   const handleAllowLocation = () => {
@@ -198,13 +198,13 @@ export function MerchantPermissionsScreen() {
     try {
       if (typeof navigator !== "undefined" && navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
-          () => { },
-          () => { },
+          () => {},
+          () => {},
           { timeout: 5000 }
         );
       }
       requestLocationPermission();
-    } catch { }
+    } catch {}
   };
 
   const handleAllowCamera = () => {
@@ -213,10 +213,10 @@ export function MerchantPermissionsScreen() {
     toast.success("Camera enabled for tag scanning");
     try {
       if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
-        navigator.mediaDevices.getUserMedia({ video: true }).catch(() => { });
+        navigator.mediaDevices.getUserMedia({ video: true }).catch(() => {});
       }
       requestCameraPermission();
-    } catch { }
+    } catch {}
   };
 
   const handleToggleSoundTest = () => {
@@ -349,10 +349,11 @@ export function MerchantPermissionsScreen() {
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <div
-                    className={`flex size-10 shrink-0 items-center justify-center rounded-xl border ${item.isAllowed
+                    className={`flex size-10 shrink-0 items-center justify-center rounded-xl border ${
+                      item.isAllowed
                         ? "bg-zinc-100 text-zinc-900 border-zinc-200"
                         : "bg-zinc-50 text-zinc-600 border-zinc-200"
-                      }`}
+                    }`}
                   >
                     <Icon className="size-5" />
                   </div>
@@ -411,10 +412,11 @@ export function MerchantPermissionsScreen() {
           <button
             type="button"
             onClick={handleToggleSoundTest}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-xs ${isTestingSound
+            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-xs ${
+              isTestingSound
                 ? "bg-red-600 text-white hover:bg-red-700 animate-pulse"
                 : "bg-zinc-950 text-white hover:bg-black active:scale-95"
-              }`}
+            }`}
           >
             {isTestingSound ? (
               <>
