@@ -1,5 +1,14 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 122)
+
+### Partner Android APK Version Bump (`versionCode 4`, `1.0.4`) to Fix Downgrade Install Error
+
+- Bumped `versionCode 4` and `versionName "1.0.4"` in `partner-frontend/android/app/build.gradle` (and `"version": "1.0.4"` in `partner-frontend/package.json`) so existing devices running release `v1.0.2` or `v1.0.3` can update cleanly without Android's `"App not installed as package appears to be invalid"` (`INSTALL_FAILED_VERSION_DOWNGRADE`) error.
+- Built, signed (`apksigner verify` v2+v3 passed), zipalign-verified, and live-uploaded `apks/QuickPress-Partner.apk` (`18,039,567` bytes) & `apks/QuickPress-Partner.aab` (`17,641,103` bytes), confirmed `HTTP/2 200` on `https://withquickpress.com/apks/QuickPress-Partner.apk`.
+
+---
+
 ## Session: December 5, 2026 (Part 121)
 
 ### Reverted Last 3 Commits Back to `376c0945` State (`Part 117`)
