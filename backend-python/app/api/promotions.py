@@ -9,12 +9,16 @@ Supports targeting for Riders (Captains), Customers, Partners, or Platform-wide.
 
 from __future__ import annotations
 
+import html
+import json
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app.core.deps import require_roles
@@ -394,6 +398,9 @@ class BlogPayload(BaseModel):
     author: str = "QuickPress Editorial Team"
     authorRole: str = "Staff Writer"
     readTime: str = "4 min read"
+    seoTitle: Optional[str] = ""
+    metaDescription: Optional[str] = ""
+    focusKeywords: Optional[str] = ""
     isSlider: bool = False
     isFeatured: bool = False
     priority: int = 1
@@ -560,6 +567,106 @@ async def admin_delete_banner(banner_id: str, _user: User = Depends(require_role
 #  BLOG ENDPOINTS (Public & Admin Blog Management with Slider & Video)
 # =========================================================================
 
+SITE_ORIGIN = "https://withquickpress.com"
+
+
+def _slugify_blog(raw_slug: Optional[str], title: str) -> str:
+    base = (raw_slug or "").strip() or (title or "").strip()
+    cleaned = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")
+    return cleaned or f"story-{uuid4().hex[:8]}"
+
+
+async def _ensure_unique_blog_slug(candidate: str, exclude_blog_id: Optional[str] = None) -> str:
+    slug = candidate
+    existing = await database.find_many("promotions_blogs") or []
+    taken = {
+        str(doc.get("slug") or "").strip().lower()
+        for doc in existing
+        if doc.get("_id") != exclude_blog_id and doc.get("id") != exclude_blog_id
+    }
+    if slug not in taken:
+        return slug
+    suffix = 2
+    while f"{slug}-{suffix}" in taken:
+        suffix += 1
+    return f"{slug}-{suffix}"
+
+
+async def _list_published_blogs_for_seo(
+    category: Optional[str] = None,
+    is_slider: Optional[bool] = None,
+) -> List[Dict[str, Any]]:
+    """Return active DB blogs merged with non-overridden seed blogs, sorted by priority."""
+    db_docs = await database.find_many("promotions_blogs") or []
+    seen_keys = set()
+    active_blogs: List[Dict[str, Any]] = []
+
+    for doc in db_docs:
+        slug_key = str(doc.get("slug") or "").strip().lower()
+        id_key = str(doc.get("id") or doc.get("_id") or "").strip()
+        if slug_key:
+            seen_keys.add(slug_key)
+        if id_key:
+            seen_keys.add(id_key)
+        if doc.get("isActive", True):
+            active_blogs.append(doc)
+
+    for seed in DEFAULT_BLOGS:
+        s_slug = str(seed.get("slug") or "").strip().lower()
+        s_id = str(seed.get("id") or seed.get("_id") or "").strip()
+        if s_slug in seen_keys or s_id in seen_keys:
+            continue
+        if seed.get("isActive", True):
+            active_blogs.append(dict(seed))
+
+    if category and category.lower() != "all":
+        active_blogs = [
+            b for b in active_blogs
+            if str(b.get("category") or "").strip().lower() == category.strip().lower()
+        ]
+    if is_slider is not None:
+        active_blogs = [b for b in active_blogs if bool(b.get("isSlider")) is bool(is_slider)]
+
+    active_blogs.sort(key=lambda x: int(x.get("priority", 99)))
+    return active_blogs
+
+
+def _safe_json_ld(payload: Dict[str, Any]) -> str:
+    return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+
+
+def _format_blog_content_html(content: str) -> str:
+    blocks: List[str] = []
+    for raw_block in re.split(r"\n\s*\n", (content or "").strip()):
+        block = raw_block.strip()
+        if not block:
+            continue
+        if block.startswith("### "):
+            blocks.append(f"<h3>{html.escape(block[4:].strip())}</h3>")
+        elif block.startswith("## "):
+            blocks.append(f"<h2>{html.escape(block[3:].strip())}</h2>")
+        elif block.startswith("# "):
+            blocks.append(f"<h2>{html.escape(block[2:].strip())}</h2>")
+        elif all(line.strip().startswith(("- ", "* ")) for line in block.splitlines() if line.strip()):
+            items = "".join(
+                f"<li>{html.escape(line.strip()[2:].strip())}</li>"
+                for line in block.splitlines()
+                if line.strip()
+            )
+            blocks.append(f"<ul>{items}</ul>")
+        else:
+            escaped_lines = "<br />".join(html.escape(ln) for ln in block.splitlines())
+            blocks.append(f"<p>{escaped_lines}</p>")
+    return "\n".join(blocks)
+
+
+def _iso_date_only(value: Optional[str]) -> str:
+    raw = str(value or "").strip()
+    if len(raw) >= 10 and raw[4] == "-" and raw[7] == "-":
+        return raw[:10]
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
 @router.get("/promotions/blogs")
 async def get_public_blogs(
     category: Optional[str] = Query(None),
@@ -567,16 +674,7 @@ async def get_public_blogs(
 ):
     """Public: Get active blogs with optional category and slider filter."""
     try:
-        query: Dict[str, Any] = {"isActive": True}
-        if category and category.lower() != "all":
-            query["category"] = category
-        if isSlider is not None:
-            query["isSlider"] = isSlider
-
-        docs = await database.find_many("promotions_blogs", query)
-        docs = docs or []
-        docs.sort(key=lambda x: int(x.get("priority", 99)))
-        return docs
+        return await _list_published_blogs_for_seo(category=category, is_slider=isSlider)
     except Exception as err:
         logger.warning("Error fetching public blogs: %s", err)
         return []
@@ -597,7 +695,7 @@ async def get_public_blog_detail(blog_id_or_slug: str):
                 (b for b in DEFAULT_BLOGS if b.get("slug") == blog_id_or_slug or b.get("id") == blog_id_or_slug or b.get("_id") == blog_id_or_slug),
                 None
             )
-        if not doc:
+        if not doc or doc.get("isActive") is False:
             raise HTTPException(status_code=404, detail="Blog post not found.")
         return doc
     except HTTPException:
@@ -628,9 +726,10 @@ async def admin_list_blogs(_user: User = Depends(require_roles(Role.admin))):
 
 @router.post("/admin/promotions/blogs", status_code=status.HTTP_201_CREATED)
 async def admin_create_blog(payload: BlogPayload, _user: User = Depends(require_roles(Role.admin))):
-    """Admin: Create a new blog post."""
+    """Admin: Create a new blog post with unique SEO slug."""
     blog_id = f"blog_{uuid4().hex[:10]}"
-    slug = payload.slug.strip() if payload.slug and payload.slug.strip() else payload.title.lower().replace(" ", "-").replace(":", "").replace("?", "")
+    base_slug = _slugify_blog(payload.slug, payload.title)
+    slug = await _ensure_unique_blog_slug(base_slug)
     doc = {
         "_id": blog_id,
         "id": blog_id,
@@ -646,7 +745,8 @@ async def admin_create_blog(payload: BlogPayload, _user: User = Depends(require_
 @router.put("/admin/promotions/blogs/{blog_id}")
 async def admin_update_blog(blog_id: str, payload: BlogPayload, _user: User = Depends(require_roles(Role.admin))):
     """Admin: Update an existing blog post."""
-    slug = payload.slug.strip() if payload.slug and payload.slug.strip() else payload.title.lower().replace(" ", "-").replace(":", "").replace("?", "")
+    base_slug = _slugify_blog(payload.slug, payload.title)
+    slug = await _ensure_unique_blog_slug(base_slug, exclude_blog_id=blog_id)
     changes = {
         **payload.model_dump(),
         "slug": slug,
@@ -671,3 +771,265 @@ async def admin_delete_blog(blog_id: str, _user: User = Depends(require_roles(Ro
     if not res:
         res = await database.delete_one("promotions_blogs", {"id": blog_id})
     return {"ok": True, "deleted": blog_id}
+
+
+# =========================================================================
+#  GOOGLE SEO: DYNAMIC XML SITEMAP & BOT-FRIENDLY BLOG SSR PAGES
+# =========================================================================
+
+@router.get("/seo/sitemap.xml", response_class=Response)
+async def get_dynamic_sitemap():
+    """Public XML Sitemap combining core QuickPress routes and all live published blog posts."""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    static_entries = [
+        (f"{SITE_ORIGIN}/", today, "daily", "1.0"),
+        (f"{SITE_ORIGIN}/blog", today, "daily", "0.95"),
+        (f"{SITE_ORIGIN}/b2b", today, "weekly", "0.85"),
+        (f"{SITE_ORIGIN}/about", today, "monthly", "0.75"),
+        (f"{SITE_ORIGIN}/who-we-are", today, "monthly", "0.75"),
+        (f"{SITE_ORIGIN}/careers", today, "weekly", "0.75"),
+        (f"{SITE_ORIGIN}/contact", today, "monthly", "0.7"),
+        (f"{SITE_ORIGIN}/investor-relations", today, "monthly", "0.65"),
+        (f"{SITE_ORIGIN}/privacy", today, "monthly", "0.5"),
+        (f"{SITE_ORIGIN}/terms", today, "monthly", "0.5"),
+    ]
+
+    xml_lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+        '        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+    ]
+    for loc, lastmod, changefreq, prio in static_entries:
+        xml_lines.extend([
+            "  <url>",
+            f"    <loc>{html.escape(loc)}</loc>",
+            f"    <lastmod>{html.escape(lastmod)}</lastmod>",
+            f"    <changefreq>{changefreq}</changefreq>",
+            f"    <priority>{prio}</priority>",
+            "  </url>",
+        ])
+
+    blogs = await _list_published_blogs_for_seo()
+    for blog in blogs:
+        slug = _slugify_blog(blog.get("slug"), str(blog.get("title") or "story"))
+        loc = f"{SITE_ORIGIN}/blog/{slug}"
+        lastmod = _iso_date_only(blog.get("updatedAt") or blog.get("createdAt"))
+        cover = str(blog.get("coverImage") or "").strip()
+        title = str(blog.get("title") or "").strip()
+        xml_lines.extend([
+            "  <url>",
+            f"    <loc>{html.escape(loc)}</loc>",
+            f"    <lastmod>{html.escape(lastmod)}</lastmod>",
+            "    <changefreq>weekly</changefreq>",
+            "    <priority>0.85</priority>",
+        ])
+        if cover.startswith("http"):
+            xml_lines.extend([
+                "    <image:image>",
+                f"      <image:loc>{html.escape(cover)}</image:loc>",
+                f"      <image:title>{html.escape(title)}</image:title>",
+                "    </image:image>",
+            ])
+        xml_lines.append("  </url>")
+
+    xml_lines.append("</urlset>")
+    return Response(
+        content="\n".join(xml_lines),
+        media_type="application/xml; charset=utf-8",
+        headers={"Cache-Control": "public, max-age=300"},
+    )
+
+
+@router.get("/seo/blog", response_class=HTMLResponse)
+async def render_blog_index_seo():
+    """Crawler-friendly HTML index page for https://withquickpress.com/blog."""
+    blogs = await _list_published_blogs_for_seo()
+    canonical = f"{SITE_ORIGIN}/blog"
+    page_title = "QuickPress Blog & Stories — Laundry Tech, Garment Care & Founder Insights"
+    page_desc = (
+        "Read QuickPress stories on on-demand laundry, fabric restoration science, hyperlocal logistics, "
+        "laundromat partner empowerment, and sustainable garment care across India."
+    )
+    json_ld = _safe_json_ld({
+        "@context": "https://schema.org",
+        "@type": "Blog",
+        "name": "QuickPress Blog & Stories",
+        "url": canonical,
+        "description": page_desc,
+        "publisher": {
+            "@type": "Organization",
+            "name": "QuickPress",
+            "url": SITE_ORIGIN,
+            "logo": {"@type": "ImageObject", "url": f"{SITE_ORIGIN}/quickpress-logo.png"},
+        },
+        "blogPost": [
+            {
+                "@type": "BlogPosting",
+                "headline": b.get("title") or "",
+                "url": f"{SITE_ORIGIN}/blog/{_slugify_blog(b.get('slug'), str(b.get('title') or ''))}",
+                "datePublished": b.get("createdAt") or now_iso(),
+                "author": {"@type": "Person", "name": b.get("author") or "QuickPress Editorial Team"},
+            }
+            for b in blogs
+        ],
+    })
+    cards_html = "\n".join(
+        f"""<article style="margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid #e4e4e7;">
+  <h2><a href="{SITE_ORIGIN}/blog/{html.escape(_slugify_blog(b.get('slug'), str(b.get('title') or '')))}">{html.escape(str(b.get('title') or ''))}</a></h2>
+  <p>{html.escape(str(b.get('excerpt') or ''))}</p>
+  <small>{html.escape(str(b.get('category') or 'Company News'))} • {html.escape(str(b.get('author') or 'QuickPress'))} • {html.escape(_iso_date_only(b.get('createdAt')))}</small>
+</article>"""
+        for b in blogs
+    )
+    doc_html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{html.escape(page_title)}</title>
+  <meta name="description" content="{html.escape(page_desc)}" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <link rel="canonical" href="{canonical}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="QuickPress" />
+  <meta property="og:title" content="{html.escape(page_title)}" />
+  <meta property="og:description" content="{html.escape(page_desc)}" />
+  <meta property="og:url" content="{canonical}" />
+  <meta property="og:image" content="{SITE_ORIGIN}/og-image.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">{json_ld}</script>
+</head>
+<body style="font-family:system-ui,-apple-system,sans-serif;max-width:860px;margin:0 auto;padding:32px 20px;line-height:1.6;color:#111827;">
+  <header style="margin-bottom:32px;">
+    <a href="{SITE_ORIGIN}/">QuickPress Home</a> / <span>Blog</span>
+    <h1>QuickPress Blog &amp; Stories</h1>
+    <p>{html.escape(page_desc)}</p>
+  </header>
+  <main>
+    {cards_html}
+  </main>
+</body>
+</html>"""
+    return HTMLResponse(content=doc_html, status_code=200)
+
+
+@router.get("/seo/blog/{blog_id_or_slug}", response_class=HTMLResponse)
+async def render_blog_article_seo(blog_id_or_slug: str):
+    """Crawler-friendly SSR HTML with full OpenGraph, Canonical & BlogPosting JSON-LD."""
+    try:
+        blog = await get_public_blog_detail(blog_id_or_slug)
+    except HTTPException:
+        not_found_html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Article Not Found | QuickPress Blog</title>
+  <meta name="robots" content="noindex, follow" />
+</head>
+<body style="font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:20px;">
+  <h1>Article Not Found</h1>
+  <p>The requested blog post could not be found.</p>
+  <a href="{SITE_ORIGIN}/blog">Back to QuickPress Blog</a>
+</body>
+</html>"""
+        return HTMLResponse(content=not_found_html, status_code=404)
+
+    slug = _slugify_blog(blog.get("slug"), str(blog.get("title") or "story"))
+    canonical = f"{SITE_ORIGIN}/blog/{slug}"
+    title = str(blog.get("title") or "QuickPress Blog Story").strip()
+    seo_title = str(blog.get("seoTitle") or "").strip() or f"{title} | QuickPress Blog"
+    meta_desc = (
+        str(blog.get("metaDescription") or "").strip()
+        or str(blog.get("excerpt") or "").strip()
+        or str(blog.get("content") or "")[:160].strip()
+    )
+    keywords = str(blog.get("focusKeywords") or "").strip()
+    cover = str(blog.get("coverImage") or f"{SITE_ORIGIN}/og-image.jpg").strip()
+    author = str(blog.get("author") or "QuickPress Editorial Team").strip()
+    author_role = str(blog.get("authorRole") or "QuickPress").strip()
+    category = str(blog.get("category") or "Company News").strip()
+    published = str(blog.get("createdAt") or now_iso())
+    modified = str(blog.get("updatedAt") or published)
+
+    blog_ld = _safe_json_ld({
+        "@context": "https://schema.org",
+        "@type": "BlogPosting",
+        "mainEntityOfPage": {"@type": "WebPage", "@id": canonical},
+        "headline": title,
+        "description": meta_desc,
+        "image": [cover],
+        "articleSection": category,
+        **({"keywords": keywords} if keywords else {}),
+        "author": {"@type": "Person", "name": author, "jobTitle": author_role},
+        "publisher": {
+            "@type": "Organization",
+            "name": "QuickPress",
+            "url": SITE_ORIGIN,
+            "logo": {"@type": "ImageObject", "url": f"{SITE_ORIGIN}/quickpress-logo.png"},
+        },
+        "datePublished": published,
+        "dateModified": modified,
+    })
+    breadcrumb_ld = _safe_json_ld({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": f"{SITE_ORIGIN}/"},
+            {"@type": "ListItem", "position": 2, "name": "Blog", "item": f"{SITE_ORIGIN}/blog"},
+            {"@type": "ListItem", "position": 3, "name": title, "item": canonical},
+        ],
+    })
+    body_html = _format_blog_content_html(str(blog.get("content") or blog.get("excerpt") or ""))
+    related = [
+        b for b in await _list_published_blogs_for_seo()
+        if _slugify_blog(b.get("slug"), str(b.get("title") or "")) != slug
+    ][:4]
+    related_html = "".join(
+        f'<li><a href="{SITE_ORIGIN}/blog/{html.escape(_slugify_blog(b.get("slug"), str(b.get("title") or "")))}">'
+        f'{html.escape(str(b.get("title") or ""))}</a></li>'
+        for b in related
+    )
+    keywords_tag = f'<meta name="keywords" content="{html.escape(keywords)}" />' if keywords else ""
+
+    article_html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{html.escape(seo_title)}</title>
+  <meta name="description" content="{html.escape(meta_desc)}" />
+  {keywords_tag}
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <link rel="canonical" href="{canonical}" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="QuickPress" />
+  <meta property="og:title" content="{html.escape(seo_title)}" />
+  <meta property="og:description" content="{html.escape(meta_desc)}" />
+  <meta property="og:url" content="{canonical}" />
+  <meta property="og:image" content="{html.escape(cover)}" />
+  <meta property="article:published_time" content="{html.escape(published)}" />
+  <meta property="article:modified_time" content="{html.escape(modified)}" />
+  <meta property="article:section" content="{html.escape(category)}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{html.escape(seo_title)}" />
+  <meta name="twitter:description" content="{html.escape(meta_desc)}" />
+  <meta name="twitter:image" content="{html.escape(cover)}" />
+  <script type="application/ld+json">{blog_ld}</script>
+  <script type="application/ld+json">{breadcrumb_ld}</script>
+</head>
+<body style="font-family:system-ui,-apple-system,sans-serif;max-width:820px;margin:0 auto;padding:32px 20px;line-height:1.7;color:#111827;">
+  <nav style="font-size:14px;margin-bottom:20px;">
+    <a href="{SITE_ORIGIN}/">Home</a> / <a href="{SITE_ORIGIN}/blog">Blog</a> / <span>{html.escape(category)}</span>
+  </nav>
+  <article>
+    <p style="font-weight:700;color:#16a34a;text-transform:uppercase;font-size:12px;">{html.escape(category)}</p>
+    <h1 style="font-size:32px;line-height:1.25;margin:8px 0 12px;">{html.escape(title)}</h1>
+    <p style="font-size:14px;color:#52525b;">By <strong>{html.escape(author)}</strong> ({html.escape(author_role)}) • Published <time datetime="{html.escape(published)}">{html.escape(_iso_date_only(published))}</time> • {html.escape(str(blog.get("readTime") or "4 min read"))}</p>
+    <img src="{html.escape(cover)}" alt="{html.escape(title)}" style="width:100%;max-height:420px;object-fit:cover;border-radius:16px;margin:16px 0 24px;" />
+    <p style="font-size:18px;font-weight:500;color:#27272a;">{html.escape(str(blog.get("excerpt") or ""))}</p>
+    <div>{body_html}</div>
+  </article>
+  {f'<section style="margin-top:40px;padding-top:20px;border-top:1px solid #e4e4e7;"><h2>More from QuickPress Blog</h2><ul>{related_html}</ul></section>' if related_html else ''}
+</body>
+</html>"""
+    return HTMLResponse(content=article_html, status_code=200)

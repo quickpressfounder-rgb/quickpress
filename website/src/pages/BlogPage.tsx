@@ -1,6 +1,48 @@
 import React, { useState, useEffect } from "react";
 import { PageType, ModalType, BlogPost } from "@/types";
 import { apiUrl } from "@/utils/api";
+import { applyHeadSeo } from "@/utils/seo";
+
+const SITE_ORIGIN = "https://withquickpress.com";
+
+function renderFormattedArticleBlocks(content: string) {
+  return content
+    .split(/\n\s*\n/)
+    .map((b) => b.trim())
+    .filter(Boolean)
+    .map((block, idx) => {
+      if (block.startsWith("### ")) {
+        return (
+          <h3 key={idx} className="text-xl font-black text-black pt-3 tracking-tight">
+            {block.slice(4).trim()}
+          </h3>
+        );
+      }
+      if (block.startsWith("## ") || block.startsWith("# ")) {
+        const headingText = block.startsWith("## ") ? block.slice(3).trim() : block.slice(2).trim();
+        return (
+          <h2 key={idx} className="text-2xl font-black text-black pt-4 tracking-tight">
+            {headingText}
+          </h2>
+        );
+      }
+      const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 0 && lines.every((l) => l.startsWith("- ") || l.startsWith("* "))) {
+        return (
+          <ul key={idx} className="list-disc pl-6 space-y-1.5 text-zinc-800">
+            {lines.map((ln, lIdx) => (
+              <li key={lIdx}>{ln.slice(2).trim()}</li>
+            ))}
+          </ul>
+        );
+      }
+      return (
+        <p key={idx} className="text-base sm:text-[17px] text-zinc-800 leading-relaxed whitespace-pre-line">
+          {block}
+        </p>
+      );
+    });
+}
 
 const SEED_BLOGS: BlogPost[] = [
   {
@@ -127,9 +169,13 @@ Clean clothes, clean consciousness.`,
 ];
 
 export function BlogPage({
+  initialSlug = "",
+  onSlugChange,
   onNavigate,
   onOpenModal,
 }: {
+  initialSlug?: string;
+  onSlugChange?: (slug: string) => void;
   onNavigate: (page: PageType) => void;
   onOpenModal: (type: ModalType) => void;
 }) {
@@ -137,7 +183,125 @@ export function BlogPage({
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeSliderIndex, setActiveSliderIndex] = useState<number>(0);
-  const [readingBlog, setReadingBlog] = useState<BlogPost | null>(null);
+  const [readingBlog, setReadingBlog] = useState<BlogPost | null>(() =>
+    initialSlug
+      ? SEED_BLOGS.find((b) => b.slug === initialSlug || b.id === initialSlug) || null
+      : null
+  );
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const openArticle = (blog: BlogPost) => {
+    setReadingBlog(blog);
+    onSlugChange?.(blog.slug || blog.id);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const closeArticle = () => {
+    setReadingBlog(null);
+    onSlugChange?.("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // Sync URL slug changes (deep-links + browser Back/Forward)
+  useEffect(() => {
+    if (!initialSlug) {
+      setReadingBlog(null);
+      return;
+    }
+    const found = blogs.find((b) => b.slug === initialSlug || b.id === initialSlug || b._id === initialSlug);
+    if (found) {
+      setReadingBlog(found);
+      return;
+    }
+    // Try direct backend slug lookup for freshly published posts
+    fetch(apiUrl(`/api/promotions/blogs/${encodeURIComponent(initialSlug)}`))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((post: BlogPost | null) => {
+        if (post && post.title) {
+          setReadingBlog(post);
+        }
+      })
+      .catch(() => {});
+  }, [initialSlug, blogs]);
+
+  // Update <head> SEO Meta Tags + Canonical + BlogPosting JSON-LD for Google Search
+  useEffect(() => {
+    if (readingBlog) {
+      const slug = readingBlog.slug || readingBlog.id;
+      const canonicalPath = `/blog/${slug}`;
+      const articleUrl = `${SITE_ORIGIN}${canonicalPath}`;
+      const seoTitle = readingBlog.seoTitle?.trim() || `${readingBlog.title} | QuickPress Blog`;
+      const metaDesc =
+        readingBlog.metaDescription?.trim() ||
+        readingBlog.excerpt?.trim() ||
+        readingBlog.content.slice(0, 160);
+
+      applyHeadSeo({
+        title: seoTitle,
+        description: metaDesc,
+        canonicalPath,
+        keywords: readingBlog.focusKeywords,
+        ogType: "article",
+        ogImage: readingBlog.coverImage || `${SITE_ORIGIN}/og-image.jpg`,
+        publishedTime: readingBlog.createdAt,
+        modifiedTime: readingBlog.updatedAt || readingBlog.createdAt,
+        section: readingBlog.category,
+        jsonLd: [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            mainEntityOfPage: { "@type": "WebPage", "@id": articleUrl },
+            headline: readingBlog.title,
+            description: metaDesc,
+            image: [readingBlog.coverImage || `${SITE_ORIGIN}/og-image.jpg`],
+            articleSection: readingBlog.category,
+            ...(readingBlog.focusKeywords?.trim() ? { keywords: readingBlog.focusKeywords.trim() } : {}),
+            author: {
+              "@type": "Person",
+              name: readingBlog.author || "QuickPress Editorial Team",
+              jobTitle: readingBlog.authorRole || "QuickPress",
+            },
+            publisher: {
+              "@type": "Organization",
+              name: "QuickPress",
+              url: SITE_ORIGIN,
+              logo: { "@type": "ImageObject", url: `${SITE_ORIGIN}/quickpress-logo.png` },
+            },
+            datePublished: readingBlog.createdAt,
+            dateModified: readingBlog.updatedAt || readingBlog.createdAt,
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_ORIGIN}/` },
+              { "@type": "ListItem", position: 2, name: "Blog", item: `${SITE_ORIGIN}/blog` },
+              { "@type": "ListItem", position: 3, name: readingBlog.title, item: articleUrl },
+            ],
+          },
+        ],
+      });
+    } else {
+      applyHeadSeo({
+        title: "QuickPress Blog & Stories — Laundry Tech, Fabric Care & Founder Insights",
+        description:
+          "Read QuickPress stories on on-demand laundry, fabric restoration science, hyperlocal dispatch, and partner stories across India.",
+        canonicalPath: "/blog",
+        ogType: "website",
+        jsonLd: {
+          "@context": "https://schema.org",
+          "@type": "Blog",
+          name: "QuickPress Blog & Stories",
+          url: `${SITE_ORIGIN}/blog`,
+          publisher: {
+            "@type": "Organization",
+            name: "QuickPress",
+            url: SITE_ORIGIN,
+          },
+        },
+      });
+    }
+  }, [readingBlog]);
 
   // Fetch live blogs from Backend API with seamless fallback
   useEffect(() => {
@@ -181,6 +345,205 @@ export function BlogPage({
   });
 
   const activeSlide = sliderBlogs[activeSliderIndex] || sliderBlogs[0];
+
+  if (readingBlog) {
+    const shareUrl = `${SITE_ORIGIN}/blog/${readingBlog.slug || readingBlog.id}`;
+    const relatedPosts = blogs
+      .filter((b) => (b.slug || b.id) !== (readingBlog.slug || readingBlog.id))
+      .slice(0, 3);
+
+    return (
+      <div className="pt-24 pb-24 bg-white text-zinc-950 font-sans selection:bg-[#22c55e] selection:text-black">
+        <article className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          {/* Breadcrumb Navigation */}
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-zinc-500">
+            <div className="flex items-center gap-2 flex-wrap">
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate("home");
+                }}
+                className="hover:text-black font-bold"
+              >
+                Home
+              </a>
+              <span>/</span>
+              <a
+                href="/blog"
+                onClick={(e) => {
+                  e.preventDefault();
+                  closeArticle();
+                }}
+                className="hover:text-black font-bold"
+              >
+                Blog
+              </a>
+              <span>/</span>
+              <span className="text-zinc-900 font-bold truncate max-w-[240px] sm:max-w-none">
+                {readingBlog.category}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={closeArticle}
+              className="px-3.5 py-1.5 rounded-xl border border-zinc-300 hover:border-black text-zinc-800 font-bold transition cursor-pointer"
+            >
+              ← All Stories
+            </button>
+          </nav>
+
+          {/* Header */}
+          <header className="space-y-4">
+            <span className="inline-block px-3.5 py-1 rounded-full bg-[#22c55e] text-black font-mono font-black text-xs uppercase tracking-wider">
+              {readingBlog.category}
+            </span>
+            <h1 className="text-3xl sm:text-5xl font-black text-black tracking-tight leading-tight">
+              {readingBlog.title}
+            </h1>
+            {readingBlog.excerpt && (
+              <p className="text-base sm:text-xl text-zinc-600 font-medium leading-relaxed">
+                {readingBlog.excerpt}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-3 pb-4 border-y border-zinc-200 text-xs font-mono">
+              <div>
+                <div className="font-black text-black">{readingBlog.author}</div>
+                <div className="text-zinc-500">{readingBlog.authorRole}</div>
+              </div>
+              <div className="text-right text-zinc-500">
+                <div>{readingBlog.readTime}</div>
+                <time dateTime={readingBlog.createdAt}>
+                  {new Date(readingBlog.createdAt).toLocaleDateString("en-IN", {
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </time>
+              </div>
+            </div>
+          </header>
+
+          {/* Hero Cover Image */}
+          <div className="rounded-3xl overflow-hidden border-2 border-zinc-200 shadow-lg bg-zinc-100">
+            <img
+              src={readingBlog.coverImage}
+              alt={readingBlog.title}
+              className="w-full max-h-[480px] object-cover"
+            />
+          </div>
+
+          {/* Optional Video Embed */}
+          {readingBlog.videoUrl && (
+            <div className="p-4 rounded-2xl bg-zinc-100 border border-zinc-200 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-mono font-bold text-black uppercase">
+                <svg className="w-4 h-4 text-[#16a34a]" fill="currentColor" viewBox="0 0 24 24">
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                <span>Featured Video Story</span>
+              </div>
+              <div className="aspect-video w-full rounded-xl overflow-hidden bg-black">
+                <iframe
+                  src={readingBlog.videoUrl.replace("watch?v=", "embed/")}
+                  title={readingBlog.title}
+                  className="w-full h-full"
+                  allowFullScreen
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Formatted SEO Body Content */}
+          <div className="space-y-5 font-normal">
+            {renderFormattedArticleBlocks(readingBlog.content || readingBlog.excerpt)}
+          </div>
+
+          {/* CTA Banner */}
+          <div className="p-6 rounded-3xl bg-zinc-950 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-black">Experience QuickPress 24-Hour Laundry</h2>
+              <p className="text-xs text-zinc-300 mt-1">
+                Doorstep pickup, hygienic wash, vacuum steam press, and live GPS tracking.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenModal("booking")}
+              className="px-5 py-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider shrink-0 cursor-pointer"
+            >
+              Schedule Pickup ➔
+            </button>
+          </div>
+
+          {/* Share Bar */}
+          <div className="pt-6 border-t border-zinc-200 flex flex-wrap items-center justify-between gap-4">
+            <div className="text-xs font-mono font-bold text-zinc-500">
+              Share this article:
+            </div>
+            <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(`${readingBlog.title} - Read on QuickPress: ${shareUrl}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-black hover:text-white transition-all font-bold"
+              >
+                WhatsApp
+              </a>
+              <a
+                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(readingBlog.title)}&url=${encodeURIComponent(shareUrl)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-black hover:text-white transition-all font-bold"
+              >
+                X (Twitter)
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(shareUrl);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 2500);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black cursor-pointer"
+              >
+                {copiedLink ? "Link Copied ✓" : "Copy Link"}
+              </button>
+            </div>
+          </div>
+
+          {/* Related Stories (Internal Links for Google SEO) */}
+          {relatedPosts.length > 0 && (
+            <section className="pt-8 border-t border-zinc-200 space-y-5">
+              <h2 className="text-xl font-black text-black">More from QuickPress Blog</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {relatedPosts.map((rel) => (
+                  <a
+                    key={rel.id}
+                    href={`/blog/${rel.slug}`}
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey) {
+                        e.preventDefault();
+                        openArticle(rel);
+                      }
+                    }}
+                    className="group rounded-2xl border border-zinc-200 hover:border-black p-4 space-y-2 transition bg-white"
+                  >
+                    <span className="text-[10px] font-mono font-bold text-[#16a34a] uppercase">
+                      {rel.category}
+                    </span>
+                    <h3 className="text-sm font-black text-black group-hover:text-[#16a34a] line-clamp-2">
+                      {rel.title}
+                    </h3>
+                    <p className="text-xs text-zinc-500 line-clamp-2">{rel.excerpt}</p>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+        </article>
+      </div>
+    );
+  }
 
   return (
     <div className="pt-20 pb-24 bg-white text-zinc-950 font-sans selection:bg-[#22c55e] selection:text-black overflow-hidden space-y-16">
@@ -265,13 +628,18 @@ export function BlogPage({
                     <span>{activeSlide.authorRole}</span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setReadingBlog(activeSlide)}
-                    className="px-6 py-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all shadow-lg hover:scale-105 cursor-pointer"
+                  <a
+                    href={`/blog/${activeSlide.slug}`}
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey) {
+                        e.preventDefault();
+                        openArticle(activeSlide);
+                      }
+                    }}
+                    className="inline-block px-6 py-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all shadow-lg hover:scale-105 cursor-pointer"
                   >
                     Read Full Story ➔
-                  </button>
+                  </a>
                 </div>
               </div>
             </div>
@@ -332,7 +700,7 @@ export function BlogPage({
           {filteredBlogs.map((blog) => (
             <article
               key={blog.id}
-              onClick={() => setReadingBlog(blog)}
+              onClick={() => openArticle(blog)}
               className="group rounded-3xl border-2 border-zinc-200 hover:border-black bg-white overflow-hidden shadow-sm hover:shadow-2xl transition-all duration-300 hover:-translate-y-1.5 cursor-pointer flex flex-col justify-between"
             >
               <div>
@@ -365,7 +733,19 @@ export function BlogPage({
                   </div>
 
                   <h3 className="text-lg font-black text-black tracking-tight leading-snug group-hover:text-[#16a34a] transition-colors">
-                    {blog.title}
+                    <a
+                      href={`/blog/${blog.slug}`}
+                      onClick={(e) => {
+                        if (!e.metaKey && !e.ctrlKey) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openArticle(blog);
+                        }
+                      }}
+                      className="hover:underline"
+                    >
+                      {blog.title}
+                    </a>
                   </h3>
 
                   <p className="text-xs text-zinc-600 line-clamp-3 leading-relaxed font-medium">
@@ -406,114 +786,6 @@ export function BlogPage({
           </div>
         )}
       </section>
-
-      {/* ─── Full Article Reader Modal ────────────────────────────────────── */}
-      {readingBlog && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
-          <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border-2 border-black shadow-2xl relative">
-            {/* Header Cover */}
-            <div className="relative h-64 sm:h-80 w-full overflow-hidden">
-              <img
-                src={readingBlog.coverImage}
-                alt={readingBlog.title}
-                className="w-full h-full object-cover"
-              />
-              <button
-                type="button"
-                onClick={() => setReadingBlog(null)}
-                className="absolute top-4 right-4 w-10 h-10 rounded-full bg-black/80 hover:bg-black text-white flex items-center justify-center transition-all cursor-pointer font-mono font-bold text-lg shadow-lg z-20"
-                aria-label="Close reader"
-              >
-                ✕
-              </button>
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-              <div className="absolute bottom-6 left-6 right-6 text-white space-y-2">
-                <span className="px-3 py-1 rounded-full bg-[#22c55e] text-black font-mono font-black text-xs uppercase">
-                  {readingBlog.category}
-                </span>
-                <h2 className="text-xl sm:text-3xl font-black tracking-tight leading-tight">
-                  {readingBlog.title}
-                </h2>
-              </div>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 sm:p-10 space-y-6">
-              {/* Meta bar */}
-              <div className="flex items-center justify-between pb-4 border-b border-zinc-200 text-xs font-mono">
-                <div>
-                  <div className="font-black text-black">{readingBlog.author}</div>
-                  <div className="text-zinc-500">{readingBlog.authorRole}</div>
-                </div>
-                <div className="text-right text-zinc-500">
-                  <div>{readingBlog.readTime}</div>
-                  <div>{new Date(readingBlog.createdAt).toLocaleDateString("en-IN", { month: "long", day: "numeric", year: "numeric" })}</div>
-                </div>
-              </div>
-
-              {/* Video embed if present */}
-              {readingBlog.videoUrl && (
-                <div className="p-4 rounded-2xl bg-zinc-100 border border-zinc-200 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-mono font-bold text-black uppercase">
-                    <svg className="w-4 h-4 text-[#16a34a]" fill="currentColor" viewBox="0 0 24 24">
-                      <polygon points="5 3 19 12 5 21 5 3" />
-                    </svg>
-                    <span>Featured Video Attachment</span>
-                  </div>
-                  <div className="aspect-video w-full rounded-xl overflow-hidden bg-black">
-                    <iframe
-                      src={readingBlog.videoUrl.replace("watch?v=", "embed/")}
-                      title={readingBlog.title}
-                      className="w-full h-full"
-                      allowFullScreen
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Formatted Content */}
-              <div className="text-sm sm:text-base text-zinc-800 leading-relaxed font-sans space-y-4 font-normal whitespace-pre-line">
-                {readingBlog.content}
-              </div>
-
-              {/* Share & Actions */}
-              <div className="pt-6 border-t border-zinc-200 flex flex-wrap items-center justify-between gap-4">
-                <div className="text-xs font-mono font-bold text-zinc-500">
-                  Share this story:
-                </div>
-                <div className="flex items-center gap-2 font-mono text-xs">
-                  <a
-                    href={`https://wa.me/?text=${encodeURIComponent(`${readingBlog.title} - Read more on QuickPress: https://withquickpress.com/#blog`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-black hover:text-white transition-all font-bold"
-                  >
-                    WhatsApp
-                  </a>
-                  <a
-                    href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(readingBlog.title)}&url=https://withquickpress.com/#blog`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-black hover:text-white transition-all font-bold"
-                  >
-                    X (Twitter)
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(window.location.href);
-                      alert("Article link copied to clipboard!");
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black"
-                  >
-                    Copy Link
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

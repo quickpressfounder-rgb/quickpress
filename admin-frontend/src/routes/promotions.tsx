@@ -338,6 +338,9 @@ export function PromotionsPage() {
       author: "Himanshu Pal",
       authorRole: "Founder & Chief Executive Officer",
       readTime: "4 min read",
+      seoTitle: "",
+      metaDescription: "",
+      focusKeywords: "",
       isSlider: true,
       isFeatured: true,
       priority: blogs.length + 1,
@@ -1045,15 +1048,32 @@ export function PromotionsPage() {
                   <div className="space-y-1.5">
                     <h3 className="text-sm font-black text-zinc-950 line-clamp-2 leading-snug">{blog.title}</h3>
                     <p className="text-xs text-zinc-500 line-clamp-2 leading-relaxed">{blog.excerpt}</p>
+                    {blog.slug && (
+                      <div className="pt-1 flex items-center gap-1.5 text-[10px] font-mono text-emerald-700 truncate">
+                        <Globe className="size-3 shrink-0" />
+                        <span className="truncate">/blog/{blog.slug}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Author & Actions */}
                   <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-xs font-mono">
-                    <div className="text-zinc-600 truncate max-w-[180px]">
+                    <div className="text-zinc-600 truncate max-w-[160px]">
                       <span className="font-bold text-zinc-900">{blog.author}</span> • {blog.readTime}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
+                      {blog.slug && (
+                        <a
+                          href={`https://withquickpress.com/blog/${blog.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1.5 text-zinc-500 hover:text-emerald-700 rounded-lg hover:bg-emerald-50"
+                          title="Open Live Google-Indexed Blog URL"
+                        >
+                          <ExternalLink className="size-4" />
+                        </a>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleEditBlog(blog)}
@@ -1626,14 +1646,100 @@ export function PromotionsPage() {
 
                 {/* Full Content */}
                 <div>
-                  <label className="font-bold text-zinc-700 block mb-1">Full Article Content (Markdown / Paragraphs)</label>
+                  <label className="font-bold text-zinc-700 block mb-1">
+                    Full Article Content (Supports ## Headings &amp; - Bullet lists)
+                  </label>
                   <textarea
                     rows={8}
                     value={editingBlog.content || ""}
                     onChange={(e) => setEditingBlog({ ...editingBlog, content: e.target.value })}
-                    placeholder="Write the full story or article content here..."
+                    placeholder="Write the full story or article content here. Use ## Section Heading and - bullet points for better Google ranking..."
                     className="w-full px-3 py-2 rounded-xl border border-zinc-300 text-zinc-900 font-medium leading-relaxed font-sans"
                   />
+                </div>
+
+                {/* Google Search Engine Optimization (SEO) Panel */}
+                <div className="space-y-3 bg-emerald-50/50 p-4 rounded-2xl border border-emerald-200/80">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 font-black text-emerald-950 text-xs">
+                      <Globe className="size-4 text-emerald-600" />
+                      <span>Google Search SEO &amp; Indexing Metadata</span>
+                    </div>
+                    <a
+                      href="https://withquickpress.com/sitemap.xml"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[10px] font-mono font-bold text-emerald-700 hover:underline flex items-center gap-1"
+                    >
+                      <span>Live Sitemap</span>
+                      <ExternalLink className="size-3" />
+                    </a>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="font-bold text-zinc-800">SEO Title (Google Search Headline)</label>
+                      <span className="text-[10px] font-mono text-zinc-500">
+                        {(editingBlog.seoTitle || editingBlog.title || "").length}/60 chars
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={editingBlog.seoTitle || ""}
+                      onChange={(e) => setEditingBlog({ ...editingBlog, seoTitle: e.target.value })}
+                      placeholder={editingBlog.title || "e.g. Steam Ironing vs Regular Ironing: Which is Better?"}
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-900 font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="font-bold text-zinc-800">Meta Description (Google Search Snippet)</label>
+                      <span className="text-[10px] font-mono text-zinc-500">
+                        {(editingBlog.metaDescription || editingBlog.excerpt || "").length}/160 chars
+                      </span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={editingBlog.metaDescription || ""}
+                      onChange={(e) => setEditingBlog({ ...editingBlog, metaDescription: e.target.value })}
+                      placeholder={editingBlog.excerpt || "140-160 character summary tuned for Google Search clicks..."}
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-900 font-medium"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-zinc-800 block mb-1">Focus Keywords (Comma-separated)</label>
+                    <input
+                      type="text"
+                      value={editingBlog.focusKeywords || ""}
+                      onChange={(e) => setEditingBlog({ ...editingBlog, focusKeywords: e.target.value })}
+                      placeholder="e.g. laundry service in Kasganj, dry cleaning near me, steam press"
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-900 font-mono text-[11px]"
+                    />
+                  </div>
+
+                  {/* Live Google Search Result Preview */}
+                  <div className="p-3.5 rounded-xl bg-white border border-zinc-200 space-y-1">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-bold">
+                      Google Search Preview
+                    </div>
+                    <div className="text-[11px] text-zinc-600 font-sans truncate">
+                      https://withquickpress.com › blog ›{" "}
+                      {(editingBlog.slug || editingBlog.title || "your-article-slug")
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, "-")
+                        .replace(/(^-|-$)/g, "")}
+                    </div>
+                    <div className="text-sm font-semibold text-[#1a0dab] leading-snug line-clamp-1">
+                      {editingBlog.seoTitle?.trim() || editingBlog.title || "Your Blog Headline Appears Here"}
+                    </div>
+                    <div className="text-xs text-zinc-600 line-clamp-2 leading-relaxed">
+                      {editingBlog.metaDescription?.trim() ||
+                        editingBlog.excerpt ||
+                        "Write a clear summary so Google shows a compelling snippet in search results."}
+                    </div>
+                  </div>
                 </div>
 
                 {/* Toggles: Slider & Active */}

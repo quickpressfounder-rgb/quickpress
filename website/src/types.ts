@@ -106,6 +106,9 @@ export interface BlogPost {
   author: string;
   authorRole: string;
   readTime: string;
+  seoTitle?: string;
+  metaDescription?: string;
+  focusKeywords?: string;
   isSlider: boolean;
   isFeatured: boolean;
   priority?: number;

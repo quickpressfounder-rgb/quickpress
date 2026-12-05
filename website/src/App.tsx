@@ -10,6 +10,7 @@ import {
   DownloadAppModal,
 } from "@/components/Modals";
 import { handleGetStartedRedirect } from "@/utils/storeRedirect";
+import { applyHeadSeo } from "@/utils/seo";
 
 // Pages
 import { HomePage } from "@/pages/HomePage";
@@ -33,6 +34,7 @@ interface ToastState {
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageType>("home");
+  const [blogSlug, setBlogSlug] = useState<string>("");
   const [partnerStoreId, setPartnerStoreId] = useState<string>("");
   const [cityServiceFocus, setCityServiceFocus] = useState<"laundry" | "dry-cleaning" | "steam-iron" | "shoe-cleaning">("laundry");
   const [selectedCityName, setSelectedCityName] = useState<string>("All India");
@@ -134,7 +136,17 @@ export default function App() {
         return;
       }
 
+      const blogPathMatch =
+        rawPath.match(/^(?:blog|blogs|stories)\/([^/?#]+)/i) ||
+        rawHash.match(/^(?:blog|blogs|stories)\/([^/?#]+)/i);
+      if (blogPathMatch && blogPathMatch[1]) {
+        setBlogSlug(decodeURIComponent(blogPathMatch[1]));
+        setCurrentPage("blog");
+        return;
+      }
+
       if (target === "blog" || target === "blogs" || target === "stories") {
+        setBlogSlug("");
         setCurrentPage("blog");
         return;
       }
@@ -210,9 +222,86 @@ export default function App() {
     };
   }, [currentPage]);
 
+  useEffect(() => {
+    if (currentPage === "blog") return;
+    const seoByPage: Partial<Record<PageType, { title: string; description: string; path: string }>> = {
+      home: {
+        title: "QuickPress — India's Fastest 24-Hour Laundry & Dry Cleaning Network",
+        description:
+          "On-demand doorstep laundry, steam ironing, dry cleaning, and sneaker spa across India with hyperlocal 24-hour turnaround.",
+        path: "/",
+      },
+      about: {
+        title: "About QuickPress — Rebuilding India's Garment Care Infrastructure",
+        description: "Learn how QuickPress connects households and local laundry hubs across India.",
+        path: "/about",
+      },
+      "who-we-are": {
+        title: "Who We Are | QuickPress",
+        description: "Meet the team, story, and mission behind QuickPress.",
+        path: "/who-we-are",
+      },
+      "b2b-partner": {
+        title: "QuickPress B2B & Commercial Laundry Partnerships",
+        description: "Partner with QuickPress for hotel, salon, hospital, and enterprise laundry operations.",
+        path: "/b2b",
+      },
+      careers: {
+        title: "Careers at QuickPress | Build India's Laundry OS",
+        description: "Explore open roles in engineering, operations, and growth at QuickPress.",
+        path: "/careers",
+      },
+      contact: {
+        title: "Contact QuickPress Support & Partnerships",
+        description: "Get in touch with QuickPress customer care, partner onboarding, and press desk.",
+        path: "/contact",
+      },
+      "investor-relations": {
+        title: "Investor Relations | QuickPress",
+        description: "QuickPress growth metrics, governance, and investor relations overview.",
+        path: "/investor-relations",
+      },
+      privacy: {
+        title: "Privacy Policy | QuickPress",
+        description: "QuickPress privacy practices, data security, and user rights.",
+        path: "/privacy",
+      },
+      terms: {
+        title: "Terms & Conditions | QuickPress",
+        description: "QuickPress service terms, garment care policies, and legal disclosures.",
+        path: "/terms",
+      },
+    };
+    const meta = seoByPage[currentPage];
+    if (meta) {
+      applyHeadSeo({
+        title: meta.title,
+        description: meta.description,
+        canonicalPath: meta.path,
+      });
+    }
+  }, [currentPage]);
+
   const navigateTo = (page: PageType) => {
     setCurrentPage(page);
-    window.location.hash = `#${page}`;
+    if (page !== "blog") setBlogSlug("");
+    const routePathMap: Partial<Record<PageType, string>> = {
+      home: "/",
+      blog: "/blog",
+      about: "/about",
+      "who-we-are": "/who-we-are",
+      contact: "/contact",
+      privacy: "/privacy",
+      terms: "/terms",
+      "b2b-partner": "/b2b",
+      careers: "/careers",
+      "investor-relations": "/investor-relations",
+      "report-fraud": "/report-fraud",
+    };
+    const nextPath = routePathMap[page] || `/#${page}`;
+    if (window.location.pathname + window.location.hash !== nextPath) {
+      window.history.pushState(null, "", nextPath);
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -311,6 +400,14 @@ export default function App() {
 
           {currentPage === "blog" && (
             <BlogPage
+              initialSlug={blogSlug}
+              onSlugChange={(nextSlug) => {
+                setBlogSlug(nextSlug);
+                const targetUrl = nextSlug ? `/blog/${encodeURIComponent(nextSlug)}` : "/blog";
+                if (window.location.pathname !== targetUrl) {
+                  window.history.pushState(null, "", targetUrl);
+                }
+              }}
               onNavigate={navigateTo}
               onOpenModal={handleOpenModal}
             />

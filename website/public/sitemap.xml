@@ -150,7 +150,13 @@
     <priority>0.85</priority>
   </url>
 
-  <!-- Corporate & Trust Pages -->
+  <!-- Corporate, Editorial Blog & Trust Pages -->
+  <url>
+    <loc>https://withquickpress.com/blog</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
   <url>
     <loc>https://withquickpress.com/about</loc>
     <lastmod>2026-11-12</lastmod>

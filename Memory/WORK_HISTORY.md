@@ -1,5 +1,30 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 131)
+
+### Google-Search-Ready Blog System (`/blog/:slug`, Dynamic Sitemap, Bot SSR & Admin SEO CMS)
+
+1. **Backend Dynamic Sitemap & Crawler SSR (`backend-python`):**
+   - `backend-python/app/api/promotions.py`:
+     - Extended `BlogPayload` with `seoTitle`, `metaDescription`, and `focusKeywords`; added `_slugify_blog` and `_ensure_unique_blog_slug` helpers so newly created/edited blog articles always generate clean, conflict-free URL slugs.
+     - Merged active DB blogs (`promotions_blogs`) with non-overridden `DEFAULT_BLOGS` via `_list_published_blogs_for_seo()`.
+     - Added `GET /api/seo/sitemap.xml` returning live XML sitemap with `<image:image>` tags for every published `/blog/<slug>`.
+     - Added `GET /api/seo/blog` and `GET /api/seo/blog/{blog_id_or_slug}` returning crawler-friendly semantic HTML5 with `<title>`, `<meta name="description">`, `<meta name="keywords">`, `<link rel="canonical">`, OpenGraph/Twitter tags, `BlogPosting` & `BreadcrumbList` JSON-LD structured data, and `404` `noindex` for missing slugs.
+   - Added automated tests in `backend-python/tests/test_blog_seo.py` covering blog creation, slug deduplication, live sitemap XML parsing, SSR HTML meta/JSON-LD validation, and 404 handling.
+
+2. **Website Clean Article URLs & Client SEO (`website`):**
+   - Created `website/src/utils/seo.ts` (`applyHeadSeo`) and extended `BlogPost` in `website/src/types.ts`.
+   - Updated `website/src/App.tsx` to parse `/blog` and `/blog/<slug>` routes cleanly via `history.pushState` and manage route-level SEO meta tags.
+   - Upgraded `website/src/pages/BlogPage.tsx` with a dedicated full-page SEO article view, formatted headings/lists (`renderFormattedArticleBlocks`), crawlable `<a href="/blog/<slug>">` cards/related-story links, updated share URLs, and dynamic `BlogPosting` + `BreadcrumbList` JSON-LD injection.
+   - Added `/blog` to static fallback `website/public/sitemap.xml`.
+
+3. **Admin Blog CMS SEO Upgrade (`admin-frontend`):**
+   - Extended `AdminBlog` in `admin-frontend/src/api/promotions.ts` and upgraded the Blog create/edit modal & list cards in `admin-frontend/src/routes/promotions.tsx` with `seoTitle` (60-char guide), `metaDescription` (160-char guide), `focusKeywords`, a live **Google Search Preview** card, and direct `/blog/<slug>` & `sitemap.xml` links.
+
+4. **EC2 Nginx SEO Routing & Verification:**
+   - Updated `/etc/nginx/sites-available/quickpress.conf` (`withquickpress.com`) to proxy `/sitemap.xml` to `/api/seo/sitemap.xml` and route crawler user-agents on `/blog` & `/blog/<slug>` to `/api/seo/blog*` SSR while serving the React SPA to normal browsers.
+   - Verified `pytest tests/test_blog_seo.py -v` (`1 passed`), `website` Vite build, and `admin-frontend` Vite/Nitro build.
+
 ## Session: December 5, 2026 (Part 130)
 
 ### Partner Registration Bidirectional Verification (Google + Mobile OTP) & APK v1.0.7
