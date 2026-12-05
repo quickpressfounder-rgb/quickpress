@@ -19,12 +19,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
+  consumePendingGoogleLogin,
   fetchCountries,
   loginWithApple,
   loginWithGoogle,
   rememberCustomerLogin,
   requestOtp,
   restoreCustomerSession,
+  warmUpGoogleAuth,
   type Country,
 } from "@/api/customer/auth-api";
 import { verifyCustomerOtp } from "@/lib/customer-auth";
@@ -274,24 +276,40 @@ function PhoneStep({
   const [touched, setTouched] = useState(false);
   const invalid = touched && phone.length > 0 && !valid;
 
-  // Auto login: Firebase user + stored QuickPress JWT → straight to home or redirect target.
+  // Pre-warm Firebase Google Auth SDK & auto-login (restored session or redirect Google callback).
   useEffect(() => {
+    warmUpGoogleAuth();
     let active = true;
-    void restoreCustomerSession()
-      .then((restored) => {
-        if (active && restored) {
-          if (redirectTarget) {
-            void navigate({ to: redirectTarget as any });
-          } else {
-            void navigate({ to: "/home" });
-          }
+    void consumePendingGoogleLogin(referralCode)
+      .then((redirectSession) => {
+        if (active && redirectSession) {
+          rememberCustomerLogin(true);
+          onSuccessSession(redirectSession);
+          return true;
         }
+        return false;
       })
-      .catch(() => undefined);
+      .then((handled) => {
+        if (!active || handled) return;
+        return restoreCustomerSession().then((restored) => {
+          if (active && restored) {
+            if (redirectTarget) {
+              void navigate({ to: redirectTarget as any });
+            } else {
+              void navigate({ to: "/home" });
+            }
+          }
+        });
+      })
+      .catch((cause: any) => {
+        if (active && cause?.message) {
+          setSocialError(String(cause.message));
+        }
+      });
     return () => {
       active = false;
     };
-  }, [navigate, redirectTarget]);
+  }, [navigate, onSuccessSession, redirectTarget, referralCode]);
 
   /** Firebase social sign in → FastAPI exchange → QuickPress JWT session. */
   const signInWithProvider = async (provider: "google" | "apple") => {
@@ -305,7 +323,7 @@ function PhoneStep({
     } catch (cause: any) {
       const code = String(cause?.code || "");
       const msg = String(cause?.message || "");
-      if (code.includes("popup-closed") || msg.includes("popup-closed")) {
+      if (code.includes("popup-closed") || msg.includes("popup-closed") || msg.includes("cancelled") || msg.includes("Redirecting")) {
         setSocialError(null);
       } else if (code.includes("unauthorized-domain") || msg.includes("unauthorized-domain")) {
         setSocialError("Firebase Console me ye domain (Authorized Domains) me add karein.");

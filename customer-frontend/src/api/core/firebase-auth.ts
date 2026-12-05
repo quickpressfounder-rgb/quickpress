@@ -21,10 +21,29 @@ import { ApiError } from "./errors";
 import { firebaseConfig, isAppleSignInEnabled, isFirebaseConfigured } from "./firebase-config";
 
 let authPromise: Promise<Auth> | null = null;
+let warmAuthInstance: Auth | null = null;
+let warmAuthModule: typeof import("firebase/auth") | null = null;
 let recaptcha: RecaptchaVerifier | null = null;
 let pendingConfirmation: ConfirmationResult | null = null;
 
 const RECAPTCHA_CONTAINER_ID = "quickpress-recaptcha";
+const GOOGLE_REDIRECT_PENDING_KEY = "qp_google_redirect_pending";
+
+function hasNativeGoogleBridge(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const bridge = (window as any).QuickPressGoogleAuth;
+    return Boolean(bridge && typeof bridge.signIn === "function" && (!bridge.isAvailable || bridge.isAvailable()));
+  } catch {
+    return false;
+  }
+}
+
+/** Eagerly warms Firebase App/Auth modules on login screen mount for zero-lag popup activation. */
+export function warmUpGoogleAuth(): void {
+  if (typeof window === "undefined" || hasNativeGoogleBridge() || !isFirebaseConfigured()) return;
+  void firebaseAuth().catch(() => undefined);
+}
 
 function requireBrowser(): void {
   if (typeof window === "undefined") {
@@ -40,12 +59,14 @@ export async function firebaseAuth(): Promise<Auth> {
   }
   if (!authPromise) {
     authPromise = (async () => {
-      const [{ initializeApp, getApps, getApp }, { getAuth, setPersistence, browserLocalPersistence }] =
+      const [{ initializeApp, getApps, getApp }, authMod] =
         await Promise.all([import("firebase/app"), import("firebase/auth")]);
+      warmAuthModule = authMod;
       const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig());
-      const auth = getAuth(app);
+      const auth = authMod.getAuth(app);
+      warmAuthInstance = auth;
       try {
-        await setPersistence(auth, browserLocalPersistence);
+        await authMod.setPersistence(auth, authMod.browserLocalPersistence);
       } catch {
         /* persistence is best-effort (private mode / SSR shells) */
       }
@@ -124,6 +145,12 @@ function mapFirebaseError(error: unknown): ApiError {
     case "auth/popup-closed-by-user":
     case "auth/cancelled-popup-request":
       return new ApiError("validation", "Sign in was cancelled.");
+    case "auth/popup-blocked":
+      return new ApiError("validation", "Browser popup blocked. Redirecting to Google Sign-In...");
+    case "auth/unauthorized-domain":
+      return new ApiError("http", "This domain is not authorized in Firebase Console (Authentication → Authorized Domains).");
+    case "auth/operation-not-allowed":
+      return new ApiError("unconfigured", "Google Sign-In is disabled in Firebase Console (Authentication → Sign-in method).");
     case "auth/account-exists-with-different-credential":
       return new ApiError("conflict", "This email is already linked to another sign-in method.");
     case "auth/network-request-failed":
@@ -165,9 +192,51 @@ export async function confirmFirebaseOtp(code: string): Promise<string> {
   }
 }
 
+async function signInWithNativeAndroidGoogle(): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const bridge = (window as any).QuickPressGoogleAuth;
+    let settled = false;
+    const cleanup = (timer: number, handler: EventListener) => {
+      window.clearTimeout(timer);
+      window.removeEventListener("qp:google-auth-result", handler);
+    };
+    const handler: EventListener = (evt: Event) => {
+      if (settled) return;
+      settled = true;
+      cleanup(timer, handler);
+      const detail = (evt as CustomEvent<{ idToken?: string; error?: string; cancelled?: boolean; code?: number }>).detail || {};
+      if (detail.idToken) {
+        resolve(detail.idToken);
+      } else if (detail.cancelled) {
+        reject(new ApiError("validation", "Sign in was cancelled."));
+      } else {
+        reject(new ApiError("http", detail.error || "Google Sign-In failed on device."));
+      }
+    };
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("qp:google-auth-result", handler);
+      reject(new ApiError("timeout", "Google Sign-In timed out. Please try again."));
+    }, 90000);
+
+    window.addEventListener("qp:google-auth-result", handler);
+    try {
+      bridge.signIn();
+    } catch (err) {
+      if (!settled) {
+        settled = true;
+        cleanup(timer, handler);
+        reject(new ApiError("http", (err as Error)?.message || "Unable to launch Google Sign-In."));
+      }
+    }
+  });
+}
+
 async function signInWithProvider(kind: "google" | "apple"): Promise<UserCredential> {
-  const auth = await firebaseAuth();
-  const { GoogleAuthProvider, OAuthProvider, signInWithPopup } = await import("firebase/auth");
+  const auth = warmAuthInstance ?? (await firebaseAuth());
+  const { GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect } =
+    warmAuthModule ?? (await import("firebase/auth"));
   const provider =
     kind === "google"
       ? (() => {
@@ -181,11 +250,58 @@ async function signInWithProvider(kind: "google" | "apple"): Promise<UserCredent
           apple.addScope("name");
           return apple;
         })();
-  return signInWithPopup(auth, provider);
+
+  try {
+    return await signInWithPopup(auth, provider);
+  } catch (err: any) {
+    const code = String(err?.code || "");
+    if (
+      kind === "google" &&
+      (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment")
+    ) {
+      try {
+        window.sessionStorage.setItem(GOOGLE_REDIRECT_PENDING_KEY, "1");
+      } catch {}
+      await signInWithRedirect(auth, provider);
+      throw new ApiError("validation", "Redirecting to Google Sign-In...");
+    }
+    throw err;
+  }
 }
 
-/** Google Sign In — returns the Firebase ID token for backend exchange. */
+/** Completes any pending Firebase redirect Google Sign-In (mobile Safari / in-app browser fallback). */
+export async function consumeGoogleRedirectIdToken(): Promise<string | null> {
+  if (typeof window === "undefined" || hasNativeGoogleBridge() || !isFirebaseConfigured()) {
+    return null;
+  }
+  let pending = false;
+  try {
+    pending = window.sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY) === "1";
+  } catch {}
+  if (!pending) return null;
+
+  try {
+    window.sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+  } catch {}
+
+  try {
+    const auth = warmAuthInstance ?? (await firebaseAuth());
+    const { getRedirectResult } = warmAuthModule ?? (await import("firebase/auth"));
+    const result = await getRedirectResult(auth);
+    if (result?.user) {
+      return await result.user.getIdToken();
+    }
+    return null;
+  } catch (error) {
+    throw mapFirebaseError(error);
+  }
+}
+
+/** Google Sign In — uses Native Android 1-tap when inside APK, pre-warmed popup/redirect on Web. */
 export async function signInWithGoogleIdToken(): Promise<string> {
+  if (hasNativeGoogleBridge()) {
+    return signInWithNativeAndroidGoogle();
+  }
   try {
     const credential = await signInWithProvider("google");
     return await credential.user.getIdToken();
@@ -231,10 +347,14 @@ export async function currentFirebaseIdToken(forceRefresh = false): Promise<stri
 }
 
 export async function firebaseSignOut(): Promise<void> {
-  if (typeof window === "undefined" || !isFirebaseConfigured()) return;
+  if (typeof window === "undefined") return;
+  try {
+    (window as any).QuickPressGoogleAuth?.signOut?.();
+  } catch {}
+  if (!isFirebaseConfigured()) return;
   try {
     const auth = await firebaseAuth();
-    const { signOut } = await import("firebase/auth");
+    const { signOut } = warmAuthModule ?? (await import("firebase/auth"));
     await signOut(auth);
   } catch {
     /* logging out locally is enough */

@@ -4,13 +4,17 @@ import type { BusinessRegistrationPayload, PartnerSession } from "@/shared/types
 
 import {
   authMode,
+  completeGoogleRedirectLogin,
   logout as logoutSession,
   refreshSession,
   restoreSession,
   sendPhoneOtp,
   signInWithGoogle,
   verifyPhoneOtp,
+  warmUpGoogleAuth,
 } from "../core/auth-service";
+
+export { warmUpGoogleAuth };
 import { delay } from "../core/partner-client";
 import { apiGetJson, apiPostJson } from "../core/transport";
 import { readSession, setRememberSession, writeSession } from "../core/session-store";
@@ -109,6 +113,11 @@ export async function verifyOtp(phone: string, code: string): Promise<PartnerSes
 
 export async function loginWithGoogle(): Promise<PartnerSession> {
   return toPartnerSession(await signInWithGoogle(ROLE));
+}
+
+export async function consumePendingGoogleLogin(): Promise<PartnerSession | null> {
+  const session = await completeGoogleRedirectLogin(ROLE);
+  return session ? toPartnerSession(session) : null;
 }
 
 export async function restorePartnerSession(): Promise<PartnerSession | null> {

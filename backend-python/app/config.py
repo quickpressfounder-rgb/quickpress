@@ -40,11 +40,13 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     database_url: str = ""
 
-    # --- Firebase Admin ----------------------------------------------
+    # --- Firebase Admin & Google OAuth --------------------------------
     firebase_project_id: str = ""
     # Either a path to the service-account JSON or the raw JSON itself.
     firebase_credentials_file: str = ""
     firebase_credentials_json: str = ""
+    # Authorized OAuth 2.0 Web Client IDs for native Android/iOS Google Sign-In ID tokens.
+    google_oauth_client_ids: str = "153431888504-e58kaqdpq7mggegdcnn3181j27a0ssei.apps.googleusercontent.com"
 
     # --- JWT ----------------------------------------------------------
     jwt_secret: str = "09ff549484d531972841b95d2a540fe23d864e21e1bb111d56b6a3ed3bf47b9a"

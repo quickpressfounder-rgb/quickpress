@@ -238,7 +238,7 @@ class UserRepository:
         await self.update(user.id, {"linked_id": profile_doc.id})
         user.linked_id = profile_doc.id
 
-    async def upsert_from_firebase(
+    async def upsert_from_firebase_with_status(
         self,
         *,
         firebase_uid: str,
@@ -247,30 +247,65 @@ class UserRepository:
         email: Optional[str],
         display_name: Optional[str],
         photo_url: Optional[str],
-    ) -> User:
-        existing = await self.by_firebase_uid(firebase_uid, role=role)
-        if not existing and phone:
-            existing = await self.by_phone(phone, role=role)
-        if not existing and email:
-            existing = await self.by_email(email, role=role)
+    ) -> tuple[User, bool]:
+        """Single-pass user lookup + upsert returning `(user, is_new)` without redundant re-fetches."""
+        or_clauses: list[Dict[str, Any]] = []
+        if firebase_uid:
+            or_clauses.append({"firebase_uid": firebase_uid})
+        if phone:
+            digits = "".join(ch for ch in str(phone) if ch.isdigit())
+            ten_digits = digits[-10:] if len(digits) >= 10 else digits
+            candidates = list({
+                str(phone).strip(),
+                ten_digits,
+                f"+91{ten_digits}",
+                f"+91 {ten_digits}",
+                f"91{ten_digits}",
+                f"0{ten_digits}",
+            })
+            or_clauses.append({"phone": {"$in": candidates}})
+        if email:
+            clean_email = email.strip().lower()
+            or_clauses.append({"email": {"$regex": f"^{re.escape(clean_email)}$", "$options": "i"}})
+
+        existing: Optional[User] = None
+        if or_clauses:
+            doc = await self._c.find_one({"role": role.value, "$or": or_clauses})
+            if doc:
+                existing = User.from_document(doc)
+            elif phone:
+                existing = await self.by_phone(phone, role=role)
 
         if existing:
-            changes: Dict[str, Any] = {"role": role.value}
-            if firebase_uid and firebase_uid != existing.firebase_uid:
+            changes: Dict[str, Any] = {}
+            if existing.role != role:
+                changes["role"] = role.value
+                existing.role = role
+            if firebase_uid and firebase_uid != existing.firebase_uid and not str(existing.firebase_uid or "").startswith("phone-"):
                 changes["firebase_uid"] = firebase_uid
+                existing.firebase_uid = firebase_uid
+            elif firebase_uid and not existing.firebase_uid:
+                changes["firebase_uid"] = firebase_uid
+                existing.firebase_uid = firebase_uid
             if phone and phone != existing.phone:
                 changes["phone"] = phone
+                existing.phone = phone
             if email and email != existing.email:
                 changes["email"] = email
-            if display_name and display_name != existing.display_name:
+                existing.email = email
+            if display_name and display_name != existing.display_name and (
+                not existing.display_name or existing.display_name == "QuickPress User" or "@" in existing.display_name
+            ):
                 changes["display_name"] = display_name
+                existing.display_name = display_name
             if photo_url and photo_url != existing.photo_url:
                 changes["photo_url"] = photo_url
+                existing.photo_url = photo_url
             if changes:
                 await self.update(existing.id, changes)
-            await self._ensure_role_profile(existing)
-            refreshed = await self.by_id(existing.id)
-            return refreshed or existing
+            if not existing.linked_id:
+                await self._ensure_role_profile(existing)
+            return existing, False
 
         user = User(
             id=str(uuid.uuid4()),
@@ -285,9 +320,27 @@ class UserRepository:
             is_onboarded=role in (Role.customer, Role.admin),
         )
         created = await self.create(user)
-        await self._ensure_role_profile(created)
-        refreshed = await self.by_id(created.id)
-        return refreshed or created
+        return created, True
+
+    async def upsert_from_firebase(
+        self,
+        *,
+        firebase_uid: str,
+        role: Role,
+        phone: Optional[str],
+        email: Optional[str],
+        display_name: Optional[str],
+        photo_url: Optional[str],
+    ) -> User:
+        user, _ = await self.upsert_from_firebase_with_status(
+            firebase_uid=firebase_uid,
+            role=role,
+            phone=phone,
+            email=email,
+            display_name=display_name,
+            photo_url=photo_url,
+        )
+        return user
 
     async def create_phone_user(self, *, phone: str, role: Role) -> User:
         # Exactly 1 account per role per mobile number (1 customer + 1 partner + 1 rider)

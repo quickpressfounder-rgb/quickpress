@@ -228,3 +228,88 @@ async def test_same_firebase_identity_can_have_customer_and_partner_roles(partne
     # Clean up created multi-role user
     await database.collection("users").delete_one({"_id": partner_profile.id})
     await database.collection("partners").delete_many({"user_id": partner_profile.id})
+
+
+@pytest.mark.asyncio
+async def test_google_login_dual_token_verification_and_single_pass_upsert():
+    """Verify /api/auth/google supports both Firebase ID tokens and native Android Google OAuth2 ID tokens across Partner & Customer roles, and rejects invalid tokens in production."""
+    from unittest.mock import patch
+    from app.config import get_settings
+    from app.core.firebase import verify_id_token
+
+    google_email = "fast.google.test@quickpress.in"
+    created_user_ids = []
+
+    try:
+        # 1. Native Android Google OAuth2 ID token (verify_oauth2_token path) -> Customer & Partner
+        with (
+            patch("app.core.firebase._firebase_app", return_value=None),
+            patch(
+                "google.oauth2.id_token.verify_oauth2_token",
+                return_value={
+                    "sub": "google-sub-fast-001",
+                    "email": google_email,
+                    "email_verified": True,
+                    "name": "Fast Google User",
+                    "picture": "https://example.com/avatar.png",
+                    "iss": "https://accounts.google.com",
+                },
+            ),
+        ):
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                # First Customer Google login -> isNewUser=True
+                r1 = await client.post(
+                    "/api/auth/google",
+                    json={"id_token": "mock.native.google.idtoken", "role": "customer"},
+                )
+                assert r1.status_code == 200
+                d1 = r1.json()
+                assert d1["token"]
+                assert d1["account"]["role"] == "customer"
+                assert d1["account"]["email"] == google_email
+                assert d1["account"]["isNewUser"] is True
+                created_user_ids.append(d1["account"]["id"])
+
+                # Repeat Customer Google login -> single-pass lookup finds existing user -> isNewUser=False
+                r2 = await client.post(
+                    "/api/auth/google",
+                    json={"id_token": "mock.native.google.idtoken", "role": "customer"},
+                )
+                assert r2.status_code == 200
+                d2 = r2.json()
+                assert d2["account"]["id"] == d1["account"]["id"]
+                assert d2["account"]["isNewUser"] is False
+
+                # Partner Google login using same Google email -> separate partner account
+                r3 = await client.post(
+                    "/api/auth/google",
+                    json={"id_token": "mock.native.google.idtoken", "role": "partner"},
+                )
+                assert r3.status_code == 200
+                d3 = r3.json()
+                assert d3["account"]["role"] == "partner"
+                assert d3["account"]["id"] != d1["account"]["id"]
+                created_user_ids.append(d3["account"]["id"])
+
+        # 2. Strict rejection (401) in production when signature verification fails
+        settings = get_settings()
+        orig_env = settings.app_env
+        try:
+            settings.app_env = "production"
+            import jwt as pyjwt
+            fake_jwt = pyjwt.encode({"sub": "fake", "iss": "quickpress-b1e19"}, "secret", algorithm="HS256")
+            with (
+                patch("app.core.firebase._firebase_app", return_value=None),
+                patch("google.oauth2.id_token.verify_oauth2_token", side_effect=ValueError("Bad sig")),
+            ):
+                with pytest.raises(Exception) as exc_info:
+                    verify_id_token(fake_jwt)
+                assert getattr(exc_info.value, "status_code", None) == 401
+        finally:
+            settings.app_env = orig_env
+    finally:
+        for uid in created_user_ids:
+            await database.collection("users").delete_one({"_id": uid})
+            await database.collection("customers").delete_many({"user_id": uid})
+            await database.collection("partners").delete_many({"user_id": uid})

@@ -14,8 +14,12 @@ import { apiGetJson, apiPostJson, registerSessionRefreshHandler } from "./transp
 import { onesignalLogin, onesignalLogout } from "./onesignal";
 import { clearCache } from "../customer/api/cache";
 import {
+  consumeGoogleRedirectIdToken,
   signInWithGoogleIdToken,
+  warmUpGoogleAuth,
 } from "./firebase-auth";
+
+export { warmUpGoogleAuth };
 import { isFirebaseConfigured } from "./firebase-config";
 
 export const AUTH_ENDPOINTS = {
@@ -104,7 +108,25 @@ export async function signInWithGoogle(
       role: role(explicitRole),
       referral_code: referralCode ? referralCode.trim().toUpperCase() : undefined,
     },
-    { anonymous: true },
+    { anonymous: true, timeoutMs: 25000 },
+  );
+  return persist(session);
+}
+
+export async function completeGoogleRedirectLogin(
+  explicitRole?: AccountRole,
+  referralCode?: string,
+): Promise<AuthSession | null> {
+  const idToken = await consumeGoogleRedirectIdToken();
+  if (!idToken) return null;
+  const session = await apiPostJson<AuthSession>(
+    AUTH_ENDPOINTS.google,
+    {
+      id_token: idToken,
+      role: role(explicitRole),
+      referral_code: referralCode ? referralCode.trim().toUpperCase() : undefined,
+    },
+    { anonymous: true, timeoutMs: 25000 },
   );
   return persist(session);
 }

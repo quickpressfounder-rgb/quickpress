@@ -1,5 +1,30 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 125)
+
+### Fast & Reliable Google Login Across Partner & Customer Apps (Web + Native Android APK + Backend)
+
+1. **Backend Dual Token Verification & Single-Pass Auth (`backend-python/app/config.py`, `app/core/firebase.py`, `app/db/repositories.py`, `app/api/auth.py`):**
+   - Added `google.oauth2.id_token.verify_oauth2_token` verification (`_verify_google_oauth_id_token`, `GOOGLE_OAUTH_CLIENT_IDS`) alongside Firebase Admin verification (`verify_id_token_async` via `asyncio.to_thread`) so `POST /api/auth/google` validates both Web Firebase ID tokens and native Android Google Sign-In OAuth2 ID tokens cryptographically. Rejected unverified JWT decoding in production (`401`).
+   - Added single-pass `UserRepository.upsert_from_firebase_with_status()` (`$or` query scoped by `role`, no duplicate lookups or post-update `by_id()` re-fetch) and moved non-critical `display_name`/referral writes to background tasks inside `auth.py`.
+
+2. **Native Android 1-Tap Google Sign-In Bridge (`partner-frontend/android`, `customer-frontend/android`):**
+   - Added `com.google.android.gms:play-services-auth:21.3.0` to both apps' `android/app/build.gradle` (`Partner` bumped to `versionCode 5` / `1.0.5`; `Customer` bumped to `versionCode 3` / `1.0.3`).
+   - Added `QuickPressGoogleAuth` (`GoogleSignInClient` + `ActivityResultLauncher` dispatching `qp:google-auth-result`) to both `Partner` & `Customer` `MainActivity.java` so tapping Login with Google inside the APK launches the native Android Google account sheet without WebView popup blocks.
+
+3. **Pre-Warmed Web Google Sign-In & Redirect Fallback (`partner-frontend/src`, `customer-frontend/src`):**
+   - Updated `firebase-auth.ts`, `auth-service.ts`, `partner-auth-api.ts` / `auth-api.ts`, `PartnerAuthScreen.tsx`, and `customer-frontend/src/routes/login.tsx`:
+     - Eager `warmUpGoogleAuth()` on login mount for instant popup opening without breaking browser user activation.
+     - Automatic `signInWithRedirect` + mount-time `consumePendingGoogleLogin()` fallback when popups are blocked on mobile Safari/WebViews.
+     - Removed redundant blocking `checkPartnerVerificationStatus()` call after Google login in `PartnerAuthScreen.tsx`.
+
+4. **Verification & Signed APKs:**
+   - `pytest tests/test_partner_authentication.py tests/test_partner_offline_schedule_fix.py tests/test_live_order_e2e_full_lifecycle.py -v`: **14 passed in 25.15s**.
+   - `partner-frontend` & `customer-frontend` Vite builds: exited `0`.
+   - Built & verified signed release APKs: `QuickPress-Partner.apk` (`versionCode 5`, `1.0.5`, `18,174,842` bytes) and `QuickPress-Customer.apk` (`versionCode 3`, `1.0.3`, `19,602,591` bytes).
+
+---
+
 ## Session: December 5, 2026 (Part 124)
 
 ### Option A Applied: WhatsApp-Only OTP Dispatch + Cloudflare-Safe `422` Error + Redis Network Wiring

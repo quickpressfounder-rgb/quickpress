@@ -6,6 +6,7 @@ import type { AccountRole, AuthSession, RequestOtpResult } from "@/shared/types"
 import {
   AUTH_ENDPOINTS,
   authMode,
+  completeGoogleRedirectLogin,
   fetchCurrentUser,
   logout as logoutSession,
   refreshSession,
@@ -14,7 +15,10 @@ import {
   signInWithApple,
   signInWithGoogle,
   verifyPhoneOtp,
+  warmUpGoogleAuth,
 } from "../core/auth-service";
+
+export { warmUpGoogleAuth };
 import { apiGetJson } from "../core/transport";
 import { setRememberSession } from "../core/session-store";
 import { startSessionAutoRefresh } from "../core/session-refresh";
@@ -69,6 +73,10 @@ export async function verifyOtp(phone: string, code: string, referralCode?: stri
 /** POST /api/auth/google */
 export async function loginWithGoogle(referralCode?: string): Promise<AuthSession> {
   return signInWithGoogle(ROLE, referralCode);
+}
+
+export async function consumePendingGoogleLogin(referralCode?: string): Promise<AuthSession | null> {
+  return completeGoogleRedirectLogin(ROLE, referralCode);
 }
 
 /** POST /api/auth/apple (prepared, disabled on Android builds) */

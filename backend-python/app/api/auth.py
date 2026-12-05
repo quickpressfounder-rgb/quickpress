@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.config import get_settings
 _log = logging.getLogger(__name__)
 from app.core.deps import current_user
-from app.core.firebase import revoke_refresh_tokens, verify_id_token
+from app.core.firebase import revoke_refresh_tokens, verify_id_token, verify_id_token_async
 from app.core.anti_fraud import extract_device_id
 from app.core.security import create_access_token, create_refresh_token, decode_token
 from app.db.client import database
@@ -77,14 +77,12 @@ async def _enrich_account(account: AccountResponse, user: User) -> AccountRespon
                     account.name = real_c_name
                     # Also keep users table in sync if user.display_name is empty or an email
                     if not user.display_name or "@" in user.display_name:
-                        try:
-                            await database.update(
-                                "users",
-                                {"_id": user.id},
-                                {"$set": {"display_name": real_c_name}},
-                            )
-                        except Exception:
-                            pass
+                        async def _sync_cust_name():
+                            try:
+                                await database.update("users", {"_id": user.id}, {"$set": {"display_name": real_c_name}})
+                            except Exception:
+                                pass
+                        asyncio.create_task(_sync_cust_name())
                 if cust.get("city") and not account.city:
                     account.city = str(cust.get("city"))
                 account.isOnboarded = True
@@ -273,7 +271,7 @@ async def _issue_session(user: User, is_new: bool = False) -> AuthSessionRespons
 async def _login_with_firebase(
     id_token: str, role: Role, provider: str | None = None, referral_code: str | None = None, device_id: str | None = None
 ) -> AuthSessionResponse:
-    identity = verify_id_token(id_token)
+    identity = await verify_id_token_async(id_token)
     if provider:
         id_prov = str(identity.get("provider") or "").lower()
         if provider == "phone":
@@ -306,19 +304,8 @@ async def _login_with_firebase(
                     detail="Admin account not found for this identity. Contact Super Admin for staff authorization.",
                 )
 
-    is_new = False
     try:
-        existing = await users.by_firebase_uid(identity["uid"], role=role)
-        if not existing and identity.get("phone"):
-            existing = await users.by_phone(identity["phone"], role=role)
-        if not existing and identity.get("email"):
-            existing = await users.by_email(identity["email"], role=role)
-        is_new = existing is None
-    except Exception:
-        pass
-
-    try:
-        user = await users.upsert_from_firebase(
+        user, is_new = await users.upsert_from_firebase_with_status(
             firebase_uid=identity["uid"],
             role=role,
             phone=identity.get("phone"),
@@ -328,10 +315,14 @@ async def _login_with_firebase(
         )
         if referral_code:
             from app.db.referral_repositories import referral_repository
-            try:
-                await referral_repository.apply_login_referral(user, referral_code, device_id=device_id)
-            except Exception:
-                pass
+
+            async def _apply_referral_bg():
+                try:
+                    await referral_repository.apply_login_referral(user, referral_code, device_id=device_id)
+                except Exception:
+                    pass
+
+            asyncio.create_task(_apply_referral_bg())
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return await _issue_session(user, is_new=is_new)

@@ -19,7 +19,16 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInClient;
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.tasks.Task;
 import com.razorpay.Checkout;
 import com.razorpay.PaymentData;
 import com.razorpay.PaymentResultWithDataListener;
@@ -29,6 +38,83 @@ import java.util.List;
 
 public class MainActivity extends BridgeActivity implements PaymentResultWithDataListener {
     private long lastBackPressTime = 0;
+    private GoogleSignInClient googleSignInClient = null;
+    private ActivityResultLauncher<Intent> googleSignInLauncher = null;
+
+    private static final String FALLBACK_WEB_CLIENT_ID =
+        "153431888504-e58kaqdpq7mggegdcnn3181j27a0ssei.apps.googleusercontent.com";
+
+    private void initNativeGoogleSignIn() {
+        try {
+            int resId = getResources().getIdentifier("default_web_client_id", "string", getPackageName());
+            String clientId = resId != 0 ? getString(resId) : FALLBACK_WEB_CLIENT_ID;
+            if (clientId == null || clientId.trim().isEmpty()) {
+                clientId = FALLBACK_WEB_CLIENT_ID;
+            }
+            GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(clientId.trim())
+                .requestEmail()
+                .build();
+            googleSignInClient = GoogleSignIn.getClient(this, gso);
+            googleSignInLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    try {
+                        Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(result.getData());
+                        GoogleSignInAccount account = task.getResult(ApiException.class);
+                        String idToken = account != null ? account.getIdToken() : null;
+                        if (idToken != null && !idToken.isEmpty()) {
+                            JSONObject detail = new JSONObject();
+                            detail.put("idToken", idToken);
+                            if (account.getEmail() != null) {
+                                detail.put("email", account.getEmail());
+                            }
+                            dispatchGoogleAuthEvent(detail);
+                        } else {
+                            JSONObject err = new JSONObject();
+                            err.put("error", "Google Sign-In did not return an ID token.");
+                            dispatchGoogleAuthEvent(err);
+                        }
+                    } catch (ApiException e) {
+                        JSONObject err = new JSONObject();
+                        try {
+                            int code = e.getStatusCode();
+                            err.put("code", code);
+                            if (code == GoogleSignInStatusCodes.SIGN_IN_CANCELLED || code == 16) {
+                                err.put("cancelled", true);
+                                err.put("error", "Sign in was cancelled.");
+                            } else if (code == GoogleSignInStatusCodes.DEVELOPER_ERROR) {
+                                err.put("error", "Google Sign-In configuration error (SHA-1 missing in Firebase Console).");
+                            } else if (code == GoogleSignInStatusCodes.NETWORK_ERROR) {
+                                err.put("error", "Network error connecting to Google Play Services.");
+                            } else {
+                                err.put("error", "Google Sign-In failed (" + code + ").");
+                            }
+                        } catch (Exception ignored) {}
+                        dispatchGoogleAuthEvent(err);
+                    } catch (Exception e) {
+                        JSONObject err = new JSONObject();
+                        try {
+                            err.put("error", e.getMessage() != null ? e.getMessage() : "Google Sign-In failed.");
+                        } catch (Exception ignored) {}
+                        dispatchGoogleAuthEvent(err);
+                    }
+                }
+            );
+        } catch (Throwable t) {
+            android.util.Log.w("MainActivity", "Native Google Sign-In init notice: " + t.getMessage());
+        }
+    }
+
+    private void dispatchGoogleAuthEvent(JSONObject detail) {
+        runOnUiThread(() -> {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView != null) {
+                String js = "window.dispatchEvent(new CustomEvent('qp:google-auth-result', { detail: " + detail.toString() + " }));";
+                webView.evaluateJavascript(js, null);
+            }
+        });
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -51,6 +137,7 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
         // 3. Request Android 13+ Notification Permission and GPS Location Permission
         requestDevicePermissions();
         createNotificationChannels();
+        initNativeGoogleSignIn();
 
         // 3. Android Back Button Interception with Double-Tap to Exit
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -238,6 +325,46 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
                     java.lang.reflect.Method m = webView.getClass().getMethod("setOffscreenPreRaster", boolean.class);
                     m.invoke(webView, true);
                 } catch (Throwable ignored) {}
+
+                // Expose Native Fast Google Sign-In Bridge
+                webView.addJavascriptInterface(new Object() {
+                    @android.webkit.JavascriptInterface
+                    public boolean isAvailable() {
+                        return googleSignInClient != null && googleSignInLauncher != null;
+                    }
+
+                    @android.webkit.JavascriptInterface
+                    public void signIn() {
+                        runOnUiThread(() -> {
+                            if (googleSignInClient == null || googleSignInLauncher == null) {
+                                JSONObject err = new JSONObject();
+                                try { err.put("error", "Native Google Sign-In is unavailable on this device."); } catch (Exception ignored) {}
+                                dispatchGoogleAuthEvent(err);
+                                return;
+                            }
+                            googleSignInClient.signOut().addOnCompleteListener(MainActivity.this, t -> {
+                                try {
+                                    googleSignInLauncher.launch(googleSignInClient.getSignInIntent());
+                                } catch (Exception e) {
+                                    JSONObject err = new JSONObject();
+                                    try { err.put("error", e.getMessage() != null ? e.getMessage() : "Unable to launch Google Sign-In."); } catch (Exception ignored) {}
+                                    dispatchGoogleAuthEvent(err);
+                                }
+                            });
+                        });
+                    }
+
+                    @android.webkit.JavascriptInterface
+                    public void signOut() {
+                        runOnUiThread(() -> {
+                            try {
+                                if (googleSignInClient != null) {
+                                    googleSignInClient.signOut();
+                                }
+                            } catch (Exception ignored) {}
+                        });
+                    }
+                }, "QuickPressGoogleAuth");
 
                 // Expose high-speed Native UPI App Launcher directly to Web JavaScript
                 webView.addJavascriptInterface(new Object() {

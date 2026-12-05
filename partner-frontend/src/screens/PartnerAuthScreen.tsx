@@ -28,10 +28,11 @@ import {
 } from "../lib/merchant-device-opt";
 import {
   checkPartnerRegistered,
-  checkPartnerVerificationStatus,
+  consumePendingGoogleLogin,
   loginWithGoogle,
   rememberPartnerLogin,
   requestOtp,
+  warmUpGoogleAuth,
 } from "@/api/partner/partner-auth-api";
 import { PartnerIntroCarousel } from "../components/auth/PartnerIntroCarousel";
 
@@ -97,6 +98,35 @@ export function PartnerAuthScreen() {
     }
   }, [hydrating, session, navigate]);
 
+  // Pre-warm Firebase Google Auth SDK & complete any mobile-browser redirect sign-in on mount
+  useEffect(() => {
+    warmUpGoogleAuth();
+    let active = true;
+    void consumePendingGoogleLogin()
+      .then((sess) => {
+        if (!active || !sess) return;
+        rememberPartnerLogin(true);
+        signIn(sess);
+        if (!sess.isOnboarded) {
+          navigate({ to: partnerRoutes.registration, replace: true });
+        } else if (!sess.isVerified) {
+          navigate({ to: partnerRoutes.registrationSubmitted, replace: true });
+        } else if (hasCompletedPermissionsOnboarding() || areAllMerchantPermissionsGranted()) {
+          navigate({ to: partnerRoutes.orders, replace: true });
+        } else {
+          navigate({ to: partnerRoutes.permissions, replace: true });
+        }
+      })
+      .catch((cause) => {
+        if (active && cause instanceof Error) {
+          toast.error(cause.message);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [navigate, signIn]);
+
   // Restore remembered phone number
   useEffect(() => {
     const saved = window.localStorage.getItem(REMEMBER_KEY);
@@ -150,22 +180,13 @@ export function PartnerAuthScreen() {
     if (googleBusy) return;
     setGoogleBusy(true);
     try {
+      rememberPartnerLogin(true);
       const sess = await loginWithGoogle();
-      let realIsOnboarded = sess.isOnboarded;
-      let realIsVerified = sess.isVerified;
-      try {
-        const statusRes = await checkPartnerVerificationStatus();
-        if (statusRes) {
-          realIsOnboarded = Boolean(statusRes.isOnboarded);
-          realIsVerified = Boolean(statusRes.isVerified);
-        }
-      } catch {}
-      const resolved = { ...sess, isOnboarded: realIsOnboarded, isVerified: realIsVerified };
-      signIn(resolved);
+      signIn(sess);
 
-      if (!realIsOnboarded) {
+      if (!sess.isOnboarded) {
         navigate({ to: partnerRoutes.registration, replace: true });
-      } else if (!realIsVerified) {
+      } else if (!sess.isVerified) {
         navigate({ to: partnerRoutes.registrationSubmitted, replace: true });
       } else if (hasCompletedPermissionsOnboarding() || areAllMerchantPermissionsGranted()) {
         navigate({ to: partnerRoutes.orders, replace: true });
@@ -173,9 +194,10 @@ export function PartnerAuthScreen() {
         navigate({ to: partnerRoutes.permissions, replace: true });
       }
     } catch (cause) {
-      toast.error(
-        cause instanceof Error ? cause.message : "Google Sign In was cancelled or failed",
-      );
+      const msg = cause instanceof Error ? cause.message : "Google Sign In was cancelled or failed";
+      if (!msg.includes("cancelled") && !msg.includes("Redirecting")) {
+        toast.error(msg);
+      }
     } finally {
       setGoogleBusy(false);
     }

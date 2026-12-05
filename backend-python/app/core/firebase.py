@@ -2,18 +2,52 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from functools import lru_cache
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException
 
 from app.config import get_settings
 
-
-import logging
-
 logger = logging.getLogger(__name__)
+
+
+@lru_cache
+def _google_auth_request() -> Any:
+    from google.auth.transport import requests as google_requests
+
+    return google_requests.Request()
+
+
+def _allowed_google_client_ids() -> List[str]:
+    settings = get_settings()
+    raw = getattr(settings, "google_oauth_client_ids", "") or ""
+    return [c.strip() for c in raw.split(",") if c.strip()]
+
+
+def _verify_google_oauth_id_token(id_token: str) -> Optional[Dict[str, Any]]:
+    """Cryptographically verifies native Android/Web Google OAuth2 ID tokens."""
+    from google.oauth2 import id_token as google_id_token
+
+    client_ids = _allowed_google_client_ids()
+    if not client_ids:
+        return None
+    req = _google_auth_request()
+    for audience in client_ids:
+        try:
+            claims = google_id_token.verify_oauth2_token(id_token, req, audience=audience)
+            iss = str(claims.get("iss") or "")
+            if iss not in ("accounts.google.com", "https://accounts.google.com"):
+                continue
+            if claims.get("email_verified") is False:
+                continue
+            return claims
+        except Exception:
+            continue
+    return None
 
 
 @lru_cache
@@ -66,9 +100,11 @@ class FirebaseIdentity(Dict[str, Any]):
 
 
 def verify_id_token(id_token: str) -> Dict[str, Any]:
-    """Return decoded Firebase claims with fallback verification."""
+    """Cryptographically verify Firebase ID tokens OR native Google OAuth2 ID tokens."""
     claims = None
+    settings = get_settings()
 
+    # 1. Firebase ID Token (Web SDK / Firebase Auth)
     try:
         app = _firebase_app()
         if app is not None:
@@ -77,12 +113,19 @@ def verify_id_token(id_token: str) -> Dict[str, Any]:
     except Exception:
         claims = None
 
-    # Fallback to direct JWT token decoding if Admin SDK credentials are not present
+    # 2. Direct Google OAuth2 ID Token (Android GoogleSignInClient / GIS One-Tap)
     if not claims:
+        try:
+            claims = _verify_google_oauth_id_token(id_token)
+        except Exception:
+            claims = None
+
+    # 3. Local dev/test fallback ONLY when Firebase Admin is unconfigured in non-production
+    if not claims and settings.app_env != "production" and _firebase_app() is None:
         try:
             import jwt
             unverified = jwt.decode(id_token, options={"verify_signature": False})
-            project_id = get_settings().firebase_project_id or "quickpress-b1e19"
+            project_id = settings.firebase_project_id or "quickpress-b1e19"
             iss = unverified.get("iss", "")
             aud = unverified.get("aud", "")
             if project_id in iss or project_id in aud or "firebase" in unverified:
@@ -91,7 +134,7 @@ def verify_id_token(id_token: str) -> Dict[str, Any]:
             raise HTTPException(status_code=401, detail="Invalid Firebase token format") from exc
 
     if not claims:
-        raise HTTPException(status_code=401, detail="Invalid Firebase token")
+        raise HTTPException(status_code=401, detail="Invalid or expired Google/Firebase authentication token")
 
     uid = claims.get("user_id") or claims.get("sub") or claims.get("uid")
     if not uid:
@@ -100,7 +143,11 @@ def verify_id_token(id_token: str) -> Dict[str, Any]:
     fb_claims = claims.get("firebase") or {}
     detected_provider = fb_claims.get("sign_in_provider")
     if not detected_provider:
-        detected_provider = "phone" if claims.get("phone_number") else "google.com"
+        iss = str(claims.get("iss") or "")
+        if claims.get("phone_number"):
+            detected_provider = "phone"
+        elif "accounts.google.com" in iss or claims.get("email"):
+            detected_provider = "google.com"
 
     return {
         "uid": str(uid),
@@ -110,6 +157,11 @@ def verify_id_token(id_token: str) -> Dict[str, Any]:
         "photo_url": claims.get("picture"),
         "provider": detected_provider,
     }
+
+
+async def verify_id_token_async(id_token: str) -> Dict[str, Any]:
+    """Non-blocking wrapper so Google/Firebase public key fetches never stall the event loop."""
+    return await asyncio.to_thread(verify_id_token, id_token)
 
 
 def revoke_refresh_tokens(firebase_uid: str) -> None:
