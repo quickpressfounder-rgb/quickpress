@@ -66,6 +66,8 @@ import { Toaster } from "@/shared/ui/sonner";
 import { PartnerAuthHeader } from "../components/PartnerAuthHeader";
 import { MapPicker, type PickedLocation } from "../components/MapPicker";
 import { SimpleSelfieCaptureModal } from "../components/kyc/SimpleSelfieCaptureModal";
+import { KycDocumentCaptureCard } from "../components/kyc/KycDocumentCaptureCard";
+import { DocumentLightboxModal } from "../components/kyc/DocumentLightboxModal";
 import { compareKycNames } from "../lib/kyc-name-matcher";
 import { playPartnerOrderChime } from "../lib/partner-order-alert-sound";
 import { usePartnerContext } from "../context/PartnerContext";
@@ -702,18 +704,19 @@ export function BusinessRegistrationScreen() {
   const [aadhaarNumber, setAadhaarNumber] = useState("");
   const [aadhaarFrontUrl, setAadhaarFrontUrl] = useState("");
   const [aadhaarBackUrl, setAadhaarBackUrl] = useState("");
-  const [isUploadingAadhaarFront, setIsUploadingAadhaarFront] = useState(false);
-  const [isUploadingAadhaarBack, setIsUploadingAadhaarBack] = useState(false);
+  const [aadhaarFrontAiVerified, setAadhaarFrontAiVerified] = useState(false);
+  const [aadhaarBackAiVerified, setAadhaarBackAiVerified] = useState(false);
 
   // PAN
   const [panNumber, setPanNumber] = useState("");
   const [panCardUrl, setPanCardUrl] = useState("");
-  const [isUploadingPanCard, setIsUploadingPanCard] = useState(false);
+  const [panCardAiVerified, setPanCardAiVerified] = useState(false);
 
   // Owner Live Photo / Selfie
   const [ownerPhotoUrl, setOwnerPhotoUrl] = useState("");
   const [isCameraModalOpen, setIsCameraModalOpen] = useState(false);
   const [isUploadingOwnerPhoto, setIsUploadingOwnerPhoto] = useState(false);
+  const [ownerPhotoLightboxOpen, setOwnerPhotoLightboxOpen] = useState(false);
 
   // STEP 3: Business Details
   const [shopName, setShopName] = useState("");
@@ -829,7 +832,7 @@ export function BusinessRegistrationScreen() {
   const [verifyingIfsc, setVerifyingIfsc] = useState(false);
   const [ifscDetails, setIfscDetails] = useState<{ bank: string; branch: string; city: string; state?: string } | null>(null);
   const [chequePhotoUrl, setChequePhotoUrlUrl] = useState("");
-  const [isUploadingCheque, setIsUploadingCheque] = useState(false);
+  const [chequeAiVerified, setChequeAiVerified] = useState(false);
 
   // Mobile & Email OTP countdown timers
   useEffect(() => {
@@ -2639,29 +2642,64 @@ export function BusinessRegistrationScreen() {
                 />
               </div>
 
-              {/* Aadhaar Photos (Front & Back) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <DocumentUploadSlot
+              {/* Aadhaar Photos (Front & Back with Live AI Camera Scanner) */}
+              <div className="grid grid-cols-1 gap-3.5 pt-1">
+                <KycDocumentCaptureCard
                   label={t("Aadhaar Front Photo", "Aadhaar Front Photo")}
-                  sublabel={t("Clear photo of front side", "Clear photo of front side")}
+                  sublabel={t(
+                    "Scan Front side showing your photo, name & 12-digit number",
+                    "Scan Front side showing your photo, name & 12-digit number"
+                  )}
                   docType="aadhaar_front"
                   value={aadhaarFrontUrl}
-                  onChange={setAadhaarFrontUrl}
-                  isUploading={isUploadingAadhaarFront}
-                  setIsUploading={setIsUploadingAadhaarFront}
+                  isVerified={aadhaarFrontAiVerified}
+                  expectedNumber={aadhaarNumber}
+                  onChange={(url) => {
+                    setAadhaarFrontUrl(url);
+                    if (fieldErrors["aadhaarFrontUrl"]) {
+                      setFieldErrors((prev) => {
+                        const next = { ...prev };
+                        delete next["aadhaarFrontUrl"];
+                        return next;
+                      });
+                    }
+                  }}
+                  onVerifiedChange={(verified, analysis) => {
+                    setAadhaarFrontAiVerified(verified);
+                    const extractedAadhaar = analysis?.extracted?.aadhaarNumber || "";
+                    if (verified && extractedAadhaar.length === 12 && !aadhaarNumber.replace(/\D/g, "")) {
+                      setAadhaarNumber(extractedAadhaar);
+                      toast.success("12-digit Aadhaar number auto-filled from card ✓");
+                    }
+                  }}
                   required
                   error={fieldErrors["aadhaarFrontUrl"]}
+                  compressImage={compressImage}
                 />
-                <DocumentUploadSlot
+                <KycDocumentCaptureCard
                   label={t("Aadhaar Back Photo", "Aadhaar Back Photo")}
-                  sublabel={t("Back side with address", "Back side with address")}
+                  sublabel={t(
+                    "Scan Back side showing UIDAI QR code & full address",
+                    "Scan Back side showing UIDAI QR code & full address"
+                  )}
                   docType="aadhaar_back"
                   value={aadhaarBackUrl}
-                  onChange={setAadhaarBackUrl}
-                  isUploading={isUploadingAadhaarBack}
-                  setIsUploading={setIsUploadingAadhaarBack}
+                  isVerified={aadhaarBackAiVerified}
+                  expectedNumber={aadhaarNumber}
+                  onChange={(url) => {
+                    setAadhaarBackUrl(url);
+                    if (fieldErrors["aadhaarBackUrl"]) {
+                      setFieldErrors((prev) => {
+                        const next = { ...prev };
+                        delete next["aadhaarBackUrl"];
+                        return next;
+                      });
+                    }
+                  }}
+                  onVerifiedChange={(verified) => setAadhaarBackAiVerified(verified)}
                   required
                   error={fieldErrors["aadhaarBackUrl"]}
+                  compressImage={compressImage}
                 />
               </div>
             </div>
@@ -2713,16 +2751,34 @@ export function BusinessRegistrationScreen() {
                 />
               </div>
 
-              <DocumentUploadSlot
+              <KycDocumentCaptureCard
                 label="PAN Card Photo"
-                sublabel="Clear photo of physical PAN Card"
+                sublabel="Scan physical PAN Card — AI verifies format & clarity"
                 docType="pan_card"
                 value={panCardUrl}
-                onChange={setPanCardUrl}
-                isUploading={isUploadingPanCard}
-                setIsUploading={setIsUploadingPanCard}
+                isVerified={panCardAiVerified}
+                expectedNumber={panNumber}
+                onChange={(url) => {
+                  setPanCardUrl(url);
+                  if (fieldErrors["panCardUrl"]) {
+                    setFieldErrors((prev) => {
+                      const next = { ...prev };
+                      delete next["panCardUrl"];
+                      return next;
+                    });
+                  }
+                }}
+                onVerifiedChange={(verified, analysis) => {
+                  setPanCardAiVerified(verified);
+                  const extractedPan = analysis?.extracted?.panNumber || "";
+                  if (verified && extractedPan.length === 10 && !panNumber.trim()) {
+                    setPanNumber(extractedPan);
+                    toast.success("PAN number auto-filled from card ✓");
+                  }
+                }}
                 required
                 error={fieldErrors["panCardUrl"]}
+                compressImage={compressImage}
               />
             </div>
 
@@ -2748,20 +2804,39 @@ export function BusinessRegistrationScreen() {
               </div>
 
               {ownerPhotoUrl ? (
-                <div className="flex items-center gap-3 p-3 bg-neutral-50 border border-neutral-200 rounded-2xl">
-                  <div className="size-16 rounded-xl overflow-hidden border border-neutral-300 shrink-0">
-                    <img src={ownerPhotoUrl} alt="Owner" className="w-full h-full object-cover" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-neutral-900">Owner Live Photo Captured</p>
-                  </div>
+                <div className="p-3 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/40 via-white to-white flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => setIsCameraModalOpen(true)}
-                    className="px-3 py-1.5 bg-white border border-neutral-200 hover:bg-neutral-100 text-neutral-700 text-xs font-bold rounded-xl transition shadow-2xs"
+                    onClick={() => setOwnerPhotoLightboxOpen(true)}
+                    className="group relative size-16 rounded-2xl overflow-hidden border border-neutral-300 shrink-0 cursor-pointer"
+                    title="Inspect owner photo"
                   >
-                    Retake
+                    <img src={ownerPhotoUrl} alt="Owner" className="w-full h-full object-cover" />
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 flex items-center justify-center transition-colors">
+                      <Eye className="w-4 h-4 text-white opacity-0 group-hover:opacity-100" />
+                    </div>
                   </button>
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <p className="text-xs font-black text-neutral-900">Owner Live Photo Captured</p>
+                    <p className="text-[10px] text-emerald-700 font-semibold">Live facial check ready ✓</p>
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsCameraModalOpen(true)}
+                        className="px-2.5 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white text-[10px] font-bold flex items-center gap-1 transition cursor-pointer"
+                      >
+                        <Camera className="w-3 h-3 text-emerald-400" />
+                        <span>Retake</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOwnerPhotoUrl("")}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-red-50 border border-neutral-200 text-neutral-600 hover:text-red-600 text-[10px] font-bold transition cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -3450,17 +3525,28 @@ export function BusinessRegistrationScreen() {
                 )}
               </div>
 
-              {/* Cancelled Cheque / Passbook upload */}
-              <DocumentUploadSlot
+              {/* Cancelled Cheque / Passbook capture & verification */}
+              <KycDocumentCaptureCard
                 label={t("Cancelled Cheque or Bank Passbook Photo", "Cancelled Cheque or Bank Passbook Photo")}
-                sublabel={t("Photo showing Account No., IFSC & Account Name", "Photo showing Account No., IFSC & Account Name")}
-                docType="bank_cheque"
+                sublabel={t("Scan Cheque / Passbook showing Account No. & IFSC", "Scan Cheque / Passbook showing Account No. & IFSC")}
+                docType="cheque"
                 value={chequePhotoUrl}
-                onChange={setChequePhotoUrlUrl}
-                isUploading={isUploadingCheque}
-                setIsUploading={setIsUploadingCheque}
+                isVerified={chequeAiVerified}
+                expectedNumber={ifsc}
+                onChange={(url) => {
+                  setChequePhotoUrlUrl(url);
+                  if (fieldErrors["chequePhotoUrl"]) {
+                    setFieldErrors((prev) => {
+                      const next = { ...prev };
+                      delete next["chequePhotoUrl"];
+                      return next;
+                    });
+                  }
+                }}
+                onVerifiedChange={(verified) => setChequeAiVerified(verified)}
                 required
                 error={fieldErrors["chequePhotoUrl"]}
+                compressImage={compressImage}
               />
             </div>
           </div>
@@ -3519,8 +3605,23 @@ export function BusinessRegistrationScreen() {
         onCapture={(dataUrl) => {
           setOwnerPhotoUrl(dataUrl);
           setIsCameraModalOpen(false);
+          if (fieldErrors["ownerPhotoUrl"]) {
+            setFieldErrors((prev) => {
+              const next = { ...prev };
+              delete next["ownerPhotoUrl"];
+              return next;
+            });
+          }
           toast.success("Owner live photo captured successfully! ✓");
         }}
+      />
+
+      <DocumentLightboxModal
+        isOpen={ownerPhotoLightboxOpen}
+        title="Store Owner Live Photo"
+        imageUrl={ownerPhotoUrl}
+        badgeText="Captured"
+        onClose={() => setOwnerPhotoLightboxOpen(false)}
       />
 
 

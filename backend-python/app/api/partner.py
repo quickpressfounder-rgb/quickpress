@@ -225,6 +225,40 @@ async def verify_partner_aadhaar(body: dict) -> dict:
     }
 
 
+@router.post("/verify/document-analyze")
+async def analyze_partner_document(body: dict, user: User = Depends(current_user)) -> dict:
+    """Analyze a scanned/uploaded KYC image, verify document identity, and extract numbers."""
+    from app.services.kyc_document_analyzer import SUPPORTED_DOC_TYPES, analyze_kyc_document
+
+    image = str(body.get("image") or "").strip()
+    expected_doc_type = str(body.get("expectedDocType") or body.get("documentType") or "").strip().lower()
+    expected_number = str(body.get("expectedNumber") or "").strip()
+    client_qr_detected = bool(body.get("clientQrDetected", False))
+    client_qr_text = str(body.get("clientQrText") or "")
+
+    if not image:
+        raise HTTPException(status_code=400, detail="Document image is required for analysis.")
+    if expected_doc_type not in SUPPORTED_DOC_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported document type '{expected_doc_type}'. Expected one of: {', '.join(SUPPORTED_DOC_TYPES)}",
+        )
+
+    try:
+        return await analyze_kyc_document(
+            image=image,
+            expected_doc_type=expected_doc_type,
+            expected_number=expected_number,
+            client_qr_detected=client_qr_detected,
+            client_qr_text=client_qr_text,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.warning("Document analysis failed for user %s: %s", user.id, exc)
+        raise HTTPException(status_code=400, detail="Could not decode or analyze the uploaded image. Please retake a clear photo.")
+
+
 @public_router.post("/verify/pan")
 @router.post("/verify/pan")
 async def verify_partner_pan(body: dict) -> dict:

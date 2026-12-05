@@ -138,6 +138,10 @@ class Settings(BaseSettings):
     upstash_redis_rest_url: str = ""
     upstash_redis_rest_token: str = ""
     sentry_dsn: str = ""
+    # --- KYC Document Vision & OCR Analysis ------------------------------
+    gemini_api_key: str = ""
+    openai_api_key: str = ""
+    kyc_vision_provider: str = "auto"  # auto | gemini | openai | tesseract
 
     @property
     def cors_origin_list(self) -> List[str]:

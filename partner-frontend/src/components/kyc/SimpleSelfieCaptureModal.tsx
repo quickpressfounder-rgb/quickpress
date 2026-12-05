@@ -31,6 +31,13 @@ export function SimpleSelfieCaptureModal({
     setCameraError(null);
 
     try {
+      const nativeBridge = (window as any)?.QuickPressNativeBridge;
+      if (nativeBridge && typeof nativeBridge.isCameraGranted === "function") {
+        if (!nativeBridge.isCameraGranted() && typeof nativeBridge.requestCameraPermission === "function") {
+          nativeBridge.requestCameraPermission();
+        }
+      }
+
       if (!navigator?.mediaDevices?.getUserMedia) {
         throw new Error("Camera not supported on this browser");
       }
@@ -99,17 +106,17 @@ export function SimpleSelfieCaptureModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl overflow-hidden max-w-sm w-full shadow-2xl flex flex-col border border-neutral-200 animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 bg-neutral-950/92 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="bg-neutral-900 rounded-3xl overflow-hidden max-w-sm w-full shadow-2xl flex flex-col border border-white/15 text-white animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-neutral-100 flex items-center justify-between bg-neutral-50/50">
-          <div className="flex items-center gap-2">
-            <div className="size-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between bg-black/30">
+          <div className="flex items-center gap-2.5">
+            <div className="size-8 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-400 flex items-center justify-center">
               <Camera className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-black text-sm text-neutral-900">Owner Live Photo</h3>
-              <p className="text-[11px] text-neutral-500 font-medium">Position your face inside the circle</p>
+              <h3 className="font-black text-sm text-white">Owner Live Photo</h3>
+              <p className="text-[11px] text-neutral-400 font-medium">Position your face inside the oval frame</p>
             </div>
           </div>
           <button
@@ -117,9 +124,9 @@ export function SimpleSelfieCaptureModal({
               stopStream();
               onClose();
             }}
-            className="p-1.5 rounded-full hover:bg-neutral-200/80 text-neutral-400 hover:text-neutral-700 transition"
+            className="p-1.5 rounded-full hover:bg-white/10 text-neutral-400 hover:text-white transition cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -172,12 +179,12 @@ export function SimpleSelfieCaptureModal({
         </div>
 
         {/* Actions Bottom Bar */}
-        <div className="p-5 flex items-center justify-between gap-4 bg-white border-t border-neutral-100">
+        <div className="p-5 flex items-center justify-between gap-4 bg-black/50 border-t border-white/10">
           <button
             type="button"
             onClick={toggleCamera}
             disabled={Boolean(cameraError) || isStarting}
-            className="p-3 rounded-2xl bg-neutral-100 hover:bg-neutral-200 text-neutral-700 transition disabled:opacity-50"
+            className="p-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white transition disabled:opacity-40 cursor-pointer"
             title="Flip Camera"
           >
             <RefreshCw className="w-5 h-5" />
@@ -187,10 +194,10 @@ export function SimpleSelfieCaptureModal({
             type="button"
             onClick={handleCapture}
             disabled={Boolean(cameraError) || isStarting}
-            className="flex-1 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/20 active:scale-95 transition flex items-center justify-center gap-2 disabled:opacity-50"
+            className="flex-1 py-3 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-black text-sm shadow-lg shadow-emerald-500/20 active:scale-95 transition flex items-center justify-center gap-2 disabled:opacity-40 cursor-pointer"
           >
             <Camera className="w-4 h-4" />
-            Capture Photo
+            Capture Live Photo
           </button>
         </div>
       </div>

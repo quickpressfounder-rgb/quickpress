@@ -1,5 +1,29 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 133)
+
+### Smart Live Auto-Capture KYC Camera, Document AI Verification & FinTech Upload Cards (APK v1.0.8)
+
+1. **Backend Document Identification & Verification Engine (`backend-python` + `Dockerfile`):**
+   - `Dockerfile`: Installed `tesseract-ocr`, `tesseract-ocr-eng`, and `tesseract-ocr-hin` into the backend API container.
+   - `backend-python/requirements.txt` & `app/config.py`: Added `pytesseract>=0.3.13`, `numpy>=2.0.0`, and optional `gemini_api_key` / `openai_api_key` / `kyc_vision_provider` settings.
+   - `backend-python/app/services/kyc_document_analyzer.py`: Built dual-engine `analyze_kyc_document()` supporting Gemini Flash / OpenAI Vision (when configured) and zero-key Tesseract OCR (`eng+hin`) + Pillow quality checks (resolution, Laplacian sharpness variance, brightness/glare), client QR signal fusion, UIDAI Verhoeff 12-digit checksum (`is_valid_verhoeff`), Aadhaar Front vs Back swap detection, PAN format verification, and number cross-checking.
+   - `backend-python/app/api/partner.py`: Added authenticated `POST /api/partner/verify/document-analyze`.
+   - `backend-python/tests/test_kyc_document_analyzer.py`: Added unit & endpoint tests covering Verhoeff checksum, blurry image rejection, Aadhaar Front vs Back swap detection, number match/mismatch, and authenticated endpoint behavior.
+
+2. **Partner Frontend Live Camera Scanner & FinTech KYC Cards (`partner-frontend`):**
+   - `partner-frontend/src/api/partner/partner-auth-api.ts`: Added `KycDocType`, `KycDocumentAnalysisResult`, and `analyzePartnerKycDocument()`.
+   - `partner-frontend/src/lib/kyc-frame-analyzer.ts`: Built real-time video crop quality analyzer (`analyzeVideoCardFrame` computing sharpness, luminance, motion stability, and `jsQR` detection), high-res card cropper (`captureCroppedDocumentDataUrl`), and gallery QR scanner (`scanDataUrlQr`).
+   - `partner-frontend/src/components/kyc/SmartDocumentCameraModal.tsx`: Built full-screen FinTech camera HUD with Android `QuickPressNativeBridge` runtime permission request, rear HD camera, CR80 card & cheque aspect framing, torch toggle, 1-second auto-capture on focus/stability lock, manual shutter, gallery fallback, and inline AI verification preview before confirmation.
+   - `partner-frontend/src/components/kyc/KycDocumentCaptureCard.tsx` & `DocumentLightboxModal.tsx`: Redesigned KYC upload/capture slots with side-specific card illustrations, distinct `Scan Camera` / `Upload` actions, analyzing shimmer, `AI Verified` badges, fullscreen lightbox zoom, diagnostic rejection alerts, and 1-tap retake.
+   - `partner-frontend/src/components/kyc/SimpleSelfieCaptureModal.tsx`: Aligned dark FinTech HUD and Android camera permission bridge for Owner Live Selfie.
+   - `partner-frontend/src/screens/BusinessRegistrationScreen.tsx`: Upgraded Step 2 (`Aadhaar Front`, `Aadhaar Back`, `PAN Card`, `Owner Selfie`) and Step 5 (`Cancelled Cheque`) to use `KycDocumentCaptureCard` + auto-fill extracted Aadhaar/PAN numbers when empty.
+
+3. **Verification, Build & Signed Partner APK `v1.0.8` (`versionCode 8`):**
+   - Ran `pytest tests/test_kyc_document_analyzer.py tests/test_partner_dual_verification.py -v` (`8 passed`).
+   - Verified `partner-frontend` `npx tsc --noEmit -p tsconfig.typecheck.json` (`0` errors) and Vite production build.
+   - Bumped `partner-frontend/package.json` & `partner-frontend/android/app/build.gradle` to `1.0.8` (`versionCode 8`), built signed `QuickPress-Partner.apk` (`18,188,617` bytes) & `.aab`, verified `zipalign`, `apksigner verify` (v2+v3), and deployed to `https://withquickpress.com/apks/QuickPress-Partner.apk?v=1.0.8`.
+
 ## Session: December 5, 2026 (Part 132)
 
 ### Remove All Hardcoded / Seed Blog Posts

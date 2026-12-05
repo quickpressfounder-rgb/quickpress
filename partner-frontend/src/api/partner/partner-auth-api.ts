@@ -698,5 +698,45 @@ export async function resendPartnerAgreementEmail(payload: {
   });
 }
 
+export type KycDocType = "aadhaar_front" | "aadhaar_back" | "pan_card" | "cheque";
+
+export type KycDocumentAnalysisResult = {
+  ok: boolean;
+  verified: boolean;
+  matchesExpected: boolean;
+  expectedDocType: KycDocType;
+  detectedDocType: string;
+  confidence: number;
+  engine: string;
+  quality: {
+    width: number;
+    height: number;
+    blurScore: number;
+    brightness: number;
+    isBlurry: boolean;
+    hasGlare: boolean;
+    isTooDark: boolean;
+  };
+  extracted: {
+    aadhaarNumber: string;
+    aadhaarLast4: string;
+    panNumber: string;
+    ifscCode: string;
+    ownerName: string;
+    hasQrCode: boolean;
+  };
+  message: string;
+};
+
+export async function analyzePartnerKycDocument(payload: {
+  image: string;
+  expectedDocType: KycDocType;
+  expectedNumber?: string;
+  clientQrDetected?: boolean;
+  clientQrText?: string;
+}): Promise<KycDocumentAnalysisResult> {
+  return await apiPostJson<KycDocumentAnalysisResult>("/api/partner/verify/document-analyze", payload);
+}
+
 
 
