@@ -1,5 +1,29 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 130)
+
+### Partner Registration Bidirectional Verification (Google + Mobile OTP) & APK v1.0.7
+
+1. **Backend Verification & Account Linking (`backend-python`):**
+   - `backend-python/app/core/firebase.py`: Exposed `email_verified` boolean claim from Firebase/Google ID token verification in `verify_id_token`.
+   - `backend-python/app/models/user.py`: Added `under_verification` to `UserStatus` and `PartnerStatus` enums so onboarded partner accounts awaiting approval deserialize without Pydantic `ValidationError`.
+   - `backend-python/app/api/partner.py`:
+     - Added `_normalize_partner_phone`, `_partner_phone_candidates`, `_assert_partner_phone_available`, and `_assert_partner_email_available` helpers to enforce uniqueness across partner stores and partner user accounts (`409 Conflict` on duplicate phone/email).
+     - Added authenticated endpoints `POST /api/partner/verify/phone/send-otp`, `POST /api/partner/verify/phone/verify-otp`, and `POST /api/partner/verify/email/google` (accepting both `idToken` and `id_token`, persisting verification in `partner_phone_verifications` / `partner_email_verifications`, and linking onto the active `users` record).
+     - Extended `GET /api/partner/verification-status` to return `phone`, `email`, `isPhoneVerified`, and `isEmailVerified`.
+     - Updated `POST /api/partner/onboarding` to require both verified phone and verified email (via session or verification record) and persist both verified `phone` and `email` onto the `users` document for future login parity.
+
+2. **Partner Frontend & Registration UI (`partner-frontend`):**
+   - `partner-frontend/src/api/core/firebase-auth.ts`: Parameterized `redirectPendingKey` on `signInWithProvider`, `consumeGoogleRedirectIdToken`, and `signInWithGoogleIdToken` so linking Google Gmail in Step 1 does not collide with login redirect state.
+   - `partner-frontend/src/api/partner/partner-auth-api.ts`: Extended `PartnerVerificationResult` and `checkPartnerVerificationStatus` with `phone`, `email`, `isPhoneVerified`, and `isEmailVerified`; added `sendPartnerPhoneOtp`, `verifyPartnerPhoneOtp`, `verifyPartnerEmailWithGoogle`, and `consumePendingGoogleEmailVerification`.
+   - `partner-frontend/src/context/PartnerContext.tsx`: Cleared stale `PENDING_PHONE_KEY` state when restoring a Google-authenticated partner session without a phone, and synced verified `phone`/`email` fields in `signIn`.
+   - `partner-frontend/src/screens/BusinessRegistrationScreen.tsx`: Fixed the hardcoded static `"Verified OTP"` badge on the Mobile Number field; added inline 6-digit Phone OTP verification when unverified (e.g., Google logins); auto-verified and locked session Google email as `"Verified via Google"`; added inline **Verify with Gmail** popup/redirect/Android-bridge verification alongside 6-digit Email OTP; guarded Step 1 advancement on both `isPhoneVerified` and `isEmailVerified`.
+
+3. **Verification, Build & Signed Partner APK `v1.0.7` (`versionCode 7`):**
+   - Added automated integration tests in `backend-python/tests/test_partner_dual_verification.py`; ran `pytest tests/test_partner_dual_verification.py tests/test_partner_authentication.py -v` (`10 passed`).
+   - Verified `partner-frontend` with `npx tsc --noEmit -p tsconfig.typecheck.json` (`0` errors) and `npm run build`.
+   - Bumped `partner-frontend/package.json` & `partner-frontend/android/app/build.gradle` to `1.0.7` (`versionCode 7`), built `apks/QuickPress-Partner.apk` & `apks/QuickPress-Partner.aab`, verified `zipalign`, `apksigner` (v2+v3), and `aapt dump badging`, and deployed `QuickPress-Partner.apk` to `https://withquickpress.com/apks/QuickPress-Partner.apk?v=1.0.7`.
+
 ## Session: December 5, 2026 (Part 129)
 
 ### Partner Panel Production Cleanup, Bug Fixes, Firebase Setup & Signed APK v1.0.6

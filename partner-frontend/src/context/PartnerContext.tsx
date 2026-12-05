@@ -150,7 +150,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     const initialSession = getStoredPartnerSession();
     if (initialSession) {
       setSession(initialSession);
-      if (initialSession.phone) setPhoneState(initialSession.phone);
+      setPhoneState(initialSession.phone || "");
     } else {
       const ph = getStoredPhone();
       if (ph) setPhoneState(ph);
@@ -166,7 +166,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (restored) {
           setSession(restored);
-          if (restored.phone) setPhone(restored.phone);
+          setPhone(restored.phone || "");
         }
       })
       .catch(() => undefined)
@@ -394,6 +394,9 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback((next: PartnerSession) => {
     setSession(next);
+    if (next.phone !== undefined) {
+      setPhone(next.phone);
+    }
     const curr = readSession("partner");
     if (curr && curr.account) {
       const nextStatus = next.isVerified ? "active" : (curr.status || "pending");
@@ -407,6 +410,8 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
           account: {
             ...curr.account,
             name: next.businessName || curr.account.name,
+            ...(next.phone ? { phone: next.phone } : {}),
+            ...(next.email ? { email: next.email } : {}),
             ...(nextLinkedId ? { linkedId: nextLinkedId } : {}),
             isVerified: Boolean(next.isVerified),
             isOnboarded: Boolean(next.isOnboarded),
@@ -416,7 +421,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
         "partner",
       );
     }
-  }, []);
+  }, [setPhone]);
   const signOut = useCallback(() => {
     setSession(null);
     syncStoreStatusNotification(true);

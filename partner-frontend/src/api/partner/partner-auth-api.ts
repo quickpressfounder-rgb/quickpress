@@ -16,6 +16,7 @@ import {
 
 export { warmUpGoogleAuth };
 import { delay } from "../core/partner-client";
+import { consumeGoogleRedirectIdToken, signInWithGoogleIdToken } from "../core/firebase-auth";
 import { apiGetJson, apiPostJson } from "../core/transport";
 import { readSession, setRememberSession, writeSession } from "../core/session-store";
 import { startSessionAutoRefresh } from "../core/session-refresh";
@@ -48,10 +49,10 @@ function toPartnerSession(session: AuthSession): PartnerSession {
   const status = isSuspended
     ? "suspended"
     : (isVerified
-        ? "active"
-        : (isOnboarded
-            ? (acc?.status === "rejected" || (session as any)?.status === "rejected" ? "rejected" : "pending_verification")
-            : "not_registered"));
+      ? "active"
+      : (isOnboarded
+        ? (acc?.status === "rejected" || (session as any)?.status === "rejected" ? "rejected" : "pending_verification")
+        : "not_registered"));
 
   const cached = getCachedPartnerProfile();
   const rawAccountName = acc?.name ?? "";
@@ -184,7 +185,7 @@ export async function registerBusiness(
       category: payload.category,
       gallery: payload.gallery || [],
     } as any);
-  } catch {}
+  } catch { }
 
   if (currentSession && currentSession.account) {
     writeSession(
@@ -215,6 +216,10 @@ export type PartnerVerificationResult = {
   businessName: string;
   ownerName?: string;
   partnerId: string;
+  phone?: string;
+  email?: string;
+  isPhoneVerified?: boolean;
+  isEmailVerified?: boolean;
   rejectionReason?: string;
   resubmitted?: boolean;
   resubmittedAt?: string;
@@ -234,6 +239,10 @@ type VerificationStatusPayload = {
   businessName?: string;
   ownerName?: string;
   partnerId?: string;
+  phone?: string;
+  email?: string;
+  isPhoneVerified?: boolean;
+  isEmailVerified?: boolean;
   isOnboarded?: boolean;
   rejectionReason?: string;
   resubmitted?: boolean;
@@ -302,6 +311,8 @@ export async function checkPartnerVerificationStatus(): Promise<PartnerVerificat
           status: activeStatus,
           isVerified,
           isOnboarded,
+          ...(res?.phone ? { phone: res.phone } : {}),
+          ...(res?.email ? { email: res.email } : {}),
           ...(pId || currentSession.account.linkedId ? { linkedId: pId || currentSession.account.linkedId } : {}),
           name: bName,
         },
@@ -317,6 +328,10 @@ export async function checkPartnerVerificationStatus(): Promise<PartnerVerificat
       businessName: bName,
       ownerName: res?.ownerName || "",
       partnerId: pId,
+      phone: res?.phone || currentSession?.account?.phone || "",
+      email: res?.email || currentSession?.account?.email || "",
+      isPhoneVerified: Boolean(res?.isPhoneVerified ?? (res?.phone || currentSession?.account?.phone)),
+      isEmailVerified: Boolean(res?.isEmailVerified ?? (res?.email || currentSession?.account?.email)),
       ...(res?.rejectionReason !== undefined ? { rejectionReason: res.rejectionReason } : {}),
       ...(res?.resubmitted !== undefined ? { resubmitted: res.resubmitted } : {}),
       ...(res?.resubmittedAt !== undefined ? { resubmittedAt: res.resubmittedAt } : {}),
@@ -473,6 +488,24 @@ export async function uploadPartnerDocument(imageOrDataUrl: string, documentType
   }>("/api/uploads/partner/document", { image: imageOrDataUrl, documentType, partnerId });
 }
 
+const VERIFY_EMAIL_GOOGLE_REDIRECT_KEY = "qp_partner_verify_email_google_pending";
+
+function syncVerifiedContactIntoSession(patch: { phone?: string; email?: string }) {
+  const currentSession = readSession(ROLE);
+  if (!currentSession?.account) return;
+  writeSession(
+    {
+      ...currentSession,
+      account: {
+        ...currentSession.account,
+        ...(patch.phone ? { phone: patch.phone } : {}),
+        ...(patch.email ? { email: patch.email } : {}),
+      },
+    },
+    ROLE
+  );
+}
+
 export async function sendPartnerEmailOtp(email: string, ownerName = "") {
   return apiPostJson<{ ok: boolean; email: string; otpSent: boolean; message: string }>(
     "/api/partner/verify/email/send-otp",
@@ -481,10 +514,57 @@ export async function sendPartnerEmailOtp(email: string, ownerName = "") {
 }
 
 export async function verifyPartnerEmailOtp(email: string, otp: string) {
-  return apiPostJson<{ ok: boolean; verified: boolean; email: string; message: string }>(
+  const res = await apiPostJson<{ ok: boolean; verified: boolean; email: string; message: string }>(
     "/api/partner/verify/email/verify-otp",
     { email, otp }
   );
+  if (res.verified && res.email) {
+    syncVerifiedContactIntoSession({ email: res.email });
+  }
+  return res;
+}
+
+export async function sendPartnerPhoneOtp(phone: string) {
+  return apiPostJson<{ ok: boolean; phone: string; otpSent: boolean; message: string; otpCode?: string }>(
+    "/api/partner/verify/phone/send-otp",
+    { phone }
+  );
+}
+
+export async function verifyPartnerPhoneOtp(phone: string, otp: string) {
+  const res = await apiPostJson<{ ok: boolean; verified: boolean; phone: string; message: string }>(
+    "/api/partner/verify/phone/verify-otp",
+    { phone, otp }
+  );
+  if (res.verified && res.phone) {
+    syncVerifiedContactIntoSession({ phone: res.phone });
+  }
+  return res;
+}
+
+export async function verifyPartnerEmailWithGoogle() {
+  const idToken = await signInWithGoogleIdToken(VERIFY_EMAIL_GOOGLE_REDIRECT_KEY);
+  const res = await apiPostJson<{ ok: boolean; verified: boolean; email: string; name?: string; message: string }>(
+    "/api/partner/verify/email/google",
+    { idToken }
+  );
+  if (res.verified && res.email) {
+    syncVerifiedContactIntoSession({ email: res.email });
+  }
+  return res;
+}
+
+export async function consumePendingGoogleEmailVerification() {
+  const idToken = await consumeGoogleRedirectIdToken(VERIFY_EMAIL_GOOGLE_REDIRECT_KEY);
+  if (!idToken) return null;
+  const res = await apiPostJson<{ ok: boolean; verified: boolean; email: string; name?: string; message: string }>(
+    "/api/partner/verify/email/google",
+    { idToken }
+  );
+  if (res.verified && res.email) {
+    syncVerifiedContactIntoSession({ email: res.email });
+  }
+  return res;
 }
 
 export async function sendPartnerAgreementOtp(email: string, ownerName = "", shopName = "") {

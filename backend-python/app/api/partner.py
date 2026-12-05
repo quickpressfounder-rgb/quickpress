@@ -460,7 +460,7 @@ async def verify_partner_email_otp(body: dict) -> dict:
     await database.update(
         "partner_email_verifications",
         {"email": raw_email},
-        {"email": raw_email, "verified": True, "verifiedAt": _now()},
+        {"email": raw_email, "verified": True, "method": "otp", "verifiedAt": _now()},
         upsert=True,
     )
 
@@ -469,6 +469,278 @@ async def verify_partner_email_otp(body: dict) -> dict:
         "verified": True,
         "email": raw_email,
         "message": "Email verified successfully ✓",
+    }
+
+
+def _normalize_partner_phone(phone: str) -> str:
+    cleaned = str(phone or "").strip()
+    digits = "".join(ch for ch in cleaned if ch.isdigit())
+    if len(digits) == 10:
+        return f"+91{digits}"
+    if len(digits) == 12 and digits.startswith("91"):
+        return f"+{digits}"
+    if not cleaned.startswith("+") and digits:
+        return f"+{digits}"
+    return cleaned
+
+
+def _partner_phone_candidates(phone: str) -> list[str]:
+    digits = "".join(ch for ch in str(phone or "") if ch.isdigit())
+    last10 = digits[-10:] if len(digits) >= 10 else digits
+    if not last10:
+        return []
+    return list({
+        str(phone).strip(),
+        _normalize_partner_phone(phone),
+        last10,
+        f"+91{last10}",
+        f"+91 {last10}",
+        f"91{last10}",
+    })
+
+
+async def _assert_partner_phone_available(phone: str, current_user_id: Optional[str]) -> None:
+    cands = _partner_phone_candidates(phone)
+    if not cands:
+        return
+    # Check active/verified partner stores belonging to a different user
+    conflict_prof = await database.find_one(
+        "partner_profiles",
+        {
+            "$and": [
+                {"userId": {"$ne": current_user_id}} if current_user_id else {},
+                {"status": {"$in": ["approved", "active"]}},
+                {"isVerified": True},
+                {"$or": [{"phone": {"$in": cands}}, {"ownerPhone": {"$in": cands}}]},
+            ]
+        },
+    )
+    if conflict_prof:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Mobile number ({phone}) is already registered with another active partner store.",
+        )
+    conflict_user = await database.find_one(
+        "users",
+        {
+            "role": "partner",
+            "_id": {"$ne": current_user_id} if current_user_id else {"$ne": ""},
+            "phone": {"$in": cands},
+        },
+    )
+    if conflict_user:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Mobile number ({phone}) is already linked to another partner account.",
+        )
+
+
+async def _assert_partner_email_available(email: str, current_user_id: Optional[str]) -> None:
+    clean_email = str(email or "").strip().lower()
+    if not clean_email:
+        return
+    conflict_prof = await database.find_one(
+        "partner_profiles",
+        {
+            "$and": [
+                {"userId": {"$ne": current_user_id}} if current_user_id else {},
+                {"status": {"$in": ["approved", "active"]}},
+                {"isVerified": True},
+                {"email": clean_email},
+            ]
+        },
+    )
+    if conflict_prof:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Email ({clean_email}) is already registered with another active partner store.",
+        )
+    conflict_user = await database.find_one(
+        "users",
+        {
+            "role": "partner",
+            "_id": {"$ne": current_user_id} if current_user_id else {"$ne": ""},
+            "email": clean_email,
+        },
+    )
+    if conflict_user:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Email ({clean_email}) is already linked to another partner account.",
+        )
+
+
+@router.post("/verify/phone/send-otp")
+async def send_partner_phone_verification_otp(body: dict, user: User = Depends(current_user)) -> dict:
+    from app.config import get_settings
+    from app.core.rate_limiter import rate_limiter
+    from app.core.whatsapp_service import whatsapp_service
+    from app.db.repositories import otp_attempts
+    from app.models.user import Role
+
+    raw_phone = str(body.get("phone") or "").strip()
+    phone = _normalize_partner_phone(raw_phone)
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    if len(digits) < 10 or len(digits) > 15:
+        raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number.")
+
+    await _assert_partner_phone_available(phone, user.id)
+
+    settings = get_settings()
+    rate_limiter.reset_failed_attempts(f"otp:{phone}")
+    try:
+        recent = await asyncio.wait_for(otp_attempts.sends_in_last_hour(phone), timeout=2.0)
+        limit = 100 if settings.app_env == "development" else settings.otp_max_sends_per_hour
+        if recent >= limit:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many OTP requests. Please try again in a few minutes.",
+            )
+        await asyncio.wait_for(otp_attempts.record(phone, Role.partner), timeout=2.0)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Non-blocking partner phone OTP audit skipped: %s", exc)
+
+    ok, provider, err = await whatsapp_service.send_login_otp_whatsapp(
+        phone=phone,
+        role="partner",
+        ttl_seconds=settings.otp_ttl_seconds,
+    )
+    if not ok and settings.whatsapp_configured:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Failed to send WhatsApp OTP: {err or 'WhatsApp Gateway unavailable'}. Please try again.",
+        )
+
+    return {
+        "ok": True,
+        "phone": phone,
+        "otpSent": True,
+        "expiresInSeconds": settings.otp_ttl_seconds,
+        "message": f"6-Digit OTP sent to {phone}",
+    }
+
+
+@router.post("/verify/phone/verify-otp")
+async def verify_partner_phone_otp(body: dict, user: User = Depends(current_user)) -> dict:
+    from app.config import get_settings
+    from app.core.firebase import verify_id_token_async
+    from app.core.rate_limiter import rate_limiter
+    from app.core.whatsapp_service import whatsapp_service
+    from app.db.repositories import users
+
+    settings = get_settings()
+    id_token = str(body.get("id_token") or body.get("idToken") or "").strip()
+    phone = _normalize_partner_phone(str(body.get("phone") or "").strip())
+
+    if id_token and len(id_token) > 50:
+        identity = await verify_id_token_async(id_token)
+        token_phone = _normalize_partner_phone(str(identity.get("phone") or ""))
+        if not token_phone:
+            raise HTTPException(status_code=400, detail="Firebase token does not contain a verified phone number.")
+        phone = token_phone
+    else:
+        digits = "".join(ch for ch in phone if ch.isdigit())
+        if len(digits) < 10:
+            raise HTTPException(status_code=400, detail="Please enter a valid 10-digit mobile number.")
+
+        clean_code = str(body.get("otp") or body.get("code") or "").strip()
+        if not clean_code or len(clean_code) != 6 or not clean_code.isdigit():
+            raise HTTPException(status_code=400, detail="Please enter a valid 6-digit OTP.")
+
+        allow_dev_bypass = settings.app_env != "production" or not settings.whatsapp_configured
+        is_bypass = allow_dev_bypass and clean_code == "706513"
+
+        if is_bypass:
+            rate_limiter.reset_failed_attempts(f"otp:{phone}")
+        else:
+            locked, remaining = rate_limiter.is_locked(f"otp:{phone}")
+            if locked:
+                rem_min = max(1, remaining // 60 + 1)
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Security Lockout: Too many failed attempts. Please try again in {rem_min} minutes.",
+                )
+
+            is_valid, verify_msg = await whatsapp_service.verify_login_otp_code(phone, clean_code)
+            if not is_valid:
+                failures, lock_time = rate_limiter.record_failed_attempt(f"otp:{phone}", max_failures=5, lock_duration=300)
+                if lock_time:
+                    raise HTTPException(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        detail="Account temporarily locked for 5 minutes due to 5 consecutive failed OTP attempts.",
+                    )
+                rem_attempts = max(0, 5 - failures)
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{verify_msg} ({rem_attempts} attempt(s) remaining.)",
+                )
+            rate_limiter.reset_failed_attempts(f"otp:{phone}")
+
+    await _assert_partner_phone_available(phone, user.id)
+
+    await database.update(
+        "partner_phone_verifications",
+        {"phone": phone},
+        {
+            "phone": phone,
+            "userId": user.id,
+            "verified": True,
+            "verifiedAt": _now(),
+        },
+        upsert=True,
+    )
+    await users.update(user.id, {"phone": phone})
+
+    return {
+        "ok": True,
+        "verified": True,
+        "phone": phone,
+        "message": "Mobile number verified successfully ✓",
+    }
+
+
+@router.post("/verify/email/google")
+async def verify_partner_email_with_google(body: dict, user: User = Depends(current_user)) -> dict:
+    from app.core.firebase import verify_id_token_async
+    from app.db.repositories import users
+
+    id_token = str(body.get("id_token") or body.get("idToken") or "").strip()
+    if not id_token or len(id_token) < 20:
+        raise HTTPException(status_code=400, detail="Valid Google authentication token is required.")
+
+    identity = await verify_id_token_async(id_token)
+    provider = str(identity.get("provider") or "").lower()
+    raw_email = str(identity.get("email") or "").strip().lower()
+    email_verified = bool(identity.get("email_verified", True))
+
+    if not raw_email or "@" not in raw_email or not email_verified:
+        raise HTTPException(status_code=400, detail="Google account did not return a verified Gmail address.")
+    if provider and "google" not in provider:
+        raise HTTPException(status_code=400, detail="Please verify using a Google / Gmail account.")
+
+    await _assert_partner_email_available(raw_email, user.id)
+
+    await database.update(
+        "partner_email_verifications",
+        {"email": raw_email},
+        {
+            "email": raw_email,
+            "userId": user.id,
+            "verified": True,
+            "method": "google",
+            "verifiedAt": _now(),
+        },
+        upsert=True,
+    )
+    await users.update(user.id, {"email": raw_email})
+
+    return {
+        "ok": True,
+        "verified": True,
+        "email": raw_email,
+        "message": "Gmail verified via Google ✓",
     }
 
 
@@ -883,6 +1155,54 @@ async def get_partner_verification_status(
         or None
     )
 
+    resolved_phone = (
+        (prof.get("phone") if prof else None)
+        or (prof.get("mobile") if prof else None)
+        or (u_doc.get("phone") if u_doc else None)
+        or (user.phone if user else None)
+        or ""
+    )
+    resolved_email = (
+        (prof.get("email") if prof else None)
+        or (u_doc.get("email") if u_doc else None)
+        or (user.email if user else None)
+        or ""
+    )
+
+    norm_resolved_phone = _normalize_partner_phone(str(resolved_phone)) if resolved_phone else ""
+    clean_resolved_email = str(resolved_email or "").strip().lower()
+
+    phone_ver_doc = (
+        await database.find_one("partner_phone_verifications", {"phone": norm_resolved_phone})
+        if norm_resolved_phone
+        else None
+    )
+    email_ver_doc = (
+        await database.find_one("partner_email_verifications", {"email": clean_resolved_email})
+        if clean_resolved_email
+        else None
+    )
+
+    is_phone_verified = bool(
+        norm_resolved_phone
+        and (
+            (u_doc and u_doc.get("phone"))
+            or (user and user.phone)
+            or (phone_ver_doc and phone_ver_doc.get("verified") is True)
+            or is_verified
+        )
+    )
+    is_email_verified = bool(
+        clean_resolved_email
+        and (
+            (u_doc and u_doc.get("email"))
+            or (user and user.email)
+            or (email_ver_doc and email_ver_doc.get("verified") is True)
+            or (prof and prof.get("isEmailVerified") is True)
+            or is_verified
+        )
+    )
+
     return {
         "ok": True,
         "isVerified": is_verified,
@@ -892,6 +1212,10 @@ async def get_partner_verification_status(
         "partnerId": pid or "PRT-UNKNOWN",
         "businessName": business_name,
         "ownerName": owner_name,
+        "phone": str(resolved_phone or ""),
+        "email": clean_resolved_email,
+        "isPhoneVerified": is_phone_verified,
+        "isEmailVerified": is_email_verified,
         "rejectionReason": rejection_reason,
         "resubmitted": is_resub,
         "resubmittedAt": resub_at,
@@ -2328,8 +2652,43 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         or getattr(user, "linked_id", None)
     )
     clean_user_phone = (user.phone or "").replace("+91", "").replace("+", "").strip()
-    clean_phone = str(getattr(payload, "phone", None) or user.phone or "").strip()
+    clean_phone = _normalize_partner_phone(str(getattr(payload, "phone", None) or user.phone or "").strip())
+    clean_phone_digits = "".join(ch for ch in clean_phone if ch.isdigit())
     phone_cands = [p for p in [user.phone, clean_phone, clean_user_phone, f"+91{clean_user_phone}"] if p]
+
+    # Enforce dual verification on server before onboarding can complete
+    if len(clean_phone_digits) < 10:
+        raise HTTPException(status_code=400, detail="Valid 10-digit mobile number is required.")
+
+    user_phone_digits = "".join(ch for ch in (user.phone or "") if ch.isdigit())
+    phone_matches_session = bool(user_phone_digits and user_phone_digits[-10:] == clean_phone_digits[-10:])
+    if not phone_matches_session:
+        phone_ver_rec = await database.find_one(
+            "partner_phone_verifications",
+            {"phone": clean_phone, "verified": True},
+        )
+        if not phone_ver_rec or (phone_ver_rec.get("userId") and phone_ver_rec.get("userId") != user.id):
+            raise HTTPException(
+                status_code=400,
+                detail="Please verify your mobile number via OTP before submitting registration.",
+            )
+
+    clean_payload_email = str(getattr(payload, "email", None) or user.email or "").strip().lower()
+    if not clean_payload_email or "@" not in clean_payload_email:
+        raise HTTPException(status_code=400, detail="Valid official email address is required.")
+
+    user_email_clean = str(user.email or "").strip().lower()
+    email_matches_session = bool(user_email_clean and user_email_clean == clean_payload_email)
+    if not email_matches_session:
+        email_ver_rec = await database.find_one(
+            "partner_email_verifications",
+            {"email": clean_payload_email, "verified": True},
+        )
+        if not email_ver_rec:
+            raise HTTPException(
+                status_code=400,
+                detail="Please verify your official email via OTP or Google before submitting registration.",
+            )
 
     if not partner_id:
         existing_profile = await database.find_one("partner_profiles", {
@@ -2402,7 +2761,7 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
     if clean_pan and len(clean_pan) == 10:
         await assert_pan_unique(clean_pan, allowed_entity_id=store_id_str, entity_type="partner")
 
-    # 3. Email Uniqueness Check (Only against active approved stores)
+    # 3. Email & Phone Uniqueness Checks (Only against active approved stores)
     if clean_email:
         existing_email = await database.find_one("partner_profiles", {"email": clean_email, **conflict_filter})
         if existing_email:
@@ -2410,6 +2769,8 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
                 status_code=400,
                 detail=f"This Email address ({clean_email}) is already registered with another active store.",
             )
+
+    await _assert_partner_phone_available(clean_phone, user.id)
 
     # 4. GSTIN Uniqueness Check
     clean_gstin = str(payload.gstin or "").replace(" ", "").strip().upper()
@@ -2478,7 +2839,8 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         "lastName": payload.lastName or (" ".join(payload.ownerName.split()[1:]) if payload.ownerName else ""),
         "phone": clean_phone,
         "email": clean_email,
-        "isEmailVerified": bool(payload.isEmailVerified),
+        "isEmailVerified": True,
+        "isPhoneVerified": True,
         "category": payload.category,
         "gstin": payload.gstin,
         "pan": clean_pan,
@@ -2756,6 +3118,8 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
             "status": "under_verification",
             "display_name": payload.ownerName or payload.businessName,
             "city": payload.city,
+            "phone": clean_phone,
+            "email": clean_email,
         },
     )
 

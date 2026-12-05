@@ -73,12 +73,16 @@ import { useLanguage } from "../lib/i18n";
 import { partnerRoutes } from "../navigation/partner-routes";
 import {
   checkPartnerVerificationStatus,
+  consumePendingGoogleEmailVerification,
   registerBusiness,
   sendPartnerEmailOtp,
+  sendPartnerPhoneOtp,
   uploadPartnerDocument,
   verifyPartnerEmailOtp,
+  verifyPartnerEmailWithGoogle,
   verifyPartnerGst,
   verifyPartnerIfsc,
+  verifyPartnerPhoneOtp,
 } from "@/api/partner/partner-auth-api";
 import {
   fetchMasterCatalogServices,
@@ -406,11 +410,114 @@ function MissingFieldsAlert({ missingList }: { missingList: string[] }) {
   return null;
 }
 
+const normalizeTenDigitPhone = (val?: string) => (val || "").replace(/\D/g, "").slice(-10);
+
+const formatIndianPhone = (val?: string) => {
+  const digits = normalizeTenDigitPhone(val);
+  return digits ? `+91${digits}` : "";
+};
+
+const readRegistrationDraft = (): any => {
+  try {
+    if (typeof window !== "undefined") {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    }
+  } catch {}
+  return null;
+};
+
+function InlineOtpVerificationBox({
+  channelLabel,
+  targetLabel,
+  otp,
+  onOtpChange,
+  onVerify,
+  onResend,
+  countdown,
+  verifying,
+  invalid,
+  invalidHint,
+}: {
+  channelLabel: string;
+  targetLabel: string;
+  otp: string;
+  onOtpChange: (nextOtp: string) => void;
+  onVerify: () => void;
+  onResend: () => void;
+  countdown: number;
+  verifying: boolean;
+  invalid: boolean;
+  invalidHint: string;
+}) {
+  return (
+    <div className="mt-2.5 p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2 animate-in fade-in duration-200">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold text-emerald-900 flex items-center gap-1 min-w-0 truncate">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <span className="truncate">Enter 6-Digit {channelLabel} sent to {targetLabel}</span>
+        </span>
+        {countdown > 0 ? (
+          <span className="text-[10px] font-mono text-emerald-700 font-bold shrink-0">
+            {countdown}s
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={onResend}
+            className="text-[10px] font-black text-emerald-800 hover:underline cursor-pointer shrink-0"
+          >
+            Resend OTP
+          </button>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          inputMode="numeric"
+          maxLength={6}
+          value={otp}
+          onChange={(e) => onOtpChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          placeholder="• • • • • •"
+          className={`flex-1 px-3 py-2 rounded-xl bg-white border text-center text-sm font-black tracking-widest focus:outline-hidden focus:ring-2 font-mono transition-all ${
+            invalid
+              ? "border-red-500 bg-red-50/40 text-red-700 focus:ring-red-300"
+              : "border-emerald-300 text-emerald-950 focus:ring-emerald-500"
+          }`}
+        />
+        <button
+          type="button"
+          disabled={verifying || otp.length !== 6}
+          onClick={onVerify}
+          className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs transition disabled:opacity-40 flex items-center gap-1 cursor-pointer shadow-xs shrink-0"
+        >
+          {verifying ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <>
+              <Check className="w-3.5 h-3.5 stroke-[3]" />
+              <span>Verify Code</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {invalid && (
+        <div className="flex items-center gap-1.5 p-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold animate-in fade-in">
+          <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+          <span>{invalidHint}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ----------------------------- Main Component ----------------------------- */
 
 export function BusinessRegistrationScreen() {
   const navigate = useNavigate();
-  const { session, signIn, hydrating, phone } = usePartnerContext();
+  const { session, signIn, hydrating, phone, setPhone } = usePartnerContext();
   const { openLanguageModal, language, t } = useLanguage();
 
   const [currentStep, setCurrentStep] = useState<number>(() => {
@@ -483,33 +590,72 @@ export function BusinessRegistrationScreen() {
     if (!isGenericPartnerName(lName)) setLastName(lName);
   };
   const [mobile, setMobile] = useState(() => {
-    if (phone) return phone;
-    if (session?.phone) return session.phone;
-    if (typeof window !== "undefined") {
-      const stored =
-        window.sessionStorage.getItem("qp.partner.pendingPhone") ||
-        window.localStorage.getItem("qp.partner.pendingPhone") ||
-        window.localStorage.getItem("qp.partner.rememberedPhone") ||
-        "";
-      if (stored) return stored.replace(/\D/g, "").slice(-10);
+    const sessionDigits = normalizeTenDigitPhone(phone || session?.phone);
+    if (sessionDigits.length === 10) return formatIndianPhone(sessionDigits);
+    const d = readRegistrationDraft();
+    const draftDigits = normalizeTenDigitPhone(d?.mobile);
+    if (draftDigits.length === 10) return formatIndianPhone(draftDigits);
+    return "";
+  });
+  const [verifiedMobile, setVerifiedMobile] = useState<string>(() => {
+    const sessionDigits = normalizeTenDigitPhone(phone || session?.phone);
+    if (sessionDigits.length === 10) return sessionDigits;
+    const d = readRegistrationDraft();
+    const draftDigits = normalizeTenDigitPhone(d?.verifiedMobile || d?.mobile);
+    if (d?.isPhoneVerified === true && draftDigits.length === 10) return draftDigits;
+    return "";
+  });
+  const [isPhoneVerified, setIsPhoneVerified] = useState<boolean>(() => {
+    const sessionDigits = normalizeTenDigitPhone(phone || session?.phone);
+    if (sessionDigits.length === 10) return true;
+    const d = readRegistrationDraft();
+    const draftDigits = normalizeTenDigitPhone(d?.mobile);
+    const verifiedDigits = normalizeTenDigitPhone(d?.verifiedMobile || d?.mobile);
+    return Boolean(d?.isPhoneVerified === true && draftDigits.length === 10 && draftDigits === verifiedDigits);
+  });
+  const [isSendingPhoneOtp, setIsSendingPhoneOtp] = useState(false);
+  const [isVerifyingPhoneOtp, setIsVerifyingPhoneOtp] = useState(false);
+  const [phoneOtp, setPhoneOtp] = useState("");
+  const [showPhoneOtpBox, setShowPhoneOtpBox] = useState(false);
+  const [phoneOtpCountdown, setPhoneOtpCountdown] = useState(0);
+  const [phoneOtpInvalid, setPhoneOtpInvalid] = useState(false);
+
+  const [email, setEmail] = useState<string>(() => {
+    const sessionEmail = (session?.email || "").trim().toLowerCase();
+    if (sessionEmail) return sessionEmail;
+    const d = readRegistrationDraft();
+    return typeof d?.email === "string" ? d.email : "";
+  });
+  const [verifiedEmail, setVerifiedEmail] = useState<string>(() => {
+    const sessionEmail = (session?.email || "").trim().toLowerCase();
+    if (sessionEmail) return sessionEmail;
+    const d = readRegistrationDraft();
+    if (d?.isEmailVerified === true) {
+      return String(d.verifiedEmail || d.email || "").trim().toLowerCase();
     }
     return "";
   });
-  const [email, setEmail] = useState("");
+  const [verifiedEmailMethod, setVerifiedEmailMethod] = useState<"google" | "otp" | null>(() => {
+    if (session?.email) return "google";
+    const d = readRegistrationDraft();
+    if (d?.isEmailVerified === true) {
+      return d.verifiedEmailMethod === "google" ? "google" : "otp";
+    }
+    return null;
+  });
   const [isEmailVerified, setIsEmailVerified] = useState<boolean>(() => {
-    try {
-      if (typeof window !== "undefined") {
-        const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
-        if (raw) {
-          const d = JSON.parse(raw);
-          if (d.isEmailVerified === true) return true;
-        }
-      }
-    } catch {}
+    if (session?.email) return true;
+    const d = readRegistrationDraft();
+    if (d?.isEmailVerified === true) {
+      const em = String(d.email || "").trim().toLowerCase();
+      const vem = String(d.verifiedEmail || d.email || "").trim().toLowerCase();
+      return Boolean(em && em === vem);
+    }
     return false;
   });
   const [isSendingEmailOtp, setIsSendingEmailOtp] = useState(false);
   const [isVerifyingEmailOtp, setIsVerifyingEmailOtp] = useState(false);
+  const [isVerifyingGoogleEmail, setIsVerifyingGoogleEmail] = useState(false);
   const [emailOtp, setEmailOtp] = useState("");
   const [showEmailOtpBox, setShowEmailOtpBox] = useState(false);
   const [emailOtpCountdown, setEmailOtpCountdown] = useState(0);
@@ -685,7 +831,15 @@ export function BusinessRegistrationScreen() {
   const [chequePhotoUrl, setChequePhotoUrlUrl] = useState("");
   const [isUploadingCheque, setIsUploadingCheque] = useState(false);
 
-  // Email OTP countdown timer
+  // Mobile & Email OTP countdown timers
+  useEffect(() => {
+    if (phoneOtpCountdown <= 0) return;
+    const timer = setInterval(() => {
+      setPhoneOtpCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [phoneOtpCountdown]);
+
   useEffect(() => {
     if (emailOtpCountdown <= 0) return;
     const timer = setInterval(() => {
@@ -693,6 +847,102 @@ export function BusinessRegistrationScreen() {
     }, 1000);
     return () => clearInterval(timer);
   }, [emailOtpCountdown]);
+
+  // Complete any pending Google Redirect email verification (mobile Safari / in-app browser fallback)
+  useEffect(() => {
+    let active = true;
+    void consumePendingGoogleEmailVerification()
+      .then((res) => {
+        if (!active || !res?.verified || !res.email) return;
+        const clean = res.email.trim().toLowerCase();
+        setEmail(clean);
+        setVerifiedEmail(clean);
+        setVerifiedEmailMethod("google");
+        setIsEmailVerified(true);
+        setShowEmailOtpBox(false);
+        setEmailOtpInvalid(false);
+        setFieldErrors((prev) => {
+          const next = { ...prev };
+          delete next["email"];
+          return next;
+        });
+        toast.success(`Gmail verified: ${clean} ✓`);
+      })
+      .catch((err: any) => {
+        if (active && err?.message) {
+          toast.error(err.message);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSendPhoneOtp = async () => {
+    const cleanDigits = normalizeTenDigitPhone(mobile);
+    if (cleanDigits.length !== 10) {
+      toast.error("Please enter a valid 10-digit mobile number first");
+      return;
+    }
+    const formatted = formatIndianPhone(cleanDigits);
+    setIsSendingPhoneOtp(true);
+    try {
+      const res = await sendPartnerPhoneOtp(formatted);
+      if (res.ok) {
+        setShowPhoneOtpBox(true);
+        setPhoneOtpCountdown(60);
+        setPhoneOtp("");
+        setPhoneOtpInvalid(false);
+        toast.success(`6-Digit OTP sent to ${formatted}`);
+      } else {
+        toast.error(res.message || "Could not send OTP to mobile number");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to send mobile verification OTP");
+    } finally {
+      setIsSendingPhoneOtp(false);
+    }
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    const cleanOtp = phoneOtp.trim();
+    const cleanDigits = normalizeTenDigitPhone(mobile);
+    if (cleanDigits.length !== 10) {
+      toast.error("Please enter a valid 10-digit mobile number");
+      return;
+    }
+    if (!cleanOtp || cleanOtp.length !== 6) {
+      toast.error("Please enter the 6-digit OTP sent to your phone");
+      return;
+    }
+    const formatted = formatIndianPhone(cleanDigits);
+    setIsVerifyingPhoneOtp(true);
+    try {
+      const res = await verifyPartnerPhoneOtp(formatted, cleanOtp);
+      if (res.ok && res.verified) {
+        setMobile(formatted);
+        setPhone(formatted);
+        setVerifiedMobile(cleanDigits);
+        setIsPhoneVerified(true);
+        setShowPhoneOtpBox(false);
+        setPhoneOtpInvalid(false);
+        setFieldErrors((prev) => {
+          const next = { ...prev };
+          delete next["mobile"];
+          return next;
+        });
+        toast.success("Mobile number verified successfully! ✓");
+      } else {
+        setPhoneOtpInvalid(true);
+        toast.error(res.message || "Invalid OTP code");
+      }
+    } catch (err: any) {
+      setPhoneOtpInvalid(true);
+      toast.error(err?.message || "Invalid or expired OTP");
+    } finally {
+      setIsVerifyingPhoneOtp(false);
+    }
+  };
 
   const handleSendEmailOtp = async () => {
     const clean = email.trim().toLowerCase();
@@ -721,6 +971,7 @@ export function BusinessRegistrationScreen() {
   };
 
   const handleVerifyEmailOtp = async () => {
+    const clean = email.trim().toLowerCase();
     const cleanOtp = emailOtp.trim();
     if (!cleanOtp || cleanOtp.length !== 6) {
       toast.error("Please enter the 6-digit OTP sent to your email");
@@ -728,11 +979,18 @@ export function BusinessRegistrationScreen() {
     }
     setIsVerifyingEmailOtp(true);
     try {
-      const res = await verifyPartnerEmailOtp(email.trim().toLowerCase(), cleanOtp);
+      const res = await verifyPartnerEmailOtp(clean, cleanOtp);
       if (res.ok) {
+        setVerifiedEmail(clean);
+        setVerifiedEmailMethod("otp");
         setIsEmailVerified(true);
         setShowEmailOtpBox(false);
         setEmailOtpInvalid(false);
+        setFieldErrors((prev) => {
+          const next = { ...prev };
+          delete next["email"];
+          return next;
+        });
         toast.success("Business Email verified successfully! ✓");
       } else {
         setEmailOtpInvalid(true);
@@ -743,6 +1001,34 @@ export function BusinessRegistrationScreen() {
       toast.error(err?.message || "Invalid or expired OTP");
     } finally {
       setIsVerifyingEmailOtp(false);
+    }
+  };
+
+  const handleVerifyEmailWithGoogle = async () => {
+    setIsVerifyingGoogleEmail(true);
+    try {
+      const res = await verifyPartnerEmailWithGoogle();
+      if (res?.verified && res.email) {
+        const clean = res.email.trim().toLowerCase();
+        setEmail(clean);
+        setVerifiedEmail(clean);
+        setVerifiedEmailMethod("google");
+        setIsEmailVerified(true);
+        setShowEmailOtpBox(false);
+        setEmailOtpInvalid(false);
+        setFieldErrors((prev) => {
+          const next = { ...prev };
+          delete next["email"];
+          return next;
+        });
+        toast.success(`Gmail verified: ${clean} ✓`);
+      } else {
+        toast.error(res?.message || "Could not verify Gmail account");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Google verification was cancelled or failed");
+    } finally {
+      setIsVerifyingGoogleEmail(false);
     }
   };
 
@@ -922,7 +1208,6 @@ export function BusinessRegistrationScreen() {
         if (typeof d.currentStep === "number" && d.currentStep >= 1 && d.currentStep <= 5) {
           setCurrentStep(d.currentStep);
         }
-        if (d.isEmailVerified === true) setIsEmailVerified(true);
         if (typeof d.pickedLatitude === "number" && !isNaN(d.pickedLatitude)) setPickedLatitude(d.pickedLatitude);
         if (typeof d.pickedLongitude === "number" && !isNaN(d.pickedLongitude)) setPickedLongitude(d.pickedLongitude);
         if (d.firstName && !isGenericPartnerName(d.firstName)) setFirstName(d.firstName.trim());
@@ -930,6 +1215,23 @@ export function BusinessRegistrationScreen() {
         if (d.ownerName && !d.firstName) setOwnerFullName(d.ownerName);
         if (d.mobile) setMobile(d.mobile);
         if (d.email) setEmail(d.email);
+        if (d.isPhoneVerified === true) {
+          const dDigits = normalizeTenDigitPhone(d.mobile);
+          const vDigits = normalizeTenDigitPhone(d.verifiedMobile || d.mobile);
+          if (dDigits.length === 10 && dDigits === vDigits) {
+            setVerifiedMobile(vDigits);
+            setIsPhoneVerified(true);
+          }
+        }
+        if (d.isEmailVerified === true) {
+          const dEm = String(d.email || "").trim().toLowerCase();
+          const vEm = String(d.verifiedEmail || d.email || "").trim().toLowerCase();
+          if (dEm && dEm === vEm) {
+            setVerifiedEmail(vEm);
+            setVerifiedEmailMethod(d.verifiedEmailMethod === "google" ? "google" : "otp");
+            setIsEmailVerified(true);
+          }
+        }
         if (d.gender) setGender(d.gender);
         if (d.dob) setDob(d.dob);
         if (d.alternatePhone) setAlternatePhone(d.alternatePhone);
@@ -991,6 +1293,21 @@ export function BusinessRegistrationScreen() {
           setRejectionNotice(statusRes.rejectionReason);
         }
 
+        if (statusRes.phone && statusRes.isPhoneVerified) {
+          const sDigits = normalizeTenDigitPhone(statusRes.phone);
+          if (sDigits.length === 10) {
+            setMobile((prev) => prev || formatIndianPhone(sDigits));
+            setVerifiedMobile((prev) => prev || sDigits);
+            setIsPhoneVerified(true);
+          }
+        }
+        if (statusRes.email && statusRes.isEmailVerified) {
+          const sEm = statusRes.email.trim().toLowerCase();
+          setEmail((prev) => prev || sEm);
+          setVerifiedEmail((prev) => prev || sEm);
+          setIsEmailVerified(true);
+        }
+
         if (statusRes.draftData) {
           const d = statusRes.draftData;
           if (d.firstName && !isGenericPartnerName(d.firstName)) setFirstName(d.firstName.trim());
@@ -1036,14 +1353,31 @@ export function BusinessRegistrationScreen() {
     };
   }, [navigate]);
 
-  // Pre-fill phone and owner name safely from session
+  // Pre-fill verified phone / Google email and owner name safely from session
   useEffect(() => {
     if (session) {
-      if (!mobile && (phone || session.phone)) {
-        setMobile(phone || session.phone || "");
+      const sDigits = normalizeTenDigitPhone(phone || session.phone);
+      if (sDigits.length === 10) {
+        const currentDigits = normalizeTenDigitPhone(mobile);
+        if (!currentDigits) {
+          setMobile(formatIndianPhone(sDigits));
+        }
+        if (!currentDigits || currentDigits === sDigits) {
+          setVerifiedMobile(sDigits);
+          setIsPhoneVerified(true);
+        }
       }
-      if (!email && session.email) {
-        setEmail(session.email);
+      if (session.email) {
+        const sEm = session.email.trim().toLowerCase();
+        const currentEm = email.trim().toLowerCase();
+        if (!currentEm) {
+          setEmail(sEm);
+        }
+        if (!currentEm || currentEm === sEm) {
+          setVerifiedEmail(sEm);
+          setVerifiedEmailMethod((prev) => prev || "google");
+          setIsEmailVerified(true);
+        }
       }
       if (
         !firstName &&
@@ -1082,7 +1416,11 @@ export function BusinessRegistrationScreen() {
       currentStep,
       pickedLatitude,
       pickedLongitude,
+      isPhoneVerified,
+      verifiedMobile,
       isEmailVerified,
+      verifiedEmail,
+      verifiedEmailMethod,
       firstName,
       lastName,
       ownerName,
@@ -1128,7 +1466,11 @@ export function BusinessRegistrationScreen() {
     currentStep,
     pickedLatitude,
     pickedLongitude,
+    isPhoneVerified,
+    verifiedMobile,
     isEmailVerified,
+    verifiedEmail,
+    verifiedEmailMethod,
     firstName,
     lastName,
     ownerName,
@@ -1266,17 +1608,20 @@ export function BusinessRegistrationScreen() {
         errors["lastName"] = "Please enter owner last name";
         missing.push("Owner Last Name");
       }
-      const cleanPhone = mobile.replace(/\D/g, "");
-      if (cleanPhone.length < 10) {
+      const cleanPhone = normalizeTenDigitPhone(mobile);
+      if (cleanPhone.length !== 10) {
         errors["mobile"] = "Please enter a valid 10-digit mobile number";
         missing.push("10-Digit Mobile Number");
+      } else if (!isPhoneVerified) {
+        errors["mobile"] = "Please verify your mobile number via OTP before continuing";
+        missing.push("Verified Mobile Number (Phone OTP)");
       }
       if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
         errors["email"] = "Please enter a valid email address for statements";
         missing.push("Valid Email Address");
       } else if (!isEmailVerified) {
-        errors["email"] = "Please verify your official email address via OTP before continuing";
-        missing.push("Verified Email Address (Email OTP)");
+        errors["email"] = "Please verify your official email via OTP or Verify with Gmail";
+        missing.push("Verified Email Address (OTP or Gmail)");
       }
 
       if (missing.length > 0) {
@@ -1860,31 +2205,122 @@ export function BusinessRegistrationScreen() {
                 </div>
               </div>
 
-              {/* Primary Mobile Phone (Prefilled / Verified) */}
+              {/* Primary Mobile Phone (Prefilled / Verified via OTP) */}
               <div>
-                <label className="block text-xs font-bold text-neutral-700 mb-1">
-                  Primary Mobile Number <span className="text-red-500">*</span>
-                </label>
-                <div className="relative flex items-center">
-                  <span className="absolute left-3.5 text-xs font-bold text-neutral-400">+91</span>
-                  <input
-                    type="tel"
-                    value={mobile.replace(/^\+91/, "").replace(/\D/g, "").slice(0, 10)}
-                    onChange={(e) => setMobile(`+91${e.target.value.replace(/\D/g, "").slice(0, 10)}`)}
-                    placeholder="10-digit mobile number"
-                    className={`w-full pl-12 pr-24 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${
-                      fieldErrors["mobile"]
-                        ? "border-red-400 bg-red-50/20 focus:ring-red-400"
-                        : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                    }`}
-                  />
-                  <span className="absolute right-3 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 flex items-center gap-1">
-                    <Check className="w-3 h-3 text-[#00C853]" /> Verified OTP
-                  </span>
+                <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center gap-2">
+                    <label className="block text-xs font-bold text-neutral-700">
+                      Primary Mobile Number <span className="text-red-500">*</span>
+                    </label>
+                    {isPhoneVerified && (
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 flex items-center gap-1">
+                        <Check className="w-3 h-3 text-[#00C853] stroke-[3]" /> Verified OTP
+                      </span>
+                    )}
+                  </div>
+                  {isPhoneVerified && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsPhoneVerified(false);
+                        setVerifiedMobile("");
+                        setShowPhoneOtpBox(false);
+                        setPhoneOtp("");
+                        setPhoneOtpInvalid(false);
+                      }}
+                      className="text-[10px] font-bold text-neutral-500 hover:text-emerald-700 underline cursor-pointer"
+                    >
+                      Change Number
+                    </button>
+                  )}
                 </div>
+
+                <div className="relative flex items-center gap-2">
+                  <div className="relative flex-1 flex items-center">
+                    <span className="absolute left-3.5 text-xs font-bold text-neutral-400">+91</span>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      disabled={isPhoneVerified}
+                      value={normalizeTenDigitPhone(mobile)}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+                        setMobile(digits ? `+91${digits}` : "");
+                        setIsPhoneVerified(false);
+                        setVerifiedMobile("");
+                        setShowPhoneOtpBox(false);
+                        setPhoneOtpInvalid(false);
+                        if (fieldErrors["mobile"]) {
+                          setFieldErrors((prev) => {
+                            const next = { ...prev };
+                            delete next["mobile"];
+                            return next;
+                          });
+                        }
+                      }}
+                      placeholder="10-digit mobile number"
+                      className={`w-full pl-12 pr-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${
+                        isPhoneVerified
+                          ? "border-emerald-300 bg-emerald-50/20 text-emerald-950 font-bold"
+                          : fieldErrors["mobile"]
+                          ? "border-red-400 bg-red-50/20 focus:ring-red-400"
+                          : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
+                      }`}
+                    />
+                  </div>
+
+                  {!isPhoneVerified && (
+                    <button
+                      type="button"
+                      disabled={isSendingPhoneOtp || normalizeTenDigitPhone(mobile).length !== 10 || phoneOtpCountdown > 0}
+                      onClick={handleSendPhoneOtp}
+                      className="px-3.5 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white font-bold text-xs shrink-0 transition disabled:opacity-40 flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                    >
+                      {isSendingPhoneOtp ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Sending...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="w-3.5 h-3.5" />
+                          <span>
+                            {phoneOtpCountdown > 0
+                              ? `Resend (${phoneOtpCountdown}s)`
+                              : showPhoneOtpBox
+                              ? "Resend OTP"
+                              : "Verify Phone"}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                {fieldErrors["mobile"] && (
+                  <p className="mt-1 text-[10px] font-bold text-red-600">{fieldErrors["mobile"]}</p>
+                )}
+
+                {showPhoneOtpBox && !isPhoneVerified && (
+                  <InlineOtpVerificationBox
+                    channelLabel="OTP"
+                    targetLabel={formatIndianPhone(mobile)}
+                    otp={phoneOtp}
+                    onOtpChange={(nextOtp) => {
+                      if (phoneOtpInvalid) setPhoneOtpInvalid(false);
+                      setPhoneOtp(nextOtp);
+                    }}
+                    onVerify={handleVerifyPhoneOtp}
+                    onResend={handleSendPhoneOtp}
+                    countdown={phoneOtpCountdown}
+                    verifying={isVerifyingPhoneOtp}
+                    invalid={phoneOtpInvalid}
+                    invalidHint="Invalid OTP code ✕ Please check SMS / WhatsApp on your phone and enter the 6-digit code."
+                  />
+                )}
               </div>
 
-              {/* Email Address (with OTP Verification) */}
+              {/* Email Address (Verified via Google or 6-Digit Email OTP) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <div className="flex items-center gap-2">
@@ -1893,7 +2329,8 @@ export function BusinessRegistrationScreen() {
                     </label>
                     {isEmailVerified && (
                       <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 flex items-center gap-1">
-                        <Check className="w-3 h-3 text-[#00C853] stroke-[3]" /> Verified
+                        <Check className="w-3 h-3 text-[#00C853] stroke-[3]" />
+                        {verifiedEmailMethod === "google" ? "Verified via Google" : "Verified"}
                       </span>
                     )}
                   </div>
@@ -1902,8 +2339,11 @@ export function BusinessRegistrationScreen() {
                       type="button"
                       onClick={() => {
                         setIsEmailVerified(false);
+                        setVerifiedEmail("");
+                        setVerifiedEmailMethod(null);
                         setShowEmailOtpBox(false);
                         setEmailOtp("");
+                        setEmailOtpInvalid(false);
                       }}
                       className="text-[10px] font-bold text-neutral-500 hover:text-emerald-700 underline cursor-pointer"
                     >
@@ -1921,7 +2361,10 @@ export function BusinessRegistrationScreen() {
                       onChange={(e) => {
                         setEmail(e.target.value);
                         setIsEmailVerified(false);
+                        setVerifiedEmail("");
+                        setVerifiedEmailMethod(null);
                         setShowEmailOtpBox(false);
+                        setEmailOtpInvalid(false);
                         if (fieldErrors["email"]) {
                           setFieldErrors((prev) => {
                             const next = { ...prev };
@@ -1963,72 +2406,59 @@ export function BusinessRegistrationScreen() {
                   )}
                 </div>
 
-                {/* Inline Email OTP Box */}
-                {showEmailOtpBox && !isEmailVerified && (
-                  <div className="mt-2.5 p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2 animate-in fade-in duration-200">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-emerald-900 flex items-center gap-1">
-                        <Mail className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Enter 6-Digit OTP sent to {email}</span>
-                      </span>
-                      {emailOtpCountdown > 0 ? (
-                        <span className="text-[10px] font-mono text-emerald-700 font-bold">
-                          {emailOtpCountdown}s
-                        </span>
+                {!isEmailVerified && (
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-neutral-500">
+                      Or verify instantly without typing an OTP:
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isVerifyingGoogleEmail}
+                      onClick={handleVerifyEmailWithGoogle}
+                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-neutral-50 border border-neutral-300 text-neutral-800 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50 shrink-0"
+                    >
+                      {isVerifyingGoogleEmail ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+                          <span>Verifying Gmail...</span>
+                        </>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={handleSendEmailOtp}
-                          className="text-[10px] font-black text-emerald-800 hover:underline cursor-pointer"
-                        >
-                          Resend OTP
-                        </button>
+                        <>
+                          <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z" />
+                            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                          </svg>
+                          <span>Verify with Gmail</span>
+                        </>
                       )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        maxLength={6}
-                        value={emailOtp}
-                        onChange={(e) => {
-                          if (emailOtpInvalid) setEmailOtpInvalid(false);
-                          setEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
-                        }}
-                        placeholder="• • • • • •"
-                        className={`flex-1 px-3 py-2 rounded-xl bg-white border text-center text-sm font-black tracking-widest focus:outline-hidden focus:ring-2 font-mono transition-all ${
-                          emailOtpInvalid
-                            ? "border-red-500 bg-red-50/40 text-red-700 focus:ring-red-300"
-                            : "border-emerald-300 text-emerald-950 focus:ring-emerald-500"
-                        }`}
-                      />
-                      <button
-                        type="button"
-                        disabled={isVerifyingEmailOtp || emailOtp.length !== 6}
-                        onClick={handleVerifyEmailOtp}
-                        className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs transition disabled:opacity-40 flex items-center gap-1 cursor-pointer shadow-xs"
-                      >
-                        {isVerifyingEmailOtp ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <>
-                            <Check className="w-3.5 h-3.5 stroke-[3]" />
-                            <span>Verify Code</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Invalid OTP Sign */}
-                    {emailOtpInvalid && (
-                      <div className="flex items-center gap-1.5 p-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold animate-in fade-in">
-                        <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                        <span>Invalid OTP code ✕ Please check your email inbox and enter the 6-digit code.</span>
-                      </div>
-                    )}
+                    </button>
                   </div>
                 )}
 
+                {fieldErrors["email"] && (
+                  <p className="mt-1 text-[10px] font-bold text-red-600">{fieldErrors["email"]}</p>
+                )}
+
+                {/* Inline Email OTP Box */}
+                {showEmailOtpBox && !isEmailVerified && (
+                  <InlineOtpVerificationBox
+                    channelLabel="OTP"
+                    targetLabel={email}
+                    otp={emailOtp}
+                    onOtpChange={(nextOtp) => {
+                      if (emailOtpInvalid) setEmailOtpInvalid(false);
+                      setEmailOtp(nextOtp);
+                    }}
+                    onVerify={handleVerifyEmailOtp}
+                    onResend={handleSendEmailOtp}
+                    countdown={emailOtpCountdown}
+                    verifying={isVerifyingEmailOtp}
+                    invalid={emailOtpInvalid}
+                    invalidHint="Invalid OTP code ✕ Please check your email inbox and enter the 6-digit code."
+                  />
+                )}
               </div>
 
               {/* Gender Selection */}

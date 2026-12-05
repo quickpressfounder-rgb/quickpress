@@ -153,6 +153,7 @@ def verify_id_token(id_token: str) -> Dict[str, Any]:
         "uid": str(uid),
         "phone": claims.get("phone_number"),
         "email": claims.get("email"),
+        "email_verified": bool(claims.get("email_verified", bool(claims.get("email")))),
         "display_name": claims.get("name") or (claims.get("email", "").split("@")[0] if claims.get("email") else "QuickPress User"),
         "photo_url": claims.get("picture"),
         "provider": detected_provider,

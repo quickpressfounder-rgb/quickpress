@@ -79,7 +79,7 @@ export async function firebaseAuth(): Promise<Auth> {
 async function ensureRecaptcha(auth: Auth): Promise<RecaptchaVerifier> {
   if (recaptcha) return recaptcha;
   const { RecaptchaVerifier } = await import("firebase/auth");
-  
+
   const existing = document.getElementById(RECAPTCHA_CONTAINER_ID);
   if (existing) {
     try {
@@ -233,23 +233,26 @@ async function signInWithNativeAndroidGoogle(): Promise<string> {
   });
 }
 
-async function signInWithProvider(kind: "google" | "apple"): Promise<UserCredential> {
+async function signInWithProvider(
+  kind: "google" | "apple",
+  redirectPendingKey: string = GOOGLE_REDIRECT_PENDING_KEY
+): Promise<UserCredential> {
   const auth = warmAuthInstance ?? (await firebaseAuth());
   const { GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect } =
     warmAuthModule ?? (await import("firebase/auth"));
   const provider =
     kind === "google"
       ? (() => {
-          const google = new GoogleAuthProvider();
-          google.setCustomParameters({ prompt: "select_account" });
-          return google;
-        })()
+        const google = new GoogleAuthProvider();
+        google.setCustomParameters({ prompt: "select_account" });
+        return google;
+      })()
       : (() => {
-          const apple = new OAuthProvider("apple.com");
-          apple.addScope("email");
-          apple.addScope("name");
-          return apple;
-        })();
+        const apple = new OAuthProvider("apple.com");
+        apple.addScope("email");
+        apple.addScope("name");
+        return apple;
+      })();
 
   try {
     return await signInWithPopup(auth, provider);
@@ -260,8 +263,8 @@ async function signInWithProvider(kind: "google" | "apple"): Promise<UserCredent
       (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment")
     ) {
       try {
-        window.sessionStorage.setItem(GOOGLE_REDIRECT_PENDING_KEY, "1");
-      } catch {}
+        window.sessionStorage.setItem(redirectPendingKey, "1");
+      } catch { }
       await signInWithRedirect(auth, provider);
       throw new ApiError("validation", "Redirecting to Google Sign-In...");
     }
@@ -270,19 +273,21 @@ async function signInWithProvider(kind: "google" | "apple"): Promise<UserCredent
 }
 
 /** Completes any pending Firebase redirect Google Sign-In (mobile Safari / in-app browser fallback). */
-export async function consumeGoogleRedirectIdToken(): Promise<string | null> {
+export async function consumeGoogleRedirectIdToken(
+  redirectPendingKey: string = GOOGLE_REDIRECT_PENDING_KEY
+): Promise<string | null> {
   if (typeof window === "undefined" || hasNativeGoogleBridge() || !isFirebaseConfigured()) {
     return null;
   }
   let pending = false;
   try {
-    pending = window.sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY) === "1";
-  } catch {}
+    pending = window.sessionStorage.getItem(redirectPendingKey) === "1";
+  } catch { }
   if (!pending) return null;
 
   try {
-    window.sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
-  } catch {}
+    window.sessionStorage.removeItem(redirectPendingKey);
+  } catch { }
 
   try {
     const auth = warmAuthInstance ?? (await firebaseAuth());
@@ -298,12 +303,14 @@ export async function consumeGoogleRedirectIdToken(): Promise<string | null> {
 }
 
 /** Google Sign In — uses Native Android 1-tap when inside APK, pre-warmed popup/redirect on Web. */
-export async function signInWithGoogleIdToken(): Promise<string> {
+export async function signInWithGoogleIdToken(
+  redirectPendingKey: string = GOOGLE_REDIRECT_PENDING_KEY
+): Promise<string> {
   if (hasNativeGoogleBridge()) {
     return signInWithNativeAndroidGoogle();
   }
   try {
-    const credential = await signInWithProvider("google");
+    const credential = await signInWithProvider("google", redirectPendingKey);
     return await credential.user.getIdToken();
   } catch (error) {
     throw mapFirebaseError(error);
@@ -350,7 +357,7 @@ export async function firebaseSignOut(): Promise<void> {
   if (typeof window === "undefined") return;
   try {
     (window as any).QuickPressGoogleAuth?.signOut?.();
-  } catch {}
+  } catch { }
   if (!isFirebaseConfigured()) return;
   try {
     const auth = await firebaseAuth();
