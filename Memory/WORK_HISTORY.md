@@ -22,7 +22,7 @@
    - Extended `AdminBlog` in `admin-frontend/src/api/promotions.ts` and upgraded the Blog create/edit modal & list cards in `admin-frontend/src/routes/promotions.tsx` with `seoTitle` (60-char guide), `metaDescription` (160-char guide), `focusKeywords`, a live **Google Search Preview** card, and direct `/blog/<slug>` & `sitemap.xml` links.
 
 4. **EC2 Nginx SEO Routing & Verification:**
-   - Updated `/etc/nginx/sites-available/quickpress.conf` (`withquickpress.com`) to proxy `/sitemap.xml` to `/api/seo/sitemap.xml` and route crawler user-agents on `/blog` & `/blog/<slug>` to `/api/seo/blog*` SSR while serving the React SPA to normal browsers.
+   - Updated `scripts/quickpress_nginx.conf` (`withquickpress.com`) to proxy `/sitemap.xml` to `/api/seo/sitemap.xml` and route crawler user-agents on `/blog` & `/blog/<slug>` to `/api/seo/blog*` SSR while serving the React SPA to normal browsers.
    - Verified `pytest tests/test_blog_seo.py -v` (`1 passed`), `website` Vite build, and `admin-frontend` Vite/Nitro build.
 
 ## Session: December 5, 2026 (Part 130)
