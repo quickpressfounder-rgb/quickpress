@@ -164,16 +164,16 @@ export async function openRazorpayCheckout(
 
   // Direct Method Routing (Zomato-style 1-Click Intent / Direct 3DS)
   if (options.preferredMethod === "upi") {
-    razorpayPayload.method = "upi";
+    razorpayPayload["method"] = "upi";
     if (options.upiAppPackage) {
       razorpayPayload["_[flow]"] = "intent";
-      razorpayPayload.upi_app_package_name = options.upiAppPackage;
+      razorpayPayload["upi_app_package_name"] = options.upiAppPackage;
     }
     if (options.vpa) {
-      razorpayPayload.vpa = options.vpa;
+      razorpayPayload["vpa"] = options.vpa;
     }
   } else if (options.preferredMethod === "card") {
-    razorpayPayload.method = "card";
+    razorpayPayload["method"] = "card";
     if (options.card) {
       razorpayPayload["card[number]"] = options.card.number.replace(/\s/g, "");
       razorpayPayload["card[expiry_month]"] = options.card.expiryMonth;
@@ -184,14 +184,14 @@ export async function openRazorpayCheckout(
       }
     }
   } else if (options.preferredMethod === "netbanking") {
-    razorpayPayload.method = "netbanking";
+    razorpayPayload["method"] = "netbanking";
     if (options.bank) {
-      razorpayPayload.bank = options.bank;
+      razorpayPayload["bank"] = options.bank;
     }
   } else if (options.preferredMethod === "wallet") {
-    razorpayPayload.method = "wallet";
+    razorpayPayload["method"] = "wallet";
     if (options.wallet) {
-      razorpayPayload.wallet = options.wallet;
+      razorpayPayload["wallet"] = options.wallet;
     }
   }
 
@@ -226,19 +226,19 @@ export async function openRazorpayCheckout(
         }
 
         const paymentId =
-          detail.razorpay_payment_id ||
-          detail.payment_id ||
+          detail["razorpay_payment_id"] ||
+          detail["payment_id"] ||
           (typeof evt.detail?.message === "string" && evt.detail.message !== "success" ? evt.detail.message : "") ||
           "";
 
         const orderId =
-          detail.razorpay_order_id ||
-          detail.order_id ||
+          detail["razorpay_order_id"] ||
+          detail["order_id"] ||
           order.gatewayOrderId;
 
         const signature =
-          detail.razorpay_signature ||
-          detail.signature ||
+          detail["razorpay_signature"] ||
+          detail["signature"] ||
           "";
 
         finish({

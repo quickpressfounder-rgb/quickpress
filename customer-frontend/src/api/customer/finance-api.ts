@@ -46,6 +46,8 @@ export interface FinancialRules {
     perKmRate: number;
     slabs: DeliverySlab[];
     freeDeliveryThreshold: number;
+    marginProtectionEnabled?: boolean;
+    targetPlatformProfit?: number;
     subsidyFundingSource: string;
     nightSurge: number;
     rainSurge: number;

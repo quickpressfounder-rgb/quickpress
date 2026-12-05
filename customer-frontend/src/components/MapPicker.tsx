@@ -134,7 +134,7 @@ export function MapPicker({
       alive = false;
       if (reverseTimeoutRef.current) clearTimeout(reverseTimeoutRef.current);
     };
-  }, [point.latitude, point.longitude]);
+  }, [point?.latitude, point?.longitude]);
 
   // Current GPS device detection with multi-tier fallback
   const useCurrentLocation = useCallback(async () => {
@@ -398,7 +398,7 @@ export function MapPicker({
       <div className="relative flex-1 overflow-hidden">
         <GoogleMapView
           className="size-full h-full"
-          center={point}
+          {...(point ? { center: point } : {})}
           zoom={zoomLevel}
           interactive={true}
           preferLeaflet={true}

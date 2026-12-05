@@ -144,7 +144,6 @@ function OffersScreen() {
 
   const handleApply = async (coupon: Coupon) => {
     setApplying(coupon.id);
-    // TODO: replace with POST /api/coupon/apply
     await applyCoupon(coupon.code);
     setApplying(null);
     toast.success(`${coupon.code} applied to your cart`);

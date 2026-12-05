@@ -124,7 +124,7 @@ export function OrderSupportView({
 }: OrderSupportViewProps) {
   const categories = order ? ORDER_CATEGORIES : GENERAL_CATEGORIES;
   const isPhotoRequired = category === "wash-quality" || category === "missing-garment";
-  const reasonOptions = SUB_REASONS[category] || SUB_REASONS.general || [];
+  const reasonOptions = SUB_REASONS[category] || SUB_REASONS["general"] || [];
 
   return (
     <main className="relative min-h-screen overflow-x-clip bg-[#fafafa] text-zinc-950 font-sans pb-16">

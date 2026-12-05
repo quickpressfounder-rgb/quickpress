@@ -6,6 +6,7 @@
  * 2. User identification (login / logout) mapping to Backend JWT user ID.
  * 3. Synchronization of subscription IDs with FastAPI Backend.
  */
+import { apiBaseUrl } from "../customer/api/config";
 
 function readEnvAppId(): string {
   try {
@@ -33,8 +34,8 @@ export function isOneSignalEnabled(): boolean {
   const currentId = activeAppId || readEnvAppId();
   return Boolean(
     typeof window !== "undefined" &&
-      currentId &&
-      currentId.length > 10
+    currentId &&
+    currentId.length > 10
   );
 }
 
@@ -51,12 +52,12 @@ export async function initOneSignal(): Promise<void> {
   // If not configured in client environment, dynamically resolve from backend endpoint
   if (!activeAppId) {
     try {
-      const res = await fetch("/api/notifications/onesignal/config");
+      const res = await fetch(`${apiBaseUrl().replace(/\/+$/, "")}/api/notifications/onesignal/config`);
       const data = await res.json();
       if (data?.appId) {
         activeAppId = String(data.appId).trim();
       }
-    } catch {}
+    } catch { }
   }
 
   if (!activeAppId || activeAppId.length <= 10) return;
@@ -106,7 +107,7 @@ async function syncPlayerIdWithBackend(playerId: string): Promise<void> {
       sessionStorage.getItem("qp_access_token");
     if (!token) return;
 
-    await fetch("/api/notifications/onesignal/player-id", {
+    await fetch(`${apiBaseUrl().replace(/\/+$/, "")}/api/notifications/onesignal/player-id`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

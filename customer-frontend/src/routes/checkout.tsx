@@ -101,11 +101,12 @@ export function CheckoutPage() {
   const defaultAddr: Address = savedLoc?.city
     ? {
         id: "loc-active",
-        label: savedLoc.area || "Home",
-        line: savedLoc.fullAddress || savedLoc.area || "Main Road",
+        label: "Home",
+        line: savedLoc.formattedAddress || savedLoc.area || "Main Road",
         city: savedLoc.city,
         state: savedLoc.state || "Uttar Pradesh",
         pincode: savedLoc.pincode || "207123",
+        phone: "",
         isDefault: true,
       }
     : {
@@ -115,6 +116,7 @@ export function CheckoutPage() {
         city: "Kasganj",
         state: "Uttar Pradesh",
         pincode: "207123",
+        phone: "",
         isDefault: true,
       };
 
@@ -234,10 +236,11 @@ export function CheckoutPage() {
         }
 
         // Populate addresses
-        if (addrList.length > 0 && addrList[0]) {
+        const firstAddr = addrList[0];
+        if (firstAddr) {
           setAddresses(addrList);
-          setPickupAddressId((prev) => (prev && addrList.some((a) => a.id === prev) ? prev : addrList[0].id));
-          setDeliveryAddressId((prev) => (prev && addrList.some((a) => a.id === prev) ? prev : addrList[0].id));
+          setPickupAddressId((prev) => (prev && addrList.some((a) => a.id === prev) ? prev : firstAddr.id));
+          setDeliveryAddressId((prev) => (prev && addrList.some((a) => a.id === prev) ? prev : firstAddr.id));
         }
 
         // Populate wallet
@@ -254,8 +257,8 @@ export function CheckoutPage() {
         }
         if (prof?.phone) {
           setCustomerPhone((prev) => prev || normalizeIndianPhone(prof.phone || ""));
-        } else if (addrList[0]?.phone) {
-          setCustomerPhone((prev) => prev || normalizeIndianPhone(addrList[0].phone));
+        } else if (firstAddr?.phone) {
+          setCustomerPhone((prev) => prev || normalizeIndianPhone(firstAddr.phone));
         }
       } catch (err) {
         console.warn("Checkout background refresh error:", err);
@@ -640,8 +643,8 @@ export function CheckoutPage() {
       <div className="mx-auto max-w-md px-4 pt-3.5 space-y-4">
         {/* 1. Address & Contact Pill */}
         <CheckoutAddressCard
-          selectedPickup={selectedPickup}
-          selectedDelivery={selectedDelivery}
+          selectedPickup={selectedPickup ?? null}
+          selectedDelivery={selectedDelivery ?? null}
           sameAsPickup={sameAsPickup}
           setSameAsPickup={setSameAsPickup}
           onOpenPickupPicker={() => setShowPickupPicker(true)}

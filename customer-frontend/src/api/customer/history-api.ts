@@ -75,7 +75,7 @@ const STATUS_QUERY: Record<OrderStatus, string> = {
 
 function toStatus(order: Order): OrderStatus {
   if (
-    order.status === "refunded" ||
+    String(order.status) === "refunded" ||
     (order as any).refund_status ||
     (order as any).paymentStatus === "refunded" ||
     (order as any).payment?.status === "refunded" ||
@@ -315,12 +315,12 @@ export async function reorder(
         id: line.id,
         itemId: line.id,
         serviceId: line.id,
-        partnerId: line.partnerId,
+        ...(line.partnerId ? { partnerId: line.partnerId } : {}),
         name: line.name,
         price: line.price,
         unit: line.unit,
         qty: line.qty,
-        image: line.image,
+        ...(line.image ? { image: line.image } : {}),
       }).catch(() => undefined);
     }
   }

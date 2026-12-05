@@ -139,6 +139,7 @@ export type Address = {
   pincode?: string;
   state?: string;
   phone: string;
+  isDefault?: boolean;
   latitude?: number;
   longitude?: number;
   lat?: number;

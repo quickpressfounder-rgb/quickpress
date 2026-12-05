@@ -297,10 +297,12 @@ function HomeScreen() {
       primary = street;
     } else if (formatted) {
       const parts = formatted.split(",").map((s) => s.trim()).filter(Boolean);
-      if (parts.length > 0 && parts[0].toLowerCase() !== city.toLowerCase()) {
-        primary = parts[0];
-        if (parts.length > 1 && parts[1].toLowerCase() !== city.toLowerCase() && !parts[1].toLowerCase().includes("pradesh")) {
-          primary = `${parts[0]}, ${parts[1]}`;
+      const firstPart = parts[0];
+      const secondPart = parts[1];
+      if (firstPart && firstPart.toLowerCase() !== city.toLowerCase()) {
+        primary = firstPart;
+        if (secondPart && secondPart.toLowerCase() !== city.toLowerCase() && !secondPart.toLowerCase().includes("pradesh")) {
+          primary = `${firstPart}, ${secondPart}`;
         }
       }
     }

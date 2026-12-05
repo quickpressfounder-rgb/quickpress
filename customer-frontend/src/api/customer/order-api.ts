@@ -207,7 +207,7 @@ export function toTracking(order: Order): TrackingData {
     address: addressLine,
     liveNote: order?.status === "cancelled" ? "This order was cancelled." : eta.note,
     rider: {
-      id: order?.rider?.id,
+      ...(order?.rider?.id ? { id: String(order.rider.id) } : {}),
       name: order?.rider?.name ?? "Assigning rider",
       vehicle: order?.rider?.vehicle ?? (order?.rider as any)?.vehicleType ?? "QuickPress Fleet",
       plate: order?.rider?.plate ?? (order?.rider as any)?.vehicleNumber ?? "—",
@@ -546,20 +546,24 @@ export function toOrderDetail(order: Order): OrderDetail {
     status: order?.status || "pending",
     statusLabel: ORDER_STATUS_LABEL[order?.status] ?? "Order placed",
     placedAt: order?.createdAt ? `${fmtDate(order.createdAt)}, ${fmtTime(order.createdAt)}` : "Recently",
-    partner: {
-      id: String(partner.id || (order as any)?.partnerId || ""),
-      name: partner.name || "QuickPress Partner",
-      image:
-        partner.image && partner.image !== "store-1" && !partner.image.includes("store-1")
-          ? partner.image
-          : store1,
-      phone: partner.phone ?? "",
-      city: partner.city ?? "",
-      latitude: (partner as any)?.latitude !== undefined ? Number((partner as any).latitude) : ((partner as any)?.lat !== undefined ? Number((partner as any).lat) : undefined),
-      longitude: (partner as any)?.longitude !== undefined ? Number((partner as any).longitude) : ((partner as any)?.lng !== undefined ? Number((partner as any).lng) : undefined),
-      lat: (partner as any)?.latitude !== undefined ? Number((partner as any).latitude) : ((partner as any)?.lat !== undefined ? Number((partner as any).lat) : undefined),
-      lng: (partner as any)?.longitude !== undefined ? Number((partner as any).longitude) : ((partner as any)?.lng !== undefined ? Number((partner as any).lng) : undefined),
-    },
+    partner: (() => {
+      const pLatRaw = (partner as any)?.latitude ?? (partner as any)?.lat;
+      const pLngRaw = (partner as any)?.longitude ?? (partner as any)?.lng;
+      const pLat = pLatRaw !== undefined && pLatRaw !== null ? Number(pLatRaw) : undefined;
+      const pLng = pLngRaw !== undefined && pLngRaw !== null ? Number(pLngRaw) : undefined;
+      return {
+        id: String(partner.id || (order as any)?.partnerId || ""),
+        name: partner.name || "QuickPress Partner",
+        image:
+          partner.image && partner.image !== "store-1" && !partner.image.includes("store-1")
+            ? partner.image
+            : store1,
+        phone: partner.phone ?? "",
+        city: partner.city ?? "",
+        ...(pLat !== undefined && Number.isFinite(pLat) ? { latitude: pLat, lat: pLat } : {}),
+        ...(pLng !== undefined && Number.isFinite(pLng) ? { longitude: pLng, lng: pLng } : {}),
+      };
+    })(),
     rider: {
       assigned: Boolean(rider && (rider.id || rider.name || (rider as any).phone)),
       id: String(rider?.id || ""),
@@ -570,23 +574,27 @@ export function toOrderDetail(order: Order): OrderDetail {
       avatar: (rider as any)?.avatar || (rider as any)?.photo || (rider as any)?.image || "",
       rating: Number(rider?.rating || 0),
       trips: rider?.trips ?? "—",
-      latitude: (rider as any)?.latitude !== undefined ? Number((rider as any).latitude) : ((rider as any)?.lat !== undefined ? Number((rider as any).lat) : undefined),
-      longitude: (rider as any)?.longitude !== undefined ? Number((rider as any).longitude) : ((rider as any)?.lng !== undefined ? Number((rider as any).lng) : undefined),
+      latitude: (rider as any)?.latitude !== undefined ? Number((rider as any).latitude) : ((rider as any)?.lat !== undefined ? Number((rider as any).lat) : null),
+      longitude: (rider as any)?.longitude !== undefined ? Number((rider as any).longitude) : ((rider as any)?.lng !== undefined ? Number((rider as any).lng) : null),
       location: (rider as any)?.location ?? ((rider as any)?.latitude && (rider as any)?.longitude ? { latitude: Number((rider as any).latitude), longitude: Number((rider as any).longitude) } : null),
     },
     pickup,
     delivery,
     deliveryEstimate: delivery?.date ? `${delivery.date} · ${delivery.slot || ""}` : "Scheduled",
-    address: {
-      label: address.label || "Home",
-      line: address.line || "Doorstep Delivery",
-      city: address.city || "",
-      phone: address.phone || "",
-      latitude: (address as any)?.latitude !== undefined ? Number((address as any).latitude) : ((address as any)?.lat !== undefined ? Number((address as any).lat) : undefined),
-      longitude: (address as any)?.longitude !== undefined ? Number((address as any).longitude) : ((address as any)?.lng !== undefined ? Number((address as any).lng) : undefined),
-      lat: (address as any)?.latitude !== undefined ? Number((address as any).latitude) : ((address as any)?.lat !== undefined ? Number((address as any).lat) : undefined),
-      lng: (address as any)?.longitude !== undefined ? Number((address as any).longitude) : ((address as any)?.lng !== undefined ? Number((address as any).lng) : undefined),
-    },
+    address: (() => {
+      const aLatRaw = (address as any)?.latitude ?? (address as any)?.lat;
+      const aLngRaw = (address as any)?.longitude ?? (address as any)?.lng;
+      const aLat = aLatRaw !== undefined && aLatRaw !== null ? Number(aLatRaw) : undefined;
+      const aLng = aLngRaw !== undefined && aLngRaw !== null ? Number(aLngRaw) : undefined;
+      return {
+        label: address.label || "Home",
+        line: address.line || "Doorstep Delivery",
+        city: address.city || "",
+        phone: address.phone || "",
+        ...(aLat !== undefined && Number.isFinite(aLat) ? { latitude: aLat, lat: aLat } : {}),
+        ...(aLng !== undefined && Number.isFinite(aLng) ? { longitude: aLng, lng: aLng } : {}),
+      };
+    })(),
     items: Array.isArray(order?.items) ? order.items : [],
     totals,
     payment: {
@@ -604,14 +612,14 @@ export function toOrderDetail(order: Order): OrderDetail {
     riderLocation: (order as any)?.riderLocation ?? (
       (rider as any)?.latitude && (rider as any)?.longitude
         ? {
-            lat: Number((rider as any).latitude),
-            lng: Number((rider as any).longitude),
-            latitude: Number((rider as any).latitude),
-            longitude: Number((rider as any).longitude),
-            heading: (rider as any)?.heading,
-            speed: (rider as any)?.speed,
-            updatedAt: (rider as any)?.updatedAt,
-          }
+          lat: Number((rider as any).latitude),
+          lng: Number((rider as any).longitude),
+          latitude: Number((rider as any).latitude),
+          longitude: Number((rider as any).longitude),
+          heading: (rider as any)?.heading,
+          speed: (rider as any)?.speed,
+          updatedAt: (rider as any)?.updatedAt,
+        }
         : null
     ),
     garmentDefects: Array.isArray((order as any)?.garmentDefects)

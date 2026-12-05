@@ -13,7 +13,7 @@ type LocationSearchParams = {
 
 export const Route = createFileRoute("/location")({
   validateSearch: (search: Record<string, unknown>): LocationSearchParams => ({
-    redirect: typeof search.redirect === "string" ? search.redirect : undefined,
+    ...(typeof search["redirect"] === "string" ? { redirect: search["redirect"] } : {}),
   }),
   head: () => ({
     meta: [

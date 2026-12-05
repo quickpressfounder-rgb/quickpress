@@ -43,6 +43,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="withquickpress.com" />
                 <data android:scheme="https" android:host="www.withquickpress.com" />
+                <data android:scheme="https" android:host="app.withquickpress.com" />
                 <data android:scheme="https" android:host="quickpress.online" />
                 <data android:scheme="https" android:host="www.quickpress.online" />
                 <data android:scheme="http" android:host="withquickpress.com" />

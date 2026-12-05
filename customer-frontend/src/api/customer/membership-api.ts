@@ -768,9 +768,9 @@ export async function payMembershipWithRazorpay(input: {
     }
 
     const result = await verifyMembershipRazorpayPayment({
-      razorpayOrderId: outcome.razorpayOrderId || order.gatewayOrderId,
-      razorpayPaymentId: outcome.razorpayPaymentId,
-      razorpaySignature: outcome.razorpaySignature || "",
+      razorpayOrderId: outcome.payload.razorpay_order_id || order.gatewayOrderId,
+      razorpayPaymentId: outcome.payload.razorpay_payment_id,
+      razorpaySignature: outcome.payload.razorpay_signature || "",
       planId: input.planId,
       billingCycle: input.billingCycle,
     });

@@ -246,58 +246,23 @@ function PartnerDetailScreen() {
   const isPartnerClosed = Boolean(data?.partner && (!data.partner.open || data.partner.status === "closed"));
 
   const verifiedReviews = useMemo(() => {
-    if (data?.reviews && data.reviews.length > 0) return data.reviews;
-    return [
-      {
-        id: "rev-v1",
-        partnerId,
-        name: "Amit Sharma",
-        initials: "AS",
-        photo: "",
-        rating: 5,
-        text: "Outstanding wash & steam press service! The fabric care was exceptional and clothes arrived on hangers neatly packed.",
-        date: "2 days ago",
-        tags: ["Steam Press", "Stain Removal", "Hygienic Care"],
-      },
-      {
-        id: "rev-v2",
-        partnerId,
-        name: "Priya Patel",
-        initials: "PP",
-        photo: "",
-        rating: 5,
-        text: "Punctual doorstep pickup and safe handling of my expensive silk garments. Mild fresh fragrance.",
-        date: "4 days ago",
-        tags: ["Doorstep Pickup", "Delicates", "On-Time"],
-      },
-      {
-        id: "rev-v3",
-        partnerId,
-        name: "Rahul Verma",
-        initials: "RV",
-        photo: "",
-        rating: 4.8,
-        text: "Consistent quality every week. Delivery was right within the committed 24-hr turnaround.",
-        date: "1 week ago",
-        tags: ["Quick Turnaround", "Wash & Fold"],
-      },
-    ];
-  }, [data?.reviews, partnerId]);
+    return data?.reviews ?? [];
+  }, [data?.reviews]);
 
   const verifiedSummary = useMemo(() => {
-    if (data?.reviewSummary && data.reviewSummary.total > 0) return data.reviewSummary;
+    if (data?.reviewSummary) return data.reviewSummary;
     return {
-      average: 4.9,
-      total: 36,
+      average: data?.partner?.rating ?? 0,
+      total: 0,
       breakdown: [
-        { star: 5, count: 32 },
-        { star: 4, count: 4 },
+        { star: 5, count: 0 },
+        { star: 4, count: 0 },
         { star: 3, count: 0 },
         { star: 2, count: 0 },
         { star: 1, count: 0 },
       ],
     };
-  }, [data?.reviewSummary]);
+  }, [data?.reviewSummary, data?.partner?.rating]);
 
   useEffect(() => {
     setMounted(true);
@@ -802,6 +767,11 @@ function PartnerDetailScreen() {
                   </div>
                 </div>
                 <div className="stagger-children mt-4 space-y-3">
+                  {verifiedReviews.length === 0 ? (
+                    <p className="card-soft border border-border p-4 text-xs text-muted-foreground">
+                      No customer reviews yet for this store.
+                    </p>
+                  ) : null}
                   {verifiedReviews.map((review) => {
                     const firstLetter = (review.name || "Customer").trim().charAt(0).toUpperCase();
                     return (

@@ -259,7 +259,7 @@ export async function triggerMobileOsNotification(
             url: clickUrl,
             orderId,
           },
-        });
+        } as NotificationOptions & { renotify?: boolean; vibrate?: number[] });
 
         // Also post message to active service worker for extra resilience
         reg.active?.postMessage({

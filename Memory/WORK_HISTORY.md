@@ -1,5 +1,25 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 128)
+
+### Customer App Full Typecheck Cleanup, Membership Razorpay Bugfix, Firebase Setup & APK v1.0.5
+
+1. **Bug Fixes & Production Cleanups (`customer-frontend`):**
+   - Fixed Razorpay verification payload field access in `customer-frontend/src/api/customer/membership-api.ts` (`outcome.payload.razorpay_order_id`, `outcome.payload.razorpay_payment_id`, `outcome.payload.razorpay_signature`) which previously read undefined top-level properties on `CheckoutOutcome`.
+   - Updated `customer-frontend/src/api/core/onesignal.ts` to use `apiBaseUrl()` so OneSignal config and player-ID sync requests resolve cleanly in both Web (`https://app.withquickpress.com`) and Capacitor Android (`https://localhost`).
+   - Removed fake hardcoded fallback store reviews & summary count (`total: 36`) in `customer-frontend/src/routes/partner.$partnerId.tsx` so only live backend review data renders.
+   - Added `https://app.withquickpress.com` universal app link host to `customer-frontend/android/app/src/main/AndroidManifest.xml`, and removed stale `TODO` comment in `customer-frontend/src/routes/offers.tsx`.
+
+2. **Full Strict TypeScript Zero-Error Pass (`npx tsc --noEmit -p tsconfig.typecheck.json`):**
+   - Resolved all remaining **55** strict TypeScript errors across 15 files (`razorpay.ts`, `finance-api.ts`, `history-api.ts`, `membership-api.ts`, `order-api.ts`, `cart-api.ts`, `MapPicker.tsx`, `OrderSupportView.tsx`, `notifications.ts`, `__root.tsx`, `checkout.tsx`, `home.tsx`, `location-search.tsx`, `location.tsx`, `partner.$partnerId.tsx`). Verified `tsc --noEmit -p tsconfig.typecheck.json` exits `0`.
+
+3. **EC2 Build Environment & Firebase Console (`quickpress-b1e19`):**
+   - Synced `VITE_GOOGLE_MAPS_API_KEY`, `VITE_ONESIGNAL_APP_ID`, and `VITE_SOCKET_URL=https://api.withquickpress.com` into EC2 `~/quickpress/.env` so `app.withquickpress.com` builds with full Google Maps JS & push config.
+   - Verified `app.withquickpress.com` in Firebase Authentication Authorised domains and added release keystore SHA-1 `A2:E7:F6:CC:1A:9E:AF:91:53:D3:92:CD:12:A6:36:C4:0A:5B:2E:6C` to Android app `com.quickpress.customer`.
+
+4. **Signed APK Release `v1.0.5` (`versionCode 5`):**
+   - Bumped `customer-frontend/android/app/build.gradle` & `customer-frontend/package.json` to `1.0.5` (`versionCode 5`), built & verified signed `QuickPress-Customer.apk` (`zipalign`, `apksigner` v2+v3).
+
 ## Session: December 5, 2026 (Part 127)
 
 ### Hosted Customer Web App on `https://app.withquickpress.com`

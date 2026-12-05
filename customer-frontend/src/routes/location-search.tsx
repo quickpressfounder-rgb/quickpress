@@ -45,8 +45,8 @@ type LocationSearchParams = {
 
 export const Route = createFileRoute("/location-search")({
   validateSearch: (search: Record<string, unknown>): LocationSearchParams => ({
-    redirect: typeof search.redirect === "string" ? search.redirect : undefined,
-    from: typeof search.from === "string" ? search.from : undefined,
+    ...(typeof search["redirect"] === "string" ? { redirect: search["redirect"] } : {}),
+    ...(typeof search["from"] === "string" ? { from: search["from"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -280,8 +280,8 @@ function LocationSearchScreen() {
       area: addr.area || addr.street || addr.building,
       city: addr.city,
       state: addr.state,
-      latitude: addr.latitude,
-      longitude: addr.longitude,
+      ...(addr.latitude !== undefined ? { latitude: addr.latitude } : {}),
+      ...(addr.longitude !== undefined ? { longitude: addr.longitude } : {}),
     };
     setSelected({ ...loc, id: `address:${addr.id}` });
     await processLocationSelection(loc);
@@ -399,7 +399,7 @@ function LocationSearchScreen() {
               <Section title="My Saved Addresses" icon={Home}>
                 {userAddresses.map((addr) => {
                   const isSelected = selected?.id === `address:${addr.id}`;
-                  const Icon = addr.type === "work" ? Briefcase : addr.type === "home" ? Home : MapPin;
+                  const Icon = addr.type === "office" || String(addr.type) === "work" ? Briefcase : addr.type === "home" ? Home : MapPin;
                   return (
                     <button
                       key={addr.id}
