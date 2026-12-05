@@ -47,7 +47,7 @@ export function getPanelUrls(currentPanel: "customer" | "partner" | "rider" | "a
 
   const customerUrl = getUrl(
     import.meta.env["VITE_CUSTOMER_URL"] as string | undefined,
-    "https://withquickpress.com"
+    "https://app.withquickpress.com"
   );
   const partnerUrl = getUrl(
     import.meta.env["VITE_PARTNER_URL"] as string | undefined,

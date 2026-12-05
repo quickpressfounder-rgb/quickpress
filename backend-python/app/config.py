@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     # --- environment -------------------------------------------------
     app_env: str = "development"  # development | staging | production
     api_prefix: str = "/api"
-    cors_origins: str = "https://withquickpress.com,https://www.withquickpress.com,https://quickpress.online,https://www.quickpress.online,https://ops.withquickpress.com,https://admin.withquickpress.com,https://admin.quickpress.online,https://partner.withquickpress.com,https://partner.quickpress.online,https://rider.quickpress.online,https://api.withquickpress.com,https://api.quickpress.online,https://quickpress.in,https://www.quickpress.in"
+    cors_origins: str = "https://withquickpress.com,https://www.withquickpress.com,https://app.withquickpress.com,https://quickpress.online,https://www.quickpress.online,https://ops.withquickpress.com,https://admin.withquickpress.com,https://admin.quickpress.online,https://partner.withquickpress.com,https://partner.quickpress.online,https://rider.quickpress.online,https://api.withquickpress.com,https://api.quickpress.online,https://quickpress.in,https://www.quickpress.in"
 
     # --- Supabase / PostgreSQL Database (Loaded strictly from .env) --
     supabase_url: str = ""

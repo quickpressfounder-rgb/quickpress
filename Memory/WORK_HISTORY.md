@@ -1,5 +1,18 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 127)
+
+### Hosted Customer Web App on `https://app.withquickpress.com`
+
+1. **Cloudflare DNS Configuration:**
+   - Added proxied `A` record `app` (`app.withquickpress.com`) pointing to `65.0.127.43` (TTL `Auto`) on the `withquickpress.com` zone (SSL/TLS mode `Full`).
+
+2. **Nginx Virtual Host, Backend CORS & Deployment Pipeline:**
+   - Updated `scripts/quickpress_nginx.conf` to add port 80 HTTP->HTTPS redirect and port 443 HTTPS server block for `app.withquickpress.com`, proxying `/` to `127.0.0.1:8081` (`quickpress-customer` Nitro server) and `/api/` to `127.0.0.1:8000/api/`.
+   - Added `https://app.withquickpress.com` to `cors_origins` in `backend-python/app/config.py`.
+   - Updated `.github/workflows/deploy.yml` to build `customer-frontend` (`NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com`) and manage `quickpress-customer` on PM2 port `8081`.
+   - Updated `customerUrl` production fallback in `customer-frontend/src/lib/panel-urls.ts` from `https://withquickpress.com` to `https://app.withquickpress.com`.
+
 ## Session: December 5, 2026 (Part 126)
 
 ### Customer App Production Cleanup, Bug Fixes & Signed APK v1.0.4

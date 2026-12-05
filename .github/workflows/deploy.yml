@@ -38,6 +38,17 @@ jobs:
             PORT=8082 NITRO_PORT=8082 pm2 start .output/server/index.mjs --name quickpress-partner
             pm2 save
 
+            echo "🛍️ [3b/6] Building Customer Web App & restarting PM2..."
+            cd ~/quickpress/customer-frontend
+            npm install --prefer-offline --no-audit || npm install
+            NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build
+            pm2 delete quickpress-customer 2>/dev/null || true
+            PORT=8081 NITRO_PORT=8081 HOST=127.0.0.1 NITRO_HOST=127.0.0.1 pm2 start .output/server/index.mjs --name quickpress-customer
+            pm2 save
+            sleep 2
+            echo "🔍 Verifying Customer Web App health on port 8081..."
+            curl -s -f http://127.0.0.1:8081/ > /dev/null && echo "✅ Customer Web App responding healthy on port 8081" || echo "⚠️ Customer Web App warming up"
+
             echo "🛡️ [4/6] Building Ops / Admin Console & restarting PM2..."
             cd ~/quickpress/admin-frontend
             npm install --prefer-offline --no-audit || npm install
