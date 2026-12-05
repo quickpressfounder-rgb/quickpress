@@ -33,11 +33,11 @@ type UnavailableSearchParams = {
 
 export const Route = createFileRoute("/services-unavailable")({
   validateSearch: (search: Record<string, unknown>): UnavailableSearchParams => ({
-    area: typeof search.area === "string" ? search.area : undefined,
-    city: typeof search.city === "string" ? search.city : undefined,
-    state: typeof search.state === "string" ? search.state : undefined,
-    lat: typeof search.lat === "string" ? search.lat : undefined,
-    lng: typeof search.lng === "string" ? search.lng : undefined,
+    ...(typeof search["area"] === "string" ? { area: search["area"] } : {}),
+    ...(typeof search["city"] === "string" ? { city: search["city"] } : {}),
+    ...(typeof search["state"] === "string" ? { state: search["state"] } : {}),
+    ...(typeof search["lat"] === "string" ? { lat: search["lat"] } : {}),
+    ...(typeof search["lng"] === "string" ? { lng: search["lng"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -134,13 +134,15 @@ function ServicesUnavailablePage() {
 
     setSubmitting(true);
     try {
+      const resolvedLat = searchParams.lat ? parseFloat(searchParams.lat) : saved?.latitude;
+      const resolvedLng = searchParams.lng ? parseFloat(searchParams.lng) : saved?.longitude;
       await submitWaitlist({
         area,
         city,
         state,
-        phone: cleanPhone || undefined,
-        latitude: searchParams.lat ? parseFloat(searchParams.lat) : saved?.latitude,
-        longitude: searchParams.lng ? parseFloat(searchParams.lng) : saved?.longitude,
+        ...(cleanPhone ? { phone: cleanPhone } : {}),
+        ...(typeof resolvedLat === "number" && Number.isFinite(resolvedLat) ? { latitude: resolvedLat } : {}),
+        ...(typeof resolvedLng === "number" && Number.isFinite(resolvedLng) ? { longitude: resolvedLng } : {}),
       });
       setWaitlistDone(true);
       toast.success(`We will notify you on WhatsApp/SMS as soon as QuickPress launches in ${city || area}!`);

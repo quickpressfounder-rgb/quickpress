@@ -1,5 +1,22 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 126)
+
+### Customer App Production Cleanup, Bug Fixes & Signed APK v1.0.4
+
+1. **Support Helpline & Direct Dial (`customer-frontend/src/routes/profile.tsx`):**
+   - Replaced the placeholder `"1800 123 4567 · 24×7"` helpline in Customer Profile Support with QuickPress's live support number `"+91 92587 30561 · 24×7"` and wired the action to `window.location.href = "tel:+919258730561"`.
+
+2. **Runtime & TypeScript Fixes Across Customer App (`auth-service.ts`, `profile.tsx`, `services-unavailable.tsx`, `track.$orderId.tsx`, `vite.config.ts`):**
+   - Fixed missing `isOnline` import in `customer-frontend/src/api/core/auth-service.ts` (`import { isOnline } from "../customer/api/network"`) preventing a runtime `ReferenceError` when offline on an expired token during `restoreSession`.
+   - Fixed `handleDownloadMyData` DPDP Act data export in `customer-frontend/src/routes/profile.tsx` to read `data?.user`, `data?.stats`, and `data?.wallet` instead of non-existent `data?.profile`, `data?.addresses`, and `data?.orders` properties.
+   - Resolved strict TypeScript errors (`TS4111` index signature and `exactOptionalPropertyTypes`) in `services-unavailable.tsx` and `track.$orderId.tsx`, and removed deprecated `esbuild.drop` in `vite.config.ts`.
+
+3. **Signed Customer APK Release v1.0.4 (`customer-frontend/android/app/build.gradle`, `customer-frontend/package.json`):**
+   - Bumped Customer App to `versionCode 4` / `versionName "1.0.4"`.
+   - Verified `npm run build` (`vite build`, exit 0) and zero `tsc --noEmit -p tsconfig.typecheck.json` errors in all 5 touched TypeScript files.
+   - Built, aligned, signed, and deployed `QuickPress-Customer.apk` (`19,602,621` bytes; `zipalign` OK; `apksigner` v2+v3 verified) live at `https://withquickpress.com/apks/QuickPress-Customer.apk?v=1.0.4` (`HTTP/2 200`).
+
 ## Session: December 5, 2026 (Part 125)
 
 ### Fast & Reliable Google Login Across Partner & Customer Apps (Web + Native Android APK + Backend)

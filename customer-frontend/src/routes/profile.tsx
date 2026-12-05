@@ -565,12 +565,11 @@ function ProfileScreen() {
         dataPrincipalRights: "Section 11 (Right to Access Information) & Section 12 (Correction and Erasure)",
         exportedAt: new Date().toISOString(),
         dataPrincipal: {
-          id: data?.profile.id || "N/A",
-          name: data?.profile.name || form.name || "Customer",
-          phone: data?.profile.phone || form.phone || "N/A",
-          email: data?.profile.email || form.email || "N/A",
-          city: data?.profile.city || form.city || "Kasganj",
-          registeredSince: data?.profile.createdAt || new Date().toISOString(),
+          name: data?.user.name || form.name || "Customer",
+          phone: data?.user.phone || form.phone || "N/A",
+          email: data?.user.email || form.email || "N/A",
+          city: data?.user.city || form.city || "Kasganj",
+          registeredSince: data?.user.memberSince || new Date().toISOString(),
         },
         digitalNomineeRegistry: {
           statutoryProvision: "DPDP Act, 2023 Section 14 (Right to Nominate)",
@@ -585,19 +584,16 @@ function ProfileScreen() {
           marketingSms: smsOffersConsent ? "ACTIVE_CONSENT" : "REVOKED",
           transactionalAlerts: "MANDATORY_LEGITIMATE_USE (OTP, Live Order Tracking, Delivery OTP)",
         },
-        savedAddresses: data?.addresses || [],
+        savedAddressesCount: data?.stats?.savedAddresses ?? 0,
         walletPassbook: {
           currentBalance: data?.wallet?.balance ?? 0,
+          cashbackEarned: data?.wallet?.cashbackEarned ?? 0,
           currency: "INR",
+          recentTransactions: (data?.wallet?.transactions ?? []).slice(0, 20),
         },
         laundryOrderRecords: {
-          totalOrdersCount: data?.orders?.length || 0,
-          orders: (data?.orders || []).slice(0, 20).map((o: any) => ({
-            id: o.id || o.code,
-            date: o.date || o.createdAt,
-            status: o.status,
-            amount: o.amount,
-          })),
+          totalOrdersCount: data?.stats?.totalOrders ?? 0,
+          rewardPoints: data?.stats?.rewardPoints ?? 0,
         },
         dataProtectionOfficer: {
           title: "Grievance & Compliance Desk",
@@ -1289,9 +1285,13 @@ function ProfileScreen() {
                   {
                     id: "call",
                     label: "Call Support",
-                    note: "1800 123 4567 · 24×7",
+                    note: "+91 92587 30561 · 24×7",
                     icon: Headphones,
-                    action: () => navigate({ to: "/help" }),
+                    action: () => {
+                      if (typeof window !== "undefined") {
+                        window.location.href = "tel:+919258730561";
+                      }
+                    },
                   },
                   {
                     id: "faq",

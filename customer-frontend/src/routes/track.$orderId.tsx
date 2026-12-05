@@ -290,8 +290,8 @@ function TrackOrderScreen() {
           setPolledRiderLoc({
             lat: Number(data.latitude),
             lng: Number(data.longitude),
-            heading: data.heading !== undefined ? Number(data.heading) : undefined,
-            speed: data.speedKmph !== undefined ? Number(data.speedKmph) : undefined,
+            ...(data.heading !== undefined ? { heading: Number(data.heading) } : {}),
+            ...(data.speedKmph !== undefined ? { speed: Number(data.speedKmph) } : {}),
           });
         }
       } catch {

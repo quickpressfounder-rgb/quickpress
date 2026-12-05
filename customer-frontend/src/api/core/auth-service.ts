@@ -13,6 +13,7 @@ import { activeSessionRole, clearSession, readSession, writeSession } from "./se
 import { apiGetJson, apiPostJson, registerSessionRefreshHandler } from "./transport";
 import { onesignalLogin, onesignalLogout } from "./onesignal";
 import { clearCache } from "../customer/api/cache";
+import { isOnline } from "../customer/api/network";
 import {
   consumeGoogleRedirectIdToken,
   signInWithGoogleIdToken,
