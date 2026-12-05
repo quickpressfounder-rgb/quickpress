@@ -1,5 +1,22 @@
 # QuickPress — Engineering Work History
 
+## Session: December 5, 2026 (Part 123)
+
+### Fix `POST /api/auth/phone/send-otp` 502/CORS Failure & Add Automatic SMS Fallback
+
+1. **Root Cause Identified:**
+   - Meta WhatsApp Graph API returned `Meta #200 (subcode 5258005): API access blocked.` on EC2.
+   - `send_otp()` in `backend-python/app/api/auth.py` lacked automatic SMS fallback (`send_twilio_sms_otp` / `send_phone_otp_sms`) and raised `HTTP 502 Bad Gateway`, which Cloudflare intercepted and rewrote without CORS headers (`Access-Control-Allow-Origin`), causing Capacitor WebView (`https://localhost`) to fail with `Failed to fetch`.
+   - `.github/workflows/deploy.yml` launched `quickpress-backend` without `--network quickpress-net`, breaking `quickpress-redis:6379` DNS resolution.
+
+2. **Backend & CI/CD Fixes (`auth.py`, `twilio_sms.py`, `.github/workflows/deploy.yml`, `test_partner_authentication.py`):**
+   - Added automatic SMS fallback (`Fast2SMS` / `MSG91` / `Twilio`) whenever WhatsApp OTP fails, fixed `send_otp_sms` typo to `send_phone_otp_sms`, synced sent Twilio OTPs into `omni_channel_repo.store_phone_otp`, fixed `_is_test_otp_allowed` typo in `twilio_sms.py`, surfaced exact Twilio error details instead of generic `"credentials missing"`, and added `verify_phone_otp_code` fallback to `verify_phone()`.
+   - Replaced `HTTP_502_BAD_GATEWAY` on OTP failure with `HTTP_422_UNPROCESSABLE_ENTITY` so Cloudflare passes structured JSON `detail` and CORS headers cleanly to Capacitor & browsers.
+   - Wired `--network quickpress-net` and `--add-host=host.docker.internal:host-gateway` into `.github/workflows/deploy.yml`.
+   - Added regression test `test_partner_send_otp_whatsapp_blocked_falls_back_or_returns_422` (`6 passed in 5.25s`).
+
+---
+
 ## Session: December 5, 2026 (Part 122)
 
 ### Partner Android APK Version Bump (`versionCode 4`, `1.0.4`) to Fix Downgrade Install Error

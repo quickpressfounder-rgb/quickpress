@@ -83,9 +83,12 @@ jobs:
             if [ -f "/home/ubuntu/quickpress/quickpress-firebase-service-account.json" ]; then
               FIREBASE_MOUNT="-v /home/ubuntu/quickpress/quickpress-firebase-service-account.json:/app/quickpress-firebase-service-account.json"
             fi
+            sudo docker network create quickpress-net 2>/dev/null || true
             sudo docker run -d \
               --name quickpress-backend \
               --restart always \
+              --network quickpress-net \
+              --add-host=host.docker.internal:host-gateway \
               --env-file .env \
               $FIREBASE_MOUNT \
               -p 127.0.0.1:8000:8000 \
