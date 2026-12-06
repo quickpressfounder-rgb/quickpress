@@ -1,5 +1,21 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 143)
+
+### Admin `/customers` Crash Fix & Senior UI/UX Upgrade (`admin-frontend/src/routes/customers.tsx`)
+
+1. **`useEffect is not defined` Production Crash Fix (`admin-frontend/src/routes/customers.tsx`):**
+   - **Root Cause:** `customers.tsx` called `useEffect(...)` for modal scroll locking without importing `useEffect` from `"react"`, crashing `/customers` on mount (`ReferenceError: useEffect is not defined`). Also fixed `useQuery({ queryFn: () => fetchCustomers() })`, `validateSearch` strict TS typing, empty VIP badge crowns (`<Crown />`), and removed hardcoded fake fallback IP/city strings.
+   - **Verified Across All Admin Routes:** Scanned every route file in `admin-frontend/src/routes/*.tsx` confirming no other missing `useEffect` imports exist.
+
+2. **Senior Stripe/Linear UI/UX Upgrade — Directory & Customer 360° Detail:**
+   - **Directory (`/customers`):** Upgraded with harmonized 6-column KPI telemetry strip (`MetricStatCard` with active filter ring, semantic icon badges, `tabular-nums`), single-row scrollable segment pills (`All`, `Today`, `Repeat (2+)`, `VIP`, `High Spend`, `Dormant`) + `Reset` action, refined Table/Cards views with `<CustomerAvatar />`, copyable IDs, relative Last Active timestamps, and expandable Cohort & Geo Intelligence panel.
+   - **Customer 360° Detail (`/customers?id=...`):** Added URL `?id=` deep-link synchronization (`syncCustomerUrlParam`), `normalizeCustomer360()` defensive normalization so partial `/360` payloads never crash `.map()`, crisp breadcrumb + `360° Live` sync header, Master Hero Card (copyable ID/phone/email, governance toolbar), 4-column GMV/Bookings/Wallet/Loyalty progress strip, Lifecycle + Preferences/Referral + live interactive **CRM Segment Tags editor** (`updateCustomerTags`), and a single-row 7-tab underline workspace (`Orders`, `Addresses`, `Wallet & Ledger`, `Loyalty & Membership`, `Security & Sessions`, `Support & Notes`, `Activity & Push`) + printable Certified Dossier modal.
+
+3. **Verification:**
+   - `npx tsc --noEmit` -> `0` errors in `admin-frontend/src/routes/customers.tsx`; `NITRO_PRESET=node-server npm run build` succeeded (`2.50s`).
+   - Headless Chromium E2E test against built server with mocked partial `/api/admin/customers` + `/360` payloads verified `/customers` render (`hasAarav: true, hasVip: true`), `Cohort Reports` + `Cards` switch, `/customers?id=CUST-101` transition, all 7 Customer 360° tabs clickable, and `RUNTIME ERRORS: []`.
+
 ## Session: December 6, 2026 (Part 142)
 
 ### Rider App Unresponsive Tap / UI Freeze Fixes (`QuickPress-Captain v1.0.6`, `versionCode 5`)
