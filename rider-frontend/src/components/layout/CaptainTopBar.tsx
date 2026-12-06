@@ -62,7 +62,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
             triggerHaptic(25);
             onOpenDrawer();
           }}
-          aria-label="Open Navigation Menu"
+          aria-label={t("Open Navigation Menu")}
           className="flex items-center justify-center size-9 -ml-1 text-zinc-900 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
         >
           <Menu className="size-5.5 stroke-[2.4]" />
@@ -80,7 +80,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
           } ${loading ? "opacity-75 cursor-not-allowed" : "active:scale-95 cursor-pointer"}`}
         >
           <span className="text-[11px] font-bold tracking-wider uppercase">
-            {loading ? "Updating..." : isOnline ? t("dash.onDuty", "ON DUTY") : t("dash.offDuty", "OFF DUTY")}
+            {loading ? t("Updating...") : isOnline ? t("dash.onDuty", "ON DUTY") : t("dash.offDuty", "OFF DUTY")}
           </span>
 
           {/* Toggle Switch Capsule */}
@@ -102,7 +102,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
               triggerHaptic(20);
               if (onOpenLocation) onOpenLocation();
             }}
-            aria-label="Current Location"
+            aria-label={t("Current Location")}
             className="flex items-center justify-center size-9 text-zinc-900 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
           >
             <MapPin className="size-5.5 text-zinc-900 fill-zinc-900" />
@@ -115,7 +115,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
               triggerHaptic(25);
               if (onOpenNotifications) onOpenNotifications();
             }}
-            aria-label="Notifications"
+            aria-label={t("Notifications")}
             className="relative flex items-center justify-center size-9 text-zinc-900 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
           >
             <Bell className="size-5.5 text-zinc-900 stroke-[2.2]" />
@@ -164,7 +164,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
                 className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
               >
                 <div className="flex items-center justify-between text-zinc-400 mb-1">
-                  <span className="text-[10px] font-bold text-zinc-600 truncate">Balance</span>
+                  <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Balance")}</span>
                   <Wallet className="size-3 text-emerald-600" />
                 </div>
                 <span className="text-sm font-black text-zinc-950 truncate">
@@ -181,7 +181,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
                 className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
               >
                 <div className="flex items-center justify-between text-zinc-400 mb-1">
-                  <span className="text-[10px] font-bold text-zinc-600 truncate">Today's</span>
+                  <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Today's")}</span>
                   <span className="text-[10px] font-black text-blue-600">₹</span>
                 </div>
                 <span className="text-sm font-black text-zinc-950 truncate">
@@ -198,7 +198,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
                 className="bg-white p-2.5 rounded-2xl border border-zinc-200/90 shadow-2xs flex flex-col justify-between cursor-pointer active:scale-95 transition-transform"
               >
                 <div className="flex items-center justify-between text-zinc-400 mb-1">
-                  <span className="text-[10px] font-bold text-zinc-600 truncate">Last Order</span>
+                  <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Last Order")}</span>
                   <History className="size-3 text-amber-500" />
                 </div>
                 <span className="text-sm font-black text-zinc-950 truncate">
@@ -218,7 +218,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-900 active:scale-95 transition-all cursor-pointer py-1 px-3 rounded-lg hover:bg-blue-100/50"
               >
                 <ArrowUpRight className="size-3.5 stroke-[2.5]" />
-                <span>View Rate Card</span>
+                <span>{t("View Rate Card")}</span>
               </button>
             </div>
           </div>

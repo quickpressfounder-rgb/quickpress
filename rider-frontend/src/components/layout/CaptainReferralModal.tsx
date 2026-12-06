@@ -7,6 +7,7 @@ import {
   type RiderReferralHubResponse,
 } from "../../api/rider/rider-referral-api";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 interface CaptainReferralModalProps {
   isOpen: boolean;
@@ -14,6 +15,7 @@ interface CaptainReferralModalProps {
 }
 
 export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOpen, onClose }) => {
+  const { t } = useLanguage();
   const [hub, setHub] = useState<RiderReferralHubResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [claiming, setClaiming] = useState(false);
@@ -69,10 +71,10 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
       triggerHaptic(30);
       setClaiming(true);
       const res = await claimRiderReferralReward(rewardId);
-      toast.success(res.message || "Referral reward credited to Rider Wallet!");
+      toast.success(res.message || t("Referral reward credited to Rider Wallet!"));
       await loadHub();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to claim referral reward");
+      toast.error(err?.message || t("Failed to claim referral reward"));
     } finally {
       setClaiming(false);
     }
@@ -83,7 +85,7 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
     triggerHaptic(15);
     navigator.clipboard.writeText(hub.code);
     setCopiedCode(true);
-    toast.success("Referral code copied!");
+    toast.success(t("Referral code copied!"));
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
@@ -106,13 +108,13 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-black text-slate-950">Refer a Captain</h3>
+                <h3 className="text-base font-black text-slate-950">{t("Refer a Captain")}</h3>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
-                  {hub?.activeRule?.city || "All Cities"}
+                  {hub?.activeRule?.city || t("All Cities")}
                 </span>
               </div>
               <p className="text-[11px] font-medium text-slate-500">
-                Earn ₹{rewardAmount} per onboarded captain
+                {t("Earn ₹{amount} per onboarded captain", { amount: rewardAmount })}
               </p>
             </div>
           </div>
@@ -123,7 +125,7 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
               onClose();
             }}
             className="flex items-center justify-center size-8.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-90 transition cursor-pointer"
-            aria-label="Close"
+            aria-label={t("Close")}
           >
             <X className="size-4.5 stroke-[2.2]" />
           </button>
@@ -137,18 +139,18 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    Claimable Reward
+                    {t("Claimable Reward")}
                   </p>
                   <p className="text-2xl font-black text-slate-950">
                     ₹{hub.claimableBalance.toLocaleString("en-IN")}
                   </p>
                 </div>
                 <span className="rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 text-xs font-bold text-emerald-700">
-                  {hub.unlockedMilestoneCount} Unlocked
+                  {t("{count} Unlocked", { count: hub.unlockedMilestoneCount })}
                 </span>
               </div>
               <p className="text-xs text-slate-600 font-medium">
-                Target delivery trip milestone achieved! Transfer this reward directly to your Captain Wallet Float.
+                {t("Target delivery trip milestone achieved! Transfer this reward directly to your Captain Wallet Float.")}
               </p>
               <button
                 type="button"
@@ -156,7 +158,7 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
                 onClick={() => handleClaim()}
                 className="w-full rounded-full bg-slate-950 py-3 text-xs font-bold text-white hover:bg-slate-800 active:scale-95 transition-all cursor-pointer shadow-xs"
               >
-                {claiming ? "Transferring..." : "Claim to Captain Wallet"}
+                {claiming ? t("Transferring...") : t("Claim to Captain Wallet")}
               </button>
             </div>
           )}
@@ -164,8 +166,8 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
           {/* Referral Code Box (Clean White / Off-white) */}
           <div className="rounded-2xl border border-slate-200/80 bg-[#F8F9FA] p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-800">Your Referral Code</span>
-              <span className="text-[11px] text-slate-500 font-medium">Share with delivery riders</span>
+              <span className="text-xs font-bold text-slate-800">{t("Your Referral Code")}</span>
+              <span className="text-[11px] text-slate-500 font-medium">{t("Share with delivery riders")}</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="flex-1 rounded-xl bg-white px-3.5 py-2.5 font-mono text-sm font-black text-slate-950 border border-slate-200/80 text-center tracking-wider shadow-2xs">
@@ -177,14 +179,16 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
                 className="flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
               >
                 {copiedCode ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
-                <span>{copiedCode ? "Copied" : "Copy"}</span>
+                <span>{copiedCode ? t("Copied") : t("Copy")}</span>
               </button>
             </div>
 
             <a
               href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
                 hub?.shareMessage ||
-                  `Join QuickPress as a Delivery Captain with my referral code ${hub?.code} and start earning daily: https://quickpress.online/rider-register?ref=${hub?.code}`
+                  t("Join QuickPress as a Delivery Captain with my referral code {code} and start earning daily: https://quickpress.online/rider-register?ref={code}", {
+                    code: hub?.code || "",
+                  })
               )}`}
               target="_blank"
               rel="noreferrer"
@@ -192,7 +196,7 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
               className="flex w-full items-center justify-center gap-2 rounded-full bg-slate-950 py-3 text-xs font-bold text-white hover:bg-slate-800 active:scale-95 transition cursor-pointer shadow-xs"
             >
               <Share2 className="size-4" />
-              <span>Share via WhatsApp</span>
+              <span>{t("Share via WhatsApp")}</span>
             </a>
           </div>
 
@@ -200,20 +204,23 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-black text-slate-950">
-                Referred Captains ({hub?.ledger?.length ?? 0})
+                {t("Referred Captains ({count})", { count: hub?.ledger?.length ?? 0 })}
               </h4>
               <span className="text-[11px] font-bold text-slate-600 font-mono">
-                Total Earned: ₹{(hub?.totalClaimedBalance ?? 0).toLocaleString("en-IN")}
+                {t("Total Earned: ₹{amount}", { amount: (hub?.totalClaimedBalance ?? 0).toLocaleString("en-IN") })}
               </span>
             </div>
 
             {loading ? (
-              <div className="py-6 text-center text-xs text-slate-400">Loading captain referrals...</div>
+              <div className="py-6 text-center text-xs text-slate-400">{t("Loading captain referrals...")}</div>
             ) : !hub?.ledger?.length ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-5 text-center">
-                <p className="text-xs font-bold text-slate-800">No referred captains yet</p>
+                <p className="text-xs font-bold text-slate-800">{t("No referred captains yet")}</p>
                 <p className="text-[11px] text-slate-500 font-medium mt-1 leading-relaxed">
-                  Share your code with any delivery rider. Jab wo {targetOrders} delivery trips complete karenge, aapko ₹{rewardAmount} cash reward milega!
+                  {t("Share your code with any delivery rider. Jab wo {targetOrders} delivery trips complete karenge, aapko ₹{rewardAmount} cash reward milega!", {
+                    targetOrders,
+                    rewardAmount,
+                  })}
                 </p>
               </div>
             ) : (
@@ -226,14 +233,14 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="text-xs font-black text-slate-950">{item.refereeName}</p>
-                          <p className="text-[10px] text-slate-400 font-medium">{item.city || "All Cities"}</p>
+                          <p className="text-[10px] text-slate-400 font-medium">{item.city || t("All Cities")}</p>
                         </div>
                         <span className="text-xs font-black text-slate-950 font-mono">₹{item.rewardAmount}</span>
                       </div>
 
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-[10px] font-semibold text-slate-600">
-                          <span>{item.completedOrders} of {item.targetOrders} trips completed</span>
+                          <span>{t("{completed} of {target} trips completed", { completed: item.completedOrders, target: item.targetOrders })}</span>
                           <span>{pct}%</span>
                         </div>
                         <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
@@ -252,19 +259,19 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
                             onClick={() => handleClaim(item.id)}
                             className="rounded-full bg-slate-950 px-3 py-1 text-[11px] font-bold text-white hover:bg-slate-800 active:scale-95 transition cursor-pointer"
                           >
-                            Claim ₹{item.rewardAmount}
+                            {t("Claim ₹{amount}", { amount: item.rewardAmount })}
                           </button>
                         ) : item.status === "claimed_to_cycle" ? (
                           <span className="text-[10px] font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full">
-                            Credited to Wallet
+                            {t("Credited to Wallet")}
                           </span>
                         ) : item.status === "settled" ? (
                           <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
-                            Settled
+                            {t("Settled")}
                           </span>
                         ) : (
                           <span className="text-[10px] font-medium text-slate-400">
-                            In Progress ({item.completedOrders}/{item.targetOrders})
+                            {t("In Progress ({completed}/{target})", { completed: item.completedOrders, target: item.targetOrders })}
                           </span>
                         )}
                       </div>
@@ -277,26 +284,29 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
 
           {/* How it Works Guide (Clean White Card) */}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-2.5 shadow-2xs">
-            <p className="text-xs font-black text-slate-950">How Captain Referral Works</p>
+            <p className="text-xs font-black text-slate-950">{t("How Captain Referral Works")}</p>
             <div className="space-y-2 text-xs text-slate-600">
               <div className="flex items-start gap-2.5">
                 <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-black text-slate-900 mt-0.5">
                   1
                 </span>
-                <span>Share your referral code with any delivery rider friend.</span>
+                <span>{t("Share your referral code with any delivery rider friend.")}</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-black text-slate-900 mt-0.5">
                   2
                 </span>
-                <span>They register and complete document verification in Captain App.</span>
+                <span>{t("They register and complete document verification in Captain App.")}</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-black text-slate-900 mt-0.5">
                   3
                 </span>
                 <span>
-                  When they complete {targetOrders} delivery orders, ₹{rewardAmount} is directly credited to your Rider Wallet Float.
+                  {t("When they complete {targetOrders} delivery orders, ₹{rewardAmount} is directly credited to your Rider Wallet Float.", {
+                    targetOrders,
+                    rewardAmount,
+                  })}
                 </span>
               </div>
             </div>
@@ -316,7 +326,7 @@ export const CaptainReferralModal: React.FC<CaptainReferralModalProps> = ({ isOp
             }}
             className="w-full py-3.5 bg-slate-950 hover:bg-slate-800 text-white rounded-full font-black text-sm active:scale-98 transition cursor-pointer shadow-xs"
           >
-            Done
+            {t("Done")}
           </button>
         </div>
       </div>

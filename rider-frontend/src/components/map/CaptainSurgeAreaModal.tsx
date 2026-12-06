@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { ArrowLeft, AlertCircle, Flame, Sparkles, MapPin, Zap, Navigation, Clock } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 import { fetchSurgeZones, type SurgeZonesResponse, type SurgeHotspotData } from "../../api/rider/rider-surge-api";
 
 interface CaptainSurgeAreaModalProps {
@@ -14,6 +15,7 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
   onClose,
   currentCoords,
 }) => {
+  const { t } = useLanguage();
   const [isSurgeEnabled, setIsSurgeEnabled] = useState(true);
   const [surgeData, setSurgeData] = useState<SurgeZonesResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -94,7 +96,7 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
             onClose();
           }}
           className="flex size-10 items-center justify-center rounded-full bg-white shadow-md border border-zinc-200 text-zinc-800 active:scale-90 transition-all cursor-pointer"
-          aria-label="Back to Map"
+          aria-label={t("Back to Map")}
         >
           <ArrowLeft className="size-5 stroke-[2.5]" />
         </button>
@@ -166,7 +168,7 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
             <div className="size-4.5 rounded-full bg-blue-600 border-2.5 border-white shadow-md" />
           </div>
           <span className="absolute -bottom-6 font-bold text-[11px] text-zinc-700 bg-white/90 px-2 py-0.5 rounded-md shadow-2xs border border-zinc-200">
-            {surgeData?.isRiderInSurgeZone ? "Inside Surge Zone" : "Your Location"}
+            {surgeData?.isRiderInSurgeZone ? t("Inside Surge Zone") : t("Your Location")}
           </span>
         </div>
       </div>
@@ -183,8 +185,8 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
               <Flame className="size-5 fill-amber-500 text-amber-500" />
             </div>
             <div>
-              <h3 className="text-base font-black text-zinc-900">Surge Fare Area</h3>
-              <p className="text-xs text-zinc-500">Live peak multiplier zones in Kasganj</p>
+              <h3 className="text-base font-black text-zinc-900">{t("Surge Fare Area")}</h3>
+              <p className="text-xs text-zinc-500">{t("Live peak multiplier zones in Kasganj")}</p>
             </div>
           </div>
 
@@ -198,6 +200,7 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
             className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
               isSurgeEnabled ? "bg-emerald-500" : "bg-zinc-300"
             }`}
+            aria-label={t("Toggle Surge Area")}
           >
             <span
               className={`pointer-events-none inline-block size-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
@@ -213,21 +216,28 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
             <div className="flex items-center gap-2.5 p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-900 text-xs font-bold shrink-0">
               <Sparkles className="size-4 shrink-0 text-emerald-600 stroke-[2.4]" />
               <span>
-                You are inside <strong>{surgeData.currentZone?.name}</strong>! Earning +₹{surgeData.activeSurgeBonus} extra per delivery!
+                {t("You are inside {zone}! Earning +₹{bonus} extra per delivery!", {
+                  zone: surgeData.currentZone?.name || "",
+                  bonus: surgeData.activeSurgeBonus || 0,
+                })}
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-2.5 p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-amber-950 text-xs font-bold shrink-0">
               <Zap className="size-4 shrink-0 text-amber-600 fill-amber-500" />
               <span>
-                Nearest: <strong>{surgeData?.nearestZone?.name || "Kasganj Hub"}</strong> (+₹{surgeData?.nearestZone?.bonus || 20}) is {surgeData?.nearestZone?.distanceKm || 1.2} km away.
+                {t("Nearest: {zone} (+₹{bonus}) is {distance} km away.", {
+                  zone: surgeData?.nearestZone?.name || t("Kasganj Hub"),
+                  bonus: surgeData?.nearestZone?.bonus || 20,
+                  distance: surgeData?.nearestZone?.distanceKm || 1.2,
+                })}
               </span>
             </div>
           )
         ) : (
           <div className="flex items-center gap-2.5 p-3.5 bg-rose-50 border border-rose-200/90 rounded-2xl text-rose-800 text-xs font-bold shrink-0">
             <AlertCircle className="size-4 shrink-0 text-rose-600 stroke-[2.4]" />
-            <span>No surge nearby! Standard base rates active across Kasganj.</span>
+            <span>{t("No surge nearby! Standard base rates active across Kasganj.")}</span>
           </div>
         )}
 
@@ -235,7 +245,7 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
         {hasActiveSurge && zones.length > 0 && (
           <div className="overflow-y-auto space-y-2 pt-1 flex-1">
             <p className="text-[11px] font-black uppercase text-zinc-500 tracking-wider">
-              Active Kasganj Hotspots ({zones.length})
+              {t("Active Kasganj Hotspots ({count})", { count: zones.length })}
             </p>
             {zones.map((zone) => (
               <div
@@ -249,21 +259,21 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
                     </span>
                     {zone.isCurrentRiderInside && (
                       <span className="text-[9px] font-black uppercase bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full shrink-0">
-                        In Zone
+                        {t("In Zone")}
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-3 text-[11px] text-zinc-500 font-medium">
                     <span className="inline-flex items-center gap-1">
                       <Navigation className="size-3 text-zinc-400" />
-                      {zone.distanceKm > 0 ? `${zone.distanceKm} km` : "Nearby"}
+                      {zone.distanceKm > 0 ? t("{distance} km", { distance: zone.distanceKm }) : t("Nearby")}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Clock className="size-3 text-zinc-400" />
-                      {zone.etaMinutes > 0 ? `${zone.etaMinutes} mins` : "1 min"}
+                      {zone.etaMinutes > 0 ? t("{minutes} mins", { minutes: zone.etaMinutes }) : t("1 min")}
                     </span>
                     <span className="text-zinc-600 font-bold">
-                      {zone.ordersWaiting} orders
+                      {t("{count} orders", { count: zone.ordersWaiting })}
                     </span>
                   </div>
                 </div>

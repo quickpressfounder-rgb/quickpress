@@ -180,7 +180,7 @@ export function RiderWalletScreen() {
         toast.success(t("earnings.synced", "Wallet & Earnings Updated"));
       }
     } catch {
-      toast.error("Failed to sync wallet data. Please check network.");
+      toast.error(t("Failed to sync wallet data. Please check network."));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -349,12 +349,12 @@ export function RiderWalletScreen() {
               type="button"
               onClick={() => navigate({ to: "/dashboard" })}
               className="p-1.5 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
-              aria-label="Back"
+              aria-label={t("common.back", "Back")}
             >
               <ArrowLeft className="size-6 text-zinc-950 stroke-[2.2]" />
             </button>
             <h1 className="text-xl font-black tracking-tight text-zinc-950">
-              Earnings
+              {t("nav.earnings", "Earnings")}
             </h1>
           </div>
 
@@ -369,7 +369,7 @@ export function RiderWalletScreen() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 active:scale-95 transition-all text-xs font-bold text-zinc-900 shadow-2xs cursor-pointer"
             >
               <Headphones className="size-3.5 text-zinc-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
 
             <button
@@ -377,7 +377,8 @@ export function RiderWalletScreen() {
               onClick={() => loadData(true)}
               disabled={refreshing}
               className="p-2 text-black hover:bg-zinc-100 rounded-xl active:scale-95 transition-all"
-              title="Refresh"
+              title={t("common.refresh", "Refresh")}
+              aria-label={t("common.refresh", "Refresh")}
             >
               <RefreshCw className={`size-4 text-black ${refreshing ? "animate-spin text-emerald-600" : ""}`} />
             </button>
@@ -396,7 +397,7 @@ export function RiderWalletScreen() {
               activeWalletTab === "earnings" ? "text-zinc-950 font-black" : "text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            <span>All Earnings</span>
+            <span>{t("All Earnings")}</span>
             {activeWalletTab === "earnings" && (
               <span className="absolute bottom-0 left-0 right-0 h-1 bg-[#FFC700] rounded-full" />
             )}
@@ -411,7 +412,7 @@ export function RiderWalletScreen() {
               activeWalletTab === "wallet" ? "text-zinc-950 font-black" : "text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            <span>Wallet</span>
+            <span>{t("Wallet")}</span>
             {activeWalletTab === "wallet" && (
               <span className="absolute bottom-0 left-0 right-0 h-1 bg-[#FFC700] rounded-full" />
             )}
@@ -429,13 +430,13 @@ export function RiderWalletScreen() {
           <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
             <div className="p-4 space-y-1">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-zinc-500">Today's Earnings</p>
+                <p className="text-xs font-semibold text-zinc-500">{t("earnings.todayEarnings", "Today's Earnings")}</p>
                 <button
                   type="button"
                   onClick={() => setIsBreakdownOpen(!isBreakdownOpen)}
                   className="flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
                 >
-                  <span>{isBreakdownOpen ? "Hide Breakdown" : "View Breakdown"}</span>
+                  <span>{isBreakdownOpen ? t("Hide Breakdown") : t("View Breakdown")}</span>
                   <ChevronDown className={`size-3.5 transition-transform ${isBreakdownOpen ? "rotate-180" : ""}`} />
                 </button>
               </div>
@@ -446,19 +447,19 @@ export function RiderWalletScreen() {
               {isBreakdownOpen && (
                 <div className="mt-3 pt-3 border-t border-zinc-100 space-y-2 text-xs animate-in fade-in duration-200">
                   <div className="flex items-center justify-between text-zinc-600">
-                    <span>Base Trip Earnings (75%)</span>
+                    <span>{t("Base Trip Earnings (75%)")}</span>
                     <span className="font-bold text-zinc-900">₹{Math.round(todayEarned * 0.75)}</span>
                   </div>
                   <div className="flex items-center justify-between text-zinc-600">
-                    <span>Peak Surge & Rain Bonus</span>
+                    <span>{t("Peak Surge & Rain Bonus")}</span>
                     <span className="font-bold text-emerald-700">+₹{Math.round(todayEarned * 0.15)}</span>
                   </div>
                   <div className="flex items-center justify-between text-zinc-600">
-                    <span>Customer Tips</span>
+                    <span>{t("Customer Tips")}</span>
                     <span className="font-bold text-emerald-700">+₹{Math.round(todayEarned * 0.10)}</span>
                   </div>
                   <div className="flex items-center justify-between pt-1 border-t border-zinc-100 font-bold text-zinc-900">
-                    <span>Net Credited to Wallet</span>
+                    <span>{t("Net Credited to Wallet")}</span>
                     <span>₹{todayEarned.toLocaleString("en-IN")}</span>
                   </div>
                 </div>
@@ -475,7 +476,7 @@ export function RiderWalletScreen() {
                 }}
                 className="w-full flex items-center justify-between p-4 hover:bg-zinc-50 active:bg-zinc-100 transition-colors text-left cursor-pointer"
               >
-                <span className="text-sm font-bold text-zinc-900">All Orders</span>
+                <span className="text-sm font-bold text-zinc-900">{t("All Orders")}</span>
                 <ChevronRight className="size-4 text-zinc-400" />
               </button>
 
@@ -489,7 +490,7 @@ export function RiderWalletScreen() {
                   }}
                   className="w-full flex items-center justify-between p-4 hover:bg-zinc-50 active:bg-zinc-100 transition-colors text-left cursor-pointer"
                 >
-                  <span className="text-sm font-bold text-zinc-900">View Rate Card</span>
+                  <span className="text-sm font-bold text-zinc-900">{t("View Rate Card")}</span>
                   <ChevronRight className="size-4 text-zinc-400" />
                 </button>
               </div>
@@ -510,10 +511,10 @@ export function RiderWalletScreen() {
               </div>
               <div className="min-w-0">
                 <h4 className="text-sm font-black text-zinc-950 leading-snug">
-                  Know all about your Earnings
+                  {t("Know all about your Earnings")}
                 </h4>
                 <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
-                  Watch quick video to understand fares, bonuses and daily payouts
+                  {t("Watch quick video to understand fares, bonuses and daily payouts")}
                 </p>
               </div>
             </div>
@@ -525,9 +526,13 @@ export function RiderWalletScreen() {
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center gap-3">
               <Sparkles className="size-5 text-amber-600 shrink-0" />
               <div className="text-xs">
-                <p className="font-bold text-amber-900">{guarantee.headline || "Minimum Daily Guarantee Active"}</p>
+                <p className="font-bold text-amber-900">{guarantee.headline || t("Minimum Daily Guarantee Active")}</p>
                 <p className="text-amber-700 text-[11px] mt-0.5">
-                  {guarantee.description || `Earn guaranteed minimum ₹${guarantee.guaranteedAmount || 800} on completing ${guarantee.targetTrips || 10} orders today.`}
+                  {guarantee.description ||
+                    t("Earn guaranteed minimum ₹{amount} on completing {count} orders today.", {
+                      amount: guarantee.guaranteedAmount || 800,
+                      count: guarantee.targetTrips || 10,
+                    })}
                 </p>
               </div>
             </div>
@@ -536,13 +541,13 @@ export function RiderWalletScreen() {
           {/* Past 7 Days & Lifetime Summary */}
           <div className="grid grid-cols-2 gap-3 pt-1">
             <div className="bg-white p-3.5 rounded-2xl border border-zinc-200/80 shadow-2xs space-y-1">
-              <p className="text-[11px] font-bold text-zinc-500">Past 7 Days</p>
+              <p className="text-[11px] font-bold text-zinc-500">{t("Past 7 Days")}</p>
               <p className="text-lg font-black text-zinc-900">
                 ₹{thisWeekEarned.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </p>
             </div>
             <div className="bg-white p-3.5 rounded-2xl border border-zinc-200/80 shadow-2xs space-y-1">
-              <p className="text-[11px] font-bold text-zinc-500">Lifetime Total</p>
+              <p className="text-[11px] font-bold text-zinc-500">{t("Lifetime Total")}</p>
               <p className="text-lg font-black text-zinc-900">
                 ₹{lifetimeEarned.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </p>
@@ -559,9 +564,9 @@ export function RiderWalletScreen() {
           <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
             <div className="p-4 space-y-1">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-zinc-500">Available Wallet Balance</p>
+                <p className="text-xs font-semibold text-zinc-500">{t("Available Wallet Balance")}</p>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  Active ✓
+                  {t("Active ✓")}
                 </span>
               </div>
               <h2 className="text-3xl font-black text-zinc-950 tracking-tight">
@@ -580,8 +585,8 @@ export function RiderWalletScreen() {
                 className="w-full flex items-center justify-between p-4 hover:bg-zinc-50 active:bg-zinc-100 transition-colors text-left cursor-pointer"
               >
                 <div>
-                  <span className="text-sm font-bold text-zinc-900 block">All Transactions & Passbook</span>
-                  <span className="text-[11px] text-zinc-500">View all credits, debits & incentives</span>
+                  <span className="text-sm font-bold text-zinc-900 block">{t("All Transactions & Passbook")}</span>
+                  <span className="text-[11px] text-zinc-500">{t("View all credits, debits & incentives")}</span>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400 shrink-0 ml-2" />
               </button>
@@ -597,12 +602,12 @@ export function RiderWalletScreen() {
               >
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-bold text-zinc-900 block">Deposit Cash (Razorpay)</span>
+                    <span className="text-sm font-bold text-zinc-900 block">{t("Deposit Cash (Razorpay)")}</span>
                     <span className="text-[9px] font-black uppercase px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded">
-                      Instant UPI
+                      {t("Instant UPI")}
                     </span>
                   </div>
-                  <span className="text-[11px] text-zinc-500">Settle customer COD float via UPI or Debit Card</span>
+                  <span className="text-[11px] text-zinc-500">{t("Settle customer COD float via UPI or Debit Card")}</span>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400 shrink-0 ml-2" />
               </button>
@@ -617,8 +622,8 @@ export function RiderWalletScreen() {
                 className="w-full flex items-center justify-between p-4 hover:bg-zinc-50 active:bg-zinc-100 transition-colors text-left cursor-pointer"
               >
                 <div>
-                  <span className="text-sm font-bold text-zinc-900 block">Withdraw to Bank Account</span>
-                  <span className="text-[11px] text-zinc-500">Instant IMPS cashout to verified bank</span>
+                  <span className="text-sm font-bold text-zinc-900 block">{t("Withdraw to Bank Account")}</span>
+                  <span className="text-[11px] text-zinc-500">{t("Instant IMPS cashout to verified bank")}</span>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400 shrink-0 ml-2" />
               </button>
@@ -629,16 +634,19 @@ export function RiderWalletScreen() {
                 onClick={() => {
                   triggerHaptic(20);
                   toast.info(
-                    `Linked Bank: ${profile?.bankName || wallet?.bankName || "HDFC Bank"} •••• ${
-                      profile?.accountLast4 ||
-                      (profile?.accountNumber ? profile.accountNumber.slice(-4) : wallet?.accountLast4 || "4821")
-                    } (${profile?.ifsc || "HDFC0001234"})`
+                    t("Linked Bank: {bank} •••• {last4} ({ifsc})", {
+                      bank: profile?.bankName || wallet?.bankName || "HDFC Bank",
+                      last4:
+                        profile?.accountLast4 ||
+                        (profile?.accountNumber ? profile.accountNumber.slice(-4) : wallet?.accountLast4 || "4821"),
+                      ifsc: profile?.ifsc || "HDFC0001234",
+                    })
                   );
                 }}
                 className="w-full flex items-center justify-between p-4 hover:bg-zinc-50 active:bg-zinc-100 transition-colors text-left cursor-pointer"
               >
                 <div>
-                  <span className="text-sm font-bold text-zinc-900 block">Registered Bank Details</span>
+                  <span className="text-sm font-bold text-zinc-900 block">{t("Registered Bank Details")}</span>
                   <span className="text-[11px] text-zinc-500">
                     {profile?.bankName || wallet?.bankName || "HDFC Bank"} ••••{" "}
                     {profile?.accountLast4 ||
@@ -659,13 +667,15 @@ export function RiderWalletScreen() {
               >
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-bold text-zinc-900 block">Cash in Hand (COD Float)</span>
+                    <span className="text-sm font-bold text-zinc-900 block">{t("Cash in Hand (COD Float)")}</span>
                     <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
                       ₹{floatingCashData.floatingCash.toFixed(2)}
                     </span>
                   </div>
                   <span className="text-[11px] text-zinc-500">
-                    Max allowed limit: ₹{floatingCashData.maxCodLimit} · Deposit before limit exceeds
+                    {t("Max allowed limit: ₹{limit} · Deposit before limit exceeds", {
+                      limit: floatingCashData.maxCodLimit,
+                    })}
                   </span>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400 shrink-0 ml-2" />
@@ -687,10 +697,10 @@ export function RiderWalletScreen() {
               </div>
               <div className="min-w-0">
                 <h4 className="text-sm font-black text-zinc-950 leading-snug">
-                  Know all about your Wallet & Settlements
+                  {t("Know all about your Wallet & Settlements")}
                 </h4>
                 <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
-                  Watch quick video on instant bank transfers, COD limits & Razorpay deposits
+                  {t("Watch quick video on instant bank transfers, COD limits & Razorpay deposits")}
                 </p>
               </div>
             </div>
@@ -700,13 +710,13 @@ export function RiderWalletScreen() {
           {/* Two Quick Summary Cards matching All Earnings */}
           <div className="grid grid-cols-2 gap-3 pt-1">
             <div className="bg-white p-3.5 rounded-2xl border border-zinc-200/80 shadow-2xs space-y-1">
-              <p className="text-[11px] font-bold text-zinc-500">COD Cash in Hand</p>
+              <p className="text-[11px] font-bold text-zinc-500">{t("COD Cash in Hand")}</p>
               <p className="text-lg font-black text-amber-700">
                 ₹{floatingCashData.floatingCash.toFixed(2)}
               </p>
             </div>
             <div className="bg-white p-3.5 rounded-2xl border border-zinc-200/80 shadow-2xs space-y-1">
-              <p className="text-[11px] font-bold text-zinc-500">Total Lifetime Payouts</p>
+              <p className="text-[11px] font-bold text-zinc-500">{t("Total Lifetime Payouts")}</p>
               <p className="text-lg font-black text-emerald-700">
                 ₹{lifetimeEarned.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </p>
@@ -725,14 +735,15 @@ export function RiderWalletScreen() {
                  
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-zinc-950">Captain Rate Card</h3>
-                  <p className="text-[11px] text-zinc-500 font-medium">Kasganj Service Zone · Zero Commission</p>
+                  <h3 className="text-base font-black text-zinc-950">{t("Captain Rate Card")}</h3>
+                  <p className="text-[11px] text-zinc-500 font-medium">{t("Kasganj Service Zone · Zero Commission")}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsRateCardOpen(false)}
                 className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
+                aria-label={t("Close")}
               >
                 <X className="size-5" />
               </button>
@@ -740,24 +751,24 @@ export function RiderWalletScreen() {
 
             <div className="bg-zinc-50 rounded-2xl p-4 space-y-3 text-xs border border-zinc-200/80 divide-y divide-zinc-200/60">
               <div className="flex items-center justify-between pt-1">
-                <span className="text-zinc-600 font-medium">Base Fare (First 1.5 km)</span>
+                <span className="text-zinc-600 font-medium">{t("Base Fare (First 1.5 km)")}</span>
                 <span className="font-black text-zinc-950 text-sm">₹35.00</span>
               </div>
               <div className="flex items-center justify-between pt-2.5">
-                <span className="text-zinc-600 font-medium">Per Kilometer Rate</span>
-                <span className="font-black text-zinc-950 text-sm">₹12.00 / km</span>
+                <span className="text-zinc-600 font-medium">{t("Per Kilometer Rate")}</span>
+                <span className="font-black text-zinc-950 text-sm">{t("₹12.00 / km")}</span>
               </div>
               <div className="flex items-center justify-between pt-2.5">
-                <span className="text-zinc-600 font-medium">Night Surge (10 PM - 6 AM)</span>
-                <span className="font-black text-amber-700 text-sm">1.25x Multiplier</span>
+                <span className="text-zinc-600 font-medium">{t("Night Surge (10 PM - 6 AM)")}</span>
+                <span className="font-black text-amber-700 text-sm">{t("1.25x Multiplier")}</span>
               </div>
               <div className="flex items-center justify-between pt-2.5">
-                <span className="text-zinc-600 font-medium">Rain / High Demand Surge</span>
-                <span className="font-black text-emerald-700 text-sm">+₹20 Bonus</span>
+                <span className="text-zinc-600 font-medium">{t("Rain / High Demand Surge")}</span>
+                <span className="font-black text-emerald-700 text-sm">{t("+₹20 Bonus")}</span>
               </div>
               <div className="flex items-center justify-between pt-2.5">
-                <span className="text-zinc-600 font-medium">QuickPress Commission</span>
-                <span className="font-black text-emerald-600 text-sm">0% (100% Rider Share)</span>
+                <span className="text-zinc-600 font-medium">{t("QuickPress Commission")}</span>
+                <span className="font-black text-emerald-600 text-sm">{t("0% (100% Rider Share)")}</span>
               </div>
             </div>
 
@@ -766,7 +777,7 @@ export function RiderWalletScreen() {
               onClick={() => setIsRateCardOpen(false)}
               className="w-full py-3 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs active:scale-95 transition-all cursor-pointer"
             >
-              Got it
+              {t("Got it")}
             </button>
           </div>
         </div>
@@ -782,14 +793,15 @@ export function RiderWalletScreen() {
                   <Headphones className="size-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-zinc-950">Captain Support Desk</h3>
-                  <p className="text-[11px] text-zinc-500 font-medium">24x7 Priority Assistance for QuickPress Captains</p>
+                  <h3 className="text-base font-black text-zinc-950">{t("Captain Support Desk")}</h3>
+                  <p className="text-[11px] text-zinc-500 font-medium">{t("24x7 Priority Assistance for QuickPress Captains")}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsHelpOpen(false)}
                 className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
+                aria-label={t("Close")}
               >
                 <X className="size-5" />
               </button>
@@ -803,8 +815,8 @@ export function RiderWalletScreen() {
                 <div className="flex items-center gap-3">
                   <PhoneCall className="size-5 text-emerald-600" />
                   <div>
-                    <p className="text-xs font-black text-zinc-900">Call Toll-Free Helpline</p>
-                    <p className="text-[10px] text-zinc-500 font-medium">Direct line to Fleet Support Executive</p>
+                    <p className="text-xs font-black text-zinc-900">{t("Call Toll-Free Helpline")}</p>
+                    <p className="text-[10px] text-zinc-500 font-medium">{t("Direct line to Fleet Support Executive")}</p>
                   </div>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400" />
@@ -819,8 +831,8 @@ export function RiderWalletScreen() {
                 <div className="flex items-center gap-3">
                   <span className="size-4 text-zinc-500" />
                   <div>
-                    <p className="text-xs font-black text-zinc-900">WhatsApp Captain Desk</p>
-                    <p className="text-[10px] text-zinc-500 font-medium">Chat instantly with dispatch team</p>
+                    <p className="text-xs font-black text-zinc-900">{t("WhatsApp Captain Desk")}</p>
+                    <p className="text-[10px] text-zinc-500 font-medium">{t("Chat instantly with dispatch team")}</p>
                   </div>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400" />
@@ -832,7 +844,7 @@ export function RiderWalletScreen() {
               onClick={() => setIsHelpOpen(false)}
               className="w-full py-3 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs active:scale-95 transition-all cursor-pointer"
             >
-              Close Help
+              {t("Close Help")}
             </button>
           </div>
         </div>
@@ -878,14 +890,15 @@ export function RiderWalletScreen() {
                   ✓
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-zinc-950">Official Payment Receipt</h3>
-                  <p className="text-[10px] text-zinc-500 font-medium">QuickPress Financial Ledger Record</p>
+                  <h3 className="text-sm font-black text-zinc-950">{t("Official Payment Receipt")}</h3>
+                  <p className="text-[10px] text-zinc-500 font-medium">{t("QuickPress Financial Ledger Record")}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedReceipt(null)}
                 className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
+                aria-label={t("Close")}
               >
                 <X className="size-5" />
               </button>
@@ -893,25 +906,25 @@ export function RiderWalletScreen() {
 
             <div className="text-center py-2 space-y-1">
               <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider">
-                {selectedReceipt.title || "Transaction"}
+                {selectedReceipt.title || t("Transaction")}
               </p>
               <h2 className="text-3xl font-black text-zinc-950">
                 ₹{Number(selectedReceipt.amount || 0).toFixed(2)}
               </h2>
               <span className="inline-block text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 mt-1">
-                Settled & Reconciled ✓
+                {t("Settled & Reconciled ✓")}
               </span>
             </div>
 
             <div className="bg-zinc-50 rounded-2xl p-3.5 space-y-2 text-xs border border-zinc-200/80 divide-y divide-zinc-200/60">
               <div className="flex items-center justify-between pt-1">
-                <span className="text-zinc-500">Transaction Ref / UTR</span>
+                <span className="text-zinc-500">{t("Transaction Ref / UTR")}</span>
                 <span className="font-mono font-bold text-zinc-900">
                   {selectedReceipt.utr || selectedReceipt.id}
                 </span>
               </div>
               <div className="flex items-center justify-between pt-2">
-                <span className="text-zinc-500">Date & Timestamp</span>
+                <span className="text-zinc-500">{t("Date & Timestamp")}</span>
                 <span className="font-bold text-zinc-900">
                   {new Date(selectedReceipt.date).toLocaleString("en-IN", {
                     dateStyle: "medium",
@@ -920,14 +933,14 @@ export function RiderWalletScreen() {
                 </span>
               </div>
               <div className="flex items-center justify-between pt-2">
-                <span className="text-zinc-500">Channel / Method</span>
+                <span className="text-zinc-500">{t("Channel / Method")}</span>
                 <span className="font-bold text-zinc-900">
-                  {selectedReceipt.method || "Direct Bank Transfer (IMPS/NEFT)"}
+                  {selectedReceipt.method || t("Direct Bank Transfer (IMPS/NEFT)")}
                 </span>
               </div>
               <div className="flex items-center justify-between pt-2">
-                <span className="text-zinc-500">Fee / Deductions</span>
-                <span className="font-bold text-emerald-700">₹0.00 (Zero Fee)</span>
+                <span className="text-zinc-500">{t("Fee / Deductions")}</span>
+                <span className="font-bold text-emerald-700">{t("₹0.00 (Zero Fee)")}</span>
               </div>
             </div>
 
@@ -936,7 +949,7 @@ export function RiderWalletScreen() {
               onClick={() => setSelectedReceipt(null)}
               className="w-full py-3 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs active:scale-95 transition-all cursor-pointer"
             >
-              Close Receipt
+              {t("Close Receipt")}
             </button>
           </div>
         </div>

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 export interface RiderTimelineItem {
   id: string;
@@ -74,6 +75,7 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
   onClose,
   trip,
 }) => {
+  const { t } = useLanguage();
   if (!isOpen) return null;
 
   const orderCode =
@@ -101,7 +103,7 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
     try {
       navigator.clipboard.writeText(text);
       triggerHaptic(30);
-      toast.success(`${label} copied!`);
+      toast.success(t("{label} copied!", { label }));
     } catch {}
   };
 
@@ -109,20 +111,20 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
   const steps = [
     {
       id: "accepted",
-      title: "Order Offer Accepted",
-      sub: "Captain confirmed trip acceptance & started GPS dispatch",
+      title: t("Order Offer Accepted"),
+      sub: t("Captain confirmed trip acceptance & started GPS dispatch"),
       icon: Bike,
-      time: trip.placedAt || trip.date || "Just now",
+      time: trip.placedAt || trip.date || t("Just now"),
       isDone: true,
       isCurrent: false,
     },
     {
       id: "arrived_pickup",
-      title: "Arrive at Customer Pickup",
-      sub: trip.pickupAddress || trip.pickupTitle || "Customer Residence, Kasganj",
+      title: t("Arrive at Customer Pickup"),
+      sub: trip.pickupAddress || trip.pickupTitle || t("Customer Residence, Kasganj"),
       icon: MapPin,
       phone: trip.customerPhone || trip.customerPhoneMasked,
-      phoneLabel: "Call Customer",
+      phoneLabel: t("Call Customer"),
       isDone:
         currentStage !== "en_route_pickup" &&
         currentStage !== "assigned" &&
@@ -140,11 +142,11 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
     },
     {
       id: "pickup_verified",
-      title: "Pickup & Garment Verification (OTP)",
-      sub: "Verified secure OTP and loaded bagged garments onto bike",
+      title: t("Pickup & Garment Verification (OTP)"),
+      sub: t("Verified secure OTP and loaded bagged garments onto bike"),
       icon: KeyRound,
-      otp: trip.startOtp || trip.pickupOtp || "Verified at pickup",
-      otpLabel: "Pickup OTP",
+      otp: trip.startOtp || trip.pickupOtp || t("Verified at pickup"),
+      otpLabel: t("Pickup OTP"),
       isDone:
         [
           "in_trip",
@@ -172,14 +174,14 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
     },
     {
       id: "hub_intake",
-      title: "Handover at Laundry Partner Store",
+      title: t("Handover at Laundry Partner Store"),
       sub:
         trip.partnerName ||
         trip.storeName ||
-        "QuickPress Laundry Hub, Kasganj",
+        t("QuickPress Laundry Hub, Kasganj"),
       icon: Store,
       phone: trip.partnerPhone,
-      phoneLabel: "Call Store",
+      phoneLabel: t("Call Store"),
       address: trip.partnerAddress,
       isDone:
         [
@@ -207,11 +209,11 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
     },
     {
       id: "dispatch_handoff",
-      title: "Ready for Delivery & Dispatch Handover",
-      sub: "Clean clothes packaged and handed over with dispatch OTP",
+      title: t("Ready for Delivery & Dispatch Handover"),
+      sub: t("Clean clothes packaged and handed over with dispatch OTP"),
       icon: PackageCheck,
       otp: trip.dispatchOtp,
-      otpLabel: "Dispatch OTP",
+      otpLabel: t("Dispatch OTP"),
       isDone:
         [
           "dispatch_otp_verified",
@@ -230,11 +232,11 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
     },
     {
       id: "delivered",
-      title: "Customer Doorstep Delivery & Settlement",
-      sub: trip.dropAddress || trip.dropTitle || "Customer Destination",
+      title: t("Customer Doorstep Delivery & Settlement"),
+      sub: trip.dropAddress || trip.dropTitle || t("Customer Destination"),
       icon: CheckCircle2,
       otp: trip.deliveryOtp,
-      otpLabel: "Delivery OTP",
+      otpLabel: t("Delivery OTP"),
       isDone: isCompleted,
       isCurrent: currentStage === "out_for_delivery" || currentStage === "delivery_otp_pending",
     },
@@ -268,7 +270,7 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-black text-zinc-950 tracking-tight">
-                  Trip Order Timeline
+                  {t("Trip Order Timeline")}
                 </h3>
                 <span
                   className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider border ${
@@ -280,18 +282,18 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
                   }`}
                 >
                   {isCompleted
-                    ? "Delivered ✓"
+                    ? t("Delivered ✓")
                     : isCancelled
-                    ? "Cancelled"
-                    : "Live Active"}
+                    ? t("Cancelled")
+                    : t("Live Active")}
                 </span>
               </div>
               <button
                 type="button"
-                onClick={() => handleCopy(orderCode, "Order ID")}
+                onClick={() => handleCopy(orderCode, t("Order ID"))}
                 className="text-[11px] font-mono font-bold text-zinc-500 hover:text-zinc-800 flex items-center gap-1 mt-0.5 cursor-pointer"
               >
-                <span>Order #{orderCode}</span>
+                <span>{t("Order #{code}", { code: orderCode })}</span>
                 <Copy className="size-2.5" />
               </button>
             </div>
@@ -304,7 +306,7 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
               onClose();
             }}
             className="flex items-center justify-center size-8 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-600 transition-all cursor-pointer"
-            aria-label="Close"
+            aria-label={t("Close")}
           >
             <X className="size-4.5 stroke-[2.5]" />
           </button>
@@ -313,12 +315,12 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
         {/* 2. Quick Payout & COD Float Status Pill */}
         <div className="px-4 py-2.5 bg-zinc-100 border-b border-zinc-200 flex items-center justify-between text-xs">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold text-zinc-500">Trip Earning:</span>
+            <span className="text-[11px] font-bold text-zinc-500">{t("Trip Earning:")}</span>
             <span className="text-sm font-black text-emerald-700 font-mono">
               ₹{rawFare.toFixed(2)}
             </span>
             <span className="text-[10px] font-black text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-              0% Commission
+              {t("0% Commission")}
             </span>
           </div>
 
@@ -326,12 +328,12 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
             {isCod ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-black text-amber-800 bg-amber-50 border border-amber-300 px-2 py-0.5 rounded-full">
                 <Banknote className="size-3 text-amber-600" />
-                <span>COD Order</span>
+                <span>{t("COD Order")}</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded-full">
                 <ShieldCheck className="size-3 text-emerald-600" />
-                <span>Prepaid Online</span>
+                <span>{t("Prepaid Online")}</span>
               </span>
             )}
           </div>
@@ -341,7 +343,10 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
         {!isCancelled && (
           <div className="px-4 py-2 bg-zinc-50 border-b border-zinc-200/80 flex items-center justify-between text-xs">
             <span className="text-[11px] font-bold text-zinc-600">
-              Journey Progress ({doneCount}/{totalSteps} Milestones)
+              {t("Journey Progress ({done}/{total} Milestones)", {
+                done: doneCount,
+                total: totalSteps,
+              })}
             </span>
             <span className="text-[11px] font-mono font-black text-emerald-700">
               {progressPercent}%
@@ -416,7 +421,7 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
                   {step.isCurrent && (
                     <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-black uppercase text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
                       <span className="size-1.5 rounded-full bg-blue-600 animate-ping" />
-                      <span>In Progress Now</span>
+                      <span>{t("In Progress Now")}</span>
                     </div>
                   )}
 
@@ -429,7 +434,7 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
                         className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-xl transition-all active:scale-95 cursor-pointer shadow-2xs"
                       >
                         <Phone className="size-3 text-emerald-600" />
-                        <span>{step.phoneLabel || "Call"}</span>
+                        <span>{step.phoneLabel || t("Call")}</span>
                       </a>
                     )}
 
@@ -451,7 +456,7 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
         {/* 5. Footer */}
         <div className="p-3.5 border-t border-zinc-100 bg-white flex items-center justify-between">
           <span className="text-[11px] font-semibold text-zinc-500">
-            QuickPress Real-Time GPS Tracking
+            {t("QuickPress Real-Time GPS Tracking")}
           </span>
           <button
             type="button"
@@ -461,7 +466,7 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
             }}
             className="px-5 py-2 bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
           >
-            Close Timeline
+            {t("Close Timeline")}
           </button>
         </div>
       </div>

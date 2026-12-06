@@ -1,5 +1,23 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 137)
+
+### Rider / Captain App Full 10-Language Multi-Language System (`v1.0.4`)
+
+1. **Modular Typed 10-Language i18n Engine (`rider-frontend/src/lib/i18n/`):**
+   - Replaced the monolithic 8-language/174-key `i18n.tsx` and external Google Translate script helpers (`lib/google-translate.ts`, `RiderLayout.tsx`) with a native modular engine (`types.ts`, `index.tsx`, and 10 strictly typed `Record<TranslationKey, string>` locale modules: `en`, `hi`, `mr`, `bn`, `ta`, `te`, `kn`, `ml`, `gu`, `pa`) covering **2,398 keys per locale**.
+   - Added lazy-loaded Vite code-split chunks for all 9 regional languages with synchronous `en` fallback, `{param}` placeholder interpolation, locale-aware `formatLocaleDate` / `formatLocaleNumber` (`${language}-IN`), `document.documentElement.lang` synchronization, and safe exact-match-only DOM + attribute translation (`translateExactOnly`).
+   - Added `rider-frontend/scripts/verify-i18n.mjs` parity verifier and re-exported `./i18n/index` from `rider-frontend/src/lib/i18n.tsx`.
+
+2. **First-Time-Only Selector + Settings Language Grid (`RiderProfileScreen`, `RiderMenuScreen`):**
+   - Upgraded `CaptainLanguageSelector.tsx` (`/language`, auto-opened from `/` only when `!qp_has_selected_language`) to show all 10 languages with script badges and localized confirmation via `confirmLanguageSelection()`. Added global `CaptainLanguageModal.tsx` in `__root.tsx` for first-time deep links and pre-login switching from `RiderAuthScreen.tsx` without leaving login.
+   - Created `RiderLanguageSettingsCard.tsx` (10-language 1-tap switcher grid + toast) and embedded it directly into `RiderProfileScreen.tsx` (`#app-language-settings` with `#language` hash scroll/highlight, fixing the previous `/dashboard` mis-route) and inline into `RiderMenuScreen.tsx` Card Group 4.
+   - Re-routed all logged-in quick actions (`RiderDashboardScreen.tsx`, `CaptainHomeOfflineScreen.tsx`, `CaptainOnlineMapView.tsx`) directly to `/profile#language` and fixed duplicate `"Language"` label in `CaptainSidebarDrawer.tsx`.
+
+3. **Full Screen & Component Localization & Signed Captain APK Release (`v1.0.4`):**
+   - Wired `useLanguage()` (`t`) across all 18 screens, 50+ components, and legal routes including `RiderRegistrationScreen.tsx`, `GoToPickupHUD.tsx`, `RiderOrdersScreen.tsx`, `RiderHistoryScreen.tsx`, `RiderWalletScreen.tsx`, `RiderAnalyticsScreen.tsx`, `RiderIncentivesScreen.tsx`, `RiderLeaderboardScreen.tsx`, `RiderNotificationsScreen.tsx`, `CaptainHelpScreen.tsx`, `CaptainGuidelinesScreen.tsx`, `CaptainPermissionsScreen.tsx`, `RiderVerificationScreen.tsx`, `RiderAgreementSigningScreen.tsx`, live dispatch/chat/KYC/wallet/support modals, and navigation bars (`2,289` key references verified).
+   - Bumped `rider-frontend/package.json` (`1.0.4`) and `rider-frontend/android/app/build.gradle` (`versionCode 3`, `versionName "1.0.4"`), synced Capacitor (`capacitor.build.gradle` Java 21), generated `.output/public/index.html`, and built/signed `QuickPress-Captain.apk` (`18,663,642` bytes) and `QuickPress-Captain.aab` (`18,238,989` bytes) verified via `zipalign` + `apksigner verify` (v2+v3) + `aapt dump badging`.
+
 ## Session: December 6, 2026 (Part 136)
 
 ### Partner Panel Full 10-Language Multi-Language System (`v1.0.9`)

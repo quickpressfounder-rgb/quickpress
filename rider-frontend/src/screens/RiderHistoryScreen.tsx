@@ -47,10 +47,10 @@ export function RiderHistoryScreen() {
       setOrders(res || []);
       if (isRefresh) {
         triggerHaptic(30);
-        toast.success("Order history updated!");
+        toast.success(t("Order history updated!"));
       }
     } catch {
-      toast.error("Could not load trip history");
+      toast.error(t("Could not load trip history"));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -132,7 +132,7 @@ export function RiderHistoryScreen() {
   }, [orders, period, selectedDate]);
 
   const formatDate = (isoStr?: string) => {
-    if (!isoStr) return "Recent Trip";
+    if (!isoStr) return t("Recent Trip");
     try {
       const d = new Date(isoStr);
       if (isNaN(d.getTime())) return isoStr;
@@ -169,12 +169,12 @@ export function RiderHistoryScreen() {
                 }
               }}
               className="p-1.5 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
-              aria-label="Back"
+              aria-label={t("Back")}
             >
               <ArrowLeft className="size-6 text-zinc-950 stroke-[2.2]" />
             </button>
             <h1 className="text-xl font-black tracking-tight text-zinc-950">
-              {selectedTrip ? "Trip Receipt" : "All Orders"}
+              {selectedTrip ? t("Trip Receipt") : t("All Orders")}
             </h1>
           </div>
 
@@ -188,7 +188,7 @@ export function RiderHistoryScreen() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 active:scale-95 transition-all text-xs font-bold text-zinc-900 shadow-2xs cursor-pointer"
             >
               <Headphones className="size-3.5 text-zinc-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
 
             {!selectedTrip && (
@@ -197,7 +197,7 @@ export function RiderHistoryScreen() {
                 onClick={() => loadHistory(true)}
                 disabled={refreshing || loading}
                 className="p-2 text-zinc-800 hover:bg-zinc-100 rounded-xl active:scale-90 transition-all cursor-pointer"
-                title="Refresh"
+                title={t("Refresh")}
               >
                 <RotateCw
                   className={`size-4 ${refreshing || loading ? "animate-spin text-emerald-600" : ""}`}
@@ -212,7 +212,7 @@ export function RiderHistoryScreen() {
           <div className="grid grid-cols-3 text-center text-sm font-bold border-t border-zinc-100">
             {(["day", "week", "month"] as const).map((p) => {
               const active = period === p;
-              const label = p === "day" ? "Day" : p === "week" ? "Week" : "Month";
+              const label = p === "day" ? t("Day") : p === "week" ? t("Week") : t("Month");
               return (
                 <button
                   key={p}
@@ -284,23 +284,23 @@ export function RiderHistoryScreen() {
               <h3 className="text-3xl font-black text-zinc-950 tracking-tight">
                 {completedOrdersCount}
               </h3>
-              <p className="text-xs font-semibold text-zinc-500">Completed Orders</p>
+              <p className="text-xs font-semibold text-zinc-500">{t("Completed Orders")}</p>
             </div>
             <div className="px-2 space-y-1">
               <h3 className="text-3xl font-black text-zinc-950 tracking-tight">
                 ₹{orderEarnings.toFixed(0)}
               </h3>
-              <p className="text-xs font-semibold text-zinc-500">Order Earnings</p>
+              <p className="text-xs font-semibold text-zinc-500">{t("Order Earnings")}</p>
             </div>
           </div>
 
           {/* 2.3 Status Filter Chips (Screenshot 4: Completed, Cancelled, Missed) */}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
             {[
-              { id: "completed", label: "Completed" },
-              { id: "processing", label: "In Process" },
-              { id: "cancelled", label: "Cancelled" },
-              { id: "missed", label: "Missed" },
+              { id: "completed", label: t("Completed") },
+              { id: "processing", label: t("In Process") },
+              { id: "cancelled", label: t("Cancelled") },
+              { id: "missed", label: t("Missed") },
             ].map((chip) => {
               const active = statusFilter === chip.id;
               return (
@@ -331,10 +331,19 @@ export function RiderHistoryScreen() {
               </div>
               <div className="space-y-1">
                 <p className="text-sm font-black text-zinc-900">
-                  No {statusFilter} orders on this day
+                  {t("No {status} orders on this day", {
+                    status:
+                      statusFilter === "completed"
+                        ? t("Completed")
+                        : statusFilter === "processing"
+                        ? t("In Process")
+                        : statusFilter === "cancelled"
+                        ? t("Cancelled")
+                        : t("Missed"),
+                  })}
                 </p>
                 <p className="text-xs text-zinc-500 font-medium max-w-xs mx-auto leading-relaxed">
-                  Orders completed in your Kasganj service zone will appear here with fare receipts.
+                  {t("Orders completed in your Kasganj service zone will appear here with fare receipts.")}
                 </p>
               </div>
             </div>
@@ -372,22 +381,22 @@ export function RiderHistoryScreen() {
                           {order.outcome === "completed" ? (
                             <>
                               <CheckCircle2 className="size-3 text-emerald-600" />
-                              <span>Completed</span>
+                              <span>{t("Completed")}</span>
                             </>
                           ) : order.outcome === "processing" ? (
                             <>
                               <RotateCw className="size-3 text-blue-600 animate-spin" />
-                              <span>In Process</span>
+                              <span>{t("In Process")}</span>
                             </>
                           ) : order.outcome === "missed" ? (
                             <>
                               <Clock className="size-3 text-amber-600" />
-                              <span>Missed</span>
+                              <span>{t("Missed")}</span>
                             </>
                           ) : (
                             <>
                               <XCircle className="size-3 text-rose-600" />
-                              <span>Cancelled</span>
+                              <span>{t("Cancelled")}</span>
                             </>
                           )}
                         </span>
@@ -417,7 +426,7 @@ export function RiderHistoryScreen() {
 
                       {/* Distance connector */}
                       <div className="ml-1.5 pl-3 border-l-2 border-dashed border-zinc-200 text-[10px] text-zinc-400 font-semibold py-0.5">
-                        {order.distanceKm || 2.5} km ride
+                        {t("{distance} km ride", { distance: order.distanceKm || 2.5 })}
                       </div>
 
                       {/* Drop Destination */}
@@ -443,12 +452,12 @@ export function RiderHistoryScreen() {
                         <span>{formatDate(order.date)}</span>
                         <span>•</span>
                         <span className="font-bold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
-                          {order.paymentType || "Online"}
+                          {order.paymentType ? t(order.paymentType) : t("Online")}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-1 text-[11px] font-black text-emerald-700">
-                        <span>Receipt</span>
+                        <span>{t("Receipt")}</span>
                         <ChevronRight className="size-3.5 text-emerald-700" />
                       </div>
                     </div>
@@ -477,14 +486,15 @@ export function RiderHistoryScreen() {
                   <Headphones className="size-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-zinc-950">Captain Support Desk</h3>
-                  <p className="text-[11px] text-zinc-500 font-medium">Order History & Fare Discrepancy Assistance</p>
+                  <h3 className="text-base font-black text-zinc-950">{t("Captain Support Desk")}</h3>
+                  <p className="text-[11px] text-zinc-500 font-medium">{t("Order History & Fare Discrepancy Assistance")}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsHelpOpen(false)}
                 className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
+                aria-label={t("Close")}
               >
                 <X className="size-5" />
               </button>
@@ -498,8 +508,8 @@ export function RiderHistoryScreen() {
                 <div className="flex items-center gap-3">
                   <PhoneCall className="size-5 text-emerald-600" />
                   <div>
-                    <p className="text-xs font-black text-zinc-900">Call Toll-Free Helpline</p>
-                    <p className="text-[10px] text-zinc-500 font-medium">Direct line to Fleet Support Executive</p>
+                    <p className="text-xs font-black text-zinc-900">{t("Call Toll-Free Helpline")}</p>
+                    <p className="text-[10px] text-zinc-500 font-medium">{t("Direct line to Fleet Support Executive")}</p>
                   </div>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400" />
@@ -516,8 +526,8 @@ export function RiderHistoryScreen() {
                     <MessageSquare className="size-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-black text-zinc-900">WhatsApp Captain Desk</p>
-                    <p className="text-[10px] text-zinc-500 font-medium">Chat instantly with dispatch team</p>
+                    <p className="text-xs font-black text-zinc-900">{t("WhatsApp Captain Desk")}</p>
+                    <p className="text-[10px] text-zinc-500 font-medium">{t("Chat instantly with dispatch team")}</p>
                   </div>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400" />
@@ -529,7 +539,7 @@ export function RiderHistoryScreen() {
               onClick={() => setIsHelpOpen(false)}
               className="w-full py-3 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs active:scale-95 transition-all cursor-pointer"
             >
-              Close
+              {t("Close")}
             </button>
           </div>
         </div>

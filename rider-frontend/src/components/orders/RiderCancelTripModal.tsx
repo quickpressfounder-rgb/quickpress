@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 import { cancelTripByRider } from "@/api/rider/rider-orders-api";
 import { triggerHaptic } from "@/lib/captain-audio";
+import { useLanguage } from "@/lib/i18n";
 
 interface RiderCancelTripModalProps {
   isOpen: boolean;
@@ -74,6 +75,7 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
   orderCode,
   onSuccess,
 }) => {
+  const { t } = useLanguage();
   const [selectedReason, setSelectedReason] = useState<string>(CANCEL_REASONS[0].label);
   const [customNotes, setCustomNotes] = useState<string>("");
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -90,11 +92,11 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
 
     try {
       await cancelTripByRider(orderId, finalReason);
-      toast.success("Trip unassigned. Re-dispatching to nearby fleet.");
+      toast.success(t("Trip unassigned. Re-dispatching to nearby fleet."));
       onSuccess();
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to cancel trip. Please try again.");
+      toast.error(err?.message || t("Failed to cancel trip. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -111,10 +113,10 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
           <div>
             <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
               <span className="size-1.5 rounded-full bg-rose-600 animate-pulse" />
-              <span>Cancel Pickup Trip</span>
+              <span>{t("Cancel Pickup Trip")}</span>
             </div>
             <h3 className="text-base font-black text-zinc-950 mt-1">
-              Order #{orderCode || orderId.slice(0, 8)}
+              {t("Order #{code}", { code: orderCode || orderId.slice(0, 8) })}
             </h3>
           </div>
           <button
@@ -122,6 +124,7 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
             onClick={onClose}
             disabled={submitting}
             className="size-8 rounded-full bg-zinc-100 flex items-center justify-center text-zinc-600 hover:bg-zinc-200 transition-colors"
+            aria-label={t("Close")}
           >
             <X className="size-4" />
           </button>
@@ -131,15 +134,14 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
         <div className="bg-amber-50/70 border-b border-amber-200/50 p-3.5 flex items-start gap-2.5">
           <Bike className="size-4 text-amber-700 shrink-0 mt-0.5" />
           <p className="text-xs text-amber-900 leading-relaxed font-medium">
-            This trip will be instantly unassigned from you and forwarded to the next nearest
-            Captain via Zomato Concentric Wave radar.
+            {t("This trip will be instantly unassigned from you and forwarded to the next nearest Captain via Zomato Concentric Wave radar.")}
           </p>
         </div>
 
         {/* Reason Selection */}
         <div className="p-4 overflow-y-auto space-y-2.5 flex-1">
           <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-            Select Reason for Cancellation:
+            {t("Select Reason for Cancellation:")}
           </p>
           <div className="space-y-2">
             {CANCEL_REASONS.map((r) => {
@@ -164,8 +166,8 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
                     <Icon className="size-4" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-zinc-900 leading-snug">{r.label}</p>
-                    <p className="text-[11px] text-zinc-500 truncate">{r.desc}</p>
+                    <p className="text-xs font-bold text-zinc-900 leading-snug">{t(r.label)}</p>
+                    <p className="text-[11px] text-zinc-500 truncate">{t(r.desc)}</p>
                   </div>
                   <div
                     className={`size-4 rounded-full border flex items-center justify-center ${isSelected
@@ -183,12 +185,12 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
           {selectedReason === "Other Issue" && (
             <div className="pt-2 animate-in fade-in duration-200">
               <label className="text-[11px] font-bold text-zinc-600 block mb-1">
-                Describe the problem:
+                {t("Describe the problem:")}
               </label>
               <textarea
                 value={customNotes}
                 onChange={(e) => setCustomNotes(e.target.value)}
-                placeholder="E.g., Major traffic jam due to rally..."
+                placeholder={t("E.g., Major traffic jam due to rally...")}
                 rows={2}
                 className="w-full text-xs p-2.5 rounded-xl border border-zinc-300 focus:outline-none focus:ring-2 focus:ring-rose-500 text-zinc-900"
               />
@@ -204,7 +206,7 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
             disabled={submitting}
             className="flex-1 py-3 px-4 rounded-2xl border border-zinc-300 bg-white text-zinc-700 text-xs font-bold hover:bg-zinc-100 active:scale-98 transition-all"
           >
-            Keep This Trip
+            {t("Keep This Trip")}
           </button>
           <button
             type="button"
@@ -215,10 +217,10 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
             {submitting ? (
               <>
                 <Loader2 className="size-3.5 animate-spin" />
-                <span>Unassigning...</span>
+                <span>{t("Unassigning...")}</span>
               </>
             ) : (
-              <span>Confirm & Unassign</span>
+              <span>{t("Confirm & Unassign")}</span>
             )}
           </button>
         </div>

@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback } from "react";
 import { Camera, X, RefreshCw, AlertCircle } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 interface SimpleSelfieCaptureModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ export function SimpleSelfieCaptureModal({
   onClose,
   onCapture,
 }: SimpleSelfieCaptureModalProps) {
+  const { t } = useLanguage();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
@@ -32,7 +34,7 @@ export function SimpleSelfieCaptureModal({
 
     try {
       if (!navigator?.mediaDevices?.getUserMedia) {
-        throw new Error("Camera not supported on this browser");
+        throw new Error(t("Camera not supported on this browser"));
       }
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -51,9 +53,9 @@ export function SimpleSelfieCaptureModal({
       setIsStarting(false);
     } catch (err: any) {
       setIsStarting(false);
-      setCameraError(err?.message || "Could not access camera. Please allow camera permissions.");
+      setCameraError(err?.message || t("Could not access camera. Please allow camera permissions."));
     }
-  }, [facingMode, stopStream]);
+  }, [facingMode, stopStream, t]);
 
   useEffect(() => {
     if (isOpen) {
@@ -104,7 +106,7 @@ export function SimpleSelfieCaptureModal({
       <div className="w-full max-w-md flex items-center justify-between text-white py-2">
         <div className="flex items-center gap-2">
           <Camera className="w-5 h-5 text-[#00C853]" />
-          <span className="text-sm font-bold tracking-wide">Live Photo / Selfie</span>
+          <span className="text-sm font-bold tracking-wide">{t("Live Photo / Selfie")}</span>
         </div>
         <button
           type="button"
@@ -112,6 +114,7 @@ export function SimpleSelfieCaptureModal({
             stopStream();
             onClose();
           }}
+          aria-label={t("Close")}
           className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all text-white"
         >
           <X className="w-5 h-5" />
@@ -124,14 +127,14 @@ export function SimpleSelfieCaptureModal({
           {cameraError ? (
             <div className="p-6 text-center space-y-3">
               <AlertCircle className="w-10 h-10 text-amber-400 mx-auto" />
-              <p className="text-sm font-bold text-white">Camera Access Required</p>
+              <p className="text-sm font-bold text-white">{t("Camera Access Required")}</p>
               <p className="text-xs text-neutral-400 max-w-xs">{cameraError}</p>
               <button
                 type="button"
                 onClick={startCamera}
                 className="mt-3 px-4 py-2 bg-[#00C853] text-white text-xs font-bold rounded-xl"
               >
-                Retry Camera
+                {t("Retry Camera")}
               </button>
             </div>
           ) : (
@@ -151,14 +154,14 @@ export function SimpleSelfieCaptureModal({
 
               {isStarting && (
                 <div className="absolute inset-0 bg-neutral-900/80 flex items-center justify-center text-white text-xs font-bold">
-                  Starting Camera...
+                  {t("Starting Camera...")}
                 </div>
               )}
             </>
           )}
         </div>
         <p className="text-[11px] text-white/60 mt-3 text-center">
-          Position your face inside the frame and tap the capture button below
+          {t("Position your face inside the frame and tap the capture button below")}
         </p>
       </div>
 
@@ -169,7 +172,7 @@ export function SimpleSelfieCaptureModal({
           type="button"
           onClick={toggleCamera}
           className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all"
-          title="Flip Camera"
+          title={t("Flip Camera")}
         >
           <RefreshCw className="w-5 h-5" />
         </button>
@@ -179,6 +182,7 @@ export function SimpleSelfieCaptureModal({
           type="button"
           disabled={Boolean(cameraError) || isStarting}
           onClick={handleCapture}
+          aria-label={t("Capture Selfie")}
           className="w-18 h-18 rounded-full border-4 border-white flex items-center justify-center active:scale-90 transition-all disabled:opacity-50"
         >
           <div className="w-14 h-14 rounded-full bg-white hover:bg-neutral-200 transition-colors" />

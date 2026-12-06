@@ -26,6 +26,7 @@ import {
   type RiderCycleBreakdown,
 } from "../../api/rider/rider-settlements-api";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 interface RiderSettlementDetailModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
   onClose,
   cycleId,
 }) => {
+  const { t } = useLanguage();
   const [data, setData] = useState<RiderCycleBreakdown | null>(null);
   const [loading, setLoading] = useState(true);
   const [copiedUtr, setCopiedUtr] = useState(false);
@@ -53,7 +55,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
       })
       .catch((err) => {
         console.error("Error loading settlement cycle:", err);
-        toast.error("Could not load settlement details");
+        toast.error(t("Could not load settlement details"));
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -62,7 +64,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
     return () => {
       alive = false;
     };
-  }, [isOpen, cycleId]);
+  }, [isOpen, cycleId, t]);
 
   if (!isOpen) return null;
 
@@ -71,7 +73,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
     triggerHaptic(20);
     navigator.clipboard?.writeText(data.bankDetails.utr);
     setCopiedUtr(true);
-    toast.success("UTR Reference copied to clipboard!");
+    toast.success(t("UTR Reference copied to clipboard!"));
     setTimeout(() => setCopiedUtr(false), 2000);
   };
 
@@ -92,10 +94,10 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
             </div>
             <div>
               <h3 className="text-sm font-black text-zinc-950">
-                Settlement Statement
+                {t("Settlement Statement")}
               </h3>
               <p className="text-[11px] font-bold text-zinc-500">
-                {data?.cycle?.period || "Weekly Payout Cycle"}
+                {data?.cycle?.period || t("Weekly Payout Cycle")}
               </p>
             </div>
           </div>
@@ -106,6 +108,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
               triggerHaptic(20);
               onClose();
             }}
+            aria-label={t("Close")}
             className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 transition-all cursor-pointer"
           >
             <X className="size-5" />
@@ -118,12 +121,12 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
             <div className="py-20 text-center space-y-3">
               <Loader2 className="size-8 text-emerald-600 animate-spin mx-auto" />
               <p className="text-xs font-bold text-zinc-500">
-                Calculating trip settlements & bank ledger...
+                {t("Calculating trip settlements & bank ledger...")}
               </p>
             </div>
           ) : !data ? (
             <div className="py-12 text-center text-xs font-bold text-zinc-500">
-              No settlement data available for this cycle.
+              {t("No settlement data available for this cycle.")}
             </div>
           ) : (
             <>
@@ -132,7 +135,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-200">
-                      {isCurrent ? "Current Accruing Payout" : "Net Bank Disbursed"}
+                      {isCurrent ? t("Current Accruing Payout") : t("Net Bank Disbursed")}
                     </span>
                   </div>
                   <span
@@ -142,7 +145,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                         : "bg-amber-400/20 text-amber-200 border-amber-400/30"
                     }`}
                   >
-                    {data.cycle.status}
+                    {t(data.cycle.status)}
                   </span>
                 </div>
 
@@ -151,19 +154,21 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                     ₹{data.netPayout.toFixed(2)}
                   </span>
                   <span className="text-xs font-bold text-emerald-200/80">
-                    ({data.totalTrips} completed trips)
+                    {t("({count} completed trips)", { count: data.totalTrips })}
                   </span>
                 </div>
 
                 <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-emerald-100/90 font-medium">
                   <div className="flex items-center gap-1">
                     <Calendar className="size-3.5 text-emerald-300" />
-                    <span>Cycle: {data.cycle.period}</span>
+                    <span>{t("Cycle: {period}", { period: data.cycle.period })}</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <Clock3 className="size-3.5 text-emerald-300" />
                     <span>
-                      {isPaid ? `Paid: ${data.cycle.payoutDate}` : `Est. Payout: ${data.cycle.payoutDate}`}
+                      {isPaid
+                        ? t("Paid: {date}", { date: data.cycle.payoutDate })
+                        : t("Est. Payout: {date}", { date: data.cycle.payoutDate })}
                     </span>
                   </div>
                 </div>
@@ -180,7 +185,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                   </div>
                   {data.bankDetails.isVerified && (
                     <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
-                      ✓ Verified Account
+                      {t("✓ Verified Account")}
                     </span>
                   )}
                 </div>
@@ -188,7 +193,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
                     <span className="text-[10px] font-semibold text-zinc-500 block">
-                      Account / UPI
+                      {t("Account / UPI")}
                     </span>
                     <span className="font-bold text-zinc-900 font-mono">
                       {data.bankDetails.upiId || data.bankDetails.accountNumberMasked}
@@ -196,7 +201,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                   </div>
                   <div>
                     <span className="text-[10px] font-semibold text-zinc-500 block">
-                      Transfer Mode
+                      {t("Transfer Mode")}
                     </span>
                     <span className="font-bold text-zinc-900 truncate block">
                       {data.bankDetails.transferMode}
@@ -208,7 +213,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                   <div className="p-2 bg-white rounded-xl border border-zinc-200 flex items-center justify-between">
                     <div>
                       <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider block">
-                        Bank UTR / Transaction Ref
+                        {t("Bank UTR / Transaction Ref")}
                       </span>
                       <span className="text-xs font-mono font-black text-zinc-800">
                         {data.bankDetails.utr}
@@ -218,7 +223,8 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                       type="button"
                       onClick={handleCopyUtr}
                       className="p-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 active:scale-95 transition-all cursor-pointer"
-                      title="Copy UTR"
+                      title={t("Copy UTR")}
+                      aria-label={t("Copy UTR")}
                     >
                       <Copy className="size-3.5" />
                     </button>
@@ -230,19 +236,19 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
               <div className="p-4 bg-white rounded-2xl border border-zinc-200 space-y-2.5 shadow-2xs">
                 <h4 className="text-xs font-black text-zinc-900 uppercase tracking-wider flex items-center gap-1.5 pb-2 border-b border-zinc-100">
                   <TrendingUp className="size-3.5 text-emerald-600" />
-                  <span>Itemized Settlement Earnings</span>
+                  <span>{t("Itemized Settlement Earnings")}</span>
                 </h4>
 
                 <div className="space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-zinc-600 font-medium">Trip Base Delivery Fares</span>
+                    <span className="text-zinc-600 font-medium">{t("Trip Base Delivery Fares")}</span>
                     <span className="font-black text-zinc-900">
                       +₹{data.breakdown.tripFares.toFixed(2)}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-zinc-600 font-medium">Distance & Waiting Pay</span>
+                    <span className="text-zinc-600 font-medium">{t("Distance & Waiting Pay")}</span>
                     <span className="font-black text-zinc-900">
                       +₹{data.breakdown.distancePay.toFixed(2)}
                     </span>
@@ -250,7 +256,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
 
                   {data.breakdown.surgePay > 0 && (
                     <div className="flex items-center justify-between">
-                      <span className="text-zinc-600 font-medium">Peak Hour & Weather Surge</span>
+                      <span className="text-zinc-600 font-medium">{t("Peak Hour & Weather Surge")}</span>
                       <span className="font-black text-emerald-700">
                         +₹{data.breakdown.surgePay.toFixed(2)}
                       </span>
@@ -259,7 +265,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
 
                   {data.breakdown.questBonuses > 0 && (
                     <div className="flex items-center justify-between">
-                      <span className="text-zinc-600 font-medium">Milestone Quest Bonuses</span>
+                      <span className="text-zinc-600 font-medium">{t("Milestone Quest Bonuses")}</span>
                       <span className="font-black text-amber-700">
                         +₹{data.breakdown.questBonuses.toFixed(2)}
                       </span>
@@ -268,7 +274,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
 
                   {data.breakdown.customerTips > 0 && (
                     <div className="flex items-center justify-between">
-                      <span className="text-zinc-600 font-medium">Customer Doorstep Tips </span>
+                      <span className="text-zinc-600 font-medium">{t("Customer Doorstep Tips")} </span>
                       <span className="font-black text-emerald-700">
                         +₹{data.breakdown.customerTips.toFixed(2)}
                       </span>
@@ -277,7 +283,7 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
 
                   {((data.breakdown.referralBonus ?? 0) > 0) && (
                     <div className="flex items-center justify-between">
-                      <span className="text-zinc-600 font-medium">Captain Referral Milestones</span>
+                      <span className="text-zinc-600 font-medium">{t("Captain Referral Milestones")}</span>
                       <span className="font-black text-emerald-700">
                         +₹{(data.breakdown.referralBonus ?? 0).toFixed(2)}
                       </span>
@@ -287,13 +293,13 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                   <div className="flex items-center justify-between pt-1 border-t border-zinc-100 text-emerald-700">
                     <span className="font-bold flex items-center gap-1">
                       <ShieldCheck className="size-3.5" />
-                      Platform Commission (0% Rider Free)
+                      {t("Platform Commission (0% Rider Free)")}
                     </span>
                     <span className="font-black">₹0.00</span>
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-zinc-200 text-sm">
-                    <span className="font-black text-zinc-950">Net Bank Settlement</span>
+                    <span className="font-black text-zinc-950">{t("Net Bank Settlement")}</span>
                     <span className="font-black text-emerald-700">
                       ₹{data.breakdown.netBankCredit.toFixed(2)}
                     </span>
@@ -305,40 +311,40 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-black text-zinc-900 uppercase tracking-wider">
-                    Trips in this Cycle ({data.trips.length})
+                    {t("Trips in this Cycle ({count})", { count: data.trips.length })}
                   </h4>
                 </div>
 
                 {data.trips.length === 0 ? (
                   <div className="p-4 bg-zinc-50 rounded-2xl text-center text-xs text-zinc-400 font-medium">
-                    No rides recorded in this weekly settlement cycle.
+                    {t("No rides recorded in this weekly settlement cycle.")}
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {data.trips.map((t, idx) => (
+                    {data.trips.map((trip, idx) => (
                       <div
-                        key={t.tripId || idx}
+                        key={trip.tripId || idx}
                         className="p-3 bg-white rounded-xl border border-zinc-200/80 shadow-2xs space-y-1"
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5">
                             <span className="font-black text-[11px] bg-zinc-100 text-zinc-900 px-1.5 py-0.5 rounded border border-zinc-200 font-mono">
-                              #{t.orderCode}
+                              #{trip.orderCode}
                             </span>
                             <span className="text-[10px] font-bold text-zinc-500">
-                              {t.rideType} • {t.distanceKm} km
+                              {trip.rideType} • {trip.distanceKm} {t("km")}
                             </span>
                           </div>
                           <span className="text-xs font-black text-emerald-700">
-                            +₹{(t.fare || 0).toFixed(2)}
+                            +₹{(trip.fare || 0).toFixed(2)}
                           </span>
                         </div>
 
                         <p className="text-[11px] text-zinc-600 truncate font-medium">
-                          {t.pickupAddress} ➔ {t.dropAddress}
+                          {trip.pickupAddress} ➔ {trip.dropAddress}
                         </p>
                         <p className="text-[10px] text-zinc-400">
-                          {t.date}
+                          {trip.date}
                         </p>
                       </div>
                     ))}
@@ -355,19 +361,19 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
             type="button"
             onClick={() => {
               triggerHaptic(20);
-              toast.success("Settlement statement ready to share!");
+              toast.success(t("Settlement statement ready to share!"));
             }}
             className="flex-1 py-2.5 rounded-xl bg-zinc-900 hover:bg-black text-white text-xs font-black flex items-center justify-center gap-1.5 active:scale-98 transition-all cursor-pointer"
           >
             <FileText className="size-3.5" />
-            <span>Download Slip</span>
+            <span>{t("Download Slip")}</span>
           </button>
           <button
             type="button"
             onClick={onClose}
             className="py-2.5 px-4 rounded-xl border border-zinc-200 text-zinc-700 text-xs font-bold hover:bg-zinc-50 active:scale-98 transition-all cursor-pointer"
           >
-            Close
+            {t("Close")}
           </button>
         </footer>
       </div>

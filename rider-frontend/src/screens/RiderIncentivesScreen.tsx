@@ -148,14 +148,14 @@ export function RiderIncentivesScreen() {
       const res = await claimRiderIncentive(level);
       if (res && res.success) {
         playSuccessChime();
-        speakText(`Milestone claimed. ₹${res.claimedAmount || 50} added to your wallet.`);
-        toast.success(`Milestone Claimed! ₹${res.claimedAmount || 50} credited to wallet`);
+        speakText(t("Milestone claimed. ₹{amount} added to your wallet.", { amount: res.claimedAmount || 50 }));
+        toast.success(t("Milestone Claimed! ₹{amount} credited to wallet", { amount: res.claimedAmount || 50 }));
         await loadData(true);
       } else {
-        toast.error(res?.message || "Milestone not yet completed");
+        toast.error(res?.message || t("Milestone not yet completed"));
       }
     } catch (err: any) {
-      toast.error(err?.message || "Could not claim milestone incentive");
+      toast.error(err?.message || t("Could not claim milestone incentive"));
     } finally {
       setClaimingLevel(null);
     }
@@ -240,17 +240,17 @@ export function RiderIncentivesScreen() {
                 navigate({ to: "/dashboard" });
               }}
               className="flex size-9 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs hover:bg-slate-50 active:scale-95 transition cursor-pointer"
-              aria-label="Back to Dashboard"
+              aria-label={t("Back to Dashboard")}
             >
               <ArrowLeft className="size-5 stroke-[2.2]" />
             </button>
             <div>
               <h1 className="text-lg font-black tracking-tight text-slate-950">
-                Incentives & Targets
+                {t("incentives.title", "Incentives & Targets")}
               </h1>
               <p className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
                 <Clock className="size-3 text-amber-500" />
-                <span>Resets in: {timeLeft || "01h 45m"}</span>
+                <span>{t("Resets in: {time}", { time: timeLeft || "01h 45m" })}</span>
               </p>
             </div>
           </div>
@@ -265,7 +265,7 @@ export function RiderIncentivesScreen() {
               className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
             >
               <Headphones className="size-3.5 stroke-[2.2] text-slate-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
 
             <button
@@ -275,7 +275,8 @@ export function RiderIncentivesScreen() {
               className={`flex size-9 items-center justify-center rounded-full bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer ${
                 refreshing ? "animate-spin text-amber-600" : ""
               }`}
-              title="Refresh Incentives"
+              title={t("Refresh Incentives")}
+              aria-label={t("Refresh Incentives")}
             >
               <RefreshCw className="size-4 stroke-[2.2]" />
             </button>
@@ -285,10 +286,10 @@ export function RiderIncentivesScreen() {
         {/* 4 SUB-TABS WITH WARM GOLDEN YELLOW UNDERLINE (Screenshot 2 & 3 Match) */}
         <div className="mx-auto max-w-lg grid grid-cols-4 text-center text-xs font-bold border-t border-slate-200/80">
           {[
-            { id: "milestones", label: "Milestones" },
-            { id: "quests", label: "Quests" },
-            { id: "streak", label: "Streak" },
-            { id: "calculator", label: "Calculator" },
+            { id: "milestones", label: t("Milestones") },
+            { id: "quests", label: t("Quests") },
+            { id: "streak", label: t("Streak") },
+            { id: "calculator", label: t("Calculator") },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -323,7 +324,7 @@ export function RiderIncentivesScreen() {
                 {completedToday}
               </span>
               <p className="text-xs font-semibold text-slate-500 mt-1">
-                Completed Orders
+                {t("Completed Orders")}
               </p>
             </div>
             <div className="pl-2">
@@ -331,7 +332,7 @@ export function RiderIncentivesScreen() {
                 ₹{totalIncentives.toFixed(0)}
               </span>
               <p className="text-xs font-semibold text-slate-500 mt-1">
-                Bonus Unlocked
+                {t("Bonus Unlocked")}
               </p>
             </div>
           </div>
@@ -340,14 +341,14 @@ export function RiderIncentivesScreen() {
           <div className="mt-4 pt-3 border-t border-slate-100">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-xs font-black text-slate-950 font-mono">
-                {completedToday} of 15 Orders Completed
+                {t("{completed} of 15 Orders Completed", { completed: completedToday })}
               </span>
               <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                {Math.min(100, Math.round((completedToday / 15) * 100))}% Target Reached
+                {t("{percent}% Target Reached", { percent: Math.min(100, Math.round((completedToday / 15) * 100)) })}
               </span>
             </div>
             <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1.5">
-              <span>0 Rides</span>
+              <span>{t("0 Rides")}</span>
               <span className={completedToday >= 5 ? "text-emerald-700 font-black" : ""}>5 (₹100)</span>
               <span className={completedToday >= 10 ? "text-emerald-700 font-black" : "text-amber-700"}>10 (₹250)</span>
               <span className={completedToday >= 15 ? "text-emerald-700 font-black" : ""}>15 (₹450)</span>
@@ -363,10 +364,10 @@ export function RiderIncentivesScreen() {
             <div className="flex justify-between items-center mt-2 text-[10px] font-semibold text-slate-500">
               <span className="text-emerald-700 font-bold">
                 {completedToday >= 5
-                  ? "✓ Tier 1 Unlocked (₹100 credited)"
-                  : `${5 - completedToday} more deliveries for Tier 1 bonus`}
+                  ? t("✓ Tier 1 Unlocked (₹100 credited)")
+                  : t("{count} more deliveries for Tier 1 bonus", { count: 5 - completedToday })}
               </span>
-              <span>{Math.max(0, 10 - completedToday)} trips for next slab</span>
+              <span>{t("{count} trips for next slab", { count: Math.max(0, 10 - completedToday) })}</span>
             </div>
           </div>
         </div>
@@ -380,10 +381,10 @@ export function RiderIncentivesScreen() {
               </div>
               <div>
                 <h4 className="text-sm font-black text-slate-950">
-                  ₹{Number(data?.totalClaimableIncentives).toFixed(0)} Ready to Claim
+                  {t("₹{amount} Ready to Claim", { amount: Number(data?.totalClaimableIncentives).toFixed(0) })}
                 </h4>
                 <p className="text-xs text-slate-500">
-                  Tap below to instantly credit bonus to your wallet
+                  {t("Tap below to instantly credit bonus to your wallet")}
                 </p>
               </div>
             </div>
@@ -392,7 +393,7 @@ export function RiderIncentivesScreen() {
               onClick={() => setActiveTab("milestones")}
               className="px-3 py-1.5 rounded-full bg-slate-950 text-white text-xs font-bold active:scale-95 transition cursor-pointer"
             >
-              Claim
+              {t("Claim")}
             </button>
           </div>
         )}
@@ -416,10 +417,10 @@ export function RiderIncentivesScreen() {
 
             <div className="min-w-0 pr-2">
               <h3 className="text-sm font-black text-slate-950 leading-snug">
-                How Daily Incentives & Slabs Work
+                {t("How Daily Incentives & Slabs Work")}
               </h3>
               <p className="text-xs text-slate-500 font-medium leading-tight mt-0.5">
-                Watch 1-min quick guide on milestone payouts & streak jackpots
+                {t("Watch 1-min quick guide on milestone payouts & streak jackpots")}
               </p>
             </div>
           </div>
@@ -432,10 +433,10 @@ export function RiderIncentivesScreen() {
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                Daily Milestone Targets
+                {t("Daily Milestone Targets")}
               </h3>
               <span className="text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                0% Commission Guarantee
+                {t("0% Commission Guarantee")}
               </span>
             </div>
 
@@ -464,10 +465,10 @@ export function RiderIncentivesScreen() {
 
                         <div>
                           <h4 className="text-sm font-black text-slate-950 leading-tight">
-                            {m.title}
+                            {t(m.title)}
                           </h4>
                           <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                            {m.description}
+                            {t(m.description)}
                           </p>
                         </div>
                       </div>
@@ -477,7 +478,7 @@ export function RiderIncentivesScreen() {
                           +₹{Number(m.reward).toFixed(0)}
                         </span>
                         <p className="text-[10px] font-semibold text-slate-500 mt-0.5">
-                          {m.target} {m.target === 1 ? "Trip" : "Trips"}
+                          {m.target} {m.target === 1 ? t("Trip") : t("Trips")}
                         </p>
                       </div>
                     </div>
@@ -485,7 +486,7 @@ export function RiderIncentivesScreen() {
                     {/* Progress Bar */}
                     <div className="mt-3 pt-2.5 border-t border-slate-100">
                       <div className="flex items-center justify-between text-xs font-semibold text-slate-600 mb-1">
-                        <span>Progress: {progress}/{m.target} orders</span>
+                        <span>{t("Progress: {progress}/{target} orders", { progress, target: m.target })}</span>
                         <span className="text-slate-950 font-bold">{percent}%</span>
                       </div>
                       <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -499,13 +500,13 @@ export function RiderIncentivesScreen() {
                     {/* Action Bar */}
                     <div className="mt-3 flex items-center justify-between">
                       <span className="text-[11px] font-medium text-slate-500">
-                        {isReached ? "Milestone Unlocked" : `${m.target - progress} more to unlock`}
+                        {isReached ? t("Milestone Unlocked") : t("{count} more to unlock", { count: m.target - progress })}
                       </span>
 
                       {isReached ? (
                         m.isClaimed ? (
                           <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                            Claimed ✓
+                            {t("Claimed ✓")}
                           </span>
                         ) : (
                           <button
@@ -514,13 +515,13 @@ export function RiderIncentivesScreen() {
                             onClick={() => handleClaimMilestone(m.level)}
                             className="px-4 py-1.5 rounded-full bg-slate-950 text-white text-xs font-black shadow-xs active:scale-95 transition cursor-pointer"
                           >
-                            {claimingLevel === m.level ? "Claiming..." : `Claim ₹${m.reward}`}
+                            {claimingLevel === m.level ? t("Claiming...") : t("Claim ₹{reward}", { reward: m.reward })}
                           </button>
                         )
                       ) : (
                         <span className="flex items-center gap-1 text-xs font-semibold text-slate-400">
                           <Lock className="size-3 text-slate-400" />
-                          <span>Locked</span>
+                          <span>{t("Locked")}</span>
                         </span>
                       )}
                     </div>
@@ -536,10 +537,10 @@ export function RiderIncentivesScreen() {
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                Special Flash Quests
+                {t("Special Flash Quests")}
               </h3>
               <span className="text-[10px] font-black text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                Active Today
+                {t("Active Today")}
               </span>
             </div>
 
@@ -581,15 +582,15 @@ export function RiderIncentivesScreen() {
 
                   <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
                     <span className="text-slate-600 font-medium">
-                      Status: <strong className="text-slate-900">{q.progress}/{q.target}</strong> trips
+                      {t("Status:")} <strong className="text-slate-900">{q.progress}/{q.target}</strong> {t("trips")}
                     </span>
                     {q.completed ? (
                       <span className="text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                        <CheckCircle2 className="size-3 text-emerald-600" /> Completed
+                        <CheckCircle2 className="size-3 text-emerald-600" /> {t("incentives.completed", "Completed")}
                       </span>
                     ) : (
                       <span className="text-[10px] font-black text-slate-800 bg-slate-100 px-2 py-0.5 rounded-full">
-                        In Progress
+                        {t("In Progress")}
                       </span>
                     )}
                   </div>
@@ -602,9 +603,9 @@ export function RiderIncentivesScreen() {
               <div className="mt-4 pt-2">
                 <div className="flex items-center justify-between mb-2 px-1">
                   <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                    Kasganj Surge Zones
+                    {t("Kasganj Surge Zones")}
                   </h3>
-                  <span className="text-[10px] font-bold text-emerald-600">LIVE DEMAND</span>
+                  <span className="text-[10px] font-bold text-emerald-600">{t("LIVE DEMAND")}</span>
                 </div>
 
                 <div className="space-y-2">
@@ -630,7 +631,7 @@ export function RiderIncentivesScreen() {
                       </div>
 
                       <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200">
-                        +₹{Number(z.bonusPerTrip || 0).toFixed(0)}/trip
+                        {t("+₹{bonus}/trip", { bonus: Number(z.bonusPerTrip || 0).toFixed(0) })}
                       </span>
                     </div>
                   ))}
@@ -645,10 +646,10 @@ export function RiderIncentivesScreen() {
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                Weekly 6-Day Duty Streak
+                {t("Weekly 6-Day Duty Streak")}
               </h3>
               <span className="text-[10px] font-black text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                ₹500 Mega Reward
+                {t("₹500 Mega Reward")}
               </span>
             </div>
 
@@ -656,16 +657,16 @@ export function RiderIncentivesScreen() {
               <div className="flex items-start justify-between">
                 <div>
                   <span className="text-[10px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                    Active Streak
+                    {t("Active Streak")}
                   </span>
                   <div className="mt-1.5 flex items-baseline gap-1.5">
                     <span className="text-2xl font-black text-slate-950">
-                      {weeklyStreak?.completedDays ?? 0} / {weeklyStreak?.targetDays ?? 6} Days
+                      {weeklyStreak?.completedDays ?? 0} / {weeklyStreak?.targetDays ?? 6} {t("Days")}
                     </span>
-                    <span className="text-xs font-bold text-slate-500">Completed</span>
+                    <span className="text-xs font-bold text-slate-500">{t("incentives.completed", "Completed")}</span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Complete 6 duty days this week to unlock ₹500 Mega Reward
+                    {t("Complete 6 duty days this week to unlock ₹500 Mega Reward")}
                   </p>
                 </div>
 
@@ -704,12 +705,12 @@ export function RiderIncentivesScreen() {
             <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-2">
               <h4 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
                 <ShieldCheck className="size-4 text-emerald-600" />
-                <span>Streak Rules & Eligibility</span>
+                <span>{t("Streak Rules & Eligibility")}</span>
               </h4>
               <ul className="text-[11px] text-slate-600 space-y-1.5 list-disc pl-4 font-medium">
-                <li>Complete minimum 5 deliveries on any 6 days in a week.</li>
-                <li>Streak week runs from Monday 00:00 AM to Sunday 11:59 PM.</li>
-                <li>₹500 bonus is auto-credited to your settlement wallet.</li>
+                <li>{t("Complete minimum 5 deliveries on any 6 days in a week.")}</li>
+                <li>{t("Streak week runs from Monday 00:00 AM to Sunday 11:59 PM.")}</li>
+                <li>{t("₹500 bonus is auto-credited to your settlement wallet.")}</li>
               </ul>
             </div>
           </div>
@@ -720,19 +721,19 @@ export function RiderIncentivesScreen() {
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                Daily Earnings Simulator
+                {t("Daily Earnings Simulator")}
               </h3>
               <span className="text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                Instant Calculation
+                {t("Instant Calculation")}
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-4">
               <div>
                 <label className="text-xs font-bold text-slate-700 flex justify-between items-center">
-                  <span>Deliveries Planned Today:</span>
+                  <span>{t("Deliveries Planned Today:")}</span>
                   <span className="text-base font-black text-slate-950">
-                    {calcTrips} Rides
+                    {t("{count} Rides", { count: calcTrips })}
                   </span>
                 </label>
 
@@ -743,6 +744,7 @@ export function RiderIncentivesScreen() {
                       triggerHaptic(20);
                       setCalcTrips((prev) => Math.max(1, prev - 1));
                     }}
+                    aria-label={t("Decrease trips")}
                     className="size-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center active:scale-95 transition cursor-pointer"
                   >
                     <Minus className="size-4" />
@@ -750,7 +752,7 @@ export function RiderIncentivesScreen() {
 
                   <div className="w-24 text-center">
                     <span className="text-3xl font-black text-slate-950">{calcTrips}</span>
-                    <p className="text-[10px] text-slate-500 font-semibold">trips</p>
+                    <p className="text-[10px] text-slate-500 font-semibold">{t("trips")}</p>
                   </div>
 
                   <button
@@ -759,6 +761,7 @@ export function RiderIncentivesScreen() {
                       triggerHaptic(20);
                       setCalcTrips((prev) => Math.min(30, prev + 1));
                     }}
+                    aria-label={t("Increase trips")}
                     className="size-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center active:scale-95 transition cursor-pointer"
                   >
                     <Plus className="size-4" />
@@ -780,7 +783,7 @@ export function RiderIncentivesScreen() {
                           : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                       }`}
                     >
-                      {num} Rides
+                      {t("{count} Rides", { count: num })}
                     </button>
                   ))}
                 </div>
@@ -788,25 +791,27 @@ export function RiderIncentivesScreen() {
 
               <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 space-y-2 text-xs">
                 <div className="flex justify-between text-slate-600">
-                  <span>Base Trip Fares (~₹42/ride)</span>
+                  <span>{t("Base Trip Fares (~₹42/ride)")}</span>
                   <span className="font-bold text-slate-900">₹{calculatedEarnings.baseFare.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Daily Milestone Target Bonus</span>
+                  <span>{t("Daily Milestone Target Bonus")}</span>
                   <span className="font-bold text-emerald-600">+₹{calculatedEarnings.milestoneBonus.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Peak Rush & Surge Quests</span>
+                  <span>{t("Peak Rush & Surge Quests")}</span>
                   <span className="font-bold text-amber-600">+₹{calculatedEarnings.surgeAndQuests.toFixed(2)}</span>
                 </div>
                 <div className="pt-2.5 border-t border-slate-200 flex justify-between items-center text-sm font-black text-slate-950">
-                  <span>Total Take-Home Pay</span>
+                  <span>{t("Total Take-Home Pay")}</span>
                   <span className="text-xl text-emerald-700">₹{calculatedEarnings.total.toFixed(2)}</span>
                 </div>
               </div>
 
               <p className="text-[10px] text-center text-slate-500 font-medium">
-                Effective Captain Earning: ~₹{calculatedEarnings.effectivePerTrip} per completed delivery
+                {t("Effective Captain Earning: ~₹{amount} per completed delivery", {
+                  amount: calculatedEarnings.effectivePerTrip,
+                })}
               </p>
             </div>
           </div>
@@ -823,7 +828,7 @@ export function RiderIncentivesScreen() {
             className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-slate-950 hover:bg-slate-900 active:scale-98 text-white font-black text-sm shadow-xs transition cursor-pointer"
           >
             <Compass className="size-4" />
-            <span>Go Online & Complete Today's Target</span>
+            <span>{t("Go Online & Complete Today's Target")}</span>
           </button>
         </div>
       </main>

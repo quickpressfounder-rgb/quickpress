@@ -34,6 +34,7 @@ import {
 } from "../api/rider/rider-support-api";
 import { apiGetJson } from "../api/core/transport";
 import { triggerHaptic } from "../lib/captain-audio";
+import { useLanguage } from "../lib/i18n";
 
 interface CaptainGuidelinesScreenProps {
   onBack: () => void;
@@ -44,6 +45,7 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
   onBack,
   onOpenSupport,
 }) => {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"privacy" | "sop" | "conduct">("privacy");
   const [privacyDoc, setPrivacyDoc] = useState<PublicLegalDoc | null>(null);
   const [loadingDoc, setLoadingDoc] = useState(false);
@@ -98,17 +100,17 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
               onBack();
             }}
             className="p-2 -ml-1 text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
-            aria-label="Back"
+            aria-label={t("common.back", "Back")}
           >
             <ArrowLeft className="size-5" />
           </button>
           <div>
             <h1 className="text-base font-black text-zinc-900 tracking-tight leading-tight">
-              Captain Guidelines & Policy
+              {t("Captain Guidelines & Policy")}
             </h1>
             <p className="text-[10px] font-semibold text-emerald-600 flex items-center gap-1">
               <ShieldCheck className="size-3" />
-              <span>QuickPress Official Compliance</span>
+              <span>{t("QuickPress Official Compliance")}</span>
             </p>
           </div>
         </div>
@@ -117,7 +119,8 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
           type="button"
           onClick={handlePrint}
           className="p-2 text-zinc-600 hover:text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-full transition-all active:scale-95"
-          title="Print / Save PDF"
+          title={t("Print / Save PDF")}
+          aria-label={t("Print / Save PDF")}
         >
           <Printer className="size-4" />
         </button>
@@ -138,7 +141,7 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                 : "text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            Privacy Policy
+            {t("Privacy Policy")}
           </button>
           <button
             type="button"
@@ -152,7 +155,7 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                 : "text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            Delivery SOP
+            {t("Delivery SOP")}
           </button>
           <button
             type="button"
@@ -166,7 +169,7 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                 : "text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            Code of Conduct
+            {t("Code of Conduct")}
           </button>
         </div>
       </div>
@@ -183,18 +186,17 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-black tracking-wider uppercase bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full flex items-center gap-1">
                   <BadgeCheck className="size-3" />
-                  Official Compliance Document
+                  {t("Official Compliance Document")}
                 </span>
                 <span className="text-[10px] font-bold text-zinc-500">
-                  Version 1.0 · Aug 2026
+                  {t("Version 1.0 · Aug 2026")}
                 </span>
               </div>
               <h2 className="text-base font-black text-zinc-900 leading-tight">
-                QuickPress Privacy & Data Protection Policy
+                {t("QuickPress Privacy & Data Protection Policy")}
               </h2>
               <p className="text-xs font-medium text-zinc-600 leading-relaxed">
-                This policy explains how QuickPress Logistics collects, uses, encrypts, and protects
-                your personal data across our Captain Fleet Network, matching customer delivery standards.
+                {t("This policy explains how QuickPress Logistics collects, uses, encrypts, and protects your personal data across our Captain Fleet Network, matching customer delivery standards.")}
               </p>
             </div>
 
@@ -204,9 +206,9 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                 <div className="size-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
                   <MapPin className="size-4" />
                 </div>
-                <h4 className="text-xs font-black text-zinc-900">GPS Duty Tracking</h4>
+                <h4 className="text-xs font-black text-zinc-900">{t("GPS Duty Tracking")}</h4>
                 <p className="text-[11px] text-zinc-500 leading-snug">
-                  GPS location is only tracked while you are ON DUTY to assign nearby trips and provide customer safety tracking.
+                  {t("GPS location is only tracked while you are ON DUTY to assign nearby trips and provide customer safety tracking.")}
                 </p>
               </div>
 
@@ -214,9 +216,9 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                 <div className="size-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
                   <Lock className="size-4" />
                 </div>
-                <h4 className="text-xs font-black text-zinc-900">Encrypted KYC Data</h4>
+                <h4 className="text-xs font-black text-zinc-900">{t("Encrypted KYC Data")}</h4>
                 <p className="text-[11px] text-zinc-500 leading-snug">
-                  Aadhaar, Driving License, and RC records are encrypted with 256-bit TLS and never sold to third parties.
+                  {t("Aadhaar, Driving License, and RC records are encrypted with 256-bit TLS and never sold to third parties.")}
                 </p>
               </div>
 
@@ -224,9 +226,9 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                 <div className="size-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
                   <Sparkles className="size-4" />
                 </div>
-                <h4 className="text-xs font-black text-zinc-900">Zero Commission</h4>
+                <h4 className="text-xs font-black text-zinc-900">{t("Zero Commission")}</h4>
                 <p className="text-[11px] text-zinc-500 leading-snug">
-                  100% of delivery earnings & customer tips reach your wallet directly without hidden commission cuts.
+                  {t("100% of delivery earnings & customer tips reach your wallet directly without hidden commission cuts.")}
                 </p>
               </div>
 
@@ -234,9 +236,9 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                 <div className="size-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
                   <Scale className="size-4" />
                 </div>
-                <h4 className="text-xs font-black text-zinc-900">Account Control</h4>
+                <h4 className="text-xs font-black text-zinc-900">{t("Account Control")}</h4>
                 <p className="text-[11px] text-zinc-500 leading-snug">
-                  You maintain full rights to inspect, update, or permanently delete your rider account via DOB verification.
+                  {t("You maintain full rights to inspect, update, or permanently delete your rider account via DOB verification.")}
                 </p>
               </div>
             </div>
@@ -244,56 +246,56 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
             {/* Full Policy Body Sections */}
             <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 shadow-xs space-y-3.5 text-xs text-zinc-700 leading-relaxed">
               <div>
-                <h3 className="text-sm font-black text-zinc-900 mb-1">1. Information We Collect</h3>
+                <h3 className="text-sm font-black text-zinc-900 mb-1">{t("1. Information We Collect")}</h3>
                 <ul className="list-disc pl-4 space-y-1 text-zinc-600">
-                  <li><strong>Account Identity:</strong> Mobile phone number, full name, selfie photo, and email address.</li>
-                  <li><strong>Government KYC Documents:</strong> Driving License, Vehicle RC, Aadhaar Card, and PAN Card strictly for partner verification and road safety compliance.</li>
-                  <li><strong>Bank Details:</strong> Bank account number and IFSC code for direct settlement payouts.</li>
-                  <li><strong>Live Location & Device Data:</strong> Real-time GPS coordinates while on duty, device model, and network state for battery & dispatch optimization.</li>
+                  <li><strong>{t("Account Identity:")}</strong> {t("Mobile phone number, full name, selfie photo, and email address.")}</li>
+                  <li><strong>{t("Government KYC Documents:")}</strong> {t("Driving License, Vehicle RC, Aadhaar Card, and PAN Card strictly for partner verification and road safety compliance.")}</li>
+                  <li><strong>{t("Bank Details:")}</strong> {t("Bank account number and IFSC code for direct settlement payouts.")}</li>
+                  <li><strong>{t("Live Location & Device Data:")}</strong> {t("Real-time GPS coordinates while on duty, device model, and network state for battery & dispatch optimization.")}</li>
                 </ul>
               </div>
 
               <div className="border-t border-zinc-100 pt-3">
-                <h3 className="text-sm font-black text-zinc-900 mb-1">2. How We Use Your Information</h3>
+                <h3 className="text-sm font-black text-zinc-900 mb-1">{t("2. How We Use Your Information")}</h3>
                 <ul className="list-disc pl-4 space-y-1 text-zinc-600">
-                  <li>To assign pickup and delivery dispatches in your active service zone.</li>
-                  <li>To authenticate your sessions securely via OTP verification.</li>
-                  <li>To calculate accurate distance-based trip payouts and process daily settlements.</li>
-                  <li>To verify doorstep garment handovers via customer OTP verification.</li>
+                  <li>{t("To assign pickup and delivery dispatches in your active service zone.")}</li>
+                  <li>{t("To authenticate your sessions securely via OTP verification.")}</li>
+                  <li>{t("To calculate accurate distance-based trip payouts and process daily settlements.")}</li>
+                  <li>{t("To verify doorstep garment handovers via customer OTP verification.")}</li>
                 </ul>
               </div>
 
               <div className="border-t border-zinc-100 pt-3">
-                <h3 className="text-sm font-black text-zinc-900 mb-1">3. Data Sharing Restrictions</h3>
+                <h3 className="text-sm font-black text-zinc-900 mb-1">{t("3. Data Sharing Restrictions")}</h3>
                 <p className="text-zinc-600">
-                  QuickPress strictly complies with Indian data protection laws. We never sell, rent, or trade partner data. Data is shared exclusively with:
+                  {t("QuickPress strictly complies with Indian data protection laws. We never sell, rent, or trade partner data. Data is shared exclusively with:")}
                 </p>
                 <ul className="list-disc pl-4 space-y-1 text-zinc-600 mt-1">
-                  <li><strong>Customers & Store Partners:</strong> Only your first name, vehicle number, and active trip location during active dispatches.</li>
-                  <li><strong>Banking Partners:</strong> For direct settlement transfers into your designated bank account.</li>
-                  <li><strong>Law Enforcement Authorities:</strong> Solely upon lawful statutory directives or court orders.</li>
+                  <li><strong>{t("Customers & Store Partners:")}</strong> {t("Only your first name, vehicle number, and active trip location during active dispatches.")}</li>
+                  <li><strong>{t("Banking Partners:")}</strong> {t("For direct settlement transfers into your designated bank account.")}</li>
+                  <li><strong>{t("Law Enforcement Authorities:")}</strong> {t("Solely upon lawful statutory directives or court orders.")}</li>
                 </ul>
               </div>
 
               <div className="border-t border-zinc-100 pt-3">
-                <h3 className="text-sm font-black text-zinc-900 mb-1">4. Data Retention & Permanent Deletion</h3>
+                <h3 className="text-sm font-black text-zinc-900 mb-1">{t("4. Data Retention & Permanent Deletion")}</h3>
                 <p className="text-zinc-600">
-                  Captains have the absolute right to delete their account at any time directly through <strong>Profile &gt; Delete Rider Account</strong> with their registered Date of Birth. All personal and identity records are irreversibly purged within 30 days, retaining only legally mandated financial settlement receipts.
+                  {t("Captains have the absolute right to delete their account at any time directly through")} <strong>{t("Profile > Delete Rider Account")}</strong> {t("with their registered Date of Birth. All personal and identity records are irreversibly purged within 30 days, retaining only legally mandated financial settlement receipts.")}
                 </p>
               </div>
 
               {/* Legal Entity Card */}
               <div className="border-t border-zinc-100 pt-3 bg-zinc-50 rounded-2xl p-3 border border-zinc-200/70 space-y-1 text-[11px]">
-                <p className="font-black text-zinc-900">Legal Entity & Nodal Office:</p>
+                <p className="font-black text-zinc-900">{t("Legal Entity & Nodal Office:")}</p>
                 <p className="text-zinc-600">
-                  <strong>Company:</strong> {companyProfile?.legalName || "QuickPress"}
+                  <strong>{t("Company:")}</strong> {companyProfile?.legalName || "QuickPress"}
                   {companyProfile?.cin ? ` (CIN: ${companyProfile.cin})` : ""}
                 </p>
                 <p className="text-zinc-600">
-                  <strong>Registered Office:</strong> {companyProfile?.registeredAddress || "Platform Operations Desk"}
+                  <strong>{t("Registered Office:")}</strong> {companyProfile?.registeredAddress || t("Platform Operations Desk")}
                 </p>
                 <p className="text-zinc-600">
-                  <strong>Official Legal Email:</strong>{" "}
+                  <strong>{t("Official Legal Email:")}</strong>{" "}
                   <a href={`mailto:${CAPTAIN_SUPPORT_EMAIL_OFFICIAL}`} className="text-blue-600 font-bold underline">
                     {CAPTAIN_SUPPORT_EMAIL_OFFICIAL}
                   </a>
@@ -307,17 +309,17 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                   className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black text-center shadow-xs flex items-center justify-center gap-1.5 transition active:scale-98 cursor-pointer"
                 >
                   <FileText className="size-3.5" />
-                  <span>Read Full Legal Document</span>
+                  <span>{t("Read Full Legal Document")}</span>
                 </a>
                 <a
                   href="https://withquickpress.com/#privacy"
                   target="_blank"
                   rel="noreferrer"
                   className="py-2.5 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold text-center border border-zinc-300 flex items-center gap-1.5 transition active:scale-98 cursor-pointer"
-                  title="Open Official Website"
+                  title={t("Open Official Website")}
                 >
                   <Globe className="size-3.5 text-emerald-600" />
-                  <span>Website</span>
+                  <span>{t("Website")}</span>
                 </a>
               </div>
             </div>
@@ -332,13 +334,13 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
             {/* SOP Banner */}
             <div className="rounded-3xl border border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-white to-blue-50/40 p-4 shadow-xs space-y-2">
               <span className="text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
-                5-Step Standard Operating Procedure
+                {t("5-Step Standard Operating Procedure")}
               </span>
               <h2 className="text-base font-black text-zinc-900 leading-tight">
-                QuickPress Zero-Commission Delivery SOP
+                {t("QuickPress Zero-Commission Delivery SOP")}
               </h2>
               <p className="text-xs text-zinc-600 leading-relaxed">
-                Follow these 5 steps to maintain a 5.0 Star Captain rating, ensure customer satisfaction, and earn instant daily payouts.
+                {t("Follow these 5 steps to maintain a 5.0 Star Captain rating, ensure customer satisfaction, and earn instant daily payouts.")}
               </p>
             </div>
 
@@ -347,42 +349,42 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
               {[
                 {
                   step: 1,
-                  badge: "CUSTOMER PICKUP",
-                  title: "Doorstep Garment Pickup & OTP",
-                  desc: "Reach the customer doorstep promptly. Inspect clothes, confirm item count with the customer, and input the 6-digit Customer Pickup OTP before packing clothes in the delivery bag.",
-                  tip: "Never take clothes without verifying the Pickup OTP.",
+                  badge: t("CUSTOMER PICKUP"),
+                  title: t("Doorstep Garment Pickup & OTP"),
+                  desc: t("Reach the customer doorstep promptly. Inspect clothes, confirm item count with the customer, and input the 6-digit Customer Pickup OTP before packing clothes in the delivery bag."),
+                  tip: t("Never take clothes without verifying the Pickup OTP."),
                   color: "amber",
                 },
                 {
                   step: 2,
-                  badge: "STORE HANDOVER",
-                  title: "Safe Drop at Partner Laundry Store",
-                  desc: "Transport garments safely to the assigned partner store. Tap 'Arrived at Store & Handover'. The store partner counts items and starts washing processing.",
-                  tip: "Partner cannot start garment washing until you swipe store arrival.",
+                  badge: t("STORE HANDOVER"),
+                  title: t("Safe Drop at Partner Laundry Store"),
+                  desc: t("Transport garments safely to the assigned partner store. Tap 'Arrived at Store & Handover'. The store partner counts items and starts washing processing."),
+                  tip: t("Partner cannot start garment washing until you swipe store arrival."),
                   color: "blue",
                 },
                 {
                   step: 3,
-                  badge: "SPLIT TRIP OPTION",
-                  title: "Store Opt-Out & 75% Payout Choice",
-                  desc: "Need to end your shift or take a break? Tap 'Leave Trip at Store' to collect 75% net pickup payout immediately. The return delivery leg is reassigned to another captain with a +20% bonus.",
-                  tip: "Full flexibility to work on your own timetable.",
+                  badge: t("SPLIT TRIP OPTION"),
+                  title: t("Store Opt-Out & 75% Payout Choice"),
+                  desc: t("Need to end your shift or take a break? Tap 'Leave Trip at Store' to collect 75% net pickup payout immediately. The return delivery leg is reassigned to another captain with a +20% bonus."),
+                  tip: t("Full flexibility to work on your own timetable."),
                   color: "indigo",
                 },
                 {
                   step: 4,
-                  badge: "DISPATCH HANDOVER",
-                  title: "Partner Store Dispatch Handover",
-                  desc: "When clothes are washed, dried, ironed, and bagged, pick up the package from the store using the Partner Dispatch OTP.",
-                  tip: "Verify hanger counts and garment tags match the order slip.",
+                  badge: t("DISPATCH HANDOVER"),
+                  title: t("Partner Store Dispatch Handover"),
+                  desc: t("When clothes are washed, dried, ironed, and bagged, pick up the package from the store using the Partner Dispatch OTP."),
+                  tip: t("Verify hanger counts and garment tags match the order slip."),
                   color: "emerald",
                 },
                 {
                   step: 5,
-                  badge: "DOORSTEP DELIVERY",
-                  title: "Customer Delivery & Instant Payout",
-                  desc: "Hand over fresh clothes cleanly to the customer, enter the 6-digit Customer Delivery OTP, and watch your 100% net earnings instantly credit to your wallet.",
-                  tip: "0% Commission — 100% of delivery fees & tips belong to you.",
+                  badge: t("DOORSTEP DELIVERY"),
+                  title: t("Customer Delivery & Instant Payout"),
+                  desc: t("Hand over fresh clothes cleanly to the customer, enter the 6-digit Customer Delivery OTP, and watch your 100% net earnings instantly credit to your wallet."),
+                  tip: t("0% Commission — 100% of delivery fees & tips belong to you."),
                   color: "emerald",
                 },
               ].map((item) => (
@@ -417,13 +419,13 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
           <div className="space-y-3.5 animate-in fade-in duration-200">
             <div className="rounded-3xl border border-purple-200/80 bg-gradient-to-br from-purple-50/70 via-white to-purple-50/40 p-4 shadow-xs space-y-2">
               <span className="text-[10px] font-black uppercase tracking-wider bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full">
-                Professional Ethics & Safety Standards
+                {t("Professional Ethics & Safety Standards")}
               </span>
               <h2 className="text-base font-black text-zinc-900 leading-tight">
-                QuickPress Captain Code of Conduct
+                {t("QuickPress Captain Code of Conduct")}
               </h2>
               <p className="text-xs text-zinc-600 leading-relaxed">
-                As the face of QuickPress to our customers and partner stores, every captain adheres to these core ethical and safety rules.
+                {t("As the face of QuickPress to our customers and partner stores, every captain adheres to these core ethical and safety rules.")}
               </p>
             </div>
 
@@ -433,9 +435,9 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                   <CheckCircle2 className="size-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-black text-zinc-900">Polite & Respectful Communication</h4>
+                  <h4 className="text-xs font-black text-zinc-900">{t("Polite & Respectful Communication")}</h4>
                   <p className="text-zinc-600 mt-0.5">
-                    Greet customers with a polite "Namaste / Good Day". Maintain professional courtesy at all times during pickups and handovers.
+                    {t("Greet customers with a polite \"Namaste / Good Day\". Maintain professional courtesy at all times during pickups and handovers.")}
                   </p>
                 </div>
               </div>
@@ -445,9 +447,9 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                   <Shield className="size-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-black text-zinc-900">Road Safety & Helmet Mandatory</h4>
+                  <h4 className="text-xs font-black text-zinc-900">{t("Road Safety & Helmet Mandatory")}</h4>
                   <p className="text-zinc-600 mt-0.5">
-                    Wearing an ISI-marked helmet is mandatory for every trip. Obey speed limits and traffic lights. Never use phone while driving.
+                    {t("Wearing an ISI-marked helmet is mandatory for every trip. Obey speed limits and traffic lights. Never use phone while driving.")}
                   </p>
                 </div>
               </div>
@@ -457,9 +459,9 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                   <Lock className="size-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-black text-zinc-900">Zero Tolerance for Harassment</h4>
+                  <h4 className="text-xs font-black text-zinc-900">{t("Zero Tolerance for Harassment")}</h4>
                   <p className="text-zinc-600 mt-0.5">
-                    Customer phone numbers and addresses are strictly for active order navigation. Never contact a customer after delivery completion.
+                    {t("Customer phone numbers and addresses are strictly for active order navigation. Never contact a customer after delivery completion.")}
                   </p>
                 </div>
               </div>
@@ -469,9 +471,9 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
                   <ShieldAlert className="size-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-black text-zinc-900">No Cash Extortion or Extra Demands</h4>
+                  <h4 className="text-xs font-black text-zinc-900">{t("No Cash Extortion or Extra Demands")}</h4>
                   <p className="text-zinc-600 mt-0.5">
-                    Never ask for extra fees or tips. All delivery fees are transparently handled through the QuickPress platform.
+                    {t("Never ask for extra fees or tips. All delivery fees are transparently handled through the QuickPress platform.")}
                   </p>
                 </div>
               </div>
@@ -481,9 +483,9 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
 
         {/* 4. Bottom Support CTA Card */}
         <div className="rounded-3xl border border-zinc-200/90 bg-white p-4 shadow-xs space-y-2 text-center">
-          <p className="text-xs font-black text-zinc-900">Have questions about policy or guidelines?</p>
+          <p className="text-xs font-black text-zinc-900">{t("Have questions about policy or guidelines?")}</p>
           <p className="text-[11px] text-zinc-500">
-            Our Fleet Operations Team is available 24/7 to support you.
+            {t("Our Fleet Operations Team is available 24/7 to support you.")}
           </p>
           {onOpenSupport && (
             <button
@@ -495,7 +497,7 @@ export const CaptainGuidelinesScreen: React.FC<CaptainGuidelinesScreenProps> = (
               className="w-full py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white font-black text-xs rounded-xl shadow-xs active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer mt-1"
             >
               <HelpCircle className="size-4 text-emerald-400" />
-              <span>Open 24/7 Helpline & Support Desk</span>
+              <span>{t("Open 24/7 Helpline & Support Desk")}</span>
             </button>
           )}
         </div>

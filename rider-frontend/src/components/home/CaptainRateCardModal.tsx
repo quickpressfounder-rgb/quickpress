@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { X, ShieldCheck, Info, IndianRupee } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 interface CaptainRateCardModalProps {
   isOpen: boolean;
@@ -11,6 +12,7 @@ export const CaptainRateCardModal: React.FC<CaptainRateCardModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { t } = useLanguage();
   // Safe Native Android Back Button Interception
   useEffect(() => {
     if (!isOpen) return;
@@ -56,8 +58,8 @@ export const CaptainRateCardModal: React.FC<CaptainRateCardModalProps> = ({
               <IndianRupee className="size-5 stroke-[2.2]" />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-950">Captain Rate Card</h2>
-              <p className="text-[11px] text-slate-500 font-medium">Kasganj Garment Care & Laundry Fleet</p>
+              <h2 className="text-base font-black text-slate-950">{t("Captain Rate Card")}</h2>
+              <p className="text-[11px] text-slate-500 font-medium">{t("Kasganj Garment Care & Laundry Fleet")}</p>
             </div>
           </div>
           <button
@@ -67,7 +69,7 @@ export const CaptainRateCardModal: React.FC<CaptainRateCardModalProps> = ({
               onClose();
             }}
             className="flex items-center justify-center size-8.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-90 transition cursor-pointer"
-            aria-label="Close"
+            aria-label={t("Close")}
           >
             <X className="size-4.5 stroke-[2.2]" />
           </button>
@@ -81,9 +83,9 @@ export const CaptainRateCardModal: React.FC<CaptainRateCardModalProps> = ({
               <ShieldCheck className="size-5" />
             </div>
             <div>
-              <p className="text-xs font-black">0% Platform Commission Guarantee</p>
+              <p className="text-xs font-black">{t("0% Platform Commission Guarantee")}</p>
               <p className="text-[11px] text-emerald-800 font-medium">
-                Keep 100% of your delivery fares and customer tips directly in your wallet.
+                {t("Keep 100% of your delivery fares and customer tips directly in your wallet.")}
               </p>
             </div>
           </div>
@@ -91,43 +93,43 @@ export const CaptainRateCardModal: React.FC<CaptainRateCardModalProps> = ({
           {/* Rate Breakdown Table */}
           <div className="rounded-2xl border border-slate-200/80 overflow-hidden bg-white shadow-2xs divide-y divide-slate-100 text-xs">
             <div className="flex items-center justify-between p-3.5 bg-[#F8F9FA] font-bold text-slate-700">
-              <span>Fare Component</span>
-              <span>Rate</span>
+              <span>{t("Fare Component")}</span>
+              <span>{t("Rate")}</span>
             </div>
             <div className="flex items-center justify-between p-3.5">
               <div>
-                <p className="font-bold text-slate-950">Base Fare (First 1.5 km)</p>
-                <p className="text-[11px] text-slate-500">Pickup and drop initial allocation</p>
+                <p className="font-bold text-slate-950">{t("Base Fare (First 1.5 km)")}</p>
+                <p className="text-[11px] text-slate-500">{t("Pickup and drop initial allocation")}</p>
               </div>
               <span className="font-black text-slate-950 text-sm">₹25.00</span>
             </div>
             <div className="flex items-center justify-between p-3.5">
               <div>
-                <p className="font-bold text-slate-950">Distance Fare</p>
-                <p className="text-[11px] text-slate-500">Every km beyond 1.5 km</p>
+                <p className="font-bold text-slate-950">{t("Distance Fare")}</p>
+                <p className="text-[11px] text-slate-500">{t("Every km beyond 1.5 km")}</p>
               </div>
-              <span className="font-black text-slate-950 text-sm">₹8.00 / km</span>
+              <span className="font-black text-slate-950 text-sm">{t("₹8.00 / km")}</span>
             </div>
             <div className="flex items-center justify-between p-3.5">
               <div>
-                <p className="font-bold text-slate-950">Store / Customer Waiting</p>
-                <p className="text-[11px] text-slate-500">Free first 3 mins, then per min</p>
+                <p className="font-bold text-slate-950">{t("Store / Customer Waiting")}</p>
+                <p className="text-[11px] text-slate-500">{t("Free first 3 mins, then per min")}</p>
               </div>
-              <span className="font-black text-slate-950 text-sm">₹1.00 / min</span>
+              <span className="font-black text-slate-950 text-sm">{t("₹1.00 / min")}</span>
             </div>
             <div className="flex items-center justify-between p-3.5">
               <div>
-                <p className="font-bold text-slate-950">Surge Multiplier</p>
-                <p className="text-[11px] text-slate-500">High-demand laundry peak hours</p>
+                <p className="font-bold text-slate-950">{t("Surge Multiplier")}</p>
+                <p className="text-[11px] text-slate-500">{t("High-demand laundry peak hours")}</p>
               </div>
-              <span className="font-black text-amber-700 text-sm">Up to 1.5x</span>
+              <span className="font-black text-amber-700 text-sm">{t("Up to 1.5x")}</span>
             </div>
             <div className="flex items-center justify-between p-3.5">
               <div>
-                <p className="font-bold text-slate-950">Night Delivery Bonus</p>
-                <p className="text-[11px] text-slate-500">11:00 PM to 06:00 AM</p>
+                <p className="font-bold text-slate-950">{t("Night Delivery Bonus")}</p>
+                <p className="text-[11px] text-slate-500">{t("11:00 PM to 06:00 AM")}</p>
               </div>
-              <span className="font-black text-slate-950 text-sm">+₹15 / order</span>
+              <span className="font-black text-slate-950 text-sm">{t("+₹15 / order")}</span>
             </div>
           </div>
 
@@ -135,7 +137,7 @@ export const CaptainRateCardModal: React.FC<CaptainRateCardModalProps> = ({
           <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-700">
             <Info className="size-4 shrink-0 text-slate-600 mt-0.5" />
             <p>
-              Tolls and local parking charges (if applicable) are reimbursed 100% on producing valid digital receipts.
+              {t("Tolls and local parking charges (if applicable) are reimbursed 100% on producing valid digital receipts.")}
             </p>
           </div>
         </div>
@@ -158,7 +160,7 @@ export const CaptainRateCardModal: React.FC<CaptainRateCardModalProps> = ({
             }}
             className="w-full py-3.5 bg-slate-950 hover:bg-slate-900 text-white rounded-full font-black text-sm active:scale-98 transition cursor-pointer shadow-xs"
           >
-            Got it, Captain
+            {t("Got it, Captain")}
           </button>
         </div>
       </div>

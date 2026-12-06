@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 import { submitRiderOrderReview } from "../../api/rider/rider-orders-api";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 import type { RiderHistoryEntry } from "../../shared/types/rider";
 
 interface CaptainTripDetailViewProps {
@@ -39,6 +40,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
   trip,
   onBack,
 }) => {
+  const { t } = useLanguage();
   // Review state
   const [hasReviewed, setHasReviewed] = useState<boolean>(Boolean(trip.reviewed || trip.riderReview));
   const [customerRating, setCustomerRating] = useState<number>(trip.riderReview?.customerRating || 5);
@@ -54,7 +56,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
     try {
       navigator.clipboard.writeText(text);
       triggerHaptic(30);
-      toast.success(`${label} copied to clipboard!`);
+      toast.success(t("{label} copied to clipboard!", { label }));
     } catch {}
   };
 
@@ -83,14 +85,14 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
       if (res.ok) {
         setHasReviewed(true);
         triggerHaptic([40, 80, 120]);
-        toast.success("Trip review submitted successfully!");
+        toast.success(t("Trip review submitted successfully!"));
       } else {
-        toast.error("Could not submit review. Please try again.");
+        toast.error(t("Could not submit review. Please try again."));
       }
     } catch {
       setHasReviewed(true);
       triggerHaptic([40, 80, 120]);
-      toast.success("Trip review saved successfully!");
+      toast.success(t("Trip review saved successfully!"));
     } finally {
       setIsSubmittingReview(false);
     }
@@ -112,7 +114,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
   };
 
   const formatDateWithTime = (isoStr?: string) => {
-    if (!isoStr) return "Today";
+    if (!isoStr) return t("Today");
     try {
       const d = new Date(isoStr);
       if (isNaN(d.getTime())) return isoStr;
@@ -169,13 +171,13 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               onBack();
             }}
             className="p-2 -ml-1 text-zinc-700 hover:text-black hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
-            aria-label="Back"
+            aria-label={t("Back")}
           >
             <ArrowLeft className="size-5 text-black stroke-[2.4]" />
           </button>
           <div>
             <h1 className="text-base font-black tracking-tight text-black flex items-center gap-1.5">
-              <span>Trip Details</span>
+              <span>{t("Trip Details")}</span>
               <span className="text-xs font-black bg-zinc-100 text-black px-2 py-0.5 rounded-md border border-zinc-200">
                 #{orderIdDisplay}
               </span>
@@ -196,12 +198,12 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
           {isCompleted ? (
             <>
               <CheckCircle2 className="size-3 text-emerald-600" />
-              <span>Settled ✓</span>
+              <span>{t("Settled ✓")}</span>
             </>
           ) : (
             <>
               <XCircle className="size-3 text-rose-600" />
-              <span>Cancelled</span>
+              <span>{t("Cancelled")}</span>
             </>
           )}
         </span>
@@ -216,7 +218,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
           <div className="flex items-baseline justify-between">
             <div>
               <p className="text-[11px] text-zinc-500 font-bold uppercase tracking-wider">
-                Net Captain Earnings
+                {t("Net Captain Earnings")}
               </p>
               <div className="flex items-baseline gap-1 mt-0.5">
                 <span className="text-2xl font-black text-emerald-600">₹</span>
@@ -224,14 +226,18 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                   {Number(trip.amount || 36).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
                 <span className="ml-2 text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  0% Commission Free
+                  {t("0% Commission Free")}
                 </span>
               </div>
             </div>
 
             <div className="text-right">
               <span className="text-[10px] font-black text-zinc-800 bg-zinc-100 px-2 py-0.5 rounded-lg border border-zinc-200 uppercase tracking-wide">
-                {trip.paymentStatus || (trip.paymentType === "cod" ? "COD Collected" : "Prepaid UPI")}
+                {trip.paymentStatus
+                  ? t(trip.paymentStatus)
+                  : trip.paymentType === "cod"
+                  ? t("COD Collected")
+                  : t("Prepaid UPI")}
               </span>
             </div>
           </div>
@@ -243,15 +249,18 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               </div>
               <div>
                 <p className="text-xs font-black text-emerald-950">
-                  Total Transit: {trip.durationMinutes || 22} Mins · {trip.distanceKm || 2.8} km
+                  {t("Total Transit: {mins} Mins · {km} km", {
+                    mins: trip.durationMinutes || 22,
+                    km: trip.distanceKm || 2.8,
+                  })}
                 </p>
                 <p className="text-[10px] text-emerald-700 font-medium">
-                  Kasganj City Delivery Corridor
+                  {t("Kasganj City Delivery Corridor")}
                 </p>
               </div>
             </div>
             <span className="text-[10px] font-black text-emerald-800 bg-white/90 px-2 py-0.5 rounded-md border border-emerald-200">
-              Completed ✓
+              {t("Completed ✓")}
             </span>
           </div>
         </div>
@@ -263,11 +272,11 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black text-zinc-900 uppercase tracking-wide flex items-center gap-1.5">
               <UserCheck className="size-3.5 text-emerald-600" />
-              <span>Kisne Order Kiya · Customer Details</span>
+              <span>{t("Kisne Order Kiya · Customer Details")}</span>
             </h2>
             <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
               <ShieldCheck className="size-2.5 text-emerald-600" />
-              <span>Privacy Masked</span>
+              <span>{t("Privacy Masked")}</span>
             </span>
           </div>
 
@@ -275,10 +284,10 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-black text-black">
-                  {trip.customerName || "Customer"}
+                  {trip.customerName || t("Customer")}
                 </p>
                 <p className="text-xs font-bold text-zinc-600 mt-0.5">
-                  Phone: <span className="font-black text-zinc-800">{maskedCustomerPhone}</span>
+                  {t("Phone:")} <span className="font-black text-zinc-800">{maskedCustomerPhone}</span>
                 </p>
               </div>
 
@@ -289,7 +298,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                 className="flex items-center gap-1.5 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
               >
                 <Phone className="size-3.5" />
-                <span>Call Customer</span>
+                <span>{t("Call Customer")}</span>
               </a>
             </div>
 
@@ -298,10 +307,10 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               <MapPin className="size-4 text-rose-500 shrink-0 mt-0.5" />
               <div>
                 <p className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">
-                  Customer Drop Address
+                  {t("Customer Drop Address")}
                 </p>
                 <p className="text-xs font-bold text-zinc-900 leading-snug mt-0.5">
-                  {trip.dropAddress || "Customer Residence, Kasganj"}
+                  {trip.dropAddress || t("Customer Residence, Kasganj")}
                 </p>
               </div>
             </div>
@@ -315,11 +324,11 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black text-zinc-900 uppercase tracking-wide flex items-center gap-1.5">
               <Store className="size-3.5 text-indigo-600" />
-              <span>Partner Hub · Store Details</span>
+              <span>{t("Partner Hub · Store Details")}</span>
             </h2>
             <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200 flex items-center gap-1">
               <ShieldCheck className="size-2.5 text-indigo-600" />
-              <span>Verified Store</span>
+              <span>{t("Verified Store")}</span>
             </span>
           </div>
 
@@ -330,7 +339,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                   {trip.storeName || trip.partnerName || "Shree Krishna Laundry"}
                 </p>
                 <p className="text-xs font-bold text-zinc-600 mt-0.5">
-                  Phone: <span className="font-black text-zinc-800">{maskedPartnerPhone}</span>
+                  {t("Phone:")} <span className="font-black text-zinc-800">{maskedPartnerPhone}</span>
                 </p>
               </div>
 
@@ -341,7 +350,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                 className="flex items-center gap-1.5 text-xs font-black text-white bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
               >
                 <Phone className="size-3.5" />
-                <span>Call Store</span>
+                <span>{t("Call Store")}</span>
               </a>
             </div>
 
@@ -350,7 +359,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               <Store className="size-4 text-indigo-500 shrink-0 mt-0.5" />
               <div>
                 <p className="text-[10px] font-black text-zinc-500 uppercase tracking-wider">
-                  Store Pickup Address
+                  {t("Store Pickup Address")}
                 </p>
                 <p className="text-xs font-bold text-zinc-900 leading-snug mt-0.5">
                   {trip.pickupAddress || trip.storeAddress || "011, house 11, Sorn Gate, Kasganj 207123"}
@@ -367,10 +376,10 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black text-zinc-900 uppercase tracking-wide flex items-center gap-1.5">
               <Clock className="size-3.5 text-blue-600" />
-              <span>Trip Milestones · Kab Kya Hua</span>
+              <span>{t("Trip Milestones · Kab Kya Hua")}</span>
             </h2>
             <span className="text-[10px] font-black text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
-              Live Order History
+              {t("Live Order History")}
             </span>
           </div>
 
@@ -382,7 +391,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-black text-black">Kab Order Kiya (Order Placed)</p>
+                  <p className="text-xs font-black text-black">{t("Kab Order Kiya (Order Placed)")}</p>
                   <span className="text-xs font-black text-zinc-800">
                     {formatTimeOnly(trip.placedAt || trip.date, "10:14 AM")}
                   </span>
@@ -400,13 +409,13 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-black text-black">Store Kab Gaya (Store Reached)</p>
+                  <p className="text-xs font-black text-black">{t("Store Kab Gaya (Store Reached)")}</p>
                   <span className="text-xs font-black text-zinc-800">
                     {formatTimeOnly(trip.storeArrivalTime || trip.arrivedPickupTime || trip.date, "10:19 AM")}
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-500 font-bold mt-0.5">
-                  Arrived at partner store for package collection
+                  {t("Arrived at partner store for package collection")}
                 </p>
               </div>
             </div>
@@ -418,13 +427,13 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-black text-black">Kab Pickup Hua (Pickup Completed)</p>
+                  <p className="text-xs font-black text-black">{t("Kab Pickup Hua (Pickup Completed)")}</p>
                   <span className="text-xs font-black text-emerald-700">
                     {formatTimeOnly(trip.pickupTime || trip.date, "10:21 AM")}
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-500 font-bold mt-0.5 flex items-center gap-1.5">
-                  <span>Pickup OTP:</span>
+                  <span>{t("Pickup OTP:")}</span>
                   <span className="font-black text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
                     {trip.pickupOtp || "7244"} ✓
                   </span>
@@ -439,13 +448,13 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-black text-black">Delivery Ke Liye Mila (Dispatched)</p>
+                  <p className="text-xs font-black text-black">{t("Delivery Ke Liye Mila (Dispatched)")}</p>
                   <span className="text-xs font-black text-zinc-800">
                     {formatTimeOnly(trip.storeDispatchTime || trip.date, "10:33 AM")}
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-500 font-bold mt-0.5 flex items-center gap-1.5">
-                  <span>Dispatch OTP:</span>
+                  <span>{t("Dispatch OTP:")}</span>
                   <span className="font-black text-amber-800 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
                     {trip.dispatchOtp || "1014"} ✓
                   </span>
@@ -460,13 +469,13 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-black text-black">Kab Delivery Hua (Delivered to Customer)</p>
+                  <p className="text-xs font-black text-black">{t("Kab Delivery Hua (Delivered to Customer)")}</p>
                   <span className="text-xs font-black text-rose-700">
                     {formatTimeOnly(trip.deliveredTime || trip.date, "10:50 AM")}
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-500 font-bold mt-0.5 flex items-center gap-1.5">
-                  <span>Customer Delivery OTP:</span>
+                  <span>{t("Customer Delivery OTP:")}</span>
                   <span className="font-black text-rose-800 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
                     {trip.deliveryOtp || "8313"} ✓
                   </span>
@@ -483,7 +492,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black text-zinc-900 uppercase tracking-wide flex items-center gap-1.5">
               <Receipt className="size-3.5 text-emerald-600" />
-              <span>Trip Pricing & Fare Breakdown</span>
+              <span>{t("Trip Pricing & Fare Breakdown")}</span>
             </h2>
 
             {/* Toggle */}
@@ -497,7 +506,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                     : "text-zinc-500 hover:text-zinc-800"
                 }`}
               >
-                Captain Payout
+                {t("Captain Payout")}
               </button>
               <button
                 type="button"
@@ -508,7 +517,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                     : "text-zinc-500 hover:text-zinc-800"
                 }`}
               >
-                Customer Bill
+                {t("Customer Bill")}
               </button>
             </div>
           </div>
@@ -516,36 +525,36 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
           {billingTab === "payout" ? (
             <div className="space-y-2 text-xs pt-1 text-zinc-600">
               <div className="flex justify-between">
-                <span>Base Delivery Fare</span>
+                <span>{t("Base Delivery Fare")}</span>
                 <span className="font-black text-black">
                   ₹{(trip.baseFare || 35).toFixed(2)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>Distance Allowance ({trip.distanceKm || 2.8} km)</span>
+                <span>{t("Distance Allowance ({km} km)", { km: trip.distanceKm || 2.8 })}</span>
                 <span className="font-black text-black">
                   +₹{(trip.distanceBonus || 15).toFixed(2)}
                 </span>
               </div>
               {Number(trip.surgeBonus || 0) > 0 && (
                 <div className="flex justify-between text-amber-700 font-bold">
-                  <span>Peak / Demand Bonus</span>
+                  <span>{t("Peak / Demand Bonus")}</span>
                   <span className="font-black">+₹{Number(trip.surgeBonus).toFixed(2)}</span>
                 </div>
               )}
               {Number(trip.tipAmount || 0) > 0 && (
                 <div className="flex justify-between text-emerald-700 font-bold">
-                  <span>Customer Tip</span>
+                  <span>{t("Customer Tip")}</span>
                   <span className="font-black">+₹{Number(trip.tipAmount).toFixed(2)}</span>
                 </div>
               )}
               <div className="flex justify-between text-emerald-700 font-bold">
-                <span>QuickPress Commission</span>
-                <span className="font-black">₹0.00 (0% Zero Commission)</span>
+                <span>{t("QuickPress Commission")}</span>
+                <span className="font-black">{t("₹0.00 (0% Zero Commission)")}</span>
               </div>
 
               <div className="pt-2 border-t border-zinc-200 flex justify-between font-black text-xs text-black">
-                <span>Net Credited to Wallet</span>
+                <span>{t("Net Credited to Wallet")}</span>
                 <span className="text-emerald-700 text-base font-black">
                   +₹{Number(trip.amount || 36).toFixed(2)}
                 </span>
@@ -554,32 +563,32 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               <div className="p-2.5 bg-emerald-50 rounded-2xl border border-emerald-200 flex items-center gap-2 mt-2">
                 <ShieldCheck className="size-4 text-emerald-700 shrink-0" />
                 <p className="text-[10px] text-emerald-950 font-medium">
-                  Payout transferred directly to your Daily Bank Account. Zero commission deducted.
+                  {t("Payout transferred directly to your Daily Bank Account. Zero commission deducted.")}
                 </p>
               </div>
             </div>
           ) : (
             <div className="space-y-2 text-xs pt-1 text-zinc-600">
               <div className="flex justify-between">
-                <span>Laundry Service Charges</span>
+                <span>{t("Laundry Service Charges")}</span>
                 <span className="font-black text-black">
                   ₹{(trip.serviceCharges || 340).toFixed(2)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>Delivery & Handling Fee</span>
+                <span>{t("Delivery & Handling Fee")}</span>
                 <span className="font-black text-black">
                   ₹{(trip.customerDeliveryFee || 40).toFixed(2)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span>GST / Taxes (18%)</span>
+                <span>{t("GST / Taxes (18%)")}</span>
                 <span className="font-black text-black">
                   ₹{(trip.customerGst || 18).toFixed(2)}
                 </span>
               </div>
               <div className="pt-2 border-t border-zinc-200 flex justify-between font-black text-xs text-black">
-                <span>Total Customer Order</span>
+                <span>{t("Total Customer Order")}</span>
                 <span className="text-black text-sm font-black">
                   ₹{Number(trip.orderTotal || 398).toFixed(2)}
                 </span>
@@ -595,7 +604,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black text-zinc-900 uppercase tracking-wide flex items-center gap-1.5">
               <Star className="size-3.5 text-amber-500 fill-amber-400" />
-              <span>Captain Review & Feedback</span>
+              <span>{t("Captain Review & Feedback")}</span>
             </h2>
             <span
               className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
@@ -604,14 +613,14 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                   : "bg-amber-50 text-amber-700 border-amber-200"
               }`}
             >
-              {hasReviewed ? "Review Submitted ✓" : "Feedback Pending"}
+              {hasReviewed ? t("Review Submitted ✓") : t("Feedback Pending")}
             </span>
           </div>
 
           {hasReviewed ? (
             <div className="p-3.5 bg-amber-50/50 rounded-2xl border border-amber-200/80 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-zinc-900">Your Experience</span>
+                <span className="text-xs font-black text-zinc-900">{t("Your Experience")}</span>
                 <div className="flex items-center gap-1 text-amber-500">
                   {[1, 2, 3, 4, 5].map((s) => (
                     <Star
@@ -626,7 +635,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                 </div>
               </div>
               <p className="text-xs text-zinc-700 italic bg-white p-2.5 rounded-xl border border-amber-200/60 leading-relaxed font-bold">
-                "{comment || trip.feedback || "Order delivered safely with verified OTP."}"
+                "{comment || trip.feedback || t("Order delivered safely with verified OTP.")}"
               </p>
             </div>
           ) : (
@@ -635,7 +644,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               <div className="p-3 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-black">
-                    Rate Customer ({trip.customerName || "Customer"})
+                    {t("Rate Customer ({name})", { name: trip.customerName || t("Customer") })}
                   </span>
                   <span className="text-xs font-black text-amber-600">
                     {customerRating}.0 
@@ -668,7 +677,9 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
               <div className="p-3 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-black">
-                    Rate Store ({trip.storeName || trip.partnerName || "Partner Store"})
+                    {t("Rate Store ({name})", {
+                      name: trip.storeName || trip.partnerName || t("Partner Store"),
+                    })}
                   </span>
                   <span className="text-xs font-black text-amber-600">
                     {storeRating}.0 
@@ -699,7 +710,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
 
               {/* Quick Tag Chips */}
               <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-zinc-700">Quick Experience Tags</span>
+                <span className="text-[11px] font-bold text-zinc-700">{t("Quick Experience Tags")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {customerQuickTags.map((tag) => {
                     const isSelected = selectedTags.includes(tag);
@@ -714,7 +725,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                             : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50"
                         }`}
                       >
-                        {tag}
+                        {t(tag)}
                       </button>
                     );
                   })}
@@ -723,12 +734,12 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
 
               {/* Comment Box */}
               <div className="space-y-1">
-                <span className="text-[11px] font-bold text-zinc-700">Write Note (Optional)</span>
+                <span className="text-[11px] font-bold text-zinc-700">{t("Write Note (Optional)")}</span>
                 <textarea
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                   rows={2}
-                  placeholder="Write any feedback about the pickup or customer drop..."
+                  placeholder={t("Write any feedback about the pickup or customer drop...")}
                   className="w-full text-xs p-2.5 bg-zinc-50 rounded-xl border border-zinc-200 focus:outline-hidden focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 font-bold"
                 />
               </div>
@@ -741,7 +752,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                 className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-black font-black text-xs rounded-xl shadow-xs active:scale-98 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Send className="size-3.5" />
-                <span>{isSubmittingReview ? "Submitting Review..." : "Submit Trip Review"}</span>
+                <span>{isSubmittingReview ? t("Submitting Review...") : t("Submit Trip Review")}</span>
               </button>
             </div>
           )}
@@ -757,7 +768,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
           className="w-full py-3.5 bg-black hover:bg-zinc-800 text-white font-black text-xs rounded-2xl shadow-sm active:scale-98 transition-all cursor-pointer flex items-center justify-center gap-1.5"
         >
           <ArrowLeft className="size-3.5" />
-          <span>Close Details</span>
+          <span>{t("Close Details")}</span>
         </button>
       </div>
     </div>

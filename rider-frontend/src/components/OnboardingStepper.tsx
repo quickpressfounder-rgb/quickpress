@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { useLanguage } from "../lib/i18n";
 
 export type OnboardingStep = 1 | 2 | 3 | 4;
 
@@ -15,8 +16,9 @@ const STEPS = [
 ];
 
 export function OnboardingStepper({ currentStep, onStepClick }: StepperProps) {
+  const { t } = useLanguage();
   return (
-    <nav aria-label="Onboarding Progress" className="w-full py-2">
+    <nav aria-label={t("Onboarding Progress")} className="w-full py-2">
       <div className="flex items-center justify-between gap-1 overflow-x-auto no-scrollbar py-1">
         {STEPS.map((step) => {
           const isCompleted = step.id < currentStep;
@@ -42,7 +44,7 @@ export function OnboardingStepper({ currentStep, onStepClick }: StepperProps) {
                   <span className="size-1.5 rounded-full bg-emerald-600" />
                 ) : null}
                 <span>
-                  {step.id} {step.label}
+                  {step.id} {t(step.label)}
                 </span>
               </button>
 

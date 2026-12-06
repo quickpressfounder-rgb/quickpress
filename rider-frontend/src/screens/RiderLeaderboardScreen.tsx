@@ -54,7 +54,7 @@ export function RiderLeaderboardScreen() {
           toast.success(t("leaderboard.synced") || "Leaderboard Updated");
         }
       } catch {
-        toast.error("Failed to load leaderboard");
+        toast.error(t("Failed to load leaderboard"));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -88,7 +88,7 @@ export function RiderLeaderboardScreen() {
               type="button"
               onClick={() => navigate({ to: "/dashboard" })}
               className="p-1.5 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
-              aria-label="Back"
+              aria-label={t("common.back", "Back")}
             >
               <ArrowLeft className="size-6 text-zinc-950 stroke-[2.2]" />
             </button>
@@ -99,7 +99,7 @@ export function RiderLeaderboardScreen() {
               </h1>
               <p className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1">
                 <MapPin className="size-3 text-amber-500" />
-                <span>{data?.city || captainCity} Hub · Real Captains</span>
+                <span>{t("{city} Hub · Real Captains", { city: data?.city || captainCity })}</span>
               </p>
             </div>
           </div>
@@ -114,7 +114,7 @@ export function RiderLeaderboardScreen() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 active:scale-95 transition-all text-xs font-bold text-zinc-900 shadow-2xs cursor-pointer"
             >
               <Headphones className="size-3.5 text-zinc-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
 
             <button
@@ -122,7 +122,8 @@ export function RiderLeaderboardScreen() {
               onClick={() => loadData(true)}
               disabled={refreshing}
               className="p-2 text-black hover:bg-zinc-100 rounded-xl active:scale-95 transition-all"
-              title="Refresh Leaderboard"
+              title={t("Refresh Leaderboard")}
+              aria-label={t("Refresh Leaderboard")}
             >
               <RefreshCw className={`size-4 text-black ${refreshing ? "animate-spin text-amber-600" : ""}`} />
             </button>
@@ -132,9 +133,9 @@ export function RiderLeaderboardScreen() {
         {/* 3 Sub-Tabs matching Wallet Screen with Solid Yellow Underline */}
         <div className="grid grid-cols-3 text-center text-sm font-bold border-t border-zinc-100">
           {[
-            { id: "today", label: "Today" },
-            { id: "weekly", label: "This Week" },
-            { id: "all_time", label: "All Time" },
+            { id: "today", label: t("leaderboard.today", "Today") },
+            { id: "weekly", label: t("This Week") },
+            { id: "all_time", label: t("leaderboard.allTime", "All Time") },
           ].map((tab) => {
             const active = period === tab.id;
             return (
@@ -168,9 +169,9 @@ export function RiderLeaderboardScreen() {
         <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
           <div className="p-4 space-y-1">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-zinc-500">Your Current City Ranking</p>
+              <p className="text-xs font-semibold text-zinc-500">{t("Your Current City Ranking")}</p>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-800 border border-emerald-200">
-                Active Contender ✓
+                {t("Active Contender ✓")}
               </span>
             </div>
             <div className="flex items-center gap-3 pt-1">
@@ -179,10 +180,10 @@ export function RiderLeaderboardScreen() {
               </div>
               <div>
                 <h2 className="text-2xl font-black text-zinc-950 tracking-tight">
-                  Rank #{myRank?.rank ?? 1}
+                  {t("Rank #{rank}", { rank: myRank?.rank ?? 1 })}
                 </h2>
                 <p className="text-[11px] text-zinc-500 font-medium">
-                  {myRank?.bonusStatus || "Complete rides to climb the podium!"}
+                  {myRank?.bonusStatus || t("Complete rides to climb the podium!")}
                 </p>
               </div>
             </div>
@@ -191,16 +192,16 @@ export function RiderLeaderboardScreen() {
           {/* Quick Metrics Bar with Hairline Dividers */}
           <div className="grid grid-cols-3 divide-x divide-zinc-100 border-t border-zinc-100 bg-zinc-50/50 text-center py-3">
             <div>
-              <p className="text-[10px] text-zinc-500 font-bold uppercase">Completed Trips</p>
-              <p className="text-sm font-black text-zinc-950 mt-0.5">{myRank?.trips ?? 0} Rides</p>
+              <p className="text-[10px] text-zinc-500 font-bold uppercase">{t("Completed Trips")}</p>
+              <p className="text-sm font-black text-zinc-950 mt-0.5">{t("{count} Rides", { count: myRank?.trips ?? 0 })}</p>
             </div>
             <div>
-              <p className="text-[10px] text-zinc-500 font-bold uppercase">Estimated Pay</p>
+              <p className="text-[10px] text-zinc-500 font-bold uppercase">{t("Estimated Pay")}</p>
               <p className="text-sm font-black text-emerald-700 mt-0.5">₹{Number(myRank?.earnings ?? 0).toFixed(0)}</p>
             </div>
             <div>
-              <p className="text-[10px] text-zinc-500 font-bold uppercase">Gap to Next</p>
-              <p className="text-sm font-black text-amber-700 mt-0.5">{myRank?.gapToNextRank ?? 0} Trips</p>
+              <p className="text-[10px] text-zinc-500 font-bold uppercase">{t("Gap to Next")}</p>
+              <p className="text-sm font-black text-amber-700 mt-0.5">{t("{count} Trips", { count: myRank?.gapToNextRank ?? 0 })}</p>
             </div>
           </div>
         </div>
@@ -211,10 +212,10 @@ export function RiderLeaderboardScreen() {
             <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
               <div className="flex items-center gap-1.5">
                 <Crown className="size-4 text-amber-500" />
-                <h3 className="text-xs font-black text-zinc-900">City Podium Champions</h3>
+                <h3 className="text-xs font-black text-zinc-900">{t("City Podium Champions")}</h3>
               </div>
               <span className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                Weekly Prize Pool
+                {t("leaderboard.prizePool", "Weekly Prize Pool")}
               </span>
             </div>
 
@@ -238,16 +239,16 @@ export function RiderLeaderboardScreen() {
                     {rank2.name.replace(" (You)", "")}
                   </p>
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md tracking-tight">
-                    {rank2.trips} Trips
+                    {t("{count} Trips", { count: rank2.trips })}
                   </span>
                   <div className="w-full h-16 bg-zinc-100 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-zinc-300 p-1">
                     <span className="text-xs font-bold font-mono">#2</span>
-                    <span className="text-[10px] font-bold text-zinc-700">₹300 Prize</span>
+                    <span className="text-[10px] font-bold text-zinc-700">{t("₹300 Prize")}</span>
                   </div>
                 </div>
               ) : (
                 <div className="h-16 bg-zinc-50 rounded-t-2xl border border-dashed border-zinc-200 flex items-center justify-center text-[10px] text-zinc-400">
-                  Rank #2
+                  {t("Rank #{rank}", { rank: 2 })}
                 </div>
               )}
 
@@ -273,16 +274,16 @@ export function RiderLeaderboardScreen() {
                     {rank1.name.replace(" (You)", "")}
                   </p>
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md tracking-tight">
-                    {rank1.trips} Trips
+                    {t("{count} Trips", { count: rank1.trips })}
                   </span>
                   <div className="w-full h-22 bg-amber-50 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-amber-400 p-1 shadow-2xs">
                     <span className="text-xs font-bold font-mono">#1</span>
-                    <span className="text-[10px] font-black text-amber-950">₹500 Prize</span>
+                    <span className="text-[10px] font-black text-amber-950">{t("₹500 Prize")}</span>
                   </div>
                 </div>
               ) : (
                 <div className="h-22 bg-amber-50/50 rounded-t-2xl border border-dashed border-amber-200 flex items-center justify-center text-[10px] text-amber-600 font-bold">
-                  Rank #1
+                  {t("Rank #{rank}", { rank: 1 })}
                 </div>
               )}
 
@@ -305,16 +306,16 @@ export function RiderLeaderboardScreen() {
                     {rank3.name.replace(" (You)", "")}
                   </p>
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md tracking-tight">
-                    {rank3.trips} Trips
+                    {t("{count} Trips", { count: rank3.trips })}
                   </span>
                   <div className="w-full h-12 bg-amber-50/60 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-amber-300 p-1">
                     <span className="text-xs font-bold font-mono">#3</span>
-                    <span className="text-[10px] font-bold text-amber-900">₹150 Prize</span>
+                    <span className="text-[10px] font-bold text-amber-900">{t("₹150 Prize")}</span>
                   </div>
                 </div>
               ) : (
                 <div className="h-12 bg-zinc-50 rounded-t-2xl border border-dashed border-zinc-200 flex items-center justify-center text-[10px] text-zinc-400">
-                  Rank #3
+                  {t("Rank #{rank}", { rank: 3 })}
                 </div>
               )}
             </div>
@@ -323,10 +324,10 @@ export function RiderLeaderboardScreen() {
           <div className="p-8 bg-white rounded-3xl border border-zinc-200 text-center space-y-2">
             <Trophy className="size-10 text-amber-400 mx-auto" />
             <p className="text-xs font-black text-zinc-800">
-              No delivery records yet for this period
+              {t("No delivery records yet for this period")}
             </p>
             <p className="text-[11px] text-zinc-400 max-w-xs mx-auto">
-              Complete trips today to claim your position on the Kasganj city podium!
+              {t("Complete trips today to claim your position on the Kasganj city podium!")}
             </p>
           </div>
         )}
@@ -340,14 +341,14 @@ export function RiderLeaderboardScreen() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h4 className="text-sm font-black text-zinc-950 leading-snug">
-                  Weekly ₹1,000 Prize Pool
+                  {t("Weekly ₹1,000 Prize Pool")}
                 </h4>
                 <span className="text-[9px] font-black uppercase px-1.5 py-0.5 bg-amber-100 text-amber-900 rounded border border-amber-300">
-                  Active
+                  {t("Active")}
                 </span>
               </div>
               <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
-                Top 3 Captains win cash prizes directly into wallet every Sunday
+                {t("Top 3 Captains win cash prizes directly into wallet every Sunday")}
               </p>
             </div>
           </div>
@@ -359,14 +360,14 @@ export function RiderLeaderboardScreen() {
           <div className="flex items-center justify-between px-1">
             <h3 className="text-xs font-black text-zinc-900 flex items-center gap-1.5 uppercase tracking-wide">
               <Medal className="size-4 text-emerald-600" />
-              <span>All Ranked City Captains ({leaderboard.length})</span>
+              <span>{t("All Ranked City Captains ({count})", { count: leaderboard.length })}</span>
             </h3>
-            <span className="text-[11px] font-bold text-zinc-400">Kasganj Zone</span>
+            <span className="text-[11px] font-bold text-zinc-400">{t("Kasganj Zone")}</span>
           </div>
 
           {leaderboard.length === 0 ? (
             <div className="p-6 bg-white rounded-2xl border border-zinc-200 text-center text-xs text-zinc-400 font-medium shadow-2xs">
-              Start delivering to appear on the city rank board!
+              {t("Start delivering to appear on the city rank board!")}
             </div>
           ) : (
             <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden divide-y divide-zinc-100">
@@ -409,7 +410,7 @@ export function RiderLeaderboardScreen() {
                           </p>
                           {isMe && (
                             <span className="text-[9px] font-black uppercase px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded">
-                              You
+                              {t("You")}
                             </span>
                           )}
                         </div>
@@ -421,7 +422,7 @@ export function RiderLeaderboardScreen() {
                           <span>•</span>
                           <span>{captain.city || captainCity}</span>
                           <span>•</span>
-                          <span className="text-zinc-600 font-semibold">{captain.badge || "Verified"}</span>
+                          <span className="text-zinc-600 font-semibold">{captain.badge || t("Verified")}</span>
                         </div>
                       </div>
                     </div>
@@ -429,7 +430,7 @@ export function RiderLeaderboardScreen() {
                     {/* Right Score */}
                     <div className="text-right shrink-0 pl-2">
                       <p className="text-sm font-black text-zinc-950 tracking-tight">
-                        {captain.trips} Trips
+                        {t("{count} Trips", { count: captain.trips })}
                       </p>
                       <p className="text-[11px] text-emerald-700 font-bold tracking-tight">
                         ₹{Number(captain.earnings || 0).toFixed(0)}

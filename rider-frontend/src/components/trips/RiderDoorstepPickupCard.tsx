@@ -11,6 +11,7 @@ import {
   Info,
   ShieldCheck,
 } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 export interface GarmentOrderItem {
   name?: string;
@@ -50,6 +51,7 @@ export function RiderDoorstepPickupCard({
   items = [],
   isVerified = false,
 }: RiderDoorstepPickupCardProps) {
+  const { t } = useLanguage();
   const expectedPieces = initialPiecesCount ?? rawExpectedPieces ?? 1;
   const [showItemsList, setShowItemsList] = useState(false);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
@@ -116,10 +118,10 @@ export function RiderDoorstepPickupCard({
           </div>
           <div>
             <h4 className="text-xs font-black text-slate-900 leading-tight">
-              Doorstep Garment Intake & Bag Seal
+              {t("Doorstep Garment Intake & Bag Seal")}
             </h4>
             <p className="text-[10.5px] font-medium text-slate-500">
-              कस्टमर के सामने कपड़े गिनकर बैग सील करें
+              {t("कस्टमर के सामने कपड़े गिनकर बैग सील करें")}
             </p>
           </div>
         </div>
@@ -127,16 +129,16 @@ export function RiderDoorstepPickupCard({
         {isVerified ? (
           <span className="inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">
             <CheckCircle2 className="size-3" />
-            Verified
+            {t("Verified")}
           </span>
         ) : hasDiscrepancy ? (
           <span className="inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
             <AlertTriangle className="size-3" />
-            Count Differs
+            {t("Count Differs")}
           </span>
         ) : (
           <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-            Step 1 of 2
+            {t("Step 1 of 2")}
           </span>
         )}
       </div>
@@ -146,8 +148,10 @@ export function RiderDoorstepPickupCard({
         <div className="p-2.5 bg-amber-50/90 border border-amber-200 rounded-2xl flex items-start gap-2 text-amber-950">
           <Info className="size-4 shrink-0 mt-0.5 text-amber-700" />
           <p className="text-[11px] font-medium leading-snug">
-            Customer booked <span className="font-black">{expectedPieces} pcs</span>, but counted is{" "}
-            <span className="font-black">{doorstepPieces} pcs</span>. Please confirm with customer before sealing.
+            {t("Customer booked {expected} pcs, but counted is {counted} pcs. Please confirm with customer before sealing.", {
+              expected: expectedPieces,
+              counted: doorstepPieces,
+            })}
           </p>
         </div>
       )}
@@ -157,26 +161,28 @@ export function RiderDoorstepPickupCard({
         {/* Pieces Counter */}
         <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/90">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-700">Garment Count</span>
-            <span className="text-[10px] font-black text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200">Exp: {expectedPieces}</span>
+            <span className="text-[11px] font-bold text-slate-700">{t("Garment Count")}</span>
+            <span className="text-[10px] font-black text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+              {t("Exp: {count}", { count: expectedPieces })}
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <button
               type="button"
               onClick={() => setDoorstepPieces((p) => Math.max(1, p - 1))}
               className="size-8 rounded-xl bg-white border border-slate-200 flex items-center justify-center font-black text-slate-900 active:scale-95 transition-all text-base cursor-pointer shadow-2xs hover:bg-slate-100"
-              title="Decrease pieces"
+              title={t("Decrease pieces")}
             >
               -
             </button>
             <span className="font-mono text-base font-black text-slate-950">
-              {doorstepPieces} pcs
+              {t("{count} pcs", { count: doorstepPieces })}
             </span>
             <button
               type="button"
               onClick={() => setDoorstepPieces((p) => p + 1)}
               className="size-8 rounded-xl bg-white border border-slate-200 flex items-center justify-center font-black text-slate-900 active:scale-95 transition-all text-base cursor-pointer shadow-2xs hover:bg-slate-100"
-              title="Increase pieces"
+              title={t("Increase pieces")}
             >
               +
             </button>
@@ -186,15 +192,15 @@ export function RiderDoorstepPickupCard({
         {/* Bag Seal Tag ID */}
         <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/90">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-slate-700">Bag Seal Tag</span>
+            <span className="text-[11px] font-bold text-slate-700">{t("Bag Seal Tag")}</span>
             <button
               type="button"
               onClick={handleGenerateAutoTag}
               className="inline-flex items-center gap-1 text-[10px] font-black text-slate-900 bg-slate-200 hover:bg-slate-300 px-2 py-0.5 rounded-lg active:scale-95 transition-all cursor-pointer"
-              title="Generate Random Tag Code"
+              title={t("Generate Random Tag Code")}
             >
               <Sparkles className="size-2.5" />
-              <span>Auto</span>
+              <span>{t("Auto")}</span>
             </button>
           </div>
           <input
@@ -216,7 +222,7 @@ export function RiderDoorstepPickupCard({
             onClick={() => setShowItemsList((prev) => !prev)}
             className="w-full flex items-center justify-between py-1 px-2 text-[11px] font-bold text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
           >
-            <span>Booked Item Manifest ({items.length} items)</span>
+            <span>{t("Booked Item Manifest ({count} items)", { count: items.length })}</span>
             {showItemsList ? (
               <ChevronUp className="size-3.5 text-slate-500" />
             ) : (
@@ -228,7 +234,7 @@ export function RiderDoorstepPickupCard({
             <div className="mt-1.5 p-2.5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1.5 max-h-36 overflow-y-auto">
               {items.map((item, idx) => {
                 const count = Number(item.quantity || item.qty || 1);
-                const title = item.title || item.name || `Garment #${idx + 1}`;
+                const title = item.title || item.name || t("Garment #{num}", { num: idx + 1 });
                 return (
                   <div
                     key={idx}
@@ -267,15 +273,18 @@ export function RiderDoorstepPickupCard({
             <div className="flex items-center gap-2.5">
               <img
                 src={bagPhotoUrl}
-                alt="Sealed bag proof"
+                alt={t("Sealed bag proof")}
                 className="size-11 rounded-xl object-cover border border-slate-200 shadow-2xs"
               />
               <div>
                 <span className="text-[11px] font-black text-slate-900 block leading-tight">
-                  Sealed Bag Photo Saved
+                  {t("Sealed Bag Photo Saved")}
                 </span>
                 <span className="text-[10px] font-medium text-slate-500">
-                  Tag: {bagTagCode || "Pending"} • {doorstepPieces} pcs
+                  {t("Tag: {tag} • {count} pcs", {
+                    tag: bagTagCode || t("Pending"),
+                    count: doorstepPieces,
+                  })}
                 </span>
               </div>
             </div>
@@ -283,7 +292,7 @@ export function RiderDoorstepPickupCard({
               type="button"
               onClick={() => setBagPhotoUrl && setBagPhotoUrl("")}
               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
-              title="Remove photo"
+              title={t("Remove photo")}
             >
               <X className="size-4" />
             </button>
@@ -297,7 +306,7 @@ export function RiderDoorstepPickupCard({
           >
             <Camera className="size-4 text-slate-600" />
             <span>
-              {isCompressingPhoto ? "Compressing Photo..." : "Take Bag Seal Photo (Optional)"}
+              {isCompressingPhoto ? t("Compressing Photo...") : t("Take Bag Seal Photo (Optional)")}
             </span>
           </button>
         )}
@@ -308,7 +317,7 @@ export function RiderDoorstepPickupCard({
         type="text"
         value={doorstepNotes}
         onChange={(e) => setDoorstepNotes(e.target.value)}
-        placeholder="Notes (optional): e.g. white shirt collar stain, torn pocket..."
+        placeholder={t("Notes (optional): e.g. white shirt collar stain, torn pocket...")}
         className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-900 transition-all shadow-2xs font-medium"
       />
 
@@ -317,14 +326,14 @@ export function RiderDoorstepPickupCard({
         <div className="flex items-center justify-between text-[11px] font-black text-emerald-950">
           <span className="flex items-center gap-1.5">
             <ShieldCheck className="size-3.5 text-emerald-700" />
-            <span>Customer Intake Consent</span>
+            <span>{t("Customer Intake Consent")}</span>
           </span>
           <span className="text-[10px] text-emerald-800 font-bold">
-            {doorstepPieces} Pcs Counted
+            {t("{count} Pcs Counted", { count: doorstepPieces })}
           </span>
         </div>
         <p className="text-[10px] text-emerald-900/80 leading-relaxed font-medium">
-          Customer has physically verified the piece count and acknowledged any noted tears, stains or color bleed risks. Handover OTP serves as digital legal consent.
+          {t("Customer has physically verified the piece count and acknowledged any noted tears, stains or color bleed risks. Handover OTP serves as digital legal consent.")}
         </p>
       </div>
     </div>

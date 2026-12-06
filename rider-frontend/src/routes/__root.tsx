@@ -204,6 +204,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 import { GlobalOrderDispatchListener } from "@/components/orders/GlobalOrderDispatchListener";
 import { CapacitorBackHandler } from "@/components/common/CapacitorBackHandler";
+import { CaptainLanguageModal } from "@/components/common/CaptainLanguageModal";
 import { Toaster } from "@/shared/ui/sonner";
 import { installGlobalAudioUnlocker } from "@/lib/captain-audio";
 
@@ -225,6 +226,7 @@ function RootComponent() {
       <LanguageProvider>
         <RiderProvider>
           <CapacitorBackHandler />
+          <CaptainLanguageModal />
           <GlobalOrderDispatchListener />
           <Outlet />
           <Toaster />

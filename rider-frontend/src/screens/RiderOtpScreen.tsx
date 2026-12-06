@@ -130,7 +130,7 @@ export function RiderOtpScreen() {
       }
     } catch (err: any) {
       setIsInvalid(true);
-      const msg = err?.message || "Invalid OTP code. Please enter valid 6-digit OTP.";
+      const msg = err?.message || t("Invalid OTP code. Please enter valid 6-digit OTP.");
       setInvalidMsg(msg);
       toast.error(msg);
     } finally {
@@ -234,7 +234,7 @@ export function RiderOtpScreen() {
     if (timer > 0 || resending) return;
     const effectivePhone = targetPhone || phone;
     if (!effectivePhone) {
-      toast.error("Phone number missing. Please login again.");
+      toast.error(t("Phone number missing. Please login again."));
       navigate({ to: "/auth" });
       return;
     }
@@ -246,10 +246,10 @@ export function RiderOtpScreen() {
       setInvalidMsg(null);
       lastAttemptedCodeRef.current = "";
       setDigits(["", "", "", "", "", ""]);
-      toast.success("New OTP sent on WhatsApp! Please check your WhatsApp.");
+      toast.success(t("New OTP sent on WhatsApp! Please check your WhatsApp."));
       inputRefs.current[0]?.focus();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to resend OTP");
+      toast.error(err?.message || t("Failed to resend OTP"));
     } finally {
       setResending(false);
     }
@@ -272,19 +272,19 @@ export function RiderOtpScreen() {
             type="button"
             onClick={() => navigate({ to: "/auth" })}
             className="flex items-center justify-center w-10 h-10 -ml-2 rounded-full hover:bg-neutral-100 text-neutral-900 active:scale-95 transition-transform"
-            aria-label="Go Back"
+            aria-label={t("Go Back")}
           >
             <ArrowLeft className="w-6 h-6 stroke-[2.4]" />
           </button>
 
           <span className="text-[11px] font-black px-2.5 py-1 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-full">
-            Step 2 of 2
+            {t("Step 2 of 2")}
           </span>
         </div>
 
         {/* Official QuickPress Brand Logo */}
         <div className="pt-2 pb-6">
-          <QuickPressLogo size="lg" showSubtitle={true} subtitleText="DELIVERY PARTNER" />
+          <QuickPressLogo size="lg" showSubtitle={true} subtitleText={t("app.partner", "DELIVERY PARTNER")} />
         </div>
 
         {/* Heading & Subtitle */}
@@ -343,7 +343,7 @@ export function RiderOtpScreen() {
             <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-left animate-in fade-in slide-in-from-top-1">
               <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
               <p className="text-xs font-bold text-red-700 leading-tight">
-                {invalidMsg || "Invalid OTP code ✕ Please check and re-enter."}
+                {invalidMsg || t("Invalid OTP code ✕ Please check and re-enter.")}
               </p>
             </div>
           )}
@@ -365,7 +365,7 @@ export function RiderOtpScreen() {
                 className="flex items-center gap-1 font-black text-[#00C853] hover:underline active:scale-95"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>{resending ? "Sending..." : t("otp.resendOtp", "Resend OTP")}</span>
+                <span>{resending ? t("Sending...") : t("otp.resendOtp", "Resend OTP")}</span>
               </button>
             )}
           </div>
@@ -383,7 +383,7 @@ export function RiderOtpScreen() {
           {loading ? (
             <div className="flex items-center gap-2">
               <Loader2 className="w-5 h-5 animate-spin text-white" />
-              <span>Verifying & Logging In...</span>
+              <span>{t("Verifying & Logging In...")}</span>
             </div>
           ) : (
             <span>{t("otp.verifyContinue", "Verify & Continue")}</span>
@@ -392,7 +392,7 @@ export function RiderOtpScreen() {
 
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-neutral-500 font-medium">
           <ShieldCheck className="w-3.5 h-3.5 text-[#00C853]" />
-          <span>QuickPress Captain 100% Secure Verification</span>
+          <span>{t("otp.secureBadge", "QuickPress Captain 100% Secure Verification")}</span>
         </div>
       </div>
     </div>

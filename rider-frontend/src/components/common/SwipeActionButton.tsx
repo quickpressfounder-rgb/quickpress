@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from "react";
 import { ChevronRight, ArrowRight, Check, Loader2, Sparkles } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 export interface SwipeActionButtonProps {
   label: string;
@@ -20,6 +21,7 @@ export function SwipeActionButton({
   color = "emerald",
   className = "",
 }: SwipeActionButtonProps) {
+  const { t } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const [dragProgress, setDragProgress] = useState(0); // 0 to 1
   const [isDragging, setIsDragging] = useState(false);
@@ -191,7 +193,7 @@ export function SwipeActionButton({
           ) : confirmed ? (
             <Check className="size-4.5 inline text-white stroke-[3.5]" />
           ) : null}
-          <span className="truncate">{loading ? "Processing..." : confirmed ? "Confirmed!" : label}</span>
+          <span className="truncate">{loading ? t("Processing...") : confirmed ? t("Confirmed!") : t(label)}</span>
           {!loading && !confirmed && color !== "darkNavy" && (
             <span className="inline-flex items-center text-slate-400 animate-pulse font-mono tracking-tighter">
               »»
@@ -203,7 +205,7 @@ export function SwipeActionButton({
             style={{ opacity: 1 - dragProgress * 0.9 }}
             className={`text-[10px] font-bold tracking-normal transition-opacity truncate max-w-full ${colorStyles.subtext}`}
           >
-            {hint}
+            {t(hint)}
           </span>
         )}
       </div>

@@ -221,8 +221,8 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
 
   const memoizedRiderLocation = useMemo(() => {
     if (!currentCoords?.lat || !currentCoords?.lng) return null;
-    return { lat: currentCoords.lat, lng: currentCoords.lng, label: "You (Captain)" };
-  }, [currentCoords?.lat, currentCoords?.lng]);
+    return { lat: currentCoords.lat, lng: currentCoords.lng, label: t("You (Captain)") };
+  }, [currentCoords?.lat, currentCoords?.lng, t]);
 
   // Inline SVG artwork for each of the 5 stories matching the screenshot
   const renderStoryVisual = (story: RiderStoryItem, index: number) => {
@@ -362,11 +362,13 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
             <div className="flex items-center gap-2">
               <span className="flex size-2 rounded-full bg-white animate-ping" />
               <span className="font-black">
-                {pendingOrdersCount} New Dispatch Offer{pendingOrdersCount > 1 ? "s" : ""} Available!
+                {pendingOrdersCount > 1
+                  ? t("{count} New Dispatch Offers Available!", { count: pendingOrdersCount })
+                  : t("{count} New Dispatch Offer Available!", { count: pendingOrdersCount })}
               </span>
             </div>
             <span className="flex items-center gap-1 bg-white/20 px-2 py-0.5 rounded-lg text-[11px] font-black">
-              <span>View</span>
+              <span>{t("View")}</span>
               <span>➔</span>
             </span>
           </div>
@@ -395,7 +397,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               <polyline points="5 12 12 5 19 12" />
             </svg>
           </div>
-          <span>Surge</span>
+          <span>{t("Surge")}</span>
         </button>
 
         {/* Go to Pill */}
@@ -414,7 +416,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
           <div className="flex items-center justify-center size-5 rounded-full bg-rose-50 text-rose-600">
             <MapPin className="size-3.5 text-rose-500 fill-rose-500" />
           </div>
-          <span>Go to</span>
+          <span>{t("Go to")}</span>
         </button>
 
         {/* More Actions (...) Pill */}
@@ -444,7 +446,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
             if (onRecenter) onRecenter();
           }}
           className="flex size-11 items-center justify-center rounded-full bg-white shadow-md border border-zinc-200/80 text-blue-600 active:scale-90 transition-transform cursor-pointer"
-          title="Recenter on Captain"
+          title={t("Recenter on Captain")}
         >
           <Crosshair className="size-5 text-blue-600 stroke-[2.4]" />
         </button>
@@ -457,7 +459,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
             navigate({ to: "/help" });
           }}
           className="flex size-11 items-center justify-center rounded-full bg-white shadow-md border border-zinc-200/80 text-red-600 active:scale-90 transition-transform cursor-pointer"
-          title="24/7 SOS Helpline"
+          title={t("24/7 SOS Helpline")}
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#DC2626" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M7 18V11C7 8.24 9.24 6 12 6C14.76 6 17 8.24 17 11V18" />
@@ -484,7 +486,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
         {/* Double-Chevron Up/Down Drag Handle (Gesture only: Scroll up to open, Scroll down to close) */}
         <div
           className="w-full flex justify-center pt-2 pb-1 text-zinc-400 select-none pointer-events-none"
-          aria-label="Drawer Handle"
+          aria-label={t("Drawer Handle")}
         >
           {isDrawerExpanded ? (
             <svg width="22" height="12" viewBox="0 0 22 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -530,17 +532,17 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
 
         {/* Quick Actions Header & Card */}
         <div className="px-4 pb-2">
-          <p className="text-[13.5px] font-semibold text-zinc-800 mb-2">Quick actions</p>
+          <p className="text-[13.5px] font-semibold text-zinc-800 mb-2">{t("Quick actions")}</p>
 
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
-                navigate({ to: "/language" });
+                navigate({ to: "/profile", hash: "language" });
               }}
               className="flex items-center justify-center w-[88px] h-[52px] rounded-[18px] bg-[#F4F6F8] hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer shadow-2xs border border-zinc-200/50"
-              aria-label="Change Language"
+              aria-label={t("Change Language")}
             >
               <span className="text-[17px] font-bold text-[#38BDF8]">आ</span>
               <span className="text-[19px] font-extrabold text-[#1D4ED8] -ml-0.5">A</span>
@@ -596,7 +598,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                       }}
                       className="w-full max-w-xs py-3 px-8 rounded-full bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 active:scale-95 text-zinc-950 font-black text-base shadow-lg transition-all cursor-pointer tracking-wide"
                     >
-                      {banners[0].ctaText || "Tap to earn"}
+                      {banners[0].ctaText ? t(banners[0].ctaText) : t("Tap to earn")}
                     </button>
                   </div>
                 </div>
@@ -616,8 +618,8 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                     ₹
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-zinc-900">Rate Card</p>
-                    <p className="text-[10px] text-zinc-500">View payout rates</p>
+                    <p className="text-xs font-bold text-zinc-900">{t("Rate Card")}</p>
+                    <p className="text-[10px] text-zinc-500">{t("View payout rates")}</p>
                   </div>
                 </button>
 
@@ -633,8 +635,8 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                     
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-zinc-900">Captain Help</p>
-                    <p className="text-[10px] text-zinc-500">24x7 Priority Support</p>
+                    <p className="text-xs font-bold text-zinc-900">{t("Captain Help")}</p>
+                    <p className="text-[10px] text-zinc-500">{t("24x7 Priority Support")}</p>
                   </div>
                 </button>
               </div>
@@ -642,9 +644,9 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               {/* FOOTER: PROUDLY MADE IN INDIA & CRAFTED IN UTTAR PRADESH */}
               <div className="pt-4 pb-4 text-center select-none flex flex-col items-center">
                 <div className="flex items-center justify-center gap-1 text-xs font-black text-zinc-800 mb-2">
-                  <span>Proudly made</span>
+                  <span>{t("Proudly made")}</span>
                   
-                  <span className="font-extrabold text-sm text-zinc-950">in India</span>
+                  <span className="font-extrabold text-sm text-zinc-950">{t("in India")}</span>
                 </div>
 
                 <svg
@@ -683,7 +685,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
           <div className="w-full max-w-xs bg-white rounded-3xl p-6 shadow-2xl text-center space-y-4 animate-in zoom-in-95 duration-200 border border-zinc-200">
             <div className="flex justify-between items-center pb-1">
               <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                Captain Mystery Reward
+                {t("Captain Mystery Reward")}
               </span>
               <button
                 type="button"
@@ -692,6 +694,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                   setRewardScratched(false);
                 }}
                 className="size-7 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-600 flex items-center justify-center cursor-pointer"
+                aria-label={t("Close")}
               >
                 ✕
               </button>
@@ -701,7 +704,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               onClick={() => {
                 triggerHaptic([40, 80, 120]);
                 setRewardScratched(true);
-                toast.success("₹10 Captain Bonus added to your wallet!");
+                toast.success(t("₹10 Captain Bonus added to your wallet!"));
               }}
               className={`p-6 rounded-2xl cursor-pointer transition-all border-2 ${
                 rewardScratched
@@ -713,19 +716,19 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                 <div className="space-y-2">
                   <div className="size-12 rounded-xl bg-amber-100 flex items-center justify-center text-amber-600 font-black text-lg mx-auto">QP</div>
                   <p className="text-sm font-black text-amber-300 uppercase">
-                    Tap to Scratch & Reveal
+                    {t("Tap to Scratch & Reveal")}
                   </p>
                   <p className="text-[10px] text-white/70">
-                    Guaranteed instant cash reward for active duty!
+                    {t("Guaranteed instant cash reward for active duty!")}
                   </p>
                 </div>
               ) : (
                 <div className="space-y-1 animate-in zoom-in-75 duration-200">
                   <div className="size-12 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 font-black text-lg mx-auto">₹</div>
-                  <p className="text-xs font-bold text-amber-800">You Won!</p>
-                  <p className="text-3xl font-black text-zinc-950">₹10 Cash</p>
+                  <p className="text-xs font-bold text-amber-800">{t("You Won!")}</p>
+                  <p className="text-3xl font-black text-zinc-950">{t("₹10 Cash")}</p>
                   <p className="text-[10px] text-emerald-700 font-bold">
-                    ✓ Credited to QuickPress Wallet
+                    {t("✓ Credited to QuickPress Wallet")}
                   </p>
                 </div>
               )}
@@ -740,7 +743,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               }}
               className="w-full py-3 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs transition-all cursor-pointer shadow-md"
             >
-              Go to Wallet ➔
+              {t("Go to Wallet ➔")}
             </button>
           </div>
         </div>

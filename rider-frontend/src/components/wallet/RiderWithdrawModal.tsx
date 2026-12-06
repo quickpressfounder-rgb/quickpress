@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { withdrawRiderEarnings } from "../../api/rider/rider-wallet-api";
 import { fetchRiderProfile, type RiderProfile } from "../../api/rider/rider-profile-api";
 import { triggerHaptic, playSuccessChime } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 interface RiderWithdrawModalProps {
   isOpen: boolean;
@@ -31,6 +32,7 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
+  const { t } = useLanguage();
   const [amount, setAmount] = useState<number>(availableBalance > 0 ? Math.floor(availableBalance) : 100);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
@@ -52,20 +54,20 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
     };
   }, []);
 
-  const registeredBankName = profile?.bankName || "Registered Bank Account";
+  const registeredBankName = profile?.bankName || t("Registered Bank Account");
   const rawAccountNumber = profile?.accountNumber || "";
   const registeredLast4 = profile?.accountLast4 || (rawAccountNumber ? rawAccountNumber.slice(-4) : "4821");
   const registeredIfsc = profile?.ifsc || "HDFC0001234";
-  const registeredHolder = profile?.accountHolder || profile?.fullName || "Captain";
+  const registeredHolder = profile?.accountHolder || profile?.fullName || t("Captain");
 
   const handleWithdraw = async () => {
     if (isSubmittingRef.current || isSubmitting) return;
     if (amount < 10) {
-      toast.error("Minimum withdrawal amount is ₹10");
+      toast.error(t("Minimum withdrawal amount is ₹10"));
       return;
     }
     if (amount > availableBalance) {
-      toast.error(`Amount exceeds available balance (₹${availableBalance.toFixed(2)})`);
+      toast.error(t("Amount exceeds available balance (₹{balance})", { balance: availableBalance.toFixed(2) }));
       return;
     }
 
@@ -85,15 +87,16 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
         triggerHaptic([40, 80, 120]);
         playSuccessChime();
         toast.success(
-          res.message || `Withdrawal request for ₹${amount} to ${registeredBankName} submitted!`
+          res.message ||
+            t("Withdrawal request for ₹{amount} to {bank} submitted!", { amount, bank: registeredBankName })
         );
         onSuccess();
         onClose();
       } else {
-        toast.error("Withdrawal failed. Please check details.");
+        toast.error(t("Withdrawal failed. Please check details."));
       }
     } catch (err: any) {
-      toast.error(err?.message || "Failed to process withdrawal");
+      toast.error(err?.message || t("Failed to process withdrawal"));
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);
@@ -115,9 +118,9 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
               <Building2 className="size-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-zinc-950">Withdraw to Bank Account</h3>
+              <h3 className="text-sm font-black text-zinc-950">{t("Withdraw to Bank Account")}</h3>
               <p className="text-[11px] font-medium text-zinc-500">
-                Direct NEFT / IMPS Transfer (0% Fee)
+                {t("Direct NEFT / IMPS Transfer (0% Fee)")}
               </p>
             </div>
           </div>
@@ -127,6 +130,7 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
               triggerHaptic(20);
               onClose();
             }}
+            aria-label={t("Close")}
             className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 transition-all cursor-pointer"
           >
             <X className="size-5" />
@@ -139,7 +143,7 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
           <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 flex items-center justify-between">
             <div>
               <p className="text-[11px] font-bold text-zinc-500 uppercase tracking-wide">
-                Available to Withdraw
+                {t("Available to Withdraw")}
               </p>
               <h3 className="text-2xl font-black text-zinc-950 mt-0.5">
                 ₹{availableBalance.toFixed(2)}
@@ -154,14 +158,14 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
                 }}
                 className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-black border border-emerald-200 hover:bg-emerald-100 transition-all cursor-pointer"
               >
-                Max Balance
+                {t("Max Balance")}
               </button>
             )}
           </div>
 
           {/* Amount Input */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-zinc-700">Withdrawal Amount (₹)</label>
+            <label className="text-xs font-bold text-zinc-700">{t("Withdrawal Amount (₹)")}</label>
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-black text-zinc-400">
                 ₹
@@ -173,7 +177,7 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
                 min={10}
                 max={availableBalance}
                 className="w-full pl-8 pr-4 py-3 rounded-2xl border border-zinc-200 font-black text-lg text-zinc-900 focus:outline-none focus:border-emerald-500"
-                placeholder="Enter amount"
+                placeholder={t("Enter amount")}
               />
             </div>
 
@@ -203,11 +207,11 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-zinc-700 flex items-center gap-1.5">
                 <Building2 className="size-3.5 text-emerald-600" />
-                <span>Payout Destination (Registration Bank)</span>
+                <span>{t("Payout Destination (Registration Bank)")}</span>
               </label>
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                 <ShieldCheck className="size-3" />
-                <span>Verified Account</span>
+                <span>{t("Verified Account")}</span>
               </span>
             </div>
 
@@ -220,31 +224,31 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
                   <div>
                     <h4 className="text-xs font-black text-zinc-900">{registeredBankName}</h4>
                     <p className="text-[11px] font-mono text-zinc-500">
-                      A/C: •••• •••• {registeredLast4}
+                      {t("A/C:")} •••• •••• {registeredLast4}
                     </p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">IFSC Code</span>
+                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">{t("IFSC Code")}</span>
                   <span className="text-xs font-mono font-bold text-zinc-800">{registeredIfsc}</span>
                 </div>
               </div>
 
               <div className="pt-2.5 border-t border-zinc-100 flex items-center justify-between text-[11px] text-zinc-500">
-                <span>Account Holder:</span>
+                <span>{t("Account Holder:")}</span>
                 <span className="font-bold text-zinc-800">{registeredHolder}</span>
               </div>
             </div>
 
             <p className="text-[11px] text-zinc-400 leading-relaxed px-1">
-              Withdrawal funds will be credited directly to your bank account provided during registration via instant IMPS / NEFT transfer.
+              {t("Withdrawal funds will be credited directly to your bank account provided during registration via instant IMPS / NEFT transfer.")}
             </p>
           </div>
 
           {/* Zero Fee Guarantee */}
           <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
             <ShieldCheck className="size-4 text-emerald-600 shrink-0" />
-            <span>100% Free Transfer — QuickPress absorbs all gateway & IMPS charges.</span>
+            <span>{t("100% Free Transfer — QuickPress absorbs all gateway & IMPS charges.")}</span>
           </div>
         </div>
 
@@ -259,12 +263,12 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
             {isSubmitting ? (
               <>
                 <RotateCw className="size-4 animate-spin" />
-                <span>Processing Bank Transfer...</span>
+                <span>{t("Processing Bank Transfer...")}</span>
               </>
             ) : (
               <>
                 <ArrowUpRight className="size-4" />
-                <span>Confirm Bank Cashout ₹{amount}</span>
+                <span>{t("Confirm Bank Cashout ₹{amount}", { amount })}</span>
               </>
             )}
           </button>

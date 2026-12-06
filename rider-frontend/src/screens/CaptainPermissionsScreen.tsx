@@ -45,6 +45,7 @@ import {
   stopOrderAlertSound,
   triggerHaptic,
 } from "../lib/captain-audio";
+import { useLanguage } from "../lib/i18n";
 
 const BRAND_GUIDES = [
   {
@@ -92,6 +93,7 @@ const BRAND_GUIDES = [
 
 export function CaptainPermissionsScreen() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const isNative = isNativeAndroidApp();
 
   const [bgLocationGranted, setBgLocationGranted] = useState(false);
@@ -185,14 +187,14 @@ export function CaptainPermissionsScreen() {
       stopOrderAlertSound();
       stopBackgroundOrderRing();
       setIsTestingSound(false);
-      toast.info("Order siren stopped");
+      toast.info(t("Order siren stopped"));
     } else {
       triggerHaptic([100, 50, 100]);
       playOrderAlertSound();
       startBackgroundOrderRing("TEST-001", "₹75", "Kasganj Customer", "Kasganj Market Hub");
       setIsTestingSound(true);
-      toast.success("Playing High-Priority Order Alarm Ringtone & Vibration", {
-        description: "Testing emergency sound channels & lockscreen alert",
+      toast.success(t("Playing High-Priority Order Alarm Ringtone & Vibration"), {
+        description: t("Testing emergency sound channels & lockscreen alert"),
       });
     }
   };
@@ -244,20 +246,20 @@ export function CaptainPermissionsScreen() {
                 if (allGranted) {
                   navigate({ to: "/dashboard" });
                 } else {
-                  toast.info("Duty shuru karne ke liye sari permissions allow karein");
+                  toast.info(t("Duty shuru karne ke liye sari permissions allow karein"));
                 }
               }}
               className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200 active:scale-95 transition cursor-pointer"
-              aria-label="Back"
+              aria-label={t("Back")}
             >
               <ArrowLeft className="size-5 stroke-[2.2]" />
             </button>
             <div>
               <h1 className="text-base font-black tracking-tight text-slate-950 leading-tight">
-                Duty Permissions
+                {t("Duty Permissions")}
               </h1>
               <p className="text-[11px] font-medium text-slate-500">
-                QuickPress Captain Device Setup
+                {t("QuickPress Captain Device Setup")}
               </p>
             </div>
           </div>
@@ -267,10 +269,10 @@ export function CaptainPermissionsScreen() {
             type="button"
             onClick={openAppSettings}
             className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
-            title="Open Phone Settings"
+            title={t("Open Phone Settings")}
           >
             <Settings className="size-3.5 text-slate-600" />
-            <span>Settings</span>
+            <span>{t("Settings")}</span>
           </button>
         </div>
       </header>
@@ -281,15 +283,15 @@ export function CaptainPermissionsScreen() {
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-2.5">
           <div className="flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-600">Duty Readiness:</span>
+              <span className="font-bold text-slate-600">{t("Duty Readiness:")}</span>
               <span className="font-black text-slate-950 font-mono">
-                {grantedCount} of {totalSteps} Allowed
+                {t("{granted} of {total} Allowed", { granted: grantedCount, total: totalSteps })}
               </span>
             </div>
             {allGranted ? (
               <span className="flex items-center gap-1 font-bold text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
                 <Check className="size-3 stroke-[3]" />
-                <span>Road Ready</span>
+                <span>{t("Road Ready")}</span>
               </span>
             ) : (
               <span className="font-mono font-bold text-slate-700 text-xs">
@@ -306,7 +308,7 @@ export function CaptainPermissionsScreen() {
             />
           </div>
           <p className="text-[11px] text-slate-500 font-medium">
-            Sari permissions zaruri hain taaki new order notification screen band hone par bhi instantly aaye.
+            {t("Sari permissions zaruri hain taaki new order notification screen band hone par bhi instantly aaye.")}
           </p>
         </div>
 
@@ -329,12 +331,12 @@ export function CaptainPermissionsScreen() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-black text-slate-950">
-                  Order Siren &amp; Vibration Test
+                  {t("Order Siren & Vibration Test")}
                 </h3>
                 <p className="text-[11px] text-slate-500 font-medium mt-0.5 leading-snug">
                   {isTestingSound
-                    ? "Loud siren & vibration active. Tap stop to finish."
-                    : "Test loud order alarm sound & background vibration"}
+                    ? t("Loud siren & vibration active. Tap stop to finish.")
+                    : t("Test loud order alarm sound & background vibration")}
                 </p>
               </div>
             </div>
@@ -351,12 +353,12 @@ export function CaptainPermissionsScreen() {
               {isTestingSound ? (
                 <>
                   <Square className="size-3 fill-current" />
-                  <span>Stop Alarm</span>
+                  <span>{t("Stop Alarm")}</span>
                 </>
               ) : (
                 <>
                   <Play className="size-3 fill-current" />
-                  <span>Test Sound</span>
+                  <span>{t("Test Sound")}</span>
                 </>
               )}
             </button>
@@ -379,10 +381,10 @@ export function CaptainPermissionsScreen() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-black text-slate-950 truncate">
-                  Battery Optimization (No Sleep)
+                  {t("Battery Optimization (No Sleep)")}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium leading-snug mt-0.5">
-                  App background me bina freeze hue chalta rahe
+                  {t("App background me bina freeze hue chalta rahe")}
                 </p>
               </div>
             </div>
@@ -391,7 +393,7 @@ export function CaptainPermissionsScreen() {
               {batteryIgnored ? (
                 <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
                   <Check className="size-3.5 stroke-[3]" />
-                  <span>Allowed</span>
+                  <span>{t("Allowed")}</span>
                 </div>
               ) : (
                 <button
@@ -403,7 +405,7 @@ export function CaptainPermissionsScreen() {
                   }}
                   className="rounded-full bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs px-4 py-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
-                  Allow
+                  {t("Allow")}
                 </button>
               )}
             </div>
@@ -423,10 +425,10 @@ export function CaptainPermissionsScreen() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-black text-slate-950 truncate">
-                  Display Over Other Apps
+                  {t("Display Over Other Apps")}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium leading-snug mt-0.5">
-                  Google Maps ke upar floating alert aur order popup ke liye
+                  {t("Google Maps ke upar floating alert aur order popup ke liye")}
                 </p>
               </div>
             </div>
@@ -435,7 +437,7 @@ export function CaptainPermissionsScreen() {
               {overlaysAllowed ? (
                 <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
                   <Check className="size-3.5 stroke-[3]" />
-                  <span>Allowed</span>
+                  <span>{t("Allowed")}</span>
                 </div>
               ) : (
                 <button
@@ -447,7 +449,7 @@ export function CaptainPermissionsScreen() {
                   }}
                   className="rounded-full bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs px-4 py-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
-                  Allow
+                  {t("Allow")}
                 </button>
               )}
             </div>
@@ -467,10 +469,10 @@ export function CaptainPermissionsScreen() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-black text-slate-950 truncate">
-                  Location Access (GPS)
+                  {t("Location Access (GPS)")}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium leading-snug mt-0.5">
-                  Nearest orders assign karne aur live tracking ke liye
+                  {t("Nearest orders assign karne aur live tracking ke liye")}
                 </p>
               </div>
             </div>
@@ -479,7 +481,7 @@ export function CaptainPermissionsScreen() {
               {bgLocationGranted ? (
                 <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
                   <Check className="size-3.5 stroke-[3]" />
-                  <span>Allowed</span>
+                  <span>{t("Allowed")}</span>
                 </div>
               ) : (
                 <button
@@ -491,7 +493,7 @@ export function CaptainPermissionsScreen() {
                   }}
                   className="rounded-full bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs px-4 py-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
-                  Allow
+                  {t("Allow")}
                 </button>
               )}
             </div>
@@ -511,10 +513,10 @@ export function CaptainPermissionsScreen() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-black text-slate-950 truncate">
-                  Order Alerts &amp; Loud Siren
+                  {t("Order Alerts & Loud Siren")}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium leading-snug mt-0.5">
-                  Naye trip offers par loud siren ringtone aur vibration ke liye
+                  {t("Naye trip offers par loud siren ringtone aur vibration ke liye")}
                 </p>
               </div>
             </div>
@@ -523,7 +525,7 @@ export function CaptainPermissionsScreen() {
               {notificationsAllowed ? (
                 <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
                   <Check className="size-3.5 stroke-[3]" />
-                  <span>Allowed</span>
+                  <span>{t("Allowed")}</span>
                 </div>
               ) : (
                 <button
@@ -535,7 +537,7 @@ export function CaptainPermissionsScreen() {
                   }}
                   className="rounded-full bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs px-4 py-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
-                  Allow
+                  {t("Allow")}
                 </button>
               )}
             </div>
@@ -555,10 +557,10 @@ export function CaptainPermissionsScreen() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-black text-slate-950 truncate">
-                  Camera Access
+                  {t("Camera Access")}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium leading-snug mt-0.5">
-                  Pickup par kapdo ki photo aur delivery proof verification ke liye
+                  {t("Pickup par kapdo ki photo aur delivery proof verification ke liye")}
                 </p>
               </div>
             </div>
@@ -567,7 +569,7 @@ export function CaptainPermissionsScreen() {
               {cameraAllowed ? (
                 <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
                   <Check className="size-3.5 stroke-[3]" />
-                  <span>Allowed</span>
+                  <span>{t("Allowed")}</span>
                 </div>
               ) : (
                 <button
@@ -579,7 +581,7 @@ export function CaptainPermissionsScreen() {
                   }}
                   className="rounded-full bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs px-4 py-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
-                  Allow
+                  {t("Allow")}
                 </button>
               )}
             </div>
@@ -593,7 +595,7 @@ export function CaptainPermissionsScreen() {
           className="w-full flex items-center justify-center gap-2 rounded-full bg-slate-950 hover:bg-slate-800 text-white font-black text-xs py-3.5 shadow-xs active:scale-98 transition cursor-pointer"
         >
           <Zap className="size-4 stroke-[2.5]" />
-          <span>Grant All Critical Permissions in 1 Click</span>
+          <span>{t("Grant All Critical Permissions in 1 Click")}</span>
         </button>
 
         {/* 6. Manufacturer Phone Battery Guides (MIUI, Samsung, Vivo, Oppo) */}
@@ -601,11 +603,11 @@ export function CaptainPermissionsScreen() {
           <div className="flex items-center gap-2">
             <Smartphone className="size-4 text-slate-700" />
             <h4 className="text-xs font-black text-slate-950">
-              Phone Battery Optimization Setup
+              {t("Phone Battery Optimization Setup")}
             </h4>
           </div>
           <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-            Xiaomi, Vivo, Oppo, Realme jaise devices background apps ko band kar dete hain. Apne phone model par tap karke settings set karein:
+            {t("Xiaomi, Vivo, Oppo, Realme jaise devices background apps ko band kar dete hain. Apne phone model par tap karke settings set karein:")}
           </p>
 
           <div className="space-y-1.5">
@@ -622,9 +624,9 @@ export function CaptainPermissionsScreen() {
                     className="w-full flex items-center justify-between p-3 text-left text-xs font-bold text-slate-800 hover:bg-slate-100 transition cursor-pointer"
                   >
                     <div className="flex items-center gap-2">
-                      <span>{brand.name}</span>
+                      <span>{t(brand.name)}</span>
                       <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">
-                        {brand.badge}
+                        {t(brand.badge)}
                       </span>
                     </div>
                     {isOpen ? (
@@ -638,8 +640,8 @@ export function CaptainPermissionsScreen() {
                     <div className="px-3 pb-3 pt-1 text-[11px] text-slate-600 space-y-2 border-t border-slate-100 bg-white">
                       {brand.steps.map((step, idx) => (
                         <div key={idx} className="flex items-start gap-2">
-                          <span className="font-bold text-slate-900">Step {idx + 1}:</span>
-                          <span>{step}</span>
+                          <span className="font-bold text-slate-900">{t("Step {num}:", { num: idx + 1 })}</span>
+                          <span>{t(step)}</span>
                         </div>
                       ))}
                     </div>
@@ -660,13 +662,13 @@ export function CaptainPermissionsScreen() {
           <div className="min-w-0">
             <p className="text-xs font-black text-slate-950 truncate">
               {allGranted
-                ? "Sabhi 5 permissions allowed hain"
-                : `${grantedCount} of ${totalSteps} permissions allowed`}
+                ? t("Sabhi 5 permissions allowed hain")
+                : t("{granted} of {total} permissions allowed", { granted: grantedCount, total: totalSteps })}
             </p>
             <p className="text-[11px] text-slate-500 font-medium">
               {allGranted
-                ? "Phone duty ke liye ready hai"
-                : "Bina allow kiye aage nahi badh sakte"}
+                ? t("Phone duty ke liye ready hai")
+                : t("Bina allow kiye aage nahi badh sakte")}
             </p>
           </div>
 
@@ -679,7 +681,7 @@ export function CaptainPermissionsScreen() {
                 : "bg-slate-200 text-slate-600 hover:bg-slate-300"
             }`}
           >
-            <span>{allGranted ? "Continue to Duty" : `Allow All (${grantedCount}/5)`}</span>
+            <span>{allGranted ? t("Continue to Duty") : t("Allow All ({granted}/5)", { granted: grantedCount })}</span>
             <ArrowRight className="size-4 stroke-[2.5]" />
           </button>
         </div>
@@ -693,10 +695,10 @@ export function CaptainPermissionsScreen() {
               <Check className="size-8 stroke-[3.5]" />
             </div>
             <h3 className="text-base font-black text-slate-950">
-              Permissions Granted!
+              {t("Permissions Granted!")}
             </h3>
             <p className="text-xs text-slate-500 font-medium">
-              Captain phone is now 100% ready for orders!
+              {t("Captain phone is now 100% ready for orders!")}
             </p>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { ArrowLeft, Heart, Info, Trash2, Plus, MapPin, X } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 interface CaptainGoToAreaModalProps {
   isOpen: boolean;
@@ -15,6 +16,7 @@ export const CaptainGoToAreaModal: React.FC<CaptainGoToAreaModalProps> = ({
   isActive,
   onToggleActive,
 }) => {
+  const { t } = useLanguage();
   const [showConfirmPopup, setShowConfirmPopup] = useState(false);
   const [savedAreas, setSavedAreas] = useState<string[]>([
     "Nameni, Uttar Pradesh, India",
@@ -95,10 +97,11 @@ export const CaptainGoToAreaModal: React.FC<CaptainGoToAreaModalProps> = ({
             onClose();
           }}
           className="flex size-9 items-center justify-center rounded-xl text-zinc-800 hover:bg-zinc-100 active:scale-90 transition-all cursor-pointer"
+          aria-label={t("Back")}
         >
           <ArrowLeft className="size-5.5 stroke-[2.4]" />
         </button>
-        <h1 className="text-base font-black text-zinc-950">Go to Area</h1>
+        <h1 className="text-base font-black text-zinc-950">{t("Go to Area")}</h1>
       </header>
 
       {/* Content Area */}
@@ -108,11 +111,11 @@ export const CaptainGoToAreaModal: React.FC<CaptainGoToAreaModalProps> = ({
           <div className="flex items-start justify-between">
             <div className="space-y-1 max-w-[240px]">
               <h2 className="text-sm font-black text-zinc-900 leading-snug">
-                Get orders to your home or anywhere you want to go
+                {t("Get orders to your home or anywhere you want to go")}
               </h2>
               <div className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600">
                 <Info className="size-3" />
-                <span>Know more</span>
+                <span>{t("Know more")}</span>
               </div>
             </div>
             <div className="flex size-11 items-center justify-center rounded-full bg-rose-100 text-rose-500 shrink-0 shadow-xs">
@@ -124,7 +127,7 @@ export const CaptainGoToAreaModal: React.FC<CaptainGoToAreaModalProps> = ({
         {/* Section Title */}
         <div className="pt-2">
           <h3 className="text-xs font-bold text-zinc-600">
-            Saved drop areas (Switch ON up to 3 areas)
+            {t("Saved drop areas (Switch ON up to 3 areas)")}
           </h3>
         </div>
 
@@ -146,7 +149,7 @@ export const CaptainGoToAreaModal: React.FC<CaptainGoToAreaModalProps> = ({
                   className="flex items-center gap-1 text-[11px] font-bold text-zinc-500 hover:text-rose-600 cursor-pointer"
                 >
                   <Trash2 className="size-3.5" />
-                  <span>Delete</span>
+                  <span>{t("Delete")}</span>
                 </button>
               </div>
 
@@ -181,7 +184,7 @@ export const CaptainGoToAreaModal: React.FC<CaptainGoToAreaModalProps> = ({
           }}
           className="w-full py-3.5 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-900 font-black text-xs active:scale-98 transition-all cursor-pointer shadow-2xs"
         >
-          Add new area
+          {t("Add new area")}
         </button>
       </div>
 
@@ -198,9 +201,9 @@ export const CaptainGoToAreaModal: React.FC<CaptainGoToAreaModalProps> = ({
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-base font-black text-zinc-950">Go To Area is turned ON</h3>
+              <h3 className="text-base font-black text-zinc-950">{t("Go To Area is turned ON")}</h3>
               <p className="text-xs text-zinc-500 font-medium">
-                You will get orders towards this area for the next 45 min
+                {t("You will get orders towards this area for the next 45 min")}
               </p>
             </div>
 
@@ -210,7 +213,7 @@ export const CaptainGoToAreaModal: React.FC<CaptainGoToAreaModalProps> = ({
               onClick={handleConfirmOn}
               className="w-full py-3.5 bg-[#FFC107] hover:bg-[#FFB300] text-zinc-950 font-black text-sm rounded-xl active:scale-98 transition-all cursor-pointer shadow-md"
             >
-              OK
+              {t("OK")}
             </button>
 
             <button
@@ -218,7 +221,7 @@ export const CaptainGoToAreaModal: React.FC<CaptainGoToAreaModalProps> = ({
               onClick={() => setShowConfirmPopup(false)}
               className="w-full text-xs font-bold text-zinc-500 hover:text-zinc-800 py-1 cursor-pointer"
             >
-              Add more areas
+              {t("Add more areas")}
             </button>
           </div>
         </div>

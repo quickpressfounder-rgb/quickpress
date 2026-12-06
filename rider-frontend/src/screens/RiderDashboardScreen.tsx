@@ -380,7 +380,7 @@ export function RiderDashboardScreen() {
         }}
         onOpenLanguage={() => {
           setIsDrawerOpen(false);
-          navigate({ to: "/language" });
+          navigate({ to: "/profile", hash: "language" });
         }}
         onOpenOnboarding={() => {
           setIsDrawerOpen(false);
@@ -423,15 +423,15 @@ export function RiderDashboardScreen() {
             />
             <span>
               {gpsAccuracy === null
-                ? "Calibrating GPS..."
+                ? t("Calibrating GPS...")
                 : gpsAccuracy <= 20
-                ? `GPS High Accuracy (±${Math.round(gpsAccuracy)}m)`
+                ? t("GPS High Accuracy (±{accuracy}m)", { accuracy: Math.round(gpsAccuracy) })
                 : gpsAccuracy <= 50
-                ? `GPS Moderate (±${Math.round(gpsAccuracy)}m)`
-                : `GPS Weak (±${Math.round(gpsAccuracy)}m) · Keep Battery Saver Off`}
+                ? t("GPS Moderate (±{accuracy}m)", { accuracy: Math.round(gpsAccuracy) })
+                : t("GPS Weak (±{accuracy}m) · Keep Battery Saver Off", { accuracy: Math.round(gpsAccuracy) })}
             </span>
           </div>
-          <span className="text-[10px] text-slate-400 font-medium font-mono">Live Sync</span>
+          <span className="text-[10px] text-slate-400 font-medium font-mono">{t("Live Sync")}</span>
         </div>
       )}
 

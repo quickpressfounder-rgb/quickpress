@@ -31,9 +31,11 @@ import {
   resendRiderAgreementEmail,
 } from "../api/rider/rider-verification-api";
 import { triggerHaptic } from "../lib/captain-audio";
+import { useLanguage } from "../lib/i18n";
 
 export function RiderAgreementSigningScreen() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const searchParams = useSearch({ strict: false }) as { token?: string };
   const token = searchParams?.token || (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("token") || "" : "");
 
@@ -71,7 +73,7 @@ export function RiderAgreementSigningScreen() {
       .catch((err) => {
         if (!active) return;
         setErrorMessage(
-          err?.message || "Invalid or expired agreement link. Please check your invitation email or request a new link."
+          err?.message || t("Invalid or expired agreement link. Please check your invitation email or request a new link.")
         );
       })
       .finally(() => {
@@ -139,7 +141,7 @@ export function RiderAgreementSigningScreen() {
   // Submit digital signature and approve agreement
   const handleSignAndApprove = async () => {
     if (!consentChecked) {
-      toast.error("Please accept the agreement terms checkbox to continue.");
+      toast.error(t("Please accept the agreement terms checkbox to continue."));
       return;
     }
 
@@ -155,7 +157,7 @@ export function RiderAgreementSigningScreen() {
       if (agreementData?.agreementSignature) {
         signatureUrl = agreementData.agreementSignature;
       } else {
-        toast.error("Please draw your digital signature inside the signing pad.");
+        toast.error(t("Please draw your digital signature inside the signing pad."));
         return;
       }
     }
@@ -170,10 +172,10 @@ export function RiderAgreementSigningScreen() {
 
       triggerHaptic();
       setIsSuccess(true);
-      toast.success("Partner Agreement Digitally Approved! ✓ Copy emailed to you.");
+      toast.success(t("Partner Agreement Digitally Approved! ✓ Copy emailed to you."));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err: any) {
-      toast.error(err?.message || "Failed to submit agreement. Please retry.");
+      toast.error(err?.message || t("Failed to submit agreement. Please retry."));
     } finally {
       setIsSubmitting(false);
     }
@@ -187,9 +189,9 @@ export function RiderAgreementSigningScreen() {
         riderId: agreementData?.riderId,
         email: agreementData?.email,
       });
-      toast.success(`Agreement link resent to ${agreementData?.email || "your email"}`);
+      toast.success(t("Agreement link resent to {email}", { email: agreementData?.email || t("your email") }));
     } catch (err: any) {
-      toast.error(err?.message || "Failed to resend email.");
+      toast.error(err?.message || t("Failed to resend email."));
     } finally {
       setResendingEmail(false);
     }
@@ -199,8 +201,8 @@ export function RiderAgreementSigningScreen() {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4">
         <Loader2 className="w-8 h-8 text-[#00C853] animate-spin mb-3" />
-        <p className="text-sm font-bold text-neutral-800">Loading Official Partner Agreement...</p>
-        <p className="text-xs text-neutral-500 mt-1">Verifying secure digital token</p>
+        <p className="text-sm font-bold text-neutral-800">{t("Loading Official Partner Agreement...")}</p>
+        <p className="text-xs text-neutral-500 mt-1">{t("Verifying secure digital token")}</p>
       </div>
     );
   }
@@ -211,21 +213,21 @@ export function RiderAgreementSigningScreen() {
         <div className="w-14 h-14 rounded-2xl bg-red-100 flex items-center justify-center text-red-600 mb-4">
           <ShieldAlert className="w-7 h-7" />
         </div>
-        <h2 className="text-base font-black text-neutral-900 text-center">Agreement Link Expired or Invalid</h2>
+        <h2 className="text-base font-black text-neutral-900 text-center">{t("Agreement Link Expired or Invalid")}</h2>
         <p className="text-xs text-neutral-600 text-center mt-2 leading-relaxed">{errorMessage}</p>
         <div className="mt-6 flex flex-col gap-2.5 w-full">
           <button
             onClick={() => navigate({ to: "/verification" })}
             className="w-full h-11 bg-[#00C853] hover:bg-[#00B548] text-black font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center cursor-pointer"
           >
-            Go to Verification Status
+            {t("Go to Verification Status")}
           </button>
           <button
             onClick={() => window.location.reload()}
             className="w-full h-11 bg-white border border-neutral-300 text-neutral-700 font-bold text-xs rounded-xl hover:bg-neutral-50 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Retry Loading</span>
+            <span>{t("Retry Loading")}</span>
           </button>
         </div>
       </div>
@@ -240,7 +242,7 @@ export function RiderAgreementSigningScreen() {
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              aria-label="Back"
+              aria-label={t("Back")}
               onClick={() => navigate({ to: "/verification" })}
               className="flex size-9 items-center justify-center rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-700 transition active:scale-95 cursor-pointer shrink-0"
             >
@@ -250,8 +252,8 @@ export function RiderAgreementSigningScreen() {
               <ShieldCheck className="w-4.5 h-4.5 text-[#00C853]" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-xs font-black text-neutral-900 leading-tight truncate">QuickPress Captain</h1>
-              <p className="text-[10px] text-neutral-500 font-medium truncate">Partner Agreement</p>
+              <h1 className="text-xs font-black text-neutral-900 leading-tight truncate">{t("QuickPress Captain")}</h1>
+              <p className="text-[10px] text-neutral-500 font-medium truncate">{t("Partner Agreement")}</p>
             </div>
           </div>
           <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
@@ -269,30 +271,32 @@ export function RiderAgreementSigningScreen() {
             </div>
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                Agreement Executed ✓
+                {t("Agreement Executed ✓")}
               </span>
-              <h2 className="text-lg font-black text-neutral-900 mt-2">Partner Agreement Confirmed &amp; Approved</h2>
+              <h2 className="text-lg font-black text-neutral-900 mt-2">{t("Partner Agreement Confirmed & Approved")}</h2>
               <p className="text-xs text-neutral-600 mt-1 leading-relaxed">
-                Thank you, <strong>{agreementData?.fullName}</strong>. Your Delivery Partner Service Level Agreement has been digitally executed under Section 10A of the IT Act, 2000.
+                {t("Thank you, {name}. Your Delivery Partner Service Level Agreement has been digitally executed under Section 10A of the IT Act, 2000.", {
+                  name: agreementData?.fullName || t("Candidate"),
+                })}
               </p>
             </div>
 
             <div className="p-3 bg-neutral-50 rounded-2xl border border-neutral-200 text-left text-xs space-y-1.5 font-medium">
               <div className="flex justify-between">
-                <span className="text-neutral-500">Contract Ref:</span>
+                <span className="text-neutral-500">{t("Contract Ref:")}</span>
                 <span className="font-mono font-bold text-neutral-900">{agreementData?.agreementRef}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-neutral-500">Signed For:</span>
+                <span className="text-neutral-500">{t("Signed For:")}</span>
                 <span className="font-bold text-neutral-900">{agreementData?.fullName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-neutral-500">Operating Territory:</span>
+                <span className="text-neutral-500">{t("Operating Territory:")}</span>
                 <span className="font-bold text-neutral-900">{agreementData?.city}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-neutral-500">PDF Dispatch:</span>
-                <span className="font-bold text-emerald-700">Sent to {agreementData?.email}</span>
+                <span className="text-neutral-500">{t("PDF Dispatch:")}</span>
+                <span className="font-bold text-emerald-700">{t("Sent to {email}", { email: agreementData?.email || "" })}</span>
               </div>
             </div>
 
@@ -301,7 +305,7 @@ export function RiderAgreementSigningScreen() {
                 onClick={() => navigate({ to: "/verification" })}
                 className="w-full h-12 bg-[#00C853] hover:bg-[#00B548] text-black font-black text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <span>Return to Verification Status</span>
+                <span>{t("Return to Verification Status")}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -312,9 +316,9 @@ export function RiderAgreementSigningScreen() {
             <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-2xl flex items-start gap-3 text-xs text-emerald-950 shadow-2xs">
               <Scale className="w-4.5 h-4.5 text-emerald-700 shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold">Digital Service Partner Agreement</p>
+                <p className="font-bold">{t("Digital Service Partner Agreement")}</p>
                 <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
-                  Please review the contract details, delivery kit gear terms, and draw your signature below to approve your onboarding application.
+                  {t("Please review the contract details, delivery kit gear terms, and draw your signature below to approve your onboarding application.")}
                 </p>
               </div>
             </div>
@@ -323,24 +327,24 @@ export function RiderAgreementSigningScreen() {
             <section className="p-4 bg-white border border-neutral-200 rounded-2xl space-y-3 shadow-xs">
               <h3 className="text-xs font-black uppercase tracking-wider text-neutral-600 flex items-center gap-1.5 pb-2 border-b border-neutral-100">
                 <User className="w-3.5 h-3.5 text-neutral-500" />
-                <span>Contracting Parties</span>
+                <span>{t("Contracting Parties")}</span>
               </h3>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="p-2.5 bg-neutral-50 rounded-xl border border-neutral-200/80">
-                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">Platform Company</span>
+                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">{t("Platform Company")}</span>
                   <span className="font-bold text-neutral-900 mt-0.5 block leading-tight">QuickPress Logistics Technologies Pvt Ltd</span>
                 </div>
                 <div className="p-2.5 bg-neutral-50 rounded-xl border border-neutral-200/80">
-                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">Delivery Captain</span>
-                  <span className="font-bold text-neutral-900 mt-0.5 block leading-tight">{agreementData?.fullName || "Candidate"}</span>
+                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">{t("Delivery Captain")}</span>
+                  <span className="font-bold text-neutral-900 mt-0.5 block leading-tight">{agreementData?.fullName || t("Candidate")}</span>
                 </div>
                 <div className="p-2.5 bg-neutral-50 rounded-xl border border-neutral-200/80">
-                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">Operating Territory</span>
+                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">{t("Operating Territory")}</span>
                   <span className="font-bold text-neutral-900 mt-0.5 block">{agreementData?.city || "—"}</span>
                 </div>
                 <div className="p-2.5 bg-neutral-50 rounded-xl border border-neutral-200/80">
-                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">Vehicle Number</span>
+                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">{t("Vehicle Number")}</span>
                   <span className="font-mono font-bold text-neutral-900 mt-0.5 block">{agreementData?.vehicleNumber || "—"}</span>
                 </div>
               </div>
@@ -350,42 +354,42 @@ export function RiderAgreementSigningScreen() {
             <section className="p-4 bg-white border border-neutral-200 rounded-2xl space-y-3 shadow-xs">
               <h3 className="text-xs font-black uppercase tracking-wider text-neutral-600 flex items-center gap-1.5 pb-2 border-b border-neutral-100">
                 <Package className="w-3.5 h-3.5 text-[#00C853]" />
-                <span>Delivery Kit &amp; Commercial Terms</span>
+                <span>{t("Delivery Kit & Commercial Terms")}</span>
               </h3>
 
               <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 space-y-2 text-xs">
                 <div className="flex items-center justify-between pb-1.5 border-b border-neutral-200">
-                  <span className="font-bold text-neutral-800">QuickPress Captain Starter Kit</span>
+                  <span className="font-bold text-neutral-800">{t("QuickPress Captain Starter Kit")}</span>
                   <span className="font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded text-[11px]">
-                    {agreementData?.kitPaymentType === "part" ? "Part Payment (Installments)" : "Full Payment"}
+                    {agreementData?.kitPaymentType === "part" ? t("Part Payment (Installments)") : t("Full Payment")}
                   </span>
                 </div>
                 <ul className="text-[11px] text-neutral-600 space-y-1">
                   <li className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>2x QuickPress Premium Dry-Fit Captain T-Shirts</span>
+                    <span>{t("2x QuickPress Premium Dry-Fit Captain T-Shirts")}</span>
                   </li>
                   <li className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>1x High-Visibility Reflective Rain Jacket</span>
+                    <span>{t("1x High-Visibility Reflective Rain Jacket")}</span>
                   </li>
                   <li className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>1x Heavy-Duty Waterproof Insulated Delivery Bag</span>
+                    <span>{t("1x Heavy-Duty Waterproof Insulated Delivery Bag")}</span>
                   </li>
                   <li className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>1x Official QR Captain ID Card with Lanyard</span>
+                    <span>{t("1x Official QR Captain ID Card with Lanyard")}</span>
                   </li>
                   <li className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>1x Stainless Steel QuickPress Water Bottle</span>
+                    <span>{t("1x Stainless Steel QuickPress Water Bottle")}</span>
                   </li>
                 </ul>
 
                 {agreementData?.kitPaymentType === "part" && (
                   <div className="mt-2 p-2.5 bg-amber-50 rounded-lg border border-amber-200 text-[11px] text-amber-950 leading-relaxed">
-                    <strong>Payment Breakdown:</strong> ₹300 paid today. The remaining balance of ₹900 will be deducted in 3 weekly installments (₹300/week) automatically from your weekly delivery payout with 0% interest.
+                    {t("Payment Breakdown: ₹300 paid today. The remaining balance of ₹900 will be deducted in 3 weekly installments (₹300/week) automatically from your weekly delivery payout with 0% interest.")}
                   </div>
                 )}
               </div>
@@ -396,14 +400,14 @@ export function RiderAgreementSigningScreen() {
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
                 <h3 className="text-xs font-black uppercase tracking-wider text-neutral-600 flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 text-neutral-500" />
-                  <span>Key Agreement Clauses (SLA)</span>
+                  <span>{t("Key Agreement Clauses (SLA)")}</span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowFullClauses(!showFullClauses)}
                   className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
                 >
-                  <span>{showFullClauses ? "Collapse Clauses" : "View Full Clauses"}</span>
+                  <span>{showFullClauses ? t("Collapse Clauses") : t("View Full Clauses")}</span>
                   {showFullClauses ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 </button>
               </div>
@@ -420,33 +424,33 @@ export function RiderAgreementSigningScreen() {
                 }`}
               >
                 <div>
-                  <h4 className="font-bold text-neutral-900">1. Independent Service Contractor Status</h4>
+                  <h4 className="font-bold text-neutral-900">{t("1. Independent Service Contractor Status")}</h4>
                   <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    The Delivery Captain acts as an independent service provider. Nothing in this agreement shall be construed to create an employer-employee, partnership, or agency relationship between QuickPress and the Captain.
+                    {t("The Delivery Captain acts as an independent service provider. Nothing in this agreement shall be construed to create an employer-employee, partnership, or agency relationship between QuickPress and the Captain.")}
                   </p>
                 </div>
                 <div>
-                  <h4 className="font-bold text-neutral-900">2. Service Standards &amp; Mandatory Gear</h4>
+                  <h4 className="font-bold text-neutral-900">{t("2. Service Standards & Mandatory Gear")}</h4>
                   <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    Captain agrees to wear the official QuickPress T-shirt, carry the insulated delivery bag, display the ID card, and wear a safety helmet during all active deliveries.
+                    {t("Captain agrees to wear the official QuickPress T-shirt, carry the insulated delivery bag, display the ID card, and wear a safety helmet during all active deliveries.")}
                   </p>
                 </div>
                 <div>
-                  <h4 className="font-bold text-neutral-900">3. Zero-Tolerance Safety Policy</h4>
+                  <h4 className="font-bold text-neutral-900">{t("3. Zero-Tolerance Safety Policy")}</h4>
                   <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    Zero tolerance towards alcohol, narcotics, traffic violations, customer harassment, or tampering with laundry orders. Violations result in immediate permanent deactivation.
+                    {t("Zero tolerance towards alcohol, narcotics, traffic violations, customer harassment, or tampering with laundry orders. Violations result in immediate permanent deactivation.")}
                   </p>
                 </div>
                 <div>
-                  <h4 className="font-bold text-neutral-900">4. Payouts &amp; Settlements</h4>
+                  <h4 className="font-bold text-neutral-900">{t("4. Payouts & Settlements")}</h4>
                   <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    Earnings are credited directly to Captain's verified bank account via UPI / IMPS according to the standard weekly settlement schedule.
+                    {t("Earnings are credited directly to Captain's verified bank account via UPI / IMPS according to the standard weekly settlement schedule.")}
                   </p>
                 </div>
                 <div>
-                  <h4 className="font-bold text-neutral-900">5. Digital Execution under IT Act, 2000</h4>
+                  <h4 className="font-bold text-neutral-900">{t("5. Digital Execution under IT Act, 2000")}</h4>
                   <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    This digital agreement is executed under Section 10A of the Information Technology Act, 2000 and is legally enforceable upon digital signing and confirmation.
+                    {t("This digital agreement is executed under Section 10A of the Information Technology Act, 2000 and is legally enforceable upon digital signing and confirmation.")}
                   </p>
                 </div>
               </div>
@@ -457,9 +461,9 @@ export function RiderAgreementSigningScreen() {
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
                 <div>
                   <h3 className="text-xs font-black uppercase tracking-wider text-neutral-700">
-                    Candidate Digital Signature Pad <span className="text-red-500">*</span>
+                    {t("Candidate Digital Signature Pad")} <span className="text-red-500">*</span>
                   </h3>
-                  <p className="text-[10px] text-neutral-500 mt-0.5">Please draw your signature using finger or stylus</p>
+                  <p className="text-[10px] text-neutral-500 mt-0.5">{t("Please draw your signature using finger or stylus")}</p>
                 </div>
                 <button
                   type="button"
@@ -467,7 +471,7 @@ export function RiderAgreementSigningScreen() {
                   className="text-[11px] font-bold text-neutral-600 hover:text-neutral-900 flex items-center gap-1 px-2 py-1 bg-neutral-100 rounded-lg active:scale-95 transition-all cursor-pointer"
                 >
                   <Eraser className="w-3.5 h-3.5" />
-                  <span>Clear</span>
+                  <span>{t("Clear")}</span>
                 </button>
               </div>
 
@@ -490,7 +494,7 @@ export function RiderAgreementSigningScreen() {
               {hasSignature && (
                 <p className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Signature captured successfully</span>
+                  <span>{t("Signature captured successfully")}</span>
                 </p>
               )}
             </section>
@@ -504,7 +508,9 @@ export function RiderAgreementSigningScreen() {
                 className="mt-0.5 w-4 h-4 rounded text-[#00C853] focus:ring-[#00C853] border-neutral-300 cursor-pointer"
               />
               <span className="text-xs text-neutral-800 leading-relaxed font-medium">
-                I, <strong>{agreementData?.fullName || "Candidate"}</strong>, have read, understood, and accept all clauses of the QuickPress Delivery Partner Agreement. I hereby confirm my digital agreement execution.
+                {t("I, {name}, have read, understood, and accept all clauses of the QuickPress Delivery Partner Agreement. I hereby confirm my digital agreement execution.", {
+                  name: agreementData?.fullName || t("Candidate"),
+                })}
               </span>
             </label>
 
@@ -519,12 +525,12 @@ export function RiderAgreementSigningScreen() {
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 text-black animate-spin" />
-                    <span>Executing &amp; Approving Agreement...</span>
+                    <span>{t("Executing & Approving Agreement...")}</span>
                   </>
                 ) : (
                   <>
                     <ShieldCheck className="w-4 h-4 text-black" />
-                    <span>Confirm &amp; Approve Agreement</span>
+                    <span>{t("Confirm & Approve Agreement")}</span>
                   </>
                 )}
               </button>
@@ -537,14 +543,14 @@ export function RiderAgreementSigningScreen() {
                   className="text-neutral-500 hover:text-neutral-800 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <Mail className="w-3.5 h-3.5" />
-                  <span>{resendingEmail ? "Resending..." : "Resend Link to My Email"}</span>
+                  <span>{resendingEmail ? t("Resending...") : t("Resend Link to My Email")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate({ to: "/verification" })}
                   className="text-emerald-700 font-bold hover:underline cursor-pointer"
                 >
-                  View Verification Status &rarr;
+                  {t("View Verification Status →")}
                 </button>
               </div>
             </div>

@@ -55,6 +55,7 @@ import { triggerHaptic } from "../lib/captain-audio";
 import { CaptainGuidelinesModal } from "../components/support/CaptainGuidelinesModal";
 import { CaptainKycDocModal, type KycDocType } from "../components/kyc/CaptainKycDocModal";
 import { CaptainTripDetailView } from "../components/history/CaptainTripDetailView";
+import { RiderLanguageSettingsCard } from "../components/profile/RiderLanguageSettingsCard";
 import { CaptainGuidelinesScreen } from "./CaptainGuidelinesScreen";
 import { CaptainHelpScreen } from "./CaptainHelpScreen";
 import { fetchRiderHistory } from "../api/rider/rider-orders-api";
@@ -84,7 +85,7 @@ function getInitialRiderCache(): Partial<RiderProfileDetail> | null {
 export function RiderProfileScreen() {
   const navigate = useNavigate();
   const { session, signOut } = useRiderContext();
-  const { t, selectedLanguageObj } = useLanguage();
+  const { t } = useLanguage();
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -150,6 +151,7 @@ export function RiderProfileScreen() {
   const [selectedKycDoc, setSelectedKycDoc] = useState<KycDocType | null>(null);
   const [isKycExpanded, setIsKycExpanded] = useState(false);
   const [isBankExpanded, setIsBankExpanded] = useState(false);
+  const [highlightLang, setHighlightLang] = useState(false);
 
   // Delete Account States
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -171,14 +173,14 @@ export function RiderProfileScreen() {
       setTrips(data || []);
       setTripsLoaded(true);
     } catch {
-      toast.error("Could not load trip history");
+      toast.error(t("Could not load trip history"));
     } finally {
       setLoadingTrips(false);
     }
   };
 
   const formatDate = (isoStr?: string) => {
-    if (!isoStr) return "Recent Trip";
+    if (!isoStr) return t("Recent Trip");
     try {
       const d = new Date(isoStr);
       if (isNaN(d.getTime())) return isoStr;
@@ -283,13 +285,39 @@ export function RiderProfileScreen() {
     void loadProfileData();
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let highlightTimer: number | undefined;
+
+    const focusLanguageSection = () => {
+      if (window.location.hash === "#language") {
+        setHighlightLang(true);
+        requestAnimationFrame(() => {
+          const el = document.getElementById("app-language-settings");
+          el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+        window.clearTimeout(highlightTimer);
+        highlightTimer = window.setTimeout(() => {
+          setHighlightLang(false);
+        }, 3000);
+      }
+    };
+
+    focusLanguageSection();
+    window.addEventListener("hashchange", focusLanguageSection);
+    return () => {
+      window.removeEventListener("hashchange", focusLanguageSection);
+      window.clearTimeout(highlightTimer);
+    };
+  }, []);
+
 
   // Copy Rider ID
   const handleCopyId = () => {
     const cleanId = formatCaptainId(riderId);
     navigator.clipboard.writeText(cleanId);
     triggerHaptic();
-    toast.success(`Captain ID ${cleanId} copied!`);
+    toast.success(t("Captain ID {id} copied!", { id: cleanId }));
   };
 
 
@@ -321,14 +349,14 @@ export function RiderProfileScreen() {
         toast.info(
           profRes?.message ||
             bankRes?.message ||
-            "Government-verified details require Admin Approval. Change request submitted!"
+            t("Government-verified details require Admin Approval. Change request submitted!")
         );
       } else {
-        toast.success("Profile details updated successfully!");
+        toast.success(t("Profile details updated successfully!"));
       }
       await loadProfileData();
     } catch {
-      toast.error("Failed to update profile. Please try again.");
+      toast.error(t("Failed to update profile. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -338,7 +366,7 @@ export function RiderProfileScreen() {
   const handleConfirmLogout = () => {
     triggerHaptic();
     signOut();
-    toast.success("Logged out successfully. See you soon, Captain!");
+    toast.success(t("Logged out successfully. See you soon, Captain!"));
     navigate({ to: "/auth" });
   };
 
@@ -346,7 +374,7 @@ export function RiderProfileScreen() {
   const handleDeleteAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!deleteDob) {
-      setDeleteError("Please enter your Date of Birth (DOB).");
+      setDeleteError(t("Please enter your Date of Birth (DOB)."));
       return;
     }
 
@@ -363,7 +391,7 @@ export function RiderProfileScreen() {
 
     if (registeredDob && normalize(deleteDob) !== normalize(registeredDob)) {
       triggerHaptic(50);
-      setDeleteError("Incorrect Date of Birth! Please enter your registered Date of Birth.");
+      setDeleteError(t("Incorrect Date of Birth! Please enter your registered Date of Birth."));
       return;
     }
 
@@ -372,15 +400,15 @@ export function RiderProfileScreen() {
     try {
       const res = await deleteRiderAccount(deleteDob);
       if (res?.ok) {
-        toast.success("Rider account permanently deleted.");
+        toast.success(t("Rider account permanently deleted."));
         setShowDeleteModal(false);
         signOut();
         navigate({ to: "/auth" });
       } else {
-        setDeleteError(res?.message || "Failed to delete account. Please try again.");
+        setDeleteError(res?.message || t("Failed to delete account. Please try again."));
       }
     } catch (err: any) {
-      const msg = err?.message || err?.detail || "Failed to delete account. Please verify your DOB.";
+      const msg = err?.message || err?.detail || t("Failed to delete account. Please verify your DOB.");
       setDeleteError(msg);
       toast.error(msg);
     } finally {
@@ -447,16 +475,18 @@ export function RiderProfileScreen() {
                 setSelectedTripDetail(null);
               }}
               className="p-2 -ml-1 text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
-              aria-label="Back to Profile"
+              aria-label={t("Back to Profile")}
             >
               <ArrowLeft className="size-5" />
             </button>
             <div>
               <h1 className="text-base font-black text-zinc-900 tracking-tight leading-tight">
-                Trip Details & Receipt
+                {t("Trip Details & Receipt")}
               </h1>
               <p className="text-[11px] font-semibold text-zinc-500">
-                Order #{selectedTripDetail.code || (selectedTripDetail.id ? String(selectedTripDetail.id).slice(-6).toUpperCase() : "ORD")}
+                {t("Order #{code}", {
+                  code: selectedTripDetail.code || (selectedTripDetail.id ? String(selectedTripDetail.id).slice(-6).toUpperCase() : "ORD"),
+                })}
               </p>
             </div>
           </div>
@@ -493,17 +523,17 @@ export function RiderProfileScreen() {
             type="button"
             onClick={() => navigate({ to: "/dashboard" })}
             className="text-zinc-800 p-1 active:scale-95 transition-transform"
-            aria-label="Back to Dashboard"
+            aria-label={t("Back to Dashboard")}
           >
             <ArrowLeft className="size-5" />
           </button>
           <div>
             <h1 className="text-base font-black tracking-tight text-zinc-900 leading-tight">
-              Profile
+              {t("nav.profile", "Profile")}
             </h1>
             <p className="text-[10px] font-semibold text-zinc-400" suppressHydrationWarning>
               {fullName ? fullName : (phone ? normalizeDisplayPhone(phone) : "")}
-              {riderId ? ` · ID: ${riderId}` : ""}
+              {riderId ? ` · ${t("ID")}: ${riderId}` : ""}
             </p>
           </div>
         </div>
@@ -516,10 +546,10 @@ export function RiderProfileScreen() {
               setShowIdCardModal(true);
             }}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-[#FEF6E9] hover:bg-[#FDEED3] text-[#784606] font-bold text-xs rounded-2xl border border-[#FCD89C] active:scale-95 transition-all shadow-2xs"
-            title="Digital Captain ID"
+            title={t("Digital Captain ID")}
           >
             <QrCode className="size-3.5 text-[#B46808]" />
-            <span>ID Card</span>
+            <span>{t("ID Card")}</span>
           </button>
         </div>
       </header>
@@ -535,7 +565,7 @@ export function RiderProfileScreen() {
                 <div className="flex size-16 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-950 font-black text-2xl shadow-xs overflow-hidden border-2 border-emerald-500/30">
                   <img
                     src={displayPhoto}
-                    alt={fullName || "Captain"}
+                    alt={fullName || t("Captain")}
                     className="size-full object-cover"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = "/captain_profile_real.jpg";
@@ -548,32 +578,33 @@ export function RiderProfileScreen() {
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h2 className="truncate text-base font-black text-zinc-900" suppressHydrationWarning>
-                    {fullName || (phone ? normalizeDisplayPhone(phone) : "Captain")}
+                    {fullName || (phone ? normalizeDisplayPhone(phone) : t("Captain"))}
                   </h2>
                   <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full flex items-center gap-1">
                     <span className="size-1.5 rounded-full bg-emerald-600" />
-                    <span>Verified</span>
+                    <span>{t("Verified")}</span>
                   </span>
                 </div>
                 <p className="text-xs font-semibold text-zinc-500 mt-0.5" suppressHydrationWarning>
-                  {phone ? normalizeDisplayPhone(phone) : "Verified Partner"}
+                  {phone ? normalizeDisplayPhone(phone) : t("Verified Partner")}
                 </p>
                 <div className="mt-1 flex items-center gap-2" suppressHydrationWarning>
                   <span className="flex items-center gap-1 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-700" suppressHydrationWarning>
                     {riderId ? (
                       <>
-                        ID: {formatCaptainId(riderId)}
+                        {t("ID")}: {formatCaptainId(riderId)}
                         <button
                           type="button"
                           onClick={handleCopyId}
                           className="text-zinc-400 hover:text-zinc-700 active:scale-95 cursor-pointer ml-0.5"
-                          title="Copy Captain ID"
+                          title={t("Copy Captain ID")}
+                          aria-label={t("Copy Captain ID")}
                         >
                           <Copy className="size-2.5" />
                         </button>
                       </>
                     ) : (
-                      <span>Active Captain</span>
+                      <span>{t("Active Captain")}</span>
                     )}
                   </span>
                   <span className="flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-black text-emerald-700 border border-emerald-200">
@@ -591,7 +622,8 @@ export function RiderProfileScreen() {
                 setShowEditModal(true);
               }}
               className="rounded-full bg-zinc-100 p-2 text-zinc-700 hover:bg-zinc-200 active:scale-95 transition-all shrink-0"
-              title="Edit Profile Details"
+              title={t("Edit Profile Details")}
+              aria-label={t("Edit Profile Details")}
             >
               <Edit2 className="size-4" />
             </button>
@@ -600,16 +632,16 @@ export function RiderProfileScreen() {
           {/* Quick 3-Pillar Stats Container (Matches Screenshot 1) */}
           <div className="grid grid-cols-3 gap-2 bg-[#F8F9FA] rounded-2xl p-2.5 text-center border border-zinc-100">
             <div className="p-1">
-              <p className="text-[10px] font-bold text-zinc-400">Total Trips</p>
+              <p className="text-[10px] font-bold text-zinc-400">{t("profile.totalTrips", "Total Trips")}</p>
               <p className="text-sm font-black text-zinc-900 mt-0.5">{Number(totalTrips || 0)}</p>
             </div>
             <div className="p-1 border-x border-zinc-200/60">
-              <p className="text-[10px] font-bold text-zinc-400">City Hub</p>
+              <p className="text-[10px] font-bold text-zinc-400">{t("profile.cityHub", "City Hub")}</p>
               <p className="text-sm font-black text-zinc-900 mt-0.5 truncate">{city}</p>
             </div>
             <div className="p-1">
-              <p className="text-[10px] font-bold text-zinc-400">Kyc Status</p>
-              <p className="text-xs font-black text-emerald-600 mt-1">Verified ✓</p>
+              <p className="text-[10px] font-bold text-zinc-400">{t("profile.kycStatus", "KYC Status")}</p>
+              <p className="text-xs font-black text-emerald-600 mt-1">{t("profile.verified", "Verified ✓")}</p>
             </div>
           </div>
         </div>
@@ -619,9 +651,9 @@ export function RiderProfileScreen() {
           <div className="rounded-2xl border border-amber-300 bg-amber-50/90 p-3.5 text-xs text-amber-950 flex items-start gap-3 shadow-xs">
             <Hourglass className="size-5 text-amber-600 shrink-0 mt-0.5 animate-pulse" />
             <div className="space-y-1">
-              <p className="font-black text-amber-950">Change Request Pending Admin Review</p>
+              <p className="font-black text-amber-950">{t("Change Request Pending Admin Review")}</p>
               <p className="text-[11px] text-amber-800 leading-relaxed">
-                Your request to change government-verified KYC or Bank details is currently waiting for Admin approval. Existing active details remain valid until approved.
+                {t("Your request to change government-verified KYC or Bank details is currently waiting for Admin approval. Existing active details remain valid until approved.")}
               </p>
             </div>
           </div>
@@ -644,7 +676,7 @@ export function RiderProfileScreen() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-black text-zinc-900 truncate">
-                  Vehicle & Kyc Documents
+                  {t("Vehicle & KYC Documents")}
                 </h3>
               </div>
             </div>
@@ -661,7 +693,7 @@ export function RiderProfileScreen() {
                 {isKycExpanded && <Check className="size-2 stroke-[3]" />}
               </div>
               <span className="text-[10px] font-bold text-zinc-700">
-                {isKycExpanded ? "Close" : "Open"}
+                {isKycExpanded ? t("Close") : t("Open")}
               </span>
               <ChevronDown
                 className={`size-3 text-zinc-400 transition-transform duration-200 ${
@@ -674,14 +706,14 @@ export function RiderProfileScreen() {
           {isKycExpanded && (
             <div className="space-y-2.5 text-xs animate-in fade-in slide-in-from-top-1 duration-200 pt-2 border-t border-zinc-100">
               <div className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-xl border border-zinc-100">
-                <span className="text-zinc-500 font-semibold">Vehicle Type</span>
-                <span className="font-black text-zinc-900">{vehicleType}</span>
+                <span className="text-zinc-500 font-semibold">{t("Vehicle Type")}</span>
+                <span className="font-black text-zinc-900">{t(vehicleType)}</span>
               </div>
 
             <div className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-xl border border-zinc-100">
-              <span className="text-zinc-500 font-semibold">Number Plate</span>
+              <span className="text-zinc-500 font-semibold">{t("Number Plate")}</span>
               <span className="font-mono font-black text-zinc-900">
-                {vehicleNumber || <span className="text-zinc-400 font-sans font-medium text-[11px]">Not Registered (अपूर्ण)</span>}
+                {vehicleNumber || <span className="text-zinc-400 font-sans font-medium text-[11px]">{t("Not Registered")}</span>}
               </span>
             </div>
 
@@ -691,12 +723,12 @@ export function RiderProfileScreen() {
                 setSelectedKycDoc("dl");
               }}
               className="flex items-center justify-between p-2.5 bg-zinc-50 hover:bg-zinc-100 rounded-xl border border-zinc-100 cursor-pointer active:scale-98 transition-all"
-              title="View Driving License"
+              title={t("View Driving License")}
             >
-              <span className="text-zinc-500 font-semibold">Driving License (DL)</span>
+              <span className="text-zinc-500 font-semibold">{t("Driving License (DL)")}</span>
               <div className="flex items-center gap-1.5">
                 <span className="font-mono font-bold text-zinc-900">
-                  {dlNumber ? `${dlNumber.slice(0, 6)}••••` : <span className="text-zinc-400 font-sans font-medium text-[11px]">Not Registered</span>}
+                  {dlNumber ? `${dlNumber.slice(0, 6)}••••` : <span className="text-zinc-400 font-sans font-medium text-[11px]">{t("Not Registered")}</span>}
                 </span>
                 <Eye className="size-3.5 text-zinc-400" />
               </div>
@@ -708,12 +740,12 @@ export function RiderProfileScreen() {
                 setSelectedKycDoc("rc");
               }}
               className="flex items-center justify-between p-2.5 bg-zinc-50 hover:bg-zinc-100 rounded-xl border border-zinc-100 cursor-pointer active:scale-98 transition-all"
-              title="View RC Certificate"
+              title={t("View RC Certificate")}
             >
-              <span className="text-zinc-500 font-semibold">RC Certificate</span>
+              <span className="text-zinc-500 font-semibold">{t("RC Certificate")}</span>
               <div className="flex items-center gap-1.5">
                 <span className="font-mono font-bold text-zinc-900">
-                  {rcNumber ? `${rcNumber.slice(0, 6)}••••` : (vehicleNumber ? `${vehicleNumber.slice(0, 6)}••••` : <span className="text-zinc-400 font-sans font-medium text-[11px]">Not Registered</span>)}
+                  {rcNumber ? `${rcNumber.slice(0, 6)}••••` : (vehicleNumber ? `${vehicleNumber.slice(0, 6)}••••` : <span className="text-zinc-400 font-sans font-medium text-[11px]">{t("Not Registered")}</span>)}
                 </span>
                 <Eye className="size-3.5 text-zinc-400" />
               </div>
@@ -737,7 +769,7 @@ export function RiderProfileScreen() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-black text-zinc-900 truncate">
-                  Settlement & Bank Details
+                  {t("Settlement & Bank Details")}
                 </h3>
               </div>
             </div>
@@ -751,9 +783,9 @@ export function RiderProfileScreen() {
                   setShowEditModal(true);
                 }}
                 className="text-xs font-bold text-emerald-600 hover:underline active:scale-95 px-1 py-0.5 cursor-pointer"
-                title="Update bank details"
+                title={t("Update bank details")}
               >
-                Update
+                {t("Update")}
               </button>
 
               {/* Interactive Pill Toggle (Exact Screenshot 1 Style) */}
@@ -768,7 +800,7 @@ export function RiderProfileScreen() {
                   {isBankExpanded && <Check className="size-2 stroke-[3]" />}
                 </div>
                 <span className="text-[10px] font-bold text-zinc-700">
-                  {isBankExpanded ? "Close" : "Open"}
+                  {isBankExpanded ? t("Close") : t("Open")}
                 </span>
                 <ChevronDown
                   className={`size-3 text-zinc-400 transition-transform duration-200 ${
@@ -782,27 +814,27 @@ export function RiderProfileScreen() {
           {isBankExpanded && (
             <div className="space-y-2.5 text-xs animate-in fade-in slide-in-from-top-1 duration-200 pt-2 border-t border-zinc-100">
               <div className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-xl border border-zinc-100">
-                <span className="text-zinc-500 font-semibold">Account Holder</span>
+                <span className="text-zinc-500 font-semibold">{t("Account Holder")}</span>
                 <span className="font-black text-zinc-900">{accountHolder || fullName}</span>
               </div>
 
               <div className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-xl border border-zinc-100">
-                <span className="text-zinc-500 font-semibold">Bank Name</span>
+                <span className="text-zinc-500 font-semibold">{t("Bank Name")}</span>
                 <span className="font-black text-zinc-900">
-                  {bankName || <span className="text-zinc-400 font-normal">Not Linked (जोड़ें)</span>}
+                  {bankName || <span className="text-zinc-400 font-normal">{t("Not Linked")}</span>}
                 </span>
               </div>
 
               <div className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-xl border border-zinc-100">
-                <span className="text-zinc-500 font-semibold">Account Number</span>
+                <span className="text-zinc-500 font-semibold">{t("Account Number")}</span>
                 <span className="font-mono font-black text-zinc-900">
-                  {accountNumber ? `•••• •••• ${accountNumber.slice(-4)}` : <span className="text-zinc-400 font-sans font-normal">Not Added</span>}
+                  {accountNumber ? `•••• •••• ${accountNumber.slice(-4)}` : <span className="text-zinc-400 font-sans font-normal">{t("Not Added")}</span>}
                 </span>
               </div>
 
               {ifsc && (
                 <div className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-xl border border-zinc-100">
-                  <span className="text-zinc-500 font-semibold">IFSC Code</span>
+                  <span className="text-zinc-500 font-semibold">{t("IFSC Code")}</span>
                   <span className="font-mono font-black text-zinc-900">{ifsc}</span>
                 </div>
               )}
@@ -826,7 +858,7 @@ export function RiderProfileScreen() {
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-black text-zinc-900 truncate">
-                  Trip History
+                  {t("Trip History")}
                 </h3>
               </div>
             </div>
@@ -843,7 +875,7 @@ export function RiderProfileScreen() {
                 {isTripsExpanded && <Check className="size-2 stroke-[3]" />}
               </div>
               <span className="text-[10px] font-bold text-zinc-700">
-                {isTripsExpanded ? "Close" : "Open"}
+                {isTripsExpanded ? t("Close") : t("Open")}
               </span>
               <ChevronDown
                 className={`size-3 text-zinc-400 transition-transform duration-200 ${
@@ -858,12 +890,12 @@ export function RiderProfileScreen() {
               {loadingTrips ? (
                 <div className="flex items-center justify-center py-6 text-zinc-400 gap-2">
                   <RotateCw className="size-4 animate-spin text-blue-600" />
-                  <span className="text-xs font-semibold">Loading Trips...</span>
+                  <span className="text-xs font-semibold">{t("Loading Trips...")}</span>
                 </div>
               ) : trips.length === 0 ? (
                 <div className="text-center py-6 bg-zinc-50 rounded-2xl border border-zinc-100 space-y-1">
-                  <p className="text-xs font-bold text-zinc-700">No Trips Found</p>
-                  <p className="text-[10px] text-zinc-400">Completed deliveries will appear here.</p>
+                  <p className="text-xs font-bold text-zinc-700">{t("No Trips Found")}</p>
+                  <p className="text-[10px] text-zinc-400">{t("Completed deliveries will appear here.")}</p>
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">
@@ -892,11 +924,11 @@ export function RiderProfileScreen() {
                                   : "bg-rose-100 text-rose-800"
                               }`}
                             >
-                              {trip.outcome === "completed" ? "Completed ✓" : "Cancelled"}
+                              {trip.outcome === "completed" ? t("Completed ✓") : t("Cancelled")}
                             </span>
                           </div>
                           <p className="text-[10px] text-zinc-500 font-semibold truncate mt-0.5">
-                            {trip.customerName || "Customer Delivery"} · {trip.distanceKm || 2.4} km
+                            {trip.customerName || t("Customer Delivery")} · {trip.distanceKm || 2.4} {t("km")}
                           </p>
                           <p className="text-[9px] text-zinc-400 font-medium">
                             {formatDate(trip.date)}
@@ -909,7 +941,7 @@ export function RiderProfileScreen() {
                           +₹{Number(trip.amount || 30).toFixed(0)}
                         </span>
                         <span className="text-[9px] font-bold text-blue-600 group-hover:underline flex items-center justify-end gap-0.5 mt-0.5">
-                          <span>Full Detail</span>
+                          <span>{t("Full Detail")}</span>
                           <ChevronRight className="size-3" />
                         </span>
                       </div>
@@ -922,30 +954,7 @@ export function RiderProfileScreen() {
         </div>
 
         {/* SECTION: LANGUAGE SWITCHER */}
-        <div className="rounded-[28px] border border-zinc-200/80 bg-white p-2 shadow-sm space-y-1">
-          {/* Language Switcher */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/dashboard" });
-            }}
-            className="w-full flex items-center justify-between p-3 rounded-2xl hover:bg-zinc-50 active:scale-98 transition-all cursor-pointer"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex size-10 items-center justify-center rounded-full bg-emerald-100/90 text-emerald-800 shrink-0">
-                <Globe className="size-4.5" />
-              </div>
-              <div className="text-left">
-                <p className="text-xs font-black text-zinc-900">App Language</p>
-                <p className="text-[10px] font-medium text-zinc-500">
-                  Currently: {selectedLanguageObj?.nativeName || "English"} ({selectedLanguageObj?.englishName || "English"})
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="size-4 text-zinc-400" />
-          </button>
-        </div>
+        <RiderLanguageSettingsCard id="app-language-settings" highlighted={highlightLang} />
 
 
         {/* LOGOUT & DELETE ACCOUNT BUTTONS (Exact Screenshot 1 Style) */}
@@ -959,7 +968,7 @@ export function RiderProfileScreen() {
             className="w-full flex items-center justify-center gap-2 py-1.5 text-zinc-900 hover:text-zinc-700 font-bold text-xs active:scale-98 transition-all cursor-pointer"
           >
             <LogOut className="size-4 text-zinc-800" />
-            <span>Log Out of QuickPress Captain</span>
+            <span>{t("Log Out of QuickPress Captain")}</span>
           </button>
 
           <button
@@ -973,7 +982,7 @@ export function RiderProfileScreen() {
             className="w-full flex items-center justify-center gap-2 py-3.5 bg-[#FFF1F2] hover:bg-[#FFE4E6] text-[#E11D48] font-bold text-xs rounded-full border border-[#FECDD3] active:scale-98 transition-all shadow-2xs cursor-pointer"
           >
             <Trash2 className="size-4 text-[#E11D48]" />
-            <span>Delete Rider Account</span>
+            <span>{t("Delete Rider Account")}</span>
           </button>
         </div>
       </div>
@@ -983,11 +992,12 @@ export function RiderProfileScreen() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="w-full max-w-md bg-white rounded-3xl p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
-              <h3 className="text-base font-black text-zinc-950">Update Profile & Settlement</h3>
+              <h3 className="text-base font-black text-zinc-950">{t("Update Profile & Settlement")}</h3>
               <button
                 type="button"
                 onClick={() => setShowEditModal(false)}
                 className="size-8 flex items-center justify-center rounded-full hover:bg-zinc-100 text-zinc-500"
+                aria-label={t("Close")}
               >
                 <X className="size-5" />
               </button>
@@ -997,16 +1007,16 @@ export function RiderProfileScreen() {
             <div className="p-3 bg-blue-50/80 border border-blue-200 rounded-2xl flex items-start gap-2.5 text-xs text-blue-950">
               <ShieldCheck className="size-4 text-blue-600 shrink-0 mt-0.5" />
               <div>
-                <p className="font-black text-blue-950">Government-Verified Account</p>
+                <p className="font-black text-blue-950">{t("Government-Verified Account")}</p>
                 <p className="text-[11px] text-blue-800 leading-tight mt-0.5">
-                  Name, Vehicle Plate & Bank Details are linked to verified KYC records. Any changes will be submitted for QuickPress Admin Approval.
+                  {t("Name, Vehicle Plate & Bank Details are linked to verified KYC records. Any changes will be submitted for QuickPress Admin Approval.")}
                 </p>
               </div>
             </div>
 
             <form onSubmit={handleSaveProfile} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-zinc-700 block mb-1">Captain Full Name</label>
+                <label className="font-bold text-zinc-700 block mb-1">{t("Captain Full Name")}</label>
                 <input
                   type="text"
                   required
@@ -1017,7 +1027,7 @@ export function RiderProfileScreen() {
               </div>
 
               <div>
-                <label className="font-bold text-zinc-700 block mb-1">Email Address</label>
+                <label className="font-bold text-zinc-700 block mb-1">{t("Email Address")}</label>
                 <input
                   type="email"
                   value={email}
@@ -1027,7 +1037,7 @@ export function RiderProfileScreen() {
               </div>
 
               <div>
-                <label className="font-bold text-zinc-700 block mb-1">Service City Hub</label>
+                <label className="font-bold text-zinc-700 block mb-1">{t("Service City Hub")}</label>
                 <input
                   type="text"
                   value={city}
@@ -1037,7 +1047,7 @@ export function RiderProfileScreen() {
               </div>
 
               <div>
-                <label className="font-bold text-zinc-700 block mb-1">Vehicle Plate Number</label>
+                <label className="font-bold text-zinc-700 block mb-1">{t("Vehicle Plate Number")}</label>
                 <input
                   type="text"
                   value={vehicleNumber}
@@ -1048,12 +1058,12 @@ export function RiderProfileScreen() {
 
               <div className="border-t border-zinc-200 pt-3">
                 <h4 className="font-black text-zinc-800 text-[11px] mb-2">
-                  Payout Bank Details
+                  {t("Payout Bank Details")}
                 </h4>
 
                 <div className="space-y-2.5">
                   <div>
-                    <label className="font-bold text-zinc-700 block mb-1">Account Holder Name</label>
+                    <label className="font-bold text-zinc-700 block mb-1">{t("Account Holder Name")}</label>
                     <input
                       type="text"
                       value={accountHolder}
@@ -1063,7 +1073,7 @@ export function RiderProfileScreen() {
                   </div>
 
                   <div>
-                    <label className="font-bold text-zinc-700 block mb-1">Bank Name</label>
+                    <label className="font-bold text-zinc-700 block mb-1">{t("Bank Name")}</label>
                     <input
                       type="text"
                       value={bankName}
@@ -1073,7 +1083,7 @@ export function RiderProfileScreen() {
                   </div>
 
                   <div>
-                    <label className="font-bold text-zinc-700 block mb-1">Bank Account Number</label>
+                    <label className="font-bold text-zinc-700 block mb-1">{t("Bank Account Number")}</label>
                     <input
                       type="text"
                       value={accountNumber}
@@ -1083,7 +1093,7 @@ export function RiderProfileScreen() {
                   </div>
 
                   <div>
-                    <label className="font-bold text-zinc-700 block mb-1">Bank IFSC Code</label>
+                    <label className="font-bold text-zinc-700 block mb-1">{t("Bank IFSC Code")}</label>
                     <input
                       type="text"
                       value={ifsc}
@@ -1100,7 +1110,7 @@ export function RiderProfileScreen() {
                   onClick={() => setShowEditModal(false)}
                   className="flex-1 py-3 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-bold rounded-xl"
                 >
-                  Cancel
+                  {t("common.cancel", "Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -1108,7 +1118,7 @@ export function RiderProfileScreen() {
                   className="flex-1 py-3 bg-[#00C853] hover:bg-[#00B248] text-white font-black rounded-xl shadow-md flex items-center justify-center gap-1.5 active:scale-98"
                 >
                   <Save className="size-4" />
-                  <span>{saving ? "Saving..." : "Save Changes"}</span>
+                  <span>{saving ? t("Saving...") : t("Save Changes")}</span>
                 </button>
               </div>
             </form>
@@ -1123,15 +1133,16 @@ export function RiderProfileScreen() {
             {/* ID Card Top Header (Matching White & Amber Theme) */}
             <div className="bg-white p-4 text-zinc-900 flex items-center justify-between border-b border-zinc-200/80">
               <div className="flex items-center gap-2">
-                <span className="font-black tracking-tight text-base text-zinc-950">QuickPress</span>
+                <span className="font-black tracking-tight text-base text-zinc-950">{t("app.name", "QuickPress")}</span>
                 <span className="text-[10px] font-black px-2 py-0.5 bg-[#FEF6E9] text-[#784606] border border-[#FCD89C] rounded-full">
-                  Captain ID
+                  {t("Captain ID")}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowIdCardModal(false)}
                 className="size-8 flex items-center justify-center rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-500 hover:text-zinc-900 transition-colors cursor-pointer"
+                aria-label={t("Close")}
               >
                 <X className="size-4" />
               </button>
@@ -1149,28 +1160,28 @@ export function RiderProfileScreen() {
 
               <div>
                 <h3 className="text-lg font-black text-zinc-950">{fullName}</h3>
-                <p className="text-xs font-mono font-bold text-zinc-600 mt-0.5">ID: {formatCaptainId(riderId)}</p>
+                <p className="text-xs font-mono font-bold text-zinc-600 mt-0.5">{t("ID")}: {formatCaptainId(riderId)}</p>
                 <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 inline-block px-3 py-0.5 rounded-full mt-1.5 shadow-2xs">
-                  ✓ Verified QuickPress Captain
+                  {t("✓ Verified QuickPress Captain")}
                 </p>
               </div>
 
               <div className="p-3.5 bg-zinc-50 border border-zinc-200/80 rounded-2xl text-left space-y-2 text-xs">
                 <div className="flex justify-between items-center">
-                  <span className="text-zinc-500 font-medium">Vehicle:</span>
+                  <span className="text-zinc-500 font-medium">{t("Vehicle:")}</span>
                   <span className="font-mono font-black text-zinc-900">
-                    {vehicleNumber || "Not Registered"}
+                    {vehicleNumber || t("Not Registered")}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-zinc-500 font-medium">City Hub:</span>
+                  <span className="text-zinc-500 font-medium">{t("City Hub:")}</span>
                   <span className="font-black text-zinc-900">{city}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-zinc-500 font-medium">Duty Status:</span>
+                  <span className="text-zinc-500 font-medium">{t("Duty Status:")}</span>
                   <span className="font-bold text-emerald-600 flex items-center gap-1">
                     <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Active Duty Captain ✓</span>
+                    <span>{t("Active Duty Captain ✓")}</span>
                   </span>
                 </div>
               </div>
@@ -1178,8 +1189,8 @@ export function RiderProfileScreen() {
               <div className="p-3 bg-zinc-50/80 rounded-2xl border border-dashed border-zinc-300 flex items-center justify-center gap-3">
                 <QrCode className="size-11 text-zinc-900 shrink-0" />
                 <div className="text-left text-[10px] text-zinc-500">
-                  <p className="font-black text-zinc-900">Authorized Courier Badge</p>
-                  <p className="leading-tight mt-0.5">Scan to verify captain identity with QuickPress Logistics.</p>
+                  <p className="font-black text-zinc-900">{t("Authorized Courier Badge")}</p>
+                  <p className="leading-tight mt-0.5">{t("Scan to verify captain identity with QuickPress Logistics.")}</p>
                 </div>
               </div>
 
@@ -1188,20 +1199,20 @@ export function RiderProfileScreen() {
                   type="button"
                   onClick={() => {
                     triggerHaptic();
-                    toast.success("Captain ID Card downloaded!");
+                    toast.success(t("Captain ID Card downloaded!"));
                     setShowIdCardModal(false);
                   }}
                   className="flex-1 py-3 bg-[#00C853] hover:bg-[#00B248] text-white font-black text-xs rounded-xl flex items-center justify-center gap-2 active:scale-98 transition-all shadow-md cursor-pointer"
                 >
                   <Download className="size-4" />
-                  <span>Download Digital Badge</span>
+                  <span>{t("Download Digital Badge")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowIdCardModal(false)}
                   className="px-4 py-3 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-bold text-xs rounded-xl active:scale-98 transition-all cursor-pointer border border-zinc-200"
                 >
-                  Close
+                  {t("Close")}
                 </button>
               </div>
             </div>
@@ -1218,9 +1229,9 @@ export function RiderProfileScreen() {
             </div>
 
             <div>
-              <h3 className="text-base font-black text-zinc-950">Log Out Captain Account?</h3>
+              <h3 className="text-base font-black text-zinc-950">{t("Log Out Captain Account?")}</h3>
               <p className="text-xs text-zinc-500 mt-1">
-                You will stop receiving live delivery dispatches until you sign back in.
+                {t("You will stop receiving live delivery dispatches until you sign back in.")}
               </p>
             </div>
 
@@ -1230,14 +1241,14 @@ export function RiderProfileScreen() {
                 onClick={() => setShowLogoutModal(false)}
                 className="flex-1 py-3 bg-zinc-100 font-bold text-xs rounded-xl text-zinc-700 hover:bg-zinc-200"
               >
-                Cancel
+                {t("common.cancel", "Cancel")}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmLogout}
                 className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-black text-xs rounded-xl shadow-md active:scale-98 transition-all"
               >
-                Yes, Log Out
+                {t("Yes, Log Out")}
               </button>
             </div>
           </div>
@@ -1277,8 +1288,8 @@ export function RiderProfileScreen() {
                   <Trash2 className="size-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-zinc-950">Delete Rider Account</h3>
-                  <p className="text-[10px] font-semibold text-rose-600">Permanent & Irreversible</p>
+                  <h3 className="text-sm font-black text-zinc-950">{t("Delete Rider Account")}</h3>
+                  <p className="text-[10px] font-semibold text-rose-600">{t("Permanent & Irreversible")}</p>
                 </div>
               </div>
               <button
@@ -1289,6 +1300,7 @@ export function RiderProfileScreen() {
                   setDeleteDob("");
                 }}
                 className="size-8 flex items-center justify-center rounded-full hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700"
+                aria-label={t("Close")}
               >
                 <X className="size-5" />
               </button>
@@ -1298,9 +1310,9 @@ export function RiderProfileScreen() {
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl flex items-start gap-2.5 text-xs text-rose-950">
               <AlertTriangle className="size-4 text-rose-600 shrink-0 mt-0.5" />
               <div className="space-y-1">
-                <p className="font-black text-rose-950">Warning: Permanent Deletion</p>
+                <p className="font-black text-rose-950">{t("Warning: Permanent Deletion")}</p>
                 <p className="text-[11px] text-rose-800 leading-tight">
-                  Your Captain ID, delivery records, KYC documents, and earnings history will be permanently deleted. This action cannot be undone.
+                  {t("Your Captain ID, delivery records, KYC documents, and earnings history will be permanently deleted. This action cannot be undone.")}
                 </p>
               </div>
             </div>
@@ -1309,7 +1321,7 @@ export function RiderProfileScreen() {
             <form onSubmit={handleDeleteAccount} className="space-y-3 pt-1">
               <div>
                 <label className="text-xs font-bold text-zinc-800 block mb-1.5">
-                  Enter Your Date of Birth (DOB)
+                  {t("Enter Your Date of Birth (DOB)")}
                 </label>
                 <input
                   type="date"
@@ -1320,10 +1332,10 @@ export function RiderProfileScreen() {
                     setDeleteError("");
                   }}
                   className="w-full p-3 bg-zinc-50 border border-zinc-300 rounded-xl font-medium text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-rose-500 shadow-2xs"
-                  placeholder="DD/MM/YYYY"
+                  placeholder={t("DD/MM/YYYY")}
                 />
                 <p className="text-[10px] text-zinc-500 mt-1.5">
-                  Suraksha ke liye, wahi Date of Birth darj karein jo aapke KYC / Registration me darj hai.
+                  {t("For security, please enter the same Date of Birth registered in your KYC / Registration.")}
                 </p>
               </div>
 
@@ -1344,7 +1356,7 @@ export function RiderProfileScreen() {
                   disabled={deleting}
                   className="flex-1 py-3 bg-zinc-100 font-bold text-xs rounded-xl text-zinc-700 hover:bg-zinc-200 active:scale-95 transition-all"
                 >
-                  Cancel
+                  {t("common.cancel", "Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -1354,12 +1366,12 @@ export function RiderProfileScreen() {
                   {deleting ? (
                     <>
                       <RefreshCw className="size-3.5 animate-spin" />
-                      <span>Deleting...</span>
+                      <span>{t("Deleting...")}</span>
                     </>
                   ) : (
                     <>
                       <Trash2 className="size-3.5" />
-                      <span>Delete Account</span>
+                      <span>{t("Delete Account")}</span>
                     </>
                   )}
                 </button>

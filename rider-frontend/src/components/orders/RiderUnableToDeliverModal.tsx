@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import { reportUnableToDeliver } from "@/api/rider/rider-orders-api";
 import { triggerHaptic } from "@/lib/captain-audio";
+import { useLanguage } from "@/lib/i18n";
 
 interface RiderUnableToDeliverModalProps {
   isOpen: boolean;
@@ -75,10 +76,11 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
   currentCoords,
   onSuccess,
 }) => {
+  const { t } = useLanguage();
   const [selectedReason, setSelectedReason] = useState<string>("vehicle_breakdown");
   const [remarks, setRemarks] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [addressPreview, setAddressPreview] = useState<string>("Detecting current GPS location...");
+  const [addressPreview, setAddressPreview] = useState<string>(() => t("Detecting current GPS location..."));
   const [latLng, setLatLng] = useState<{ lat: number; lng: number }>({
     lat: currentCoords?.lat || 0,
     lng: currentCoords?.lng || 0,
@@ -103,15 +105,15 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
               }
             })
             .catch(() => {
-              setAddressPreview(`Near Current GPS Point (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+              setAddressPreview(t("Near Current GPS Point ({lat}, {lng})", { lat: lat.toFixed(4), lng: lng.toFixed(4) }));
             });
         },
         () => {
           if (currentCoords) {
             setLatLng(currentCoords);
-            setAddressPreview(`GPS Location: ${currentCoords.lat.toFixed(4)}, ${currentCoords.lng.toFixed(4)}`);
+            setAddressPreview(t("GPS Location: {lat}, {lng}", { lat: currentCoords.lat.toFixed(4), lng: currentCoords.lng.toFixed(4) }));
           } else {
-            setAddressPreview("Kasganj Operational Zone");
+            setAddressPreview(t("Kasganj Operational Zone"));
           }
         },
         { enableHighAccuracy: true, timeout: 5000 }
@@ -137,7 +139,7 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
       });
 
       if (res && res.ok) {
-        toast.success("Reassignment offer dispatched to nearby Captains!");
+        toast.success(t("Reassignment offer dispatched to nearby Captains!"));
         triggerHaptic();
         onSuccess({
           handoverOtp: res.handoverOtp,
@@ -146,10 +148,10 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
         });
         onClose();
       } else {
-        toast.error(res?.message || "Failed to initiate handover. Please try again.");
+        toast.error(res?.message || t("Failed to initiate handover. Please try again."));
       }
     } catch (err: any) {
-      toast.error(err?.message || "Failed to submit request. Please check internet connection.");
+      toast.error(err?.message || t("Failed to submit request. Please check internet connection."));
     } finally {
       setIsSubmitting(false);
     }
@@ -169,9 +171,9 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
               <AlertTriangle className="w-5 h-5 text-white animate-pulse" />
             </div>
             <div>
-              <h2 className="text-lg font-bold leading-tight">Unable to Complete Delivery</h2>
+              <h2 className="text-lg font-bold leading-tight">{t("Unable to Complete Delivery")}</h2>
               <p className="text-xs text-red-100 font-medium">
-                Order #{orderCode || orderId.slice(-6)} · Emergency Handover
+                {t("Order #{code} · Emergency Handover", { code: orderCode || orderId.slice(-6) })}
               </p>
             </div>
           </div>
@@ -179,6 +181,7 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
             onClick={onClose}
             disabled={isSubmitting}
             className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+            aria-label={t("Close")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -191,13 +194,11 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
             <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="text-xs text-amber-950 leading-relaxed space-y-1">
               <p>
-                <span className="font-bold text-amber-900">Pickup Pay & 25% Service Fee:</span> You will receive{" "}
-                <span className="font-bold text-emerald-800">75% net pickup earnings</span> credited to your wallet.
-                A standard <span className="font-bold text-rose-700">25% opt-out fee</span> is deducted for releasing the delivery leg.
+                <span className="font-bold text-amber-900">{t("Pickup Pay & 25% Service Fee:")}</span>{" "}
+                {t("You will receive 75% net pickup earnings credited to your wallet. A standard 25% opt-out fee is deducted for releasing the delivery leg.")}
               </p>
               <p className="text-[11px] text-amber-800 font-medium">
-                Clothes remain safely at Partner Store. The replacement delivery Captain will be assigned with a{" "}
-                <span className="font-bold text-blue-700">+20% extra bonus</span>.
+                {t("Clothes remain safely at Partner Store. The replacement delivery Captain will be assigned with a +20% extra bonus.")}
               </p>
             </div>
           </div>
@@ -205,7 +206,7 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
           {/* Select Reason */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-              Select Reason for Inability to Deliver
+              {t("Select Reason for Inability to Deliver")}
             </label>
             <div className="space-y-2">
               {REASONS.map((r) => {
@@ -233,11 +234,11 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between">
                         <span className={`text-sm font-bold ${isSelected ? "text-red-950" : "text-slate-800"}`}>
-                          {r.title}
+                          {t(r.title)}
                         </span>
                         {isSelected && <span className="w-2.5 h-2.5 rounded-full bg-red-600 shrink-0" />}
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{r.desc}</p>
+                      <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{t(r.desc)}</p>
                     </div>
                   </button>
                 );
@@ -249,27 +250,26 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wide">
               <MapPin className="w-4 h-4 text-red-600" />
-              Handover Meeting Location (Your Current GPS)
+              {t("Handover Meeting Location (Your Current GPS)")}
             </div>
             <p className="text-xs text-slate-600 bg-white p-2.5 rounded-xl border border-slate-200 line-clamp-2">
               {addressPreview}
             </p>
             <p className="text-[11px] text-slate-500 italic">
-              Please stay safely at this exact spot. The replacement Captain will navigate directly to these
-              coordinates.
+              {t("Please stay safely at this exact spot. The replacement Captain will navigate directly to these coordinates.")}
             </p>
           </div>
 
           {/* Additional Notes */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-              Additional Details (Optional)
+              {t("Additional Details (Optional)")}
             </label>
             <textarea
               rows={2}
               value={remarks}
               onChange={(e) => setRemarks(e.target.value)}
-              placeholder="e.g. Near Bharat Petrol Pump, wearing black jacket with red helmet"
+              placeholder={t("e.g. Near Bharat Petrol Pump, wearing black jacket with red helmet")}
               className="w-full text-xs p-3 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none placeholder:text-slate-400"
             />
           </div>
@@ -286,7 +286,7 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
             disabled={isSubmitting}
             className="flex-1 py-3 px-4 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-100 active:scale-98 transition-all"
           >
-            Cancel & Continue Trip
+            {t("Cancel & Continue Trip")}
           </button>
           <button
             type="button"
@@ -297,12 +297,12 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
             {isSubmitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Dispatching Offer...
+                {t("Dispatching Offer...")}
               </>
             ) : (
               <>
                 <Bike className="w-4 h-4" />
-                Request Captain Handover
+                {t("Request Captain Handover")}
               </>
             )}
           </button>

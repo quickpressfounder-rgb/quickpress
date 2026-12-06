@@ -1,5 +1,6 @@
 import React from "react";
 import { Check, Clock, Package, Shirt, Truck } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 export type JourneyStepId = "pickup" | "store_processing" | "delivery";
 
@@ -18,6 +19,7 @@ export const OrderJourneyStepper: React.FC<OrderJourneyStepperProps> = ({
   isDelivered = false,
   className = "",
 }) => {
+  const { t } = useLanguage();
   const steps: Array<{
     id: JourneyStepId;
     label: string;
@@ -26,20 +28,20 @@ export const OrderJourneyStepper: React.FC<OrderJourneyStepperProps> = ({
   }> = [
     {
       id: "pickup",
-      label: "1. Pickup",
-      sublabel: "कस्टमर पिकअप",
+      label: t("1. Pickup"),
+      sublabel: t("Customer Pickup"),
       icon: Shirt,
     },
     {
       id: "store_processing",
-      label: "2. Store & Wash",
-      sublabel: "स्टोर ड्रॉप व धुलाई",
+      label: t("2. Store & Wash"),
+      sublabel: t("Store Drop & Wash"),
       icon: Package,
     },
     {
       id: "delivery",
-      label: "3. Delivery",
-      sublabel: "कस्टमर डिलीवरी",
+      label: t("3. Delivery"),
+      sublabel: t("Customer Delivery"),
       icon: Truck,
     },
   ];

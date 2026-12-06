@@ -9,6 +9,7 @@ import {
   TrendingUp,
   Bell,
 } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 export function RiderSidebar({
   captainName = "Delivery Captain",
@@ -24,15 +25,16 @@ export function RiderSidebar({
   onLogout?: () => void;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { t } = useLanguage();
 
   const links = [
-    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
-    { id: "orders", label: "Assigned Orders", icon: ClipboardList, to: "/orders" },
-    { id: "wallet", label: "Earnings & Payouts", icon: Wallet, to: "/wallet" },
-    { id: "incentives", label: "Incentives & Targets", icon: TrendingUp, to: "/incentives" },
-    { id: "leaderboard", label: "City Leaderboard", icon: Trophy, to: "/leaderboard" },
-    { id: "notifications", label: "Notifications", icon: Bell, to: "/notifications" },
-    { id: "profile", label: "Captain Profile", icon: UserRound, to: "/profile" },
+    { id: "dashboard", label: t("Dashboard"), icon: LayoutDashboard, to: "/dashboard" },
+    { id: "orders", label: t("Assigned Orders"), icon: ClipboardList, to: "/orders" },
+    { id: "wallet", label: t("Earnings & Payouts"), icon: Wallet, to: "/wallet" },
+    { id: "incentives", label: t("Incentives & Targets"), icon: TrendingUp, to: "/incentives" },
+    { id: "leaderboard", label: t("City Leaderboard"), icon: Trophy, to: "/leaderboard" },
+    { id: "notifications", label: t("Notifications"), icon: Bell, to: "/notifications" },
+    { id: "profile", label: t("Captain Profile"), icon: UserRound, to: "/profile" },
   ];
 
   const initials = captainName
@@ -51,12 +53,12 @@ export function RiderSidebar({
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-black text-sm text-slate-900 tracking-tight">
-            {captainName}
+            {captainName === "Delivery Captain" ? t("Delivery Captain") : captainName}
           </h2>
           <div className="flex items-center gap-1.5 mt-0.5">
             <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
             <p className="text-[11px] font-semibold text-slate-500 truncate">
-              ID: {captainId} · Captain
+              {t("ID: {captainId} · Captain", { captainId })}
             </p>
           </div>
         </div>
@@ -75,17 +77,17 @@ export function RiderSidebar({
             />
             <div>
               <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                Duty Status
+                {t("Duty Status")}
               </p>
               <p className="text-xs font-bold text-slate-900">
-                {isOnline ? "Accepting Orders" : "Duty Off"}
+                {isOnline ? t("Accepting Orders") : t("Duty Off")}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onToggleStatus}
-            aria-label="Toggle captain duty status"
+            aria-label={t("Toggle captain duty status")}
             className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
               isOnline ? "bg-emerald-600" : "bg-slate-300"
             }`}
@@ -100,7 +102,7 @@ export function RiderSidebar({
       </div>
 
       {/* Navigation Links */}
-      <nav aria-label="Captain Console" className="flex-1 space-y-1 px-3 py-4">
+      <nav aria-label={t("Captain Console")} className="flex-1 space-y-1 px-3 py-4">
         {links.map((link) => {
           const isActive = pathname === link.to;
           return (
@@ -132,7 +134,7 @@ export function RiderSidebar({
           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
         >
           <LogOut className="size-4" />
-          <span>Logout Session</span>
+          <span>{t("Logout Session")}</span>
         </button>
       </div>
     </aside>

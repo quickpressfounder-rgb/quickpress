@@ -23,6 +23,7 @@ import {
 } from "../api/rider/rider-notifications-api";
 import { playArrivalChime, triggerHaptic } from "../lib/captain-audio";
 import { subscribeRiderNotifications } from "../lib/rider-socket";
+import { useLanguage } from "../lib/i18n";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import type { RiderNotification } from "../shared/types/rider";
 
@@ -40,6 +41,7 @@ const cleanText = (str?: string) => {
 
 export const RiderNotificationsScreen: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [notifications, setNotifications] = useState<RiderNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -71,7 +73,7 @@ export const RiderNotificationsScreen: React.FC = () => {
       try {
         playArrivalChime();
         triggerHaptic(40);
-        const title = notif?.title || "New Notification";
+        const title = notif?.title || t("New Notification");
         const desc = notif?.message || notif?.description || notif?.body || "";
         toast.info(title, { description: desc });
       } catch {}
@@ -81,7 +83,7 @@ export const RiderNotificationsScreen: React.FC = () => {
     return () => {
       unsub();
     };
-  }, [loadNotifications]);
+  }, [loadNotifications, t]);
 
   // Mark single notification read & open deep-link
   const handleNotificationClick = async (item: RiderNotification) => {
@@ -106,9 +108,9 @@ export const RiderNotificationsScreen: React.FC = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
     try {
       await markAllRiderNotificationsRead();
-      toast.success("All notifications marked as read.");
+      toast.success(t("All notifications marked as read."));
     } catch {
-      toast.error("Failed to mark all as read.");
+      toast.error(t("Failed to mark all as read."));
     }
   };
 
@@ -207,26 +209,26 @@ export const RiderNotificationsScreen: React.FC = () => {
                 else navigate({ to: "/dashboard" });
               }}
               className="p-1.5 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
-              aria-label="Back"
+              aria-label={t("common.back", "Back")}
             >
               <ArrowLeft className="size-6 text-zinc-950 stroke-[2.2]" />
             </button>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-black tracking-tight text-zinc-950 flex items-center gap-1.5">
-                  <span>Notifications</span>
+                  <span>{t("Notifications")}</span>
                   {unreadCount > 0 && (
                     <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" />
                   )}
                 </h1>
                 {unreadCount > 0 && (
                   <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 rounded-full border border-emerald-200">
-                    {unreadCount} New
+                    {t("{count} New", { count: unreadCount })}
                   </span>
                 )}
               </div>
               <p className="text-[11px] font-semibold text-zinc-500">
-                Captain dispatch feed & live alerts
+                {t("Captain dispatch feed & live alerts")}
               </p>
             </div>
           </div>
@@ -241,7 +243,7 @@ export const RiderNotificationsScreen: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 active:scale-95 transition-all text-xs font-bold text-zinc-900 shadow-2xs cursor-pointer"
             >
               <Headphones className="size-3.5 text-zinc-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
 
             <button
@@ -249,7 +251,8 @@ export const RiderNotificationsScreen: React.FC = () => {
               onClick={() => loadNotifications(true)}
               disabled={refreshing}
               className="p-2 text-black hover:bg-zinc-100 rounded-xl active:scale-95 transition-all"
-              title="Refresh Notifications"
+              title={t("Refresh Notifications")}
+              aria-label={t("Refresh Notifications")}
             >
               <RefreshCw className={`size-4 text-black ${refreshing ? "animate-spin text-emerald-600" : ""}`} />
             </button>
@@ -259,7 +262,8 @@ export const RiderNotificationsScreen: React.FC = () => {
                 type="button"
                 onClick={handleMarkAllRead}
                 className="p-2 text-emerald-700 hover:bg-emerald-50 rounded-xl active:scale-95 transition-all"
-                title="Mark all as read"
+                title={t("Mark all as read")}
+                aria-label={t("Mark all as read")}
               >
                 <CheckCheck className="size-4 stroke-[2.5]" />
               </button>
@@ -270,10 +274,10 @@ export const RiderNotificationsScreen: React.FC = () => {
         {/* 4 Integrated Sub-Tabs with Solid Yellow Underline */}
         <div className="grid grid-cols-4 text-center text-xs font-bold border-t border-zinc-100">
           {[
-            { id: "all", label: "All" },
-            { id: "orders", label: "Orders" },
-            { id: "earnings", label: "Earnings" },
-            { id: "system", label: "System" },
+            { id: "all", label: t("All") },
+            { id: "orders", label: t("Orders") },
+            { id: "earnings", label: t("Earnings") },
+            { id: "system", label: t("System") },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -307,7 +311,7 @@ export const RiderNotificationsScreen: React.FC = () => {
         <div
           onClick={() => {
             triggerHaptic(20);
-            toast.info("Notification Bell: Live audio tones and popups keep you ready for incoming orders.");
+            toast.info(t("Notification Bell: Live audio tones and popups keep you ready for incoming orders."));
           }}
           className="p-4 rounded-2xl bg-gradient-to-r from-[#EDE9FE] to-[#F5F3FF] border border-[#DDD6FE] text-zinc-900 shadow-2xs flex items-center justify-between cursor-pointer active:scale-98 transition-all"
         >
@@ -317,10 +321,10 @@ export const RiderNotificationsScreen: React.FC = () => {
             </div>
             <div className="min-w-0">
               <h4 className="text-sm font-black text-zinc-950 leading-snug">
-                Real-Time Dispatch Feed Active
+                {t("Real-Time Dispatch Feed Active")}
               </h4>
               <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
-                Audio alerts will ring for new orders, surge boosts & wallet payouts
+                {t("Audio alerts will ring for new orders, surge boosts & wallet payouts")}
               </p>
             </div>
           </div>
@@ -331,7 +335,7 @@ export const RiderNotificationsScreen: React.FC = () => {
         {loading ? (
           <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs p-12 flex flex-col items-center justify-center text-zinc-400 gap-3">
             <div className="size-7 border-3 border-amber-500 border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-bold text-zinc-600">Connecting to notification pipeline...</span>
+            <span className="text-xs font-bold text-zinc-600">{t("Connecting to notification pipeline...")}</span>
           </div>
         ) : filteredNotifications.length === 0 ? (
           <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs p-10 flex flex-col items-center justify-center text-center space-y-3">
@@ -339,9 +343,9 @@ export const RiderNotificationsScreen: React.FC = () => {
               <BellOff className="size-7 stroke-[1.8]" />
             </div>
             <div>
-              <p className="text-sm font-black text-zinc-900">No Notifications Available</p>
+              <p className="text-sm font-black text-zinc-900">{t("No Notifications Available")}</p>
               <p className="text-xs text-zinc-500 max-w-xs mt-1">
-                You are all caught up! Live delivery dispatches, surge bonuses, and wallet settlements will appear here.
+                {t("You are all caught up! Live delivery dispatches, surge bonuses, and wallet settlements will appear here.")}
               </p>
             </div>
           </div>
@@ -369,7 +373,7 @@ export const RiderNotificationsScreen: React.FC = () => {
                       {cleanText(item.title)}
                     </h2>
                     {item.unread && (
-                      <span className="size-2 rounded-full bg-emerald-500 shrink-0" title="Unread" />
+                      <span className="size-2 rounded-full bg-emerald-500 shrink-0" title={t("Unread")} />
                     )}
                   </div>
 
@@ -385,7 +389,7 @@ export const RiderNotificationsScreen: React.FC = () => {
 
                     {(item.orderId || item.kind === "payment") && (
                       <span className="flex items-center gap-0.5 text-zinc-900 font-black">
-                        <span>{item.orderId ? "View Order" : "View Wallet"}</span>
+                        <span>{item.orderId ? t("View Order") : t("View Wallet")}</span>
                         <ChevronRight className="size-3" />
                       </span>
                     )}

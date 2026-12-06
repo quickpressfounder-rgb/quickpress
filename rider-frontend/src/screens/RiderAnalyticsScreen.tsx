@@ -50,7 +50,7 @@ export function RiderAnalyticsScreen() {
       }
       if (isRefresh) {
         triggerHaptic(30);
-        toast.success("Captain Analytics Updated!");
+        toast.success(t("Captain Analytics Updated!"));
       }
     } catch {
       try {
@@ -91,7 +91,7 @@ export function RiderAnalyticsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [period]);
+  }, [period, t]);
 
   useEffect(() => {
     loadData(false, period);
@@ -103,10 +103,10 @@ export function RiderAnalyticsScreen() {
   };
 
   const periodLabels: Record<AnalyticsPeriod, string> = {
-    today: "Day",
-    week: "Week",
-    month: "Month",
-    all: "All",
+    today: t("Day"),
+    week: t("Week"),
+    month: t("Month"),
+    all: t("All"),
   };
 
   const totalEarnings = summary?.totalEarnings ?? 0;
@@ -143,16 +143,16 @@ export function RiderAnalyticsScreen() {
                 navigate({ to: "/dashboard" });
               }}
               className="flex size-9 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs hover:bg-slate-50 active:scale-95 transition cursor-pointer"
-              aria-label="Back to Dashboard"
+              aria-label={t("Back to Dashboard")}
             >
               <ArrowLeft className="size-5 stroke-[2.2]" />
             </button>
             <div>
               <h1 className="text-lg font-black tracking-tight text-slate-950">
-                Performance & Analytics
+                {t("Performance & Analytics")}
               </h1>
               <p className="text-[11px] font-semibold text-slate-500">
-                Real-Time Operational Metrics
+                {t("Real-Time Operational Metrics")}
               </p>
             </div>
           </div>
@@ -167,7 +167,7 @@ export function RiderAnalyticsScreen() {
               className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
             >
               <Headphones className="size-3.5 stroke-[2.2] text-slate-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
 
             <button
@@ -177,7 +177,8 @@ export function RiderAnalyticsScreen() {
               className={`flex size-9 items-center justify-center rounded-full bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer ${
                 refreshing || loading ? "animate-spin text-amber-600" : ""
               }`}
-              title="Refresh Analytics"
+              title={t("Refresh Analytics")}
+              aria-label={t("Refresh Analytics")}
             >
               <RefreshCw className="size-4 stroke-[2.2]" />
             </button>
@@ -217,7 +218,7 @@ export function RiderAnalyticsScreen() {
                 {tripsCompleted}
               </span>
               <p className="text-xs font-semibold text-slate-500 mt-1">
-                Completed Orders
+                {t("Completed Orders")}
               </p>
             </div>
             <div className="pl-2">
@@ -225,15 +226,15 @@ export function RiderAnalyticsScreen() {
                 ₹{totalEarnings.toFixed(0)}
               </span>
               <p className="text-xs font-semibold text-slate-500 mt-1">
-                Order Earnings
+                {t("Order Earnings")}
               </p>
             </div>
           </div>
 
           <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Completion Rate: <strong className="text-slate-900">{completionRate.toFixed(1)}%</strong></span>
+            <span>{t("Completion Rate:")} <strong className="text-slate-900">{completionRate.toFixed(1)}%</strong></span>
             <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 font-bold">
-              0% Commission Deducted ✓
+              {t("0% Commission Deducted ✓")}
             </span>
           </div>
         </div>
@@ -243,7 +244,7 @@ export function RiderAnalyticsScreen() {
           {/* Card 1: Completed Deliveries */}
           <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Deliveries Done</span>
+              <span className="text-xs font-semibold text-slate-500">{t("Deliveries Done")}</span>
               <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
                 <Bike className="size-4 stroke-[2.2]" />
               </div>
@@ -251,42 +252,42 @@ export function RiderAnalyticsScreen() {
             <p className="text-2xl font-black text-slate-950">{tripsCompleted}</p>
             <p className="text-[10px] text-emerald-700 font-bold flex items-center gap-1">
               <CheckCircle2 className="size-3" />
-              <span>{tripsCancelled === 0 ? "Zero Cancellations" : `${tripsCancelled} cancelled`}</span>
+              <span>{tripsCancelled === 0 ? t("Zero Cancellations") : t("{count} cancelled", { count: tripsCancelled })}</span>
             </p>
           </div>
 
           {/* Card 2: Distance Travelled */}
           <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Distance (KM)</span>
+              <span className="text-xs font-semibold text-slate-500">{t("Distance (KM)")}</span>
               <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
                 <Compass className="size-4 stroke-[2.2]" />
               </div>
             </div>
             <p className="text-2xl font-black text-slate-950">
-              {totalDistanceKm.toFixed(1)} <span className="text-xs font-normal text-slate-500">km</span>
+              {totalDistanceKm.toFixed(1)} <span className="text-xs font-normal text-slate-500">{t("km")}</span>
             </p>
-            <p className="text-[10px] text-slate-500 font-medium">Kasganj service radius</p>
+            <p className="text-[10px] text-slate-500 font-medium">{t("Kasganj service radius")}</p>
           </div>
 
           {/* Card 3: Avg Trip Time */}
           <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Avg Trip Time</span>
+              <span className="text-xs font-semibold text-slate-500">{t("Avg Trip Time")}</span>
               <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
                 <Clock className="size-4 stroke-[2.2]" />
               </div>
             </div>
             <p className="text-2xl font-black text-slate-950">
-              {avgDeliveryMinutes.toFixed(0)} <span className="text-xs font-normal text-slate-500">min</span>
+              {avgDeliveryMinutes.toFixed(0)} <span className="text-xs font-normal text-slate-500">{t("min")}</span>
             </p>
-            <p className="text-[10px] text-slate-500 font-medium">Pickup to doorstep SLA</p>
+            <p className="text-[10px] text-slate-500 font-medium">{t("Pickup to doorstep SLA")}</p>
           </div>
 
           {/* Card 4: Customer Rating */}
           <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Customer Rating</span>
+              <span className="text-xs font-semibold text-slate-500">{t("Customer Rating")}</span>
               <div className="flex size-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
                 <Star className="size-4 fill-amber-500 text-amber-500" />
               </div>
@@ -294,31 +295,31 @@ export function RiderAnalyticsScreen() {
             <p className="text-2xl font-black text-slate-950">
               {customerRating.toFixed(1)} <span className="text-xs text-amber-500"></span>
             </p>
-            <p className="text-[10px] text-slate-500 font-medium">{totalReviews} verified ratings</p>
+            <p className="text-[10px] text-slate-500 font-medium">{t("{count} verified ratings", { count: totalReviews })}</p>
           </div>
 
           {/* Card 5: Acceptance Rate */}
           <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">Acceptance Rate</span>
+              <span className="text-xs font-semibold text-slate-500">{t("Acceptance Rate")}</span>
               <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
                 <Target className="size-4 stroke-[2.2]" />
               </div>
             </div>
             <p className="text-2xl font-black text-slate-950">{acceptanceRate.toFixed(1)}%</p>
-            <p className="text-[10px] text-emerald-700 font-bold">Priority Dispatch Zone</p>
+            <p className="text-[10px] text-emerald-700 font-bold">{t("Priority Dispatch Zone")}</p>
           </div>
 
           {/* Card 6: On-Time SLA */}
           <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">On-Time SLA</span>
+              <span className="text-xs font-semibold text-slate-500">{t("On-Time SLA")}</span>
               <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
                 <Zap className="size-4 stroke-[2.2]" />
               </div>
             </div>
             <p className="text-2xl font-black text-slate-950">99.2%</p>
-            <p className="text-[10px] text-emerald-700 font-bold">Within promised slot</p>
+            <p className="text-[10px] text-emerald-700 font-bold">{t("Within promised slot")}</p>
           </div>
         </div>
 
@@ -328,31 +329,31 @@ export function RiderAnalyticsScreen() {
             <div className="flex items-center justify-between">
               <span className="text-xs font-black text-slate-950 uppercase tracking-wide flex items-center gap-1.5">
                 <BarChart3 className="size-4 text-emerald-600" />
-                <span>Earnings & Ride Volume Trend</span>
+                <span>{t("Earnings & Ride Volume Trend")}</span>
               </span>
               <span className="text-[10px] font-bold text-slate-500">
-                {trends.length} Data Points
+                {t("{count} Data Points", { count: trends.length })}
               </span>
             </div>
 
             <div className="grid grid-flow-col auto-cols-fr gap-2 items-end h-28 pt-4 pb-1">
-              {trends.map((t, idx) => {
+              {trends.map((item, idx) => {
                 const maxAmt = Math.max(1, ...trends.map((p) => p.earnings));
-                const heightPercent = Math.min(100, Math.max(15, (t.earnings / maxAmt) * 100));
-                const isHighest = t.earnings === maxAmt && maxAmt > 0;
+                const heightPercent = Math.min(100, Math.max(15, (item.earnings / maxAmt) * 100));
+                const isHighest = item.earnings === maxAmt && maxAmt > 0;
 
                 return (
                   <div key={idx} className="flex flex-col items-center gap-1.5 h-full justify-end">
                     <span className="text-[9px] font-black text-slate-900 truncate">
-                      {t.earnings > 0 ? `₹${Math.round(t.earnings)}` : "—"}
+                      {item.earnings > 0 ? `₹${Math.round(item.earnings)}` : "—"}
                     </span>
                     <div
                       style={{ height: `${heightPercent}%` }}
                       className={`w-full rounded-t-lg transition-all ${
-                        isHighest ? "bg-slate-950" : t.earnings > 0 ? "bg-slate-700" : "bg-slate-200"
+                        isHighest ? "bg-slate-950" : item.earnings > 0 ? "bg-slate-700" : "bg-slate-200"
                       }`}
                     />
-                    <span className="text-[10px] font-bold text-slate-500 truncate">{t.label}</span>
+                    <span className="text-[10px] font-bold text-slate-500 truncate">{item.label}</span>
                   </div>
                 );
               })}
@@ -379,10 +380,10 @@ export function RiderAnalyticsScreen() {
 
             <div className="min-w-0 pr-2">
               <h3 className="text-sm font-black text-slate-950 leading-snug">
-                Understand Captain Analytics & Fares
+                {t("Understand Captain Analytics & Fares")}
               </h3>
               <p className="text-xs text-slate-500 font-medium leading-tight mt-0.5">
-                Watch 1-min guide on acceptance rates, surge earnings & 5-star ratings
+                {t("Watch 1-min guide on acceptance rates, surge earnings & 5-star ratings")}
               </p>
             </div>
           </div>
@@ -395,9 +396,9 @@ export function RiderAnalyticsScreen() {
           <div className="p-4 flex items-center justify-between border-b border-slate-100">
             <div>
               <h3 className="text-sm font-black text-slate-950">
-                Earnings Source Breakdown
+                {t("Earnings Source Breakdown")}
               </h3>
-              <p className="text-xs text-slate-500">Real-time breakdown of gross payout</p>
+              <p className="text-xs text-slate-500">{t("Real-time breakdown of gross payout")}</p>
             </div>
             <span className="text-sm font-black text-slate-950">
               ₹{totalEarnings.toFixed(2)}
@@ -406,28 +407,28 @@ export function RiderAnalyticsScreen() {
 
           <div className="divide-y divide-slate-100 text-xs">
             <div className="p-3.5 flex items-center justify-between">
-              <span className="font-semibold text-slate-700">Base Delivery Fares</span>
+              <span className="font-semibold text-slate-700">{t("Base Delivery Fares")}</span>
               <span className="font-black text-slate-950">₹{breakdown.baseFare.toFixed(2)}</span>
             </div>
 
             <div className="p-3.5 flex items-center justify-between">
-              <span className="font-semibold text-slate-700">Distance & Extra KM Pay</span>
+              <span className="font-semibold text-slate-700">{t("Distance & Extra KM Pay")}</span>
               <span className="font-black text-slate-950">₹{breakdown.distancePay.toFixed(2)}</span>
             </div>
 
             <div className="p-3.5 flex items-center justify-between">
-              <span className="font-semibold text-slate-700">Peak Hour Surge Pay</span>
+              <span className="font-semibold text-slate-700">{t("Peak Hour Surge Pay")}</span>
               <span className="font-black text-purple-700">₹{breakdown.surgeBonus.toFixed(2)}</span>
             </div>
 
             <div className="p-3.5 flex items-center justify-between">
-              <span className="font-semibold text-slate-700">Milestone Quest Incentives</span>
+              <span className="font-semibold text-slate-700">{t("Milestone Quest Incentives")}</span>
               <span className="font-black text-amber-700">₹{breakdown.questBonus.toFixed(2)}</span>
             </div>
 
             {breakdown.tipAmount > 0 && (
               <div className="p-3.5 flex items-center justify-between">
-                <span className="font-semibold text-slate-700">Customer Tips (100% direct)</span>
+                <span className="font-semibold text-slate-700">{t("Customer Tips (100% direct)")}</span>
                 <span className="font-black text-emerald-700">₹{breakdown.tipAmount.toFixed(2)}</span>
               </div>
             )}
@@ -435,9 +436,9 @@ export function RiderAnalyticsScreen() {
             <div className="p-3.5 bg-emerald-50 flex items-center justify-between text-emerald-800">
               <div className="flex items-center gap-1.5 font-bold">
                 <ShieldCheck className="size-4 text-emerald-600" />
-                <span>Platform Commission Fee</span>
+                <span>{t("Platform Commission Fee")}</span>
               </div>
-              <span className="font-black">₹0.00 (Zero Deductions)</span>
+              <span className="font-black">{t("₹0.00 (Zero Deductions)")}</span>
             </div>
           </div>
         </div>
@@ -446,7 +447,7 @@ export function RiderAnalyticsScreen() {
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
             <Trophy className="size-3.5 text-amber-500" />
-            <span>Captain Performance Badges</span>
+            <span>{t("Captain Performance Badges")}</span>
           </h4>
 
           <div className="grid grid-cols-3 gap-2.5 text-center">
@@ -454,22 +455,22 @@ export function RiderAnalyticsScreen() {
               <div className="flex size-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700 mx-auto">
                 <Zap className="size-4" />
               </div>
-              <p className="text-[11px] font-black text-slate-900">Speed SLA</p>
-              <p className="text-[9px] text-slate-500 font-medium">Under 20 min avg</p>
+              <p className="text-[11px] font-black text-slate-900">{t("Speed SLA")}</p>
+              <p className="text-[9px] text-slate-500 font-medium">{t("Under 20 min avg")}</p>
             </div>
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 space-y-1">
               <div className="flex size-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 mx-auto">
                 <ShieldCheck className="size-4" />
               </div>
-              <p className="text-[11px] font-black text-slate-900">Zero Fault</p>
-              <p className="text-[9px] text-slate-500 font-medium">0 delivery issues</p>
+              <p className="text-[11px] font-black text-slate-900">{t("Zero Fault")}</p>
+              <p className="text-[9px] text-slate-500 font-medium">{t("0 delivery issues")}</p>
             </div>
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 space-y-1">
               <div className="flex size-7 items-center justify-center rounded-lg bg-purple-50 text-purple-700 mx-auto">
                 <Award className="size-4" />
               </div>
-              <p className="text-[11px] font-black text-slate-900">5-Star Rider</p>
-              <p className="text-[9px] text-slate-500 font-medium">Top rated in city</p>
+              <p className="text-[11px] font-black text-slate-900">{t("5-Star Rider")}</p>
+              <p className="text-[9px] text-slate-500 font-medium">{t("Top rated in city")}</p>
             </div>
           </div>
         </div>

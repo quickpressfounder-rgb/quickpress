@@ -16,6 +16,7 @@ import { triggerHaptic, playSuccessChime } from "../../lib/captain-audio";
 import { createRiderDepositOrder, verifyRiderDeposit } from "../../api/rider/rider-wallet-api";
 import { openRazorpayCheckout } from "../../api/core/razorpay";
 import { fetchRiderProfile } from "../../api/rider/rider-profile-api";
+import { useLanguage } from "../../lib/i18n";
 
 interface RiderFundAddModalProps {
   isOpen: boolean;
@@ -36,6 +37,7 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
+  const { t } = useLanguage();
   const [amount, setAmount] = useState<number>(floatingCash > 0 ? floatingCash : 200);
   const [isProcessing, setIsProcessing] = useState(false);
   const isProcessingRef = useRef(false);
@@ -51,7 +53,7 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
   const handleRazorpayPayment = async () => {
     if (isProcessingRef.current || isProcessing) return;
     if (amount <= 0) {
-      toast.error("Please enter a valid deposit amount");
+      toast.error(t("Please enter a valid deposit amount"));
       return;
     }
 
@@ -66,7 +68,7 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
       // 2. Create Razorpay order on backend
       const orderRes = await createRiderDepositOrder(amount);
       if (!orderRes.ok || !orderRes.order) {
-        throw new Error("Could not create Razorpay payment order. Please retry.");
+        throw new Error(t("Could not create Razorpay payment order. Please retry."));
       }
 
       // 3. Open Razorpay Checkout modal
@@ -79,11 +81,11 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
           notes: orderRes.order.notes || {},
         },
         {
-          appName: "QuickPress Captain",
-          description: `COD Cash Settlement (₹${amount})`,
+          appName: t("QuickPress Captain"),
+          description: t("COD Cash Settlement (₹{amount})", { amount }),
           themeColor: "#059669",
           profile: {
-            name: profile?.fullName || profile?.name || "Delivery Captain",
+            name: profile?.fullName || profile?.name || t("Delivery Captain"),
             contact: profile?.phone || "",
             email: profile?.email || "",
           },
@@ -103,17 +105,17 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
         });
 
         toast.success(
-          verifyRes.message || `Payment of ₹${amount} successful via Razorpay! Float settled.`
+          verifyRes.message || t("Payment of ₹{amount} successful via Razorpay! Float settled.", { amount })
         );
         onSuccess();
         onClose();
       } else if (outcome.status === "failed") {
-        toast.error(`Payment failed: ${outcome.reason}`);
+        toast.error(t("Payment failed: {reason}", { reason: outcome.reason }));
       } else {
-        toast.info("Payment cancelled.");
+        toast.info(t("Payment cancelled."));
       }
     } catch (err: any) {
-      toast.error(err?.message || "Failed to process payment with Razorpay");
+      toast.error(err?.message || t("Failed to process payment with Razorpay"));
     } finally {
       isProcessingRef.current = false;
       setIsProcessing(false);
@@ -133,9 +135,9 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
               <Zap className="size-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-zinc-950">Deposit / Settle Cash Float</h3>
+              <h3 className="text-sm font-black text-zinc-950">{t("Deposit / Settle Cash Float")}</h3>
               <p className="text-[11px] font-medium text-zinc-500">
-                Razorpay Payment Gateway (Instant UPI / Cards)
+                {t("Razorpay Payment Gateway (Instant UPI / Cards)")}
               </p>
             </div>
           </div>
@@ -145,6 +147,7 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
               triggerHaptic(20);
               onClose();
             }}
+            aria-label={t("Close")}
             className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 transition-all cursor-pointer"
           >
             <X className="size-5" />
@@ -158,13 +161,13 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
             <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/90 flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block">
-                  Current Floating COD Cash
+                  {t("Current Floating COD Cash")}
                 </span>
                 <span className="text-xl font-black text-amber-950 font-mono mt-0.5 block">
                   ₹{floatingCash.toFixed(2)}
                 </span>
                 <span className="text-[11px] text-amber-700 font-medium">
-                  Max allowed COD limit: ₹{maxCodLimit}
+                  {t("Max allowed COD limit: ₹{limit}", { limit: maxCodLimit })}
                 </span>
               </div>
               <button
@@ -175,14 +178,14 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
                 }}
                 className="px-3 py-1.5 rounded-xl bg-amber-200/80 hover:bg-amber-200 text-amber-900 text-xs font-black transition-all cursor-pointer"
               >
-                Clear Full Float
+                {t("Clear Full Float")}
               </button>
             </div>
           )}
 
           {/* Amount Input */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-zinc-700">Deposit Amount (₹)</label>
+            <label className="text-xs font-bold text-zinc-700">{t("Deposit Amount (₹)")}</label>
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-black text-zinc-400">
                 ₹
@@ -193,7 +196,7 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
                 onChange={(e) => setAmount(Number(e.target.value))}
                 min={10}
                 className="w-full pl-8 pr-4 py-3 rounded-2xl border border-zinc-200 font-black text-lg text-zinc-900 focus:outline-none focus:border-indigo-500"
-                placeholder="Enter deposit amount"
+                placeholder={t("Enter deposit amount")}
               />
             </div>
 
@@ -225,31 +228,31 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
               <div className="flex items-center gap-2">
                 <span className="text-xs font-black text-indigo-950 flex items-center gap-1.5">
                   <Lock className="size-3.5 text-indigo-600" />
-                  <span>Razorpay Official Gateway</span>
+                  <span>{t("Razorpay Official Gateway")}</span>
                 </span>
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                Instant Auto-Credit
+                {t("Instant Auto-Credit")}
               </span>
             </div>
 
             <p className="text-[11px] text-zinc-600 leading-relaxed">
-              Pay securely via UPI (Google Pay, PhonePe, Paytm, BHIM), NetBanking, or Debit/Credit cards. Your float clears automatically upon successful payment.
+              {t("Pay securely via UPI (Google Pay, PhonePe, Paytm, BHIM), NetBanking, or Debit/Credit cards. Your float clears automatically upon successful payment.")}
             </p>
 
             <div className="flex items-center gap-2 pt-1 text-[10px] font-semibold text-zinc-500">
               <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">GPay</span>
               <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">PhonePe</span>
               <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">Paytm</span>
-              <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">UPI Apps</span>
-              <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">Cards</span>
+              <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">{t("UPI Apps")}</span>
+              <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">{t("Cards")}</span>
             </div>
           </div>
 
           {/* Security note */}
           <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200 text-xs text-zinc-600 flex items-center gap-2">
             <ShieldCheck className="size-4 text-emerald-600 shrink-0" />
-            <span>256-bit encrypted bank checkout. No manual UTR typing required.</span>
+            <span>{t("256-bit encrypted bank checkout. No manual UTR typing required.")}</span>
           </div>
         </div>
 
@@ -264,12 +267,12 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
             {isProcessing ? (
               <>
                 <RotateCw className="size-4 animate-spin" />
-                <span>Opening Razorpay Gateway...</span>
+                <span>{t("Opening Razorpay Gateway...")}</span>
               </>
             ) : (
               <>
                 <Zap className="size-4" />
-                <span>Pay ₹{amount} with Razorpay</span>
+                <span>{t("Pay ₹{amount} with Razorpay", { amount })}</span>
               </>
             )}
           </button>

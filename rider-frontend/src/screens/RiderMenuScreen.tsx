@@ -41,6 +41,7 @@ import { formatCaptainId } from "../lib/format-ids";
 import { CaptainRateCardModal } from "../components/home/CaptainRateCardModal";
 import { CaptainReferralModal } from "../components/layout/CaptainReferralModal";
 import { CaptainGuidelinesModal } from "../components/support/CaptainGuidelinesModal";
+import { RiderLanguageSettingsCard } from "../components/profile/RiderLanguageSettingsCard";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 
 export function RiderMenuScreen() {
@@ -59,6 +60,7 @@ export function RiderMenuScreen() {
   const [isRateCardOpen, setIsRateCardOpen] = useState(false);
   const [isReferralOpen, setIsReferralOpen] = useState(false);
   const [isGuidelinesOpen, setIsGuidelinesOpen] = useState(false);
+  const [isLanguageOpen, setIsLanguageOpen] = useState(false);
 
   // Load initial cached values for instant 0ms hydration
   useEffect(() => {
@@ -113,9 +115,9 @@ export function RiderMenuScreen() {
         setPendingOrdersCount(offers.value.length);
       }
       setPermissionsGranted(hasCompletedCaptainPermissions());
-      toast.success("Menu updated with live data");
+      toast.success(t("Menu updated with live data"));
     } catch {
-      toast.error("Network sync error, showing offline cache");
+      toast.error(t("Network sync error, showing offline cache"));
     } finally {
       setLoading(false);
     }
@@ -138,23 +140,23 @@ export function RiderMenuScreen() {
       stopOrderAlertSound();
       stopBackgroundOrderRing();
       setIsTestingSound(false);
-      toast.info("Order siren stopped");
+      toast.info(t("Order siren stopped"));
     } else {
       triggerHaptic([100, 50, 100]);
       playOrderAlertSound();
       startBackgroundOrderRing("TEST-001", "₹75", "Kasganj Customer", "Kasganj Market Hub");
       setIsTestingSound(true);
-      toast.success("Playing High-Priority Order Alarm Ringtone & Vibration", {
-        description: "Checking emergency sound channels & lockscreen alert",
+      toast.success(t("Playing High-Priority Order Alarm Ringtone & Vibration"), {
+        description: t("Checking emergency sound channels & lockscreen alert"),
       });
     }
   };
 
   const handleLogout = () => {
     triggerHaptic(30);
-    if (window.confirm("Are you sure you want to log out of QuickPress Captain?")) {
+    if (window.confirm(t("Are you sure you want to log out of QuickPress Captain?"))) {
       signOut();
-      toast.success("Logged out successfully");
+      toast.success(t("Logged out successfully"));
       navigate({ to: "/auth" });
     }
   };
@@ -189,12 +191,12 @@ export function RiderMenuScreen() {
                 navigate({ to: "/dashboard" });
               }}
               className="flex size-9 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs hover:bg-slate-50 active:scale-95 transition cursor-pointer"
-              aria-label="Back to Dashboard"
+              aria-label={t("Back to Dashboard")}
             >
               <ArrowLeft className="size-5 stroke-[2.2]" />
             </button>
             <h1 className="text-lg font-black tracking-tight text-slate-950">
-              Menu
+              {t("Menu")}
             </h1>
           </div>
 
@@ -209,7 +211,7 @@ export function RiderMenuScreen() {
               className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
             >
               <Headphones className="size-3.5 stroke-[2.2] text-slate-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
 
             {/*  Circular Refresh Button */}
@@ -220,7 +222,8 @@ export function RiderMenuScreen() {
               className={`flex size-9 items-center justify-center rounded-full bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer ${
                 loading ? "animate-spin text-amber-600" : ""
               }`}
-              title="Refresh Menu"
+              title={t("Refresh Menu")}
+              aria-label={t("Refresh Menu")}
             >
               <RefreshCw className="size-4 stroke-[2.2]" />
             </button>
@@ -268,10 +271,10 @@ export function RiderMenuScreen() {
               <div className="flex items-center gap-2 mt-1.5">
                 <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                   <Star className="size-2.5 fill-emerald-700 text-emerald-700" />
-                  4.9 Rating
+                  {t("4.9 Rating")}
                 </span>
                 <span className="text-[10px] font-bold text-slate-500">
-                  Kasganj Hub
+                  {t("Kasganj Hub")}
                 </span>
               </div>
             </div>
@@ -291,7 +294,7 @@ export function RiderMenuScreen() {
             }}
             className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-slate-300 active:scale-98 transition cursor-pointer text-left"
           >
-            <p className="text-xs font-semibold text-slate-500">Today's Earnings</p>
+            <p className="text-xs font-semibold text-slate-500">{t("dash.todayEarnings", "Today's Earnings")}</p>
             <p className="text-2xl font-black text-slate-950 mt-1">₹{todayEarned}</p>
           </div>
 
@@ -304,7 +307,7 @@ export function RiderMenuScreen() {
             }}
             className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-slate-300 active:scale-98 transition cursor-pointer text-left"
           >
-            <p className="text-xs font-semibold text-slate-500">Wallet Balance</p>
+            <p className="text-xs font-semibold text-slate-500">{t("Wallet Balance")}</p>
             <p className="text-2xl font-black text-slate-950 mt-1">₹{walletBalance}</p>
           </div>
         </div>
@@ -329,10 +332,10 @@ export function RiderMenuScreen() {
 
             <div className="min-w-0 pr-2">
               <h3 className="text-sm font-black text-slate-950 leading-snug">
-                Know all about your Earnings
+                {t("Know all about your Earnings")}
               </h3>
               <p className="text-xs text-slate-500 font-medium leading-tight mt-0.5">
-                Watch quick video to understand fares, bonuses and daily payouts
+                {t("Watch quick video to understand fares, bonuses and daily payouts")}
               </p>
             </div>
           </div>
@@ -355,13 +358,13 @@ export function RiderMenuScreen() {
               <div className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
                 <Bike className="size-5 stroke-[2.2]" />
               </div>
-              <span className="text-sm font-black text-slate-950">All Orders</span>
+              <span className="text-sm font-black text-slate-950">{t("All Orders")}</span>
             </div>
 
             <div className="flex items-center gap-2">
               {pendingOrdersCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">
-                  {pendingOrdersCount} Active
+                  {t("{count} Active", { count: pendingOrdersCount })}
                 </span>
               )}
               <ChevronRight className="size-4 text-slate-400" />
@@ -383,7 +386,7 @@ export function RiderMenuScreen() {
               <div className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
                 <Tag className="size-5 stroke-[2.2]" />
               </div>
-              <span className="text-sm font-black text-slate-950">View Rate Card</span>
+              <span className="text-sm font-black text-slate-950">{t("View Rate Card")}</span>
             </div>
 
             <ChevronRight className="size-4 text-slate-400" />
@@ -404,7 +407,7 @@ export function RiderMenuScreen() {
               <div className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
                 <History className="size-5 stroke-[2.2]" />
               </div>
-              <span className="text-sm font-black text-slate-950">Trip History & Receipts</span>
+              <span className="text-sm font-black text-slate-950">{t("Trip History & Receipts")}</span>
             </div>
 
             <ChevronRight className="size-4 text-slate-400" />
@@ -425,7 +428,7 @@ export function RiderMenuScreen() {
               <div className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
                 <BarChart3 className="size-5 stroke-[2.2]" />
               </div>
-              <span className="text-sm font-black text-slate-950">Performance & Analytics</span>
+              <span className="text-sm font-black text-slate-950">{t("Performance & Analytics")}</span>
             </div>
 
             <ChevronRight className="size-4 text-slate-400" />
@@ -447,7 +450,7 @@ export function RiderMenuScreen() {
               <div className="flex size-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
                 <TrendingUp className="size-5 stroke-[2.2]" />
               </div>
-              <span className="text-sm font-black text-slate-950">Incentives & Milestone Quests</span>
+              <span className="text-sm font-black text-slate-950">{t("Incentives & Milestone Quests")}</span>
             </div>
 
             <ChevronRight className="size-4 text-slate-400" />
@@ -468,7 +471,7 @@ export function RiderMenuScreen() {
               <div className="flex size-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
                 <Trophy className="size-5 stroke-[2.2]" />
               </div>
-              <span className="text-sm font-black text-slate-950">City Leaderboard</span>
+              <span className="text-sm font-black text-slate-950">{t("leaderboard.title", "City Leaderboard")}</span>
             </div>
 
             <ChevronRight className="size-4 text-slate-400" />
@@ -489,12 +492,12 @@ export function RiderMenuScreen() {
               <div className="flex size-9 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
                 <Gift className="size-5 stroke-[2.2]" />
               </div>
-              <span className="text-sm font-black text-slate-950">Refer Captain & Earn</span>
+              <span className="text-sm font-black text-slate-950">{t("Refer Captain & Earn")}</span>
             </div>
 
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800">
-                ₹300 Bonus
+                {t("₹300 Bonus")}
               </span>
               <ChevronRight className="size-4 text-slate-400" />
             </div>
@@ -517,8 +520,8 @@ export function RiderMenuScreen() {
                 <ShieldCheck className="size-5 stroke-[2.2]" />
               </div>
               <div>
-                <span className="text-sm font-black text-slate-950">Duty & Device Permissions</span>
-                <p className="text-[11px] text-slate-500 font-medium">Battery, Overlay & Background Alerts</p>
+                <span className="text-sm font-black text-slate-950">{t("Duty & Device Permissions")}</span>
+                <p className="text-[11px] text-slate-500 font-medium">{t("Battery, Overlay & Background Alerts")}</p>
               </div>
             </div>
 
@@ -530,7 +533,7 @@ export function RiderMenuScreen() {
                     : "bg-amber-100 text-amber-800 border border-amber-200"
                 }`}
               >
-                {permissionsGranted ? "Active" : "Action Needed"}
+                {permissionsGranted ? t("Active") : t("Action Needed")}
               </span>
               <ChevronRight className="size-4 text-slate-400" />
             </div>
@@ -549,8 +552,8 @@ export function RiderMenuScreen() {
                 {isTestingSound ? <Volume2 className="size-5" /> : <VolumeX className="size-5 text-slate-600" />}
               </div>
               <div>
-                <span className="text-sm font-black text-slate-950">Test Order Siren & Alarm</span>
-                <p className="text-[11px] text-slate-500 font-medium">Plays emergency sound & tests vibration</p>
+                <span className="text-sm font-black text-slate-950">{t("Test Order Siren & Alarm")}</span>
+                <p className="text-[11px] text-slate-500 font-medium">{t("Plays emergency sound & tests vibration")}</p>
               </div>
             </div>
 
@@ -563,36 +566,46 @@ export function RiderMenuScreen() {
                   : "bg-slate-900 text-white hover:bg-slate-800"
               }`}
             >
-              {isTestingSound ? "Stop Siren" : "Test Sound"}
+              {isTestingSound ? t("Stop Siren") : t("Test Sound")}
             </button>
           </div>
         </div>
 
         {/* CARD GROUP 4: SUPPORT & LOGOUT */}
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          {/* Row 1: Language */}
+          {/* Row 1: Language (Inline Expandable Switcher) */}
           <button
             type="button"
             onClick={() => {
               triggerHaptic(20);
-              navigate({ to: "/language" });
+              setIsLanguageOpen((prev) => !prev);
             }}
+            aria-expanded={isLanguageOpen}
             className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <span className="text-sm font-bold text-slate-900">
-                Language
+                {t("common.language", "Language")}
               </span>
-              <span className="text-xs font-black text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
+              <span
+                data-no-i18n
+                className="text-xs font-black text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200 truncate"
+              >
                 {selectedLanguageObj
                   ? `${selectedLanguageObj.nativeName} (${selectedLanguageObj.englishName})`
                   : "English"}
               </span>
             </div>
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-              Change
+            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 shrink-0">
+              {isLanguageOpen ? t("Close") : t("common.change", "Change")}
             </span>
           </button>
+
+          {isLanguageOpen && (
+            <div className="px-3 pb-3 pt-1 border-t border-slate-100 animate-in fade-in slide-in-from-top-1 duration-200">
+              <RiderLanguageSettingsCard id="menu-language-settings" compact />
+            </div>
+          )}
 
           <div className="border-t border-slate-100 mx-4" />
 
@@ -603,14 +616,14 @@ export function RiderMenuScreen() {
             className="w-full flex items-center justify-center gap-2 p-4 text-sm font-bold text-red-600 hover:bg-red-50 active:bg-red-100 transition cursor-pointer"
           >
             <LogOut className="size-4" />
-            <span>Logout Captain Account</span>
+            <span>{t("profile.logout", "Logout Captain Account")}</span>
           </button>
         </div>
 
         {/* APP VERSION FOOTER */}
         <div className="text-center pt-2 pb-4">
           <p className="text-xs font-semibold text-slate-400">
-            QuickPress Captain v2.4.0 • Kasganj Service Hub
+            {t("QuickPress Captain v2.4.0 • Kasganj Service Hub")}
           </p>
         </div>
       </main>

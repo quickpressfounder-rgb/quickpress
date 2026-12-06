@@ -157,7 +157,11 @@ export function RiderOrdersScreen() {
                   localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
                   localStorage.removeItem("qp_active_delivery_order");
                   setActiveOrder(null);
-                  toast.info(`Order #${parsed.orderCode || targetId.slice(-6).toUpperCase()} was completed.`);
+                  toast.info(
+                    t("Order #{code} was completed.", {
+                      code: parsed.orderCode || targetId.slice(-6).toUpperCase(),
+                    })
+                  );
                 }
               })
               .catch((err: any) => {
@@ -373,7 +377,7 @@ export function RiderOrdersScreen() {
           setOffers((current) =>
             current.map((o, idx) =>
               idx === 0 && !o.isMissed
-                ? { ...o, isMissed: true, missedReason: "Sorry, this order was accepted by another captain." }
+                ? { ...o, isMissed: true, missedReason: t("Sorry, this order was accepted by another captain.") }
                 : o
             )
           );
@@ -398,7 +402,7 @@ export function RiderOrdersScreen() {
           setOffers((prev) =>
             prev.map((o) =>
               o.orderId === targetOrderId || o.id === targetOrderId
-                ? { ...o, isMissed: true, missedReason: "Sorry, this order was accepted by another captain." }
+                ? { ...o, isMissed: true, missedReason: t("Sorry, this order was accepted by another captain.") }
                 : o
             )
           );
@@ -579,7 +583,11 @@ export function RiderOrdersScreen() {
     } catch {}
 
     const targetId = offer.orderId || offer.id;
-    toast.success(`Order Accepted for ${offer.pickupTitle || "Pickup"}! Moving to pickup...`);
+    toast.success(
+      t("Order Accepted for {pickup}! Moving to pickup...", {
+        pickup: offer.pickupTitle || t("Pickup"),
+      })
+    );
 
     // Remove from queue
     setOffers((prev) => prev.filter((o) => o.id !== offer.id));
@@ -678,7 +686,7 @@ export function RiderOrdersScreen() {
           localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(updatedActiveOrder));
         } catch {}
       } else {
-        toast.error("Trip could not be claimed or is no longer available.");
+        toast.error(t("Trip could not be claimed or is no longer available."));
         try {
           localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
         } catch {}
@@ -699,9 +707,9 @@ export function RiderOrdersScreen() {
         /already accepted|already assigned|another|claimed|not available/i.test(err?.message || "");
 
       if (isConflict) {
-        toast.error("Yeh trip kisi aur Captain ne accept kar li!", { duration: 4000 });
+        toast.error(t("Yeh trip kisi aur Captain ne accept kar li!"), { duration: 4000 });
       } else {
-        toast.error("Trip could not be claimed or is no longer available.");
+        toast.error(t("Trip could not be claimed or is no longer available."));
       }
       loadOffers(false);
     }
@@ -756,7 +764,7 @@ export function RiderOrdersScreen() {
   if (activeOrder && !isHudMinimized) {
     return (
       <ScreenErrorBoundary
-        fallbackTitle="Active Trip Temporarily Unavailable"
+        fallbackTitle={t("Active Trip Temporarily Unavailable")}
         onReset={handleTripEnd}
       >
         <CaptainSidebarDrawer
@@ -788,7 +796,9 @@ export function RiderOrdersScreen() {
       >
         <div className="flex items-center justify-between">
           <h1 className="text-base sm:text-lg font-bold text-zinc-900 tracking-tight">
-            {totalOrders} Order{totalOrders !== 1 ? "s" : ""}
+            {totalOrders !== 1
+              ? t("{count} Orders", { count: totalOrders })
+              : t("{count} Order", { count: totalOrders })}
           </h1>
 
           <button
@@ -796,7 +806,7 @@ export function RiderOrdersScreen() {
             onClick={() => loadOffers()}
             disabled={isLoading}
             className="flex size-8 items-center justify-center text-zinc-500 hover:text-zinc-950 rounded-lg active:scale-95 transition-all cursor-pointer"
-            title="Refresh Orders"
+            title={t("Refresh Orders")}
           >
             <RotateCw className={`size-4 ${isLoading ? "animate-spin text-zinc-900" : ""}`} />
           </button>
@@ -809,12 +819,12 @@ export function RiderOrdersScreen() {
           type="button"
           onClick={() => {
             triggerHaptic(20);
-            toast.info("Set Preferred Destination: Receive rides on your route home");
+            toast.info(t("Set Preferred Destination: Receive rides on your route home"));
           }}
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-50 border border-zinc-200/90 shadow-2xs text-xs font-bold text-zinc-800 active:scale-95 transition-all cursor-pointer shrink-0"
         >
           <MapPin className="size-3.5 fill-zinc-900 text-zinc-900" />
-          <span>Go To</span>
+          <span>{t("Go To")}</span>
         </button>
 
         <button
@@ -826,7 +836,7 @@ export function RiderOrdersScreen() {
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-50 border border-zinc-200/90 shadow-2xs text-xs font-bold text-zinc-800 active:scale-95 transition-all cursor-pointer shrink-0"
         >
           <Bike className="size-3.5 text-zinc-900" />
-          <span>Route Batch & Bags</span>
+          <span>{t("Route Batch & Bags")}</span>
         </button>
 
         {activeOrder && (
@@ -839,7 +849,11 @@ export function RiderOrdersScreen() {
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs text-xs font-black active:scale-95 transition-all cursor-pointer shrink-0 animate-pulse"
           >
             <span className="size-2 rounded-full bg-white animate-ping" />
-            <span>Active Trip #{activeOrder.orderCode || activeOrder.orderId?.slice(-6)?.toUpperCase()}</span>
+            <span>
+              {t("Active Trip #{code}", {
+                code: activeOrder.orderCode || activeOrder.orderId?.slice(-6)?.toUpperCase() || "",
+              })}
+            </span>
           </button>
         )}
       </div>
@@ -854,7 +868,9 @@ export function RiderOrdersScreen() {
             <div className="flex items-center gap-2.5 min-w-0">
               <Bike className="size-5 shrink-0 text-amber-400" />
               <div className="min-w-0">
-                <p className="text-xs font-black truncate">Active Trip #{activeOrder.orderCode}</p>
+                <p className="text-xs font-black truncate">
+                  {t("Active Trip #{code}", { code: activeOrder.orderCode || "" })}
+                </p>
                 <p className="text-[11px] text-zinc-400 truncate">{activeOrder.dropTitle || activeOrder.dropAddress}</p>
               </div>
             </div>
@@ -864,11 +880,11 @@ export function RiderOrdersScreen() {
                 onClick={(e) => {
                   e.stopPropagation();
                   handleTripEnd();
-                  toast.info(`Trip #${activeOrder.orderCode || ""} dismissed.`);
+                  toast.info(t("Trip #{code} dismissed.", { code: activeOrder.orderCode || "" }));
                 }}
                 className="px-2 py-1 bg-zinc-800 hover:bg-rose-900/60 text-zinc-300 text-xs font-bold rounded-lg"
               >
-                Clear
+                {t("Clear")}
               </button>
               <button
                 type="button"
@@ -878,7 +894,7 @@ export function RiderOrdersScreen() {
                 }}
                 className="px-3 py-1 bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs rounded-lg flex items-center gap-1"
               >
-                Resume ➔
+                {t("Resume ➔")}
               </button>
             </div>
           </div>
@@ -897,7 +913,7 @@ export function RiderOrdersScreen() {
                     <div className="size-6.5 rounded-full bg-red-50 border border-red-300 text-red-600 flex items-center justify-center font-black text-xs shadow-2xs">
                       !
                     </div>
-                    <span className="text-[10px] font-bold text-red-600 tracking-tight">Missed</span>
+                    <span className="text-[10px] font-bold text-red-600 tracking-tight">{t("Missed")}</span>
                   </div>
                 )}
 
@@ -908,9 +924,9 @@ export function RiderOrdersScreen() {
                     <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#FEE2E2] border border-[#FECACA] text-left">
                       <AlertCircle className="size-4.5 text-red-600 shrink-0 mt-0.5" />
                       <div>
-                        <h4 className="text-xs font-bold text-red-950">You missed the order</h4>
+                        <h4 className="text-xs font-bold text-red-950">{t("You missed the order")}</h4>
                         <p className="text-[11px] text-red-800 mt-0.5 leading-snug">
-                          {offer.missedReason || "Sorry, this order was accepted by another captain."}
+                          {offer.missedReason || t("Sorry, this order was accepted by another captain.")}
                         </p>
                       </div>
                     </div>
@@ -984,8 +1000,8 @@ export function RiderOrdersScreen() {
                       type="button"
                       onClick={() => (offer.isMissed ? handleDismissMissed(offer) : handleReject(offer))}
                       className="size-12 rounded-full border border-zinc-600 bg-zinc-700/80 hover:bg-zinc-700 text-zinc-300 active:scale-90 transition-all flex items-center justify-center shrink-0 cursor-pointer"
-                      title={offer.isMissed ? "Dismiss" : "Decline trip"}
-                      aria-label="Decline or Dismiss"
+                      title={offer.isMissed ? t("Dismiss") : t("Decline trip")}
+                      aria-label={t("Decline or Dismiss")}
                     >
                       <Minus className="size-5 stroke-[2.4]" />
                     </button>
@@ -1017,7 +1033,7 @@ export function RiderOrdersScreen() {
             <span className="relative size-3 rounded-full bg-zinc-400" />
           </div>
           <p className="text-sm sm:text-base font-medium text-zinc-700 tracking-tight">
-            Searching for orders...
+            {t("Searching for orders...")}
           </p>
         </div>
       )}
@@ -1049,7 +1065,7 @@ export function RiderOrdersScreen() {
             pickupOtp: selectedOfferForDetail.pickupOtp,
             dispatchOtp: selectedOfferForDetail.dispatchOtp,
             deliveryOtp: selectedOfferForDetail.deliveryOtp,
-            status: "Offer Queue",
+            status: t("Offer Queue"),
           }}
         />
       )}

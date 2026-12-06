@@ -1,16 +1,17 @@
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { RiderSidebar } from "./RiderSidebar";
 import { RiderDesktopTopBar } from "./RiderDesktopTopBar";
 import { RiderBottomNav, type RiderTabId } from "../RiderBottomNav";
 import { useRiderContext } from "../../context/RiderContext";
 import { readSession } from "../../api/core/session-store";
+import { useLanguage } from "../../lib/i18n";
 
 export function RiderLayout({
   children,
   activeTab = "dashboard",
-  title = "Captain Hub",
-  subtitle = "Accept live laundry pickups & track earnings",
+  title,
+  subtitle,
   searchQuery,
   onSearchChange,
   hideBottomNav = false,
@@ -25,11 +26,15 @@ export function RiderLayout({
 }) {
   const navigate = useNavigate();
   const { session, hydrating, isOnline, setOnline, signOut } = useRiderContext();
+  const { t } = useLanguage();
+
+  const resolvedTitle = title ?? t("Captain Hub");
+  const resolvedSubtitle = subtitle ?? t("Accept live laundry pickups & track earnings");
 
   const captainName =
     session?.fullName && session.fullName !== "Delivery Captain" && session.fullName !== "Delivery Partner"
       ? session.fullName
-      : (session?.phone ? `Captain (${session.phone.slice(-4)})` : "Captain");
+      : (session?.phone ? `${t("Captain")} (${session.phone.slice(-4)})` : t("Captain"));
   const captainId =
     session?.riderId && session.riderId !== "CP-9821" && session.riderId !== "CAP-100101"
       ? session.riderId
@@ -44,11 +49,6 @@ export function RiderLayout({
       }
     }
   }, [hydrating, session, navigate]);
-
-  // Initialize Google Translate globally
-  useEffect(() => {
-    import("../../lib/google-translate").then((m) => m.initGoogleTranslateScript());
-  }, []);
 
   const handleToggleDuty = () => {
     // Play Web Audio chime
@@ -80,7 +80,7 @@ export function RiderLayout({
       <div className="flex min-h-screen items-center justify-center bg-white">
         <div className="flex flex-col items-center gap-3">
           <div className="size-8 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-          <p className="text-xs font-bold text-slate-500">Checking Captain session...</p>
+          <p className="text-xs font-bold text-slate-500">{t("Checking Captain session...")}</p>
         </div>
       </div>
     );
@@ -101,8 +101,8 @@ export function RiderLayout({
       <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
         {/* Desktop Top Bar */}
         <RiderDesktopTopBar
-          title={title}
-          subtitle={subtitle}
+          title={resolvedTitle}
+          subtitle={resolvedSubtitle}
           captainName={captainName}
           isOnline={isOnline}
           onToggleStatus={handleToggleDuty}
@@ -118,8 +118,8 @@ export function RiderLayout({
           >
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h1 className="text-lg font-black tracking-tight text-emerald-950">{title}</h1>
-                {subtitle ? <p className="text-[11px] font-semibold text-slate-500">{subtitle}</p> : null}
+                <h1 className="text-lg font-black tracking-tight text-emerald-950">{resolvedTitle}</h1>
+                {resolvedSubtitle ? <p className="text-[11px] font-semibold text-slate-500">{resolvedSubtitle}</p> : null}
               </div>
               <div
                 className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
@@ -129,7 +129,7 @@ export function RiderLayout({
                 }`}
               >
                 <span className={`size-1.5 rounded-full ${isOnline ? "bg-emerald-600 animate-ping" : "bg-slate-400"}`} />
-                <span>{isOnline ? "ONLINE" : "OFFLINE"}</span>
+                <span>{isOnline ? t("dash.onDuty", "ONLINE") : t("dash.offDuty", "OFFLINE")}</span>
               </div>
             </div>
           </div>
@@ -140,9 +140,6 @@ export function RiderLayout({
 
         {/* Mobile Floating Glass Dock Navigation */}
         {!hideBottomNav ? <RiderBottomNav active={activeTab} /> : null}
-
-        {/* Google Translate Hidden Engine Container */}
-        <div id="google_translate_element" className="hidden" aria-hidden="true" />
       </div>
     </div>
   );

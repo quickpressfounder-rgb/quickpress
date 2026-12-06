@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Star, X, Sparkles, User, Store, ShieldCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { submitRiderOrderReview, RiderReviewPayload } from "@/api/rider/rider-orders-api";
+import { useLanguage } from "../../lib/i18n";
 
 interface CaptainReviewModalProps {
   isOpen: boolean;
@@ -34,10 +35,28 @@ export function CaptainReviewModal({
   onClose,
   orderId,
   orderCode,
-  customerName = "Customer",
-  storeName = "Partner Store",
+  customerName,
+  storeName,
   onSuccess,
 }: CaptainReviewModalProps) {
+  const { t } = useLanguage();
+  const resolvedCustomerName = customerName || t("Customer");
+  const resolvedStoreName = storeName || t("Partner Store");
+  const customerTagOptions = [
+    { value: "Quick OTP Share", label: t("Quick OTP Share") },
+    { value: "Polite Demeanor", label: t("Polite Demeanor") },
+    { value: "Easy Location Reach", label: t("Easy Location Reach") },
+    { value: "Prompt Cash Payment", label: t("Prompt Cash Payment") },
+    { value: "Helpful Landmarks", label: t("Helpful Landmarks") },
+  ];
+  const storeTagOptions = [
+    { value: "Fast Handover", label: t("Fast Handover") },
+    { value: "Ready on Time", label: t("Ready on Time") },
+    { value: "Neat Packaging", label: t("Neat Packaging") },
+    { value: "Helpful Staff", label: t("Helpful Staff") },
+    { value: "Accurate Tagging", label: t("Accurate Tagging") },
+  ];
+
   const [customerRating, setCustomerRating] = useState(5);
   const [customerHover, setCustomerHover] = useState(0);
   const [customerFeedback, setCustomerFeedback] = useState("");
@@ -84,11 +103,11 @@ export function CaptainReviewModal({
       };
 
       await submitRiderOrderReview(orderId, payload);
-      toast.success("Ratings submitted successfully! Customer & Partner reputations updated.");
+      toast.success(t("Ratings submitted successfully! Customer & Partner reputations updated."));
       onSuccess?.();
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to submit ratings. Please try again.");
+      toast.error(err?.message || t("Failed to submit ratings. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -108,9 +127,11 @@ export function CaptainReviewModal({
             </span>
             <div>
               <h3 className="text-base font-black text-black">
-                Rate Customer & Store
+                {t("Rate Customer & Store")}
               </h3>
-              <p className="text-[11px] font-bold text-neutral-500">Trip Order #{orderCode || orderId}</p>
+              <p className="text-[11px] font-bold text-neutral-500">
+                {t("Trip Order #{code}", { code: orderCode || orderId })}
+              </p>
             </div>
           </div>
           <button
@@ -132,9 +153,9 @@ export function CaptainReviewModal({
                 </span>
                 <div>
                   <h4 className="text-xs font-black text-black uppercase tracking-wide">
-                    Rate Customer
+                    {t("Rate Customer")}
                   </h4>
-                  <p className="text-[11px] font-bold text-neutral-600">{customerName}</p>
+                  <p className="text-[11px] font-bold text-neutral-600">{resolvedCustomerName}</p>
                 </div>
               </div>
               <span className="text-xs font-black text-[#00C853] bg-emerald-100/60 px-2 py-0.5 rounded-full">
@@ -167,23 +188,23 @@ export function CaptainReviewModal({
             {/* Quick Tags */}
             <div>
               <p className="text-[10px] font-black uppercase tracking-wider text-neutral-500 mb-1.5">
-                Customer Delivery Experience
+                {t("Customer Delivery Experience")}
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {CUSTOMER_TAGS.map((tag) => {
-                  const active = selectedCustomerTags.includes(tag);
+                {customerTagOptions.map((tag) => {
+                  const active = selectedCustomerTags.includes(tag.value);
                   return (
                     <button
-                      key={tag}
+                      key={tag.value}
                       type="button"
-                      onClick={() => toggleCustomerTag(tag)}
+                      onClick={() => toggleCustomerTag(tag.value)}
                       className={`text-[11px] font-bold px-2.5 py-1 rounded-xl transition-all ${
                         active
                           ? "bg-[#00C853] text-white shadow-xs"
                           : "bg-white border border-neutral-200 text-neutral-700 hover:border-neutral-300"
                       }`}
                     >
-                      {active ? `✓ ${tag}` : `+ ${tag}`}
+                      {active ? `✓ ${tag.label}` : `+ ${tag.label}`}
                     </button>
                   );
                 })}
@@ -195,7 +216,7 @@ export function CaptainReviewModal({
               <textarea
                 value={customerFeedback}
                 onChange={(e) => setCustomerFeedback(e.target.value)}
-                placeholder="Write feedback for customer (optional)..."
+                placeholder={t("Write feedback for customer (optional)...")}
                 rows={2}
                 className="w-full rounded-xl border border-neutral-200 bg-white p-2.5 text-xs font-semibold text-black placeholder:text-neutral-400 focus:border-[#00C853] focus:outline-hidden"
               />
@@ -211,9 +232,9 @@ export function CaptainReviewModal({
                 </span>
                 <div>
                   <h4 className="text-xs font-black text-black uppercase tracking-wide">
-                    Rate Partner Store
+                    {t("Rate Partner Store")}
                   </h4>
-                  <p className="text-[11px] font-bold text-neutral-600">{storeName}</p>
+                  <p className="text-[11px] font-bold text-neutral-600">{resolvedStoreName}</p>
                 </div>
               </div>
               <span className="text-xs font-black text-neutral-800 bg-neutral-200/70 px-2 py-0.5 rounded-full">
@@ -246,23 +267,23 @@ export function CaptainReviewModal({
             {/* Quick Tags */}
             <div>
               <p className="text-[10px] font-black uppercase tracking-wider text-neutral-500 mb-1.5">
-                Store Readiness & Handover
+                {t("Store Readiness & Handover")}
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {STORE_TAGS.map((tag) => {
-                  const active = selectedStoreTags.includes(tag);
+                {storeTagOptions.map((tag) => {
+                  const active = selectedStoreTags.includes(tag.value);
                   return (
                     <button
-                      key={tag}
+                      key={tag.value}
                       type="button"
-                      onClick={() => toggleStoreTag(tag)}
+                      onClick={() => toggleStoreTag(tag.value)}
                       className={`text-[11px] font-bold px-2.5 py-1 rounded-xl transition-all ${
                         active
                           ? "bg-neutral-900 text-white shadow-xs"
                           : "bg-white border border-neutral-200 text-neutral-700 hover:border-neutral-300"
                       }`}
                     >
-                      {active ? `✓ ${tag}` : `+ ${tag}`}
+                      {active ? `✓ ${tag.label}` : `+ ${tag.label}`}
                     </button>
                   );
                 })}
@@ -274,7 +295,7 @@ export function CaptainReviewModal({
               <textarea
                 value={storeFeedback}
                 onChange={(e) => setStoreFeedback(e.target.value)}
-                placeholder="Write feedback for partner store (optional)..."
+                placeholder={t("Write feedback for partner store (optional)...")}
                 rows={2}
                 className="w-full rounded-xl border border-neutral-200 bg-white p-2.5 text-xs font-semibold text-black placeholder:text-neutral-400 focus:border-[#00C853] focus:outline-hidden"
               />
@@ -285,7 +306,7 @@ export function CaptainReviewModal({
           <div className="space-y-3 pt-1">
             <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-neutral-500">
               <ShieldCheck className="size-4 text-[#00C853]" />
-              Captain feedback helps reward great customers and best partner stores
+              {t("Captain feedback helps reward great customers and best partner stores")}
             </div>
 
             <button
@@ -295,10 +316,10 @@ export function CaptainReviewModal({
             >
               {submitting ? (
                 <>
-                  <Loader2 className="size-4 animate-spin" /> Submitting Ratings...
+                  <Loader2 className="size-4 animate-spin" /> {t("Submitting Ratings...")}
                 </>
               ) : (
-                "Submit Mutual Ratings ⭐"
+                t("Submit Mutual Ratings ⭐")
               )}
             </button>
           </div>

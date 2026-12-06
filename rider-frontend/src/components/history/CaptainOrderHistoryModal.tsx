@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { fetchRiderHistory } from "../../api/rider/rider-orders-api";
 import type { RiderHistoryEntry } from "../../shared/types/rider";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 import { CaptainTripDetailView } from "./CaptainTripDetailView";
 
 interface CaptainOrderHistoryModalProps {
@@ -33,6 +34,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
   onClose,
   onNavigateOrders,
 }) => {
+  const { t } = useLanguage();
   const [orders, setOrders] = useState<RiderHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "completed" | "cancelled">("all");
@@ -44,7 +46,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
       const res = await fetchRiderHistory();
       setOrders(res || []);
     } catch {
-      toast.error("Could not fetch trip history");
+      toast.error(t("Could not fetch trip history"));
     } finally {
       setLoading(false);
     }
@@ -72,7 +74,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
     .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
 
   const formatDate = (isoStr?: string) => {
-    if (!isoStr) return "Recent Trip";
+    if (!isoStr) return t("Recent Trip");
     try {
       const d = new Date(isoStr);
       if (isNaN(d.getTime())) return isoStr;
@@ -91,7 +93,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
     try {
       navigator.clipboard.writeText(text);
       triggerHaptic(30);
-      toast.success(`${label} copied to clipboard!`);
+      toast.success(t("{label} copied to clipboard!", { label }));
     } catch {}
   };
 
@@ -120,13 +122,14 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                 className="flex items-center gap-1.5 text-xs font-black text-zinc-800 hover:text-zinc-950 p-1.5 -ml-1.5 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
               >
                 <ArrowLeft className="size-4" />
-                <span>Back to Trips</span>
+                <span>{t("Back to Trips")}</span>
               </button>
 
               <button
                 type="button"
                 onClick={onClose}
                 className="size-8 rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-600 active:scale-90 transition-all cursor-pointer"
+                aria-label={t("Close")}
               >
                 <X className="size-4" />
               </button>
@@ -152,9 +155,12 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                   <History className="size-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-zinc-950">Order & Trip History</h3>
+                  <h3 className="text-sm font-black text-zinc-950">{t("Order & Trip History")}</h3>
                   <p className="text-[11px] font-semibold text-emerald-700 font-mono">
-                    {orders.length} Recorded Trips · ₹{totalEarnings.toFixed(0)} Payout
+                    {t("{count} Recorded Trips · ₹{amount} Payout", {
+                      count: orders.length,
+                      amount: totalEarnings.toFixed(0),
+                    })}
                   </p>
                 </div>
               </div>
@@ -168,7 +174,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                   }}
                   disabled={loading}
                   className="size-8 rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-600 active:scale-90 transition-all cursor-pointer"
-                  title="Refresh Trips"
+                  title={t("Refresh Trips")}
                 >
                   <RotateCw className={`size-3.5 ${loading ? "animate-spin text-emerald-600" : ""}`} />
                 </button>
@@ -176,6 +182,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                   type="button"
                   onClick={onClose}
                   className="size-8 rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-600 active:scale-90 transition-all cursor-pointer"
+                  aria-label={t("Close")}
                 >
                   <X className="size-4" />
                 </button>
@@ -197,7 +204,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                       : "text-zinc-600 hover:text-zinc-900"
                   }`}
                 >
-                  All ({orders.length})
+                  {t("All ({count})", { count: orders.length })}
                 </button>
                 <button
                   type="button"
@@ -211,7 +218,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                       : "text-zinc-600 hover:text-zinc-900"
                   }`}
                 >
-                  Delivered ({completedCount})
+                  {t("Delivered ({count})", { count: completedCount })}
                 </button>
                 <button
                   type="button"
@@ -225,7 +232,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                       : "text-zinc-600 hover:text-zinc-900"
                   }`}
                 >
-                  Cancelled ({cancelledCount})
+                  {t("Cancelled ({count})", { count: cancelledCount })}
                 </button>
               </div>
             </div>
@@ -239,10 +246,14 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                   </div>
                   <div className="space-y-1">
                     <p className="text-xs font-black text-zinc-900">
-                      {filter === "all" ? "No Past Trips Yet" : `No ${filter} trips found`}
+                      {filter === "all"
+                        ? t("No Past Trips Yet")
+                        : filter === "completed"
+                        ? t("No delivered trips found")
+                        : t("No cancelled trips found")}
                     </p>
                     <p className="text-[11px] text-zinc-500 font-medium max-w-xs mx-auto leading-relaxed">
-                      Deliveries accepted from your queue will automatically be logged here with OTP receipts and wallet credits.
+                      {t("Deliveries accepted from your queue will automatically be logged here with OTP receipts and wallet credits.")}
                     </p>
                   </div>
                   {onNavigateOrders && (
@@ -254,7 +265,7 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                       }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
                     >
-                      <span>Go to Live Orders</span>
+                      <span>{t("Go to Live Orders")}</span>
                       <span>➔</span>
                     </button>
                   )}
@@ -288,12 +299,12 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                             {isCompleted ? (
                               <>
                                 <CheckCircle2 className="size-3 text-emerald-600" />
-                                <span>Delivered</span>
+                                <span>{t("Delivered")}</span>
                               </>
                             ) : (
                               <>
                                 <XCircle className="size-3 text-rose-600" />
-                                <span>Cancelled</span>
+                                <span>{t("Cancelled")}</span>
                               </>
                             )}
                           </span>
@@ -326,11 +337,11 @@ export const CaptainOrderHistoryModal: React.FC<CaptainOrderHistoryModalProps> =
                           <Clock className="size-3 text-zinc-400" />
                           <span>{formatDate(order.date)}</span>
                           <span>•</span>
-                          <span>{order.distanceKm || 2.5} km</span>
+                          <span>{t("{distance} km", { distance: order.distanceKm || 2.5 })}</span>
                         </div>
 
                         <div className="flex items-center gap-1 text-emerald-700 font-black">
-                          <span>View Full Details</span>
+                          <span>{t("View Full Details")}</span>
                           <ChevronRight className="size-3" />
                         </div>
                       </div>

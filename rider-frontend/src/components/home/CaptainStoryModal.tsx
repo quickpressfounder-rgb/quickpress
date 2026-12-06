@@ -19,6 +19,7 @@ import {
   Award,
 } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 import {
   type RiderStoryItem,
   FALLBACK_RIDER_STORIES,
@@ -49,6 +50,7 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
   onClose,
 }) => {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [progress, setProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -254,14 +256,14 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
               </span>
               <div>
                 <p className="text-xs font-black tracking-wide uppercase">
-                  QuickPress Story
+                  {t("QuickPress Story")}
                 </p>
                 <span
                   className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full text-white ${
                     currentStory.badgeBg || "bg-rose-500"
                   }`}
                 >
-                  {currentStory.badge || "FEATURED"}
+                  {t(currentStory.badge || "FEATURED")}
                 </span>
               </div>
             </div>
@@ -273,7 +275,7 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
                 onClose();
               }}
               className="size-9 rounded-full bg-black/40 hover:bg-black/60 active:scale-90 text-white flex items-center justify-center transition-all cursor-pointer backdrop-blur-md border border-white/20"
-              aria-label="Close Story"
+              aria-label={t("Close Story")}
             >
               <X className="size-5 stroke-[2.5]" />
             </button>
@@ -285,13 +287,13 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
           <div
             className="w-1/3 h-full cursor-pointer"
             onClick={handlePrev}
-            aria-label="Previous Story"
+            aria-label={t("Previous Story")}
           />
           <div className="w-1/3 h-full" />
           <div
             className="w-1/3 h-full cursor-pointer"
             onClick={handleNext}
-            aria-label="Next Story"
+            aria-label={t("Next Story")}
           />
         </div>
 
@@ -314,10 +316,10 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
           {/* Title & Tagline */}
           <div className="space-y-1.5 max-w-xs">
             <h2 className="text-2xl font-black text-white tracking-tight drop-shadow-md">
-              {currentStory.title}
+              {t(currentStory.title)}
             </h2>
             <p className="text-xs text-white/80 font-medium">
-              {currentStory.tagline}
+              {t(currentStory.tagline)}
             </p>
           </div>
 
@@ -327,7 +329,7 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
               {currentStory.points.map((pt, i) => (
                 <div key={i} className="flex items-start gap-2.5">
                   <CheckCircle2 className="size-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span className="font-semibold text-white/95">{pt}</span>
+                  <span className="font-semibold text-white/95">{t(pt)}</span>
                 </div>
               ))}
             </div>
@@ -344,10 +346,10 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
             onClick={handleActionClick}
             className="w-full py-3.5 px-6 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-zinc-950 font-black text-sm shadow-xl flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
-            <span>{currentStory.ctaText || "Learn More ➔"}</span>
+            <span>{currentStory.ctaText ? t(currentStory.ctaText) : t("Learn More ➔")}</span>
           </button>
           <p className="text-[10px] text-white/60 text-center font-medium">
-            Tap left/right to browse · Press & hold to pause
+            {t("Tap left/right to browse · Press & hold to pause")}
           </p>
         </div>
       </div>

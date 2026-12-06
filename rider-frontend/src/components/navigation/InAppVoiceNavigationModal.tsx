@@ -29,6 +29,7 @@ import {
   VoiceLanguage,
 } from "../../lib/voice-navigation-engine";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 export type InAppVoiceNavProps = {
   isOpen: boolean;
@@ -55,6 +56,7 @@ export function InAppVoiceNavigationModal({
   phaseLabel,
   onArrived,
 }: InAppVoiceNavProps) {
+  const { t } = useLanguage();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<any>(null);
   const riderMarkerRef = useRef<any>(null);
@@ -513,7 +515,7 @@ export function InAppVoiceNavigationModal({
                 <span className="text-[10px] text-zinc-400 font-semibold truncate">{phaseLabel}</span>
               </div>
               <h2 className="text-sm sm:text-base font-black text-white leading-tight truncate">
-                {currentInstruction || `Head towards ${currentStreet || targetName}`}
+                {currentInstruction || t("Head towards {target}", { target: currentStreet || targetName })}
               </h2>
             </div>
           </div>
@@ -524,7 +526,7 @@ export function InAppVoiceNavigationModal({
             <button
               onClick={handleToggleMute}
               className="size-9 rounded-full bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 active:scale-90 transition-all flex items-center justify-center text-white cursor-pointer"
-              title={isMuted ? "Unmute Voice" : "Mute Voice"}
+              title={isMuted ? t("Unmute Voice") : t("Mute Voice")}
             >
               {isMuted ? <VolumeX className="size-4 text-rose-400" /> : <Volume2 className="size-4 text-cyan-400 animate-pulse" />}
             </button>
@@ -533,7 +535,7 @@ export function InAppVoiceNavigationModal({
             <button
               onClick={handleToggleLanguage}
               className="px-2.5 h-9 rounded-full bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 active:scale-90 transition-all text-[11px] font-black text-white flex items-center justify-center cursor-pointer"
-              title="Toggle Voice Language"
+              title={t("Toggle Voice Language")}
             >
               {language.startsWith("hi") ? "हिन्दी" : "EN"}
             </button>
@@ -542,7 +544,7 @@ export function InAppVoiceNavigationModal({
             <button
               onClick={toggleMapTheme}
               className="size-9 rounded-full bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 active:scale-90 transition-all flex items-center justify-center text-amber-300 cursor-pointer"
-              title="Toggle Dark/Light Map"
+              title={t("Toggle Dark/Light Map")}
             >
               {mapTheme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4 text-cyan-400" />}
             </button>
@@ -551,7 +553,7 @@ export function InAppVoiceNavigationModal({
             <button
               onClick={onClose}
               className="size-9 rounded-full bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 active:scale-90 transition-all flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer"
-              title="Exit Navigation"
+              title={t("Exit Navigation")}
             >
               <X className="size-4.5 stroke-[2.5]" />
             </button>
@@ -567,7 +569,7 @@ export function InAppVoiceNavigationModal({
         <div className="absolute left-3.5 bottom-6 pointer-events-auto z-20">
           <div className="size-14 rounded-full bg-zinc-950/90 backdrop-blur-md border-2 border-amber-400 shadow-2xl flex flex-col items-center justify-center text-amber-400 font-black">
             <span className="text-base leading-none tracking-tight">{userSpeedKmh}</span>
-            <span className="text-[8px] tracking-tight uppercase leading-none mt-0.5 text-zinc-400">km/h</span>
+            <span className="text-[8px] tracking-tight uppercase leading-none mt-0.5 text-zinc-400">{t("km/h")}</span>
           </div>
         </div>
 
@@ -577,7 +579,7 @@ export function InAppVoiceNavigationModal({
           <button
             onClick={handleFitRouteOverview}
             className="size-11 rounded-2xl bg-zinc-950/90 backdrop-blur-md border border-zinc-800 text-white shadow-xl flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
-            title="Overview Entire Route"
+            title={t("Overview Entire Route")}
           >
             <Compass className="size-5 text-zinc-300" />
           </button>
@@ -586,7 +588,7 @@ export function InAppVoiceNavigationModal({
           <button
             onClick={handleRecenter}
             className="size-12 rounded-2xl bg-zinc-950 border-2 border-cyan-400 text-cyan-400 shadow-2xl flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
-            title="Recenter Camera on Rider"
+            title={t("Recenter Camera on Rider")}
           >
             <Locate className="size-5.5 animate-pulse" />
           </button>
@@ -603,14 +605,14 @@ export function InAppVoiceNavigationModal({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="text-xl font-black text-white tracking-tight">
-                  {etaMinutes} min
+                  {t("{mins} min", { mins: etaMinutes })}
                 </span>
                 <span className="text-xs font-bold text-zinc-400">
                   ({distanceKm} km)
                 </span>
                 <span className="size-1.5 rounded-full bg-cyan-400"></span>
                 <span className="text-xs font-semibold text-emerald-400">
-                  Fastest Route
+                  {t("Fastest Route")}
                 </span>
               </div>
               <p className="text-xs font-bold text-zinc-300 truncate mt-0.5">
@@ -623,7 +625,7 @@ export function InAppVoiceNavigationModal({
               <button
                 onClick={handleCall}
                 className="ml-3 size-11 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white flex items-center justify-center shadow-lg transition-transform cursor-pointer shrink-0"
-                title="Call Customer/Store"
+                title={t("Call Customer/Store")}
               >
                 <Phone className="size-5" />
               </button>
@@ -642,14 +644,14 @@ export function InAppVoiceNavigationModal({
                 className="flex-1 h-12 rounded-2xl bg-cyan-400 hover:bg-cyan-300 active:scale-98 text-zinc-950 font-black text-sm tracking-wide shadow-xl flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <MapPin className="size-4.5 text-zinc-950 stroke-[3]" />
-                <span>I HAVE ARRIVED AT LOCATION</span>
+                <span>{t("I HAVE ARRIVED AT LOCATION")}</span>
               </button>
             ) : (
               <button
                 onClick={onClose}
                 className="flex-1 h-12 rounded-2xl bg-zinc-800 hover:bg-zinc-700 active:scale-98 text-white font-bold text-sm tracking-wide shadow-md flex items-center justify-center transition-all cursor-pointer"
               >
-                CLOSE NAVIGATION
+                {t("CLOSE NAVIGATION")}
               </button>
             )}
           </div>
@@ -660,7 +662,7 @@ export function InAppVoiceNavigationModal({
               onClick={handleLaunchExternalGoogleMaps}
               className="text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
             >
-              <span>Need satellite preview? Open in Google Maps</span>
+              <span>{t("Need satellite preview? Open in Google Maps")}</span>
               <ExternalLink className="size-3 text-zinc-400" />
             </button>
           </div>

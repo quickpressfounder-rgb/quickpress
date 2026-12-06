@@ -57,6 +57,7 @@ import {
 } from "../api/rider/rider-support-api";
 import { fetchRiderHistory } from "../api/rider/rider-orders-api";
 import { playSuccessChime, triggerHaptic } from "../lib/captain-audio";
+import { useLanguage } from "../lib/i18n";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 
 interface CaptainHelpScreenProps {
@@ -83,6 +84,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
   initialOrderId,
 }) => {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<HelpSubTab>("chat");
 
   // Support Contacts State
@@ -116,8 +118,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
       {
         id: "msg-welcome",
         sender: "support",
-        text: "Namaste Captain! QuickPress 24/7 Live Fleet Support me aapka swagat hai. Kisi bhi order, store delay, payout ya safety issue ke liye neeche diye quick button tap karein ya message type karein.",
-        time: "Just now",
+        text: t("Hello Captain! Welcome to QuickPress 24/7 Live Fleet Support. Tap a quick button below or type a message for any order, store delay, payout, or safety issue."),
+        time: t("Just now"),
       },
     ];
   });
@@ -238,10 +240,11 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
       setIsTyping(false);
       triggerHaptic(30);
 
-      let replyText =
-        "Aapki enquiry Dispatch Desk ko forward kar di gayi hai. Turant solution ke liye neeche diye button se official ticket raise karein.";
+      let replyText = t(
+        "Your enquiry has been forwarded to the Dispatch Desk. For an immediate resolution, raise an official ticket using the button below."
+      );
       let quickAction: ChatMessage["quickAction"] = {
-        label: "Raise Support Ticket",
+        label: t("Raise Support Ticket"),
         actionType: "prefill_ticket",
         category: "trip",
         payloadText: content,
@@ -256,13 +259,14 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
           lower.includes("pick") ||
           lower.includes("door"))
       ) {
-        replyText =
-          "Customer ko app se 2-3 baar call karein. Agar 10 minute tak contact na ho, toh bina kisi penalty ke Customer Unreachable ticket raise karein. Rating safe rahegi.";
+        replyText = t(
+          "Call the customer 2-3 times from the app. If unreachable for 10 minutes, raise a Customer Unreachable ticket with zero penalty. Your rating stays safe."
+        );
         quickAction = {
-          label: "Report Unreachable Customer Ticket",
+          label: t("Report Unreachable Customer Ticket"),
           actionType: "prefill_ticket",
           category: "customer-issue",
-          payloadText: "Customer doorstep par phone nahi utha rahe hain. 10 minute se wait kar raha hoon.",
+          payloadText: t("Customer is not answering phone at doorstep. Waiting for 10 minutes."),
         };
       } else if (
         lower.includes("store") ||
@@ -271,13 +275,14 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         lower.includes("dukan") ||
         lower.includes("partner")
       ) {
-        replyText =
-          "Partner store par kapde ready na hone ya dukan band hone par store manager ka response note karein. Instant dispatch approval ke liye ticket raise karein.";
+        replyText = t(
+          "If garments are not ready or the store is closed, note the store manager's response and raise a ticket for instant dispatch approval."
+        );
         quickAction = {
-          label: "Report Store Delay / Issue",
+          label: t("Report Store Delay / Issue"),
           actionType: "prefill_ticket",
           category: "store-partner",
-          payloadText: "Store partner par delay hai ya dukan band hai.",
+          payloadText: t("Store partner is delayed or closed."),
         };
       } else if (
         lower.includes("payout") ||
@@ -287,13 +292,14 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         lower.includes("payment") ||
         lower.includes("commission")
       ) {
-        replyText =
-          "QuickPress 0% Commission policy par chalta hai. 100% trip earnings direct wallet me credit hoti hain aur rozana bank transfer hoti hain.";
+        replyText = t(
+          "QuickPress operates on a 0% Commission policy. 100% of trip earnings are credited directly to your wallet and settled daily to your bank."
+        );
         quickAction = {
-          label: "Raise Payout & Wallet Ticket",
+          label: t("Raise Payout & Wallet Ticket"),
           actionType: "prefill_ticket",
           category: "payment",
-          payloadText: "Meri trip earning ya daily bank transfer ka status check karna hai.",
+          payloadText: t("Need to check the status of my trip earnings or daily bank transfer."),
         };
       } else if (
         lower.includes("cancel") ||
@@ -301,13 +307,14 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         lower.includes("cancellation") ||
         lower.includes("emergency")
       ) {
-        replyText =
-          "Genuine vehicle breakdown ya medical emergency par cancellation penalty ZERO hai. Turant emergency priority ke sath ticket lodge karein.";
+        replyText = t(
+          "Cancellation penalty is ZERO for genuine vehicle breakdowns or medical emergencies. Lodge a ticket with emergency priority immediately."
+        );
         quickAction = {
-          label: "Emergency Trip Cancellation",
+          label: t("Emergency Trip Cancellation"),
           actionType: "prefill_ticket",
           category: "trip",
-          payloadText: "Emergency cancellation request due to urgent issue.",
+          payloadText: t("Emergency cancellation request due to urgent issue."),
         };
       }
 
@@ -325,12 +332,12 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
 
   // Quick Problem Chips for 1-Tap Resolution
   const quickProblems = [
-    { label: "Customer not answering", query: "Customer phone nahi utha raha hai, kya karu?" },
-    { label: "Store partner delay", query: "Partner store par kapde ready nahi hain aur delay ho raha hai." },
-    { label: "Payout / Bank query", query: "Meri trip earning aur bank settlement ka update chahiye." },
-    { label: "Wrong delivery location", query: "Customer ka delivery location map me galat dikh raha hai." },
-    { label: "Urgent cancellation", query: "Emergency hai, trip cancel karne me help chahiye bina penalty." },
-    { label: "Damaged / Wrong item", query: "Garment count me farak hai ya packet damaged hai." },
+    { label: t("Customer not answering"), query: t("Customer is not answering the phone, what should I do?") },
+    { label: t("Store partner delay"), query: t("Clothes are not ready at partner store and there is a delay.") },
+    { label: t("Payout / Bank query"), query: t("I need an update on my trip earnings and bank settlement.") },
+    { label: t("Wrong delivery location"), query: t("Customer delivery location appears wrong on the map.") },
+    { label: t("Urgent cancellation"), query: t("It is an emergency, I need help cancelling this trip without penalty.") },
+    { label: t("Damaged / Wrong item"), query: t("There is a garment count mismatch or damaged package.") },
   ];
 
   // Handle Photo Attachment in Ticket
@@ -339,7 +346,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      toast.error("Photo size must be less than 5MB");
+      toast.error(t("Photo size must be less than 5MB"));
       return;
     }
 
@@ -354,7 +361,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         const uploadRes = await uploadSupportPhoto(base64);
         if (uploadRes?.url) {
           setTicketImageUrl(uploadRes.url);
-          toast.success("Photo attached successfully ✓");
+          toast.success(t("Photo attached successfully ✓"));
         }
       } catch {
         // Fallback to client base64
@@ -368,11 +375,11 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
   const handleSubmitTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ticketSubject.trim()) {
-      toast.error("Please enter a short subject");
+      toast.error(t("Please enter a short subject"));
       return;
     }
     if (!ticketDescription.trim()) {
-      toast.error("Please enter detailed issue description");
+      toast.error(t("Please enter detailed issue description"));
       return;
     }
 
@@ -392,7 +399,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
       const created = await createCaptainSupportTicket(payload);
       playSuccessChime();
       triggerHaptic(50);
-      toast.success(`Ticket #${created.ticketNumber || "NEW"} Created Successfully!`);
+      toast.success(t("Ticket #{number} Created Successfully!", { number: created.ticketNumber || "NEW" }));
 
       // Add to local state & storage
       setTicketsList((prev) => [created, ...prev]);
@@ -444,7 +451,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
       } catch {}
 
       playSuccessChime();
-      toast.success(`Ticket #${fallbackTicket.ticketNumber} Logged (Offline Mode)`);
+      toast.success(t("Ticket #{number} Logged (Offline Mode)", { number: fallbackTicket.ticketNumber }));
       setActiveTab("my-tickets");
       setExpandedTicketId(fallbackTicket.id);
     } finally {
@@ -462,10 +469,10 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
 
     try {
       const updated = await replyCaptainSupportTicket(ticketId, { body: text });
-      toast.success("Reply sent to Fleet Support ✓");
+      toast.success(t("Reply sent to Fleet Support ✓"));
 
       setTicketsList((prev) =>
-        prev.map((t) => (t.id === ticketId ? updated : t))
+        prev.map((tkt) => (tkt.id === ticketId ? updated : tkt))
       );
       setReplyTextMap((prev) => ({ ...prev, [ticketId]: "" }));
     } catch {
@@ -480,14 +487,14 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
       };
 
       setTicketsList((prev) =>
-        prev.map((t) =>
-          t.id === ticketId
-            ? { ...t, status: "open", messages: [...(t.messages || []), newMsg] }
-            : t
+        prev.map((tkt) =>
+          tkt.id === ticketId
+            ? { ...tkt, status: "open", messages: [...(tkt.messages || []), newMsg] }
+            : tkt
         )
       );
       setReplyTextMap((prev) => ({ ...prev, [ticketId]: "" }));
-      toast.success("Reply logged ✓");
+      toast.success(t("Reply logged ✓"));
     } finally {
       setSendingReply(false);
     }
@@ -497,38 +504,38 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
   const captainFaqs = [
     {
       category: "orders",
-      q: "Customer call nahi utha raha hai toh mujhe kya karna chahiye?",
-      a: "App se customer ko 2 se 3 baar call karein. Agar 10 minute tak koi contact nahi hota hai, toh app me 'Customer Unreachable' mark karein aur Live Chat ya Ticket se Dispatch team ko inform karein. Return order par puri fee milegi aur rating safe rahegi.",
+      q: t("What should I do if the customer is not answering the call?"),
+      a: t("Call the customer 2 to 3 times from the app. If there is no response for 10 minutes, mark 'Customer Unreachable' in the app and inform the Dispatch team via Live Chat or Ticket. You will receive full fee for return orders and your rating stays safe."),
     },
     {
       category: "payout",
-      q: "Zero Commission policy kaise kaam karti hai?",
-      a: "QuickPress Captain network 100% 0% Commission par operate karta hai. Delivery fare ka 100% hissa aur customer dwara diya gaya har tip bina kisi deduction ke aapke wallet me jata hai.",
+      q: t("How does the Zero Commission policy work?"),
+      a: t("The QuickPress Captain network operates at 0% Commission. 100% of delivery fares and every tip given by customers go straight to your wallet without any deductions."),
     },
     {
       category: "store",
-      q: "Store par kapde drop karne ke baad mujhe 75% payout kab milta hai?",
-      a: "Jab aap customer se pickup karke store par kapde safely handover karte hain, tab aap 'Leave Trip at Store' chun sakte hain. 75% net pickup payout turant wallet me add ho jata hai.",
+      q: t("When do I get the 75% payout after dropping clothes at the store?"),
+      a: t("When you pick up from the customer and safely hand over the clothes at the store, you can choose 'Leave Trip at Store'. The 75% net pickup payout is immediately added to your wallet."),
     },
     {
       category: "payout",
-      q: "Bank Account settlement kab hota hai?",
-      a: "Wallet balance har din automatic aapke verified bank account me transfer kiya jata hai. Minimum balance limit zero hai aur transfer instant hota hai.",
+      q: t("When does bank account settlement happen?"),
+      a: t("Your wallet balance is automatically transferred daily to your verified bank account. Minimum balance limit is zero and transfers are instant."),
     },
     {
       category: "orders",
-      q: "Customer Pickup OTP aur Delivery OTP ka kya role hai?",
-      a: "Pickup par customer se 6-digit Pickup OTP lein jo verify karta hai ki kapde collect ho gaye hain. Doorstep delivery par customer se Delivery OTP lene par order complete hota hai aur instant payout unlock hota hai.",
+      q: t("What is the role of Customer Pickup OTP and Delivery OTP?"),
+      a: t("Take the 6-digit Pickup OTP from the customer at pickup to verify clothes collection. Entering the Delivery OTP at doorstep delivery completes the order and unlocks instant payout."),
     },
     {
       category: "safety",
-      q: "Emergency SOS aur Roadside Help kaise milegi?",
-      a: "Kisi bhi durghatna ya accident ki sthiti me top SOS button dabakar seedhe 112 National Emergency ko call karein. Sath hi Dispatch desk ko alert bhejkar ambulance ya towing assistance mangwayein.",
+      q: t("How do I get Emergency SOS and Roadside Help?"),
+      a: t("In case of any emergency or accident, press the top SOS button to call 112 National Emergency directly. Also alert the Dispatch desk to request ambulance or towing assistance."),
     },
     {
       category: "store",
-      q: "Agar Partner Store kapde handover karne se mana kare toh kya karein?",
-      a: "Dukan par wait karein aur turant 'Store Partner' category me Ticket raise karein. Dispatch Executive store manager se phone par baat karke 5 minute me order release karwayenge.",
+      q: t("What if the Partner Store refuses to hand over clothes?"),
+      a: t("Wait at the store and immediately raise a Ticket under the 'Store Partner' category. A Dispatch Executive will speak to the store manager and get the order released within 5 minutes."),
     },
   ];
 
@@ -543,10 +550,10 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
 
   const safeTicketsList = Array.isArray(ticketsList) ? ticketsList : [];
 
-  const filteredTickets = safeTicketsList.filter((t) => {
-    if (!t) return false;
-    if (ticketFilter === "open") return t.status === "open" || t.status === "in-progress" || t.status === "awaiting-customer";
-    if (ticketFilter === "resolved") return t.status === "resolved" || t.status === "closed";
+  const filteredTickets = safeTicketsList.filter((tkt) => {
+    if (!tkt) return false;
+    if (ticketFilter === "open") return tkt.status === "open" || tkt.status === "in-progress" || tkt.status === "awaiting-customer";
+    if (ticketFilter === "resolved") return tkt.status === "resolved" || tkt.status === "closed";
     return true;
   });
 
@@ -568,22 +575,22 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                 else navigate({ to: "/dashboard" });
               }}
               className="p-1.5 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
-              aria-label="Back"
+              aria-label={t("common.back", "Back")}
             >
               <ArrowLeft className="size-6 text-zinc-950 stroke-[2.2]" />
             </button>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-black tracking-tight text-zinc-950 flex items-center gap-1.5">
-                  <span>Help & Support</span>
+                  <span>{t("Help & Support")}</span>
                   <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" />
                 </h1>
                 <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 rounded-full border border-emerald-200">
-                  24/7 Live
+                  {t("24/7 Live")}
                 </span>
               </div>
               <p className="text-[11px] font-semibold text-zinc-500">
-                Captain Dispatch Helpdesk · Instant SLA
+                {t("Captain Dispatch Helpdesk · Instant SLA")}
               </p>
             </div>
           </div>
@@ -597,7 +604,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   onOpenGuidelines();
                 }}
                 className="p-2 text-zinc-700 hover:bg-zinc-100 rounded-xl active:scale-95 transition-all"
-                title="Captain Guidelines"
+                title={t("Captain Guidelines")}
+                aria-label={t("Captain Guidelines")}
               >
                 <FileText className="size-4" />
               </button>
@@ -608,11 +616,12 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
               onClick={() => {
                 triggerHaptic(20);
                 loadInitialData();
-                toast.success("Support desk synced ✓");
+                toast.success(t("Support desk synced ✓"));
               }}
               disabled={loadingTickets}
               className="p-2 text-black hover:bg-zinc-100 rounded-xl active:scale-95 transition-all"
-              title="Refresh Tickets"
+              title={t("Refresh Tickets")}
+              aria-label={t("Refresh Tickets")}
             >
               <RefreshCw className={`size-4 text-black ${loadingTickets ? "animate-spin text-emerald-600" : ""}`} />
             </button>
@@ -622,10 +631,10 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         {/* 4 Integrated Sub-Tabs with Solid Yellow Underline */}
         <div className="grid grid-cols-4 text-center text-xs font-bold border-t border-zinc-100">
           {[
-            { id: "chat", label: "Live Chat" },
-            { id: "ticket", label: "Raise Ticket" },
-            { id: "my-tickets", label: "My Tickets", badge: safeTicketsList.filter((t) => t && t.status === "open").length },
-            { id: "faq", label: "FAQs & SOP" },
+            { id: "chat", label: t("Live Chat") },
+            { id: "ticket", label: t("Raise Ticket") },
+            { id: "my-tickets", label: t("My Tickets"), badge: safeTicketsList.filter((tkt) => tkt && tkt.status === "open").length },
+            { id: "faq", label: t("FAQs & SOP") },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -669,13 +678,13 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
               </div>
               <div>
                 <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 block">
-                  Official Captain Helpline
+                  {t("Official Captain Helpline")}
                 </span>
-                <p className="text-[11px] font-semibold text-zinc-500">24/7 Live Support Desk</p>
+                <p className="text-[11px] font-semibold text-zinc-500">{t("24/7 Live Support Desk")}</p>
               </div>
             </div>
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
-              ● 24/7 Live
+              ● {t("24/7 Live")}
             </span>
           </div>
 
@@ -693,7 +702,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
             className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-sm active:scale-98 transition-all cursor-pointer"
           >
             <PhoneCall className="size-4" />
-            <span>Call Support Now (मुफ़्त कॉल)</span>
+            <span>{t("Call Support Now (Free Call)")}</span>
           </a>
 
           {/* 3 Quick Help Pills */}
@@ -707,7 +716,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                 <Mail className="size-3.5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold truncate">Email Desk</p>
+                <p className="text-[11px] font-bold truncate">{t("Email Desk")}</p>
                 <p className="text-[9px] text-zinc-400 truncate">{supportData.supportEmail}</p>
               </div>
             </a>
@@ -717,7 +726,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
               href={`tel:${supportData.emergencySosNumber}`}
               onClick={(e) => {
                 triggerHaptic(40);
-                if (!window.confirm("Call 112 National Police & Medical Emergency SOS?")) {
+                if (!window.confirm(t("Call 112 National Police & Medical Emergency SOS?"))) {
                   e.preventDefault();
                 }
               }}
@@ -727,8 +736,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                 <ShieldAlert className="size-3.5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold text-rose-800 truncate">Emergency SOS</p>
-                <p className="text-[9px] text-rose-600 font-semibold truncate">Police / 112 (1-Tap)</p>
+                <p className="text-[11px] font-bold text-rose-800 truncate">{t("Emergency SOS")}</p>
+                <p className="text-[9px] text-rose-600 font-semibold truncate">{t("Police / 112 (1-Tap)")}</p>
               </div>
             </a>
           </div>
@@ -754,10 +763,10 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
             </div>
             <div className="min-w-0">
               <h4 className="text-sm font-black text-zinc-950 leading-snug">
-                How Captain Support & SOP Works
+                {t("How Captain Support & SOP Works")}
               </h4>
               <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
-                Watch 1-min guide on store issues, zero-penalty cancellations & fast payouts
+                {t("Watch 1-min guide on store issues, zero-penalty cancellations & fast payouts")}
               </p>
             </div>
           </div>
@@ -776,8 +785,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   <Bot className="size-4" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-zinc-950">Fleet AI & Dispatch Assistant</h3>
-                  <p className="text-[10px] text-emerald-700 font-bold">Online · Instant Answers</p>
+                  <h3 className="text-xs font-black text-zinc-950">{t("Fleet AI & Dispatch Assistant")}</h3>
+                  <p className="text-[10px] text-emerald-700 font-bold">{t("Online · Instant Answers")}</p>
                 </div>
               </div>
               <button
@@ -788,15 +797,15 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                     {
                       id: "msg-welcome-new",
                       sender: "support",
-                      text: "Chat cleared. Aap naya sawaal puchh sakte hain!",
-                      time: "Just now",
+                      text: t("Chat cleared. Feel free to ask a new question!"),
+                      time: t("Just now"),
                     },
                   ]);
-                  toast.info("Chat history cleared");
+                  toast.info(t("Chat history cleared"));
                 }}
                 className="text-[10px] font-bold text-zinc-500 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-zinc-100"
               >
-                Clear Chat
+                {t("Clear Chat")}
               </button>
             </div>
 
@@ -881,12 +890,14 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder="Type your question or issue..."
+                placeholder={t("Type your question or issue...")}
+                aria-label={t("Type your question or issue...")}
                 className="flex-1 px-3.5 py-2.5 rounded-xl bg-zinc-100 border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:bg-white focus:border-zinc-400 font-medium"
               />
               <button
                 type="submit"
                 disabled={!inputText.trim()}
+                aria-label={t("Send")}
                 className="size-10 rounded-xl bg-[#FFC700] hover:bg-amber-400 disabled:opacity-40 text-zinc-950 flex items-center justify-center font-black active:scale-95 transition-all cursor-pointer shadow-xs shrink-0"
               >
                 <Send className="size-4" />
@@ -903,25 +914,25 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
             <div className="p-4 bg-zinc-50/70 border-b border-zinc-100">
               <h3 className="text-sm font-black text-zinc-950 flex items-center gap-1.5">
                 <FileText className="size-4 text-amber-500" />
-                <span>Raise Official Support Ticket</span>
+                <span>{t("Raise Official Support Ticket")}</span>
               </h3>
               <p className="text-[11px] text-zinc-500 font-medium mt-0.5">
-                Direct dispatch escalation with priority resolution SLA
+                {t("Direct dispatch escalation with priority resolution SLA")}
               </p>
             </div>
 
             <form onSubmit={handleSubmitTicket} className="divide-y divide-zinc-100 text-xs">
               {/* Category Picker */}
               <div className="p-4 space-y-2">
-                <label className="font-bold text-zinc-700 block">Select Issue Category</label>
+                <label className="font-bold text-zinc-700 block">{t("Select Issue Category")}</label>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: "trip", label: "Live Order Issue", icon: PackageCheck },
-                    { id: "store-partner", label: "Store Partner Delay", icon: Clock },
-                    { id: "payment", label: "Payout / Wallet", icon: Wallet },
-                    { id: "customer-issue", label: "Customer Unreachable", icon: Phone },
-                    { id: "vehicle-kyc", label: "Vehicle / Documents", icon: ShieldCheck },
-                    { id: "app-glitch", label: "App Glitch / GPS", icon: Zap },
+                    { id: "trip", label: t("Live Order Issue"), icon: PackageCheck },
+                    { id: "store-partner", label: t("Store Partner Delay"), icon: Clock },
+                    { id: "payment", label: t("Payout / Wallet"), icon: Wallet },
+                    { id: "customer-issue", label: t("Customer Unreachable"), icon: Phone },
+                    { id: "vehicle-kyc", label: t("Vehicle / Documents"), icon: ShieldCheck },
+                    { id: "app-glitch", label: t("App Glitch / GPS"), icon: Zap },
                   ].map((cat) => {
                     const Icon = cat.icon;
                     const selected = ticketCategory === cat.id;
@@ -949,12 +960,12 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
 
               {/* Priority Selector */}
               <div className="p-4 space-y-2">
-                <label className="font-bold text-zinc-700 block">Priority Level</label>
+                <label className="font-bold text-zinc-700 block">{t("Priority Level")}</label>
                 <div className="grid grid-cols-3 gap-2 text-center">
                   {[
-                    { id: "normal", label: "Normal (24h)", badge: "Routine" },
-                    { id: "urgent", label: "Urgent (1-2h)", badge: "Active Order" },
-                    { id: "emergency", label: "Emergency", badge: "Immediate" },
+                    { id: "normal", label: t("Normal (24h)"), badge: t("Routine") },
+                    { id: "urgent", label: t("Urgent (1-2h)"), badge: t("Active Order") },
+                    { id: "emergency", label: t("Emergency"), badge: t("Immediate") },
                   ].map((pri) => {
                     const isSelected = ticketPriority === pri.id;
                     return (
@@ -983,13 +994,13 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
 
               {/* Order Picker */}
               <div className="p-4 space-y-1.5">
-                <label className="font-bold text-zinc-700 block">Related Order (Optional)</label>
+                <label className="font-bold text-zinc-700 block">{t("Related Order (Optional)")}</label>
                 <select
                   value={ticketOrderId}
                   onChange={(e) => setTicketOrderId(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-900 font-semibold focus:outline-none focus:bg-white"
                 >
-                  <option value="">General Issue (Not Order Specific)</option>
+                  <option value="">{t("General Issue (Not Order Specific)")}</option>
                   {recentOrders.map((ord) => (
                     <option key={ord.orderId} value={ord.displayId}>
                       {ord.label}
@@ -1001,7 +1012,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
               {/* Subject Input */}
               <div className="p-4 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="font-bold text-zinc-700">Subject</label>
+                  <label className="font-bold text-zinc-700">{t("Subject")}</label>
                   <span className="text-[10px] text-zinc-400">{ticketSubject.length}/120</span>
                 </div>
                 <input
@@ -1009,7 +1020,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   maxLength={120}
                   value={ticketSubject}
                   onChange={(e) => setTicketSubject(e.target.value)}
-                  placeholder="e.g. Store manager not ready with clothes"
+                  placeholder={t("e.g. Store manager not ready with clothes")}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:bg-white font-medium"
                 />
               </div>
@@ -1017,7 +1028,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
               {/* Description Input */}
               <div className="p-4 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="font-bold text-zinc-700">Detailed Description</label>
+                  <label className="font-bold text-zinc-700">{t("Detailed Description")}</label>
                   <span className="text-[10px] text-zinc-400">{ticketDescription.length}/2000</span>
                 </div>
                 <textarea
@@ -1025,14 +1036,14 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   maxLength={2000}
                   value={ticketDescription}
                   onChange={(e) => setTicketDescription(e.target.value)}
-                  placeholder="Explain exactly what happened, location, time, customer/store response..."
+                  placeholder={t("Explain exactly what happened, location, time, customer/store response...")}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200/80 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:bg-white font-medium leading-relaxed resize-none"
                 />
               </div>
 
               {/* Photo Proof Upload */}
               <div className="p-4 space-y-2">
-                <label className="font-bold text-zinc-700 block">Attach Photo Proof (Optional)</label>
+                <label className="font-bold text-zinc-700 block">{t("Attach Photo Proof (Optional)")}</label>
                 <input
                   type="file"
                   accept="image/*"
@@ -1046,14 +1057,14 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                     <div className="flex items-center gap-2.5">
                       <img
                         src={ticketImagePreview}
-                        alt="Preview"
+                        alt={t("Preview")}
                         className="size-12 rounded-xl object-cover border border-zinc-200"
                       />
                       <div className="min-w-0">
                         <p className="text-[11px] font-black text-zinc-950 truncate max-w-[180px]">
                           {ticketImageName}
                         </p>
-                        <span className="text-[9px] text-emerald-700 font-bold">Ready to upload ✓</span>
+                        <span className="text-[9px] text-emerald-700 font-bold">{t("Ready to upload ✓")}</span>
                       </div>
                     </div>
                     <button
@@ -1063,6 +1074,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                         setTicketImageName(null);
                         setTicketImageUrl(null);
                       }}
+                      aria-label={t("Remove attachment")}
                       className="p-1.5 text-zinc-500 hover:text-rose-600 rounded-lg"
                     >
                       <Trash2 className="size-4" />
@@ -1075,7 +1087,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                     className="w-full py-3 px-4 border border-dashed border-zinc-300 hover:border-zinc-400 rounded-2xl bg-zinc-50/70 hover:bg-zinc-100 flex items-center justify-center gap-2 text-zinc-600 cursor-pointer active:scale-98 transition-all"
                   >
                     <Camera className="size-4 text-zinc-500" />
-                    <span className="text-xs font-bold">Take Photo or Upload Image</span>
+                    <span className="text-xs font-bold">{t("Take Photo or Upload Image")}</span>
                   </button>
                 )}
               </div>
@@ -1092,7 +1104,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   ) : (
                     <Send className="size-4 text-amber-400" />
                   )}
-                  <span>{submittingTicket ? "Submitting Ticket..." : "Submit Support Ticket"}</span>
+                  <span>{submittingTicket ? t("Submitting Ticket...") : t("Submit Support Ticket")}</span>
                 </button>
               </div>
             </form>
@@ -1107,9 +1119,9 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
             {/* Filter Pills */}
             <div className="flex items-center gap-1.5 bg-white p-1 rounded-2xl border border-zinc-200/90 shadow-2xs">
               {[
-                { id: "all", label: "All Tickets" },
-                { id: "open", label: "Active / Open" },
-                { id: "resolved", label: "Resolved" },
+                { id: "all", label: t("All Tickets") },
+                { id: "open", label: t("Active / Open") },
+                { id: "resolved", label: t("Resolved") },
               ].map((f) => (
                 <button
                   key={f.id}
@@ -1136,9 +1148,9 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   <FileText className="size-7 stroke-[1.8]" />
                 </div>
                 <div>
-                  <p className="text-sm font-black text-zinc-900">No Tickets Found</p>
+                  <p className="text-sm font-black text-zinc-900">{t("No Tickets Found")}</p>
                   <p className="text-xs text-zinc-500 max-w-xs mt-1">
-                    Aapne koi support ticket raise nahi kiya hai. Samasya aane par Raise Ticket tab se report karein.
+                    {t("You haven't raised any support tickets yet. Report any issue from the Raise Ticket tab.")}
                   </p>
                 </div>
                 <button
@@ -1149,7 +1161,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   }}
                   className="px-4 py-2 rounded-xl bg-zinc-950 text-white font-black text-xs active:scale-95 transition-all shadow-xs"
                 >
-                  Raise Ticket Now
+                  {t("Raise Ticket Now")}
                 </button>
               </div>
             ) : (
@@ -1192,7 +1204,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                                 : "bg-amber-50 text-amber-800 border-amber-200"
                             }`}
                           >
-                            {tkt.status}
+                            {t(tkt.status)}
                           </span>
                         </div>
 
@@ -1215,7 +1227,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                           {/* Original Description */}
                           <div className="p-3 rounded-xl bg-white border border-zinc-200/80 space-y-1">
                             <span className="text-[10px] font-black text-zinc-400 uppercase tracking-wider block">
-                              Issue Statement
+                              {t("Issue Statement")}
                             </span>
                             <p className="text-zinc-800 leading-relaxed font-medium break-words">
                               {tkt.description}
@@ -1224,7 +1236,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                               <div className="pt-2">
                                 <img
                                   src={tkt.attachmentUrl}
-                                  alt="Attachment"
+                                  alt={t("Attachment")}
                                   className="size-20 rounded-xl object-cover border border-zinc-200"
                                 />
                               </div>
@@ -1235,7 +1247,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                           {tkt.messages && tkt.messages.length > 0 && (
                             <div className="space-y-2 pt-1">
                               <span className="text-[10px] font-black text-zinc-400 uppercase tracking-wider block px-1">
-                                Conversation Thread
+                                {t("Conversation Thread")}
                               </span>
                               {tkt.messages.map((m) => {
                                 const isCaptainMsg = m.author === "rider" || m.author === "customer";
@@ -1249,7 +1261,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                                     }`}
                                   >
                                     <div className="flex items-center justify-between mb-1 text-[9px] opacity-75 font-bold">
-                                      <span>{m.authorName || (isCaptainMsg ? "Captain" : "Fleet Support")}</span>
+                                      <span>{m.authorName || (isCaptainMsg ? t("Captain") : t("Fleet Support"))}</span>
                                       <span>{new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                                     </div>
                                     <p className="break-words">{m.body}</p>
@@ -1268,7 +1280,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                                 onChange={(e) =>
                                   setReplyTextMap((prev) => ({ ...prev, [tkt.id]: e.target.value }))
                                 }
-                                placeholder="Type a response to support..."
+                                placeholder={t("Type a response to support...")}
                                 className="flex-1 px-3 py-2 rounded-xl bg-white border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 font-medium"
                               />
                               <button
@@ -1277,7 +1289,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                                 onClick={() => handleSendTicketReply(tkt.id)}
                                 className="px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 disabled:opacity-40 text-white font-black text-xs active:scale-95 transition-all cursor-pointer shadow-xs"
                               >
-                                Reply
+                                {t("Reply")}
                               </button>
                             </div>
                           )}
@@ -1303,7 +1315,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                 type="text"
                 value={faqSearchQuery}
                 onChange={(e) => setFaqSearchQuery(e.target.value)}
-                placeholder="Search captain FAQs, policies, OTP rules..."
+                placeholder={t("Search captain FAQs, policies, OTP rules...")}
+                aria-label={t("Search captain FAQs, policies, OTP rules...")}
                 className="w-full pl-9 pr-3.5 py-2.5 rounded-2xl bg-white border border-zinc-200/90 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400 font-medium shadow-2xs"
               />
             </div>
@@ -1311,11 +1324,11 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
             {/* Category Filter Pills */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
               {[
-                { id: "all", label: "All Topics" },
-                { id: "orders", label: "Orders & OTP" },
-                { id: "payout", label: "Earnings & Payout" },
-                { id: "store", label: "Store Rules" },
-                { id: "safety", label: "Safety & SOS" },
+                { id: "all", label: t("All Topics") },
+                { id: "orders", label: t("Orders & OTP") },
+                { id: "payout", label: t("Earnings & Payout") },
+                { id: "store", label: t("Store Rules") },
+                { id: "safety", label: t("Safety & SOS") },
               ].map((fc) => (
                 <button
                   key={fc.id}
@@ -1339,7 +1352,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
             <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs divide-y divide-zinc-100 overflow-hidden">
               {filteredFaqs.length === 0 ? (
                 <div className="p-8 text-center text-zinc-400 text-xs font-bold">
-                  No matching answers found for "{faqSearchQuery}"
+                  {t('No matching answers found for "{query}"', { query: faqSearchQuery })}
                 </div>
               ) : (
                 filteredFaqs.map((item, idx) => {
@@ -1390,8 +1403,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                     <FileText className="size-4" />
                   </div>
                   <div className="text-left">
-                    <p className="text-xs font-black text-zinc-950">View Full Captain SOP & Guidelines</p>
-                    <p className="text-[10px] text-zinc-500 font-medium">Standard operating rules, incentives & bonuses</p>
+                    <p className="text-xs font-black text-zinc-950">{t("View Full Captain SOP & Guidelines")}</p>
+                    <p className="text-[10px] text-zinc-500 font-medium">{t("Standard operating rules, incentives & bonuses")}</p>
                   </div>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400" />

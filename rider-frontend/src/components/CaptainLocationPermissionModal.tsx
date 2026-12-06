@@ -1,5 +1,6 @@
 import React from "react";
 import { Navigation, MapPin, ShieldAlert, ShieldCheck } from "lucide-react";
+import { useLanguage } from "../lib/i18n";
 
 interface CaptainLocationPermissionModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ export function CaptainLocationPermissionModal({
   onAllow,
   onDeny,
 }: CaptainLocationPermissionModalProps) {
+  const { t } = useLanguage();
   if (!isOpen) return null;
 
   return (
@@ -25,13 +27,13 @@ export function CaptainLocationPermissionModal({
         {/* Heading & Mandatory Prompt Text */}
         <div className="space-y-1.5">
           <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-            High-Priority Duty Permission
+            {t("High-Priority Duty Permission")}
           </span>
           <h2 className="text-xl font-black tracking-tight text-slate-950">
-            Location Access
+            {t("Location Access")}
           </h2>
           <p className="text-xs text-slate-600 leading-relaxed px-1">
-            QuickPress uses your location to assign delivery requests, coordinate pickups and deliveries, provide delivery status, improve operational efficiency and support platform safety.
+            {t("QuickPress uses your location to assign delivery requests, coordinate pickups and deliveries, provide delivery status, improve operational efficiency and support platform safety.")}
           </p>
         </div>
 
@@ -40,9 +42,9 @@ export function CaptainLocationPermissionModal({
           <div className="flex items-start gap-2.5">
             <MapPin className="size-4 text-emerald-700 shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-slate-900">Why background location is needed:</p>
+              <p className="font-bold text-slate-900">{t("Why background location is needed:")}</p>
               <p className="text-[11px] text-slate-600 leading-normal">
-                To alert you of nearby doorstep pickup offers even when your phone is locked or mounted on your bike.
+                {t("To alert you of nearby doorstep pickup offers even when your phone is locked or mounted on your bike.")}
               </p>
             </div>
           </div>
@@ -50,9 +52,9 @@ export function CaptainLocationPermissionModal({
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="size-4 text-emerald-700 shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-slate-900">When it is collected:</p>
+              <p className="font-bold text-slate-900">{t("When it is collected:")}</p>
               <p className="text-[11px] text-slate-600 leading-normal">
-                Collected strictly while marked <strong>ON DUTY</strong>. Location sharing ceases immediately the second you toggle Duty to <strong>OFF</strong>.
+                {t("Collected strictly while marked ON DUTY. Location sharing ceases immediately the second you toggle Duty to OFF.")}
               </p>
             </div>
           </div>
@@ -60,9 +62,9 @@ export function CaptainLocationPermissionModal({
           <div className="flex items-start gap-2.5">
             <Navigation className="size-4 text-emerald-700 shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-slate-900">Payout calculation:</p>
+              <p className="font-bold text-slate-900">{t("Payout calculation:")}</p>
               <p className="text-[11px] text-slate-600 leading-normal">
-                Trip fares are calculated automatically based on accurate GPS distance traveled (₹8/km).
+                {t("Trip fares are calculated automatically based on accurate GPS distance traveled (₹8/km).")}
               </p>
             </div>
           </div>
@@ -75,14 +77,14 @@ export function CaptainLocationPermissionModal({
             onClick={onAllow}
             className="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-black text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
-            <span>Allow Location</span>
+            <span>{t("Allow Location")}</span>
           </button>
           <button
             type="button"
             onClick={onDeny}
             className="w-full h-10 rounded-2xl text-slate-500 hover:text-slate-800 font-bold text-xs transition-colors cursor-pointer"
           >
-            Not Now
+            {t("Not Now")}
           </button>
         </div>
 
@@ -94,7 +96,7 @@ export function CaptainLocationPermissionModal({
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
           >
-            <span>Learn more about Location & Privacy</span>
+            <span>{t("Learn more about Location & Privacy")}</span>
             <span>→</span>
           </a>
         </div>

@@ -13,7 +13,7 @@ import { triggerHaptic } from "../lib/captain-audio";
 export function RiderAuthScreen() {
   const navigate = useNavigate();
   const { phone, session, setPhone } = useRiderContext();
-  const { t, selectedLanguageObj } = useLanguage();
+  const { t, selectedLanguageObj, openLanguageModal } = useLanguage();
 
   const [phoneNumber, setPhoneNumber] = useState(() => {
     if (phone) return phone.replace(/\D/g, "").slice(-10);
@@ -69,7 +69,7 @@ export function RiderAuthScreen() {
       // Clean, quiet navigation to OTP without in-screen toast interruption
       navigate({ to: "/otp" });
     } catch (err: any) {
-      setError(err?.message || "Failed to send OTP. Please check connection.");
+      setError(err?.message || t("Failed to send OTP. Please check connection."));
     } finally {
       setLoading(false);
     }
@@ -93,7 +93,8 @@ export function RiderAuthScreen() {
         <div className="flex items-center justify-end pb-2">
           <button
             type="button"
-            onClick={() => navigate({ to: "/language" })}
+            onClick={() => openLanguageModal()}
+            aria-label={t("Select language")}
             className="flex items-center gap-1 px-2.5 py-1 bg-neutral-100 rounded-full text-xs font-bold text-neutral-700 hover:bg-neutral-200 transition-colors"
           >
             <Globe className="w-3.5 h-3.5 text-neutral-600" />
@@ -103,7 +104,7 @@ export function RiderAuthScreen() {
 
         {/* Official Brand Logo */}
         <div className="pt-2 pb-5">
-          <QuickPressLogo size="lg" showSubtitle={true} subtitleText="DELIVERY PARTNER" />
+          <QuickPressLogo size="lg" showSubtitle={true} subtitleText={t("app.partner", "DELIVERY PARTNER")} />
         </div>
 
         {/* Heading & Subtitle */}
@@ -142,6 +143,7 @@ export function RiderAuthScreen() {
               <button
                 type="button"
                 onClick={clearPhone}
+                aria-label={t("Clear phone number")}
                 className="flex items-center justify-center w-5 h-5 rounded-full bg-neutral-200 hover:bg-neutral-300 text-neutral-600"
               >
                 <X className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -183,23 +185,23 @@ export function RiderAuthScreen() {
         </button>
 
         <p className="text-[11.5px] text-neutral-500 text-center font-medium leading-relaxed px-2">
-          By continuing, you acknowledge our{" "}
+          {t("By continuing, you acknowledge our")}{" "}
           <a
             href="https://withquickpress.com/#privacy"
             target="_blank"
             rel="noreferrer"
             className="font-bold text-neutral-800 underline hover:text-[#00C853] transition-colors cursor-pointer"
           >
-            Privacy Policy
+            {t("Privacy Policy")}
           </a>{" "}
-          and agree to the{" "}
+          {t("and agree to the")}{" "}
           <a
             href="https://withquickpress.com/#terms"
             target="_blank"
             rel="noreferrer"
             className="font-bold text-neutral-800 underline hover:text-[#00C853] transition-colors cursor-pointer"
           >
-            Terms & Conditions
+            {t("Terms & Conditions")}
           </a>.
         </p>
       </div>

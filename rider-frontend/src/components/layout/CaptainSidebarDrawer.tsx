@@ -71,7 +71,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
       onLogout();
     } else {
       signOut();
-      toast.success("Logged out successfully. See you soon, Captain!");
+      toast.success(t("Logged out successfully. See you soon, Captain!"));
       navigate({ to: "/auth" });
     }
   };
@@ -109,7 +109,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                   className="h-6 w-auto object-contain"
                 />
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tracking-wider uppercase">
-                  Captain
+                  {t("Captain")}
                 </span>
               </div>
 
@@ -120,7 +120,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                   onClose();
                 }}
                 className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-950 active:scale-90 transition-all cursor-pointer"
-                aria-label="Close Drawer"
+                aria-label={t("Close Drawer")}
               >
                 <X className="w-4 h-4 stroke-[2.5]" />
               </button>
@@ -146,21 +146,21 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                 )}
                 <div className="min-w-0">
                   <h3 className="text-sm font-black text-slate-950 leading-tight truncate">
-                    {captainName || "Captain"}
+                    {captainName === "Captain" ? t("Captain") : captainName || t("Captain")}
                   </h3>
                   {captainId && formatCaptainId(captainId) ? (
                     <p className="text-[11px] font-bold text-slate-500 mt-0.5 font-mono">
-                      ID: {formatCaptainId(captainId)}
+                      {t("ID: {id}", { id: formatCaptainId(captainId) })}
                     </p>
                   ) : null}
                   <div className="flex items-center gap-1.5 mt-1">
                     {session?.isVerified ? (
                       <span className="text-[10px] font-black text-emerald-800 bg-emerald-100/90 border border-emerald-200 px-2 py-0.5 rounded-full">
-                        {rating && rating > 0 ? `${rating.toFixed(1)}  ` : ""}Verified Captain
+                        {rating && rating > 0 ? `${rating.toFixed(1)}  ` : ""}{t("Verified Captain")}
                       </span>
                     ) : (
                       <span className="text-[10px] font-black text-amber-900 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full">
-                        Under Verification
+                        {t("Under Verification")}
                       </span>
                     )}
                   </div>
@@ -176,7 +176,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
             <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
               <div className="px-3.5 pt-2.5 pb-1">
                 <span className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">
-                  Operational Dashboard
+                  {t("Operational Dashboard")}
                 </span>
               </div>
 
@@ -184,8 +184,8 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                 {
                   icon: BarChart3,
                   iconBg: "bg-emerald-50 text-emerald-700 border-emerald-200",
-                  title: "Performance & Analytics",
-                  sub: "Live trips, KM, ratings & earnings summary",
+                  title: t("Performance & Analytics"),
+                  sub: t("Live trips, KM, ratings & earnings summary"),
                   onClick: () => {
                     triggerHaptic(15);
                     onClose();
@@ -207,7 +207,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                   icon: Award,
                   iconBg: "bg-amber-50 text-amber-700 border-amber-200",
                   title: t("leaderboard.title", "City Leaderboard"),
-                  sub: "Rank #1 wins ₹500 Weekly Prize Pool",
+                  sub: t("Rank #1 wins ₹500 Weekly Prize Pool"),
                   onClick: () => {
                     triggerHaptic(15);
                     onClose();
@@ -218,7 +218,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                   icon: TrendingUp,
                   iconBg: "bg-purple-50 text-purple-700 border-purple-200",
                   title: t("incentives.title", "Incentives & Targets"),
-                  sub: "Daily milestone bonus tracker & quests",
+                  sub: t("Daily milestone bonus tracker & quests"),
                   onClick: () => {
                     triggerHaptic(15);
                     onClose();
@@ -228,8 +228,8 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                 {
                   icon: Gift,
                   iconBg: "bg-zinc-100 text-zinc-900 border-zinc-200",
-                  title: "Refer & Earn (₹300)",
-                  sub: "Invite delivery captains & earn on completed trips",
+                  title: t("Refer & Earn (₹300)"),
+                  sub: t("Invite delivery captains & earn on completed trips"),
                   onClick: () => {
                     triggerHaptic(15);
                     setShowReferralModal(true);
@@ -271,7 +271,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
             <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
               <div className="px-3.5 pt-2.5 pb-1">
                 <span className="text-[10px] font-black text-zinc-400 uppercase tracking-wider">
-                  Support & Standards
+                  {t("Support & Standards")}
                 </span>
               </div>
 
@@ -280,7 +280,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                   icon: ShieldCheck,
                   iconBg: "bg-teal-50 text-teal-700 border-teal-200",
                   title: t("profile.guidelines", "Captain Guidelines & SOP"),
-                  sub: "Zero commission rules & service quality",
+                  sub: t("Zero commission rules & service quality"),
                   onClick: () => {
                     triggerHaptic(15);
                     onClose();
@@ -291,7 +291,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                   icon: HelpCircle,
                   iconBg: "bg-rose-50 text-rose-700 border-rose-200",
                   title: t("profile.support", "24/7 Captain Support & SOS"),
-                  sub: "Direct helpline assistance & emergency SOS",
+                  sub: t("Direct helpline assistance & emergency SOS"),
                   onClick: () => {
                     triggerHaptic(15);
                     onClose();
@@ -348,7 +348,6 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                 className="w-full flex items-center justify-between p-2.5 bg-[#F8F9FA] hover:bg-zinc-100 border border-zinc-200/90 rounded-xl text-xs font-bold text-zinc-800 shadow-2xs active:scale-98 transition-all cursor-pointer"
               >
                 <span className="flex items-center gap-2">
-                  <span>Language</span>
                   <span>{t("common.language", "Language")} ({selectedLanguageObj.nativeName})</span>
                 </span>
                 <span className="text-[11px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">

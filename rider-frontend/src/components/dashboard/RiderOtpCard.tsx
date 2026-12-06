@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Copy, KeyRound, ShieldCheck, Volume2, CheckCircle2, Zap, ClipboardCheck, Sparkles, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { speakText, triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 export interface RiderCustomerOtpInputProps {
   digits?: string[];
@@ -21,15 +22,17 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
   otpDigits,
   onChange,
   setOtpDigits,
-  title = "Customer Verification OTP",
+  title,
   subtitle,
   hint,
   autoFillCode,
   onAutoSubmit,
   disabled = false,
 }) => {
+  const { t } = useLanguage();
   const currentDigits = digits || otpDigits || ["", "", "", ""];
-  const displaySubtitle = subtitle || hint || "Ask 4-digit PIN from customer (कस्टमर से 4-अंक का पिन पूछें)";
+  const displayTitle = title ?? t("Customer Verification OTP");
+  const displaySubtitle = subtitle || hint || t("Ask 4-digit PIN from customer");
 
   const [isAutoSubmitting, setIsAutoSubmitting] = useState(false);
   const isSubmittingRef = useRef<boolean>(false);
@@ -83,7 +86,7 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
             if (clean.length === 4) {
               const spl = clean.split("");
               updateDigits(spl);
-              toast.success(`SMS OTP Auto-detected: ${clean}`);
+              toast.success(t("SMS OTP Auto-detected: {code}", { code: clean }));
               triggerAutoAccept(clean);
             }
           }
@@ -158,7 +161,7 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
           </span>
           <div>
             <h4 className="text-xs sm:text-[13px] font-black uppercase tracking-wider text-slate-900 block leading-tight">
-              {title}
+              {displayTitle}
             </h4>
             <p className="text-[11px] font-bold text-slate-600 leading-tight mt-0.5">
               {displaySubtitle}
@@ -168,7 +171,7 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
 
         <span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-black uppercase tracking-wide text-slate-700 border border-slate-200 flex items-center gap-1">
           <span className="size-1.5 rounded-full bg-emerald-600 animate-pulse" />
-          <span>Security OTP</span>
+          <span>{t("Security OTP")}</span>
         </span>
       </div>
 
@@ -200,13 +203,13 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
       {isAutoSubmitting ? (
         <div className="flex items-center justify-center gap-2 py-2 px-4 rounded-xl bg-emerald-600 text-white text-xs font-black animate-pulse shadow-xs">
           <CheckCircle2 className="size-4" />
-          <span>✓ OTP Verified! Completing Trip...</span>
+          <span>{t("✓ OTP Verified! Completing Trip...")}</span>
         </div>
       ) : (
         <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px] font-semibold text-slate-600">
           <span className="flex items-center gap-1.5">
             <Sparkles className="size-3.5 text-slate-700" />
-            <span>4 अंक दर्ज करते ही ऑटो-वेरीफाई होगा</span>
+            <span>{t("Auto-verifies as soon as 4 digits are entered")}</span>
           </span>
           {currentDigits.some((d) => d) && (
             <button
@@ -217,7 +220,7 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
               }}
               className="font-bold text-rose-600 hover:text-rose-700 hover:underline px-2 py-0.5 cursor-pointer"
             >
-              Clear
+              {t("Clear")}
             </button>
           )}
         </div>
@@ -247,6 +250,7 @@ export const RiderStoreDispatchDisplay: React.FC<RiderStoreDispatchDisplayProps>
   onCheckStatus,
   isChecking = false,
 }) => {
+  const { t } = useLanguage();
   const activeCode = code || dispatchOtp || "----";
   const cleanCode = activeCode.padEnd(4, "-").slice(0, 4);
 
@@ -257,7 +261,7 @@ export const RiderStoreDispatchDisplay: React.FC<RiderStoreDispatchDisplayProps>
     }
     if (activeCode && activeCode !== "----") {
       navigator.clipboard?.writeText(activeCode);
-      toast.success("Dispatch OTP copied to clipboard!");
+      toast.success(t("Dispatch OTP copied to clipboard!"));
       triggerHaptic(40);
     }
   };
@@ -284,21 +288,21 @@ export const RiderStoreDispatchDisplay: React.FC<RiderStoreDispatchDisplayProps>
           </span>
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 block leading-tight">
-              Store Handshake Verification
+              {t("Store Handshake Verification")}
             </span>
             <h4 className="text-xs sm:text-[13px] font-black text-slate-900 leading-tight mt-0.5">
-              Tell this 4-Digit Code to Store Partner
+              {t("Tell this 4-Digit Code to Store Partner")}
             </h4>
           </div>
         </div>
         <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[10px] font-black text-emerald-800">
-          HANDSHAKE
+          {t("HANDSHAKE")}
         </span>
       </div>
 
       <p className="text-[11.5px] text-slate-600 font-medium leading-relaxed relative z-10">
-        You are at <b className="text-slate-950 font-black">{storeName}</b>.
-        Speak this code aloud to store staff to release the packed laundry:
+        {t("You are at")} <b className="text-slate-950 font-black">{storeName}</b>.{" "}
+        {t("Speak this code aloud to store staff to release the packed laundry:")}
       </p>
 
       {/* 4 Digit Display Pills in clean white theme */}
@@ -321,7 +325,7 @@ export const RiderStoreDispatchDisplay: React.FC<RiderStoreDispatchDisplayProps>
           className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold active:scale-95 transition-all shadow-xs cursor-pointer"
         >
           <Volume2 className="size-4 text-white" />
-          <span>Speak Code (बोलकर बताएं)</span>
+          <span>{t("Speak Code")}</span>
         </button>
         <button
           type="button"
@@ -329,7 +333,7 @@ export const RiderStoreDispatchDisplay: React.FC<RiderStoreDispatchDisplayProps>
           className="flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 active:scale-95 transition-all cursor-pointer shadow-2xs"
         >
           <Copy className="size-4 text-slate-600" />
-          <span>Copy</span>
+          <span>{t("Copy")}</span>
         </button>
       </div>
 

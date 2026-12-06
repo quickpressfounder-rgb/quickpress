@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Crosshair, ExternalLink, Flame, Layers, Moon, Navigation, Sun, Zap, ZoomIn, ZoomOut } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 import { fetchStreetRoute } from "../../lib/voice-navigation-engine";
 
 export type MapCoordinate = {
@@ -102,6 +103,7 @@ export function LiveDeliveryMap({
   activeLayerOverride,
   onLayerChange,
 }: LiveDeliveryMapProps) {
+  const { t } = useLanguage();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<any>(null);
   const tileLayerRef = useRef<any>(null);
@@ -281,7 +283,7 @@ export function LiveDeliveryMap({
               zIndexOffset: 1000,
             }).addTo(map);
             markersRef.current["rider"].bindPopup(
-              `<b>${riderLocation.label || "QuickPress Captain"}</b><br/>Live GPS Telemetry Active`
+              `<b>${riderLocation.label || t("QuickPress Captain")}</b><br/>${t("Live GPS Telemetry Active")}`
             );
           }
         }
@@ -310,7 +312,7 @@ export function LiveDeliveryMap({
               icon: destIcon,
             }).addTo(map);
             markersRef.current["dest"].bindPopup(
-              `<b>${destinationLocation.label || "Customer Destination"}</b><br/>${destinationLocation.sublabel || targetAddressName || ""}`
+              `<b>${destinationLocation.label || t("Customer Destination")}</b><br/>${destinationLocation.sublabel || targetAddressName || ""}`
             );
           }
         }
@@ -339,7 +341,7 @@ export function LiveDeliveryMap({
               icon: storeIcon,
             }).addTo(map);
             markersRef.current["store"].bindPopup(
-              `<b>${storeLocation.label || "Pickup Partner Store"}</b><br/>${storeLocation.sublabel || ""}`
+              `<b>${storeLocation.label || t("Pickup Partner Store")}</b><br/>${storeLocation.sublabel || ""}`
             );
           }
         }
@@ -408,14 +410,14 @@ export function LiveDeliveryMap({
                 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; min-width: 190px; padding: 2px;">
                   <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom: 4px;">
                     <strong style="font-size:12px; color:#09090b;">${surge.name}</strong>
-                    <span style="background:${circleColor}; color:#ffffff; font-size:9px; font-weight:800; padding:1px 6px; border-radius:9999px;">${surge.demandLevel || "HOT "}</span>
+                    <span style="background:${circleColor}; color:#ffffff; font-size:9px; font-weight:800; padding:1px 6px; border-radius:9999px;">${surge.demandLevel || t("HOT")}</span>
                   </div>
                   <div style="font-size:11px; color:#00873D; font-weight:700; margin-bottom:4px;">
-                    ${surge.multiplier} Surge Active · +₹${surge.bonus} Extra per Ride
+                    ${t("{multiplier} Surge Active · +₹{bonus} Extra per Ride", { multiplier: surge.multiplier, bonus: surge.bonus })}
                   </div>
                   <div style="font-size:10px; color:#71717a; border-top:1px solid #f4f4f5; padding-top:4px; display:flex; justify-content:space-between;">
-                    <span>${surge.ordersWaiting !== undefined ? `${surge.ordersWaiting} Orders` : "High Orders"}</span>
-                    <span>${surge.distanceKm !== undefined ? `${surge.distanceKm} km away` : ""}</span>
+                    <span>${surge.ordersWaiting !== undefined ? t("{count} Orders", { count: surge.ordersWaiting }) : t("High Orders")}</span>
+                    <span>${surge.distanceKm !== undefined ? t("{distance} km away", { distance: surge.distanceKm }) : ""}</span>
                   </div>
                 </div>
               `);
@@ -554,18 +556,18 @@ export function LiveDeliveryMap({
           <div className="flex items-center gap-2 rounded-2xl bg-white/95 backdrop-blur-md px-3 py-1.5 shadow-lg border border-emerald-200 text-xs text-zinc-900">
             <span className="flex size-2 rounded-full bg-[#00C853] animate-pulse" />
             <span className="font-black text-black">
-              {phase === "pickup" ? "To Pickup" : "To Customer"}
+              {phase === "pickup" ? t("To Pickup") : t("To Customer")}
             </span>
             {distanceKm !== null ? (
               <>
                 <span className="text-zinc-400">·</span>
-                <span className="font-mono font-black text-black">{distanceKm} km</span>
+                <span className="font-mono font-black text-black">{t("{distance} km", { distance: distanceKm })}</span>
               </>
             ) : null}
             {etaMins !== null ? (
               <>
                 <span className="text-zinc-400">·</span>
-                <span className="font-bold text-black">~{etaMins} mins</span>
+                <span className="font-bold text-black">{t("~{mins} mins", { mins: etaMins })}</span>
               </>
             ) : null}
           </div>
@@ -580,7 +582,7 @@ export function LiveDeliveryMap({
             type="button"
             onClick={handleRecenter}
             className="flex size-10 items-center justify-center rounded-2xl bg-white/95 backdrop-blur-md text-[#00C853] shadow-md border border-emerald-200 hover:bg-emerald-50 active:scale-95 transition-transform cursor-pointer"
-            title="Recenter on Captain (GPS)"
+            title={t("Recenter on Captain (GPS)")}
           >
             <Crosshair className="size-5" />
           </button>
@@ -590,7 +592,7 @@ export function LiveDeliveryMap({
             type="button"
             onClick={handleToggleLayer}
             className="flex size-10 items-center justify-center rounded-2xl bg-white/95 backdrop-blur-md text-zinc-700 shadow-md border border-zinc-200 hover:bg-zinc-50 active:scale-95 transition-transform cursor-pointer"
-            title={`Map View: ${activeLayer} (Tap to switch)`}
+            title={t("Map View: {layer} (Tap to switch)", { layer: activeLayer })}
           >
             {activeLayer === "night" ? (
               <Moon className="size-4.5 text-indigo-500" />
@@ -606,7 +608,7 @@ export function LiveDeliveryMap({
             type="button"
             onClick={handleZoomIn}
             className="flex size-10 items-center justify-center rounded-2xl bg-white/95 backdrop-blur-md text-zinc-700 shadow-md border border-zinc-200 hover:bg-zinc-50 active:scale-95 transition-transform cursor-pointer"
-            title="Zoom in"
+            title={t("Zoom in")}
           >
             <ZoomIn className="size-4.5" />
           </button>
@@ -614,7 +616,7 @@ export function LiveDeliveryMap({
             type="button"
             onClick={handleZoomOut}
             className="flex size-10 items-center justify-center rounded-2xl bg-white/95 backdrop-blur-md text-zinc-700 shadow-md border border-zinc-200 hover:bg-zinc-50 active:scale-95 transition-transform cursor-pointer"
-            title="Zoom out"
+            title={t("Zoom out")}
           >
             <ZoomOut className="size-4.5" />
           </button>
@@ -628,10 +630,10 @@ export function LiveDeliveryMap({
             type="button"
             onClick={handleOpenGoogleMaps}
             className="flex items-center gap-1.5 rounded-2xl bg-white/95 backdrop-blur-md px-3.5 py-2.5 text-xs font-black text-zinc-900 shadow-xl border border-zinc-300 hover:bg-zinc-50 active:scale-95 transition-transform cursor-pointer"
-            title="Open Turn-by-Turn Road Navigation in Google Maps"
+            title={t("Open Turn-by-Turn Road Navigation in Google Maps")}
           >
             <ExternalLink className="size-4 text-blue-600" />
-            <span>Google Maps</span>
+            <span>{t("Google Maps")}</span>
           </button>
         ) : null}
 
@@ -640,10 +642,10 @@ export function LiveDeliveryMap({
             type="button"
             onClick={handleStartNavigation}
             className="flex items-center gap-2 rounded-2xl bg-[#00C853] px-4 py-2.5 text-xs font-black text-white shadow-xl shadow-emerald-500/25 hover:bg-[#00B248] active:scale-95 transition-transform cursor-pointer border border-emerald-400"
-            title="Start In-App Voice Turn-by-Turn GPS Navigation"
+            title={t("Start In-App Voice Turn-by-Turn GPS Navigation")}
           >
             <Navigation className="size-4 fill-white stroke-none" />
-            <span>Turn-by-Turn GPS</span>
+            <span>{t("Turn-by-Turn GPS")}</span>
           </button>
         ) : null}
       </div>

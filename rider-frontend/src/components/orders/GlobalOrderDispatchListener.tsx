@@ -5,10 +5,14 @@ import { useRiderContext } from "../../context/RiderContext";
 import { subscribeRiderOffers, subscribeRiderOrders } from "../../lib/rider-socket";
 import { fetchRiderOffers } from "../../api/rider/rider-orders-api";
 import { stopOrderAlertSound } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 import { FlashTripOfferModal, type FlashOfferData } from "./FlashTripOfferModal";
 
 export const GlobalOrderDispatchListener: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const { session, isOnline } = useRiderContext();
   const lastDispatchedOrderIdRef = useRef<string | null>(null);
   const acceptedOrderIdsRef = useRef<Set<string>>(new Set());
@@ -132,9 +136,14 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       setActiveFlashOffer(flashData);
 
       if (isExpress) {
-        toast.warning(`EXPRESS PICKUP ALERT! +₹${riderBonus} Captain Bonus Shamil Hai!`, {
-          duration: 5000,
-        });
+        toast.warning(
+          tRef.current("EXPRESS PICKUP ALERT! +₹{bonus} Captain Bonus Shamil Hai!", {
+            bonus: riderBonus,
+          }),
+          {
+            duration: 5000,
+          }
+        );
       }
     };
 
@@ -183,7 +192,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
             stopOrderAlertSound();
             activeFlashOfferRef.current = null;
             setActiveFlashOffer(null);
-            toast.info("Yeh order kisi aur Captain ne accept kar liya!");
+            toast.info(tRef.current("Yeh order kisi aur Captain ne accept kar liya!"));
           }
         }
       }
@@ -205,7 +214,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
             stopOrderAlertSound();
             activeFlashOfferRef.current = null;
             setActiveFlashOffer(null);
-            toast.error("Yeh order customer/store dwara cancel kar diya gaya.");
+            toast.error(tRef.current("Yeh order customer/store dwara cancel kar diya gaya."));
           }
         }
       }

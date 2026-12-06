@@ -97,7 +97,7 @@ export const CaptainInstructionSlides: React.FC<CaptainInstructionSlidesProps> =
             type="button"
             onClick={() => navigate({ to: "/" })}
             className="flex items-center justify-center w-9 h-9 rounded-full bg-neutral-50 hover:bg-neutral-100 text-neutral-700"
-            aria-label="Back to Home"
+            aria-label={t("Back to Home")}
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -157,7 +157,7 @@ export const CaptainInstructionSlides: React.FC<CaptainInstructionSlidesProps> =
                   ? "w-8 bg-[#00C853]"
                   : "w-2 bg-neutral-200 hover:bg-neutral-300"
               }`}
-              aria-label={`Go to slide ${idx + 1}`}
+              aria-label={t("Go to slide {num}", { num: idx + 1 })}
             />
           ))}
         </div>

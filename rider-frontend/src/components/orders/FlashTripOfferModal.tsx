@@ -20,6 +20,7 @@ import {
   speakText,
 } from "../../lib/captain-audio";
 import { toast } from "sonner";
+import { useLanguage } from "../../lib/i18n";
 
 export interface FlashOfferData {
   offerId: string;
@@ -76,6 +77,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
   onAccepted,
   onDeclined,
 }) => {
+  const { t } = useLanguage();
   const [timeLeft, setTimeLeft] = useState(TOTAL_COUNTDOWN_SECONDS);
   const [isAccepting, setIsAccepting] = useState(false);
   const isAcceptingRef = useRef(false);
@@ -131,7 +133,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
           clearInterval(timer);
           stopOrderAlertSound();
           onDeclined(offer.orderId);
-          toast.info("Trip offer time expired");
+          toast.info(t("Trip offer time expired"));
           return 0;
         }
         if (prev % 5 === 0) {
@@ -176,7 +178,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
       } catch {}
 
       playSuccessChime();
-      toast.success(`Trip Accepted!`);
+      toast.success(t("Trip Accepted!"));
       onAccepted(offer.orderId, offer);
     } catch (err: any) {
       console.warn("[FlashModal] Accept order error:", err);
@@ -189,7 +191,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
         /already accepted|already assigned|another|claimed|not available/i.test(err?.message || "");
 
       if (isConflict) {
-        toast.error("Yeh trip kisi aur Captain ne accept kar li!", { duration: 4000 });
+        toast.error(t("Yeh trip kisi aur Captain ne accept kar li!"), { duration: 4000 });
         onDeclined(offer.orderId);
       } else {
         try {
@@ -197,7 +199,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
           localStorage.setItem("qp_active_rider_order", JSON.stringify(offer));
         } catch {}
         playSuccessChime();
-        toast.success(`Trip Accepted (Offline)!`);
+        toast.success(t("Trip Accepted (Offline)!"));
         onAccepted(offer.orderId, offer);
       }
     } finally {
@@ -232,26 +234,26 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
   const etaMins = offer.estimatedArrivalMinutes || Math.max(2, Math.round(pickupDist * 2.8));
   const waveBadgeConfig = {
     1: {
-      badgeText: offer.proximityBadge || `Ultra-Local • ${pickupDist} km (~${etaMins} min arrival)`,
-      subText: "Priority Pod: Fast pickup near you",
+      badgeText: offer.proximityBadge || t("Ultra-Local • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
+      subText: t("Priority Pod: Fast pickup near you"),
       pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
       dotClass: "bg-emerald-500 animate-pulse",
     },
     2: {
-      badgeText: offer.proximityBadge || `Nearby Zone • ${pickupDist} km (~${etaMins} min arrival)`,
-      subText: "Neighboring Zone: Cascaded to nearby fleet",
+      badgeText: offer.proximityBadge || t("Nearby Zone • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
+      subText: t("Neighboring Zone: Cascaded to nearby fleet"),
       pillClass: "bg-amber-50 text-amber-700 border-amber-200",
       dotClass: "bg-amber-500",
     },
     3: {
-      badgeText: offer.proximityBadge || `Citywide Fleet • ${pickupDist} km (~${etaMins} min arrival)`,
-      subText: "Citywide Fleet Dispatch",
+      badgeText: offer.proximityBadge || t("Citywide Fleet • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
+      subText: t("Citywide Fleet Dispatch"),
       pillClass: "bg-blue-50 text-blue-700 border-blue-200",
       dotClass: "bg-blue-500",
     },
   }[waveNumber as 1 | 2 | 3] || {
-    badgeText: `Fast Dispatch • ${pickupDist} km`,
-    subText: "Nearest Captain Dispatch",
+    badgeText: t("Fast Dispatch • {dist} km", { dist: pickupDist }),
+    subText: t("Nearest Captain Dispatch"),
     pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
     dotClass: "bg-emerald-500",
   };
@@ -270,7 +272,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
             <span className={`size-2 rounded-full shrink-0 ${waveBadgeConfig.dotClass}`} />
             <span className="font-bold truncate">{waveBadgeConfig.badgeText}</span>
           </div>
-          <span className="text-[10px] opacity-80 shrink-0 pl-1 font-semibold">Wave {waveNumber}</span>
+          <span className="text-[10px] opacity-80 shrink-0 pl-1 font-semibold">{t("Wave {wave}", { wave: waveNumber })}</span>
         </div>
 
         {/* Row 1: Vehicle Badge + Big Fare Price + Sound */}
@@ -279,7 +281,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
             {/* Vehicle Pill */}
             <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-600 text-[11px] font-bold tracking-tight w-fit">
               <Bike className="size-3.5 text-zinc-700" />
-              <span>{offer.rideType === "delivery" ? "Delivery" : "Auto"}</span>
+              <span>{offer.rideType === "delivery" ? t("Delivery") : t("Auto")}</span>
             </div>
 
             {/* Split Price: ₹51 + ₹12 */}
@@ -305,7 +307,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
             type="button"
             onClick={handleMuteToggle}
             className="p-2 rounded-full hover:bg-zinc-100 active:scale-95 transition-all text-zinc-500 cursor-pointer"
-            title={isMuted ? "Unmute Sound" : "Mute Sound"}
+            title={isMuted ? t("Unmute Sound") : t("Mute Sound")}
           >
             {isMuted ? <VolumeX className="size-4.5 text-red-500" /> : <Volume2 className="size-4.5 text-zinc-700" />}
           </button>
@@ -318,7 +320,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
             <span className="size-2 rounded-full bg-[#10b981] mt-1 shrink-0" />
             <div className="min-w-0 flex-1">
               <span className="font-extrabold text-zinc-900 text-xs">
-                {pickupDist} km
+                {t("{dist} km", { dist: pickupDist })}
               </span>
               <span className="font-bold text-zinc-800 ml-1.5 text-xs truncate">
                 {pickupLocationTitle}
@@ -334,7 +336,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
             <span className="size-2 rounded-[2px] bg-zinc-900 mt-1 shrink-0" />
             <div className="min-w-0 flex-1">
               <span className="font-extrabold text-zinc-900 text-xs">
-                {dropDist} km
+                {t("{dist} km", { dist: dropDist })}
               </span>
               <span className="font-bold text-zinc-800 ml-1.5 text-xs truncate">
                 {dropLocationTitle}
@@ -354,7 +356,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
             onClick={handleDecline}
             disabled={isAccepting || isDeclining}
             className="relative size-12 rounded-full flex items-center justify-center bg-zinc-100 hover:bg-zinc-200 active:scale-95 transition-all shrink-0 cursor-pointer disabled:opacity-50"
-            title="Decline"
+            title={t("Decline")}
           >
             <svg className="absolute inset-0 size-12 -rotate-90">
               <circle
@@ -390,10 +392,10 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
             {isAccepting ? (
               <span className="flex items-center gap-2">
                 <span className="size-4 rounded-full border-2 border-zinc-950 border-t-transparent animate-spin" />
-                <span>Accepting...</span>
+                <span>{t("Accepting...")}</span>
               </span>
             ) : (
-              <span>Accept</span>
+              <span>{t("Accept")}</span>
             )}
           </button>
         </div>

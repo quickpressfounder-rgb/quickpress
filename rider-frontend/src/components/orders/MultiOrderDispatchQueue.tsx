@@ -59,10 +59,12 @@ export const MultiOrderDispatchQueue: React.FC<MultiOrderDispatchQueueProps> = (
       {/* 1. Header (Exact Match to Screenshot: "2 Orders") */}
       <div className="sticky top-0 z-20 px-5 pt-4 pb-3 bg-white border-b border-neutral-100 flex items-center justify-between">
         <h2 className="text-2xl font-black text-neutral-950 tracking-tight">
-          {totalOrders} {totalOrders > 1 ? "Orders" : "Order"}
+          {totalOrders > 1
+            ? t("{count} Orders", { count: totalOrders })
+            : t("{count} Order", { count: totalOrders })}
         </h2>
         <span className="text-xs font-black text-[#00C853] bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-          Live Offers
+          {t("Live Offers")}
         </span>
       </div>
 
@@ -130,7 +132,11 @@ export const MultiOrderDispatchQueue: React.FC<MultiOrderDispatchQueueProps> = (
                     )}
                   </div>
                   <span className="text-sm font-black text-neutral-900">
-                    {offer.type === "laundry" ? "Laundry" : offer.type === "parcel" ? "Parcel" : "Bike"}
+                    {offer.type === "laundry"
+                      ? t("Laundry")
+                      : offer.type === "parcel"
+                      ? t("Parcel")
+                      : t("Bike")}
                   </span>
                   {offer.fare && (
                     <span className="ml-auto text-sm font-black text-neutral-950">
@@ -144,10 +150,10 @@ export const MultiOrderDispatchQueue: React.FC<MultiOrderDispatchQueueProps> = (
                   <div className="flex items-center justify-center w-3.5 h-3.5 mt-1 rounded-full border-2 border-[#00C853] bg-white shrink-0" />
                   <div>
                     <h4 className="text-sm font-black text-neutral-950 leading-snug">
-                      {offer.pickupTitle || "Pickup Hub"}
+                      {offer.pickupTitle || t("Pickup Hub")}
                     </h4>
                     <p className="text-xs text-neutral-500 font-medium line-clamp-2 mt-0.5 leading-relaxed">
-                      {offer.pickupAddress || "Pickup Location"}
+                      {offer.pickupAddress || t("Pickup Location")}
                     </p>
                   </div>
                 </div>
@@ -157,10 +163,10 @@ export const MultiOrderDispatchQueue: React.FC<MultiOrderDispatchQueueProps> = (
                   <div className="flex items-center justify-center w-3.5 h-3.5 mt-1 rounded-full border-2 border-rose-500 bg-white shrink-0" />
                   <div>
                     <h4 className="text-sm font-black text-neutral-950 leading-snug">
-                      {offer.dropTitle || "Drop Destination"}
+                      {offer.dropTitle || t("Drop Destination")}
                     </h4>
                     <p className="text-xs text-neutral-500 font-medium line-clamp-2 mt-0.5 leading-relaxed">
-                      {offer.dropAddress || "Delivery Address"}
+                      {offer.dropAddress || t("Delivery Address")}
                     </p>
                   </div>
                 </div>
@@ -168,12 +174,12 @@ export const MultiOrderDispatchQueue: React.FC<MultiOrderDispatchQueueProps> = (
                 {/* 2-Column Distances (Pickup 0.3 Km | Drop 3.6 Km) */}
                 <div className="grid grid-cols-2 pt-2 border-t border-neutral-100 gap-4">
                   <div>
-                    <span className="text-[11px] font-bold text-neutral-500 block">Pickup</span>
-                    <span className="text-sm font-black text-neutral-950">{pickupKm} Km</span>
+                    <span className="text-[11px] font-bold text-neutral-500 block">{t("Pickup")}</span>
+                    <span className="text-sm font-black text-neutral-950">{t("{km} Km", { km: pickupKm })}</span>
                   </div>
                   <div>
-                    <span className="text-[11px] font-bold text-neutral-500 block">Drop</span>
-                    <span className="text-sm font-black text-neutral-950">{dropKm} Km</span>
+                    <span className="text-[11px] font-bold text-neutral-500 block">{t("Drop")}</span>
+                    <span className="text-sm font-black text-neutral-950">{t("{km} Km", { km: dropKm })}</span>
                   </div>
                 </div>
 
@@ -187,7 +193,7 @@ export const MultiOrderDispatchQueue: React.FC<MultiOrderDispatchQueueProps> = (
                       onReject(offer);
                     }}
                     className="flex items-center justify-center w-14 h-12.5 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 rounded-2xl border border-neutral-200 active:scale-95 transition-all"
-                    aria-label="Reject Order"
+                    aria-label={t("Reject Order")}
                   >
                     <X className="w-5 h-5 stroke-[2.5]" />
                   </button>
@@ -201,7 +207,7 @@ export const MultiOrderDispatchQueue: React.FC<MultiOrderDispatchQueueProps> = (
                     }}
                     className="flex-1 flex items-center justify-center gap-2 h-12.5 bg-[#FFC400] hover:bg-[#FBBF24] active:bg-[#F59E0B] text-neutral-950 font-black text-base rounded-2xl shadow-md active:scale-98 transition-all"
                   >
-                    <span>Accept</span>
+                    <span>{t("Accept")}</span>
                     {isTop && (
                       <span className="flex items-center justify-center min-w-[28px] h-6.5 px-1.5 bg-white text-neutral-950 text-xs font-black rounded-full border border-neutral-300 shadow-xs">
                         {countdown}

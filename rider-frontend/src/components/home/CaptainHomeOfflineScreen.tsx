@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Gift, Headphones, Sparkles } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 import { CaptainStoryModal } from "./CaptainStoryModal";
 import {
   FALLBACK_RIDER_STORIES,
@@ -23,15 +24,17 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
   onOpenReferralModal,
 }) => {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [isDrawerExpanded, setIsDrawerExpanded] = useState(false);
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
   const [storyModalIndex, setStoryModalIndex] = useState(0);
 
   const hour = new Date().getHours();
   const greeting =
-    hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening";
+    hour < 12 ? t("Good Morning") : hour < 17 ? t("Good Afternoon") : t("Good Evening");
 
-  const firstName = captainName.split(" ")[0] || "Captain";
+  const rawFirstName = captainName.split(" ")[0] || "Captain";
+  const firstName = rawFirstName === "Captain" ? t("Captain") : rawFirstName;
 
   const stories: RiderStoryItem[] = FALLBACK_RIDER_STORIES;
 
@@ -245,7 +248,7 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
 
         {/* Text Heading (Matches Screenshot Fonts & Hierarchy) */}
         <h2 className="text-[15px] font-normal text-zinc-800 tracking-tight">
-          Hi {firstName}
+          {t("Hi {name}", { name: firstName })}
         </h2>
         <h1 className="text-[20px] font-bold text-zinc-950 tracking-tight mt-0.5">
           {greeting}
@@ -265,7 +268,7 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
         {/* Double-Chevron Up/Down Drag Handle (Gesture only: Scroll up to open, Scroll down to close) */}
         <div
           className="w-full flex justify-center pt-2 pb-1 text-zinc-400 select-none pointer-events-none"
-          aria-label="Drawer Handle"
+          aria-label={t("Drawer Handle")}
         >
           {isDrawerExpanded ? (
             <svg width="22" height="12" viewBox="0 0 22 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -311,7 +314,7 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
 
         {/* Quick Actions Header & Card */}
         <div className="px-4 pb-2">
-          <p className="text-[13.5px] font-semibold text-zinc-800 mb-2">Quick actions</p>
+          <p className="text-[13.5px] font-semibold text-zinc-800 mb-2">{t("Quick actions")}</p>
 
           {/* Change Language Rounded Card & Refer & Earn Card */}
           <div className="flex items-center gap-3">
@@ -319,10 +322,10 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
               type="button"
               onClick={() => {
                 triggerHaptic(20);
-                navigate({ to: "/language" });
+                navigate({ to: "/profile", hash: "language" });
               }}
               className="flex items-center justify-center w-[88px] h-[52px] rounded-[18px] bg-[#F4F6F8] hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer shadow-2xs border border-zinc-200/50"
-              aria-label="Change Language"
+              aria-label={t("Change Language")}
             >
               <span className="text-[17px] font-bold text-[#38BDF8]">आ</span>
               <span className="text-[19px] font-extrabold text-[#1D4ED8] -ml-0.5">A</span>
@@ -335,14 +338,14 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
                 onOpenReferralModal?.();
               }}
               className="flex items-center gap-3 px-3.5 h-[52px] rounded-[18px] bg-[#F4F6F8] hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer shadow-2xs border border-zinc-200/50 flex-1 min-w-0"
-              aria-label="Refer & Earn"
+              aria-label={t("Refer & Earn")}
             >
               <div className="size-8 rounded-xl bg-neutral-900 text-white flex items-center justify-center shrink-0">
                 <Gift className="w-4 h-4" />
               </div>
               <div className="text-left min-w-0">
-                <p className="text-xs font-black text-neutral-900 truncate">Refer & Earn</p>
-                <p className="text-[10px] text-neutral-500 font-medium truncate">Earn ₹300 per Captain</p>
+                <p className="text-xs font-black text-neutral-900 truncate">{t("Refer & Earn")}</p>
+                <p className="text-[10px] text-neutral-500 font-medium truncate">{t("Earn ₹300 per Captain")}</p>
               </div>
             </button>
           </div>
@@ -363,8 +366,8 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
                     ₹
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-zinc-900">Rate Card</p>
-                    <p className="text-[10px] text-zinc-500">View payout rates</p>
+                    <p className="text-xs font-bold text-zinc-900">{t("Rate Card")}</p>
+                    <p className="text-[10px] text-zinc-500">{t("View payout rates")}</p>
                   </div>
                 </button>
 
@@ -380,8 +383,8 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
                     <Headphones className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-zinc-900">Captain Help</p>
-                    <p className="text-[10px] text-zinc-500">24x7 Priority Support</p>
+                    <p className="text-xs font-bold text-zinc-900">{t("Captain Help")}</p>
+                    <p className="text-[10px] text-zinc-500">{t("24x7 Priority Support")}</p>
                   </div>
                 </button>
               </div>
@@ -389,9 +392,9 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
               {/* Proudly Made in India Skyline Artwork */}
               <div className="pt-4 pb-6 text-center select-none flex flex-col items-center">
                 <div className="flex items-center justify-center gap-1 text-xs font-black text-zinc-800 mb-2">
-                  <span>Proudly made</span>
+                  <span>{t("Proudly made")}</span>
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  <span className="font-extrabold text-sm text-zinc-950">in India</span>
+                  <span className="font-extrabold text-sm text-zinc-950">{t("in India")}</span>
                 </div>
 
                 <svg

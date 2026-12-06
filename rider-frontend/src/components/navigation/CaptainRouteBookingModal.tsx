@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 import {
   fetchRouteBookingState,
   setRouteDestination,
@@ -55,6 +56,7 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
   onStateChange,
   onUpdated,
 }) => {
+  const { t } = useLanguage();
   const [state, setState] = useState<RouteBookingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -78,7 +80,7 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
       setDetourKm(res.maxDetourKm || 2.0);
       notifyChange(res);
     } catch {
-      toast.error("Could not load route booking details.");
+      toast.error(t("Could not load route booking details."));
     } finally {
       setLoading(false);
     }
@@ -100,18 +102,18 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
       const nextActive = !state.isActive;
       const res = await toggleRouteBooking(nextActive);
       if (!res.ok) {
-        toast.error(res.error || "Failed to toggle Route Booking.");
+        toast.error(res.error || t("Failed to toggle Route Booking."));
         return;
       }
       setState(res.state);
       notifyChange(res.state);
       toast.success(
         nextActive
-          ? "Route Booking Active! 🚀 Only on-route orders will be dispatched."
-          : "Route Booking Paused. Normal citywide orders resumed."
+          ? t("Route Booking Active! 🚀 Only on-route orders will be dispatched.")
+          : t("Route Booking Paused. Normal citywide orders resumed.")
       );
     } catch {
-      toast.error("Network error updating Route Booking.");
+      toast.error(t("Network error updating Route Booking."));
     } finally {
       setActionLoading(false);
     }
@@ -134,10 +136,10 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
       if (res.ok) {
         setState(res.state);
         notifyChange(res.state);
-        toast.success(`Destination set to ${dest.name} 📍`);
+        toast.success(t("Destination set to {name} 📍", { name: dest.name }));
       }
     } catch {
-      toast.error("Failed to update route destination.");
+      toast.error(t("Failed to update route destination."));
     } finally {
       setActionLoading(false);
     }
@@ -145,7 +147,7 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
 
   const handleSaveCustom = async () => {
     if (!customName.trim() || !customAddress.trim()) {
-      toast.error("Please enter a name and address for your custom route.");
+      toast.error(t("Please enter a name and address for your custom route."));
       return;
     }
     triggerHaptic();
@@ -165,10 +167,10 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
         setSelectedDest(res.destination);
         setIsCustomMode(false);
         notifyChange(res.state);
-        toast.success(`Custom destination saved: ${customName} 📍`);
+        toast.success(t("Custom destination saved: {name} 📍", { name: customName }));
       }
     } catch {
-      toast.error("Failed to save custom destination.");
+      toast.error(t("Failed to save custom destination."));
     } finally {
       setActionLoading(false);
     }
@@ -217,7 +219,7 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
             <div>
               <div className="flex items-center gap-1.5">
                 <h3 className="text-sm font-black text-zinc-950 tracking-tight">
-                  My Route Booking
+                  {t("My Route Booking")}
                 </h3>
                 <span
                   className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${isActive
@@ -225,11 +227,11 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
                     : "bg-zinc-100 text-zinc-600 border-zinc-200"
                     }`}
                 >
-                  {isActive ? "ACTIVE" : "INACTIVE"}
+                  {isActive ? t("ACTIVE") : t("INACTIVE")}
                 </span>
               </div>
               <p className="text-[11px] text-zinc-500 font-medium">
-                Deliveries only on your way towards destination
+                {t("Deliveries only on your way towards destination")}
               </p>
             </div>
           </div>
@@ -237,7 +239,7 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Modal"
+            aria-label={t("Close Modal")}
             className="flex items-center justify-center size-8 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-600 active:scale-90 transition-all cursor-pointer"
           >
             <X className="size-4 stroke-[2.5]" />
@@ -251,14 +253,14 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
             <div className="flex items-center gap-2">
               <Sparkles className="size-4 text-blue-600 shrink-0" />
               <div>
-                <p className="text-xs font-black text-blue-950">Daily Route Passes</p>
+                <p className="text-xs font-black text-blue-950">{t("Daily Route Passes")}</p>
                 <p className="text-[10px] text-blue-700 font-medium">
-                  Resets every day at 12:00 AM midnight
+                  {t("Resets every day at 12:00 AM midnight")}
                 </p>
               </div>
             </div>
             <span className="text-xs font-black px-2.5 py-1 rounded-xl bg-blue-600 text-white shadow-xs">
-              {passesRem} Left
+              {t("{count} Left", { count: passesRem })}
             </span>
           </div>
 
@@ -266,12 +268,12 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
           <div className="p-3.5 rounded-2xl border border-zinc-200/90 bg-zinc-50/70 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
-                Current Route Destination
+                {t("Current Route Destination")}
               </span>
               {isActive && (
                 <span className="flex items-center gap-1 text-[10px] font-extrabold text-emerald-600">
                   <span className="size-1.5 rounded-full bg-emerald-500 animate-ping" />
-                  Live Filtering
+                  {t("Live Filtering")}
                 </span>
               )}
             </div>
@@ -282,10 +284,10 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-black text-zinc-950 truncate">
-                  {selectedDest?.name || "Home"}
+                  {selectedDest?.name ? t(selectedDest.name) : t("Home")}
                 </p>
                 <p className="text-[11px] text-zinc-500 truncate">
-                  {selectedDest?.address || "Registered Address"}
+                  {selectedDest?.address ? t(selectedDest.address) : t("Registered Address")}
                 </p>
               </div>
             </div>
@@ -294,7 +296,7 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
           {/* Preset Destination Buttons */}
           <div className="space-y-2">
             <p className="text-[11px] font-extrabold text-zinc-700 uppercase tracking-wider">
-              Select or Change Destination
+              {t("Select or Change Destination")}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {PRESET_LOCATIONS.map((preset) => {
@@ -320,9 +322,9 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-black truncate">{preset.name}</p>
+                      <p className="text-xs font-black truncate">{t(preset.name)}</p>
                       <p className="text-[10px] text-zinc-500 truncate leading-tight mt-0.5">
-                        {preset.address.split(",")[0]}
+                        {t(preset.address.split(",")[0] || preset.address)}
                       </p>
                     </div>
                     {isSelected && <Check className="size-3.5 text-blue-600 shrink-0 mt-0.5" />}
@@ -342,21 +344,21 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
                 className="flex w-full items-center justify-center gap-1.5 py-2 text-xs font-bold text-blue-600 hover:text-blue-700 active:scale-98 transition-colors cursor-pointer"
               >
                 <Plus className="size-3.5" />
-                <span>Set Other Custom Location</span>
+                <span>{t("Set Other Custom Location")}</span>
               </button>
             ) : (
               <div className="p-3 rounded-2xl border border-blue-200 bg-blue-50/40 space-y-2 mt-2">
-                <p className="text-[11px] font-extrabold text-blue-950">Custom Destination</p>
+                <p className="text-[11px] font-extrabold text-blue-950">{t("Custom Destination")}</p>
                 <input
                   type="text"
-                  placeholder="Location Name (e.g., Mom's Place, Shop)"
+                  placeholder={t("Location Name (e.g., Mom's Place, Shop)")}
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
                   className="w-full text-xs font-semibold px-3 py-2 rounded-xl border border-zinc-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <input
                   type="text"
-                  placeholder="Full Address / Landmark in Kasganj"
+                  placeholder={t("Full Address / Landmark in Kasganj")}
                   value={customAddress}
                   onChange={(e) => setCustomAddress(e.target.value)}
                   className="w-full text-xs font-semibold px-3 py-2 rounded-xl border border-zinc-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -367,14 +369,14 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
                     onClick={handleSaveCustom}
                     className="flex-1 py-1.5 rounded-xl bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 active:scale-95 transition-all cursor-pointer"
                   >
-                    Save & Set Route
+                    {t("Save & Set Route")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setIsCustomMode(false)}
                     className="px-3 py-1.5 rounded-xl bg-zinc-200 text-zinc-700 font-bold text-xs hover:bg-zinc-300 active:scale-95 transition-all cursor-pointer"
                   >
-                    Cancel
+                    {t("Cancel")}
                   </button>
                 </div>
               </div>
@@ -385,10 +387,10 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
           <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-extrabold text-zinc-700 uppercase tracking-wider">
-                Max Corridor Detour
+                {t("Max Corridor Detour")}
               </span>
               <span className="text-xs font-black text-blue-600">
-                ±{detourKm.toFixed(1)} km allowed
+                {t("±{km} km allowed", { km: detourKm.toFixed(1) })}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -411,7 +413,7 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
                     className={`text-[9px] ${detourKm === opt.km ? "text-zinc-300" : "text-zinc-400"
                       }`}
                   >
-                    {opt.desc}
+                    {t(opt.desc)}
                   </span>
                 </button>
               ))}
@@ -433,10 +435,10 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
             <Zap className="size-4 fill-current stroke-none" />
             <span>
               {actionLoading
-                ? "Updating Route..."
+                ? t("Updating Route...")
                 : isActive
-                  ? "Deactivate Route Booking"
-                  : `Activate Route Booking (${passesRem} Passes Left)`}
+                  ? t("Deactivate Route Booking")
+                  : t("Activate Route Booking ({count} Passes Left)", { count: passesRem })}
             </span>
           </button>
         </div>

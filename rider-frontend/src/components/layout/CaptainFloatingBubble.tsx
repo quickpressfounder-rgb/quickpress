@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 interface CaptainFloatingBubbleProps {
   isOnline: boolean;
@@ -18,6 +19,7 @@ export const CaptainFloatingBubble: React.FC<CaptainFloatingBubbleProps> = ({
 }) => {
   const navigate = useNavigate();
   const currentPath = useRouterState({ select: (s) => s.location.pathname });
+  const { t } = useLanguage();
 
   // Do not show bubble if already on /orders screen or if rider is offline
   if (!isOnline || currentPath === "/orders") {
@@ -91,7 +93,7 @@ export const CaptainFloatingBubble: React.FC<CaptainFloatingBubbleProps> = ({
     <div
       role="button"
       tabIndex={0}
-      aria-label="QuickPress Captain Orders Shortcut"
+      aria-label={t("QuickPress Captain Orders Shortcut")}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -123,7 +125,7 @@ export const CaptainFloatingBubble: React.FC<CaptainFloatingBubbleProps> = ({
 
       {/* Title: Captain */}
       <span className="text-[11px] font-black text-black leading-tight mt-0.5 tracking-tight">
-        Captain
+        {t("Captain")}
       </span>
 
       {/* Pulsing Green Online Dot */}

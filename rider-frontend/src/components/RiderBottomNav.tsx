@@ -93,7 +93,7 @@ export function RiderBottomNav({ active = "dashboard", ordersBadgeCount }: Rider
 
   return (
     <nav
-      aria-label="Captain Primary Bottom Navigation"
+      aria-label={t("Captain Primary Bottom Navigation")}
       className={`fixed inset-x-0 bottom-0 z-40 bg-white border-t border-zinc-200/90 select-none shadow-[0_-4px_20px_rgba(0,0,0,0.04)] transition-all duration-300 ease-out ${
         isVisible ? "translate-y-0 opacity-100" : "translate-y-28 opacity-0 pointer-events-none"
       }`}

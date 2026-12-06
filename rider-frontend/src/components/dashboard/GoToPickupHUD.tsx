@@ -82,6 +82,7 @@ import { CaptainReviewModal } from "./CaptainReviewModal";
 import { pushRiderLocation } from "../../api/rider/rider-dashboard-api";
 import { SwipeActionButton } from "../common/SwipeActionButton";
 import { RiderCustomerOtpInput, RiderStoreDispatchDisplay } from "./RiderOtpCard";
+import { useLanguage } from "../../lib/i18n";
 import { RiderTripDetailModal } from "../trips/RiderTripDetailModal";
 import { RiderOrderTimelineModal } from "../trips/RiderOrderTimelineModal";
 import { SmartRouteBatchModal } from "../trips/SmartRouteBatchModal";
@@ -165,6 +166,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   onBackToTrips,
 }) => {
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   // Guard safe defaults if order is incomplete or missing
   const safeOrder = order || ({} as ActiveOrderData);
@@ -361,8 +363,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const lastRouteDestKeyRef = useRef<string>("");
   const googleCaptainMarkerRef = useRef<any>(null);
 
-  const [chatMessages, setChatMessages] = useState<Array<{ sender: "rider" | "customer"; text: string; time: string }>>([
-    { sender: "customer", text: "Please come to the main gate near medical shop.", time: "Just now" },
+  const [chatMessages, setChatMessages] = useState<Array<{ sender: "rider" | "customer"; text: string; time: string }>>(() => [
+    { sender: "customer", text: t("Please come to the main gate near medical shop."), time: t("Just now") },
   ]);
   const [inputMsg, setInputMsg] = useState("");
   const [sliderProgress, setSliderProgress] = useState(0);
@@ -370,9 +372,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [captainDispatchOtp, setCaptainDispatchOtp] = useState<string>(
     order.dispatchOtp || order.handoverOtp || ""
   );
-  const [partnerStoreName, setPartnerStoreName] = useState(order.partnerName || "QuickPress Partner Store");
+  const [partnerStoreName, setPartnerStoreName] = useState(order.partnerName || t("QuickPress Partner Store"));
   const [partnerStoreAddress, setPartnerStoreAddress] = useState(
-    order.partnerAddress || order.pickupAddress || "Kasganj Partner Store"
+    order.partnerAddress || order.pickupAddress || t("Kasganj Partner Store")
   );
   const [showManualHandoverInput, setShowManualHandoverInput] = useState(false);
   const [showCaptainReviewModal, setShowCaptainReviewModal] = useState(false);
@@ -436,7 +438,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [ratingReaction, setRatingReaction] = useState<string>("VERY GOOD");
   const [selectedRatingTags, setSelectedRatingTags] = useState<string[]>(["Polite", "Timely"]);
   const [isQrGenerated, setIsQrGenerated] = useState(false);
-  const [quickMessageText, setQuickMessageText] = useState("I am on my way to your pickup location");
+  const [quickMessageText, setQuickMessageText] = useState(() => t("I am on my way to your pickup location"));
 
   // Option 4: Doorstep Garment Intake & Security Bag Tagging
   const [bagTagCode, setBagTagCode] = useState<string>(
@@ -458,19 +460,22 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     if (!address) return;
     navigator.clipboard.writeText(address);
     setIsAddressCopied(true);
-    toast.success("Address Copied! (पता कॉपी हो गया)");
+    toast.success(t("Address Copied!"));
     setTimeout(() => setIsAddressCopied(false), 2000);
   };
 
   const handleOpenWhatsApp = (phone?: string, name?: string) => {
     if (!phone) {
-      toast.error("Contact phone not available");
+      toast.error(t("Contact phone not available"));
       return;
     }
     let clean = phone.replace(/[^0-9]/g, "");
     if (clean.length === 10) clean = "91" + clean;
     const orderRef = order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : "");
-    const msg = `Namaste ${name || "Ji"}, QuickPress Captain here for Order #${orderRef}. Main aapki location par aa raha hoon.`;
+    const msg = t("Namaste {name}, QuickPress Captain here for Order #{orderRef}. I am on my way to your location.", {
+      name: name || t("Ji"),
+      orderRef,
+    });
     window.open(`https://wa.me/${clean}?text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -522,7 +527,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const handleBack = useCallback(() => {
     triggerHaptic(40);
     if (stage === "arrived_pickup" || showDedicatedOtpScreen) {
-      toast.info("Arrived at location. Please verify OTP to proceed with the trip.");
+      toast.info(t("Arrived at location. Please verify OTP to proceed with the trip."));
       return;
     }
     if (onBackToTrips) {
@@ -583,14 +588,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       const handlePopState = () => {
         window.history.pushState({ qp_locked_stage: stage }, "", window.location.href);
         triggerHaptic(40);
-        toast.info("Arrived at pickup. Please enter the 4-digit code given by customer to start ride.", { id: "arrived-lock-toast" });
+        toast.info(t("Arrived at pickup. Please enter the 4-digit code given by customer to start ride."), { id: "arrived-lock-toast" });
       };
 
       const handleAndroidBack = (e: any) => {
         try {
           if (typeof e?.preventDefault === "function") e.preventDefault();
         } catch { }
-        toast.info("Arrived at pickup. Please enter the 4-digit code given by customer to start ride.", { id: "arrived-lock-toast" });
+        toast.info(t("Arrived at pickup. Please enter the 4-digit code given by customer to start ride."), { id: "arrived-lock-toast" });
       };
 
       window.addEventListener("popstate", handlePopState);
@@ -659,7 +664,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               unlockAudioContext();
               playSuccessChime();
               speakDispatchOtpVerified();
-              toast.success("✓ Dispatch OTP verified by Partner! Navigating to customer.");
+              toast.success(t("✓ Dispatch OTP verified by Partner! Navigating to customer."));
               setStage("in_trip");
               setCurrentLeg("store_to_customer");
               setIsInAppNavActive(true);
@@ -688,7 +693,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             localStorage.removeItem("qp_active_delivery_order");
             window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
           } catch { }
-          toast.info(`Trip #${order.orderCode || targetId.slice(-6).toUpperCase()} is already completed/closed.`);
+          toast.info(t("Trip #{code} is already completed/closed.", { code: order.orderCode || targetId.slice(-6).toUpperCase() }));
           if (onTripCompleted) {
             onTripCompleted();
           } else if (onCancelTrip) {
@@ -706,7 +711,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             localStorage.removeItem("qp_active_delivery_order");
             window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
           } catch { }
-          toast.info(`Trip #${order.orderCode || targetId.slice(-6).toUpperCase()} is no longer active.`);
+          toast.info(t("Trip #{code} is no longer active.", { code: order.orderCode || targetId.slice(-6).toUpperCase() }));
           if (onTripCompleted) {
             onTripCompleted();
           } else {
@@ -733,7 +738,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           unlockAudioContext();
           playSuccessChime();
           speakDispatchOtpVerified();
-          toast.success("✓ Dispatch OTP verified by Partner! Navigating to customer.");
+          toast.success(t("✓ Dispatch OTP verified by Partner! Navigating to customer."));
           setStage("in_trip");
           setCurrentLeg("store_to_customer");
           setIsInAppNavActive(true);
@@ -777,10 +782,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             playTripAssignedBell();
             playOrderAlertSound();
             speakLaundryReadyForDelivery();
-            toast.success("Order Packed & Ready! Go to Partner Store to collect package.");
+            toast.success(t("Order Packed & Ready! Go to Partner Store to collect package."));
           } else {
             speakStoreProcessingStarted(res?.processingEstimateMinutes || 120);
-            toast.success("Partner Confirmed Handover! ₹25 Pickup Payout Credited.");
+            toast.success(t("Partner Confirmed Handover! ₹25 Pickup Payout Credited."));
           }
         }
       } catch { }
@@ -811,7 +816,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           playOrderAlertSound();
           playSuccessChime();
           speakLaundryReadyForDelivery();
-          toast.success("Order Packed & Ready! Go to Partner Store to collect package.");
+          toast.success(t("Order Packed & Ready! Go to Partner Store to collect package."));
           setStage("ready_pickup_store");
         }
       } catch { }
@@ -834,13 +839,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           unlockAudioContext();
           playSuccessChime();
           speakDispatchOtpVerified();
-          toast.success("✓ Dispatch OTP verified by Partner! Navigating to customer.");
+          toast.success(t("✓ Dispatch OTP verified by Partner! Navigating to customer."));
           setCurrentLeg("store_to_customer");
           setStage("in_trip");
           setIsInAppNavActive(true);
           setStartTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
           setTimeout(() => {
-            launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName || "Customer");
+            launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName || t("Customer"));
           }, 600);
         }
       } catch { }
@@ -874,7 +879,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             unlockAudioContext();
             playSuccessChime();
             speakStoreProcessingStarted(data.processingEstimateMinutes || 120);
-            toast.success("Partner Confirmed Handover! ₹25 Pickup Payout Credited.");
+            toast.success(t("Partner Confirmed Handover! ₹25 Pickup Payout Credited."));
           } else if (stage !== "store_processing") {
             setStage("store_processing");
             setCurrentLeg("store_to_customer");
@@ -890,7 +895,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           playOrderAlertSound();
           playSuccessChime();
           speakLaundryReadyForDelivery();
-          toast.success("Order Packed & Ready! Go to Partner Store to collect package.");
+          toast.success(t("Order Packed & Ready! Go to Partner Store to collect package."));
           setStage("ready_pickup_store");
         }
 
@@ -899,13 +904,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           unlockAudioContext();
           playSuccessChime();
           speakDispatchOtpVerified();
-          toast.success("✓ Dispatch OTP verified by Partner! Navigating to customer.");
+          toast.success(t("✓ Dispatch OTP verified by Partner! Navigating to customer."));
           setCurrentLeg("store_to_customer");
           setStage("in_trip");
           setIsInAppNavActive(true);
           setStartTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
           setTimeout(() => {
-            launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName || "Customer");
+            launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName || t("Customer"));
           }, 600);
         }
 
@@ -920,7 +925,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             localStorage.removeItem("qp_active_delivery_order");
             window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
           } catch { }
-          toast.error("Yeh order customer/store dwara cancel kar diya gaya.");
+          toast.error(t("This order was cancelled by the customer/store."));
           if (onCancelTrip) {
             onCancelTrip();
           } else if (onTripCompleted) {
@@ -956,7 +961,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const handleVerifyHandoverTransfer = async (directOtp?: string) => {
     const code = directOtp || handoverVerifyOtpDigits.join("");
     if (code.length < 4) {
-      toast.error("Please enter the complete 4-digit Handover OTP from Partner Store");
+      toast.error(t("Please enter the complete 4-digit Handover OTP from Partner Store"));
       return;
     }
     try {
@@ -971,14 +976,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       unlockAudioContext();
       playSuccessChime();
       speakText("हैंडओवर सत्यापित। अब ग्राहक को ऑर्डर डिलीवर करें।");
-      toast.success("Handover verified! Custody transferred to you.");
+      toast.success(t("Handover verified! Custody transferred to you."));
       setStage("in_trip");
       setStartTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
       setTimeout(() => {
         launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName);
       }, 600);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to verify Handover OTP. Please try again.");
+      toast.error(err?.message || t("Failed to verify Handover OTP. Please try again."));
     } finally {
       setIsVerifyingHandover(false);
     }
@@ -1045,20 +1050,20 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const activeDestTitle =
     currentLeg === "pickup_to_store"
       ? stage === "in_trip" || stage === "arrived_store"
-        ? (partnerStoreName || "Partner Store")
-        : (order.pickupTitle || order.customerName || "Customer Pickup")
+        ? (partnerStoreName || t("Partner Store"))
+        : (order.pickupTitle || order.customerName || t("Customer Pickup"))
       : stage === "ready_pickup_store" || (stage === "arrived_pickup" && isStorePickupForDelivery)
-        ? (partnerStoreName || "Partner Store")
-        : (order.customerName || "Customer Delivery");
+        ? (partnerStoreName || t("Partner Store"))
+        : (order.customerName || t("Customer Delivery"));
 
   const activeDestAddress =
     currentLeg === "pickup_to_store"
       ? stage === "in_trip" || stage === "arrived_store"
-        ? (partnerStoreAddress || "Partner Store Kasganj")
-        : (order.pickupAddress || "Customer Pickup Address")
+        ? (partnerStoreAddress || t("Partner Store Kasganj"))
+        : (order.pickupAddress || t("Customer Pickup Address"))
       : stage === "ready_pickup_store" || (stage === "arrived_pickup" && isStorePickupForDelivery)
-        ? (partnerStoreAddress || "Partner Store Kasganj")
-        : (order.dropAddress || order.pickupAddress || "Customer Delivery Address");
+        ? (partnerStoreAddress || t("Partner Store Kasganj"))
+        : (order.dropAddress || order.pickupAddress || t("Customer Delivery Address"));
 
   const activeDestPhone =
     currentLeg === "pickup_to_store"
@@ -1216,7 +1221,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       const captainMarker = new google.maps.Marker({
         map,
         position: { lat: startPoint.lat, lng: startPoint.lng },
-        title: "You (Captain)",
+        title: t("You (Captain)"),
         zIndex: 1000,
         icon: {
           url: `data:image/svg+xml;utf-8,${encodeURIComponent(`
@@ -1237,7 +1242,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       const destMarker = new google.maps.Marker({
         map,
         position: { lat: dest.lat, lng: dest.lng },
-        title: isStoreDrop ? partnerStoreName : (order.customerName || "Customer"),
+        title: isStoreDrop ? partnerStoreName : (order.customerName || t("Customer")),
         zIndex: 900,
         icon: {
           url: `data:image/svg+xml;utf-8,${encodeURIComponent(`
@@ -1384,7 +1389,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         html: `
           <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;">
             <div style="padding: 3px 10px; border-radius: 9999px; background-color: #0F172A; color: white; font-weight: 900; font-size: 11px; box-shadow: 0 2px 10px rgba(0,0,0,0.35); border: 1.5px solid #FACC15; white-space: nowrap; margin-bottom: 2px;">
-              ${isStoreDrop ? partnerStoreName : (order.customerName || "Customer Pickup")}
+              ${isStoreDrop ? partnerStoreName : (order.customerName || t("Customer Pickup"))}
             </div>
             <div style="position: relative; display: flex; width: 38px; height: 38px; align-items: center; justify-content: center; border-radius: 9999px; background-color: ${isStoreDrop ? "#059669" : "#E11D48"}; color: white; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); border: 3px solid white;">
               <div style="width: 12px; height: 12px; border-radius: 9999px; background-color: white;"></div>
@@ -1473,13 +1478,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       mapInstanceRef.current.setView([captainCoords.lat, captainCoords.lng], 17, {
         animate: true,
       });
-      toast.info("Map centered on your real location");
+      toast.info(t("Map centered on your real location"));
       return;
     }
     if (mapEngineRef.current === "google" && googleMapInstanceRef.current) {
       googleMapInstanceRef.current.panTo({ lat: captainCoords.lat, lng: captainCoords.lng });
       googleMapInstanceRef.current.setZoom(17);
-      toast.info("Map centered on your location");
+      toast.info(t("Map centered on your location"));
       return;
     }
   };
@@ -1550,7 +1555,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     setShowVoiceNavModal(true);
     const text = `नेविगेशन शुरू हुआ। ${activeDestTitle} की तरफ चलें।`;
     speakText(text);
-    toast.info(`In-App GPS Navigation active to ${activeDestTitle}`);
+    toast.info(t("In-App GPS Navigation active to {dest}", { dest: activeDestTitle }));
   };
 
   // Video Frame 00:29 Proximity Arrival Check
@@ -1582,7 +1587,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       } else if (dedicatedOtpMode === "store_dispatch") {
         setShowDedicatedOtpScreen(false);
         setStage("in_trip");
-        toast.success("Custody verified! Navigating to customer drop.");
+        toast.success(t("Custody verified! Navigating to customer drop."));
         setShowPerfectPickupBanner(true);
       } else {
         await handleCompleteTrip(code);
@@ -1591,7 +1596,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         setShowOrderCompleteRatingScreen(true);
       }
     } catch (e: any) {
-      toast.error(e?.message || "Invalid OTP. Please check and try again.");
+      toast.error(e?.message || t("Invalid OTP. Please check and try again."));
     } finally {
       setIsOtpUpdatingStatus(false);
     }
@@ -1609,7 +1614,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     setIsWaitingTimerActive(true);
     const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     setArrivedTime(nowTime);
-    toast.success("You have arrived at Pickup location! Customer notified.");
+    toast.success(t("You have arrived at Pickup location! Customer notified."));
 
     // Direct transition to Full-Screen 4-Digit OTP Screen
     setDedicatedOtpMode("pickup");
@@ -1641,7 +1646,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     const otpToVerify = enteredOtp || order.startOtp;
 
     if (!otpToVerify || otpToVerify.length < 4) {
-      toast.error("Please enter the 4-digit pickup code told by customer");
+      toast.error(t("Please enter the 4-digit pickup code told by customer"));
       return;
     }
 
@@ -1675,7 +1680,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             try {
               await startDelivery(order.orderId, otpToVerify);
             } catch {
-              const displayMsg = err?.message || "Invalid Pickup OTP. Please ask customer for correct 4-digit code.";
+              const displayMsg = err?.message || t("Invalid Pickup OTP. Please ask customer for correct 4-digit code.");
               toast.error(displayMsg);
               return;
             }
@@ -1694,7 +1699,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       setIsInAppNavActive(true);
       const sTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       setStartTime(sTime);
-      toast.success("Pickup Done! In-App Navigation active to Partner Store...");
+      toast.success(t("Pickup Done! In-App Navigation active to Partner Store..."));
 
       try {
         const cur = localStorage.getItem("qp_active_rider_order");
@@ -1725,7 +1730,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     setIsWaitingPartnerHandoverConfirm(true);
     setIsInAppNavActive(false);
     toast.success(
-      `Clothes Handed Over to ${partnerStoreName}! Waiting for store to confirm & start processing.`
+      t("Clothes Handed Over to {storeName}! Waiting for store to confirm & start processing.", {
+        storeName: partnerStoreName,
+      })
     );
 
     try {
@@ -1790,7 +1797,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         setIsWaitingPartnerHandoverConfirm(true);
         setIsInAppNavActive(false);
         toast.success(
-          `Clothes Handed Over to ${partnerStoreName}! Waiting for partner to confirm & start processing.`
+          t("Clothes Handed Over to {storeName}! Waiting for partner to confirm & start processing.", {
+            storeName: partnerStoreName,
+          })
         );
 
         // Persist handover initiated state in localStorage
@@ -1821,13 +1830,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       } else {
         // --- LEG 2 COMPLETE: Customer Doorstep Delivery ---
         if (doorstepPieces <= 0) {
-          toast.error("Garment count must be at least 1 piece before completing delivery");
+          toast.error(t("Garment count must be at least 1 piece before completing delivery"));
           return;
         }
         const enteredOtp = (directOtp || customerDeliveryOtpDigits.join("") || otpDigits.join("")).trim();
         const otpToVerify = enteredOtp || order.deliveryOtp;
         if (!otpToVerify || otpToVerify.length < 4) {
-          toast.error("Please enter the 4-digit delivery code from the customer");
+          toast.error(t("Please enter the 4-digit delivery code from the customer"));
           return;
         }
 
@@ -1852,7 +1861,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             if (msg.includes("already") || msg.includes("delivered") || msg.includes("completed")) {
               console.log("Order already verified/delivered, completing trip HUD");
             } else {
-              toast.error(e?.message || "Invalid Delivery OTP. Please verify with customer.");
+              toast.error(e?.message || t("Invalid Delivery OTP. Please verify with customer."));
               return;
             }
           }
@@ -1862,7 +1871,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         setStage("completed");
         setIsInAppNavActive(false);
         setCompletedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-        toast.success(`Delivery Completed! Collected ₹${safeFare.toFixed(2)} — Credited to Wallet`);
+        toast.success(
+          t("Delivery Completed! Collected ₹{amount} — Credited to Wallet", {
+            amount: safeFare.toFixed(2),
+          })
+        );
 
         try {
           localStorage.removeItem("qp_active_rider_order");
@@ -1882,7 +1895,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     setStage("in_trip");
     setIsInAppNavActive(true);
     setStartTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-    toast.success("Package Collected! Heading to Customer Doorstep...");
+    toast.success(t("Package Collected! Heading to Customer Doorstep..."));
 
     // Real Google Maps Turn-by-Turn Navigation Intent (keeping overlay HUD screen active)
     setTimeout(() => {
@@ -1920,11 +1933,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     if (!text.trim()) return;
     setChatMessages((prev) => [
       ...prev,
-      { sender: "rider", text: text.trim(), time: "Now" },
+      { sender: "rider", text: text.trim(), time: t("Now") },
     ]);
     setInputMsg("");
     triggerHaptic();
-    toast.success("Message sent to customer");
+    toast.success(t("Message sent to customer"));
   };
 
   // 6-Step Upgraded QuickPress Lifecycle Stepper
@@ -1940,48 +1953,48 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const timelineSteps = [
     {
       id: "accept",
-      label: "Accept",
-      hindi: "स्वीकार",
+      label: t("Accept"),
+      hindi: t("Accepted"),
       isDone: true,
       isActive: false,
       icon: CheckCircle2,
     },
     {
       id: "reach",
-      label: isStorePickupForDelivery ? "At Store" : "Reach",
-      hindi: isStorePickupForDelivery ? "स्टोर पहुंचे" : "पहुंचे",
+      label: isStorePickupForDelivery ? t("At Store") : t("Reach"),
+      hindi: isStorePickupForDelivery ? t("At Store") : t("Reached"),
       isDone: !isEnRoute,
       isActive: isEnRoute,
       icon: MapPin,
     },
     {
       id: "pickup",
-      label: isStorePickupForDelivery ? "Collect" : "Pickup",
-      hindi: isStorePickupForDelivery ? "कलेक्ट" : "कपड़े लिए",
+      label: isStorePickupForDelivery ? t("Collect") : t("Pickup"),
+      hindi: isStorePickupForDelivery ? t("Collect") : t("Picked Up"),
       isDone: stage === "in_trip" || stage === "store_processing" || stage === "ready_pickup_store" || isTripCompleted,
       isActive: isAtPickup,
       icon: KeyRound,
     },
     {
       id: "wash",
-      label: "Wash/SLA",
-      hindi: "धुलाई",
+      label: t("Wash/SLA"),
+      hindi: t("Washing"),
       isDone: isAtStoreHandover || isOutForDelivery || isTripCompleted,
       isActive: isDroppedAtStoreOrProcessing,
       icon: Sparkles,
     },
     {
       id: "dispatch",
-      label: "Dispatch",
-      hindi: "कोड",
+      label: t("Dispatch"),
+      hindi: t("Code"),
       isDone: isOutForDelivery || isTripCompleted,
       isActive: isAtStoreHandover,
       icon: ShieldCheck,
     },
     {
       id: "delivered",
-      label: "Delivered",
-      hindi: "सफल डिलीवरी",
+      label: t("Delivered"),
+      hindi: t("Delivered Successfully"),
       isDone: isTripCompleted,
       isActive: isOutForDelivery,
       icon: PackageCheck,
@@ -2003,18 +2016,18 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               : 1;
 
   const currentStagePillText = isTripCompleted
-    ? "Order Successfully Completed"
+    ? t("Order Successfully Completed")
     : isOutForDelivery
-      ? "En Route to Customer Delivery"
+      ? t("En Route to Customer Delivery")
       : isAtStoreHandover
-        ? "At Store · Give 4-Digit Dispatch Code"
+        ? t("At Store · Give 4-Digit Dispatch Code")
         : isDroppedAtStoreOrProcessing
-          ? "Store Washing & Steam Ironing (SLA)"
+          ? t("Store Washing & Steam Ironing (SLA)")
           : isAtPickup
-            ? "At Pickup · Verify Customer OTP"
+            ? t("At Pickup · Verify Customer OTP")
             : isEnRoute
-              ? (isStorePickupForDelivery ? "Heading to Partner Store" : "Heading to Customer Pickup")
-              : "Order Accepted & Ready";
+              ? (isStorePickupForDelivery ? t("Heading to Partner Store") : t("Heading to Customer Pickup"))
+              : t("Order Accepted & Ready");
 
   const progressPercentage = Math.round(((activeStepIndex - 1) / 5) * 100);
 
@@ -2028,7 +2041,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         {stage === "completed" ? (
           <div className="flex items-center justify-between w-full">
             <h1 className="text-base font-black tracking-tight text-slate-950">
-              Order Complete
+              {t("Order Complete")}
             </h1>
             <button
               type="button"
@@ -2039,7 +2052,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 transition-all cursor-pointer shadow-2xs"
             >
               <Headphones className="size-3.5 text-slate-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
           </div>
         ) : (
@@ -2049,8 +2062,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               type="button"
               onClick={handleBack}
               className="flex items-center justify-center size-9 text-slate-800 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
-              aria-label="Back to Trips"
-              title="Back to Trips"
+              aria-label={t("Back to Trips")}
+              title={t("Back to Trips")}
             >
               <ArrowLeft className="size-5 stroke-[2.2]" />
             </button>
@@ -2062,13 +2075,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 <span className="relative inline-flex rounded-full size-2 bg-yellow-500" />
               </span>
               <h1 className="text-sm font-black tracking-tight truncate max-w-[200px] sm:max-w-xs text-slate-950">
-                {stage === "en_route_pickup" && "Inside the Pickup Zone"}
-                {stage === "arrived_pickup" && "Meet the Customer"}
-                {stage === "in_trip" && (currentLeg === "pickup_to_store" ? "Go to Partner Store" : "Go to Customer Drop")}
-                {stage === "arrived_store" && "Handover at Partner Store"}
-                {stage === "store_processing" && "Store Laundry Processing"}
-                {stage === "ready_pickup_store" && "Collect from Partner Store"}
-                {stage === "handover_waiting" && "Handover in Progress"}
+                {stage === "en_route_pickup" && t("Inside the Pickup Zone")}
+                {stage === "arrived_pickup" && t("Meet the Customer")}
+                {stage === "in_trip" && (currentLeg === "pickup_to_store" ? t("Go to Partner Store") : t("Go to Customer Drop"))}
+                {stage === "arrived_store" && t("Handover at Partner Store")}
+                {stage === "store_processing" && t("Store Laundry Processing")}
+                {stage === "ready_pickup_store" && t("Collect from Partner Store")}
+                {stage === "handover_waiting" && t("Handover in Progress")}
               </h1>
             </div>
 
@@ -2082,7 +2095,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 transition-all cursor-pointer shadow-2xs shrink-0"
             >
               <Headphones className="size-3.5 text-slate-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
           </div>
         )}
@@ -2095,12 +2108,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             {isDeliveryRide ? <Package className="size-3.5" /> : <Shirt className="size-3.5" />}
           </div>
           <span className="text-slate-900 font-black">
-            {isDeliveryRide ? "Store to Customer" : "Customer to Store"}
+            {isDeliveryRide ? t("Store to Customer") : t("Customer to Store")}
           </span>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-black text-slate-700 bg-slate-100 px-2 py-0.5 rounded font-mono">
-            #{order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : "LIVE")}
+            #{order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : t("LIVE"))}
           </span>
           <span className="text-xs font-black text-emerald-700 font-mono bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
             ₹{safeFare.toFixed(2)}
@@ -2113,9 +2126,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         <div className="shrink-0 z-20 bg-amber-600 text-white px-4 py-1.5 flex items-center justify-between text-xs font-bold border-b border-amber-700 shadow-sm animate-pulse">
           <div className="flex items-center gap-2">
             <WifiOff className="size-3.5 shrink-0" />
-            <span>Offline GPS Active · Turn-by-Turn Navigation Intact</span>
+            <span>{t("Offline GPS Active · Turn-by-Turn Navigation Intact")}</span>
           </div>
-          <span className="text-[10px] bg-black/25 px-2 py-0.5 rounded-full font-mono">Auto-syncing</span>
+          <span className="text-[10px] bg-black/25 px-2 py-0.5 rounded-full font-mono">{t("Auto-syncing")}</span>
         </div>
       )}
 
@@ -2131,7 +2144,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 {/* Speedometer Badge */}
                 <div className="size-11 rounded-full bg-white text-slate-950 font-black border-2 border-slate-950 shadow-md flex flex-col items-center justify-center shrink-0">
                   <span className="text-xs leading-none font-mono">0</span>
-                  <span className="text-[7.5px] uppercase tracking-tighter -mt-0.5 font-bold text-slate-500">km/h</span>
+                  <span className="text-[7.5px] uppercase tracking-tighter -mt-0.5 font-bold text-slate-500">{t("km/h")}</span>
                 </div>
 
                 <div className="flex-1 flex items-center justify-between gap-2 p-2 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200 text-slate-950 shadow-md min-w-0">
@@ -2148,14 +2161,16 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-sm font-black font-mono tracking-tight text-slate-950">
-                          {nextTurnDistanceM > 1000 ? `${(nextTurnDistanceM / 1000).toFixed(1)} km` : `${nextTurnDistanceM} m`}
+                          {nextTurnDistanceM > 1000
+                            ? t("{km} km", { km: (nextTurnDistanceM / 1000).toFixed(1) })
+                            : t("{m} m", { m: nextTurnDistanceM })}
                         </span>
                         <span className="text-[8.5px] font-bold text-slate-700 uppercase tracking-wider bg-slate-100 px-1 py-0.2 rounded">
-                          {stage === "en_route_pickup" ? "To Pickup" : "In-Trip"}
+                          {stage === "en_route_pickup" ? t("To Pickup") : t("In-Trip")}
                         </span>
                       </div>
                       <p className="text-[10.5px] font-medium text-slate-500 truncate mt-0.5">
-                        {nextTurnInstruction || `Proceed towards ${activeDestTitle}`}
+                        {nextTurnInstruction || t("Proceed towards {dest}", { dest: activeDestTitle })}
                       </p>
                     </div>
                   </div>
@@ -2169,7 +2184,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 <div className="relative flex flex-col items-center">
                   <div className="flex items-center gap-1.5 px-3 py-1 bg-[#16A34A] text-white font-black text-[11px] rounded-full shadow-lg border border-emerald-400">
                     <span className="size-1.5 rounded-full bg-white animate-ping" />
-                    <span>Pick up here</span>
+                    <span>{t("Pick up here")}</span>
                     <span className="text-[10px] font-mono opacity-90">({distanceMeters}m)</span>
                   </div>
                   <div className="w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-[#16A34A] -mt-0.5" />
@@ -2204,7 +2219,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   className="flex items-center gap-1.5 px-4 py-2 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-xs rounded-full shadow-lg border border-yellow-500 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                 >
                   <Navigation className="size-3.5 fill-slate-950 stroke-none" />
-                  <span>{stage === "en_route_pickup" ? "Go to pickup" : "Go to drop"}</span>
+                  <span>{stage === "en_route_pickup" ? t("Go to pickup") : t("Go to drop")}</span>
                 </button>
               </div>
             )}
@@ -2215,19 +2230,19 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 type="button"
                 onClick={() => {
                   triggerHaptic(50);
-                  toast.error("Emergency SOS Beacon Dispatched to Safety Team");
+                  toast.error(t("Emergency SOS Beacon Dispatched to Safety Team"));
                 }}
                 className="flex items-center justify-center size-9 bg-rose-600 text-white rounded-xl shadow-lg border border-rose-700 active:scale-90 transition-transform hover:bg-rose-700 cursor-pointer text-xs font-black"
-                aria-label="SOS Emergency"
-                title="Emergency SOS"
+                aria-label={t("SOS Emergency")}
+                title={t("Emergency SOS")}
               >
-                SOS
+                {t("SOS")}
               </button>
               <button
                 type="button"
                 onClick={handleRecenter}
                 className="flex items-center justify-center size-9 bg-white text-slate-900 rounded-xl shadow-xl border border-slate-300 active:scale-90 transition-transform hover:bg-slate-50 cursor-pointer"
-                aria-label="Recenter Map"
+                aria-label={t("Recenter Map")}
               >
                 <Crosshair className="size-4.5 text-[#00C853]" />
               </button>
@@ -2242,15 +2257,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         {stage !== "store_processing" && (
           <div className="flex items-center justify-between px-4 py-1.5 border-b border-slate-100 bg-slate-50/90">
             <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-              {isSheetCollapsed ? "Peek Mode (Full Map Visible)" : "Order & Navigation Sheet"}
+              {isSheetCollapsed ? t("Peek Mode (Full Map Visible)") : t("Order & Navigation Sheet")}
             </span>
             <button
               type="button"
               onClick={() => setIsSheetCollapsed((prev) => !prev)}
               className="flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
-              aria-label={isSheetCollapsed ? "Expand sheet details" : "Collapse sheet for full map route"}
+              aria-label={isSheetCollapsed ? t("Expand sheet details") : t("Collapse sheet for full map route")}
             >
-              <span>{isSheetCollapsed ? "Expand Sheet" : "Peek Map"}</span>
+              <span>{isSheetCollapsed ? t("Expand Sheet") : t("Peek Map")}</span>
               <ChevronDown className={`size-3.5 transition-transform ${isSheetCollapsed ? "rotate-180" : ""}`} />
             </button>
           </div>
@@ -2283,7 +2298,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     <h2 className="text-base font-black text-zinc-950 leading-tight truncate">
                       {stage === "in_trip" && currentLeg === "pickup_to_store"
                         ? partnerStoreName
-                        : (order.customerName || "Customer")}
+                        : (order.customerName || t("Customer"))}
                     </h2>
                     {order.orderCode && (
                       <span className="text-[10px] font-black font-mono px-1.5 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200">
@@ -2305,17 +2320,17 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       type="button"
                       onClick={() => handleCopyAddress(activeDestAddress)}
                       className="flex items-center gap-1 text-[10px] font-bold text-zinc-600 hover:text-emerald-700 bg-zinc-100 hover:bg-emerald-50 border border-zinc-200 hover:border-emerald-300 px-1.5 py-0.5 rounded transition-all active:scale-95 shrink-0"
-                      title="Copy address"
+                      title={t("Copy address")}
                     >
                       {isAddressCopied ? (
                         <>
                           <Check className="w-3 h-3 text-emerald-600" />
-                          <span className="text-emerald-700">Copied</span>
+                          <span className="text-emerald-700">{t("Copied")}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-3 h-3" />
-                          <span>Copy</span>
+                          <span>{t("Copy")}</span>
                         </>
                       )}
                     </button>
@@ -2326,23 +2341,28 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     {distanceRemainingKm !== null && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-700 bg-zinc-100 px-2 py-0.5 rounded-md">
                         <Navigation className="w-3 h-3 text-blue-600" />
-                        <span>{distanceRemainingKm.toFixed(1)} km</span>
+                        <span>{t("{km} km", { km: distanceRemainingKm.toFixed(1) })}</span>
                       </span>
                     )}
                     {stage === "in_trip" && currentLeg === "pickup_to_store" && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
                         <Check className="size-3 text-emerald-600" />
-                        <span>Sealed Bag: {bagTagCode || "QP-BAG"} • {doorstepPieces} pcs</span>
+                        <span>
+                          {t("Sealed Bag: {tag} • {count} pcs", {
+                            tag: bagTagCode || "QP-BAG",
+                            count: doorstepPieces,
+                          })}
+                        </span>
                       </span>
                     )}
                     <button
                       type="button"
                       onClick={() => setShowRouteBatchModal(true)}
                       className="inline-flex items-center gap-1 text-[11px] font-black text-blue-700 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded-md border border-blue-300 active:scale-95 transition-all cursor-pointer"
-                      title="View Route Batch & Bike Inventory"
+                      title={t("View Route Batch & Bike Inventory")}
                     >
                       <Package className="w-3 h-3 text-blue-600" />
-                      <span>Batch & Bags</span>
+                      <span>{t("Batch & Bags")}</span>
                     </button>
                   </div>
                 </div>
@@ -2355,8 +2375,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   type="button"
                   onClick={() => setShowCallModal(true)}
                   className="flex items-center justify-center size-10 rounded-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-xs active:scale-95 transition-all cursor-pointer"
-                  aria-label="Call Customer / Store"
-                  title="Call"
+                  aria-label={t("Call Customer / Store")}
+                  title={t("Call")}
                 >
                   <Phone className="size-4.5 fill-current" />
                 </button>
@@ -2366,8 +2386,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   type="button"
                   onClick={() => setShowChatModal(true)}
                   className="relative flex items-center justify-center size-10 rounded-full bg-slate-950 hover:bg-slate-800 text-white shadow-xs active:scale-95 transition-all cursor-pointer"
-                  aria-label="Open In-App Chat"
-                  title="In-App Chat"
+                  aria-label={t("Open In-App Chat")}
+                  title={t("In-App Chat")}
                 >
                   <MessageSquare className="size-4.5" />
                   <span className="absolute -top-0.5 -right-0.5 size-2.5 bg-rose-500 rounded-full border-2 border-white animate-pulse" />
@@ -2389,7 +2409,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 className="w-full h-11 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-2xs active:scale-95 transition-all cursor-pointer"
               >
                 <MessageSquare className="size-4 text-slate-700" />
-                <span>Message customer</span>
+                <span>{t("Message customer")}</span>
               </button>
 
               {/* Quick Google Maps Navigation Button */}
@@ -2399,12 +2419,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 className="w-full py-2.5 px-3 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-98 transition-all shadow-2xs cursor-pointer"
               >
                 <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                <span>Navigate with Google Maps</span>
+                <span>{t("Navigate with Google Maps")}</span>
               </button>
 
               {/* Dark Navy Pill Swipe to Arrive with ArrowRight and only Arrived label */}
               <SwipeActionButton
-                label="Arrived"
+                label={t("Arrived")}
                 color="darkNavy"
                 onConfirm={() => {
                   triggerHaptic(30);
@@ -2423,7 +2443,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <div className="p-3.5 bg-white rounded-3xl border border-slate-200/90 flex items-center justify-between gap-3 shadow-xs">
                     <div className="min-w-0">
                       <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                        Partner Store
+                        {t("Partner Store")}
                       </span>
                       <p className="text-xs font-black text-slate-950 truncate">
                         {partnerStoreName}
@@ -2436,8 +2456,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       type="button"
                       onClick={() => setShowCallModal(true)}
                       className="size-9 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 hover:bg-slate-100 active:scale-95 flex items-center justify-center shrink-0 shadow-2xs cursor-pointer"
-                      aria-label="Call Store"
-                      title="Call Store"
+                      aria-label={t("Call Store")}
+                      title={t("Call Store")}
                     >
                       <Phone className="size-4 text-slate-800" />
                     </button>
@@ -2447,9 +2467,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <RiderCustomerOtpInput
                     otpDigits={handoverVerifyOtpDigits}
                     setOtpDigits={setHandoverVerifyOtpDigits}
-                    title="Enter Handover OTP"
-                    subtitle="Ask 4-digit handover code from partner store staff (पार्टनर से कोड पूछें)"
-                    hint="स्टोर स्टाफ से 4-अंक का हैंडओवर कोड पूछें"
+                    title={t("Enter Handover OTP")}
+                    subtitle={t("Ask 4-digit handover code from partner store staff")}
+                    hint={t("Ask store staff for the 4-digit handover code")}
                     onAutoSubmit={(code) => {
                       handleVerifyHandoverTransfer(code);
                     }}
@@ -2459,7 +2479,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <div className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200/90 rounded-2xl text-[11px]">
                     <div className="flex items-center gap-1.5 text-slate-600 font-medium">
                       <ShieldCheck className="size-4 text-emerald-600 shrink-0" />
-                      <span>Or tell Partner Dispatch Code:</span>
+                      <span>{t("Or tell Partner Dispatch Code:")}</span>
                       <span className="font-mono font-black text-slate-950 tracking-wider">
                         {captainDispatchOtp || "----"}
                       </span>
@@ -2469,13 +2489,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       onClick={() => {
                         if (captainDispatchOtp) {
                           navigator.clipboard.writeText(captainDispatchOtp);
-                          toast.success("Dispatch OTP copied to clipboard!");
+                          toast.success(t("Dispatch OTP copied to clipboard!"));
                           triggerHaptic(40);
                         }
                       }}
                       className="text-[10.5px] font-bold text-slate-700 hover:text-slate-950 underline px-1 cursor-pointer"
                     >
-                      Copy
+                      {t("Copy")}
                     </button>
                   </div>
 
@@ -2484,18 +2504,21 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     <div className="flex items-center gap-2">
                       <Package className="size-4 text-emerald-600 shrink-0" />
                       <span className="text-xs font-bold text-emerald-950">
-                        Sealed Bag: {bagTagCode || "QP-BAG-4491"} • {doorstepPieces || 5} Cleaned Garments
+                        {t("Sealed Bag: {tag} • {count} Cleaned Garments", {
+                          tag: bagTagCode || "QP-BAG-4491",
+                          count: doorstepPieces || 5,
+                        })}
                       </span>
                     </div>
                     <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                      Ready ✓
+                      {t("Ready ✓")}
                     </span>
                   </div>
 
                   {/* 5. Slide to Start Customer Delivery */}
                   <SwipeActionButton
-                    label="Slide to Start Customer Delivery"
-                    hint="हैंडओवर कोड दर्ज करके स्लाइड करें • Start Delivery"
+                    label={t("Slide to Start Customer Delivery")}
+                    hint={t("Enter handover code and slide • Start Delivery")}
                     color="emerald"
                     onConfirm={async () => {
                       const enteredCode = handoverVerifyOtpDigits.join("");
@@ -2513,7 +2536,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           unlockAudioContext();
                           playSuccessChime();
                           speakText("डिलीवरी शुरू करें।");
-                          toast.success("✓ Custody verified! Navigating to customer.");
+                          toast.success(t("✓ Custody verified! Navigating to customer."));
                           setStage("in_trip");
                           setStartTime(
                             new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
@@ -2523,11 +2546,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           }, 600);
                         } else {
                           toast.error(
-                            "Please enter the 4-digit Handover OTP from store or ask partner to verify dispatch code."
+                            t("Please enter the 4-digit Handover OTP from store or ask partner to verify dispatch code.")
                           );
                         }
                       } catch {
-                        toast.error("Please enter the 4-digit Handover OTP from store.");
+                        toast.error(t("Please enter the 4-digit Handover OTP from store."));
                       }
                     }}
                   />
@@ -2539,7 +2562,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                   >
                     <AlertTriangle className="size-4 text-amber-600" />
-                    <span>Need Help / Unable to Collect from Store</span>
+                    <span>{t("Need Help / Unable to Collect from Store")}</span>
                   </button>
                 </div>
               ) : (
@@ -2547,13 +2570,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   {/* Rapido Yellow Theme: Soft Blue Wait Timer Banner (Video Frame 00:33) */}
                   <div className="flex items-center justify-between p-3.5 bg-[#EBF3FF] border border-[#D0E2FF] rounded-2xl shadow-2xs">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-black text-slate-900">Wait Timer</span>
+                      <span className="text-xs font-black text-slate-900">{t("Wait Timer")}</span>
                       <span className="text-xs font-black font-mono bg-[#FACC15] text-slate-950 px-2.5 py-0.5 rounded-md border border-yellow-500 shadow-2xs">
                         {formatTimer(waitingSeconds)}
                       </span>
                     </div>
                     <p className="text-[10px] font-semibold text-blue-900 max-w-[190px] leading-tight text-right">
-                      ⓘ After 3 minutes, you will get extra charge for waiting
+                      {t("ⓘ After 3 minutes, you will get extra charge for waiting")}
                     </p>
                   </div>
 
@@ -2581,13 +2604,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 shadow-2xs active:scale-95 transition-all cursor-pointer"
                   >
                     <KeyRound className="size-4 text-slate-700" />
-                    <span>Enter OTP Manually</span>
+                    <span>{t("Enter OTP Manually")}</span>
                   </button>
 
                   {/* Solid Emerald Swipe to Start Ride (Video Frame 00:35) */}
                   <SwipeActionButton
-                    label="Start Ride"
-                    hint="कस्टमर से OTP लेकर स्लाइड करें • Start Ride"
+                    label={t("Start Ride")}
+                    hint={t("Get OTP from customer and slide • Start Ride")}
                     color="emerald"
                     onConfirm={() => {
                       setDedicatedOtpMode("pickup");
@@ -2608,7 +2631,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-300 rounded-2xl text-emerald-950 text-xs font-bold animate-in fade-in duration-300">
                   <div className="flex items-center gap-2">
                     <Sparkles className="size-4 text-emerald-600 shrink-0" />
-                    <span>Perfect Pick-up! You started the ride at the right location.</span>
+                    <span>{t("Perfect Pick-up! You started the ride at the right location.")}</span>
                   </div>
                   <button
                     type="button"
@@ -2630,7 +2653,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       </div>
                       <div className="min-w-0">
                         <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
-                          Drop Clothes at Partner Store
+                          {t("Drop Clothes at Partner Store")}
                         </span>
                         <p className="text-sm font-black text-slate-950 truncate">
                           {partnerStoreName}
@@ -2638,13 +2661,18 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         <div className="flex items-center gap-1.5 mt-0.5">
                           <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
                             <Check className="size-3 text-emerald-600" />
-                            <span>Sealed Bag: {bagTagCode || "QP-BAG"} • {doorstepPieces} pcs</span>
+                            <span>
+                              {t("Sealed Bag: {tag} • {count} pcs", {
+                                tag: bagTagCode || "QP-BAG",
+                                count: doorstepPieces,
+                              })}
+                            </span>
                           </span>
                         </div>
                       </div>
                     </div>
                     <span className="text-[10px] font-black text-slate-700 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200 shrink-0">
-                      Leg 1 Active
+                      {t("Leg 1 Active")}
                     </span>
                   </div>
 
@@ -2655,12 +2683,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                   >
                     <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                    <span>Navigate to Store with Google Maps</span>
+                    <span>{t("Navigate to Store with Google Maps")}</span>
                   </button>
 
                   {/* Dark Navy Pill Swipe to Handover at Store */}
                   <SwipeActionButton
-                    label="Handover"
+                    label={t("Handover")}
                     color="darkNavy"
                     onConfirm={() => {
                       triggerHaptic(30);
@@ -2674,10 +2702,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <div className="p-4 bg-white rounded-3xl border border-slate-200/90 shadow-xs space-y-3 text-center">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                        Total Bill to Collect
+                        {t("Total Bill to Collect")}
                       </span>
                       <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-black text-amber-800">
-                        COD • PAYMENT PENDING
+                        {t("COD • PAYMENT PENDING")}
                       </span>
                     </div>
 
@@ -2686,7 +2714,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         ₹{codPayableAmount.toFixed(2)}
                       </div>
                       <p className="text-[11px] font-medium text-slate-500 mt-1">
-                        Cash on Delivery • Collect before handing clothes
+                        {t("Cash on Delivery • Collect before handing clothes")}
                       </p>
                     </div>
 
@@ -2695,10 +2723,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5 text-xs font-black text-slate-900">
                           <QrCode className="size-4 text-slate-700" />
-                          <span>Scan & Pay via UPI</span>
+                          <span>{t("Scan & Pay via UPI")}</span>
                         </div>
                         <span className="text-[10px] font-bold text-slate-500">
-                          Razorpay Verified
+                          {t("Razorpay Verified")}
                         </span>
                       </div>
 
@@ -2708,13 +2736,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(
                             `upi://pay?pa=quickpress.rzp@icici&pn=QuickPress&am=${codPayableAmount.toFixed(2)}&cu=INR&tn=QuickPress-${order.orderCode || order.orderId}`
                           )}`}
-                          alt="Razorpay Dynamic UPI QR"
+                          alt={t("Razorpay Dynamic UPI QR")}
                           className="size-full object-contain"
                         />
                       </div>
 
                       <p className="text-[11px] font-medium text-slate-600">
-                        Customer scans with Google Pay, PhonePe, Paytm, CRED or BHIM
+                        {t("Customer scans with Google Pay, PhonePe, Paytm, CRED or BHIM")}
                       </p>
 
                       {/* 1-Tap Check Live Payment Status Button */}
@@ -2724,7 +2752,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         onClick={async () => {
                           setIsCheckingPayment(true);
                           triggerHaptic(40);
-                          toast.info("Checking live Razorpay payment status...");
+                          toast.info(t("Checking live Razorpay payment status..."));
                           try {
                             if (order.orderId && !order.orderId.startsWith("TEST-")) {
                               const liveOrder = await fetchRiderOrder(order.orderId);
@@ -2738,7 +2766,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                                 unlockAudioContext();
                                 playSuccessChime();
                                 speakText("भुगतान प्राप्त हुआ।");
-                                toast.success(`✓ Payment Verified: ₹${codPayableAmount.toFixed(2)} received via Razorpay UPI!`);
+                                toast.success(
+                                  t("✓ Payment Verified: ₹{amount} received via Razorpay UPI!", {
+                                    amount: codPayableAmount.toFixed(2),
+                                  })
+                                );
                                 return;
                               }
                             }
@@ -2749,12 +2781,20 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                               unlockAudioContext();
                               playSuccessChime();
                               speakText("भुगतान प्राप्त हुआ।");
-                              toast.success(`✓ [Test Mode] Payment verified: ₹${codPayableAmount.toFixed(2)}!`);
+                              toast.success(
+                                t("✓ [Test Mode] Payment verified: ₹{amount}!", {
+                                  amount: codPayableAmount.toFixed(2),
+                                })
+                              );
                               return;
                             }
-                            toast.warning("Payment not detected yet. Ask customer to complete UPI payment, or tap 'Confirm Cash Received'.");
+                            toast.warning(
+                              t("Payment not detected yet. Ask customer to complete UPI payment, or tap 'Confirm Cash Received'.")
+                            );
                           } catch {
-                            toast.info("Status check: Please confirm with customer or tap 'Confirm Cash Received'.");
+                            toast.info(
+                              t("Status check: Please confirm with customer or tap 'Confirm Cash Received'.")
+                            );
                           } finally {
                             setIsCheckingPayment(false);
                           }
@@ -2762,7 +2802,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw className={`size-3.5 text-slate-700 ${isCheckingPayment ? "animate-spin" : ""}`} />
-                        <span>{isCheckingPayment ? "Verifying with Razorpay..." : "Check Live Payment Status (Razorpay)"}</span>
+                        <span>
+                          {isCheckingPayment
+                            ? t("Verifying with Razorpay...")
+                            : t("Check Live Payment Status (Razorpay)")}
+                        </span>
                       </button>
                     </div>
 
@@ -2772,7 +2816,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         <div className="w-full border-t border-slate-200" />
                       </div>
                       <div className="relative flex justify-center text-[10px] font-bold text-slate-400 uppercase">
-                        <span className="bg-white px-2">OR Physical Cash</span>
+                        <span className="bg-white px-2">{t("OR Physical Cash")}</span>
                       </div>
                     </div>
 
@@ -2793,13 +2837,21 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           setPaymentMethodUsed("cash");
                           unlockAudioContext();
                           playSuccessChime();
-                          toast.success(`✓ Cash collected: ₹${codPayableAmount.toFixed(2)} recorded in database!`);
+                          toast.success(
+                            t("✓ Cash collected: ₹{amount} recorded in database!", {
+                              amount: codPayableAmount.toFixed(2),
+                            })
+                          );
                         } catch (err: any) {
                           setIsPaymentConfirmed(true);
                           setPaymentMethodUsed("cash");
                           unlockAudioContext();
                           playSuccessChime();
-                          toast.success(`✓ Cash collected: ₹${codPayableAmount.toFixed(2)} recorded.`);
+                          toast.success(
+                            t("✓ Cash collected: ₹{amount} recorded.", {
+                              amount: codPayableAmount.toFixed(2),
+                            })
+                          );
                         } finally {
                           isActionLockedRef.current = false;
                           setIsCollectingCash(false);
@@ -2808,11 +2860,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       className="w-full h-12 rounded-full bg-slate-950 hover:bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-xs cursor-pointer disabled:opacity-60 disabled:pointer-events-none disabled:cursor-not-allowed"
                     >
                       <CheckCircle2 className="size-4 text-emerald-400" />
-                      <span>Confirm Cash Received (₹{codPayableAmount.toFixed(2)})</span>
+                      <span>
+                        {t("Confirm Cash Received (₹{amount})", {
+                          amount: codPayableAmount.toFixed(2),
+                        })}
+                      </span>
                     </button>
 
                     <p className="text-[10px] font-bold text-slate-400">
-                      Step 1 of 2: Customer Delivery OTP unlocks after payment
+                      {t("Step 1 of 2: Customer Delivery OTP unlocks after payment")}
                     </p>
                   </div>
 
@@ -2823,7 +2879,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                   >
                     <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                    <span>Navigate to Customer with Google Maps</span>
+                    <span>{t("Navigate to Customer with Google Maps")}</span>
                   </button>
 
                   {/* Secondary Call Customer Button */}
@@ -2833,12 +2889,16 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                   >
                     <Phone className="size-4 text-slate-700" />
-                    <span>Call Customer ({order.customerName || "Customer"})</span>
+                    <span>
+                      {t("Call Customer ({name})", {
+                        name: order.customerName || t("Customer"),
+                      })}
+                    </span>
                   </button>
 
                   {/* Reached at Customer Action Button */}
                   <SwipeActionButton
-                    label="Reached at Customer"
+                    label={t("Reached at Customer")}
                     color="darkNavy"
                     onConfirm={handleReachedAtCustomer}
                   />
@@ -2851,11 +2911,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       <div className="flex items-center gap-2">
                         <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
                         <span className="text-xs font-bold text-emerald-950">
-                          Payment Verified: ₹{codPayableAmount.toFixed(2)} ({paymentMethodUsed === "razorpay_upi" ? "Razorpay UPI" : "Cash"})
+                          {t("Payment Verified: ₹{amount} ({method})", {
+                            amount: codPayableAmount.toFixed(2),
+                            method: paymentMethodUsed === "razorpay_upi" ? t("Razorpay UPI") : t("Cash"),
+                          })}
                         </span>
                       </div>
                       <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                        Paid ✓
+                        {t("Paid ✓")}
                       </span>
                     </div>
                   ) : (
@@ -2863,11 +2926,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       <div className="flex items-center gap-2">
                         <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
                         <span className="text-xs font-bold text-emerald-950">
-                          Prepaid Order • Paid Online (No Cash to Collect)
+                          {t("Prepaid Order • Paid Online (No Cash to Collect)")}
                         </span>
                       </div>
                       <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                        Paid Online ✓
+                        {t("Paid Online ✓")}
                       </span>
                     </div>
                   )}
@@ -2876,10 +2939,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <div className="p-3.5 bg-white rounded-3xl border border-slate-200/90 flex items-center justify-between gap-3 shadow-xs">
                     <div className="min-w-0">
                       <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                        Customer Doorstep
+                        {t("Customer Doorstep")}
                       </span>
                       <p className="text-xs font-black text-slate-950 truncate">
-                        {order.customerName || "Customer"}
+                        {order.customerName || t("Customer")}
                       </p>
                       <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
                         {order.dropAddress || order.pickupAddress}
@@ -2889,8 +2952,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       type="button"
                       onClick={() => setShowCallModal(true)}
                       className="size-9 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 hover:bg-slate-100 active:scale-95 flex items-center justify-center shrink-0 shadow-2xs cursor-pointer"
-                      aria-label="Call Customer"
-                      title="Call Customer"
+                      aria-label={t("Call Customer")}
+                      title={t("Call Customer")}
                     >
                       <Phone className="size-4 text-slate-800" />
                     </button>
@@ -2903,7 +2966,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                   >
                     <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                    <span>Navigate to Customer with Google Maps</span>
+                    <span>{t("Navigate to Customer with Google Maps")}</span>
                   </button>
 
                   {/* 4. Doorstep Cloth Verification Stepper Card */}
@@ -2915,29 +2978,29 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         </div>
                         <div>
                           <h4 className="text-xs font-black text-slate-950 tracking-tight">
-                            Doorstep Cloth Verification
+                            {t("Doorstep Cloth Verification")}
                           </h4>
                           <p className="text-[10px] font-medium text-slate-500">
-                            Verify cleaned garments before handing over
+                            {t("Verify cleaned garments before handing over")}
                           </p>
                         </div>
                       </div>
                       <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                        Expected: {initialDoorstepPieces} pcs
+                        {t("Expected: {count} pcs", { count: initialDoorstepPieces })}
                       </span>
                     </div>
 
                     {/* Quantity Stepper */}
                     <div className="flex items-center justify-between bg-slate-50 p-2.5 rounded-2xl border border-slate-200/90">
                       <span className="text-xs font-bold text-slate-700">
-                        Delivered Pieces:
+                        {t("Delivered Pieces:")}
                       </span>
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => setDoorstepPieces((p) => Math.max(1, p - 1))}
                           className="size-8 rounded-xl bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 font-black text-base flex items-center justify-center active:scale-95 transition-all shadow-2xs cursor-pointer"
-                          aria-label="Decrease cloth count"
+                          aria-label={t("Decrease cloth count")}
                         >
                           -
                         </button>
@@ -2948,7 +3011,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           type="button"
                           onClick={() => setDoorstepPieces((p) => p + 1)}
                           className="size-8 rounded-xl bg-slate-950 text-white hover:bg-black font-black text-base flex items-center justify-center active:scale-95 transition-all shadow-2xs cursor-pointer"
-                          aria-label="Increase cloth count"
+                          aria-label={t("Increase cloth count")}
                         >
                           +
                         </button>
@@ -2964,7 +3027,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         className="mt-0.5 size-4 rounded text-slate-950 focus:ring-slate-900 border-slate-300"
                       />
                       <span className="text-[11px] font-bold text-slate-700 leading-snug">
-                        I have verified and handed over all cleaned garments to customer.
+                        {t("I have verified and handed over all cleaned garments to customer.")}
                       </span>
                     </label>
                   </div>
@@ -2973,9 +3036,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <RiderCustomerOtpInput
                     otpDigits={customerDeliveryOtpDigits}
                     setOtpDigits={setCustomerDeliveryOtpDigits}
-                    title="Customer Delivery OTP"
-                    subtitle="Ask 4-digit code from customer (कस्टमर से कोड पूछें)"
-                    hint="कस्टमर से 4-अंक का डिलीवरी कोड पूछें"
+                    title={t("Customer Delivery OTP")}
+                    subtitle={t("Ask 4-digit code from customer")}
+                    hint={t("Ask customer for 4-digit delivery code")}
                     onAutoSubmit={(code) => {
                       handleCompleteTrip(code);
                     }}
@@ -2983,7 +3046,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
                   {/* Reached at Customer Dark Navy Button */}
                   <SwipeActionButton
-                    label="Reached at Customer"
+                    label={t("Reached at Customer")}
                     color="darkNavy"
                     onConfirm={handleReachedAtCustomer}
                   />
@@ -2995,7 +3058,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                   >
                     <AlertTriangle className="size-4 text-amber-600" />
-                    <span>Need Help / Doorstep Issue</span>
+                    <span>{t("Need Help / Doorstep Issue")}</span>
                   </button>
                 </div>
               )}
@@ -3009,7 +3072,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               <div className="p-3.5 bg-white rounded-3xl border border-slate-200/90 flex items-center justify-between gap-3 shadow-xs">
                 <div className="min-w-0">
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                    Partner Store Handover
+                    {t("Partner Store Handover")}
                   </span>
                   <p className="text-xs font-black text-slate-950 truncate">
                     {partnerStoreName}
@@ -3022,8 +3085,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   type="button"
                   onClick={() => setShowCallModal(true)}
                   className="size-9 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 hover:bg-slate-100 active:scale-95 flex items-center justify-center shrink-0 shadow-2xs cursor-pointer"
-                  aria-label="Call Store"
-                  title="Call Store"
+                  aria-label={t("Call Store")}
+                  title={t("Call Store")}
                 >
                   <Phone className="size-4 text-slate-800" />
                 </button>
@@ -3036,13 +3099,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   </div>
                   <div className="space-y-1">
                     <span className="text-[10px] font-black uppercase tracking-widest text-amber-800 dark:text-amber-300 block">
-                      Handover Initiated • Clothes Dropped
+                      {t("Handover Initiated • Clothes Dropped")}
                     </span>
                     <h4 className="text-sm font-black text-slate-900">
-                      Waiting for {partnerStoreName} to start processing...
+                      {t("Waiting for {storeName} to start processing...", { storeName: partnerStoreName })}
                     </h4>
                     <p className="text-[11px] text-slate-600 font-medium max-w-xs mx-auto leading-relaxed">
-                      Aapne kapde dukan par de diye hain. Partner ke console me &ldquo;Start Washing & Processing&rdquo; click karne par ₹25 payout credit hoga aur live turnaround timer shuru hoga.
+                      {t('You have dropped the clothes at the store. Once the partner clicks "Start Washing & Processing" in their console, ₹25 payout will be credited and the live turnaround timer will begin.')}
                     </p>
                   </div>
 
@@ -3051,11 +3114,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     <div className="flex items-center gap-2">
                       <Package className="size-4 text-amber-600 shrink-0" />
                       <span className="text-xs font-black text-slate-900">
-                        Bag: {bagTagCode || "QP-BAG"} ({doorstepPieces} pcs)
+                        {t("Bag: {tag} ({count} pcs)", {
+                          tag: bagTagCode || "QP-BAG",
+                          count: doorstepPieces,
+                        })}
                       </span>
                     </div>
                     <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                      Awaiting Store
+                      {t("Awaiting Store")}
                     </span>
                   </div>
 
@@ -3074,9 +3140,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                               setCurrentLeg("store_to_customer");
                               unlockAudioContext();
                               playSuccessChime();
-                              toast.success("Partner Confirmed Handover! ₹25 Pickup Payout Credited.");
+                              toast.success(t("Partner Confirmed Handover! ₹25 Pickup Payout Credited."));
                             } else {
-                              toast("Partner store hasn't clicked 'Start Processing' yet. Refreshing...", {});
+                              toast(t("Partner store hasn't clicked 'Start Processing' yet. Refreshing..."), {});
                             }
                           } catch { }
                         }
@@ -3084,7 +3150,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-slate-50 text-slate-900 text-xs font-black border border-slate-200 shadow-2xs active:scale-95 transition-all cursor-pointer"
                     >
                       <RefreshCw className="size-3.5 text-slate-600 animate-spin-slow" />
-                      <span>Check Store Status</span>
+                      <span>{t("Check Store Status")}</span>
                     </button>
                   </div>
                 </div>
@@ -3093,13 +3159,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   {/* 2. Direct Handover Summary Card (No OTP needed for drop-off) */}
                   <div className="p-4 bg-slate-50 rounded-3xl border border-slate-200 text-center space-y-2">
                     <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                      Store Clothes Drop-Off
+                      {t("Store Clothes Drop-Off")}
                     </span>
                     <h4 className="text-sm font-black text-slate-900">
-                      Hand over clothes bag to {partnerStoreName}
+                      {t("Hand over clothes bag to {storeName}", { storeName: partnerStoreName })}
                     </h4>
                     <p className="text-[11px] text-slate-600 font-medium max-w-xs mx-auto leading-relaxed">
-                      Hand over sealed bag to store staff and tap below. Once partner clicks &ldquo;Start Processing&rdquo;, handover completes & ₹25 payout is credited.
+                      {t('Hand over sealed bag to store staff and tap below. Once partner clicks "Start Processing", handover completes & ₹25 payout is credited.')}
                     </p>
                   </div>
 
@@ -3109,15 +3175,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       <Package className="size-4.5 text-emerald-600 shrink-0" />
                       <div className="text-left">
                         <p className="text-xs font-black text-emerald-950">
-                          Sealed Bag: {bagTagCode || "QP-BAG"}
+                          {t("Sealed Bag: {tag}", { tag: bagTagCode || "QP-BAG" })}
                         </p>
                         <span className="text-[10px] font-bold text-emerald-700">
-                          {doorstepPieces} Garments Handed Over
+                          {t("{count} Garments Handed Over", { count: doorstepPieces })}
                         </span>
                       </div>
                     </div>
                     <span className="text-[10px] font-black text-emerald-800 bg-white px-2.5 py-1 rounded-full border border-emerald-200 shadow-2xs">
-                      Verified ✓
+                      {t("Verified ✓")}
                     </span>
                   </div>
 
@@ -3128,7 +3194,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     className="w-full h-13 rounded-full bg-slate-950 hover:bg-slate-900 text-white font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md cursor-pointer"
                   >
                     <Package className="size-4.5 text-yellow-400" />
-                    <span>Handover Clothes to Store Staff </span>
+                    <span>{t("Handover Clothes to Store Staff")}</span>
                   </button>
                 </>
               )}
@@ -3140,7 +3206,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
               >
                 <AlertTriangle className="size-4 text-amber-600" />
-                <span>Need Help / Store Issue</span>
+                <span>{t("Need Help / Store Issue")}</span>
               </button>
             </div>
           )}
@@ -3157,15 +3223,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     </div>
                     <div>
                       <h3 className="text-xs font-black text-slate-950 tracking-tight leading-tight">
-                        Washing & Steam Ironing at Store
+                        {t("Washing & Steam Ironing at Store")}
                       </h3>
                       <p className="text-[10.5px] font-medium text-slate-500">
-                        Trip active in background • Ready hone par siren bajega
+                        {t("Trip active in background • Siren will ring when ready")}
                       </p>
                     </div>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-black text-slate-700">
-                    IN CLEANING
+                    {t("IN CLEANING")}
                   </span>
                 </div>
 
@@ -3174,11 +3240,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
                     <span className="text-xs font-bold text-emerald-950">
-                      Pickup Payout Credited: ₹{(order.pickupLegPayout || safeFare / 2 || 35).toFixed(2)}
+                      {t("Pickup Payout Credited: ₹{amount}", {
+                        amount: (order.pickupLegPayout || safeFare / 2 || 35).toFixed(2),
+                      })}
                     </span>
                   </div>
                   <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                    ✓ Wallet
+                    {t("✓ Wallet")}
                   </span>
                 </div>
 
@@ -3187,10 +3255,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                       <Timer className="size-4 text-slate-600" />
-                      <span>Turnaround Countdown</span>
+                      <span>{t("Turnaround Countdown")}</span>
                     </div>
                     <span className="text-[10px] font-black text-slate-600 bg-white px-2 py-0.5 rounded-md border border-slate-200">
-                      {Math.round(processingTotalSecs / 60)} min SLA
+                      {t("{mins} min SLA", { mins: Math.round(processingTotalSecs / 60) })}
                     </span>
                   </div>
 
@@ -3199,7 +3267,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       {formatCountdown(processingRemainingSecs)}
                     </div>
                     <span className="text-xs font-bold text-slate-500">
-                      {processingRemainingSecs > 0 ? "Remaining" : "Almost Ready"}
+                      {processingRemainingSecs > 0 ? t("Remaining") : t("Almost Ready")}
                     </span>
                   </div>
 
@@ -3228,7 +3296,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/90 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                      Partner Laundry Store
+                      {t("Partner Laundry Store")}
                     </span>
                     <p className="text-xs font-black text-slate-950 truncate">
                       {partnerStoreName}
@@ -3241,8 +3309,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     type="button"
                     onClick={() => setShowCallModal(true)}
                     className="size-9 rounded-xl bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 active:scale-95 flex items-center justify-center shrink-0 shadow-2xs cursor-pointer"
-                    aria-label="Call Store"
-                    title="Call Store"
+                    aria-label={t("Call Store")}
+                    title={t("Call Store")}
                   >
                     <Phone className="size-4 text-slate-800" />
                   </button>
@@ -3255,13 +3323,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     type="button"
                     onClick={() => {
                       triggerHaptic(40);
-                      toast.info("Trip active rahegi! Dashboard par ja rahe hain");
+                      toast.info(t("Trip will stay active! Going to Dashboard"));
                       navigate({ to: "/dashboard" });
                     }}
                     className="w-full h-12 rounded-full bg-slate-950 hover:bg-slate-800 text-white font-black text-xs flex items-center justify-center gap-2 active:scale-98 transition-all cursor-pointer shadow-xs"
                   >
                     <Home className="size-4 text-white" />
-                    <span>Go to Dashboard (Trip Active in Background)</span>
+                    <span>{t("Go to Dashboard (Trip Active in Background)")}</span>
                   </button>
 
                   {/* Secondary: Check If Clothes Are Ready Early */}
@@ -3272,7 +3340,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         unlockAudioContext();
                         playSuccessChime();
                         speakLaundryReadyForDelivery();
-                        toast.success("Test Laundry Ready! Collect from Store.");
+                        toast.success(t("Test Laundry Ready! Collect from Store."));
                         setStage("ready_pickup_store");
                         return;
                       }
@@ -3287,19 +3355,19 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           unlockAudioContext();
                           playSuccessChime();
                           speakLaundryReadyForDelivery();
-                          toast.success("Order Ready! Collect from Store.");
+                          toast.success(t("Order Ready! Collect from Store."));
                           setStage("ready_pickup_store");
                         } else {
-                          toast.info("Partner is currently processing clothes.");
+                          toast.info(t("Partner is currently processing clothes."));
                         }
                       } catch {
-                        toast.info("Checking partner status...");
+                        toast.info(t("Checking partner status..."));
                       }
                     }}
                     className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                   >
                     <Clock className="size-4 text-slate-600" />
-                    <span>Check If Clothes Are Ready Early</span>
+                    <span>{t("Check If Clothes Are Ready Early")}</span>
                   </button>
 
                   {/* Exit Gate Action: Unable to Deliver / Leave Trip at Store */}
@@ -3309,7 +3377,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                   >
                     <AlertTriangle className="size-4 text-amber-600" />
-                    <span>Unable to Deliver / Leave Trip at Store</span>
+                    <span>{t("Unable to Deliver / Leave Trip at Store")}</span>
                   </button>
                 </div>
               </div>
@@ -3328,15 +3396,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     </div>
                     <div>
                       <h3 className="text-xs font-black text-slate-950 tracking-tight leading-tight">
-                        Clothes Ready • Store Dispatch
+                        {t("Clothes Ready • Store Dispatch")}
                       </h3>
                       <p className="text-[10.5px] font-medium text-slate-500">
-                        Show Dispatch OTP to Store Partner
+                        {t("Show Dispatch OTP to Store Partner")}
                       </p>
                     </div>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-black text-emerald-800">
-                    DISPATCH OTP
+                    {t("DISPATCH OTP")}
                   </span>
                 </div>
 
@@ -3344,10 +3412,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 <div className="p-4 sm:p-5 bg-slate-950 rounded-3xl border-2 border-yellow-500 shadow-lg text-center space-y-3">
                   <div className="flex items-center justify-between px-1">
                     <span className="text-[10px] font-black text-yellow-400 uppercase tracking-widest block">
-                      CAPTAIN DISPATCH OTP
+                      {t("CAPTAIN DISPATCH OTP")}
                     </span>
                     <span className="text-[10px] font-bold text-slate-300">
-                      Tell to Partner
+                      {t("Tell to Partner")}
                     </span>
                   </div>
 
@@ -3373,17 +3441,17 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         triggerHaptic(20);
                         const code = (captainDispatchOtp || order.dispatchOtp || "4821").slice(0, 4);
                         navigator.clipboard.writeText(code);
-                        toast.success(`Copied Dispatch OTP: ${code}`);
+                        toast.success(t("Copied Dispatch OTP: {code}", { code }));
                       }}
                       className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-yellow-400 text-xs font-bold border border-yellow-500/40 transition-all cursor-pointer"
                     >
                       <Copy className="size-3" />
-                      <span>Copy Code</span>
+                      <span>{t("Copy Code")}</span>
                     </button>
                   </div>
 
                   <p className="text-[11px] text-slate-300 font-medium max-w-xs mx-auto leading-relaxed pt-1">
-                    Partner will enter this 4-digit code in their Partner Console to release packed clothes and dispatch the order.
+                    {t("Partner will enter this 4-digit code in their Partner Console to release packed clothes and dispatch the order.")}
                   </p>
                 </div>
 
@@ -3391,7 +3459,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/90 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                      Partner Store
+                      {t("Partner Store")}
                     </span>
                     <p className="text-xs font-black text-slate-950 truncate">
                       {partnerStoreName}
@@ -3404,8 +3472,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     type="button"
                     onClick={() => setShowCallModal(true)}
                     className="size-9 rounded-xl bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 active:scale-95 flex items-center justify-center shrink-0 shadow-2xs cursor-pointer"
-                    aria-label="Call Store"
-                    title="Call Store"
+                    aria-label={t("Call Store")}
+                    title={t("Call Store")}
                   >
                     <Phone className="size-4 text-slate-800" />
                   </button>
@@ -3418,12 +3486,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                 >
                   <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                  <span>Navigate to Store with Google Maps</span>
+                  <span>{t("Navigate to Store with Google Maps")}</span>
                 </button>
 
                 {/* 4. Action Button: Swipe to Start Delivery to Customer */}
                 <SwipeActionButton
-                  label="Dispatch Done • Go to Customer"
+                  label={t("Dispatch Done • Go to Customer")}
                   color="darkNavy"
                   onConfirm={handleStartCustomerDelivery}
                 />
@@ -3435,7 +3503,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   className="w-full h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all cursor-pointer border border-slate-300"
                 >
                   <CheckCircle2 className="size-4 text-emerald-600" />
-                  <span>Dispatch Verified • Start Customer Delivery →</span>
+                  <span>{t("Dispatch Verified • Start Customer Delivery →")}</span>
                 </button>
 
                 {/* Emergency Exit Gate */}
@@ -3445,7 +3513,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
                 >
                   <AlertTriangle className="size-4 text-amber-600" />
-                  <span>Unable to Deliver / Reassign</span>
+                  <span>{t("Unable to Deliver / Reassign")}</span>
                 </button>
               </div>
             </div>
@@ -3473,13 +3541,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               <div className="p-4 bg-white rounded-3xl border border-slate-200/90 shadow-xs flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">
-                    Estimated Earning
+                    {t("Estimated Earning")}
                   </span>
                   <div className="text-3xl sm:text-4xl font-black font-mono text-emerald-600 tracking-tight mt-0.5">
                     ₹{safeFare.toFixed(2)}
                   </div>
                   <p className="text-[11px] font-bold text-slate-600 mt-1">
-                    100% Payout Received · No Commission
+                    {t("100% Payout Received · No Commission")}
                   </p>
                 </div>
 
@@ -3488,9 +3556,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <div className="flex flex-col items-center justify-center text-center">
                     <ShieldCheck className="size-5 text-[#1E40AF]" />
                     <span className="text-[7.5px] font-black uppercase tracking-tight leading-tight">
-                      0% Commission
+                      {t("0% Commission")}
                     </span>
-                    <span className="text-[6.5px] font-bold">Lifetime Guarantee</span>
+                    <span className="text-[6.5px] font-bold">{t("Lifetime Guarantee")}</span>
                   </div>
                 </div>
               </div>
@@ -3498,7 +3566,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               {/* Card 2: Rate your Customer */}
               <div className="p-4 bg-white rounded-3xl border border-slate-200/90 shadow-xs space-y-3 text-center">
                 <h3 className="text-sm font-black text-slate-950">
-                  Rate your Customer
+                  {t("Rate your Customer")}
                 </h3>
 
                 {/* 5 Big Gold Stars */}
@@ -3509,7 +3577,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       type="button"
                       onClick={() => handleRatingChange(star)}
                       className="p-1 active:scale-125 transition-transform cursor-pointer"
-                      title={`${star} Star`}
+                      title={t("{count} Star", { count: star })}
                     >
                       <Star
                         className={`size-8 ${star <= customerRating
@@ -3523,22 +3591,35 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
                 {/* Reaction Badge */}
                 <div className="inline-block px-3 py-1 bg-amber-50 text-amber-900 font-black text-xs rounded-full border border-amber-300">
-                  {ratingReaction}
+                  {ratingReaction === "EXCELLENT"
+                    ? t("EXCELLENT")
+                    : ratingReaction === "VERY GOOD"
+                      ? t("VERY GOOD")
+                      : ratingReaction === "GOOD"
+                        ? t("GOOD")
+                        : ratingReaction === "AVERAGE"
+                          ? t("AVERAGE")
+                          : t("POOR")}
                 </div>
 
                 {/* Quick Feedback Chips */}
                 <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-                  {["Timely", "Polite", "Professional", "Other"].map((tag) => {
-                    const isSelected = selectedRatingTags.includes(tag);
+                  {[
+                    { value: "Timely", label: t("Timely") },
+                    { value: "Polite", label: t("Polite") },
+                    { value: "Professional", label: t("Professional") },
+                    { value: "Other", label: t("Other") },
+                  ].map((tag) => {
+                    const isSelected = selectedRatingTags.includes(tag.value);
                     return (
                       <button
-                        key={tag}
+                        key={tag.value}
                         type="button"
                         onClick={() => {
                           if (isSelected) {
-                            setSelectedRatingTags(selectedRatingTags.filter((t) => t !== tag));
+                            setSelectedRatingTags(selectedRatingTags.filter((t) => t !== tag.value));
                           } else {
-                            setSelectedRatingTags([...selectedRatingTags, tag]);
+                            setSelectedRatingTags([...selectedRatingTags, tag.value]);
                           }
                           triggerHaptic(20);
                         }}
@@ -3547,7 +3628,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                             : "bg-slate-50 text-slate-700 border border-slate-200"
                           }`}
                       >
-                        {tag}
+                        {tag.label}
                       </button>
                     );
                   })}
@@ -3567,7 +3648,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 }}
                 className="w-full h-13 rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-base flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer border border-yellow-500"
               >
-                <span>Done</span>
+                <span>{t("Done")}</span>
                 <Check className="size-5 stroke-[2.5]" />
               </button>
             </div>
@@ -3583,7 +3664,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             <div className="flex items-center justify-between p-4 border-b border-neutral-100">
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full bg-[#00C853]" />
-                <h3 className="text-sm font-black text-neutral-900">Chat with {order.customerName || "Mohd"}</h3>
+                <h3 className="text-sm font-black text-neutral-900">
+                  {t("Chat with {name}", { name: order.customerName || t("Customer") })}
+                </h3>
               </div>
               <button
                 type="button"
@@ -3616,18 +3699,21 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
             {/* Quick Reply Chips */}
             <div className="flex gap-2 p-2 px-3 overflow-x-auto border-t border-neutral-100 bg-neutral-50">
-              {["I am on my way", "I have arrived at pickup", "Please come down", "Traffic delay"].map(
-                (quick, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSendChat(quick)}
-                    className="px-3 py-1 bg-white border border-neutral-200 rounded-full text-[11px] font-bold text-neutral-700 whitespace-nowrap active:scale-95 shadow-xs cursor-pointer"
-                  >
-                    {quick}
-                  </button>
-                )
-              )}
+              {[
+                t("I am on my way"),
+                t("I have arrived at pickup"),
+                t("Please come down"),
+                t("Traffic delay"),
+              ].map((quick, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => handleSendChat(quick)}
+                  className="px-3 py-1 bg-white border border-neutral-200 rounded-full text-[11px] font-bold text-neutral-700 whitespace-nowrap active:scale-95 shadow-xs cursor-pointer"
+                >
+                  {quick}
+                </button>
+              ))}
             </div>
 
             {/* Input Form */}
@@ -3640,7 +3726,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             >
               <input
                 type="text"
-                placeholder="Type a message..."
+                placeholder={t("Type a message...")}
                 value={inputMsg}
                 onChange={(e) => setInputMsg(e.target.value)}
                 className="flex-1 h-10 px-3.5 bg-neutral-100 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#2563EB]"
@@ -3665,13 +3751,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
 
             <div>
-              <h3 className="text-base font-black text-neutral-900">Contact {activeDestTitle || order.customerName || "Customer"}</h3>
+              <h3 className="text-base font-black text-neutral-900">
+                {t("Contact {name}", { name: activeDestTitle || order.customerName || t("Customer") })}
+              </h3>
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 mt-2 text-[11px] font-bold">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>QuickPress Privacy Shield</span>
+                <span>{t("QuickPress Privacy Shield")}</span>
               </div>
               <p className="text-xs font-mono font-bold text-neutral-700 mt-2">{activeDestPhone || order.customerPhone || "+91 98••• ••210"}</p>
-              <p className="text-[11px] text-neutral-400 mt-0.5">Phone number is protected & masked</p>
+              <p className="text-[11px] text-neutral-400 mt-0.5">{t("Phone number is protected & masked")}</p>
             </div>
 
             <div className="space-y-2 pt-1">
@@ -3681,24 +3769,24 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   onClick={() => setShowCallModal(false)}
                   className="flex-1 h-11 bg-neutral-100 font-bold text-xs rounded-xl text-neutral-700 hover:bg-neutral-200 transition-colors cursor-pointer"
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setShowCallModal(false);
-                    toast.info("Connecting via QuickPress Privacy Call Bridge (Customer phone is shielded )");
+                    toast.info(t("Connecting via QuickPress Privacy Call Bridge (Customer phone is shielded)"));
                     const phone = activeDestPhone || order.customerPhone;
                     if (phone && !phone.includes("••")) {
                       window.open(`tel:${phone.replace(/\s/g, "")}`);
                     } else {
-                      toast.success("Privacy Call: Patching through via virtual bridge");
+                      toast.success(t("Privacy Call: Patching through via virtual bridge"));
                     }
                   }}
                   className="flex-1 h-11 bg-[#00C853] hover:bg-[#00B248] text-white font-black text-xs rounded-xl shadow-md shadow-emerald-500/25 flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                 >
                   <Phone className="w-4 h-4 fill-white" />
-                  <span>Call Securely</span>
+                  <span>{t("Call Securely")}</span>
                 </button>
               </div>
 
@@ -3712,7 +3800,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 className="w-full h-11 bg-[#25D366] hover:bg-[#20BA5A] text-white font-black text-xs rounded-xl shadow-md shadow-green-500/25 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4 fill-white" />
-                <span>Message on WhatsApp</span>
+                <span>{t("Message on WhatsApp")}</span>
               </button>
             </div>
           </div>
@@ -3738,9 +3826,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         phaseLabel={
           currentLeg === "pickup_to_store"
             ? stage === "in_trip"
-              ? "To Partner Store"
-              : "To Customer Pickup"
-            : "To Customer Delivery"
+              ? t("To Partner Store")
+              : t("To Customer Pickup")
+            : t("To Customer Delivery")
         }
         onArrived={() => {
           setShowVoiceNavModal(false);
@@ -3845,9 +3933,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-base font-black text-slate-900">Confirmation</h3>
+              <h3 className="text-base font-black text-slate-900">{t("Confirmation")}</h3>
               <p className="text-xs text-slate-600 font-medium">
-                Have you arrived at the customer's location?
+                {t("Have you arrived at the customer's location?")}
               </p>
             </div>
 
@@ -3857,7 +3945,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 onClick={() => setShowArrivedConfirmModal(false)}
                 className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
-                No
+                {t("No")}
               </button>
               <button
                 type="button"
@@ -3867,7 +3955,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 }}
                 className="w-full h-11 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer shadow-md border border-yellow-500"
               >
-                Yes
+                {t("Yes")}
               </button>
             </div>
           </div>
@@ -3883,9 +3971,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-base font-black text-slate-900">Store Handover Confirmation</h3>
+              <h3 className="text-base font-black text-slate-900">{t("Store Handover Confirmation")}</h3>
               <p className="text-xs text-slate-600 font-medium">
-                Have you arrived at {partnerStoreName} to handover clothes?
+                {t("Have you arrived at {storeName} to handover clothes?", { storeName: partnerStoreName })}
               </p>
             </div>
 
@@ -3895,7 +3983,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 onClick={() => setShowHandoverConfirmModal(false)}
                 className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
-                No
+                {t("No")}
               </button>
               <button
                 type="button"
@@ -3905,7 +3993,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 }}
                 className="w-full h-11 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer shadow-md border border-yellow-500"
               >
-                Yes, Handover
+                {t("Yes, Handover")}
               </button>
             </div>
           </div>
@@ -3921,12 +4009,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-lg font-black text-slate-900">Move to Pickup Zone</h3>
+              <h3 className="text-lg font-black text-slate-900">{t("Move to Pickup Zone")}</h3>
               <p className="text-xs text-slate-600 font-medium">
-                You are <span className="font-black text-amber-700">{distanceMeters} m away</span> from the customer's pickup point.
+                {t("You are")} <span className="font-black text-amber-700">{t("{m} m away", { m: distanceMeters })}</span> {t("from the customer's pickup point.")}
               </p>
               <p className="text-[11px] text-slate-500">
-                Please move closer (within 50 meters) to confirm arrival.
+                {t("Please move closer (within 50 meters) to confirm arrival.")}
               </p>
             </div>
 
@@ -3940,7 +4028,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 className="w-full h-12 bg-[#00C853] hover:bg-[#00E676] text-slate-950 font-black text-sm rounded-2xl shadow-md flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer"
               >
                 <Navigation className="w-4 h-4 fill-slate-950 stroke-none" />
-                <span>Go to pickup (GPS Navigation)</span>
+                <span>{t("Go to pickup (GPS Navigation)")}</span>
               </button>
 
               <button
@@ -3954,7 +4042,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-2xl flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
               >
                 <KeyRound className="w-3.5 h-3.5" />
-                <span>Enter OTP to start ride (Manual bypass)</span>
+                <span>{t("Enter OTP to start ride (Manual bypass)")}</span>
               </button>
             </div>
           </div>
@@ -3971,9 +4059,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               onClick={() => {
                 triggerHaptic(30);
                 if (stage === "arrived_pickup") {
-                  toast.info("Aap pickup location par hain. Customer se OTP lekar ride start karein.");
+                  toast.info(t("You are at the pickup location. Get the OTP from the customer to start the ride."));
                 } else if (dedicatedOtpMode === "delivery") {
-                  toast.info("Aap delivery location par hain. OTP verify karke ride complete karein.");
+                  toast.info(t("You are at the delivery location. Verify the OTP to complete the ride."));
                 } else {
                   setShowDedicatedOtpScreen(false);
                 }
@@ -3981,15 +4069,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               className="flex items-center gap-2 text-slate-900 font-black text-sm active:scale-95 cursor-pointer"
             >
               <ArrowLeft className="size-5 stroke-[2.5]" />
-              <span>{dedicatedOtpMode === "pickup" ? "Start Ride" : "Complete Ride"}</span>
+              <span>{dedicatedOtpMode === "pickup" ? t("Start Ride") : t("Complete Ride")}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowCallModal(true)}
               className="flex items-center justify-center size-9 rounded-full bg-black text-[#FACC15] hover:bg-neutral-800 active:scale-95 transition-all cursor-pointer shadow-xs"
-              aria-label="Call Customer"
-              title="Call Customer"
+              aria-label={t("Call Customer")}
+              title={t("Call Customer")}
             >
               <Phone className="size-4 fill-[#FACC15] text-[#FACC15]" />
             </button>
@@ -4005,9 +4093,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 </div>
               </div>
               <div className="text-center space-y-1">
-                <h3 className="text-lg font-black text-slate-900">Updating Status...</h3>
+                <h3 className="text-lg font-black text-slate-900">{t("Updating Status...")}</h3>
                 <p className="text-xs text-slate-500 font-medium">
-                  Verifying OTP and securing custody with cloud ledger
+                  {t("Verifying OTP and securing custody with cloud ledger")}
                 </p>
               </div>
             </div>
@@ -4016,26 +4104,30 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               <div className="space-y-5 pt-2">
                 {/* 1. Black Order ID Bar (Screenshot Reference) */}
                 <div className="flex items-center justify-between px-3.5 py-2.5 bg-black text-white rounded-xl text-xs font-mono font-bold shadow-xs">
-                  <span>Order ID: {order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : "LIVE")}</span>
+                  <span>
+                    {t("Order ID: {code}", {
+                      code: order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : t("LIVE")),
+                    })}
+                  </span>
                   <span className="text-[#FACC15] font-black">₹{safeFare.toFixed(2)}</span>
                 </div>
 
                 {/* 2. Customer Pill (Screenshot Reference: [Auto]  Customer Name) */}
                 <div className="flex justify-center">
                   <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 text-white rounded-full text-xs font-bold shadow-xs">
-                    <span className="text-[#FACC15] font-black">[Auto]</span>
+                    <span className="text-[#FACC15] font-black">{t("[Auto]")}</span>
                     <User className="size-3.5 text-white" />
-                    <span>{order.customerName || "Customer"}</span>
+                    <span>{order.customerName || t("Customer")}</span>
                   </div>
                 </div>
 
                 {/* 3. Heading & Subtitle */}
                 <div className="space-y-1 text-center pt-2">
-                  <h2 className="text-2xl font-black text-slate-950 tracking-tight">Enter OTP</h2>
+                  <h2 className="text-2xl font-black text-slate-950 tracking-tight">{t("Enter OTP")}</h2>
                   <p className="text-xs font-bold text-slate-500">
                     {dedicatedOtpMode === "pickup"
-                      ? "Please ask customer for OTP"
-                      : "Please ask customer for Delivery OTP"}
+                      ? t("Please ask customer for OTP")
+                      : t("Please ask customer for Delivery OTP")}
                   </p>
                 </div>
 
@@ -4075,7 +4167,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
                 {/* 5. Instruction text */}
                 <p className="text-center text-[11px] text-slate-500 font-medium max-w-xs mx-auto leading-relaxed pt-2">
-                  Ask the customer for the 4 digit OTP shown on their screen to start the ride
+                  {t("Ask the customer for the 4 digit OTP shown on their screen to start the ride")}
                 </p>
               </div>
 
@@ -4088,13 +4180,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     if (code.length === 4) {
                       handleVerifyDedicatedOtp(code);
                     } else {
-                      toast.error("Please enter complete 4 digits");
+                      toast.error(t("Please enter complete 4 digits"));
                     }
                   }}
                   disabled={dedicatedOtpDigits.some((d) => !d)}
                   className="w-full h-13 rounded-full bg-[#FACC15] hover:bg-yellow-400 disabled:bg-slate-200 disabled:text-slate-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer border border-yellow-500"
                 >
-                  <span>Submit OTP</span>
+                  <span>{t("Submit OTP")}</span>
                   <ArrowRight className="size-4 text-slate-950 stroke-[2.5]" />
                 </button>
               </div>
@@ -4112,9 +4204,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-base font-black text-slate-900">Use QuickPress Maps?</h3>
+              <h3 className="text-base font-black text-slate-900">{t("Use QuickPress Maps?")}</h3>
               <p className="text-xs text-slate-600 font-medium">
-                Get accurate turn-by-turn navigation and Hindi/English voice guidance.
+                {t("Get accurate turn-by-turn navigation and Hindi/English voice guidance.")}
               </p>
             </div>
 
@@ -4127,7 +4219,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 }}
                 className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
-                No, thanks
+                {t("No, thanks")}
               </button>
               <button
                 type="button"
@@ -4137,7 +4229,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 }}
                 className="w-full h-11 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer shadow-md border border-yellow-500"
               >
-                Go To Maps
+                {t("Go To Maps")}
               </button>
             </div>
           </div>
@@ -4153,9 +4245,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-base font-black text-slate-900">Confirmation</h3>
+              <h3 className="text-base font-black text-slate-900">{t("Confirmation")}</h3>
               <p className="text-xs text-slate-600 font-medium">
-                Are you sure you want to complete the trip?
+                {t("Are you sure you want to complete the trip?")}
               </p>
             </div>
 
@@ -4165,7 +4257,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 onClick={() => setShowCompleteRideConfirmation(false)}
                 className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
-                No
+                {t("No")}
               </button>
               <button
                 type="button"
@@ -4181,7 +4273,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 }}
                 className="w-full h-11 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer shadow-md border border-yellow-500"
               >
-                Yes
+                {t("Yes")}
               </button>
             </div>
           </div>
@@ -4194,7 +4286,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           {/* Top Bar */}
           <div className="flex items-center justify-between p-4 border-b border-slate-200">
             <div className="w-10" />
-            <h2 className="text-base font-black text-slate-900">Payments</h2>
+            <h2 className="text-base font-black text-slate-900">{t("Payments")}</h2>
             <div className="w-10" />
           </div>
 
@@ -4203,14 +4295,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               {/* Big Fare Card */}
               <div className="p-6 rounded-3xl bg-neutral-50 border border-neutral-200 shadow-sm space-y-2">
                 <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider block">
-                  Total Fare to Collect
+                  {t("Total Fare to Collect")}
                 </span>
                 <div className="text-4xl font-black font-mono text-neutral-950">
                   ₹ {safeFare.toFixed(1)}
                 </div>
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Double-Entry Ledger Verified</span>
+                  <span>{t("Double-Entry Ledger Verified")}</span>
                 </div>
               </div>
 
@@ -4218,20 +4310,20 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               {isQrGenerated ? (
                 <div className="p-4 bg-white rounded-3xl border-2 border-emerald-400 shadow-lg space-y-3 animate-in zoom-in-95 duration-200">
                   <span className="text-xs font-black text-slate-900 block">
-                    Scan with any UPI App (GPay, PhonePe, Paytm)
+                    {t("Scan with any UPI App (GPay, PhonePe, Paytm)")}
                   </span>
                   <div className="w-48 h-48 mx-auto bg-white p-2 border border-slate-200 rounded-2xl flex items-center justify-center shadow-inner">
                     <img
                       src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
                         `upi://pay?pa=quickpress@icici&pn=QuickPress&am=${safeFare.toFixed(2)}&cu=INR&tn=Order-${order.orderId}`
                       )}`}
-                      alt="Payment UPI QR"
+                      alt={t("Payment UPI QR")}
                       className="w-full h-full object-contain"
                     />
                   </div>
                   <div className="flex items-center justify-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 py-1.5 px-3 rounded-full">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Live Dynamic UPI QR Active</span>
+                    <span>{t("Live Dynamic UPI QR Active")}</span>
                   </div>
                 </div>
               ) : null}
@@ -4247,14 +4339,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   className="w-full h-13 rounded-2xl bg-[#00C853] hover:bg-[#00E676] text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer"
                 >
                   <QrCode className="w-5 h-5" />
-                  <span>{isQrGenerated ? "Hide QR Code" : "Generate QR Code"}</span>
+                  <span>{isQrGenerated ? t("Hide QR Code") : t("Generate QR Code")}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => {
                     setIsCashCollected(true);
-                    toast.success("Cash collected successfully!");
+                    toast.success(t("Cash collected successfully!"));
                     triggerHaptic(30);
                   }}
                   className={`w-full h-12 rounded-2xl border-2 font-black text-sm flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer ${isCashCollected
@@ -4263,7 +4355,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     }`}
                 >
                   <Check className="w-4 h-4" />
-                  <span>{isCashCollected ? "✓ Cash Collected" : "Collect Cash"}</span>
+                  <span>{isCashCollected ? t("✓ Cash Collected") : t("Collect Cash")}</span>
                 </button>
               </div>
             </div>
@@ -4281,7 +4373,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 }}
                 className="w-full h-13 rounded-full bg-slate-950 hover:bg-slate-800 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xs active:scale-95 transition-all cursor-pointer"
               >
-                <span>Proceed to Delivery OTP</span>
+                <span>{t("Proceed to Delivery OTP")}</span>
                 <ArrowRight className="size-4 text-white" />
               </button>
             </div>
@@ -4294,7 +4386,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 animate-in fade-in duration-200">
           {/* Top Bar: Left "Order Complete", Right "[ Help]" button */}
           <div className="flex items-center justify-between p-4 bg-white border-b border-slate-200 shadow-2xs">
-            <h2 className="text-base font-black text-slate-950">Order Complete</h2>
+            <h2 className="text-base font-black text-slate-950">{t("Order Complete")}</h2>
             <button
               type="button"
               onClick={() => {
@@ -4304,7 +4396,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 transition-all cursor-pointer shadow-2xs"
             >
               <Headphones className="size-3.5 text-slate-700" />
-              <span>Help</span>
+              <span>{t("Help")}</span>
             </button>
           </div>
 
@@ -4314,13 +4406,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               <div className="p-4 bg-white rounded-3xl border border-slate-200 shadow-sm flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">
-                    Estimated Earning
+                    {t("Estimated Earning")}
                   </span>
                   <div className="text-3xl sm:text-4xl font-black font-mono text-emerald-600 tracking-tight mt-0.5">
                     ₹{safeFare.toFixed(2)}
                   </div>
                   <p className="text-[11px] font-bold text-slate-600 mt-1">
-                    100% Payout Received · No Commission
+                    {t("100% Payout Received · No Commission")}
                   </p>
                 </div>
 
@@ -4329,9 +4421,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <div className="flex flex-col items-center justify-center text-center">
                     <ShieldCheck className="size-5 text-[#1E40AF]" />
                     <span className="text-[7.5px] font-black uppercase tracking-tight leading-tight">
-                      0% Commission
+                      {t("0% Commission")}
                     </span>
-                    <span className="text-[6.5px] font-bold">Lifetime Guarantee</span>
+                    <span className="text-[6.5px] font-bold">{t("Lifetime Guarantee")}</span>
                   </div>
                 </div>
               </div>
@@ -4339,7 +4431,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               {/* Card 2: Rate your Customer */}
               <div className="p-4 bg-white rounded-3xl border border-slate-200 shadow-sm space-y-3 text-center">
                 <h3 className="text-sm font-black text-slate-950">
-                  Rate your Customer
+                  {t("Rate your Customer")}
                 </h3>
 
                 {/* 5 Big Gold Stars */}
@@ -4350,7 +4442,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       type="button"
                       onClick={() => handleRatingChange(star)}
                       className="p-1 active:scale-125 transition-transform cursor-pointer"
-                      title={`${star} Star`}
+                      title={t("{count} Star", { count: star })}
                     >
                       <Star
                         className={`size-8.5 ${star <= customerRating
@@ -4364,22 +4456,35 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
                 {/* Reaction Badge */}
                 <div className="inline-block px-3 py-1 bg-amber-50 text-amber-900 font-black text-xs rounded-full border border-amber-300">
-                  {ratingReaction}
+                  {ratingReaction === "EXCELLENT"
+                    ? t("EXCELLENT")
+                    : ratingReaction === "VERY GOOD"
+                      ? t("VERY GOOD")
+                      : ratingReaction === "GOOD"
+                        ? t("GOOD")
+                        : ratingReaction === "AVERAGE"
+                          ? t("AVERAGE")
+                          : t("POOR")}
                 </div>
 
                 {/* Quick Feedback Chips */}
                 <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-                  {["Timely", "Polite", "Professional", "Other"].map((tag) => {
-                    const isSelected = selectedRatingTags.includes(tag);
+                  {[
+                    { value: "Timely", label: t("Timely") },
+                    { value: "Polite", label: t("Polite") },
+                    { value: "Professional", label: t("Professional") },
+                    { value: "Other", label: t("Other") },
+                  ].map((tag) => {
+                    const isSelected = selectedRatingTags.includes(tag.value);
                     return (
                       <button
-                        key={tag}
+                        key={tag.value}
                         type="button"
                         onClick={() => {
                           if (isSelected) {
-                            setSelectedRatingTags(selectedRatingTags.filter((t) => t !== tag));
+                            setSelectedRatingTags(selectedRatingTags.filter((t) => t !== tag.value));
                           } else {
-                            setSelectedRatingTags([...selectedRatingTags, tag]);
+                            setSelectedRatingTags([...selectedRatingTags, tag.value]);
                           }
                           triggerHaptic(20);
                         }}
@@ -4388,7 +4493,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                             : "bg-slate-50 text-slate-700 border border-slate-200"
                           }`}
                       >
-                        {tag}
+                        {tag.label}
                       </button>
                     );
                   })}
@@ -4407,7 +4512,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 }}
                 className="text-xs font-black text-amber-700 hover:text-amber-800 underline decoration-amber-400 underline-offset-4 cursor-pointer"
               >
-                Detailed 360° Review (Rate Store & Customer)
+                {t("Detailed 360° Review (Rate Store & Customer)")}
               </button>
             </div>
 
@@ -4428,7 +4533,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         storeFeedback: "Fast handover at laundry store",
                         storeTags: ["Fast Handover", "Ready on Time"],
                       });
-                      toast.success("Ratings submitted! Customer & Store reputations updated.");
+                      toast.success(t("Ratings submitted! Customer & Store reputations updated."));
                     }
                   } catch (e) {
                     console.warn("Rider quick review submission failed", e);
@@ -4442,7 +4547,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 }}
                 className="w-full h-13 rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-base flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer border border-yellow-500"
               >
-                <span>Done</span>
+                <span>{t("Done")}</span>
                 <Check className="size-5 stroke-[2.5]" />
               </button>
             </div>

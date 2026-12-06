@@ -23,6 +23,7 @@ import {
   type RouteBatchSummary,
 } from "@/api/rider/rider-orders-api";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n";
 
 interface SmartRouteBatchModalProps {
   isOpen: boolean;
@@ -35,6 +36,7 @@ export function SmartRouteBatchModal({
   onClose,
   currentCoords,
 }: SmartRouteBatchModalProps) {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"stops" | "inventory">("stops");
   const [isLoading, setIsLoading] = useState(false);
   const [isUpdatingPriority, setIsUpdatingPriority] = useState(false);
@@ -46,7 +48,7 @@ export function SmartRouteBatchModal({
       const data = await fetchRouteBatch(currentCoords?.lat, currentCoords?.lng);
       setBatchData(data);
     } catch {
-      toast.error("Could not load route batch. Using local active orders.");
+      toast.error(t("Could not load route batch. Using local active orders."));
     } finally {
       setIsLoading(false);
     }
@@ -56,10 +58,10 @@ export function SmartRouteBatchModal({
     setIsUpdatingPriority(true);
     try {
       await prioritizeRouteStop(orderId, stopType);
-      toast.success("Stop moved to next priority!");
+      toast.success(t("Stop moved to next priority!"));
       await loadBatch();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to prioritize stop");
+      toast.error(err?.message || t("Failed to prioritize stop"));
     } finally {
       setIsUpdatingPriority(false);
     }
@@ -69,10 +71,10 @@ export function SmartRouteBatchModal({
     setIsUpdatingPriority(true);
     try {
       await clearRouteStopPriority();
-      toast.success("Route reset to optimal geographic order");
+      toast.success(t("Route reset to optimal geographic order"));
       await loadBatch();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to reset route");
+      toast.error(err?.message || t("Failed to reset route"));
     } finally {
       setIsUpdatingPriority(false);
     }
@@ -117,10 +119,10 @@ export function SmartRouteBatchModal({
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-bold text-zinc-900">
-                Route Batch & Bike Inventory
+                {t("Route Batch & Bike Inventory")}
               </h2>
               <p className="text-[11px] text-zinc-500">
-                Sequenced Multi-Order Stops & Cargo Manifest
+                {t("Sequenced Multi-Order Stops & Cargo Manifest")}
               </p>
             </div>
           </div>
@@ -130,7 +132,7 @@ export function SmartRouteBatchModal({
               onClick={loadBatch}
               disabled={isLoading}
               className="p-2 text-zinc-400 hover:text-zinc-700 rounded-lg transition-colors cursor-pointer"
-              title="Refresh Route"
+              title={t("Refresh Route")}
             >
               <RotateCw className={`size-4 ${isLoading ? "animate-spin" : ""}`} />
             </button>
@@ -138,6 +140,7 @@ export function SmartRouteBatchModal({
               type="button"
               onClick={onClose}
               className="p-2 text-zinc-400 hover:text-zinc-700 rounded-lg transition-colors cursor-pointer"
+              aria-label={t("Close")}
             >
               <X className="size-5" />
             </button>
@@ -155,7 +158,7 @@ export function SmartRouteBatchModal({
                 : "text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            Sequenced Stops ({stops.length})
+            {t("Sequenced Stops ({count})", { count: stops.length })}
           </button>
           <button
             type="button"
@@ -166,7 +169,10 @@ export function SmartRouteBatchModal({
                 : "text-zinc-500 hover:text-zinc-800"
             }`}
           >
-            Bike Manifest ({totalBags} bags • {totalPieces} pcs)
+            {t("Bike Manifest ({bags} bags • {pieces} pcs)", {
+              bags: totalBags,
+              pieces: totalPieces,
+            })}
           </button>
         </div>
 
@@ -176,9 +182,9 @@ export function SmartRouteBatchModal({
             stops.length === 0 ? (
               <div className="py-12 text-center text-zinc-500">
                 <ShoppingBag className="size-10 mx-auto text-zinc-300 mb-2 stroke-[1.5]" />
-                <p className="text-sm font-semibold text-zinc-700">No Multi-Stop Batch Active</p>
+                <p className="text-sm font-semibold text-zinc-700">{t("No Multi-Stop Batch Active")}</p>
                 <p className="text-xs text-zinc-400 mt-1 max-w-xs mx-auto">
-                  When you accept multiple pickups or deliveries, the route sequencer will order them here for minimal travel time.
+                  {t("When you accept multiple pickups or deliveries, the route sequencer will order them here for minimal travel time.")}
                 </p>
               </div>
             ) : (
@@ -188,7 +194,7 @@ export function SmartRouteBatchModal({
                   <div className="flex items-center justify-between p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
                     <span className="font-semibold flex items-center gap-1.5">
                       <ArrowUpCircle className="size-3.5 text-amber-700" />
-                      Manual stop priority applied
+                      {t("Manual stop priority applied")}
                     </span>
                     <button
                       type="button"
@@ -197,7 +203,7 @@ export function SmartRouteBatchModal({
                       className="px-2 py-1 bg-white hover:bg-amber-100 text-amber-950 rounded-lg border border-amber-300 font-bold text-[10px] flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
                     >
                       <RotateCcw className="size-3" />
-                      Reset Optimal
+                      {t("Reset Optimal")}
                     </button>
                   </div>
                 )}
@@ -237,27 +243,27 @@ export function SmartRouteBatchModal({
                                     : "bg-blue-100 text-blue-900 border border-blue-200"
                                 }`}
                               >
-                                {stop.title}
+                                {t(stop.title)}
                               </span>
                               {stop.isNextStop && (
                                 <span className="text-[10px] font-black text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
-                                  Next Stop
+                                  {t("Next Stop")}
                                 </span>
                               )}
                               {stop.priorityOverride && (
                                 <span className="text-[10px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-md border border-amber-200">
-                                  Prioritized
+                                  {t("Prioritized")}
                                 </span>
                               )}
                               {stop.otpRequired && (
                                 <span className="text-[10px] font-bold text-purple-800 bg-purple-100 px-2 py-0.5 rounded-md flex items-center gap-1 border border-purple-200">
-                                  <KeyRound className="size-2.5" /> OTP Req
+                                  <KeyRound className="size-2.5" /> {t("OTP Req")}
                                 </span>
                               )}
                             </div>
 
                             <p className="text-xs font-bold text-zinc-900 truncate">
-                              {stop.targetName || `Order #${stop.orderId.slice(-6)}`}
+                              {stop.targetName || t("Order #{code}", { code: stop.orderId.slice(-6) })}
                               {stop.orderCode && (
                                 <span className="ml-1.5 text-zinc-400 font-normal">
                                   (#{stop.orderCode})
@@ -275,10 +281,10 @@ export function SmartRouteBatchModal({
                                 </span>
                               )}
                               {stop.piecesCount > 0 && (
-                                <span>• {stop.piecesCount} pcs</span>
+                                <span>{t("• {count} pcs", { count: stop.piecesCount })}</span>
                               )}
                               {stop.distanceKm > 0 && (
-                                <span>• ~{stop.distanceKm} km</span>
+                                <span>{t("• ~{distance} km", { distance: stop.distanceKm })}</span>
                               )}
                             </div>
                           </div>
@@ -292,7 +298,7 @@ export function SmartRouteBatchModal({
                             className="flex items-center gap-1 px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-semibold active:scale-95 transition-all shadow-2xs cursor-pointer"
                           >
                             <Navigation className="size-3.5" />
-                            <span>Nav</span>
+                            <span>{t("Nav")}</span>
                           </button>
 
                           <div className="flex items-center gap-1">
@@ -300,7 +306,7 @@ export function SmartRouteBatchModal({
                               <a
                                 href={`tel:${phoneNum}`}
                                 className="p-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 rounded-lg active:scale-95 transition-all"
-                                title="Call Contact"
+                                title={t("Call Contact")}
                               >
                                 <Phone className="size-3.5" />
                               </a>
@@ -311,9 +317,9 @@ export function SmartRouteBatchModal({
                                 disabled={isUpdatingPriority}
                                 onClick={() => handlePrioritize(stop.orderId, stop.type)}
                                 className="px-2 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[10px] font-bold rounded-lg active:scale-95 transition-all cursor-pointer"
-                                title="Set as next stop"
+                                title={t("Set as next stop")}
                               >
-                                Do Next
+                                {t("Do Next")}
                               </button>
                             )}
                           </div>
@@ -329,17 +335,20 @@ export function SmartRouteBatchModal({
             inventory.length === 0 ? (
               <div className="py-12 text-center text-zinc-500">
                 <PackageCheck className="size-10 mx-auto text-zinc-300 mb-2 stroke-[1.5]" />
-                <p className="text-sm font-semibold text-zinc-700">Cargo Carrier Empty</p>
+                <p className="text-sm font-semibold text-zinc-700">{t("Cargo Carrier Empty")}</p>
                 <p className="text-xs text-zinc-400 mt-1 max-w-xs mx-auto">
-                  No laundry bags are currently logged on your bike. Tagged bags will be cataloged here automatically.
+                  {t("No laundry bags are currently logged on your bike. Tagged bags will be cataloged here automatically.")}
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
                 <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-2xl flex items-center justify-between text-xs font-bold text-zinc-800">
-                  <span>Carrying on Bike:</span>
+                  <span>{t("Carrying on Bike:")}</span>
                   <span className="font-mono bg-white px-2.5 py-1 rounded-lg border border-zinc-200 text-zinc-950">
-                    {inventory.length} Sealed Bags • {totalPieces} Garments
+                    {t("{bags} Sealed Bags • {pieces} Garments", {
+                      bags: inventory.length,
+                      pieces: totalPieces,
+                    })}
                   </span>
                 </div>
 
@@ -354,20 +363,20 @@ export function SmartRouteBatchModal({
                           {bag.bagTag || `QP-BAG-${bag.orderId.slice(-4)}`}
                         </span>
                         <span className="text-xs font-bold text-zinc-700">
-                          {bag.piecesCount} Pieces
+                          {t("{count} Pieces", { count: bag.piecesCount })}
                         </span>
                       </div>
                       <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                        <CheckCircle2 className="size-3" /> Sealed
+                        <CheckCircle2 className="size-3" /> {t("Sealed")}
                       </span>
                     </div>
 
                     <div className="text-[11px] text-zinc-600 space-y-0.5">
                       <p className="font-medium text-zinc-800">
-                        Customer: <span className="font-bold">{bag.customerName || "Customer"}</span>
+                        {t("Customer:")} <span className="font-bold">{bag.customerName || t("Customer")}</span>
                       </p>
                       <p className="truncate">
-                        Destination: {bag.deliveryAddress}
+                        {t("Destination: {addr}", { addr: bag.deliveryAddress })}
                       </p>
                     </div>
                   </div>
@@ -384,7 +393,7 @@ export function SmartRouteBatchModal({
             onClick={onClose}
             className="w-full py-2.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-bold text-xs rounded-xl active:scale-98 transition-all cursor-pointer"
           >
-            Close Route Batch
+            {t("Close Route Batch")}
           </button>
         </div>
       </div>

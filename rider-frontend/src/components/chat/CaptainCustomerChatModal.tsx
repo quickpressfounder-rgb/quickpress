@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useLanguage } from "../../lib/i18n";
 
 interface MessageItem {
   id: string;
@@ -32,6 +33,7 @@ export const CaptainCustomerChatModal: React.FC<CaptainCustomerChatModalProps> =
   customerName = "Customer",
   customerPhone = "+91 98••• ••210",
 }) => {
+  const { t } = useLanguage();
   const [messages, setMessages] = useState<MessageItem[]>([
     {
       id: "msg-1",
@@ -46,9 +48,9 @@ export const CaptainCustomerChatModal: React.FC<CaptainCustomerChatModalProps> =
   if (!isOpen) return null;
 
   const quickReplies = [
-    "Hi, I have arrived",
-    "You are unreachable on call",
-    "Please come to your pickup location",
+    t("Hi, I have arrived"),
+    t("You are unreachable on call"),
+    t("Please come to your pickup location"),
   ];
 
   const handleSendMessage = (textToSend?: string) => {
@@ -64,15 +66,15 @@ export const CaptainCustomerChatModal: React.FC<CaptainCustomerChatModalProps> =
 
     setMessages((prev) => [...prev, newMsg]);
     setInputText("");
-    toast.success("Message delivered");
+    toast.success(t("Message delivered"));
   };
 
   const handleCall = () => {
-    toast.info("Connecting via QuickPress Privacy Call Bridge (Customer phone is shielded)");
+    toast.info(t("Connecting via QuickPress Privacy Call Bridge (Customer phone is shielded)"));
     if (customerPhone && !customerPhone.includes("••")) {
       window.open(`tel:${customerPhone.replace(/\s/g, "")}`);
     } else {
-      toast.success("Privacy Call: Patching through to customer via virtual bridge");
+      toast.success(t("Privacy Call: Patching through to customer via virtual bridge"));
     }
   };
 
@@ -85,23 +87,23 @@ export const CaptainCustomerChatModal: React.FC<CaptainCustomerChatModalProps> =
             type="button"
             onClick={onClose}
             className="p-1 -ml-1 text-neutral-800 hover:bg-neutral-100 rounded-full active:scale-95 transition-transform"
-            aria-label="Back"
+            aria-label={t("Back")}
           >
             <ArrowLeft className="w-6 h-6 stroke-[2.4]" />
           </button>
           <div>
             <div className="flex items-center gap-1.5">
               <h3 className="text-base font-black text-neutral-900 leading-tight line-clamp-1">
-                {customerName}
+                {customerName === "Customer" ? t("Customer") : customerName}
               </h3>
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-50 text-[9px] font-bold text-emerald-700 border border-emerald-200 shrink-0">
                 <ShieldCheck className="size-2.5 text-emerald-600" />
-                <span>Protected</span>
+                <span>{t("Protected")}</span>
               </span>
             </div>
             <span className="text-[11px] text-emerald-600 font-bold flex items-center gap-1 mt-0.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Online
+              {t("Online")}
             </span>
           </div>
         </div>
@@ -113,7 +115,7 @@ export const CaptainCustomerChatModal: React.FC<CaptainCustomerChatModalProps> =
           className="flex items-center gap-1.5 px-4 py-1.5 bg-amber-400 hover:bg-amber-500 text-neutral-950 rounded-xl font-black text-xs shadow-sm active:scale-95 transition-transform border border-amber-300"
         >
           <Phone className="w-3.5 h-3.5 fill-neutral-950 text-neutral-950" />
-          <span>Call</span>
+          <span>{t("Call")}</span>
         </button>
       </header>
 
@@ -131,7 +133,7 @@ export const CaptainCustomerChatModal: React.FC<CaptainCustomerChatModalProps> =
                   : "bg-white text-neutral-900 rounded-tl-none border border-neutral-200"
               }`}
             >
-              <p className="leading-relaxed font-bold">{m.text}</p>
+              <p className="leading-relaxed font-bold">{t(m.text)}</p>
               <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-neutral-500 font-semibold">
                 <span>{m.time}</span>
                 {m.sender === "rider" && <span className="text-blue-600 font-bold">✓✓</span>}
@@ -152,7 +154,7 @@ export const CaptainCustomerChatModal: React.FC<CaptainCustomerChatModalProps> =
           >
             <div className="flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-amber-600" />
-              <span className="text-xs font-black text-neutral-900">Quick chat</span>
+              <span className="text-xs font-black text-neutral-900">{t("Quick chat")}</span>
             </div>
             {showQuickChat ? (
               <ChevronDown className="w-4 h-4 text-neutral-600" />
@@ -191,7 +193,7 @@ export const CaptainCustomerChatModal: React.FC<CaptainCustomerChatModalProps> =
         >
           <input
             type="text"
-            placeholder="Type a message"
+            placeholder={t("Type a message")}
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             className="flex-1 h-12 px-4 bg-neutral-50 border border-neutral-200 rounded-full text-sm font-medium focus:bg-white focus:border-amber-400 focus:outline-none transition-all placeholder:text-neutral-400"
@@ -200,7 +202,7 @@ export const CaptainCustomerChatModal: React.FC<CaptainCustomerChatModalProps> =
             type="submit"
             disabled={!inputText.trim()}
             className="flex items-center justify-center w-12 h-12 bg-neutral-100 disabled:opacity-40 enabled:bg-amber-400 text-neutral-950 rounded-full shadow-md active:scale-95 transition-transform shrink-0 border border-neutral-200"
-            aria-label="Send"
+            aria-label={t("Send")}
           >
             <Send className="w-5 h-5 fill-neutral-950 -ml-0.5" />
           </button>

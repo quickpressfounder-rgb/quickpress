@@ -35,9 +35,11 @@ import {
 import { clearSession, readSession, writeSession } from "../api/core/session-store";
 import { triggerHaptic } from "../lib/captain-audio";
 import { subscribeRiderStatus } from "../lib/rider-socket";
+import { useLanguage } from "../lib/i18n";
 
 export function RiderVerificationScreen() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [data, setData] = useState<RiderVerificationStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -65,7 +67,7 @@ export function RiderVerificationScreen() {
             },
           }, "rider");
         }
-        toast.info("Please submit your Captain registration first.");
+        toast.info(t("Please submit your Captain registration first."));
         navigate({ to: "/registration", replace: true });
         return;
       }
@@ -91,7 +93,7 @@ export function RiderVerificationScreen() {
           }, "rider");
         }
         triggerHaptic();
-        toast.success("Congratulations! Your Captain account has been approved by Admin!");
+        toast.success(t("Congratulations! Your Captain account has been approved by Admin!"));
         setTimeout(() => {
           navigate({ to: "/dashboard", replace: true });
         }, 1000);
@@ -101,18 +103,18 @@ export function RiderVerificationScreen() {
       if (isRefresh) {
         triggerHaptic();
         if (res.kycStatus === "rejected") {
-          toast.error("Application rejected. Please see rejection reason below.");
+          toast.error(t("Application rejected. Please see rejection reason below."));
         } else {
-          toast.info("Status checked: Under admin verification");
+          toast.info(t("Status checked: Under admin verification"));
         }
       }
     } catch {
-      toast.error("Unable to check verification status. Please retry.");
+      toast.error(t("Unable to check verification status. Please retry."));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [navigate]);
+  }, [navigate, t]);
 
   useEffect(() => {
     loadStatus();
@@ -148,7 +150,7 @@ export function RiderVerificationScreen() {
           }, "rider");
         }
         triggerHaptic();
-        toast.success("Congratulations! Your Captain account has been approved by Admin!");
+        toast.success(t("Congratulations! Your Captain account has been approved by Admin!"));
         setTimeout(() => {
           navigate({ to: "/dashboard", replace: true });
         }, 500);
@@ -166,7 +168,7 @@ export function RiderVerificationScreen() {
     triggerHaptic();
     clearSession("rider");
     clearSession();
-    toast.info("Logged out successfully");
+    toast.info(t("Logged out successfully"));
     navigate({ to: "/auth" });
   };
 
@@ -184,9 +186,9 @@ export function RiderVerificationScreen() {
         riderId: data?.riderId,
         email: data?.email,
       });
-      toast.success(`Agreement signing link resent to ${data?.email || "your registered email"}!`);
+      toast.success(t("Agreement signing link resent to {email}!", { email: data?.email || t("your registered email") }));
     } catch (err: any) {
-      toast.error(err?.message || "Failed to resend agreement email.");
+      toast.error(err?.message || t("Failed to resend agreement email."));
     } finally {
       setResendingAgreement(false);
     }
@@ -206,7 +208,7 @@ export function RiderVerificationScreen() {
             className="h-6 w-auto object-contain"
           />
           <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 uppercase tracking-wider">
-            Verification
+            {t("Verification")}
           </span>
         </div>
 
@@ -216,7 +218,7 @@ export function RiderVerificationScreen() {
             onClick={() => loadStatus(true)}
             disabled={loading || refreshing}
             className="p-2 text-slate-600 hover:text-slate-950 hover:bg-slate-100 rounded-full active:scale-95 transition-all"
-            title="Refresh Status"
+            title={t("Refresh Status")}
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin text-emerald-600" : ""}`} />
           </button>
@@ -226,7 +228,7 @@ export function RiderVerificationScreen() {
             className="flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-xl border border-slate-200 transition-all active:scale-95"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Logout</span>
+            <span>{t("Logout")}</span>
           </button>
         </div>
       </header>
@@ -246,13 +248,13 @@ export function RiderVerificationScreen() {
             <div>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Verification Approved</span>
+                <span>{t("Verification Approved")}</span>
               </span>
               <h2 className="text-xl font-black text-slate-900 mt-2">
-                Welcome to QuickPress Captain!
+                {t("Welcome to QuickPress Captain!")}
               </h2>
               <p className="text-xs text-slate-600 mt-1 font-medium">
-                Your KYC documents and vehicle registration have been verified by the Admin. You are now ready to start earning!
+                {t("Your KYC documents and vehicle registration have been verified by the Admin. You are now ready to start earning!")}
               </p>
             </div>
 
@@ -264,7 +266,7 @@ export function RiderVerificationScreen() {
               }}
               className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-600 active:scale-98 text-white font-black text-sm shadow-md shadow-emerald-500/25 transition-all"
             >
-              <span>Enter Captain Dashboard</span>
+              <span>{t("Enter Captain Dashboard")}</span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </section>
@@ -277,10 +279,10 @@ export function RiderVerificationScreen() {
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 bg-red-100/80 px-2 py-0.5 rounded-md">
-                  Action Required
+                  {t("Action Required")}
                 </span>
                 <h2 className="text-base font-black text-slate-900 mt-0.5">
-                  KYC Verification Rejected
+                  {t("KYC Verification Rejected")}
                 </h2>
               </div>
             </div>
@@ -288,10 +290,10 @@ export function RiderVerificationScreen() {
             <div className="p-3 bg-red-50 rounded-2xl border border-red-200/80 text-xs text-red-900">
               <p className="font-bold text-red-950 flex items-center gap-1.5">
                 <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                <span>Reason from Admin Desk:</span>
+                <span>{t("Reason from Admin Desk:")}</span>
               </p>
               <p className="mt-1 text-red-800 font-medium leading-relaxed">
-                {rejectionReason || "One or more documents uploaded are invalid or unclear. Please re-upload with clear photos."}
+                {rejectionReason || t("One or more documents uploaded are invalid or unclear. Please re-upload with clear photos.")}
               </p>
             </div>
 
@@ -304,7 +306,7 @@ export function RiderVerificationScreen() {
               className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-98 text-white font-black text-xs shadow-sm transition-all cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Update & Re-Submit Documents</span>
+              <span>{t("Update & Re-Submit Documents")}</span>
             </button>
           </section>
         ) : (
@@ -321,23 +323,23 @@ export function RiderVerificationScreen() {
             <div>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-200">
                 <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                <span>Under Admin Verification</span>
+                <span>{t("Under Admin Verification")}</span>
               </span>
               <h2 className="text-lg font-black text-slate-900 mt-2">
-                Application Under Review
+                {t("Application Under Review")}
               </h2>
               {data?.resubmitted && (
                 <div className="my-2 p-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs flex items-center justify-center gap-1.5">
                   <RotateCcw className="w-3.5 h-3.5 text-indigo-700 animate-spin" />
-                  <span>Updated Documents Re-Submitted Successfully!</span>
+                  <span>{t("Updated Documents Re-Submitted Successfully!")}</span>
                 </div>
               )}
               <p className="text-xs text-slate-600 mt-1 font-medium leading-relaxed">
-                Your Captain profile, driving license, and vehicle documents are currently being verified by the <strong>QuickPress Kasganj Admin Desk</strong>.
+                {t("Your Captain profile, driving license, and vehicle documents are currently being verified by the QuickPress Kasganj Admin Desk.")}
               </p>
               <div className="p-2.5 bg-emerald-50 rounded-2xl border border-emerald-200/80 text-[11px] text-emerald-900 font-bold flex items-center justify-center gap-1.5 shadow-2xs">
                 <FileCheck2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>Official Signed SLA Agreement dispatched to your verified email ✓</span>
+                <span>{t("Official Signed SLA Agreement dispatched to your verified email ✓")}</span>
               </div>
             </div>
 
@@ -345,10 +347,10 @@ export function RiderVerificationScreen() {
             <div className="p-3 bg-white/90 rounded-2xl border border-amber-200 shadow-2xs flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 text-slate-700">
                 <Clock className="w-4 h-4 text-amber-600" />
-                <span className="font-medium">Estimated Review Time:</span>
+                <span className="font-medium">{t("Estimated Review Time:")}</span>
               </div>
               <span className="font-bold text-slate-900">
-                {data?.estimatedTime || "24 – 48 Hours"}
+                {data?.estimatedTime ? t(data.estimatedTime) : t("24 – 48 Hours")}
               </span>
             </div>
 
@@ -360,7 +362,7 @@ export function RiderVerificationScreen() {
               className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-amber-400 hover:bg-amber-500 active:scale-98 text-slate-950 font-black text-xs shadow-xs transition-all cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              <span>{refreshing ? "Checking Admin Status..." : "Check Status Now"}</span>
+              <span>{refreshing ? t("Checking Admin Status...") : t("Check Status Now")}</span>
             </button>
 
             {/* Update / Re-Fill Button for Pending Application */}
@@ -373,7 +375,7 @@ export function RiderVerificationScreen() {
               className="w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-2xl bg-white hover:bg-slate-50 active:scale-98 text-slate-800 font-bold text-xs border border-amber-200 shadow-2xs transition-all cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 text-amber-700" />
-              <span>Update & Edit Submitted Details</span>
+              <span>{t("Update & Edit Submitted Details")}</span>
             </button>
           </section>
         )}
@@ -388,15 +390,16 @@ export function RiderVerificationScreen() {
               <div className="flex-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <h3 className="text-xs font-black text-amber-950 uppercase tracking-wide">
-                    Action Required: Partner Agreement
+                    {t("Action Required: Partner Agreement")}
                   </h3>
                   <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-200 text-amber-900">
-                    Pending Signature
+                    {t("Pending Signature")}
                   </span>
                 </div>
                 <p className="text-xs text-amber-900 mt-1 leading-relaxed font-medium">
-                  An official agreement invitation has been sent to <strong>{data?.email || "your registered email"}</strong>.
-                  You must review and digitally sign this agreement before Admin can activate your account.
+                  {t("An official agreement invitation has been sent to {email}. You must review and digitally sign this agreement before Admin can activate your account.", {
+                    email: data?.email || t("your registered email"),
+                  })}
                 </p>
               </div>
             </div>
@@ -411,7 +414,7 @@ export function RiderVerificationScreen() {
                 className="flex-1 py-3 px-3.5 bg-[#00C853] hover:bg-[#00B548] active:scale-[0.99] text-black font-black text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <FileCheck2 className="w-4 h-4 text-black" />
-                <span>Review &amp; Sign Agreement Now</span>
+                <span>{t("Review & Sign Agreement Now")}</span>
               </button>
               <button
                 type="button"
@@ -420,7 +423,7 @@ export function RiderVerificationScreen() {
                 className="py-3 px-3 bg-white border border-amber-300 text-amber-900 font-bold text-xs rounded-xl hover:bg-amber-100/70 transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 <Mail className="w-3.5 h-3.5 text-amber-700" />
-                <span>{resendingAgreement ? "Sending..." : "Resend"}</span>
+                <span>{resendingAgreement ? t("Sending...") : t("Resend")}</span>
               </button>
             </div>
           </section>
@@ -429,8 +432,8 @@ export function RiderVerificationScreen() {
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4.5 h-4.5 text-emerald-600 shrink-0" />
               <div>
-                <p className="font-bold leading-tight">Partner Agreement Digitally Approved ✓</p>
-                <p className="text-[10px] text-emerald-700 font-medium">Signed copy delivered to {data?.email || "registered email"}</p>
+                <p className="font-bold leading-tight">{t("Partner Agreement Digitally Approved ✓")}</p>
+                <p className="text-[10px] text-emerald-700 font-medium">{t("Signed copy delivered to {email}", { email: data?.email || t("registered email") })}</p>
               </div>
             </div>
             <button
@@ -438,7 +441,7 @@ export function RiderVerificationScreen() {
               onClick={() => navigate({ to: "/agreement/sign", search: { token: data?.agreementToken || "" } })}
               className="text-[10px] font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 px-2 py-1 rounded-md transition-all cursor-pointer"
             >
-              View SLA
+              {t("View SLA")}
             </button>
           </section>
         )}
@@ -447,10 +450,10 @@ export function RiderVerificationScreen() {
         <section className="p-4 bg-white rounded-3xl border border-slate-200 shadow-2xs space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-              Verification Progress
+              {t("Verification Progress")}
             </h3>
             <span className="text-[10px] font-bold text-slate-500">
-              {isApproved ? "4 of 4 Completed" : isAgreementApproved ? "Step 4 of 4 Active" : "Step 3 of 4 Active"}
+              {isApproved ? t("4 of 4 Completed") : isAgreementApproved ? t("Step 4 of 4 Active") : t("Step 3 of 4 Active")}
             </span>
           </div>
 
@@ -458,35 +461,35 @@ export function RiderVerificationScreen() {
             {[
               {
                 id: "step_1",
-                title: "Mobile OTP & Security Authentication",
+                title: t("Mobile OTP & Security Authentication"),
                 status: "completed" as const,
-                desc: `Phone ${data?.phone || "+91 80775 49253"} authenticated via OTP`,
+                desc: t("Phone {phone} authenticated via OTP", { phone: data?.phone || "+91 80775 49253" }),
               },
               {
                 id: "step_2",
-                title: "KYC Documents & Vehicle Registration",
+                title: t("KYC Documents & Vehicle Registration"),
                 status: "completed" as const,
-                desc: "Aadhaar, Driving License, RC & Bank payout details submitted",
+                desc: t("Aadhaar, Driving License, RC & Bank payout details submitted"),
               },
               {
                 id: "step_3",
-                title: "Delivery Partner Agreement Digital Execution",
+                title: t("Delivery Partner Agreement Digital Execution"),
                 status: isAgreementApproved ? ("completed" as const) : ("in_progress" as const),
                 desc: isAgreementApproved
-                  ? "Agreement digitally signed and approved by applicant ✓"
-                  : `Awaiting signature via link sent to ${data?.email || "registered email"}`,
+                  ? t("Agreement digitally signed and approved by applicant ✓")
+                  : t("Awaiting signature via link sent to {email}", { email: data?.email || t("registered email") }),
               },
               {
                 id: "step_4",
-                title: "Admin Account Activation & Dispatch Ready",
+                title: t("Admin Account Activation & Dispatch Ready"),
                 status: isApproved ? ("completed" as const) : isRejected ? ("rejected" as const) : ("pending" as const),
                 desc: isApproved
-                  ? "Live order dispatch and daily earnings unlocked ✓"
+                  ? t("Live order dispatch and daily earnings unlocked ✓")
                   : isRejected
-                  ? "Verification rejected by Admin Desk"
+                  ? t("Verification rejected by Admin Desk")
                   : isAgreementApproved
-                  ? `${data?.city || "Kasganj"} Hub Admin Desk is reviewing your documents for final activation`
-                  : "Locked until Partner Agreement is signed & approved by candidate",
+                  ? t("{city} Hub Admin Desk is reviewing your documents for final activation", { city: data?.city || "Kasganj" })
+                  : t("Locked until Partner Agreement is signed & approved by candidate"),
               },
             ].map((step, idx) => {
               const isDone = step.status === "completed";
@@ -525,17 +528,17 @@ export function RiderVerificationScreen() {
                       </h4>
                       {isDone && (
                         <span className="text-[9px] font-black text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded">
-                          Done
+                          {t("Done")}
                         </span>
                       )}
                       {isInProgress && (
                         <span className="text-[9px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded">
-                          In Review
+                          {t("In Review")}
                         </span>
                       )}
                       {isStepRejected && (
                         <span className="text-[9px] font-black text-red-700 bg-red-100 px-1.5 py-0.2 rounded">
-                          Action Needed
+                          {t("Action Needed")}
                         </span>
                       )}
                     </div>
@@ -554,7 +557,7 @@ export function RiderVerificationScreen() {
         <section className="p-4 bg-white rounded-3xl border border-slate-200 shadow-2xs space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-              Submitted Documents
+              {t("Submitted Documents")}
             </h3>
             <span
               className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
@@ -566,10 +569,10 @@ export function RiderVerificationScreen() {
               }`}
             >
               {isApproved
-                ? "All 5 Verified"
+                ? t("All 5 Verified")
                 : isRejected
-                ? "Action Required"
-                : "Documents In Review"}
+                ? t("Action Required")
+                : t("Documents In Review")}
             </span>
           </div>
 
@@ -622,10 +625,10 @@ export function RiderVerificationScreen() {
                         <Icon className="w-4 h-4" />
                       </div>
                       <div>
-                        <span className="font-bold text-slate-800">{doc.name}</span>
+                        <span className="font-bold text-slate-800">{t(doc.name)}</span>
                         {docIsRejected && (
                           <span className="block text-[10px] text-red-600 font-bold">
-                            Verification Failed
+                            {t("Verification Failed")}
                           </span>
                         )}
                       </div>
@@ -648,7 +651,7 @@ export function RiderVerificationScreen() {
                         <Clock className="w-3 h-3 text-amber-600" />
                       )}
                       <span>
-                        {docIsVerified ? "Verified" : docIsRejected ? "Rejected" : "In Review"}
+                        {docIsVerified ? t("Verified") : docIsRejected ? t("Rejected") : t("In Review")}
                       </span>
                     </span>
                   </div>
@@ -657,7 +660,7 @@ export function RiderVerificationScreen() {
                     <div className="mt-2 pt-2 border-t border-red-200/60 flex items-start gap-1.5 text-[11px] text-red-800">
                       <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
                       <div>
-                        <span className="font-bold text-red-950">Rejection Note: </span>
+                        <span className="font-bold text-red-950">{t("Rejection Note:")} </span>
                         <span>{specificDocReason}</span>
                       </div>
                     </div>
@@ -678,7 +681,7 @@ export function RiderVerificationScreen() {
                 className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-red-600 hover:bg-red-700 active:scale-98 text-white font-black text-xs shadow-sm transition-all"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>Fix & Re-upload Rejected Documents</span>
+                <span>{t("Fix & Re-upload Rejected Documents")}</span>
               </button>
             </div>
           )}
@@ -687,28 +690,28 @@ export function RiderVerificationScreen() {
         {/* APPLICATION SUMMARY */}
         <section className="p-4 bg-slate-50/90 rounded-3xl border border-slate-200/80 space-y-2 text-xs">
           <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 mb-1">
-            Application Summary
+            {t("Application Summary")}
           </h4>
           <div className="flex justify-between text-slate-600">
-            <span>Captain Name</span>
+            <span>{t("Captain Name")}</span>
             <span className="font-bold text-slate-900">{data?.name || "—"}</span>
           </div>
           <div className="flex justify-between text-slate-600">
-            <span>Captain ID</span>
+            <span>{t("Captain ID")}</span>
             <span className="font-mono font-bold text-slate-900">{data?.riderId || "—"}</span>
           </div>
           <div className="flex justify-between text-slate-600">
-            <span>Registered Mobile</span>
+            <span>{t("Registered Mobile")}</span>
             <span className="font-mono font-bold text-slate-900">{data?.phone || "—"}</span>
           </div>
           <div className="flex justify-between text-slate-600">
-            <span>City & Operating Zone</span>
-            <span className="font-bold text-slate-900">{data?.city || "Kasganj Main Hub"}</span>
+            <span>{t("City & Operating Zone")}</span>
+            <span className="font-bold text-slate-900">{data?.city || t("Kasganj Main Hub")}</span>
           </div>
           <div className="flex justify-between text-slate-600">
-            <span>Vehicle Type & Number</span>
+            <span>{t("Vehicle Type & Number")}</span>
             <span className="font-bold text-slate-900">
-              {data?.vehicleType || "Bike"}{data?.vehicleNumber ? ` (${data.vehicleNumber})` : ""}
+              {t(data?.vehicleType || "Bike")}{data?.vehicleNumber ? ` (${data.vehicleNumber})` : ""}
             </span>
           </div>
         </section>
@@ -718,11 +721,11 @@ export function RiderVerificationScreen() {
           <div className="flex items-center gap-2 text-slate-900">
             <HelpCircle className="w-4 h-4 text-emerald-600" />
             <h4 className="text-xs font-black uppercase tracking-wide">
-              Need Verification Help?
+              {t("Need Verification Help?")}
             </h4>
           </div>
           <p className="text-[11px] text-slate-600 font-medium">
-            If your application is taking longer than 48 hours, you can reach out to our regional verification team directly:
+            {t("If your application is taking longer than 48 hours, you can reach out to our regional verification team directly:")}
           </p>
 
           <div className="grid grid-cols-2 gap-2 pt-1">
@@ -740,7 +743,7 @@ export function RiderVerificationScreen() {
               className="flex items-center justify-center gap-1.5 py-2 px-3 bg-emerald-50 hover:bg-emerald-100 rounded-xl border border-emerald-200 text-emerald-800 text-xs font-bold transition-all active:scale-95"
             >
               <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
-              <span>WhatsApp Desk</span>
+              <span>{t("WhatsApp Desk")}</span>
             </a>
           </div>
         </section>

@@ -1,3 +1,5 @@
+import { useLanguage } from "../lib/i18n";
+
 /**
  * Typographic brand lockup for QuickPress Captain — matching QuickPress Partner.
  */
@@ -8,6 +10,7 @@ export function RiderAuthHeader({
   badge?: string;
   withTagline?: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="flex flex-col items-center select-none pt-2">
       <div className="auth-logo-in auth-logo-float flex items-center gap-2">
@@ -17,7 +20,7 @@ export function RiderAuthHeader({
         </h1>
         {badge ? (
           <span className="rounded-full bg-[#111827] dark:bg-zinc-800 px-2.5 py-0.5 text-[10px] font-black tracking-widest text-[#F4B400] uppercase shadow-xs">
-            {badge}
+            {t(badge)}
           </span>
         ) : null}
       </div>
@@ -28,8 +31,8 @@ export function RiderAuthHeader({
 
       {withTagline ? (
         <p className="auth-rise mt-3 text-[11px] font-bold uppercase tracking-[0.3em] text-zinc-500 [animation-delay:140ms]">
-          Laundry <span className="text-[#F4B400]">·</span> Pickup{" "}
-          <span className="text-[#F4B400]">·</span> Delivery
+          {t("Laundry")} <span className="text-[#F4B400]">·</span> {t("Pickup")}{" "}
+          <span className="text-[#F4B400]">·</span> {t("Delivery")}
         </p>
       ) : null}
 

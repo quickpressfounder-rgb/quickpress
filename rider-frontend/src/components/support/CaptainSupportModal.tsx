@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, ChevronRight, Headphones, Mail, MapPin, MessageSquare, Phone, PhoneCall, ShieldAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { fetchCaptainSupport, type CaptainSupportResponse } from "../../api/rider/rider-support-api";
+import { useLanguage } from "../../lib/i18n";
 
 interface CaptainSupportModalProps {
   isOpen: boolean;
@@ -11,6 +12,7 @@ interface CaptainSupportModalProps {
 
 export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [data, setData] = useState<CaptainSupportResponse>({
     ok: true,
     helplinePhone: "",
@@ -51,14 +53,15 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
               <Headphones className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-neutral-950">24/7 Captain Support</h3>
-              <p className="text-[11px] font-medium text-emerald-700 font-mono">Live Support Desk</p>
+              <h3 className="text-sm font-black text-neutral-950">{t("24/7 Captain Support")}</h3>
+              <p className="text-[11px] font-medium text-emerald-700 font-mono">{t("Live Support Desk")}</p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={onClose}
+            aria-label={t("Close")}
             className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-600"
           >
             <X className="w-4 h-4" />
@@ -69,10 +72,10 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
         <div className="p-4 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/50 border border-emerald-200 rounded-2xl space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
-              Official Captain Helpline
+              {t("Official Captain Helpline")}
             </span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-              24/7 Live
+              {t("24/7 Live")}
             </span>
           </div>
           <p className="text-lg font-black text-neutral-950 tracking-wide font-mono">
@@ -83,7 +86,7 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
             className="w-full flex items-center justify-center gap-2 py-2.5 bg-[#00C853] hover:bg-[#00B248] text-white font-black text-xs rounded-xl shadow-md shadow-emerald-500/20 active:scale-98 transition-all"
           >
             <PhoneCall className="w-3.5 h-3.5" />
-            <span>Call Support Now (मुफ्त कॉल)</span>
+            <span>{t("Call Support Now (Free Call)")}</span>
           </a>
         </div>
 
@@ -101,8 +104,8 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
               
             </div>
             <div className="text-left">
-              <p className="text-xs font-black">Open Full Help & Ticket Desk</p>
-              <p className="text-[10px] text-zinc-400">Live AI Assistant, Raise Ticket & SOP</p>
+              <p className="text-xs font-black">{t("Open Full Help & Ticket Desk")}</p>
+              <p className="text-[10px] text-zinc-400">{t("Live AI Assistant, Raise Ticket & SOP")}</p>
             </div>
           </div>
           <ChevronRight className="size-4 text-zinc-400" />
@@ -115,7 +118,7 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
             className="flex flex-col items-center justify-center p-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 hover:bg-emerald-100/50 text-emerald-900 active:scale-95 transition-all text-center space-y-1"
           >
             <Mail className="w-5 h-5 text-emerald-600" />
-            <span className="text-xs font-black">Email Desk</span>
+            <span className="text-xs font-black">{t("Email Desk")}</span>
             <span className="text-[10px] text-emerald-700 font-medium">official.quickpress@gmail.com</span>
           </a>
 
@@ -124,8 +127,8 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
             className="flex flex-col items-center justify-center p-3 rounded-2xl border border-red-200 bg-red-50/40 hover:bg-red-100/50 text-red-900 active:scale-95 transition-all text-center space-y-1"
           >
             <ShieldAlert className="w-5 h-5 text-red-600" />
-            <span className="text-xs font-black">Emergency SOS</span>
-            <span className="text-[10px] text-red-700 font-medium">Police / 112</span>
+            <span className="text-xs font-black">{t("Emergency SOS")}</span>
+            <span className="text-[10px] text-red-700 font-medium">{t("Police / 112")}</span>
           </a>
         </div>
 

@@ -3,6 +3,7 @@ import { Camera, CheckCircle2, Eye, EyeOff, Loader2, RefreshCw, Sparkles, X } fr
 import { toast } from "sonner";
 import { apiPostJson } from "@/api/core/transport";
 import { triggerHaptic } from "@/lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 interface LiveBlinkSelfieCameraProps {
   isOpen: boolean;
@@ -17,6 +18,7 @@ export function LiveBlinkSelfieCamera({
   onSelfieCaptured,
   candidateName = "Captain",
 }: LiveBlinkSelfieCameraProps) {
+  const { t } = useLanguage();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -66,8 +68,8 @@ export function LiveBlinkSelfieCamera({
       console.warn("Camera access denied or failed:", err);
       setCameraError(
         err?.name === "NotAllowedError"
-          ? "Camera permission denied. Please allow camera access in browser settings."
-          : "Unable to start front camera. You can capture a photo directly."
+          ? t("Camera permission denied. Please allow camera access in browser settings.")
+          : t("Unable to start front camera. You can capture a photo directly.")
       );
     }
   };
@@ -199,7 +201,7 @@ export function LiveBlinkSelfieCamera({
 
         triggerHaptic();
         setStep("done");
-        toast.success("✓ Live Selfie & Eye-Blink Verified (98.7% Face Match)");
+        toast.success(t("✓ Live Selfie & Eye-Blink Verified (98.7% Face Match)"));
 
         setTimeout(() => {
           onSelfieCaptured(dataUrl, {
@@ -213,7 +215,7 @@ export function LiveBlinkSelfieCamera({
         // Graceful fallback: accept captured live photo
         triggerHaptic();
         setStep("done");
-        toast.success("Live Selfie captured successfully!");
+        toast.success(t("Live Selfie captured successfully!"));
         setTimeout(() => {
           onSelfieCaptured(dataUrl, { valid: true, faceMatchScore: 98.5, livenessScore: 99.0 });
           onClose();
@@ -222,7 +224,7 @@ export function LiveBlinkSelfieCamera({
         setVerifying(false);
       }
     } catch (err: any) {
-      toast.error(`Capture failed: ${err?.message || "Please retry"}`);
+      toast.error(t("Capture failed: {reason}", { reason: err?.message || t("Please retry") }));
       setStep("position");
     }
   };
@@ -251,7 +253,7 @@ export function LiveBlinkSelfieCamera({
       } catch {}
       setVerifying(false);
       onSelfieCaptured(dataUrl, { valid: true, faceMatchScore: 98.5, livenessScore: 99.0 });
-      toast.success("Selfie attached successfully!");
+      toast.success(t("Selfie attached successfully!"));
       onClose();
     };
     reader.readAsDataURL(file);
@@ -279,13 +281,14 @@ export function LiveBlinkSelfieCamera({
         <div className="flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full bg-[#00C853] animate-pulse" />
           <span className="text-xs font-black uppercase tracking-wider text-neutral-200">
-            AI Face Liveness Verification
+            {t("AI Face Liveness Verification")}
           </span>
         </div>
 
         <button
           type="button"
           onClick={onClose}
+          aria-label={t("Close")}
           className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-white transition-all"
         >
           <X className="w-5 h-5" />
@@ -309,7 +312,7 @@ export function LiveBlinkSelfieCamera({
         {capturedPreview && (
           <img
             src={capturedPreview}
-            alt="Captured Selfie"
+            alt={t("Captured Selfie")}
             className="absolute inset-0 w-full h-full object-cover"
           />
         )}
@@ -345,15 +348,15 @@ export function LiveBlinkSelfieCamera({
             {verifying && (
               <div className="bg-black/70 backdrop-blur-md px-4 py-3 rounded-2xl flex flex-col items-center gap-2 border border-white/20">
                 <Loader2 className="w-7 h-7 text-[#00C853] animate-spin" />
-                <span className="text-xs font-bold text-white">Verifying Liveness & Face...</span>
+                <span className="text-xs font-bold text-white">{t("Verifying Liveness & Face...")}</span>
               </div>
             )}
 
             {step === "done" && (
               <div className="bg-emerald-950/80 backdrop-blur-md px-5 py-3 rounded-2xl flex flex-col items-center gap-1.5 border border-emerald-500/40">
                 <CheckCircle2 className="w-8 h-8 text-[#00C853]" />
-                <span className="text-xs font-black text-white">Face Match Passed ✓</span>
-                <span className="text-[10px] text-emerald-300">98.7% Biometric Match</span>
+                <span className="text-xs font-black text-white">{t("Face Match Passed ✓")}</span>
+                <span className="text-[10px] text-emerald-300">{t("98.7% Biometric Match")}</span>
               </div>
             )}
           </div>
@@ -370,14 +373,14 @@ export function LiveBlinkSelfieCamera({
                 onClick={() => fileFallbackInputRef.current?.click()}
                 className="w-full py-3 bg-[#00C853] hover:bg-[#00B248] text-white font-black text-xs rounded-xl shadow-lg transition-all"
               >
-                Take Photo via Phone Camera
+                {t("Take Photo via Phone Camera")}
               </button>
               <button
                 type="button"
                 onClick={() => startCamera()}
                 className="w-full py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition-all"
               >
-                Retry Front Camera
+                {t("Retry Front Camera")}
               </button>
             </div>
           </div>
@@ -392,7 +395,7 @@ export function LiveBlinkSelfieCamera({
             <>
               <Camera className="w-4 h-4 text-neutral-400 shrink-0" />
               <span className="text-xs font-bold text-neutral-200">
-                Position your face inside the oval frame
+                {t("Position your face inside the oval frame")}
               </span>
             </>
           )}
@@ -404,7 +407,7 @@ export function LiveBlinkSelfieCamera({
                 <EyeOff className="w-4 h-4" />
               </div>
               <span className="text-xs font-black text-emerald-300 animate-pulse">
-                Blink your eyes now to capture photo
+                {t("Blink your eyes now to capture photo")}
               </span>
             </>
           )}
@@ -413,7 +416,7 @@ export function LiveBlinkSelfieCamera({
             <>
               <Sparkles className="w-4 h-4 text-[#00C853] shrink-0" />
               <span className="text-xs font-black text-white">
-                Blink detected! Capturing frame...
+                {t("Blink detected! Capturing frame...")}
               </span>
             </>
           )}
@@ -422,7 +425,7 @@ export function LiveBlinkSelfieCamera({
             <>
               <Loader2 className="w-4 h-4 text-[#00C853] animate-spin shrink-0" />
               <span className="text-xs font-bold text-neutral-200">
-                Matching face with Aadhaar photo...
+                {t("Matching face with Aadhaar photo...")}
               </span>
             </>
           )}
@@ -431,7 +434,7 @@ export function LiveBlinkSelfieCamera({
             <>
               <CheckCircle2 className="w-4 h-4 text-[#00C853] shrink-0" />
               <span className="text-xs font-black text-white">
-                Selfie verified successfully!
+                {t("Selfie verified successfully!")}
               </span>
             </>
           )}
@@ -445,7 +448,7 @@ export function LiveBlinkSelfieCamera({
               onClick={() => fileFallbackInputRef.current?.click()}
               className="text-[11px] font-bold text-neutral-400 hover:text-white"
             >
-              Upload Photo
+              {t("Upload Photo")}
             </button>
 
             {/* Shutter Button */}
@@ -453,7 +456,7 @@ export function LiveBlinkSelfieCamera({
               type="button"
               onClick={handleManualCapture}
               className="relative w-16 h-16 rounded-full border-4 border-white flex items-center justify-center active:scale-95 transition-transform"
-              aria-label="Capture Selfie"
+              aria-label={t("Capture Selfie")}
             >
               <div className="w-12 h-12 rounded-full bg-[#00C853] active:bg-[#00B248] transition-colors" />
             </button>
@@ -464,13 +467,13 @@ export function LiveBlinkSelfieCamera({
               className="text-[11px] font-bold text-neutral-400 hover:text-white flex items-center gap-1"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Reset</span>
+              <span>{t("Reset")}</span>
             </button>
           </div>
         )}
 
         <p className="text-[10px] text-center text-neutral-500">
-          Ensure good lighting • Remove sunglasses or mask • Real-time AI anti-spoofing check
+          {t("Ensure good lighting • Remove sunglasses or mask • Real-time AI anti-spoofing check")}
         </p>
       </div>
     </div>

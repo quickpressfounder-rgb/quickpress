@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 import {
   fetchDeliveryKitConfig,
   createDeliveryKitOrder,
@@ -48,6 +49,7 @@ export function DeliveryKitSelectionStep({
   isAlreadyPaid = false,
   existingKitOrder = null,
 }: DeliveryKitSelectionStepProps) {
+  const { t } = useLanguage();
   const [config, setConfig] = useState<DeliveryKitConfig | null>(null);
   const [loadingConfig, setLoadingConfig] = useState<boolean>(true);
 
@@ -177,11 +179,11 @@ export function DeliveryKitSelectionStep({
   const sizes = ["M", "L", "XL", "XXL"];
 
   const kitContentsList = [
-    { title: "2x QuickPress Premium Dry-Fit Captain T-Shirts", subtitle: "Comfortable breathable branded uniforms" },
-    { title: "1x High-Visibility Reflective Raincoat", subtitle: "Waterproof all-weather night safety gear" },
-    { title: "1x Heavy-Duty Waterproof Delivery Bag", subtitle: "Hot/Cold insulated with reinforced straps" },
-    { title: "1x Official RFID / QR Captain ID Card", subtitle: "With QuickPress branded lanyard" },
-    { title: "1x Insulated Stainless Steel Water Bottle", subtitle: "750ml durable hydration bottle" },
+    { title: t("2x QuickPress Premium Dry-Fit Captain T-Shirts"), subtitle: t("Comfortable breathable branded uniforms") },
+    { title: t("1x High-Visibility Reflective Raincoat"), subtitle: t("Waterproof all-weather night safety gear") },
+    { title: t("1x Heavy-Duty Waterproof Delivery Bag"), subtitle: t("Hot/Cold insulated with reinforced straps") },
+    { title: t("1x Official RFID / QR Captain ID Card"), subtitle: t("With QuickPress branded lanyard") },
+    { title: t("1x Insulated Stainless Steel Water Bottle"), subtitle: t("750ml durable hydration bottle") },
   ];
 
   // Handle Razorpay checkout trigger
@@ -199,19 +201,19 @@ export function DeliveryKitSelectionStep({
         : "9876543210";
 
     if (!receiverName.trim()) {
-      toast.error("Please enter recipient person's name.");
+      toast.error(t("Please enter recipient person's name."));
       return;
     }
     if (!receiverPhone.trim() || cleanReceiverPhone.length < 10) {
-      toast.error("Please enter a valid 10-digit mobile number.");
+      toast.error(t("Please enter a valid 10-digit mobile number."));
       return;
     }
     if (!addressLine.trim()) {
-      toast.error("Please enter complete delivery address.");
+      toast.error(t("Please enter complete delivery address."));
       return;
     }
     if (!pincode.trim() || pincode.trim().length < 6) {
-      toast.error("Please enter a valid 6-digit postal PIN code.");
+      toast.error(t("Please enter a valid 6-digit postal PIN code."));
       return;
     }
 
@@ -244,7 +246,7 @@ export function DeliveryKitSelectionStep({
       });
 
       if (!orderRes.ok || !orderRes.razorpayOrderId) {
-        throw new Error("Unable to create order. Please try again.");
+        throw new Error(t("Unable to create order. Please try again."));
       }
 
       // 2. Open official live Razorpay modal
@@ -258,25 +260,25 @@ export function DeliveryKitSelectionStep({
         {
           description:
             selectedPlan === "PART_PAYMENT"
-              ? `Delivery Kit Installment Down-Payment (₹${chargeAmount})`
-              : `Delivery Kit Full Payment (₹${chargeAmount})`,
+              ? t("Delivery Kit Installment Down-Payment (₹{amount})", { amount: chargeAmount })
+              : t("Delivery Kit Full Payment (₹{amount})", { amount: chargeAmount }),
           profile: {
             name: riderName || "Captain",
             contact: riderPhone,
           },
           themeColor: "#00C853",
-          appName: "QuickPress Captain",
+          appName: t("QuickPress Captain"),
         }
       );
 
       if (checkoutResult.status === "failed") {
-        toast.error(`Payment failed: ${checkoutResult.reason}`);
+        toast.error(t("Payment failed: {reason}", { reason: checkoutResult.reason }));
         setIsProcessingPayment(false);
         return;
       }
 
       if (checkoutResult.status === "dismissed") {
-        toast.info("Payment window was closed. You can retry anytime.");
+        toast.info(t("Payment window was closed. You can retry anytime."));
         setIsProcessingPayment(false);
         return;
       }
@@ -301,14 +303,14 @@ export function DeliveryKitSelectionStep({
         triggerHaptic();
         setPaymentCompleted(true);
         setVerifiedKitOrder(verifyRes.kitOrder);
-        toast.success("Payment confirmed. Redirecting to Agreement...");
+        toast.success(t("Payment confirmed. Redirecting to Agreement..."));
         onPaymentSuccess(verifyRes.kitOrder);
       } else {
-        toast.error(verifyRes.message || "Payment verification failed.");
+        toast.error(verifyRes.message || t("Payment verification failed."));
       }
     } catch (err: any) {
       console.error("Kit payment flow error:", err);
-      toast.error(err?.message || "Payment could not be completed. Please try again.");
+      toast.error(err?.message || t("Payment could not be completed. Please try again."));
     } finally {
       setIsProcessingPayment(false);
     }
@@ -345,7 +347,7 @@ export function DeliveryKitSelectionStep({
       triggerHaptic();
       setPaymentCompleted(true);
       setVerifiedKitOrder(res.kitOrder);
-      toast.success("⚡ Kit payment skipped for testing! Proceeding to next step...");
+      toast.success(t("⚡ Kit payment skipped for testing! Proceeding to next step..."));
       onPaymentSuccess(res.kitOrder);
     } catch (err: any) {
       console.warn("Skip payment local fallback:", err);
@@ -357,7 +359,7 @@ export function DeliveryKitSelectionStep({
       };
       setPaymentCompleted(true);
       setVerifiedKitOrder(fallbackOrder);
-      toast.info("⚡ Kit payment skipped in test mode.");
+      toast.info(t("⚡ Kit payment skipped in test mode."));
       onPaymentSuccess(fallbackOrder);
     } finally {
       setIsProcessingPayment(false);
@@ -368,7 +370,7 @@ export function DeliveryKitSelectionStep({
     return (
       <div className="flex flex-col items-center justify-center p-8 bg-white border border-neutral-200 rounded-2xl space-y-3">
         <Loader2 className="w-7 h-7 text-[#00C853] animate-spin" />
-        <p className="text-xs font-bold text-neutral-600">Loading Delivery Kit options...</p>
+        <p className="text-xs font-bold text-neutral-600">{t("Loading Delivery Kit options...")}</p>
       </div>
     );
   }
@@ -384,23 +386,28 @@ export function DeliveryKitSelectionStep({
                 <Check className="w-4 h-4 stroke-[3]" />
               </div>
               <div>
-                <p className="text-xs font-bold text-emerald-950">Kit Payment Verified</p>
+                <p className="text-xs font-bold text-emerald-950">{t("Kit Payment Verified")}</p>
                 <p className="text-[11px] text-emerald-700">
                   {verifiedKitOrder?.pricing?.paymentType === "PART_PAYMENT"
-                    ? `Part Payment: ₹${verifiedKitOrder?.pricing?.amountPaid || emiCalc.upfront} Paid (Balance: ₹${verifiedKitOrder?.pricing?.remainingBalance || emiCalc.balance})`
-                    : `Full Payment Completed: ₹${verifiedKitOrder?.pricing?.amountPaid || standardKit.totalPrice}`}
+                    ? t("Part Payment: ₹{paid} Paid (Balance: ₹{balance})", {
+                        paid: verifiedKitOrder?.pricing?.amountPaid || emiCalc.upfront,
+                        balance: verifiedKitOrder?.pricing?.remainingBalance || emiCalc.balance,
+                      })
+                    : t("Full Payment Completed: ₹{paid}", {
+                        paid: verifiedKitOrder?.pricing?.amountPaid || standardKit.totalPrice,
+                      })}
                 </p>
               </div>
             </div>
             <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-[#00C853] text-black">
-              Paid
+              {t("Paid")}
             </span>
           </div>
 
           <div className="pt-2 border-t border-emerald-200/60 flex items-center justify-between text-[11px] text-emerald-900">
-            <span>Size: <strong>{verifiedKitOrder?.tshirtSize || selectedSize}</strong></span>
-            <span>Delivery: <strong>Home Courier</strong></span>
-            <span>Order ID: <code className="font-mono text-[10px]">{verifiedKitOrder?.id?.slice(-8) || "VERIFIED"}</code></span>
+            <span>{t("Size:")} <strong>{verifiedKitOrder?.tshirtSize || selectedSize}</strong></span>
+            <span>{t("Delivery:")} <strong>{t("Home Courier")}</strong></span>
+            <span>{t("Order ID:")} <code className="font-mono text-[10px]">{verifiedKitOrder?.id?.slice(-8) || t("VERIFIED")}</code></span>
           </div>
         </div>
       )}
@@ -413,11 +420,11 @@ export function DeliveryKitSelectionStep({
         >
           <div className="flex items-center gap-2">
             <Package className="w-4 h-4 text-[#00C853]" />
-            <h3 className="text-xs font-bold text-neutral-900">Official Captain Delivery Kit</h3>
+            <h3 className="text-xs font-bold text-neutral-900">{t("Official Captain Delivery Kit")}</h3>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-              5 Items Included
+              {t("5 Items Included")}
             </span>
             {showKitDetails ? (
               <ChevronUp className="w-4 h-4 text-neutral-400" />
@@ -452,9 +459,9 @@ export function DeliveryKitSelectionStep({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Shirt className="w-4 h-4 text-[#00C853]" />
-              <label className="text-xs font-bold text-neutral-900">T-Shirt Size *</label>
+              <label className="text-xs font-bold text-neutral-900">{t("T-Shirt Size *")}</label>
             </div>
-            <span className="text-[10px] text-neutral-500 font-medium">Standard Fit</span>
+            <span className="text-[10px] text-neutral-500 font-medium">{t("Standard Fit")}</span>
           </div>
           <div className="grid grid-cols-4 gap-2">
             {sizes.map((s) => {
@@ -486,14 +493,14 @@ export function DeliveryKitSelectionStep({
         <div className="p-4 bg-white border border-neutral-200 rounded-2xl space-y-3 shadow-xs">
           <div className="flex items-center gap-2 pb-2 border-b border-neutral-100">
             <Truck className="w-4 h-4 text-[#00C853]" />
-            <h3 className="text-xs font-bold text-neutral-900">Shipping Address (Courier Delivery)</h3>
+            <h3 className="text-xs font-bold text-neutral-900">{t("Shipping Address (Courier Delivery)")}</h3>
           </div>
 
           <div className="space-y-2.5">
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  Recipient Name *
+                  {t("Recipient Name *")}
                 </label>
                 <div className="relative">
                   <input
@@ -501,7 +508,7 @@ export function DeliveryKitSelectionStep({
                     required
                     value={receiverName}
                     onChange={(e) => setReceiverName(e.target.value)}
-                    placeholder="Recipient Person Name"
+                    placeholder={t("Recipient Person Name")}
                     className="w-full h-10 px-3 pl-8 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:border-[#00C853]"
                   />
                   <User className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-3" />
@@ -510,7 +517,7 @@ export function DeliveryKitSelectionStep({
 
               <div>
                 <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  Recipient Phone *
+                  {t("Recipient Phone *")}
                 </label>
                 <div className="relative">
                   <input
@@ -519,7 +526,7 @@ export function DeliveryKitSelectionStep({
                     maxLength={10}
                     value={receiverPhone}
                     onChange={(e) => setReceiverPhone(e.target.value.replace(/\D/g, ""))}
-                    placeholder="10-digit mobile"
+                    placeholder={t("10-digit mobile")}
                     className="w-full h-10 px-3 pl-8 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:border-[#00C853]"
                   />
                   <Phone className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-3" />
@@ -529,14 +536,14 @@ export function DeliveryKitSelectionStep({
 
             <div>
               <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                House / Flat / Street / Area Address *
+                {t("House / Flat / Street / Area Address *")}
               </label>
               <input
                 type="text"
                 required
                 value={addressLine}
                 onChange={(e) => setAddressLine(e.target.value)}
-                placeholder="House/Flat No., Building, Street, Colony"
+                placeholder={t("House/Flat No., Building, Street, Colony")}
                 className="w-full h-10 px-3 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:border-[#00C853]"
               />
             </div>
@@ -544,7 +551,7 @@ export function DeliveryKitSelectionStep({
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  PIN Code *
+                  {t("PIN Code *")}
                 </label>
                 <input
                   type="text"
@@ -552,34 +559,34 @@ export function DeliveryKitSelectionStep({
                   maxLength={6}
                   value={pincode}
                   onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
-                  placeholder="PIN Code"
+                  placeholder={t("PIN Code")}
                   className="w-full h-10 px-3 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:border-[#00C853]"
                 />
               </div>
 
               <div>
                 <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  City *
+                  {t("City *")}
                 </label>
                 <input
                   type="text"
                   required
                   value={deliveryCity}
                   onChange={(e) => setDeliveryCity(e.target.value)}
-                  placeholder="Delivery City"
+                  placeholder={t("Delivery City")}
                   className="w-full h-10 px-3 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:border-[#00C853]"
                 />
               </div>
 
               <div>
                 <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  Landmark
+                  {t("Landmark")}
                 </label>
                 <input
                   type="text"
                   value={landmark}
                   onChange={(e) => setLandmark(e.target.value)}
-                  placeholder="Near landmark"
+                  placeholder={t("Near landmark")}
                   className="w-full h-10 px-3 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:border-[#00C853]"
                 />
               </div>
@@ -592,7 +599,7 @@ export function DeliveryKitSelectionStep({
       {!paymentCompleted && (
         <div className="space-y-2.5">
           <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide px-1">
-            Payment Option *
+            {t("Payment Option *")}
           </label>
 
           {/* Option 1: Part Payment / Installments */}
@@ -620,31 +627,35 @@ export function DeliveryKitSelectionStep({
 
               <div className="flex-1">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-neutral-900">Part Payment (Easy Installments)</h4>
+                  <h4 className="text-xs font-bold text-neutral-900">{t("Part Payment (Easy Installments)")}</h4>
                   <span className="text-[10px] font-semibold text-neutral-500">
-                    Total: ₹{emiCalc.total.toFixed(0)}
+                    {t("Total: ₹{amount}", { amount: emiCalc.total.toFixed(0) })}
                   </span>
                 </div>
                 <div className="mt-1 flex items-baseline gap-1.5">
                   <span className="text-lg font-black text-neutral-900">
                     ₹{emiCalc.upfront.toFixed(0)}
                   </span>
-                  <span className="text-[11px] text-neutral-600 font-medium">due today</span>
+                  <span className="text-[11px] text-neutral-600 font-medium">{t("due today")}</span>
                 </div>
 
                 <div className="mt-2 text-[11px] text-neutral-600">
-                  Remaining balance of ₹{emiCalc.balance.toFixed(0)} deducted from weekly payouts (₹{emiCalc.weekly.toFixed(0)}/week for {emiCalc.weeks} weeks).
+                  {t("Remaining balance of ₹{balance} deducted from weekly payouts (₹{weekly}/week for {weeks} weeks).", {
+                    balance: emiCalc.balance.toFixed(0),
+                    weekly: emiCalc.weekly.toFixed(0),
+                    weeks: emiCalc.weeks,
+                  })}
                 </div>
 
                 {/* Customized EMI Tenure Selector */}
                 {selectedPlan === "PART_PAYMENT" && (
                   <div className="mt-3 pt-2.5 border-t border-neutral-100 flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold text-neutral-600">Installment Duration:</span>
+                    <span className="text-[10px] font-bold text-neutral-600">{t("Installment Duration:")}</span>
                     <div className="flex items-center gap-1.5">
                       {[
-                        { weeks: 2, label: "2 Weeks" },
-                        { weeks: 3, label: "3 Weeks" },
-                        { weeks: 4, label: "4 Weeks" },
+                        { weeks: 2, label: t("2 Weeks") },
+                        { weeks: 3, label: t("3 Weeks") },
+                        { weeks: 4, label: t("4 Weeks") },
                       ].map((p) => (
                         <button
                           key={p.weeks}
@@ -695,9 +706,9 @@ export function DeliveryKitSelectionStep({
 
               <div className="flex-1">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-neutral-900">Full Payment (One-Time)</h4>
+                  <h4 className="text-xs font-bold text-neutral-900">{t("Full Payment (One-Time)")}</h4>
                   <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                    Save ₹{(standardKit.partPaymentTotalPrice - standardKit.totalPrice).toFixed(0)}
+                    {t("Save ₹{amount}", { amount: (standardKit.partPaymentTotalPrice - standardKit.totalPrice).toFixed(0) })}
                   </span>
                 </div>
                 <div className="mt-1 flex items-baseline gap-1.5">
@@ -709,7 +720,7 @@ export function DeliveryKitSelectionStep({
                   </span>
                 </div>
                 <p className="text-[11px] text-neutral-500 mt-1">
-                  One-time complete payment. No weekly payout deductions.
+                  {t("One-time complete payment. No weekly payout deductions.")}
                 </p>
               </div>
             </div>
@@ -727,7 +738,7 @@ export function DeliveryKitSelectionStep({
                 onClick={onBack}
                 className="h-12 px-4 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-bold text-xs rounded-xl active:scale-95 transition-all cursor-pointer"
               >
-                Previous
+                {t("Previous")}
               </button>
             )}
             <button
@@ -739,11 +750,11 @@ export function DeliveryKitSelectionStep({
               {isProcessingPayment ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin text-black" />
-                  <span>Processing Payment...</span>
+                  <span>{t("Processing Payment...")}</span>
                 </>
               ) : (
                 <>
-                  <span>Proceed to Payment</span>
+                  <span>{t("Proceed to Payment")}</span>
                   <ArrowRight className="w-4 h-4 text-black ml-1" />
                 </>
               )}
@@ -757,7 +768,7 @@ export function DeliveryKitSelectionStep({
             onClick={handleSkipPaymentForTesting}
             className="w-full h-11 bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 border border-amber-300/60 font-black text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] shadow-2xs"
           >
-            <span>⚡ Skip Kit Payment (Testing Mode)</span>
+            <span>{t("⚡ Skip Kit Payment (Testing Mode)")}</span>
             <ArrowRight className="w-3.5 h-3.5 text-amber-800" />
           </button>
         </div>
@@ -769,7 +780,7 @@ export function DeliveryKitSelectionStep({
               onClick={onBack}
               className="h-12 px-4 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-bold text-xs rounded-xl active:scale-95 transition-all cursor-pointer"
             >
-              Previous
+              {t("Previous")}
             </button>
           )}
           <button
@@ -781,7 +792,7 @@ export function DeliveryKitSelectionStep({
             }}
             className="flex-1 h-12 bg-[#00C853] hover:bg-[#00B548] active:scale-[0.99] text-black font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <span>Complete Registration &amp; Submit</span>
+            <span>{t("Complete Registration & Submit")}</span>
             <ArrowRight className="w-4 h-4 text-black ml-1" />
           </button>
         </div>

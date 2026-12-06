@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, FileText, Info, ShieldCheck, Sparkles, X, Zap } from "lucide-react";
 import { fetchCaptainGuidelines, type CaptainGuidelinesResponse } from "../../api/rider/rider-support-api";
+import { useLanguage } from "../../lib/i18n";
 
 interface CaptainGuidelinesModalProps {
   isOpen: boolean;
@@ -8,6 +9,7 @@ interface CaptainGuidelinesModalProps {
 }
 
 export const CaptainGuidelinesModal: React.FC<CaptainGuidelinesModalProps> = ({ isOpen, onClose }) => {
+  const { t } = useLanguage();
   const [data, setData] = useState<CaptainGuidelinesResponse>({
     ok: true,
     platformName: "QuickPress Logistics",
@@ -88,14 +90,15 @@ export const CaptainGuidelinesModal: React.FC<CaptainGuidelinesModalProps> = ({ 
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-neutral-950">Captain Guidelines & SOP</h3>
-              <p className="text-[11px] font-medium text-blue-700 font-mono">Standard Operating Procedures</p>
+              <h3 className="text-sm font-black text-neutral-950">{t("guidelines.title", "Captain Guidelines & SOP")}</h3>
+              <p className="text-[11px] font-medium text-blue-700 font-mono">{t("Standard Operating Procedures")}</p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={onClose}
+            aria-label={t("Close")}
             className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-600"
           >
             <X className="w-4 h-4" />
@@ -107,7 +110,7 @@ export const CaptainGuidelinesModal: React.FC<CaptainGuidelinesModalProps> = ({ 
           {/* 3 Value Pillars */}
           <div className="space-y-2">
             <h4 className="text-[11px] font-black uppercase tracking-wider text-neutral-400">
-              Captain Core Benefits
+              {t("Captain Core Benefits")}
             </h4>
             <div className="grid grid-cols-1 gap-2">
               {data.slides.map((s) => (
@@ -117,12 +120,12 @@ export const CaptainGuidelinesModal: React.FC<CaptainGuidelinesModalProps> = ({ 
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                      {s.badge}
+                      {t(s.badge)}
                     </span>
-                    <span className="text-[11px] font-bold text-neutral-700">{s.highlight}</span>
+                    <span className="text-[11px] font-bold text-neutral-700">{t(s.highlight)}</span>
                   </div>
-                  <h5 className="text-xs font-black text-neutral-950">{s.title}</h5>
-                  <p className="text-[11px] text-neutral-600 leading-tight">{s.subtitle}</p>
+                  <h5 className="text-xs font-black text-neutral-950">{t(s.title)}</h5>
+                  <p className="text-[11px] text-neutral-600 leading-tight">{t(s.subtitle)}</p>
                 </div>
               ))}
             </div>
@@ -131,7 +134,7 @@ export const CaptainGuidelinesModal: React.FC<CaptainGuidelinesModalProps> = ({ 
           {/* SOP Steps */}
           <div className="space-y-2.5 pt-2 border-t border-neutral-100">
             <h4 className="text-[11px] font-black uppercase tracking-wider text-neutral-400">
-              5-Step Order Lifecycle SOP
+              {t("5-Step Order Lifecycle SOP")}
             </h4>
             <div className="space-y-2">
               {data.guidelines.map((g, idx) => (
@@ -141,9 +144,9 @@ export const CaptainGuidelinesModal: React.FC<CaptainGuidelinesModalProps> = ({ 
                 >
                   <h5 className="text-xs font-black text-neutral-900 flex items-center gap-1.5">
                     <span className="flex h-2 w-2 rounded-full bg-emerald-500" />
-                    <span>{g.title}</span>
+                    <span>{t(g.title)}</span>
                   </h5>
-                  <p className="text-[11px] text-neutral-600 leading-relaxed">{g.desc}</p>
+                  <p className="text-[11px] text-neutral-600 leading-relaxed">{t(g.desc)}</p>
                 </div>
               ))}
             </div>
@@ -157,7 +160,7 @@ export const CaptainGuidelinesModal: React.FC<CaptainGuidelinesModalProps> = ({ 
             onClick={onClose}
             className="w-full py-2.5 bg-neutral-900 hover:bg-neutral-800 text-white font-black text-xs rounded-xl active:scale-98 transition-all"
           >
-            I Understand (समझ गया) ✓
+            {t("I Understand ✓")}
           </button>
         </div>
       </div>

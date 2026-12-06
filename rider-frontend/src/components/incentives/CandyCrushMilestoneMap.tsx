@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { CandyCrushLevel } from "../../api/rider/rider-incentives-api";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 interface CandyCrushMilestoneMapProps {
   levels: CandyCrushLevel[];
@@ -44,6 +45,7 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
   onClaimLevel,
   claimingLevel,
 }) => {
+  const { t } = useLanguage();
   const [selectedLevel, setSelectedLevel] = useState<CandyCrushLevel | null>(null);
   const [showConfetti, setShowConfetti] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -155,15 +157,15 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
             </div>
             <div>
               <span className="text-[10px] font-black uppercase tracking-widest text-amber-100">
-                Grand Daily Jackpot
+                {t("Grand Daily Jackpot")}
               </span>
               <h3 className="text-sm font-black text-white leading-tight">
-                Complete Level 10 for ₹1,100!
+                {t("Complete Level 10 for ₹1,100!")}
               </h3>
             </div>
           </div>
           <span className="px-2.5 py-1 rounded-full bg-white text-amber-900 text-xs font-bold shadow-xs">
-            10 Levels
+            {t("10 Levels")}
           </span>
         </div>
       </div>
@@ -267,14 +269,14 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
                   {lvl.status === "in_progress" && (
                     <div className="mb-1.5 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-900 text-white text-[10px] font-black shadow-lg animate-bounce">
                       <Bike className="w-3 h-3 text-zinc-950" />
-                      <span>YOUR CURRENT TARGET</span>
+                      <span>{t("YOUR CURRENT TARGET")}</span>
                     </div>
                   )}
 
                   {lvl.status === "claimable" && (
                     <div className="mb-1.5 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-yellow-400 text-zinc-950 text-[10px] font-black shadow-lg animate-pulse">
                       <Sparkles className="size-3" />
-                      <span>UNLOCKED · CLAIM REWARD!</span>
+                      <span>{t("UNLOCKED · CLAIM REWARD!")}</span>
                     </div>
                   )}
 
@@ -330,7 +332,7 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
                           : "bg-zinc-700 border-zinc-400 text-zinc-300"
                       }`}
                     >
-                      LVL {lvl.level}
+                      {t("LVL {level}", { level: lvl.level })}
                     </div>
                   </button>
 
@@ -346,7 +348,7 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
                       </span>
                       <span className="text-[10px] text-zinc-400 font-bold">•</span>
                       <span className="text-[10px] font-bold text-zinc-600">
-                        {lvl.target} {lvl.target === 1 ? "Ride" : "Rides"}
+                        {lvl.target} {lvl.target === 1 ? t("Ride") : t("Rides")}
                       </span>
                     </div>
 
@@ -362,21 +364,21 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
                         className="mt-1.5 px-3 py-1 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-zinc-950 font-black text-xs shadow-md active:scale-95 transition-all flex items-center gap-1 cursor-pointer border border-yellow-200"
                       >
                         <Gift className="size-3.5" />
-                        <span>{isClaiming ? "Claiming..." : `CLAIM ₹${lvl.reward}`}</span>
+                        <span>{isClaiming ? t("Claiming...") : t("CLAIM ₹{reward}", { reward: lvl.reward })}</span>
                       </button>
                     )}
 
                     {/* Claimed Pill */}
                     {lvl.status === "claimed" && (
                       <span className="mt-1 text-[9px] font-black text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">
-                        Claimed
+                        {t("Claimed")}
                       </span>
                     )}
 
                     {/* Progress Indicator for In-Progress */}
                     {lvl.status === "in_progress" && (
                       <span className="mt-1 text-[9px] font-black text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
-                        {lvl.ridesRemaining} more to go
+                        {t("{count} more to go", { count: lvl.ridesRemaining })}
                       </span>
                     )}
                   </div>
@@ -397,6 +399,7 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
             <button
               type="button"
               onClick={() => setSelectedLevel(null)}
+              aria-label={t("Close")}
               className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-full transition-all cursor-pointer"
             >
               <X className="size-4" />
@@ -419,7 +422,7 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
               </div>
 
               <span className="mt-2.5 text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                Level {selectedLevel.level} Milestone · {selectedLevel.flavor}
+                {t("Level {level} Milestone · {flavor}", { level: selectedLevel.level, flavor: selectedLevel.flavor })}
               </span>
               <h2 className="text-lg font-black text-zinc-900 leading-tight">
                 {selectedLevel.title}
@@ -432,16 +435,16 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
             {/* Reward & Progress Box */}
             <div className="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-zinc-600">Cash Incentive:</span>
+                <span className="text-xs font-bold text-zinc-600">{t("Cash Incentive:")}</span>
                 <span className="text-xl font-bold text-emerald-700">
                   +₹{selectedLevel.reward.toFixed(0)}
                 </span>
               </div>
 
               <div className="flex items-center justify-between text-xs text-zinc-600">
-                <span>Target Requirement:</span>
+                <span>{t("Target Requirement:")}</span>
                 <span className="font-bold text-zinc-900">
-                  {selectedLevel.target} Deliveries Today
+                  {t("{count} Deliveries Today", { count: selectedLevel.target })}
                 </span>
               </div>
 
@@ -449,7 +452,10 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
               <div>
                 <div className="flex justify-between text-[11px] font-bold text-zinc-500 mb-1">
                   <span>
-                    Your Progress: {Math.min(selectedLevel.target, completedToday)} / {selectedLevel.target} rides
+                    {t("Your Progress: {done} / {target} rides", {
+                      done: Math.min(selectedLevel.target, completedToday),
+                      target: selectedLevel.target,
+                    })}
                   </span>
                   <span>{selectedLevel.progressPercent}%</span>
                 </div>
@@ -480,20 +486,20 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
                   <PartyPopper className="size-4.5" />
                   <span>
                     {claimingLevel === selectedLevel.level
-                      ? "CLAIMING REWARD..."
-                      : `CLAIM ₹${selectedLevel.reward.toFixed(0)} TO WALLET`}
+                      ? t("CLAIMING REWARD...")
+                      : t("CLAIM ₹{reward} TO WALLET", { reward: selectedLevel.reward.toFixed(0) })}
                   </span>
                 </button>
               ) : selectedLevel.status === "claimed" ? (
                 <div className="w-full py-3 px-4 rounded-2xl bg-emerald-50 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 border border-emerald-200">
                   <CheckCircle2 className="size-4 text-emerald-600" />
-                  <span>Reward Claimed & Added to Captain Wallet!</span>
+                  <span>{t("Reward Claimed & Added to Captain Wallet!")}</span>
                 </div>
               ) : (
                 <div className="w-full py-3 px-4 rounded-2xl bg-zinc-100 text-zinc-600 font-bold text-xs flex items-center justify-center gap-1.5 border border-zinc-200 text-center">
                   <Target className="size-4 text-zinc-400" />
                   <span>
-                    Complete {selectedLevel.ridesRemaining} more deliveries today to unlock!
+                    {t("Complete {count} more deliveries today to unlock!", { count: selectedLevel.ridesRemaining })}
                   </span>
                 </div>
               )}

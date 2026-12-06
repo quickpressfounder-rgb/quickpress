@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, Loader2, Sparkles, type LucideIcon } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 interface SlideToConfirmProps {
   onConfirm: () => void | Promise<void>;
@@ -21,6 +22,7 @@ export function SlideToConfirm({
   icon: CustomIcon = ChevronRight,
   className = "",
 }: SlideToConfirmProps) {
+  const { t } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
 
@@ -167,14 +169,14 @@ export function SlideToConfirm({
         {isBusy ? (
           <span className="flex items-center gap-2 text-xs sm:text-sm font-black uppercase tracking-wider text-amber-300">
             <Loader2 className="size-4 animate-spin text-amber-300" />
-            {confirmingLabel}
+            {t(confirmingLabel)}
           </span>
         ) : (
           <div className="flex items-center gap-1">
             <span
               className={`text-xs sm:text-sm uppercase tracking-wider text-center ${variantStyles.textColor}`}
             >
-              {label}
+              {t(label)}
             </span>
             <div className="flex items-center text-amber-400/80 animate-pulse">
               <ChevronRight className="size-4 -mr-2 opacity-60" />

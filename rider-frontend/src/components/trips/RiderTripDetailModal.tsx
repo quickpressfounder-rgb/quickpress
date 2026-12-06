@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { useLanguage } from "../../lib/i18n";
 
 export interface TripDetailData {
   orderId: string;
@@ -72,6 +73,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { t } = useLanguage();
   if (!isOpen) return null;
 
   const [activeTab, setActiveTab] = useState<"route" | "fare" | "garments">("route");
@@ -138,7 +140,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
   };
 
   const statusKey = String((trip as any).canonicalStatus || trip.status || "").toLowerCase().trim();
-  const statusDisplay = CANONICAL_STATUS_LABELS[statusKey] || trip.status || "Active Trip";
+  const statusDisplay = t(CANONICAL_STATUS_LABELS[statusKey] || trip.status || "Active Trip");
   const isDelivered = statusKey === "delivered" || statusKey === "completed";
   const isCancelled = statusKey === "cancelled" || statusKey === "refunded" || statusKey === "rejected";
 
@@ -160,15 +162,15 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
     statusKey.includes("picked_up");
 
   const currentStopTitle = isPickupLeg
-    ? "Stop 1: Customer Pickup"
+    ? t("Stop 1: Customer Pickup")
     : isStoreHandoff
-    ? "Stop 2: Partner Store Drop"
-    : "Stop 3: Customer Delivery";
+    ? t("Stop 2: Partner Store Drop")
+    : t("Stop 3: Customer Delivery");
 
   const currentStopAddress = isPickupLeg
     ? trip.pickupAddress
     : isStoreHandoff
-    ? trip.partnerAddress || "QuickPress Partner Laundromat Store"
+    ? trip.partnerAddress || t("QuickPress Partner Laundromat Store")
     : trip.dropAddress;
 
   const currentContactPhone = isPickupLeg || !isStoreHandoff
@@ -176,10 +178,10 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
     : trip.partnerPhone;
 
   const currentContactName = isPickupLeg
-    ? trip.customerName || "Customer"
+    ? trip.customerName || t("Customer")
     : isStoreHandoff
-    ? trip.partnerName || "Partner Laundromat"
-    : trip.customerName || "Customer";
+    ? trip.partnerName || t("Partner Laundromat")
+    : trip.customerName || t("Customer");
 
   // Action handlers
   const handleOpenMaps = (addr: string) => {
@@ -192,7 +194,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
 
   const handleCall = (phone?: string) => {
     if (!phone) {
-      toast.error("Contact number not available");
+      toast.error(t("Contact number not available"));
       return;
     }
     triggerHaptic(30);
@@ -201,7 +203,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
 
   const handleWhatsApp = (phone?: string, name?: string) => {
     if (!phone) {
-      toast.error("Contact number not available");
+      toast.error(t("Contact number not available"));
       return;
     }
     triggerHaptic(20);
@@ -218,10 +220,10 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
       navigator.clipboard.writeText(text);
       triggerHaptic(20);
       setCopiedKey(key);
-      toast.success(`${label} copied!`);
+      toast.success(t("{label} copied!", { label }));
       setTimeout(() => setCopiedKey(null), 2000);
     } catch {
-      toast.error("Unable to copy to clipboard");
+      toast.error(t("Unable to copy to clipboard"));
     }
   };
 
@@ -260,7 +262,10 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] font-semibold text-zinc-500 truncate">
-                {trip.rideType === "delivery" ? "Delivery Leg" : "Pickup & Drop Leg"} • {distanceKm.toFixed(1)} km total
+                {t("{leg} • {distance} km total", {
+                  leg: trip.rideType === "delivery" ? t("Delivery Leg") : t("Pickup & Drop Leg"),
+                  distance: distanceKm.toFixed(1),
+                })}
               </p>
             </div>
           </div>
@@ -271,7 +276,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
               triggerHaptic(20);
               onClose();
             }}
-            aria-label="Close"
+            aria-label={t("Close")}
             className="size-9 flex items-center justify-center text-zinc-500 hover:text-zinc-950 rounded-full hover:bg-zinc-100 active:scale-90 transition-all cursor-pointer border border-zinc-200/60"
           >
             <X className="size-5" />
@@ -284,10 +289,10 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
                 <span className="size-2 rounded-full bg-emerald-400 animate-ping inline-block" />
-                <span>Next Stop: {currentStopTitle}</span>
+                <span>{t("Next Stop: {stop}", { stop: currentStopTitle })}</span>
               </span>
               <span className="text-xs font-bold text-zinc-400">
-                ~{trip.durationMinutes || 18} mins away
+                {t("~{mins} mins away", { mins: trip.durationMinutes || 18 })}
               </span>
             </div>
 
@@ -310,7 +315,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                   className="py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-sm cursor-pointer"
                 >
                   <Phone className="size-4" />
-                  <span>Call</span>
+                  <span>{t("Call")}</span>
                 </button>
               ) : (
                 <button
@@ -319,7 +324,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                   className="py-2.5 px-2 rounded-xl bg-zinc-800 text-zinc-500 font-bold text-xs flex items-center justify-center gap-1 opacity-60"
                 >
                   <Phone className="size-4" />
-                  <span>No Phone</span>
+                  <span>{t("No Phone")}</span>
                 </button>
               )}
 
@@ -329,7 +334,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                 className="py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-sm cursor-pointer"
               >
                 <Navigation className="size-4" />
-                <span>Navigate</span>
+                <span>{t("Navigate")}</span>
               </button>
 
               {currentContactPhone ? (
@@ -339,16 +344,16 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                   className="py-2.5 px-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-emerald-100 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                 >
                   <MessageSquare className="size-4 text-emerald-400" />
-                  <span>WhatsApp</span>
+                  <span>{t("WhatsApp")}</span>
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={() => handleCopyText(currentStopAddress, "addr", "Address")}
+                  onClick={() => handleCopyText(currentStopAddress, "addr", t("Address"))}
                   className="py-2.5 px-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                 >
                   <Copy className="size-4" />
-                  <span>Copy</span>
+                  <span>{t("Copy")}</span>
                 </button>
               )}
             </div>
@@ -365,13 +370,13 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                 </div>
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-wider bg-black/10 px-2 py-0.5 rounded">
-                    CASH ON DELIVERY (COD)
+                    {t("CASH ON DELIVERY (COD)")}
                   </span>
                   <h4 className="text-base font-black leading-tight mt-0.5">
-                    COLLECT ₹{codAmount.toFixed(0)} CASH
+                    {t("COLLECT ₹{amount} CASH", { amount: codAmount.toFixed(0) })}
                   </h4>
                   <p className="text-[11px] font-bold text-amber-950/80">
-                    Take cash from customer before handing over clothes!
+                    {t("Take cash from customer before handing over clothes!")}
                   </p>
                 </div>
               </div>
@@ -387,18 +392,18 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                 </div>
                 <div>
                   <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    Prepaid Online
+                    {t("Prepaid Online")}
                   </span>
                   <h4 className="text-xs font-black text-emerald-950 mt-0.5">
-                    ZERO CASH TO COLLECT ✓
+                    {t("ZERO CASH TO COLLECT ✓")}
                   </h4>
                   <p className="text-[11px] font-medium text-emerald-700">
-                    Payment settled online. Do not charge the customer.
+                    {t("Payment settled online. Do not charge the customer.")}
                   </p>
                 </div>
               </div>
               <span className="text-xs font-black text-emerald-800 bg-emerald-100 px-2 py-1 rounded-lg">
-                PAID
+                {t("PAID")}
               </span>
             </div>
           )}
@@ -414,10 +419,10 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
               <div>
                 <p className="text-[11px] font-bold text-zinc-500 uppercase">
                   {trip.pickupOtp
-                    ? "Pickup Verification OTP"
+                    ? t("Pickup Verification OTP")
                     : trip.dispatchOtp
-                    ? "Store Handover OTP"
-                    : "Delivery OTP"}
+                    ? t("Store Handover OTP")
+                    : t("Delivery OTP")}
                 </p>
                 <p className="text-lg font-black font-mono tracking-widest text-zinc-950">
                   {trip.pickupOtp || trip.dispatchOtp || trip.deliveryOtp}
@@ -431,7 +436,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                 handleCopyText(
                   trip.pickupOtp || trip.dispatchOtp || trip.deliveryOtp || "",
                   "otp",
-                  "OTP"
+                  t("OTP")
                 )
               }
               className="px-3 py-1.5 rounded-xl bg-white border border-zinc-300 text-zinc-800 font-bold text-xs flex items-center gap-1 active:scale-95 shadow-2xs hover:bg-zinc-50"
@@ -439,12 +444,12 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
               {copiedKey === "otp" ? (
                 <>
                   <Check className="size-3.5 text-emerald-600" />
-                  <span className="text-emerald-700">Copied</span>
+                  <span className="text-emerald-700">{t("Copied")}</span>
                 </>
               ) : (
                 <>
                   <Copy className="size-3.5" />
-                  <span>Copy</span>
+                  <span>{t("Copy")}</span>
                 </>
               )}
             </button>
@@ -467,7 +472,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
               }`}
             >
               <Navigation className="size-3.5" />
-              <span>Route</span>
+              <span>{t("Route")}</span>
             </button>
             <button
               type="button"
@@ -482,7 +487,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
               }`}
             >
               <Wallet className="size-3.5 text-emerald-600" />
-              <span>Earnings</span>
+              <span>{t("Earnings")}</span>
             </button>
             <button
               type="button"
@@ -497,7 +502,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
               }`}
             >
               <Package className="size-3.5 text-purple-600" />
-              <span>Clothes</span>
+              <span>{t("Clothes")}</span>
             </button>
           </div>
         </div>
@@ -514,7 +519,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                       1
                     </span>
                     <span className="text-xs font-black text-zinc-900">
-                      Customer Pickup
+                      {t("Customer Pickup")}
                     </span>
                   </div>
                   <button
@@ -522,14 +527,14 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                     onClick={() => handleOpenMaps(trip.pickupAddress)}
                     className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1"
                   >
-                    <span>Open Maps</span>
+                    <span>{t("Open Maps")}</span>
                     <ExternalLink className="size-3" />
                   </button>
                 </div>
 
                 <div className="pl-8">
                   <p className="text-xs font-bold text-zinc-900">
-                    {trip.customerName || "Customer"}
+                    {trip.customerName || t("Customer")}
                   </p>
                   <p className="text-xs text-zinc-600 mt-0.5">{trip.pickupAddress}</p>
 
@@ -541,18 +546,18 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                         className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-bold text-[11px] flex items-center gap-1 border border-emerald-200"
                       >
                         <Phone className="size-3" />
-                        <span>Call</span>
+                        <span>{t("Call")}</span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() =>
-                        handleCopyText(trip.pickupAddress, "pickup_addr", "Address")
+                        handleCopyText(trip.pickupAddress, "pickup_addr", t("Address"))
                       }
                       className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700 font-bold text-[11px] flex items-center gap-1"
                     >
                       <Copy className="size-3" />
-                      <span>Copy Address</span>
+                      <span>{t("Copy Address")}</span>
                     </button>
                   </div>
                 </div>
@@ -566,7 +571,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                       2
                     </span>
                     <span className="text-xs font-black text-zinc-900">
-                      Partner Laundromat Hub
+                      {t("Partner Laundromat Hub")}
                     </span>
                   </div>
                   <button
@@ -576,17 +581,17 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                     }
                     className="text-xs font-bold text-purple-600 hover:text-purple-800 flex items-center gap-1"
                   >
-                    <span>Open Maps</span>
+                    <span>{t("Open Maps")}</span>
                     <ExternalLink className="size-3" />
                   </button>
                 </div>
 
                 <div className="pl-8">
                   <p className="text-xs font-bold text-zinc-900">
-                    {trip.partnerName || "QuickPress Laundromat Hub"}
+                    {trip.partnerName || t("QuickPress Laundromat Hub")}
                   </p>
                   <p className="text-xs text-zinc-600 mt-0.5">
-                    {trip.partnerAddress || "Main Laundromat Branch"}
+                    {trip.partnerAddress || t("Main Laundromat Branch")}
                   </p>
 
                   <div className="flex items-center gap-2 mt-2">
@@ -597,22 +602,22 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                         className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 font-bold text-[11px] flex items-center gap-1 border border-purple-200"
                       >
                         <Phone className="size-3" />
-                        <span>Call Store</span>
+                        <span>{t("Call Store")}</span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() =>
                         handleCopyText(
-                          trip.partnerAddress || "QuickPress Laundromat Hub",
+                          trip.partnerAddress || t("QuickPress Laundromat Hub"),
                           "store_addr",
-                          "Store Address"
+                          t("Store Address")
                         )
                       }
                       className="px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-700 font-bold text-[11px] flex items-center gap-1"
                     >
                       <Copy className="size-3" />
-                      <span>Copy Address</span>
+                      <span>{t("Copy Address")}</span>
                     </button>
                   </div>
                 </div>
@@ -626,7 +631,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                       3
                     </span>
                     <span className="text-xs font-black text-zinc-900">
-                      Final Customer Delivery
+                      {t("Final Customer Delivery")}
                     </span>
                   </div>
                   <button
@@ -634,14 +639,14 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                     onClick={() => handleOpenMaps(trip.dropAddress)}
                     className="text-xs font-bold text-emerald-600 hover:text-emerald-800 flex items-center gap-1"
                   >
-                    <span>Open Maps</span>
+                    <span>{t("Open Maps")}</span>
                     <ExternalLink className="size-3" />
                   </button>
                 </div>
 
                 <div className="pl-8">
                   <p className="text-xs font-bold text-zinc-900">
-                    {trip.customerName || "Customer"}
+                    {trip.customerName || t("Customer")}
                   </p>
                   <p className="text-xs text-zinc-600 mt-0.5">{trip.dropAddress}</p>
                 </div>
@@ -657,7 +662,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                 className="w-full py-2.5 px-3 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
               >
                 <Clock className="size-4 text-emerald-600" />
-                <span>View Full Stage-by-Stage Timeline Sheet ↗</span>
+                <span>{t("View Full Stage-by-Stage Timeline Sheet ↗")}</span>
               </button>
             </div>
           )}
@@ -669,11 +674,11 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-100 flex items-center gap-1.5">
                     <Wallet className="size-4" />
-                    <span>Total Captain Earnings</span>
+                    <span>{t("Total Captain Earnings")}</span>
                   </span>
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white/20 text-white backdrop-blur-xs flex items-center gap-1">
                     <ShieldCheck className="size-3" />
-                    <span>0% Commission</span>
+                    <span>{t("0% Commission")}</span>
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between pt-1">
@@ -682,16 +687,16 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                       ₹{netEarnings.toFixed(2)}
                     </h2>
                     <p className="text-[11px] text-emerald-100 font-medium">
-                      Direct Wallet & UPI Payout
+                      {t("Direct Wallet & UPI Payout")}
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="text-xs font-bold text-white flex items-center gap-1 justify-end">
                       <Clock className="size-3.5" />
-                      <span>~{trip.durationMinutes || 18} mins</span>
+                      <span>{t("~{mins} mins", { mins: trip.durationMinutes || 18 })}</span>
                     </p>
                     <p className="text-[11px] text-emerald-100">
-                      {distanceKm.toFixed(1)} km total
+                      {t("{distance} km total", { distance: distanceKm.toFixed(1) })}
                     </p>
                   </div>
                 </div>
@@ -701,18 +706,18 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
               <div className="p-4 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-2.5 text-xs">
                 <h4 className="font-black uppercase tracking-wider text-zinc-600 flex items-center gap-1.5">
                   <Sparkles className="size-3.5 text-emerald-600" />
-                  <span>Itemized Fare Breakdown</span>
+                  <span>{t("Itemized Fare Breakdown")}</span>
                 </h4>
 
                 <div className="divide-y divide-zinc-200 space-y-2 pt-1">
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-zinc-600 font-medium">Base Pickup Fare</span>
+                    <span className="text-zinc-600 font-medium">{t("Base Pickup Fare")}</span>
                     <span className="font-bold text-zinc-900">₹{baseFare.toFixed(2)}</span>
                   </div>
 
                   <div className="flex items-center justify-between pt-2">
                     <span className="text-zinc-600 font-medium">
-                      Distance Pay ({distanceKm.toFixed(1)} km)
+                      {t("Distance Pay ({distance} km)", { distance: distanceKm.toFixed(1) })}
                     </span>
                     <span className="font-bold text-zinc-900">₹{distanceBonus.toFixed(2)}</span>
                   </div>
@@ -721,7 +726,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                     <div className="flex items-center justify-between pt-2 text-purple-700 font-semibold">
                       <span className="flex items-center gap-1">
                         <Zap className="size-3 text-purple-600" />
-                        <span>Peak Rush Surge Bonus</span>
+                        <span>{t("Peak Rush Surge Bonus")}</span>
                       </span>
                       <span className="font-black">+₹{surgeBonus.toFixed(2)}</span>
                     </div>
@@ -731,7 +736,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                     <div className="flex items-center justify-between pt-2 text-amber-700 font-semibold">
                       <span className="flex items-center gap-1">
                         <Zap className="size-3 text-amber-600" />
-                        <span>Express Same-Day Bonus</span>
+                        <span>{t("Express Same-Day Bonus")}</span>
                       </span>
                       <span className="font-black">+₹{expressBonus.toFixed(2)}</span>
                     </div>
@@ -739,7 +744,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
 
                   {tipAmount > 0 && (
                     <div className="flex items-center justify-between pt-2 text-emerald-700 font-semibold">
-                      <span>Customer Cash Tip</span>
+                      <span>{t("Customer Cash Tip")}</span>
                       <span className="font-black">+₹{tipAmount.toFixed(2)}</span>
                     </div>
                   )}
@@ -747,13 +752,13 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                   <div className="flex items-center justify-between pt-2 text-emerald-700 font-semibold">
                     <span className="flex items-center gap-1">
                       <ShieldCheck className="size-3.5 text-emerald-600" />
-                      <span>QuickPress Platform Deduction</span>
+                      <span>{t("QuickPress Platform Deduction")}</span>
                     </span>
-                    <span className="font-black">₹0.00 (Free)</span>
+                    <span className="font-black">{t("₹0.00 (Free)")}</span>
                   </div>
 
                   <div className="flex items-center justify-between pt-2.5 text-sm font-black text-zinc-950 border-t border-zinc-300">
-                    <span>Net Take-Home Pay</span>
+                    <span>{t("Net Take-Home Pay")}</span>
                     <span className="text-emerald-700">₹{netEarnings.toFixed(2)}</span>
                   </div>
                 </div>
@@ -771,15 +776,15 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
                   </div>
                   <div>
                     <h4 className="text-xs font-black text-zinc-900">
-                      {trip.bagCount || trip.items?.length || 2} Garment Bags
+                      {t("{count} Garment Bags", { count: trip.bagCount || trip.items?.length || 2 })}
                     </h4>
                     <p className="text-[11px] text-zinc-500 font-medium">
-                      Wash & Iron / Premium Garment Care
+                      {t("Wash & Iron / Premium Garment Care")}
                     </p>
                   </div>
                 </div>
                 <span className="text-[10px] font-black text-purple-700 bg-purple-100 px-2.5 py-1 rounded-full">
-                  Verified Barcode ✓
+                  {t("Verified Barcode ✓")}
                 </span>
               </div>
 
@@ -787,26 +792,26 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
               <div className="p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-950 space-y-1.5">
                 <div className="flex items-center gap-1.5 text-xs font-black text-emerald-900">
                   <ShieldCheck className="size-4 text-emerald-700" />
-                  <span>Pre-Wash AI Liability Shield Active</span>
+                  <span>{t("Pre-Wash AI Liability Shield Active")}</span>
                 </div>
                 <p className="text-[11px] text-emerald-800">
-                  Pre-existing stains, tears, and missing buttons are cryptographically stamped before washing to protect you and the laundromat against false claims.
+                  {t("Pre-existing stains, tears, and missing buttons are cryptographically stamped before washing to protect you and the laundromat against false claims.")}
                 </p>
               </div>
 
               {trip.items && trip.items.length > 0 && (
                 <div className="p-3.5 rounded-2xl border border-zinc-200 bg-white space-y-2">
                   <h5 className="text-xs font-black text-zinc-700 uppercase tracking-wider">
-                    Itemized Garments List
+                    {t("Itemized Garments List")}
                   </h5>
                   <div className="divide-y divide-zinc-100">
                     {trip.items.map((item, idx) => (
                       <div key={idx} className="py-1.5 flex items-center justify-between text-xs">
                         <span className="font-medium text-zinc-800">
-                          {item.name || item.title || "Garment Item"}
+                          {item.name || item.title || t("Garment Item")}
                         </span>
                         <span className="font-bold text-zinc-900">
-                          {item.quantity ? `x${item.quantity}` : "1 pc"}
+                          {item.quantity ? t("x{qty}", { qty: item.quantity }) : t("1 pc")}
                         </span>
                       </div>
                     ))}
@@ -826,7 +831,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
               className="py-3 px-4 rounded-2xl border-2 border-emerald-600 text-emerald-700 font-black text-xs flex items-center justify-center gap-1.5 hover:bg-emerald-50 active:scale-95 transition-all cursor-pointer shadow-xs"
             >
               <Phone className="size-4" />
-              <span>Call</span>
+              <span>{t("Call")}</span>
             </button>
           )}
 
@@ -836,7 +841,7 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
             className="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all cursor-pointer"
           >
             <Navigation className="size-4" />
-            <span>Start Google Maps Navigation</span>
+            <span>{t("Start Google Maps Navigation")}</span>
           </button>
         </footer>
 

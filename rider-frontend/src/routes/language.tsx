@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CaptainLanguageSelector } from "../components/auth/CaptainLanguageSelector";
+import { useLanguage } from "../lib/i18n";
 
 import { readSession } from "../api/core/session-store";
 import { isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
@@ -19,11 +20,10 @@ export const Route = createFileRoute("/language")({
 
 function CaptainLanguageRoute() {
   const navigate = useNavigate();
+  const { confirmLanguageSelection, language } = useLanguage();
 
   const handleDone = () => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("qp_has_selected_language", "true");
-    }
+    confirmLanguageSelection(language);
     const sess: any = readSession("rider") || readSession();
     const hasAuth = Boolean(sess && (sess.token || sess.accessToken));
     if (typeof window !== "undefined" && window.history.length > 2) {

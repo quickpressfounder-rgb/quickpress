@@ -22,6 +22,7 @@ import {
 } from "@/api/rider/rider-notifications-api";
 import { requestOneSignalPermission } from "@/api/core/onesignal";
 import { playArrivalChime } from "@/lib/captain-audio";
+import { useLanguage } from "@/lib/i18n";
 import type { RiderNotification, RiderNotificationKind } from "@/shared/types/rider";
 
 interface CaptainNotificationsModalProps {
@@ -37,6 +38,7 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
   onClose,
   onNotificationChange,
 }) => {
+  const { t } = useLanguage();
   const [notifications, setNotifications] = useState<RiderNotification[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>("all");
@@ -73,12 +75,12 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
       const granted = await requestOneSignalPermission();
       if (granted) {
         setPushStatus("granted");
-        toast.success("Push notifications enabled! You'll receive real-time trip dispatches.");
+        toast.success(t("Push notifications enabled! You'll receive real-time trip dispatches."));
       } else {
-        toast.info("Push notification permission was dismissed or blocked in browser settings.");
+        toast.info(t("Push notification permission was dismissed or blocked in browser settings."));
       }
     } catch {
-      toast.error("Could not request notification permission.");
+      toast.error(t("Could not request notification permission."));
     }
   };
 
@@ -86,15 +88,15 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
     setIsTesting(true);
     try {
       await sendTestNotification(
-        "QuickPress Order Alert: Kasganj Hub",
-        "New pickup request from Domino Kasganj. High priority trip — Earn ₹95!",
+        t("QuickPress Order Alert: Kasganj Hub"),
+        t("New pickup request from Domino Kasganj. High priority trip — Earn ₹95!"),
       );
       playArrivalChime();
-      toast.success("Dispatch notification sent & chime triggered!");
+      toast.success(t("Dispatch notification sent & chime triggered!"));
       await loadItems();
       onNotificationChange?.();
     } catch {
-      toast.error("Failed to send test push notification.");
+      toast.error(t("Failed to send test push notification."));
     } finally {
       setIsTesting(false);
     }
@@ -117,10 +119,10 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
     try {
       await markAllRiderNotificationsRead();
-      toast.success("All notifications marked as read");
+      toast.success(t("All notifications marked as read"));
       onNotificationChange?.();
     } catch {
-      toast.error("Could not mark all as read");
+      toast.error(t("Could not mark all as read"));
     }
   };
 
@@ -189,16 +191,16 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-black text-neutral-900 tracking-tight">
-                  Captain Alerts
+                  {t("Captain Alerts")}
                 </h2>
                 {unreadCount > 0 && (
                   <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 rounded-full">
-                    {unreadCount} new
+                    {t("{count} new", { count: unreadCount })}
                   </span>
                 )}
               </div>
               <p className="text-xs text-neutral-500 font-medium">
-                Live dispatches, surge targets & platform alerts
+                {t("Live dispatches, surge targets & platform alerts")}
               </p>
             </div>
           </div>
@@ -206,7 +208,7 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("Close")}
             className="flex items-center justify-center w-9 h-9 text-neutral-500 rounded-full hover:bg-neutral-100 active:scale-95 transition-all"
           >
             <X className="w-5 h-5" />
@@ -223,8 +225,8 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
               </span>
               <span className="text-xs font-bold text-neutral-700">
                 {pushStatus === "granted"
-                  ? "Web Push Active (OneSignal Connected)"
-                  : "Push Alerts Not Allowed"}
+                  ? t("Web Push Active (OneSignal Connected)")
+                  : t("Push Alerts Not Allowed")}
               </span>
             </div>
 
@@ -235,7 +237,7 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
                   onClick={handleRequestPermission}
                   className="px-2.5 py-1 text-[11px] font-black uppercase tracking-wider bg-emerald-600 text-white rounded-lg shadow-2xs hover:bg-emerald-700 active:scale-95 transition-all"
                 >
-                  Enable Push
+                  {t("Enable Push")}
                 </button>
               )}
 
@@ -244,10 +246,10 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
                 onClick={handleSendTestPush}
                 disabled={isTesting}
                 className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-white border border-neutral-300 text-neutral-800 rounded-lg shadow-2xs hover:bg-neutral-100 active:scale-95 transition-all"
-                title="Send simulated dispatch alert to verify siren & push"
+                title={t("Send simulated dispatch alert to verify siren & push")}
               >
                 <Send className="w-3 h-3 text-amber-600" />
-                <span>{isTesting ? "Sending..." : "Test Push"}</span>
+                <span>{isTesting ? t("Sending...") : t("Test Push")}</span>
               </button>
             </div>
           </div>
@@ -258,10 +260,10 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
           <div className="flex items-center gap-1">
             {(
               [
-                { id: "all", label: "All" },
-                { id: "orders", label: "Orders" },
-                { id: "earnings", label: "Earnings" },
-                { id: "system", label: "System" },
+                { id: "all", label: t("All") },
+                { id: "orders", label: t("Orders") },
+                { id: "earnings", label: t("Earnings") },
+                { id: "system", label: t("System") },
               ] as const
             ).map((tab) => (
               <button
@@ -286,7 +288,7 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
               className="flex items-center gap-1 text-[11px] font-bold text-neutral-600 hover:text-neutral-900"
             >
               <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Mark all read</span>
+              <span>{t("Mark all read")}</span>
             </button>
           )}
         </div>
@@ -296,16 +298,16 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 text-neutral-400 gap-2">
               <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
-              <span className="text-xs font-medium">Loading notifications...</span>
+              <span className="text-xs font-medium">{t("Loading notifications...")}</span>
             </div>
           ) : filteredNotifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center text-neutral-500 space-y-2">
               <div className="flex items-center justify-center w-12 h-12 rounded-full bg-neutral-100 text-neutral-400">
                 <Bell className="w-6 h-6 stroke-[1.8]" />
               </div>
-              <p className="text-sm font-bold text-neutral-800">No notifications here</p>
+              <p className="text-sm font-bold text-neutral-800">{t("No notifications here")}</p>
               <p className="text-xs text-neutral-400 max-w-xs">
-                You are all caught up! New delivery requests and bonus updates will appear here in real-time.
+                {t("You are all caught up! New delivery requests and bonus updates will appear here in real-time.")}
               </p>
             </div>
           ) : (
@@ -361,9 +363,9 @@ export const CaptainNotificationsModal: React.FC<CaptainNotificationsModalProps>
         <div className="px-5 py-3 bg-neutral-50 border-t border-neutral-100 flex items-center justify-between text-[11px] text-neutral-500">
           <span className="flex items-center gap-1.5">
             <Radio className="w-3.5 h-3.5 text-emerald-600" />
-            <span>FastAPI & OneSignal Push Engine</span>
+            <span>{t("FastAPI & OneSignal Push Engine")}</span>
           </span>
-          <span className="font-bold text-neutral-700">QuickPress Captain v2.0</span>
+          <span className="font-bold text-neutral-700">{t("QuickPress Captain v2.0")}</span>
         </div>
       </div>
     </div>
