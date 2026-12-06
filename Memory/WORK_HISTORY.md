@@ -7477,3 +7477,14 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `node scripts/verify-i18n.mjs`: `ALL 10 LOCALES VERIFIED SUCCESSFULLY` (`2411` keys/locale, `2286` used, `missingInEn=0`).
   - `npm run build` (`NITRO_PRESET=node-server`) + `npx cap sync android` + `./gradlew clean assembleRelease`: `zipalign -c -v 4` OK, `apksigner verify` v2+v3 verified (`versionCode 7`, `versionName 1.0.8`), copied to `apks/QuickPress-Captain.apk` and `website/public/apks/QuickPress-Captain.apk`.
 - **Commit Hash:** `6ee4b366`
+
+### 2026-12-06 — Rider Complete Trip Lifecycle Redesign: Fixed OTPs, Store Handover -> Waiting Tab Timer, Ready Bell, Dispatch Code & Conditional COD Payment Flow (APK v1.0.9)
+- **Modified Files:**
+  - `rider-frontend/src/components/dashboard/RiderOtpCard.tsx`, `rider-frontend/src/components/dashboard/GoToPickupHUD.tsx` (fixed horizontal stretched OTP boxes to centered `54x60px` squares; replaced all 6 `SwipeActionButton` horizontal sliders with `52px` tactile tap CTAs; Store Handover moves order into `/orders?tab=waiting` with `qp_waiting_orders` state + live SLA timer; Delivery OTP verifies first and branches cleanly between Prepaid -> Direct Order Success and Unpaid COD -> Payment Screen displaying exact `codPayableAmount` -> Payment Success -> Final Order Success)
+  - `rider-frontend/src/screens/RiderOrdersScreen.tsx` (added 3-tab Header Slider `Available | Waiting | Active`, merged backend `fetchRiderOrders()` processing orders + `qp_waiting_orders` with 1-second ticking turnaround countdown clock, and added instant `order.ready` bell/siren alert handling)
+  - `rider-frontend/src/components/orders/GlobalOrderDispatchListener.tsx` (scoped `acceptedOrderIdsRef` by `${orderId}:${rideType}` so Ride 2 Delivery leg on the same order rings immediately when Partner marks Ready; added `order.ready` sound/modal wake and prioritized `otp.dispatch` extraction)
+  - `rider-frontend/src/lib/i18n/locales/*.ts` (23 new keys across all 10 locales), `rider-frontend/package.json`, `rider-frontend/android/app/build.gradle` (bumped to `versionCode 8`, `versionName "1.0.9"`)
+- **Verification & Build:**
+  - `node scripts/verify-i18n.mjs`: `ALL 10 LOCALES VERIFIED SUCCESSFULLY` (`2434` keys/locale, `2298` used, `missingInEn=0`).
+  - `npm run build` + `npx cap sync android` + `./gradlew clean assembleRelease`: `zipalign -c -v 4` OK, `apksigner verify` v2+v3 verified (`versionCode 8`, `versionName 1.0.9`), mirrored to `apks/QuickPress-Captain.apk` and `website/public/apks/QuickPress-Captain.apk`.
+- **Commit Hash:** `02dd14f9`
