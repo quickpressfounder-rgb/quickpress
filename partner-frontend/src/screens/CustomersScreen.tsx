@@ -4,8 +4,10 @@ import { toast } from "sonner";
 
 import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { fetchPartnerCustomers, type PartnerCustomer } from "../api/partner/partner-customers-api";
+import { useLanguage } from "../lib/i18n";
 
 export function CustomersScreen() {
+  const { t } = useLanguage();
   const [customers, setCustomers] = useState<PartnerCustomer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -16,7 +18,7 @@ export function CustomersScreen() {
       const data = await fetchPartnerCustomers();
       setCustomers(data);
     } catch {
-      toast.error("Failed to load customer list");
+      toast.error(t("Failed to load customer list", "Failed to load customer list"));
     } finally {
       setIsLoading(false);
     }
@@ -39,8 +41,8 @@ export function CustomersScreen() {
   return (
     <PartnerLayout
       activeTab="profile"
-      title="Customers"
-      subtitle={`${customers.length} unique customers ordered from your store`}
+      title={t("Customers", "Customers")}
+      subtitle={`${customers.length} ${t("unique customers ordered from your store", "unique customers ordered from your store")}`}
       searchQuery={query}
       onSearchChange={setQuery}
     >
@@ -54,7 +56,7 @@ export function CustomersScreen() {
               </span>
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Total Customers
+                  {t("Total Customers", "Total Customers")}
                 </p>
                 <p className="text-xl font-extrabold text-foreground">{customers.length}</p>
               </div>
@@ -68,7 +70,7 @@ export function CustomersScreen() {
               </span>
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Customer Spend
+                  {t("Customer Spend", "Customer Spend")}
                 </p>
                 <p className="text-xl font-extrabold text-foreground">₹{totalSpent}</p>
               </div>
@@ -82,7 +84,7 @@ export function CustomersScreen() {
               </span>
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Repeat Customers
+                  {t("Repeat Customers", "Repeat Customers")}
                 </p>
                 <p className="text-xl font-extrabold text-foreground">
                   {customers.filter((c) => c.totalOrders > 1).length}

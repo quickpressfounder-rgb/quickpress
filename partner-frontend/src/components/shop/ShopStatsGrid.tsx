@@ -2,6 +2,7 @@ import { CheckCircle2, IndianRupee, ShoppingBag, Star, TrendingUp, Users } from 
 import type { LucideIcon } from "lucide-react";
 
 import type { ShopStatistics } from "../../data/partner-shop-mock";
+import { useLanguage } from "../../lib/i18n";
 
 function StatCard({
   icon: Icon,
@@ -44,6 +45,7 @@ function StatCard({
 
 /** Real database metrics grid — 2 columns on mobile, 4 on desktop. */
 export function ShopStatsGrid({ stats }: { stats: ShopStatistics }) {
+  const { t } = useLanguage();
   const completionRate =
     stats.totalOrders > 0
       ? Math.min(100, Math.round((stats.completedOrders / stats.totalOrders) * 100))
@@ -53,33 +55,33 @@ export function ShopStatsGrid({ stats }: { stats: ShopStatistics }) {
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
       <StatCard
         icon={ShoppingBag}
-        label="Total Orders"
+        label={t("Total Orders", "Total Orders")}
         value={stats.totalOrders.toLocaleString("en-IN")}
-        hint="Lifetime orders recorded"
+        hint={t("Lifetime orders recorded", "Lifetime orders recorded")}
         iconBg="bg-blue-50"
         iconColor="text-blue-600"
       />
       <StatCard
         icon={CheckCircle2}
-        label="Delivered"
+        label={t("Delivered", "Delivered")}
         value={stats.completedOrders.toLocaleString("en-IN")}
-        hint={`${completionRate}% completion rate`}
+        hint={t("{rate}% completion rate", { rate: completionRate }, `${completionRate}% completion rate`)}
         iconBg="bg-emerald-50"
         iconColor="text-emerald-600"
       />
       <StatCard
         icon={IndianRupee}
-        label="Total Revenue"
+        label={t("Total Revenue", "Total Revenue")}
         value={`₹${stats.revenue.toLocaleString("en-IN")}`}
-        hint="Settled store earnings"
+        hint={t("Settled store earnings", "Settled store earnings")}
         iconBg="bg-purple-50"
         iconColor="text-purple-600"
       />
       <StatCard
         icon={Users}
-        label="Customers"
+        label={t("Customers", "Customers")}
         value={stats.activeCustomers.toLocaleString("en-IN")}
-        hint="Unique customer phone"
+        hint={t("Unique customer phone", "Unique customer phone")}
         iconBg="bg-amber-50"
         iconColor="text-amber-600"
       />

@@ -11,6 +11,7 @@ import { OrderSuccessOverlay } from "../components/orders/OrderSuccessOverlay";
 import { type OrderActionId } from "../components/orders/order-actions";
 import { usePartnerOrders } from "../context/PartnerOrdersContext";
 import type { ManagedOrder } from "../data/partner-orders-mock";
+import { useLanguage } from "../lib/i18n";
 
 type SheetState =
   | { kind: "reject" | "rider" | "invoice" | "reason"; order: ManagedOrder }
@@ -18,6 +19,7 @@ type SheetState =
 
 /** Central handler for every stage action — talks to the real partner API. */
 export function useOrderActionHandler() {
+  const { t } = useLanguage();
   const { acceptOrder, rejectOrder, confirmHandover, startProcessing, completeOrder } = usePartnerOrders();
   const [sheet, setSheet] = useState<SheetState>(null);
   const [busy, setBusy] = useState<{ orderId: string; actionId: OrderActionId } | null>(null);
@@ -36,38 +38,38 @@ export function useOrderActionHandler() {
 
       toast.success(message);
       void mutate().catch((err) => {
-        toast.error(err instanceof Error ? err.message : "Failed to sync order status. Retrying...");
+        toast.error(err instanceof Error ? err.message : t("Failed to sync order status. Retrying...", "Failed to sync order status. Retrying..."));
       });
     },
-    [],
+    [t],
   );
 
   const handleAction = useCallback(
     (order: ManagedOrder, actionId: OrderActionId) => {
       switch (actionId) {
         case "accept":
-          void run(order, actionId, "Order accepted", () => acceptOrder(order.id));
+          void run(order, actionId, t("Order accepted", "Order accepted"), () => acceptOrder(order.id));
           break;
         case "reject":
           setSheet({ kind: "reject", order });
           break;
         case "confirm_handover":
-          void run(order, actionId, "Laundry Handover Confirmed! Received from Captain.", () => confirmHandover(order.id));
+          void run(order, actionId, t("Laundry Handover Confirmed! Received from Captain.", "Laundry Handover Confirmed! Received from Captain."), () => confirmHandover(order.id));
           break;
         case "start_pickup":
         case "picked_up":
         case "start_washing":
-          void run(order, actionId, "Order moved to processing", () => startProcessing(order.id));
+          void run(order, actionId, t("Order moved to processing", "Order moved to processing"), () => startProcessing(order.id));
           break;
         case "mark_ready":
         case "washing_complete":
-          void run(order, actionId, "Ready for delivery", () => completeOrder(order.id));
+          void run(order, actionId, t("Ready for delivery", "Ready for delivery"), () => completeOrder(order.id));
           break;
         case "assign_rider":
           setSheet({ kind: "rider", order });
           break;
         case "mark_delivered":
-          toast.error("Delivered status is verified by delivery rider OTP at doorstep.");
+          toast.error(t("Delivered status is verified by delivery rider OTP at doorstep.", "Delivered status is verified by delivery rider OTP at doorstep."));
           break;
         case "view_invoice":
           setSheet({ kind: "invoice", order });
@@ -79,7 +81,7 @@ export function useOrderActionHandler() {
           break;
       }
     },
-    [run, acceptOrder, startProcessing, completeOrder],
+    [run, acceptOrder, confirmHandover, rejectOrder, startProcessing, completeOrder, t],
   );
 
   const overlay = <OrderSuccessOverlay message={success} onDone={() => setSuccess(null)} />;
@@ -94,7 +96,7 @@ export function useOrderActionHandler() {
           onConfirm={(reason) => {
             const order = sheet.order;
             setSheet(null);
-            void run(order, "reject", "Order rejected", () => rejectOrder(order.id, reason));
+            void run(order, "reject", t("Order rejected", "Order rejected"), () => rejectOrder(order.id, reason));
           }}
         />
       );
@@ -110,7 +112,7 @@ export function useOrderActionHandler() {
             // and it is admin-only. Surface an honest "not available" state instead
             // of faking the assignment.
             setSheet(null);
-            toast.error("Rider assignment isn't available from the partner app yet.");
+            toast.error(t("Rider assignment isn't available from the partner app yet.", "Rider assignment isn't available from the partner app yet."));
           }}
         />
       );

@@ -74,6 +74,7 @@ import {
 } from "../orders/OrderQuickTools";
 import { StoreStatusConfirmModal } from "./StoreStatusConfirmModal";
 import { DailyAnalyticsSection } from "./DashboardInsights";
+import { useLanguage } from "@/lib/i18n";
 
 function getStageTimelineIndex(stage: string): number {
   switch (stage) {
@@ -127,6 +128,7 @@ function getCustomerInitials(name?: string): string {
 type ZomatoKitchenStageTab = "preparing" | "ready" | "out_for_delivery" | "scheduled" | "completed" | "cancelled";
 
 export function ZomatoHubView() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const { session, isOnline, pauseMode, countdownLabel, setOnline, signOut } = usePartnerContext();
   const cachedProfile = useMemo(getCachedPartnerProfile, []);
@@ -201,9 +203,9 @@ export function ZomatoHubView() {
       window.localStorage.setItem("qp_partner_mode", nextMode);
     }
     if (nextMode === "hub") {
-      toast.info("Switching to Business Hub...", { duration: 1200 });
+      toast.info(t("Switching to Business Hub...", "Switching to Business Hub..."), { duration: 1200 });
     } else {
-      toast.info("Switching to Orders...", { duration: 1200 });
+      toast.info(t("Switching to Orders...", "Switching to Orders..."), { duration: 1200 });
     }
   };
 
@@ -274,10 +276,20 @@ export function ZomatoHubView() {
     void setOnline(nextState, nextState ? undefined : options);
     toast.success(
       nextState
-        ? "Store is now ONLINE! Ready to receive laundry orders."
+        ? t(
+            "Store is now ONLINE! Ready to receive laundry orders.",
+            "Store is now ONLINE! Ready to receive laundry orders."
+          )
         : options?.durationMinutes
-          ? `Store paused for ${options.durationMinutes} minutes.`
-          : "Store is now OFFLINE until you switch Live."
+          ? t(
+              "Store paused for {minutes} minutes.",
+              { minutes: options.durationMinutes },
+              "Store paused for {minutes} minutes."
+            )
+          : t(
+              "Store is now OFFLINE until you switch Live.",
+              "Store is now OFFLINE until you switch Live."
+            )
     );
   };
 
@@ -344,11 +356,11 @@ export function ZomatoHubView() {
       (o) => o.status === "ready" || (o as any).stage === "ready" || o.status === "ready_for_delivery"
     ).length;
 
-    let title = "TODAY'S OVERVIEW";
-    if (overviewTimeframe === "yesterday") title = "YESTERDAY'S OVERVIEW";
-    if (overviewTimeframe === "week") title = "THIS WEEK'S OVERVIEW";
-    if (overviewTimeframe === "month") title = "THIS MONTH'S OVERVIEW";
-    if (overviewTimeframe === "all") title = "ALL-TIME OVERVIEW";
+    let title = t("TODAY'S OVERVIEW", "TODAY'S OVERVIEW");
+    if (overviewTimeframe === "yesterday") title = t("YESTERDAY'S OVERVIEW", "YESTERDAY'S OVERVIEW");
+    if (overviewTimeframe === "week") title = t("THIS WEEK'S OVERVIEW", "THIS WEEK'S OVERVIEW");
+    if (overviewTimeframe === "month") title = t("THIS MONTH'S OVERVIEW", "THIS MONTH'S OVERVIEW");
+    if (overviewTimeframe === "all") title = t("ALL-TIME OVERVIEW", "ALL-TIME OVERVIEW");
 
     return {
       title,
@@ -359,7 +371,7 @@ export function ZomatoHubView() {
       inWash,
       ready,
     };
-  }, [orders, overviewTimeframe, todayEarnings]);
+  }, [orders, overviewTimeframe, todayEarnings, t]);
 
   // Stage categorization matching Zomato Restaurant Partner App
   const stageCounts = useMemo(() => {
@@ -472,17 +484,33 @@ export function ZomatoHubView() {
     if (!selectedManageOrder) return;
     const cleanOtp = hubDispatchOtp.trim();
     if (cleanOtp.length !== 4) {
-      toast.error("Please enter the complete 4-digit Dispatch OTP communicated by the Captain.");
+      toast.error(
+        t(
+          "Please enter the complete 4-digit Dispatch OTP communicated by the Captain.",
+          "Please enter the complete 4-digit Dispatch OTP communicated by the Captain."
+        )
+      );
       return;
     }
     setIsVerifyingHubDispatch(true);
     try {
       await verifyDispatchOtp(selectedManageOrder.id, cleanOtp);
-      toast.success("✓ Dispatch OTP Verified! Package handed over to Delivery Captain.");
+      toast.success(
+        t(
+          "✓ Dispatch OTP Verified! Package handed over to Delivery Captain.",
+          "✓ Dispatch OTP Verified! Package handed over to Delivery Captain."
+        )
+      );
       setHubDispatchOtp("");
       setSelectedManageOrder(null);
     } catch (err: any) {
-      toast.error(err?.message || "Invalid Dispatch OTP! Please ask the Captain for their 4-digit code.");
+      toast.error(
+        err?.message ||
+          t(
+            "Invalid Dispatch OTP! Please ask the Captain for their 4-digit code.",
+            "Invalid Dispatch OTP! Please ask the Captain for their 4-digit code."
+          )
+      );
     } finally {
       setIsVerifyingHubDispatch(false);
     }
@@ -504,7 +532,7 @@ export function ZomatoHubView() {
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <Link
               to={partnerRoutes.shop}
-              title="Shop Profile & Photos"
+              title={t("Shop Profile & Photos", "Shop Profile & Photos")}
               className="relative shrink-0 active:scale-95 transition-transform"
             >
               <div className="size-11 rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-50 flex items-center justify-center">
@@ -532,7 +560,9 @@ export function ZomatoHubView() {
                 {shopName}
               </h1>
               <p className="flex items-center gap-1 text-[11px] font-bold text-zinc-600 truncate mt-0.5">
-                <span>{locationName} Locality</span>
+                <span>
+                  {locationName} {t("Locality", "Locality")}
+                </span>
                 <ChevronRight className="size-3 text-zinc-400 shrink-0" />
               </p>
             </div>
@@ -551,7 +581,11 @@ export function ZomatoHubView() {
                   ? "bg-emerald-50 text-emerald-950 border-emerald-500"
                   : "bg-zinc-100 text-zinc-700 border-zinc-300"
               }`}
-              title={isOnline ? "Switch Store Offline" : "Switch Store Online"}
+              title={
+                isOnline
+                  ? t("Switch Store Offline", "Switch Store Offline")
+                  : t("Switch Store Online", "Switch Store Online")
+              }
             >
               <span
                 className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
@@ -564,7 +598,7 @@ export function ZomatoHubView() {
                   }`}
                 />
               </span>
-              <span>{isOnline ? "Online" : "Offline"}</span>
+              <span>{isOnline ? t("Online", "Online") : t("Offline", "Offline")}</span>
               {!isOnline && pauseMode === "timed" && countdownLabel ? (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200 tabular-nums">
                   <Clock className="size-2.5" />
@@ -577,7 +611,7 @@ export function ZomatoHubView() {
             <button
               type="button"
               onClick={() => setShowSearchBar((prev) => !prev)}
-              title="Search orders"
+              title={t("Search orders", "Search orders")}
               className="flex size-9 items-center justify-center rounded-xl bg-white border border-zinc-200 text-black hover:border-zinc-400 active:scale-95 transition-all cursor-pointer"
             >
               <Search className="size-4" />
@@ -587,7 +621,7 @@ export function ZomatoHubView() {
             {activeMode === "hub" ? (
               <Link
                 to={partnerRoutes.notifications}
-                title="Notifications"
+                title={t("Notifications", "Notifications")}
                 className="relative flex size-9 items-center justify-center rounded-xl bg-white border border-zinc-200 text-black hover:border-zinc-400 active:scale-95 transition-all"
               >
                 <Bell className="size-4" />
@@ -601,7 +635,7 @@ export function ZomatoHubView() {
               <button
                 type="button"
                 onClick={() => handleSwitchMode("hub")}
-                title="Active Orders Bag"
+                title={t("Active Orders Bag", "Active Orders Bag")}
                 className="relative flex size-9 items-center justify-center rounded-xl bg-white border border-zinc-200 text-black hover:border-zinc-400 active:scale-95 transition-all"
               >
                 <ShoppingBag className="size-4" />
@@ -617,7 +651,7 @@ export function ZomatoHubView() {
             <button
               type="button"
               onClick={() => setShowExploreMoreDrawer(true)}
-              title="Explore More / Settings"
+              title={t("Explore More / Settings", "Explore More / Settings")}
               className="flex size-9 items-center justify-center rounded-xl bg-white border border-zinc-200 text-black hover:border-zinc-400 active:scale-95 transition-all cursor-pointer"
             >
               <Menu className="size-4" />
@@ -633,7 +667,7 @@ export function ZomatoHubView() {
               <input
                 type="text"
                 placeholder=""
-                aria-label="Search orders"
+                aria-label={t("Search orders", "Search orders")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full rounded-xl border border-zinc-300 bg-zinc-50 pl-9 pr-3 py-1.5 text-xs font-bold text-black focus:border-black focus:outline-none focus:bg-white"
@@ -645,7 +679,7 @@ export function ZomatoHubView() {
                 onClick={() => setSearchQuery("")}
                 className="text-xs font-black text-zinc-500 hover:text-black"
               >
-                Clear
+                {t("Clear", "Clear")}
               </button>
             )}
           </div>
@@ -662,7 +696,7 @@ export function ZomatoHubView() {
                 : "text-zinc-600 hover:text-black"
             }`}
           >
-            Orders Station ({activeOrdersCount})
+            {t("Orders Station", "Orders Station")} ({activeOrdersCount})
           </button>
           <button
             type="button"
@@ -673,7 +707,7 @@ export function ZomatoHubView() {
                 : "text-zinc-600 hover:text-black"
             }`}
           >
-            Business Hub
+            {t("Business Hub", "Business Hub")}
           </button>
         </div>
 
@@ -681,12 +715,16 @@ export function ZomatoHubView() {
         {activeMode === "orders" && (
           <div className="no-scrollbar mt-2.5 flex items-center gap-2 overflow-x-auto pb-0.5">
             {[
-              { id: "preparing" as const, label: "Preparing", count: stageCounts.preparing },
-              { id: "ready" as const, label: "Ready", count: stageCounts.ready },
-              { id: "out_for_delivery" as const, label: "Out for delivery", count: stageCounts.outForDelivery },
-              { id: "scheduled" as const, label: "Scheduled", count: stageCounts.scheduled },
-              { id: "completed" as const, label: "Completed", count: stageCounts.completed },
-              { id: "cancelled" as const, label: "Cancelled", count: stageCounts.cancelled },
+              { id: "preparing" as const, label: t("Preparing", "Preparing"), count: stageCounts.preparing },
+              { id: "ready" as const, label: t("Ready", "Ready"), count: stageCounts.ready },
+              {
+                id: "out_for_delivery" as const,
+                label: t("Out for delivery", "Out for delivery"),
+                count: stageCounts.outForDelivery,
+              },
+              { id: "scheduled" as const, label: t("Scheduled", "Scheduled"), count: stageCounts.scheduled },
+              { id: "completed" as const, label: t("Completed", "Completed"), count: stageCounts.completed },
+              { id: "cancelled" as const, label: t("Cancelled", "Cancelled"), count: stageCounts.cancelled },
             ].map((tab) => {
               const isActive = activeStageTab === tab.id;
               return (
@@ -731,12 +769,25 @@ export function ZomatoHubView() {
       {/* ========================================================================= */}
       {/* 2. MODE 1: OPERATIONAL KITCHEN / ORDER QUEUE MODE                         */}
       {/* ========================================================================= */}
-      {activeMode === "orders" && (
+      {activeMode === "orders" && (() => {
+        const stageTabLabel =
+          activeStageTab === "preparing"
+            ? "Preparing"
+            : activeStageTab === "ready"
+              ? "Ready"
+              : activeStageTab === "out_for_delivery"
+                ? "Out for delivery"
+                : activeStageTab === "scheduled"
+                  ? "Scheduled"
+                  : activeStageTab === "completed"
+                    ? "Completed"
+                    : "Cancelled";
+        return (
         <div className="space-y-4 px-4 pt-3 bg-white">
           {/* Header indicator */}
           <div className="flex items-center justify-between">
             <h2 className="text-base font-black tracking-tight text-black capitalize">
-              {activeStageTab.replace(/_/g, " ")} Orders ({displayedOrders.length})
+              {t(stageTabLabel, stageTabLabel)} {t("Orders", "Orders")} ({displayedOrders.length})
             </h2>
             <button
               type="button"
@@ -744,7 +795,7 @@ export function ZomatoHubView() {
               className="text-xs font-bold text-zinc-500 hover:text-black flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="size-3.5" />
-              <span>Refresh</span>
+              <span>{t("Refresh", "Refresh")}</span>
             </button>
           </div>
 
@@ -769,28 +820,47 @@ export function ZomatoHubView() {
                   <h4 className="text-base font-black text-black">
                     {isOnline
                       ? activeStageTab === "preparing"
-                        ? "Waiting for new orders"
-                        : `No orders in "${activeStageTab.replace(/_/g, " ")}"`
+                        ? t("Waiting for new orders", "Waiting for new orders")
+                        : t(
+                            'No orders in "{stage}"',
+                            { stage: t(stageTabLabel, stageTabLabel) },
+                            'No orders in "{stage}"'
+                          )
                       : pauseMode === "timed" && countdownLabel
-                        ? "Store on Timed Break"
+                        ? t("Store on Timed Break", "Store on Timed Break")
                         : pauseMode === "closing_today"
-                          ? "Closed for Today"
-                          : "Manual Hold — Store Offline"}
+                          ? t("Closed for Today", "Closed for Today")
+                          : t("Manual Hold — Store Offline", "Manual Hold — Store Offline")}
                   </h4>
                   {!isOnline && pauseMode === "timed" && countdownLabel ? (
                     <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-black text-rose-700 tabular-nums">
                       <Clock className="size-3.5" />
-                      <span>Auto-resumes in {countdownLabel}</span>
+                      <span>
+                        {t("Auto-resumes in", "Auto-resumes in")} {countdownLabel}
+                      </span>
                     </div>
                   ) : null}
                   <p className="mt-1.5 text-xs font-medium text-zinc-600 max-w-xs mx-auto leading-relaxed">
                     {isOnline
-                      ? `New customer laundry orders in ${locationName} will appear here.`
+                      ? t(
+                          "New customer laundry orders in {location} will appear here.",
+                          { location: locationName },
+                          "New customer laundry orders in {location} will appear here."
+                        )
                       : pauseMode === "timed" && countdownLabel
-                        ? "Countdown stays active and will automatically bring your store back Live."
+                        ? t(
+                            "Countdown stays active and will automatically bring your store back Live.",
+                            "Countdown stays active and will automatically bring your store back Live."
+                          )
                         : pauseMode === "closing_today"
-                          ? "Store stays offline until your next scheduled opening."
-                          : "Never auto-opens — stays paused until you switch Live."}
+                          ? t(
+                              "Store stays offline until your next scheduled opening.",
+                              "Store stays offline until your next scheduled opening."
+                            )
+                          : t(
+                              "Never auto-opens — stays paused until you switch Live.",
+                              "Never auto-opens — stays paused until you switch Live."
+                            )}
                   </p>
                   {!isOnline && (
                     <button
@@ -799,7 +869,7 @@ export function ZomatoHubView() {
                       className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 px-5 py-2.5 text-xs font-black text-white shadow-xs active:scale-95 transition-all cursor-pointer"
                     >
                       <Radio className="size-3.5" />
-                      <span>Switch Store Online</span>
+                      <span>{t("Switch Store Online", "Switch Store Online")}</span>
                     </button>
                   )}
                 </div>
@@ -811,6 +881,12 @@ export function ZomatoHubView() {
                 const placedInfo = formatOrderPlacedTime(
                   (order as any).placedAt || (order as any).placedAtRaw || order.placedAt
                 );
+                const rawCustomerName = getDisplayCustomerName(order.customerName);
+                const displayCustomerName =
+                  rawCustomerName === "QuickPress Customer"
+                    ? t("QuickPress Customer", "QuickPress Customer")
+                    : rawCustomerName;
+                const stageLabelText = STAGE_LABEL[order.stage] || order.stage;
 
                 return (
                   <div
@@ -850,7 +926,7 @@ export function ZomatoHubView() {
                               isNew ? "bg-amber-500" : "bg-black"
                             }`}
                           />
-                          {STAGE_LABEL[order.stage] || order.stage}
+                          {t(stageLabelText, stageLabelText)}
                         </span>
                       </div>
                     </div>
@@ -863,7 +939,7 @@ export function ZomatoHubView() {
                         </div>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-zinc-500 text-[11px] uppercase tracking-wider">
-                            Arrived:
+                            {t("Arrived:", "Arrived:")}
                           </span>
                           <span className="font-black text-black text-[12px] tracking-tight">
                             {placedInfo.time}
@@ -887,14 +963,18 @@ export function ZomatoHubView() {
                         </div>
                         <div className="min-w-0">
                           <h4 className="text-sm font-black text-black truncate">
-                            {getDisplayCustomerName(order.customerName)}
+                            {displayCustomerName}
                           </h4>
                           <p className="text-[11px] font-bold text-black flex items-center gap-1.5">
                             <span className="text-black font-black">
                               {order.customerRating && order.customerRating > 0 ? order.customerRating.toFixed(1) : "5.0"}
                             </span>
                             <span>•</span>
-                            <span>{order.customerOrders ? `${order.customerOrders} orders` : "Verified Customer"}</span>
+                            <span>
+                              {order.customerOrders
+                                ? `${order.customerOrders} ${t("orders", "orders")}`
+                                : t("Verified Customer", "Verified Customer")}
+                            </span>
                           </p>
                         </div>
                       </div>
@@ -911,8 +991,10 @@ export function ZomatoHubView() {
                     {/* Visual Garment Summary Chips */}
                     <div className="rounded-xl bg-white p-2.5 border border-zinc-200 space-y-1">
                       <div className="flex items-center justify-between text-[10px] font-black uppercase text-black tracking-wider">
-                        <span>Garments Summary</span>
-                        <span className="text-zinc-500 font-bold">{order.itemCount} pieces</span>
+                        <span>{t("Garments Summary", "Garments Summary")}</span>
+                        <span className="text-zinc-500 font-bold">
+                          {order.itemCount} {t("pieces", "pieces")}
+                        </span>
                       </div>
                       <GarmentSummaryChips
                         items={order.items}
@@ -931,11 +1013,11 @@ export function ZomatoHubView() {
                             ? "bg-zinc-100 border-zinc-400 text-black shadow-xs"
                             : "bg-white border-zinc-200 hover:bg-zinc-50 text-black"
                         }`}
-                        title="Click to view item details"
+                        title={t("Click to view item details", "Click to view item details")}
                       >
                         <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-zinc-500">
                           <ReceiptText className="size-3 text-zinc-500" />
-                          <span>Items</span>
+                          <span>{t("Items", "Items")}</span>
                           <ChevronDown
                             className={`size-3 transition-transform duration-200 ${
                               expandedItemsOrderIds[order.id] ? "rotate-180" : ""
@@ -943,20 +1025,24 @@ export function ZomatoHubView() {
                           />
                         </div>
                         <p className="text-xs font-black mt-0.5 text-black">
-                          {order.itemCount} items
+                          {order.itemCount} {t("items", "items")}
                         </p>
                       </button>
 
                       {/* Pure Order Price: Full Order Value (No commission / deductions) */}
                       <div className="rounded-xl bg-white p-2 border border-zinc-200">
-                        <p className="text-[10px] font-bold uppercase text-zinc-500">Order Price</p>
+                        <p className="text-[10px] font-bold uppercase text-zinc-500">
+                          {t("Order Price", "Order Price")}
+                        </p>
                         <p className="text-xs font-black text-black mt-0.5">₹{order.amount}</p>
                       </div>
 
                       <div className="rounded-xl bg-white p-2 border border-zinc-200">
-                        <p className="text-[10px] font-bold uppercase text-zinc-500">Schedule</p>
+                        <p className="text-[10px] font-bold uppercase text-zinc-500">
+                          {t("Schedule", "Schedule")}
+                        </p>
                         <p className="text-xs font-black text-black mt-0.5 truncate">
-                          {order.pickupTime || order.deliveryEta || "15-30 mins"}
+                          {order.pickupTime || order.deliveryEta || t("15-30 mins", "15-30 mins")}
                         </p>
                       </div>
                     </div>
@@ -967,16 +1053,17 @@ export function ZomatoHubView() {
                         <div className="flex items-center justify-between pb-1.5 border-b border-zinc-200 text-[11px] font-black uppercase tracking-wider text-black">
                           <span className="flex items-center gap-1.5 text-black">
                             <ReceiptText className="size-3.5" />
-                            Items Breakdown
+                            {t("Items Breakdown", "Items Breakdown")}
                           </span>
                           <span className="text-[10px] font-bold text-zinc-500">
-                            {order.items?.length || 0} items
+                            {order.items?.length || 0} {t("items", "items")}
                           </span>
                         </div>
 
                         {(!order.items || order.items.length === 0) ? (
                           <div className="py-2.5 text-center text-xs text-black font-medium bg-white rounded-lg border border-zinc-200">
-                            Standard Laundry Service · Total: ₹{order.amount}
+                            {t("Standard Laundry Service", "Standard Laundry Service")} ·{" "}
+                            {t("Total:", "Total:")} ₹{order.amount}
                           </div>
                         ) : (
                           <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
@@ -1005,7 +1092,9 @@ export function ZomatoHubView() {
                         )}
 
                         <div className="flex items-center justify-between pt-2 border-t border-zinc-200 text-xs font-black text-black">
-                          <span className="text-zinc-600 uppercase text-[10px] tracking-wider">Order Value</span>
+                          <span className="text-zinc-600 uppercase text-[10px] tracking-wider">
+                            {t("Order Value", "Order Value")}
+                          </span>
                           <span className="text-sm font-black text-black">₹{order.amount}</span>
                         </div>
                       </div>
@@ -1015,11 +1104,11 @@ export function ZomatoHubView() {
                     <div className="rounded-xl bg-zinc-50/60 p-3 border border-zinc-200">
                       <div className="flex items-center justify-between text-[9px] font-black uppercase">
                         {[
-                          { key: "placed", label: "Placed" },
-                          { key: "accepted", label: "Accepted" },
-                          { key: "pickup", label: "Pickup" },
-                          { key: "cleaning", label: "Cleaning" },
-                          { key: "ready", label: "Ready" },
+                          { key: "placed", label: t("Placed", "Placed") },
+                          { key: "accepted", label: t("Accepted", "Accepted") },
+                          { key: "pickup", label: t("Pickup", "Pickup") },
+                          { key: "cleaning", label: t("Cleaning", "Cleaning") },
+                          { key: "ready", label: t("Ready", "Ready") },
                         ].map((step, idx) => {
                           const isDone = idx < stepIdx;
                           const isCurrent = idx === stepIdx;
@@ -1082,7 +1171,7 @@ export function ZomatoHubView() {
                         className="flex-1 flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 py-2.5 px-3 text-xs font-bold text-black active:scale-95 shadow-xs transition-all cursor-pointer"
                       >
                         <FileText className="size-3.5 text-zinc-500" />
-                        <span>Order Details</span>
+                        <span>{t("Order Details", "Order Details")}</span>
                       </button>
 
                       {isNew ? (
@@ -1093,7 +1182,7 @@ export function ZomatoHubView() {
                             className="flex items-center justify-center gap-1 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 py-2.5 px-3.5 text-xs font-bold text-rose-700 active:scale-95 transition-all cursor-pointer shadow-xs"
                           >
                             <X className="size-3.5" />
-                            <span>Reject</span>
+                            <span>{t("Reject", "Reject")}</span>
                           </button>
                           <button
                             type="button"
@@ -1101,7 +1190,7 @@ export function ZomatoHubView() {
                             className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-blue-600 hover:bg-blue-700 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
                           >
                             <Check className="size-3.5" />
-                            <span>Accept</span>
+                            <span>{t("Accept", "Accept")}</span>
                           </button>
                         </div>
                       ) : order.stage === "cancelled" || (order.stage as string) === "refunded" || Boolean(order.cancelReason) ? (
@@ -1110,7 +1199,7 @@ export function ZomatoHubView() {
                           onClick={() => handleAction(order, "view_reason")}
                           className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-700 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
                         >
-                          <span>Cancelled</span>
+                          <span>{t("Cancelled", "Cancelled")}</span>
                         </button>
                       ) : order.stage === "completed" || (order.stage as string) === "delivered" ? (
                         <button
@@ -1124,12 +1213,12 @@ export function ZomatoHubView() {
                           className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
                         >
                           <Check className="size-3.5" />
-                          <span>Delivered ✓</span>
+                          <span>{t("Delivered ✓", "Delivered ✓")}</span>
                         </button>
                       ) : order.stage === "accepted" || order.stage === "pickup_pending" ? (
                         <div className="flex-1 flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 py-2.5 px-3 text-xs font-bold text-zinc-800 shadow-xs">
                           <Bike className="size-3.5 text-zinc-700" />
-                          <span>Clothes En Route</span>
+                          <span>{t("Clothes En Route", "Clothes En Route")}</span>
                         </div>
                       ) : order.stage === "at_partner" ? (
                         <button
@@ -1137,7 +1226,7 @@ export function ZomatoHubView() {
                           onClick={() => handleAction(order, "start_washing")}
                           className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-black hover:bg-zinc-800 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
                         >
-                          <span>Start Cleaning</span>
+                          <span>{t("Start Cleaning", "Start Cleaning")}</span>
                           <ArrowRight className="size-3.5" />
                         </button>
                       ) : order.stage === "washing" || order.stage === "dry_cleaning" || order.stage === "ironing" ? (
@@ -1146,7 +1235,7 @@ export function ZomatoHubView() {
                           onClick={() => handleAction(order, "mark_ready")}
                           className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
                         >
-                          <span>Mark Ready ✓</span>
+                          <span>{t("Mark Ready ✓", "Mark Ready ✓")}</span>
                           <ArrowRight className="size-3.5" />
                         </button>
                       ) : order.stage === "ready" ? (
@@ -1159,7 +1248,7 @@ export function ZomatoHubView() {
                           className="flex-1 flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 py-2.5 px-3 text-xs font-black text-white active:scale-95 shadow-xs transition-all cursor-pointer"
                         >
                           <ShieldCheck className="size-4" />
-                          <span>Handover (OTP)</span>
+                          <span>{t("Handover (OTP)", "Handover (OTP)")}</span>
                           <ArrowRight className="size-3.5" />
                         </button>
                       ) : (
@@ -1173,7 +1262,7 @@ export function ZomatoHubView() {
                           }
                           className="flex-1 flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 py-2.5 px-3 text-xs font-black text-zinc-950 active:scale-95 shadow-xs transition-all cursor-pointer"
                         >
-                          <span>Manage Order</span>
+                          <span>{t("Manage Order", "Manage Order")}</span>
                           <ArrowRight className="size-3.5" />
                         </button>
                       )}
@@ -1184,7 +1273,8 @@ export function ZomatoHubView() {
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* 3. MODE 2: BUSINESS HUB & FINANCE MODE                                    */}
@@ -1202,7 +1292,9 @@ export function ZomatoHubView() {
                   <h3 className="text-3xl font-black tracking-tight text-black">
                     ₹{overviewMetrics.sales.toLocaleString("en-IN")}
                   </h3>
-                  <span className="text-xs font-bold text-black">Total Sales</span>
+                  <span className="text-xs font-bold text-black">
+                    {t("Total Sales", "Total Sales")}
+                  </span>
                 </div>
               </div>
 
@@ -1220,14 +1312,14 @@ export function ZomatoHubView() {
                     }`}
                   >
                     {tf === "today"
-                      ? "Today"
+                      ? t("Today", "Today")
                       : tf === "yesterday"
-                      ? "Yesterday"
-                      : tf === "week"
-                      ? "Week"
-                      : tf === "month"
-                      ? "Month"
-                      : "All Time"}
+                        ? t("Yesterday", "Yesterday")
+                        : tf === "week"
+                          ? t("Week", "Week")
+                          : tf === "month"
+                            ? t("Month", "Month")
+                            : t("All Time", "All Time")}
                   </button>
                 ))}
               </div>
@@ -1236,29 +1328,37 @@ export function ZomatoHubView() {
             {/* Total Orders Strip */}
             <div className="mt-3 flex items-center justify-between">
               <span className="text-xs font-medium text-zinc-500">
-                Orders during selected period
+                {t("Orders during selected period", "Orders during selected period")}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-3 py-1 text-xs font-black text-black border border-zinc-200 shadow-xs">
-                {overviewMetrics.totalOrders} Total Orders
+                {overviewMetrics.totalOrders} {t("Total Orders", "Total Orders")}
               </span>
             </div>
 
             {/* Order Flow Progress: Flat 4-Column Divided Grid */}
             <div className="mt-3 grid grid-cols-4 rounded-xl border border-zinc-200 bg-zinc-50/60 divide-x divide-zinc-200 overflow-hidden text-center">
               <div className="py-2.5 px-1">
-                <p className="text-[10px] font-black uppercase text-black tracking-wider">NEW</p>
+                <p className="text-[10px] font-black uppercase text-black tracking-wider">
+                  {t("NEW", "NEW")}
+                </p>
                 <p className="mt-0.5 text-lg font-black text-black">{overviewMetrics.newOrders}</p>
               </div>
               <div className="py-2.5 px-1">
-                <p className="text-[10px] font-black uppercase text-black tracking-wider">ACCEPTED</p>
+                <p className="text-[10px] font-black uppercase text-black tracking-wider">
+                  {t("ACCEPTED", "ACCEPTED")}
+                </p>
                 <p className="mt-0.5 text-lg font-black text-black">{overviewMetrics.accepted}</p>
               </div>
               <div className="py-2.5 px-1">
-                <p className="text-[10px] font-black uppercase text-black tracking-wider">IN WASH</p>
+                <p className="text-[10px] font-black uppercase text-black tracking-wider">
+                  {t("IN WASH", "IN WASH")}
+                </p>
                 <p className="mt-0.5 text-lg font-black text-black">{overviewMetrics.inWash}</p>
               </div>
               <div className="py-2.5 px-1">
-                <p className="text-[10px] font-black uppercase text-black tracking-wider">READY</p>
+                <p className="text-[10px] font-black uppercase text-black tracking-wider">
+                  {t("READY", "READY")}
+                </p>
                 <p className="mt-0.5 text-lg font-black text-black">{overviewMetrics.ready}</p>
               </div>
             </div>
@@ -1267,7 +1367,7 @@ export function ZomatoHubView() {
           {/* Quick Shortcuts Grid (Clean 6 Tiles matching Zomato Hub) */}
           <div>
             <h3 className="px-1 text-xs font-black uppercase tracking-wider text-black mb-2">
-              Business Operations
+              {t("Business Operations", "Business Operations")}
             </h3>
             <div className="grid grid-cols-3 gap-2.5">
               <button
@@ -1278,7 +1378,9 @@ export function ZomatoHubView() {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-zinc-100 text-black">
                   <DollarSign className="size-5" />
                 </div>
-                <p className="mt-1.5 text-[11px] font-black text-black">Weekly Payouts</p>
+                <p className="mt-1.5 text-[11px] font-black text-black">
+                  {t("Weekly Payouts", "Weekly Payouts")}
+                </p>
               </button>
 
               <button
@@ -1289,7 +1391,9 @@ export function ZomatoHubView() {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-zinc-100 text-black">
                   <Package className="size-5" />
                 </div>
-                <p className="mt-1.5 text-[11px] font-black text-black">Services & Menu</p>
+                <p className="mt-1.5 text-[11px] font-black text-black">
+                  {t("Services & Menu", "Services & Menu")}
+                </p>
               </button>
 
               <button
@@ -1300,7 +1404,9 @@ export function ZomatoHubView() {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-zinc-100 text-black">
                   <Star className="size-5" />
                 </div>
-                <p className="mt-1.5 text-[11px] font-black text-black">Reviews & Ratings</p>
+                <p className="mt-1.5 text-[11px] font-black text-black">
+                  {t("Reviews & Ratings", "Reviews & Ratings")}
+                </p>
               </button>
 
               <button
@@ -1311,7 +1417,9 @@ export function ZomatoHubView() {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-zinc-100 text-black">
                   <TrendingUp className="size-5" />
                 </div>
-                <p className="mt-1.5 text-[11px] font-black text-black">Insights & Growth</p>
+                <p className="mt-1.5 text-[11px] font-black text-black">
+                  {t("Insights & Growth", "Insights & Growth")}
+                </p>
               </button>
 
               <button
@@ -1322,7 +1430,9 @@ export function ZomatoHubView() {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-zinc-100 text-black">
                   <Clock className="size-5" />
                 </div>
-                <p className="mt-1.5 text-[11px] font-black text-black">Store Timings</p>
+                <p className="mt-1.5 text-[11px] font-black text-black">
+                  {t("Store Timings", "Store Timings")}
+                </p>
               </button>
 
               <button
@@ -1333,7 +1443,9 @@ export function ZomatoHubView() {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-zinc-100 text-black">
                   <Headphones className="size-5" />
                 </div>
-                <p className="mt-1.5 text-[11px] font-black text-black">Help & Support</p>
+                <p className="mt-1.5 text-[11px] font-black text-black">
+                  {t("Help & Support", "Help & Support")}
+                </p>
               </button>
             </div>
           </div>
@@ -1355,10 +1467,13 @@ export function ZomatoHubView() {
           <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xl animate-in slide-in-from-bottom duration-250">
             {/* Drawer Header */}
             <div className="flex items-center justify-between pb-3 border-b border-zinc-200">
-              <h3 className="text-base font-black text-black tracking-tight">Explore More</h3>
+              <h3 className="text-base font-black text-black tracking-tight">
+                {t("Explore More", "Explore More")}
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowExploreMoreDrawer(false)}
+                aria-label={t("Close", "Close")}
                 className="flex size-8 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 hover:text-black active:scale-95 cursor-pointer"
               >
                 <X className="size-4" />
@@ -1379,11 +1494,12 @@ export function ZomatoHubView() {
                   <div className="flex items-center gap-1.5">
                     <h4 className="text-sm font-black text-black truncate">{shopName}</h4>
                     <span className="rounded bg-black px-1.5 py-0.2 text-[9px] font-black text-white shrink-0">
-                      OWNER
+                      {t("OWNER", "OWNER")}
                     </span>
                   </div>
                   <p className="text-xs font-semibold text-zinc-600 truncate mt-0.5">
-                    {session?.ownerName || "Merchant Partner"} • {session?.phone || "+91 95484 21376"}
+                    {session?.ownerName || t("Merchant Partner", "Merchant Partner")} •{" "}
+                    {session?.phone || "+91 95484 21376"}
                   </p>
                 </div>
               </div>
@@ -1400,7 +1516,7 @@ export function ZomatoHubView() {
               {/* Category 1: Manage Outlet */}
               <div>
                 <p className="px-1 text-xs font-black uppercase tracking-wider text-zinc-500">
-                  Manage Outlet
+                  {t("Manage Outlet", "Manage Outlet")}
                 </p>
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   <button
@@ -1412,7 +1528,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Store className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Outlet info</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Outlet info", "Outlet info")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1423,7 +1541,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Clock className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Timings</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Timings", "Timings")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1434,7 +1554,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Phone className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Phones</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Phones", "Phones")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1445,7 +1567,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Users className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Staff</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Staff", "Staff")}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -1453,7 +1577,7 @@ export function ZomatoHubView() {
               {/* Category 2: Settings */}
               <div>
                 <p className="px-1 text-xs font-black uppercase tracking-wider text-zinc-500">
-                  Settings
+                  {t("Settings", "Settings")}
                 </p>
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   <button
@@ -1465,7 +1589,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Sliders className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Settings</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Settings", "Settings")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1476,7 +1602,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Bell className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Alerts</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Alerts", "Alerts")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1487,13 +1615,19 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <MapPin className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Delivery</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Delivery", "Delivery")}
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setIsRushHour((prev) => !prev);
-                      toast.success(!isRushHour ? "Rush Hour turned ON (+15 min buffer)" : "Rush Hour turned OFF");
+                      toast.success(
+                        !isRushHour
+                          ? t("Rush Hour turned ON (+15 min buffer)", "Rush Hour turned ON (+15 min buffer)")
+                          : t("Rush Hour turned OFF", "Rush Hour turned OFF")
+                      );
                     }}
                     className={`flex flex-col items-center justify-center rounded-xl border p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer ${
                       isRushHour ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-white border-zinc-200 text-black hover:bg-zinc-50"
@@ -1501,7 +1635,7 @@ export function ZomatoHubView() {
                   >
                     <Zap className="size-5" />
                     <span className="mt-1.5 text-[10px] font-bold leading-tight">
-                      {isRushHour ? "Rush ON" : "Rush Hour"}
+                      {isRushHour ? t("Rush ON", "Rush ON") : t("Rush Hour", "Rush Hour")}
                     </span>
                   </button>
                 </div>
@@ -1510,7 +1644,7 @@ export function ZomatoHubView() {
               {/* Category 3: Orders */}
               <div>
                 <p className="px-1 text-xs font-black uppercase tracking-wider text-zinc-500">
-                  Orders
+                  {t("Orders", "Orders")}
                 </p>
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   <button
@@ -1522,7 +1656,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <History className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">History</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("History", "History")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1533,7 +1669,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <AlertTriangle className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Complaints</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Complaints", "Complaints")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1544,7 +1682,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Star className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Reviews</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Reviews", "Reviews")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1555,7 +1695,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Package className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Rate Card</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Rate Card", "Rate Card")}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -1563,7 +1705,7 @@ export function ZomatoHubView() {
               {/* Category 4: Help */}
               <div>
                 <p className="px-1 text-xs font-black uppercase tracking-wider text-zinc-500">
-                  Help & Support
+                  {t("Help & Support", "Help & Support")}
                 </p>
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   <a
@@ -1571,7 +1713,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Headphones className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Helpline</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Helpline", "Helpline")}
+                    </span>
                   </a>
                   <button
                     type="button"
@@ -1582,7 +1726,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <HelpCircle className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Help Centre</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Help Centre", "Help Centre")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1593,7 +1739,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <BookOpen className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Learning</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Learning", "Learning")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1604,7 +1752,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <FileText className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Policies</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Policies", "Policies")}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -1612,7 +1762,7 @@ export function ZomatoHubView() {
               {/* Category 5: Accounting */}
               <div>
                 <p className="px-1 text-xs font-black uppercase tracking-wider text-zinc-500">
-                  Accounting & Payouts
+                  {t("Accounting & Payouts", "Accounting & Payouts")}
                 </p>
                 <div className="mt-2 grid grid-cols-4 gap-2">
                   <button
@@ -1624,7 +1774,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Wallet className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Passbook</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Passbook", "Passbook")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1635,7 +1787,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <Receipt className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Invoices</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Invoices", "Invoices")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1646,7 +1800,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <FileCheck2 className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">KYC Docs</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("KYC Docs", "KYC Docs")}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1657,7 +1813,9 @@ export function ZomatoHubView() {
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >
                     <DollarSign className="size-5 text-black" />
-                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">Bank Details</span>
+                    <span className="mt-1.5 text-[10px] font-bold text-black leading-tight">
+                      {t("Bank Details", "Bank Details")}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -1671,7 +1829,7 @@ export function ZomatoHubView() {
                 className="w-full flex items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 py-3 text-xs font-black text-rose-600 active:scale-95 transition-all cursor-pointer shadow-xs"
               >
                 <LogOut className="size-4" />
-                <span>Log out</span>
+                <span>{t("Log out", "Log out")}</span>
               </button>
             </div>
           </div>
@@ -1696,20 +1854,27 @@ export function ZomatoHubView() {
                     #{selectedManageOrder.code}
                   </span>
                   <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[10px] font-black uppercase text-black border border-zinc-200">
-                    {STAGE_LABEL[selectedManageOrder.stage] || selectedManageOrder.stage}
+                    {t(
+                      STAGE_LABEL[selectedManageOrder.stage] || selectedManageOrder.stage,
+                      STAGE_LABEL[selectedManageOrder.stage] || selectedManageOrder.stage
+                    )}
                   </span>
                 </div>
                 <h3 className="mt-1 text-base font-black text-black">
                   {selectedManageOrder.customerName}
                 </h3>
                 <p className="text-xs text-zinc-600 font-bold">
-                  {selectedManageOrder.customerOrders ? `${selectedManageOrder.customerOrders} orders placed · ` : ""}Verified Customer
+                  {selectedManageOrder.customerOrders
+                    ? `${selectedManageOrder.customerOrders} ${t("orders placed", "orders placed")} · `
+                    : ""}
+                  {t("Verified Customer", "Verified Customer")}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => setSelectedManageOrder(null)}
+                aria-label={t("Close", "Close")}
                 className="flex size-8 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 hover:text-black active:scale-95"
               >
                 <X className="size-4" />
@@ -1719,7 +1884,7 @@ export function ZomatoHubView() {
             {/* Booked Items Summary */}
             <div className="mt-4 rounded-xl bg-zinc-50 p-3.5 border border-zinc-200">
               <p className="text-[11px] font-black uppercase tracking-wider text-black">
-                Booked Items ({selectedManageOrder.items.length})
+                {t("Booked Items", "Booked Items")} ({selectedManageOrder.items.length})
               </p>
               <div className="mt-2 divide-y divide-zinc-200 text-xs font-bold text-black">
                 {selectedManageOrder.items.map((item) => (
@@ -1730,7 +1895,7 @@ export function ZomatoHubView() {
                 ))}
               </div>
               <div className="mt-2.5 flex justify-between border-t border-zinc-300 pt-2 text-xs font-black text-black">
-                <span>Order Total:</span>
+                <span>{t("Order Total:", "Order Total:")}</span>
                 <span className="text-black font-black">₹{selectedManageOrder.amount}</span>
               </div>
             </div>
@@ -1747,20 +1912,30 @@ export function ZomatoHubView() {
                     </div>
                     <div>
                       <span className="text-[11px] font-black uppercase tracking-wider text-black block">
-                        Captain Handover Verification
+                        {t("Captain Handover Verification", "Captain Handover Verification")}
                       </span>
                       <span className="text-[10px] font-bold text-zinc-600">
-                        कैप्टन को कपड़े सौंपने हेतु ओटीपी दर्ज करें
+                        {t(
+                          "कैप्टन को कपड़े सौंपने हेतु ओटीपी दर्ज करें",
+                          "कैप्टन को कपड़े सौंपने हेतु ओटीपी दर्ज करें"
+                        )}
                       </span>
                     </div>
                   </div>
                   <span className="rounded-full bg-zinc-200 border border-zinc-300 px-2.5 py-0.5 text-[9px] font-black text-black">
-                    Mandatory OTP
+                    {t("Mandatory OTP", "Mandatory OTP")}
                   </span>
                 </div>
 
                 <p className="mt-2 text-xs font-semibold text-zinc-800 leading-relaxed">
-                  Ask the arriving Delivery Captain for their <strong className="text-black font-black">4-digit Dispatch OTP</strong> shown in their app:
+                  {t(
+                    "Ask the arriving Delivery Captain for their",
+                    "Ask the arriving Delivery Captain for their"
+                  )}{" "}
+                  <strong className="text-black font-black">
+                    {t("4-digit Dispatch OTP", "4-digit Dispatch OTP")}
+                  </strong>{" "}
+                  {t("shown in their app:", "shown in their app:")}
                 </p>
 
                 {/* 4-Digit Numeric OTP Input + Handover Button */}
@@ -1770,7 +1945,7 @@ export function ZomatoHubView() {
                     maxLength={4}
                     inputMode="numeric"
                     pattern="[0-9]*"
-                    placeholder="e.g. 5387"
+                    placeholder={t("e.g. 5387", "e.g. 5387")}
                     value={hubDispatchOtp}
                     onChange={(e) => setHubDispatchOtp(e.target.value.replace(/\D/g, "").slice(0, 4))}
                     className="w-32 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-center font-mono text-lg font-black tracking-widest text-black placeholder:text-zinc-400 placeholder:text-xs placeholder:font-sans focus:border-black focus:outline-none focus:ring-2 focus:ring-black/10 shadow-xs"
@@ -1786,7 +1961,7 @@ export function ZomatoHubView() {
                     ) : (
                       <CheckCircle2 className="size-4 stroke-[2.5]" />
                     )}
-                    <span>Verify & Handover ✓</span>
+                    <span>{t("Verify & Handover ✓", "Verify & Handover ✓")}</span>
                   </button>
                 </div>
               </div>
@@ -1795,7 +1970,7 @@ export function ZomatoHubView() {
             {/* Real Order Timeline */}
             <div className="mt-4 rounded-xl bg-zinc-50 p-4 border border-zinc-200">
               <p className="text-[11px] font-black uppercase tracking-wider text-black mb-3">
-                Order Timeline
+                {t("Order Timeline", "Order Timeline")}
               </p>
               <OrderTimeline order={selectedManageOrder} />
             </div>
@@ -1813,7 +1988,7 @@ export function ZomatoHubView() {
                 }}
                 className="w-full rounded-xl bg-black hover:bg-zinc-800 py-3 text-xs font-black text-white shadow-xs active:scale-95 transition-all cursor-pointer"
               >
-                View Full Order Details →
+                {t("View Full Order Details →", "View Full Order Details →")}
               </button>
             </div>
           </div>

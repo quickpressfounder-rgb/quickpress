@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ManagedOrder } from "../../data/partner-orders-mock";
 import { inr } from "../../lib/currency";
+import { useLanguage } from "../../lib/i18n";
 import type { OrderActionId } from "./order-actions";
 import {
   CardHandoverOtpInput,
@@ -63,6 +64,7 @@ export function AcceptedOrderPipelineCard({
   onAction,
   onDismiss,
 }: AcceptedOrderPipelineCardProps) {
+  const { t } = useLanguage();
   const stepIndex = resolvePipelineStepIndex(order.stage, isConfirmedHandover);
   const rider = order.assignedRider || order.rider;
   const riderName = rider?.name || rider?.fullName || "";
@@ -80,7 +82,7 @@ export function AcceptedOrderPipelineCard({
 
   return (
     <section
-      aria-label="Accepted Order Live Pipeline"
+      aria-label={t("Accepted Order Live Pipeline", "Accepted Order Live Pipeline")}
       className="rounded-2xl border border-emerald-200 bg-white shadow-xs overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200"
     >
       {/* Top Emerald Acceptance Banner */}
@@ -88,11 +90,11 @@ export function AcceptedOrderPipelineCard({
         <div className="flex items-center gap-2 min-w-0">
           <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
           <span className="text-xs font-bold text-emerald-950 truncate">
-            Accepted Order · #{order.code}
+            {t("Accepted Order", "Accepted Order")} · #{order.code}
           </span>
           {order.isExpress ? (
             <span className="rounded-full bg-amber-100 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-              Express
+              {t("Express", "Express")}
             </span>
           ) : null}
         </div>
@@ -105,7 +107,7 @@ export function AcceptedOrderPipelineCard({
             <button
               type="button"
               onClick={onDismiss}
-              aria-label="Close accepted spotlight"
+              aria-label={t("Close accepted spotlight", "Close accepted spotlight")}
               className="flex size-6 items-center justify-center rounded-md text-zinc-500 hover:bg-emerald-100 hover:text-zinc-900 cursor-pointer"
             >
               <X className="size-3.5" />
@@ -146,7 +148,7 @@ export function AcceptedOrderPipelineCard({
                           : "text-zinc-400"
                     }`}
                   >
-                    {step.label}
+                    {t(step.label, step.label)}
                   </span>
                 </div>
               </div>
@@ -163,15 +165,15 @@ export function AcceptedOrderPipelineCard({
               </span>
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Pickup Captain
+                  {t("Pickup Captain", "Pickup Captain")}
                 </p>
                 <p className="text-xs font-bold text-zinc-950 truncate mt-0.5">
-                  {riderName || "Assigning nearest Captain..."}
+                  {riderName || t("Assigning nearest Captain...", "Assigning nearest Captain...")}
                 </p>
                 <p className="text-[11px] font-medium text-zinc-500 mt-0.5">
                   {riderName
-                    ? "En route for customer pickup & store drop"
-                    : "Tag garments while dispatch completes"}
+                    ? t("En route for customer pickup & store drop", "En route for customer pickup & store drop")
+                    : t("Tag garments while dispatch completes", "Tag garments while dispatch completes")}
                 </p>
               </div>
             </div>
@@ -180,10 +182,10 @@ export function AcceptedOrderPipelineCard({
           <div className="rounded-xl border border-zinc-200 bg-white p-3 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-zinc-950 truncate">
-                {order.customerName || "QuickPress Customer"}
+                {order.customerName || t("QuickPress Customer", "QuickPress Customer")}
               </span>
               <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
-                {order.pickupTime || "Today"}
+                {order.pickupTime || t("Today", "Today")}
               </span>
             </div>
             {order.pickupAddress ? (
@@ -255,7 +257,7 @@ export function AcceptedOrderPipelineCard({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
               >
                 <PackageCheck className="size-3.5" />
-                Confirm Shop Handover
+                {t("Confirm Shop Handover", "Confirm Shop Handover")}
               </button>
             ) : null}
 
@@ -267,7 +269,7 @@ export function AcceptedOrderPipelineCard({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
               >
                 <WashingMachine className="size-3.5" />
-                Start Washing
+                {t("Start Washing", "Start Washing")}
               </button>
             ) : null}
 
@@ -279,7 +281,7 @@ export function AcceptedOrderPipelineCard({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer disabled:opacity-50"
               >
                 <CheckCircle2 className="size-3.5" />
-                Mark Ready
+                {t("Mark Ready", "Mark Ready")}
               </button>
             ) : null}
           </div>

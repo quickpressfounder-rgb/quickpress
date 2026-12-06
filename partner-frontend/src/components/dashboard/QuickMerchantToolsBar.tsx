@@ -15,6 +15,7 @@ import { playUrgentSlaBuzzer } from "../../lib/partner-order-alert-sound";
 import { WalkInOrderModal } from "./WalkInOrderModal";
 import { ScanBagTagModal } from "./ScanBagTagModal";
 import type { ManagedOrder } from "../../data/partner-orders-mock";
+import { useLanguage } from "@/lib/i18n";
 
 interface QuickMerchantToolsBarProps {
   orders: ManagedOrder[];
@@ -27,6 +28,7 @@ export function QuickMerchantToolsBar({
   onOrderCreated,
   onSelectOrder,
 }: QuickMerchantToolsBarProps) {
+  const { t } = useLanguage();
   const [showWalkInModal, setShowWalkInModal] = useState(false);
   const [showScanModal, setShowScanModal] = useState(false);
   const [rainModeActive, setRainModeActive] = useState(() => {
@@ -38,20 +40,29 @@ export function QuickMerchantToolsBar({
     setRainModeActive(next);
     localStorage.setItem("qp_partner_rain_mode", String(next));
     if (next) {
-      toast.warning("Rain / Bad Weather Mode Activated", {
-        description: "Delivery captains & dispatch engine notified of wet weather delays.",
+      toast.warning(t("Rain / Bad Weather Mode Activated", "Rain / Bad Weather Mode Activated"), {
+        description: t(
+          "Delivery captains & dispatch engine notified of wet weather delays.",
+          "Delivery captains & dispatch engine notified of wet weather delays."
+        ),
       });
     } else {
-      toast.success("Normal Weather Mode Restored", {
-        description: "Standard delivery SLA and dispatch timelines resumed.",
+      toast.success(t("Normal Weather Mode Restored", "Normal Weather Mode Restored"), {
+        description: t(
+          "Standard delivery SLA and dispatch timelines resumed.",
+          "Standard delivery SLA and dispatch timelines resumed."
+        ),
       });
     }
   };
 
   const handleTestSound = () => {
     playUrgentSlaBuzzer();
-    toast.info("High-Priority Order Buzzer Sounding", {
-      description: "Audio engine calibrated at max volume for laundry floor noise.",
+    toast.info(t("High-Priority Order Buzzer Sounding", "High-Priority Order Buzzer Sounding"), {
+      description: t(
+        "Audio engine calibrated at max volume for laundry floor noise.",
+        "Audio engine calibrated at max volume for laundry floor noise."
+      ),
     });
   };
 
@@ -66,10 +77,13 @@ export function QuickMerchantToolsBar({
             </span>
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                Store Operations & Quick Tools
+                {t("Store Operations & Quick Tools", "Store Operations & Quick Tools")}
               </h3>
               <p className="text-[11px] font-medium text-slate-500">
-                Counter POS • Thermal Tag Printing • QR Bag Scanner • Emergency Controls
+                {t(
+                  "Counter POS • Thermal Tag Printing • QR Bag Scanner • Emergency Controls",
+                  "Counter POS • Thermal Tag Printing • QR Bag Scanner • Emergency Controls"
+                )}
               </p>
             </div>
           </div>
@@ -83,7 +97,7 @@ export function QuickMerchantToolsBar({
               className="inline-flex items-center gap-1.5 rounded-2xl border-2 border-black bg-zinc-100 px-3.5 py-2 text-xs font-black text-black shadow-xs transition-all hover:bg-zinc-200 active:scale-95 cursor-pointer"
             >
               <PlusCircle className="size-4" />
-              <span>+ Counter Walk-In</span>
+              <span>{t("+ Counter Walk-In", "+ Counter Walk-In")}</span>
             </button>
 
             {/* Scan Bag QR Button */}
@@ -93,7 +107,7 @@ export function QuickMerchantToolsBar({
               className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-2xs transition-all hover:bg-slate-50 active:scale-95 cursor-pointer"
             >
               <QrCode className="size-4 text-blue-600" />
-              <span>Scan Bag Tag</span>
+              <span>{t("Scan Bag Tag", "Scan Bag Tag")}</span>
             </button>
 
             {/* Weather / Rain Mode Toggle */}
@@ -107,18 +121,18 @@ export function QuickMerchantToolsBar({
               }`}
             >
               <CloudRain className={`size-4 ${rainModeActive ? "text-amber-600 animate-bounce" : "text-slate-400"}`} />
-              <span>{rainModeActive ? "Rain Mode ON" : "Rain Mode"}</span>
+              <span>{rainModeActive ? t("Rain Mode ON", "Rain Mode ON") : t("Rain Mode", "Rain Mode")}</span>
             </button>
 
             {/* Speaker Buzzer Test */}
             <button
               type="button"
               onClick={handleTestSound}
-              title="Test Order Alarm Sound"
+              title={t("Test Order Alarm Sound", "Test Order Alarm Sound")}
               className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-600 shadow-2xs transition-all hover:bg-slate-50 active:scale-95 cursor-pointer"
             >
               <Volume2 className="size-4 text-blue-600" />
-              <span className="hidden sm:inline">Test Bell</span>
+              <span className="hidden sm:inline">{t("Test Bell", "Test Bell")}</span>
             </button>
           </div>
         </div>

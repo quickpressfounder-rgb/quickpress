@@ -1,5 +1,6 @@
 import { Clock3, IndianRupee, ImageIcon, Info, Layers, Tag, TrendingUp, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { useLanguage } from "../../lib/i18n";
 
 import { ReviewRow } from "../PartnerFormPrimitives";
 import {
@@ -25,11 +26,12 @@ export function ServiceSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <button
         type="button"
-        aria-label="Close"
+        aria-label={t("Close", "Close")}
         onClick={onClose}
         className="animate-overlay-in absolute inset-0 bg-foreground/40 backdrop-blur-sm"
       />
@@ -39,12 +41,12 @@ export function ServiceSheet({
             <span className="flex size-9 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-brand-dark">
               {icon}
             </span>
-            <h3 className="truncate text-sm font-black tracking-tight text-foreground">{title}</h3>
+            <h3 className="truncate text-sm font-black tracking-tight text-foreground">{t(title, title)}</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("Close", "Close")}
             className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground"
           >
             <X className="size-4" />
@@ -70,59 +72,63 @@ export function ServiceDetailsSheet({
   onClose: () => void;
   onEdit?: () => void;
 }) {
+  const { t } = useLanguage();
   if (!service || !open) return null;
   const Icon = serviceIcon(service.icon);
 
   return (
-    <ServiceSheet title={service.name} icon={<Icon className="size-4" />} onClose={onClose}>
+    <ServiceSheet title={t(service.name, service.name)} icon={<Icon className="size-4" />} onClose={onClose}>
       <div className="flex items-center gap-2">
         <StatusPill enabled={service.enabled} />
         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[0.65rem] font-bold text-muted-foreground">
           <Layers className="size-3" />
-          {categoryLabel(service.category)}
+          {t(categoryLabel(service.category), categoryLabel(service.category))}
         </span>
       </div>
 
       <p className="mt-3 text-xs font-medium leading-relaxed text-muted-foreground">
-        {service.description}
+        {t(service.description, service.description)}
       </p>
 
       <div className="mt-4 grid grid-cols-2 gap-2">
         <Metric
           icon={IndianRupee}
-          label="Current Price"
-          value={`₹${service.price} · ${unitLabel(service.unit)}`}
+          label={t("Current Price", "Current Price")}
+          value={`₹${service.price} · ${t(unitLabel(service.unit), unitLabel(service.unit))}`}
         />
         <Metric
           icon={Clock3}
-          label="Processing Time"
-          value={formatTurnaround(service.estimatedHours)}
+          label={t("Processing Time", "Processing Time")}
+          value={t(formatTurnaround(service.estimatedHours), formatTurnaround(service.estimatedHours))}
         />
         <Metric
           icon={TrendingUp}
-          label="Orders This Month"
+          label={t("Orders This Month", "Orders This Month")}
           value={`${service.ordersThisMonth}`}
         />
-        <Metric icon={Tag} label="Minimum Order" value={`₹${service.minOrderValue}`} />
+        <Metric icon={Tag} label={t("Minimum Order", "Minimum Order")} value={`₹${service.minOrderValue}`} />
       </div>
 
       <div className="mt-4 space-y-2 rounded-2xl border border-border p-4">
-        <ReviewRow label="Pricing model" value={unitLabel(service.unit)} />
-        <ReviewRow label="Last updated" value={formatUpdated(service.updatedMinutesAgo)} />
+        <ReviewRow label={t("Pricing model", "Pricing model")} value={t(unitLabel(service.unit), unitLabel(service.unit))} />
         <ReviewRow
-          label="Service image"
-          value={service.imageLabel ?? "No image uploaded"}
+          label={t("Last updated", "Last updated")}
+          value={t(formatUpdated(service.updatedMinutesAgo), formatUpdated(service.updatedMinutesAgo))}
+        />
+        <ReviewRow
+          label={t("Service image", "Service image")}
+          value={service.imageLabel ? t(service.imageLabel, service.imageLabel) : t("No image uploaded", "No image uploaded")}
         />
       </div>
 
       <div className="mt-4">
         <p className="text-[0.68rem] font-bold uppercase tracking-widest text-muted-foreground">
-          Offers
+          {t("Offers", "Offers")}
         </p>
         {offers.length === 0 ? (
           <p className="mt-2 flex items-center gap-1.5 text-[0.7rem] font-medium text-muted-foreground">
             <Info className="size-3.5" />
-            No active offers on this service.
+            {t("No active offers on this service.", "No active offers on this service.")}
           </p>
         ) : (
           <ul className="mt-2 space-y-2">
@@ -133,10 +139,11 @@ export function ServiceDetailsSheet({
               >
                 <span className="min-w-0">
                   <span className="block truncate text-[0.72rem] font-bold tracking-tight text-foreground">
-                    {offer.title}
+                    {t(offer.title, offer.title)}
                   </span>
                   <span className="block text-[0.65rem] font-medium text-muted-foreground">
-                    {offerTypeLabel(offer.type)} · till {offer.validTill}
+                    {t(offerTypeLabel(offer.type), offerTypeLabel(offer.type))} · {t("till", "till")}{" "}
+                    {t(offer.validTill, offer.validTill)}
                   </span>
                 </span>
                 <span className="shrink-0 text-[0.72rem] font-black text-brand-green-dark">
@@ -154,14 +161,14 @@ export function ServiceDetailsSheet({
           onClick={onClose}
           className="ripple rounded-2xl border border-border bg-card px-4 py-3 text-xs font-bold tracking-tight text-foreground transition-all duration-300 active:scale-[0.97]"
         >
-          Close
+          {t("Close", "Close")}
         </button>
         <button
           type="button"
           onClick={onEdit}
           className="ripple rounded-2xl bg-primary px-4 py-3 text-xs font-black tracking-tight text-primary-foreground transition-all duration-300 active:scale-[0.97]"
         >
-          Edit Service
+          {t("Edit Service", "Edit Service")}
         </button>
       </div>
     </ServiceSheet>

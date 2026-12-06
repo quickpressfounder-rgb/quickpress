@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 export type PauseReasonOption = {
   id: string;
@@ -94,6 +95,7 @@ export function StoreStatusControlModal({
   onConfirmOffline,
   onConfirmOnline,
 }: StoreStatusControlModalProps) {
+  const { t } = useLanguage();
   const [selectedReasonId, setSelectedReasonId] = useState<string>("break_30");
   const [mounted, setMounted] = useState(false);
   const wasOpenRef = useRef(false);
@@ -151,11 +153,10 @@ export function StoreStatusControlModal({
         <div className="flex items-start justify-between gap-3 pb-4 border-b border-zinc-100">
           <div className="flex items-center gap-3">
             <div
-              className={`flex size-10 shrink-0 items-center justify-center rounded-xl border ${
-                isGoingOffline
-                  ? "border-rose-200 bg-rose-50 text-rose-600"
-                  : "border-emerald-200 bg-emerald-50 text-emerald-600"
-              }`}
+              className={`flex size-10 shrink-0 items-center justify-center rounded-xl border ${isGoingOffline
+                ? "border-rose-200 bg-rose-50 text-rose-600"
+                : "border-emerald-200 bg-emerald-50 text-emerald-600"
+                }`}
             >
               {isGoingOffline ? <PowerOff className="size-4.5" /> : <Radio className="size-4.5" />}
             </div>
@@ -164,12 +165,20 @@ export function StoreStatusControlModal({
                 id="store-status-modal-title"
                 className="text-base font-bold tracking-tight text-zinc-950"
               >
-                {isGoingOffline ? "Pause New Orders?" : "Go Live & Accept Orders?"}
+                {isGoingOffline
+                  ? t("Pause New Orders?", "Pause New Orders?")
+                  : t("Go Live & Accept Orders?", "Go Live & Accept Orders?")}
               </h2>
               <p className="text-xs font-medium text-zinc-500 mt-0.5">
                 {isGoingOffline
-                  ? "Temporarily hide storefront from new customer searches"
-                  : "Make storefront visible for instant pickup requests"}
+                  ? t(
+                      "Temporarily hide storefront from new customer searches",
+                      "Temporarily hide storefront from new customer searches"
+                    )
+                  : t(
+                      "Make storefront visible for instant pickup requests",
+                      "Make storefront visible for instant pickup requests"
+                    )}
               </p>
             </div>
           </div>
@@ -178,7 +187,7 @@ export function StoreStatusControlModal({
             type="button"
             disabled={isLoading}
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label={t("Close dialog", "Close dialog")}
             className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 transition-colors cursor-pointer disabled:opacity-50"
           >
             <X className="size-4" />
@@ -191,13 +200,19 @@ export function StoreStatusControlModal({
             <div className="flex items-start gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
               <ShieldCheck className="size-4 text-emerald-600 shrink-0 mt-0.5" />
               <p className="text-xs font-medium text-zinc-600 leading-relaxed">
-                <span className="font-semibold text-zinc-900">Active queue stays safe.</span> Accepted and washing orders continue normally while new orders pause.
+                <span className="font-semibold text-zinc-900">
+                  {t("Active queue stays safe.", "Active queue stays safe.")}
+                </span>{" "}
+                {t(
+                  "Accepted and washing orders continue normally while new orders pause.",
+                  "Accepted and washing orders continue normally while new orders pause."
+                )}
               </p>
             </div>
 
             <div className="space-y-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                Select pause duration or reason
+                {t("Select pause duration or reason", "Select pause duration or reason")}
               </p>
               <div className="grid grid-cols-1 gap-2">
                 {OFFLINE_REASONS.map((option) => {
@@ -207,36 +222,33 @@ export function StoreStatusControlModal({
                       key={option.id}
                       type="button"
                       onClick={() => setSelectedReasonId(option.id)}
-                      className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-all cursor-pointer ${
-                        selected
-                          ? "border-zinc-900 bg-zinc-50/90 ring-1 ring-zinc-900/10"
-                          : "border-zinc-200 bg-white hover:border-zinc-300 hover:bg-zinc-50/50"
-                      }`}
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-all cursor-pointer ${selected
+                        ? "border-zinc-900 bg-zinc-50/90 ring-1 ring-zinc-900/10"
+                        : "border-zinc-200 bg-white hover:border-zinc-300 hover:bg-zinc-50/50"
+                        }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className={`flex size-8 shrink-0 items-center justify-center rounded-lg border ${
-                            selected
-                              ? "border-zinc-300 bg-white"
-                              : "border-zinc-200 bg-zinc-50"
-                          }`}
+                          className={`flex size-8 shrink-0 items-center justify-center rounded-lg border ${selected
+                            ? "border-zinc-300 bg-white"
+                            : "border-zinc-200 bg-zinc-50"
+                            }`}
                         >
                           <ReasonIcon icon={option.icon} selected={selected} />
                         </span>
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-zinc-950 truncate">
-                            {option.label}
+                            {t(option.label, option.label)}
                           </p>
                           <p className="text-[11px] font-medium text-zinc-500 truncate mt-0.5">
-                            {option.subtitle}
+                            {t(option.subtitle, option.subtitle)}
                           </p>
                         </div>
                       </div>
 
                       <span
-                        className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${
-                          selected ? "border-zinc-900 bg-zinc-900" : "border-zinc-300 bg-white"
-                        }`}
+                        className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-zinc-900 bg-zinc-900" : "border-zinc-300 bg-white"
+                          }`}
                       >
                         {selected ? <span className="size-1.5 rounded-full bg-white" /> : null}
                       </span>
@@ -251,15 +263,23 @@ export function StoreStatusControlModal({
             <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3.5 space-y-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-emerald-900">
                 <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
-                <span>Ready to accept orders</span>
+                <span>{t("Ready to accept orders", "Ready to accept orders")}</span>
               </div>
               <p className="text-xs font-medium text-zinc-600 leading-relaxed pl-6">
-                Nearby customers can immediately place pickup and express laundry orders with your store.
+                {t(
+                  "Nearby customers can immediately place pickup and express laundry orders with your store.",
+                  "Nearby customers can immediately place pickup and express laundry orders with your store."
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs font-medium text-zinc-600">
               <AlertCircle className="size-3.5 text-zinc-500 shrink-0" />
-              <span>Keep order sound notifications unmuted for 2-minute SLA alerts.</span>
+              <span>
+                {t(
+                  "Keep order sound notifications unmuted for 2-minute SLA alerts.",
+                  "Keep order sound notifications unmuted for 2-minute SLA alerts."
+                )}
+              </span>
             </div>
           </div>
         )}
@@ -272,23 +292,22 @@ export function StoreStatusControlModal({
             onClick={onClose}
             className="flex-1 h-10 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 transition-colors cursor-pointer disabled:opacity-50"
           >
-            {isGoingOffline ? "Stay Live" : "Keep Offline"}
+            {isGoingOffline ? t("Stay Live", "Stay Live") : t("Keep Offline", "Keep Offline")}
           </button>
           <button
             type="button"
             disabled={isLoading}
             onClick={handleConfirm}
-            className={`flex-1 h-10 rounded-xl text-xs font-semibold text-white transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5 ${
-              isGoingOffline
-                ? "bg-rose-600 hover:bg-rose-700"
-                : "bg-emerald-600 hover:bg-emerald-700"
-            }`}
+            className={`flex-1 h-10 rounded-xl text-xs font-semibold text-white transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5 ${isGoingOffline
+              ? "bg-rose-600 hover:bg-rose-700"
+              : "bg-emerald-600 hover:bg-emerald-700"
+              }`}
           >
             {isLoading
-              ? "Updating..."
+              ? t("Updating...", "Updating...")
               : isGoingOffline
-                ? "Confirm Go Offline"
-                : "Go Live Now"}
+                ? t("Confirm Go Offline", "Confirm Go Offline")
+                : t("Go Live Now", "Go Live Now")}
           </button>
         </div>
       </div>

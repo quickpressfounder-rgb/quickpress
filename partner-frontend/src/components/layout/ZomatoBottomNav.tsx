@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 import { partnerRoutes } from "../../navigation/partner-routes";
+import { useLanguage } from "../../lib/i18n";
 
 export interface ZomatoBottomNavProps {
   mode?: "orders" | "hub";
@@ -20,6 +21,7 @@ export function ZomatoBottomNav({
   activeTab = "orders",
   ordersCount = 0,
 }: ZomatoBottomNavProps) {
+  const { t } = useLanguage();
   const isOrdersActive = activeTab === "orders" || activeTab === "hub";
   const isInventoryActive = activeTab === "menu" || activeTab === "services";
   const isBusinessActive = activeTab === "growth" || activeTab === "analytics";
@@ -47,7 +49,7 @@ export function ZomatoBottomNav({
               </span>
             )}
           </div>
-          <span className="text-[10px] font-bold tracking-tight">Orders</span>
+          <span className="text-[10px] font-bold tracking-tight">{t("Orders", "Orders")}</span>
         </Link>
 
         {/* 2. Services / Menu */}
@@ -58,7 +60,7 @@ export function ZomatoBottomNav({
           }`}
         >
           <Sparkles className={`size-5 stroke-[2] ${isInventoryActive ? "text-[#5B63D3]" : "text-zinc-500"}`} />
-          <span className="text-[10px] font-bold tracking-tight">Services</span>
+          <span className="text-[10px] font-bold tracking-tight">{t("Services", "Services")}</span>
         </Link>
 
         {/* 3. Analytics (Center elevated button) */}
@@ -80,7 +82,7 @@ export function ZomatoBottomNav({
               isBusinessActive ? "text-[#5B63D3] font-black" : "text-zinc-600"
             }`}
           >
-            Analytics
+            {t("Analytics", "Analytics")}
           </span>
         </Link>
 
@@ -92,7 +94,7 @@ export function ZomatoBottomNav({
           }`}
         >
           <Wallet className={`size-5 stroke-[2] ${isWalletActive ? "text-[#5B63D3]" : "text-zinc-500"}`} />
-          <span className="text-[10px] font-bold tracking-tight">Wallet</span>
+          <span className="text-[10px] font-bold tracking-tight">{t("Wallet", "Wallet")}</span>
         </Link>
 
         {/* 5. Store / Profile */}
@@ -103,7 +105,7 @@ export function ZomatoBottomNav({
           }`}
         >
           <Store className={`size-5 stroke-[2] ${isProfileActive ? "text-[#5B63D3]" : "text-zinc-500"}`} />
-          <span className="text-[10px] font-bold tracking-tight">Store</span>
+          <span className="text-[10px] font-bold tracking-tight">{t("Store", "Store")}</span>
         </Link>
       </nav>
     </div>

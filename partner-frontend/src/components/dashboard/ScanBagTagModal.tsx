@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import type { ManagedOrder } from "../../data/partner-orders-mock";
 import { inr } from "../../lib/currency";
 import { playPartnerOrderAcceptedTone } from "../../lib/partner-order-alert-sound";
+import { useLanguage } from "@/lib/i18n";
 
 interface ScanBagTagModalProps {
   orders: ManagedOrder[];
@@ -60,6 +61,7 @@ function extractScanCandidates(rawValue: string): string[] {
  * so camera scanning works across Android WebView, iOS Safari/WKWebView, and Desktop.
  */
 export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagModalProps) {
+  const { t } = useLanguage();
   const [mounted, setMounted] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
   const [matchedOrder, setMatchedOrder] = useState<ManagedOrder | null>(null);
@@ -133,13 +135,15 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
         if (typeof navigator !== "undefined" && navigator.vibrate) {
           navigator.vibrate(120);
         }
-        toast.success(`Bag matched: Order #${found.code}`);
+        toast.success(
+          t("Bag matched: Order #{code}", { code: found.code }, "Bag matched: Order #{code}")
+        );
         setCameraActive(false);
         setCameraState("paused");
         stopCameraStream();
       }
     },
-    [matchScannedValue, stopCameraStream]
+    [matchScannedValue, stopCameraStream, t]
   );
 
   const handleManualSearch = (query: string) => {
@@ -178,7 +182,12 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
         !navigator.mediaDevices.getUserMedia
       ) {
         setCameraState("error");
-        setCameraError("Camera access is not supported on this device/browser.");
+        setCameraError(
+          t(
+            "Camera access is not supported on this device/browser.",
+            "Camera access is not supported on this device/browser."
+          )
+        );
         return;
       }
 
@@ -283,11 +292,21 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
         setCameraState("error");
         const msg = String(err?.name || err?.message || "");
         if (msg.includes("NotAllowed") || msg.includes("Permission")) {
-          setCameraError("Camera permission denied. Allow camera access or enter the Bag/Order code below.");
+          setCameraError(
+            t(
+              "Camera permission denied. Allow camera access or enter the Bag/Order code below.",
+              "Camera permission denied. Allow camera access or enter the Bag/Order code below."
+            )
+          );
         } else if (msg.includes("NotFound") || msg.includes("DevicesNotFound")) {
-          setCameraError("No camera detected on this device.");
+          setCameraError(t("No camera detected on this device.", "No camera detected on this device."));
         } else {
-          setCameraError("Unable to open camera. You can still type or scan with a handheld scanner.");
+          setCameraError(
+            t(
+              "Unable to open camera. You can still type or scan with a handheld scanner.",
+              "Unable to open camera. You can still type or scan with a handheld scanner."
+            )
+          );
         }
       }
     };
@@ -298,7 +317,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
       cancelled = true;
       stopCameraStream();
     };
-  }, [mounted, cameraActive, facingMode, handleDetectedCode, stopCameraStream]);
+  }, [mounted, cameraActive, facingMode, handleDetectedCode, stopCameraStream, t]);
 
   if (!mounted || typeof document === "undefined") return null;
 
@@ -324,10 +343,10 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
             </span>
             <div>
               <h2 id="scan-bag-modal-title" className="text-sm font-bold text-zinc-950">
-                Scan Laundry Bag QR
+                {t("Scan Laundry Bag QR", "Scan Laundry Bag QR")}
               </h2>
               <p className="text-[11px] font-medium text-zinc-500">
-                Point camera at Bag Tag QR or barcode
+                {t("Point camera at Bag Tag QR or barcode", "Point camera at Bag Tag QR or barcode")}
               </p>
             </div>
           </div>
@@ -338,7 +357,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
               stopCameraStream();
               onClose();
             }}
-            aria-label="Close scanner"
+            aria-label={t("Close scanner", "Close scanner")}
             className="flex size-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 cursor-pointer"
           >
             <X className="size-4" />
@@ -372,7 +391,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
             {cameraState === "starting" ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white">
                 <RefreshCw className="size-6 animate-spin text-zinc-300" />
-                <p className="text-xs font-semibold">Opening camera...</p>
+                <p className="text-xs font-semibold">{t("Opening camera...", "Opening camera...")}</p>
               </div>
             ) : null}
 
@@ -389,7 +408,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
                   className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-100 cursor-pointer"
                 >
                   <Camera className="size-3.5" />
-                  Open Camera
+                  {t("Open Camera", "Open Camera")}
                 </button>
               </div>
             ) : null}
@@ -403,7 +422,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                 >
                   <Camera className="size-3.5" />
-                  Start Camera Scan
+                  {t("Start Camera Scan", "Start Camera Scan")}
                 </button>
               </div>
             ) : null}
@@ -419,7 +438,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
                   className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-950/75 backdrop-blur-xs border border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-900 cursor-pointer"
                 >
                   <SwitchCamera className="size-3.5" />
-                  Flip
+                  {t("Flip", "Flip")}
                 </button>
 
                 <button
@@ -428,7 +447,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
                   className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-950/75 backdrop-blur-xs border border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-900 cursor-pointer"
                 >
                   <CameraOff className="size-3.5" />
-                  Stop Camera
+                  {t("Stop Camera", "Stop Camera")}
                 </button>
               </div>
             ) : null}
@@ -442,7 +461,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
               value={tokenInput}
               onChange={(e) => handleManualSearch(e.target.value)}
               placeholder=""
-              aria-label="Enter bag tag or order code"
+              aria-label={t("Enter bag tag or order code", "Enter bag tag or order code")}
               className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 focus:bg-white pl-10 pr-9 text-xs font-semibold text-zinc-950 focus:border-zinc-900 focus:outline-hidden"
             />
             {tokenInput ? (
@@ -453,7 +472,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
                   setMatchedOrder(null);
                   setCameraActive(true);
                 }}
-                aria-label="Clear and rescan"
+                aria-label={t("Clear and rescan", "Clear and rescan")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-800 cursor-pointer"
               >
                 <X className="size-3.5" />
@@ -469,11 +488,11 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
                   <div className="flex items-center gap-1.5">
                     <CheckCircle2 className="size-4 text-emerald-600" />
                     <span className="text-xs font-bold text-emerald-950 tabular-nums">
-                      Order #{matchedOrder.code}
+                      {t("Order", "Order")} #{matchedOrder.code}
                     </span>
                   </div>
                   <p className="mt-1 text-xs font-semibold text-zinc-900">
-                    {matchedOrder.customerName || "QuickPress Customer"}
+                    {matchedOrder.customerName || t("QuickPress Customer", "QuickPress Customer")}
                   </p>
                 </div>
                 <div className="text-right">
@@ -481,7 +500,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
                     {inr(matchedOrder.amount)}
                   </p>
                   <span className="text-[10px] font-bold uppercase text-zinc-600">
-                    {matchedOrder.stage}
+                    {t(matchedOrder.stage, matchedOrder.stage)}
                   </span>
                 </div>
               </div>
@@ -497,7 +516,7 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
                   className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
                 >
                   <Tag className="size-3" />
-                  Rescan
+                  {t("Rescan", "Rescan")}
                 </button>
                 <button
                   type="button"
@@ -507,14 +526,18 @@ export function ScanBagTagModal({ orders, onClose, onSelectOrder }: ScanBagTagMo
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
                 >
-                  Open Order
+                  {t("Open Order", "Open Order")}
                   <ArrowRight className="size-3.5" />
                 </button>
               </div>
             </div>
           ) : tokenInput.trim() ? (
             <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-center text-xs font-medium text-zinc-600">
-              No active order matched &ldquo;{tokenInput}&rdquo;.
+              {t(
+                'No active order matched "{query}".',
+                { query: tokenInput },
+                'No active order matched "{query}".'
+              )}
             </div>
           ) : null}
         </div>

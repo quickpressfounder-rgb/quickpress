@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Star, X, Sparkles, Bike, User, ShieldCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { submitPartnerOrderReview, PartnerReviewPayload } from "@/api/partner/partner-orders-api";
+import { useLanguage } from "../../lib/i18n";
 
 interface PartnerReviewModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export function PartnerReviewModal({
   riderName = "Delivery Captain",
   onSuccess,
 }: PartnerReviewModalProps) {
+  const { t, language, formatLocaleDate } = useLanguage();
   const [riderRating, setRiderRating] = useState(5);
   const [riderHover, setRiderHover] = useState(0);
   const [riderFeedback, setRiderFeedback] = useState("");
@@ -85,11 +87,11 @@ export function PartnerReviewModal({
       };
 
       await submitPartnerOrderReview(orderId, payload);
-      toast.success("Ratings submitted successfully! Captain & Customer reputations updated.");
+      toast.success(t("Ratings submitted successfully! Captain & Customer reputations updated.", "Ratings submitted successfully! Captain & Customer reputations updated."));
       onSuccess?.();
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to submit rating. Please try again.");
+      toast.error(err?.message || t("Failed to submit rating. Please try again.", "Failed to submit rating. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -109,9 +111,9 @@ export function PartnerReviewModal({
             </span>
             <div>
               <h3 className="text-base font-black text-black">
-                Rate Captain & Customer
+                {t("Rate Captain & Customer", "Rate Captain & Customer")}
               </h3>
-              <p className="text-[11px] font-bold text-neutral-500">Order #{orderCode || orderId}</p>
+              <p className="text-[11px] font-bold text-neutral-500">{t("Order #", "Order #")}{orderCode || orderId}</p>
             </div>
           </div>
           <button
@@ -133,9 +135,9 @@ export function PartnerReviewModal({
                 </span>
                 <div>
                   <h4 className="text-xs font-black text-black uppercase tracking-wide">
-                    Rate Delivery Captain
+                    {t("Rate Delivery Captain", "Rate Delivery Captain")}
                   </h4>
-                  <p className="text-[11px] font-bold text-neutral-600">{riderName}</p>
+                  <p className="text-[11px] font-bold text-neutral-600">{riderName === "Delivery Captain" ? t("Delivery Captain", "Delivery Captain") : riderName}</p>
                 </div>
               </div>
               <span className="text-xs font-black text-[#00C853] bg-emerald-100/60 px-2 py-0.5 rounded-full">
@@ -168,7 +170,7 @@ export function PartnerReviewModal({
             {/* Quick Tags */}
             <div>
               <p className="text-[10px] font-black uppercase tracking-wider text-neutral-500 mb-1.5">
-                Quick Highlights
+                {t("Quick Highlights", "Quick Highlights")}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {RIDER_TAGS.map((tag) => {
@@ -184,7 +186,7 @@ export function PartnerReviewModal({
                           : "bg-white border border-neutral-200 text-neutral-700 hover:border-neutral-300"
                       }`}
                     >
-                      {active ? `✓ ${tag}` : `+ ${tag}`}
+                      {active ? `✓ ${t(tag, tag)}` : `+ ${t(tag, tag)}`}
                     </button>
                   );
                 })}
@@ -196,7 +198,7 @@ export function PartnerReviewModal({
               <textarea
                 value={riderFeedback}
                 onChange={(e) => setRiderFeedback(e.target.value)}
-                placeholder="Write feedback for delivery partner (optional)..."
+                placeholder={t("Write feedback for delivery partner (optional)...", "Write feedback for delivery partner (optional)...")}
                 rows={2}
                 className="w-full rounded-xl border border-neutral-200 bg-white p-2.5 text-xs font-semibold text-black placeholder:text-neutral-400 focus:border-[#00C853] focus:outline-hidden"
               />
@@ -212,9 +214,9 @@ export function PartnerReviewModal({
                 </span>
                 <div>
                   <h4 className="text-xs font-black text-black uppercase tracking-wide">
-                    Rate Customer
+                    {t("Rate Customer", "Rate Customer")}
                   </h4>
-                  <p className="text-[11px] font-bold text-neutral-600">{customerName}</p>
+                  <p className="text-[11px] font-bold text-neutral-600">{customerName === "Customer" ? t("Customer", "Customer") : customerName}</p>
                 </div>
               </div>
               <span className="text-xs font-black text-neutral-800 bg-neutral-200/70 px-2 py-0.5 rounded-full">
@@ -247,7 +249,7 @@ export function PartnerReviewModal({
             {/* Quick Tags */}
             <div>
               <p className="text-[10px] font-black uppercase tracking-wider text-neutral-500 mb-1.5">
-                Customer Behavior & Laundry Packing
+                {t("Customer Behavior & Laundry Packing", "Customer Behavior & Laundry Packing")}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {CUSTOMER_TAGS.map((tag) => {
@@ -263,7 +265,7 @@ export function PartnerReviewModal({
                           : "bg-white border border-neutral-200 text-neutral-700 hover:border-neutral-300"
                       }`}
                     >
-                      {active ? `✓ ${tag}` : `+ ${tag}`}
+                      {active ? `✓ ${t(tag, tag)}` : `+ ${t(tag, tag)}`}
                     </button>
                   );
                 })}
@@ -275,7 +277,7 @@ export function PartnerReviewModal({
               <textarea
                 value={customerFeedback}
                 onChange={(e) => setCustomerFeedback(e.target.value)}
-                placeholder="Write feedback for customer (optional)..."
+                placeholder={t("Write feedback for customer (optional)...", "Write feedback for customer (optional)...")}
                 rows={2}
                 className="w-full rounded-xl border border-neutral-200 bg-white p-2.5 text-xs font-semibold text-black placeholder:text-neutral-400 focus:border-[#00C853] focus:outline-hidden"
               />
@@ -286,7 +288,7 @@ export function PartnerReviewModal({
           <div className="space-y-3 pt-1">
             <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-neutral-500">
               <ShieldCheck className="size-4 text-[#00C853]" />
-              Ratings build platform trust & verified partner reputational scores
+              {t("Ratings build platform trust & verified partner reputational scores", "Ratings build platform trust & verified partner reputational scores")}
             </div>
 
             <button
@@ -296,10 +298,10 @@ export function PartnerReviewModal({
             >
               {submitting ? (
                 <>
-                  <Loader2 className="size-4 animate-spin" /> Submitting Ratings...
+                  <Loader2 className="size-4 animate-spin" /> {t("Submitting Ratings...", "Submitting Ratings...")}
                 </>
               ) : (
-                "Submit Mutual Ratings ⭐"
+                t("Submit Mutual Ratings ⭐", "Submit Mutual Ratings ⭐")
               )}
             </button>
           </div>

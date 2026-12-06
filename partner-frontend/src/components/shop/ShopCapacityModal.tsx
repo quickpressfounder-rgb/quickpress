@@ -1,6 +1,7 @@
 import { AlertCircle, Minus, Plus, Sliders } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useLanguage } from "../../lib/i18n";
 import { ShopSheet } from "./ShopSheet";
 
 export interface ShopCapacityModalProps {
@@ -18,21 +19,24 @@ export function ShopCapacityModal({
   dailyOrderCap: initialCap,
   onSave,
 }: ShopCapacityModalProps) {
+  const { t } = useLanguage();
   const [dailyOrderCap, setDailyOrderCap] = useState<number>(initialCap || 50);
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
     if (dailyOrderCap < 5) {
-      toast.error("Daily order cap must be at least 5 orders");
+      toast.error(t("Daily order cap must be at least 5 orders", "Daily order cap must be at least 5 orders"));
       return;
     }
     setIsSaving(true);
     try {
       await onSave({ dailyOrderCap: Number(dailyOrderCap) });
-      toast.success("Daily order cap capacity updated successfully!");
+      toast.success(
+        t("Daily order cap capacity updated successfully!", "Daily order cap capacity updated successfully!")
+      );
       onClose();
     } catch {
-      toast.error("Failed to update daily capacity");
+      toast.error(t("Failed to update daily capacity", "Failed to update daily capacity"));
     } finally {
       setIsSaving(false);
     }
@@ -42,8 +46,11 @@ export function ShopCapacityModal({
     <ShopSheet
       open={open}
       onClose={onClose}
-      title="Daily Store Order Capacity"
-      subtitle="Protect your store workflow and machinery from order surges"
+      title={t("Daily Store Order Capacity", "Daily Store Order Capacity")}
+      subtitle={t(
+        "Protect your store workflow and machinery from order surges",
+        "Protect your store workflow and machinery from order surges"
+      )}
       footer={
         <div className="flex items-center gap-3">
           <button
@@ -52,7 +59,7 @@ export function ShopCapacityModal({
             disabled={isSaving}
             className="flex-1 rounded-2xl border border-zinc-200 py-3 text-xs font-bold text-zinc-700 hover:bg-zinc-50 active:scale-95 transition-all"
           >
-            Cancel
+            {t("Cancel", "Cancel")}
           </button>
           <button
             type="button"
@@ -60,7 +67,7 @@ export function ShopCapacityModal({
             disabled={isSaving}
             className="flex-1 flex items-center justify-center gap-2 rounded-2xl bg-purple-600 py-3 text-xs font-black text-white shadow-xs hover:bg-purple-700 active:scale-95 transition-all"
           >
-            {isSaving ? "Saving..." : "Save Daily Capacity"}
+            {isSaving ? t("Saving...", "Saving...") : t("Save Daily Capacity", "Save Daily Capacity")}
           </button>
         </div>
       }
@@ -74,12 +81,16 @@ export function ShopCapacityModal({
                 <Sliders className="size-4" strokeWidth={2.4} />
               </span>
               <div>
-                <p className="text-xs font-black text-zinc-900">Maximum Daily Orders</p>
-                <p className="text-[10px] text-zinc-500">Total bookings your shop can process per day</p>
+                <p className="text-xs font-black text-zinc-900">
+                  {t("Maximum Daily Orders", "Maximum Daily Orders")}
+                </p>
+                <p className="text-[10px] text-zinc-500">
+                  {t("Total bookings your shop can process per day", "Total bookings your shop can process per day")}
+                </p>
               </div>
             </div>
             <span className="rounded-xl border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-black text-purple-700">
-              {dailyOrderCap} orders/day
+              {t("{count} orders/day", { count: dailyOrderCap }, `${dailyOrderCap} orders/day`)}
             </span>
           </div>
 
@@ -102,7 +113,9 @@ export function ShopCapacityModal({
                 onChange={(e) => setDailyOrderCap(Math.max(0, parseInt(e.target.value) || 0))}
                 className="w-full text-center text-3xl font-black text-zinc-900 outline-none"
               />
-              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">orders cap</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                {t("orders cap", "orders cap")}
+              </p>
             </div>
 
             <button
@@ -139,9 +152,15 @@ export function ShopCapacityModal({
             <AlertCircle className="size-4" />
           </div>
           <div className="text-xs font-medium text-purple-950">
-            <p className="font-black text-purple-900 mb-0.5">Surge & Quality Guard</p>
+            <p className="font-black text-purple-900 mb-0.5">
+              {t("Surge & Quality Guard", "Surge & Quality Guard")}
+            </p>
             <p className="text-[11px] text-purple-800 leading-snug">
-              When your store receives {dailyOrderCap} orders in a single day, QuickPress automatically shifts additional customer bookings to the next morning's slot. This avoids machine overload and ensures your 24h delivery SLA is never breached.
+              {t(
+                "When your store receives {count} orders in a single day, QuickPress automatically shifts additional customer bookings to the next morning's slot. This avoids machine overload and ensures your 24h delivery SLA is never breached.",
+                { count: dailyOrderCap },
+                `When your store receives ${dailyOrderCap} orders in a single day, QuickPress automatically shifts additional customer bookings to the next morning's slot. This avoids machine overload and ensures your 24h delivery SLA is never breached.`
+              )}
             </p>
           </div>
         </div>

@@ -19,9 +19,11 @@ import { ServiceSuccessOverlay } from "../components/services/ServiceSuccessOver
 import { OfferSheet } from "../components/services/OfferSheet";
 import { usePartnerServices } from "../context/PartnerServicesContext";
 import { partnerRoutes } from "../navigation/partner-routes";
+import { useLanguage } from "../lib/i18n";
 
 export function EditServiceScreen({ serviceId }: { serviceId: string }) {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const { services, isLoading, getService, updateService, addOffer } = usePartnerServices();
   const service = getService(serviceId);
 
@@ -73,9 +75,9 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
         enabled: form.enabled,
         imageLabel: form.imageLabel || null,
       });
-      setSuccess("✓ Service update submitted for Admin approval! Admin verification ke baad live hogi.");
+      setSuccess(t("✓ Service update submitted for Admin approval! Admin verification ke baad live hogi.", "✓ Service update submitted for Admin approval!"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update service");
+      toast.error(err instanceof Error ? err.message : t("Failed to update service", "Failed to update service"));
     } finally {
       setIsSaving(false);
     }
@@ -87,8 +89,8 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
 
       <div className="relative mx-auto w-full max-w-md md:max-w-2xl">
         <PartnerTopBar
-          title={service ? `Edit ${service.name}` : "Edit Service"}
-          subtitle="Update pricing, timing & availability"
+          title={service ? `${t("Edit", "Edit")} ${t(service.name, service.name)}` : t("Edit Service", "Edit Service")}
+          subtitle={t("Update pricing, timing & availability", "Update pricing, timing & availability")}
           onBack={() => navigate({ to: partnerRoutes.services })}
         />
 
@@ -106,12 +108,12 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
             <div className="animate-slide-up px-5 pb-36 pt-4">
               {(service.pendingApproval || service.approvalStatus === "pending") && (
                 <div className="mb-4 rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 font-medium">
-                  ⏳ <strong>Admin Review Pending:</strong> This service has changes currently under review. Further edits will update your pending request.
+                  ⏳ <strong>{t("Admin Review Pending:", "Admin Review Pending:")}</strong> {t("This service has changes currently under review. Further edits will update your pending request.", "This service has changes currently under review. Further edits will update your pending request.")}
                 </div>
               )}
               {service.approvalStatus === "rejected" && (
                 <div className="mb-4 rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-900 font-medium">
-                  <strong>Admin Rejected:</strong> {service.rejectionReason || "Verification failed. Please update the details and resubmit."}
+                  <strong>{t("Admin Rejected:", "Admin Rejected:")}</strong> {service.rejectionReason || t("Verification failed. Please update the details and resubmit.", "Verification failed. Please update the details and resubmit.")}
                 </div>
               )}
 
@@ -123,7 +125,7 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
                 className="ripple mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-xs font-bold tracking-tight text-foreground transition-all duration-300 hover:border-primary/60 active:scale-[0.98]"
               >
                 <Tag className="size-3.5" />
-                Add an offer for this service
+                {t("Add an offer for this service", "Add an offer for this service")}
               </button>
             </div>
 
@@ -135,7 +137,7 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
                 className="ripple flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-sm font-black tracking-tight text-primary-foreground transition-all duration-300 active:scale-[0.98] disabled:opacity-60"
               >
                 <Save className="size-4" />
-                {isSaving ? "Submitting..." : "Submit Changes for Admin Approval"}
+                {isSaving ? t("Submitting...", "Submitting...") : t("Submit Changes for Admin Approval", "Submit Changes for Admin Approval")}
               </button>
             </div>
           </>

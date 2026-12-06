@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
 
 import { usePartnerServices } from "../../context/PartnerServicesContext";
+import { useLanguage } from "../../lib/i18n";
 import { partnerRoutes } from "../../navigation/partner-routes";
 import type { ServiceCategoryId } from "../../data/partner-services-mock";
 
@@ -426,6 +427,7 @@ export function QuickAddCatalogModal({
   open: boolean;
   onClose: () => void;
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const { services, addService } = usePartnerServices();
   const [search, setSearch] = useState("");
@@ -505,9 +507,11 @@ export function QuickAddCatalogModal({
         enabled: true,
         imageLabel: null,
       });
-      toast.success(`"${tpl.name}" added to your live rate card!`);
+      toast.success(
+        t('"{name}" added to your live rate card!', { name: tpl.name }, `"${tpl.name}" added to your live rate card!`)
+      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to add service");
+      toast.error(err instanceof Error ? t(err.message, err.message) : t("Failed to add service", "Failed to add service"));
     } finally {
       setAddingId(null);
     }
@@ -517,7 +521,7 @@ export function QuickAddCatalogModal({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <button
         type="button"
-        aria-label="Close"
+        aria-label={t("Close", "Close")}
         onClick={onClose}
         className="animate-overlay-in absolute inset-0 bg-black/50 backdrop-blur-xs"
       />
@@ -530,14 +534,20 @@ export function QuickAddCatalogModal({
               <Sparkles className="size-4" />
             </span>
             <div>
-              <h2 className="text-base font-black text-zinc-900">Add Service to Rate Card</h2>
+              <h2 className="text-base font-black text-zinc-900">
+                {t("Add Service to Rate Card", "Add Service to Rate Card")}
+              </h2>
               <p className="text-[11px] font-medium text-zinc-500">
-                Choose standard catalog services or create a custom service
+                {t(
+                  "Choose standard catalog services or create a custom service",
+                  "Choose standard catalog services or create a custom service"
+                )}
               </p>
             </div>
           </div>
           <button
             type="button"
+            aria-label={t("Close", "Close")}
             onClick={onClose}
             className="rounded-full p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
           >
@@ -553,7 +563,10 @@ export function QuickAddCatalogModal({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search catalog services (e.g. Dry Clean, Iron, Shoes)..."
+              placeholder={t(
+                "Search catalog services (e.g. Dry Clean, Iron, Shoes)...",
+                "Search catalog services (e.g. Dry Clean, Iron, Shoes)..."
+              )}
               className="h-10 w-full rounded-2xl border border-zinc-200 bg-zinc-50 pl-10 pr-4 text-xs font-bold text-zinc-900 placeholder:text-zinc-400 focus:border-amber-400 focus:bg-white focus:outline-none"
             />
           </div>
@@ -568,9 +581,13 @@ export function QuickAddCatalogModal({
           >
             <span className="flex items-center gap-2">
               <Plus className="size-4 text-amber-700" />
-              <span>+ Create Custom Service (Custom Name / Rate)</span>
+              <span>
+                {t("+ Create Custom Service (Custom Name / Rate)", "+ Create Custom Service (Custom Name / Rate)")}
+              </span>
             </span>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Open Form ›</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
+              {t("Open Form ›", "Open Form ›")}
+            </span>
           </button>
         </div>
 
@@ -591,17 +608,17 @@ export function QuickAddCatalogModal({
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <h4 className="truncate text-xs font-black text-zinc-900">{tpl.name}</h4>
+                      <h4 className="truncate text-xs font-black text-zinc-900">{t(tpl.name, tpl.name)}</h4>
                       <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[9px] font-bold text-zinc-600">
-                        {tpl.categoryName}
+                        {t(tpl.categoryName, tpl.categoryName)}
                       </span>
                     </div>
                     <p className="mt-0.5 line-clamp-1 text-[11px] font-medium text-zinc-500">
-                      {tpl.description}
+                      {t(tpl.description, tpl.description)}
                     </p>
                     <div className="mt-1 flex items-center gap-2 text-[10px] font-bold text-zinc-600">
                       <span className="text-xs font-black text-zinc-950">
-                        ₹{tpl.price} <span className="text-[10px] text-zinc-500 font-normal">/{tpl.unit}</span>
+                        ₹{tpl.price} <span className="text-[10px] text-zinc-500 font-normal">/{t(tpl.unit, tpl.unit)}</span>
                       </span>
                       <span>·</span>
                       <span className="flex items-center gap-1">
@@ -614,7 +631,7 @@ export function QuickAddCatalogModal({
                 <div className="shrink-0">
                   {alreadyAdded ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                      <Check className="size-3" /> Added
+                      <Check className="size-3" /> {t("Added", "Added")}
                     </span>
                   ) : (
                     <button
@@ -624,7 +641,7 @@ export function QuickAddCatalogModal({
                       className="flex items-center gap-1 rounded-full bg-amber-400 px-3 py-1.5 text-xs font-black text-zinc-950 shadow-xs transition-transform active:scale-95 hover:bg-amber-300 disabled:opacity-50"
                     >
                       <Plus className="size-3.5" strokeWidth={3} />
-                      <span>{isAdding ? "Adding..." : "Add"}</span>
+                      <span>{isAdding ? t("Adding...", "Adding...") : t("Add", "Add")}</span>
                     </button>
                   )}
                 </div>
@@ -635,13 +652,13 @@ export function QuickAddCatalogModal({
 
         {/* Footer */}
         <div className="mt-3 pt-3 border-t border-zinc-100 flex items-center justify-between text-[11px] text-zinc-500">
-          <span>You can edit prices anytime after adding.</span>
+          <span>{t("You can edit prices anytime after adding.", "You can edit prices anytime after adding.")}</span>
           <button
             type="button"
             onClick={onClose}
             className="font-bold text-zinc-800 hover:text-zinc-950"
           >
-            Done
+            {t("Done", "Done")}
           </button>
         </div>
       </div>

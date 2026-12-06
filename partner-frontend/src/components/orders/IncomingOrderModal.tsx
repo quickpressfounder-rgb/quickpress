@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { ManagedOrder } from "../../data/partner-orders-mock";
 import { inr } from "../../lib/currency";
+import { useLanguage } from "../../lib/i18n";
 
 const PARTNER_SLA_SECONDS = 120;
 
@@ -62,6 +63,7 @@ export function IncomingOrderModal({
   isMuted = false,
   onToggleMute,
 }: IncomingOrderModalProps) {
+  const { t } = useLanguage();
   const [mounted, setMounted] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(PARTNER_SLA_SECONDS);
   const [prepMinutes, setPrepMinutes] = useState(20);
@@ -99,7 +101,11 @@ export function IncomingOrderModal({
   const isUrgent = secondsLeft <= 30;
   const totalAmount = Number(order.amount || order.charges?.total || 0);
   const expressBonus = Number(order.partnerExpressBonus || 0);
-  const customerName = sanitizeCustomerName(order.customerName);
+  const rawCustomerName = sanitizeCustomerName(order.customerName);
+  const customerName =
+    rawCustomerName === "QuickPress Customer"
+      ? t("QuickPress Customer", "QuickPress Customer")
+      : rawCustomerName;
 
   const handleConfirmAccept = async () => {
     if (submitting) return;
@@ -153,14 +159,14 @@ export function IncomingOrderModal({
                   id="incoming-order-title"
                   className="text-sm font-bold tracking-tight text-zinc-950 truncate"
                 >
-                  New Order Request
+                  {t("New Order Request", "New Order Request")}
                 </h2>
                 <span className="rounded-md bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 text-[11px] font-bold text-zinc-800 tabular-nums">
                   #{order.code}
                 </span>
               </div>
               <p className="text-[11px] font-medium text-zinc-500 mt-0.5">
-                Accept within SLA to dispatch pickup Captain
+                {t("Accept within SLA to dispatch pickup Captain", "Accept within SLA to dispatch pickup Captain")}
               </p>
             </div>
           </div>
@@ -181,8 +187,8 @@ export function IncomingOrderModal({
               <button
                 type="button"
                 onClick={onToggleMute}
-                aria-label={isMuted ? "Unmute alert alarm" : "Mute alert alarm"}
-                title={isMuted ? "Unmute alarm" : "Mute alarm"}
+                aria-label={isMuted ? t("Unmute alert alarm", "Unmute alert alarm") : t("Mute alert alarm", "Mute alert alarm")}
+                title={isMuted ? t("Unmute alarm", "Unmute alarm") : t("Mute alarm", "Mute alarm")}
                 className={`flex size-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
                   isMuted
                     ? "border-zinc-300 bg-zinc-100 text-zinc-700"
@@ -198,8 +204,8 @@ export function IncomingOrderModal({
                 type="button"
                 onClick={onDismiss}
                 disabled={submitting}
-                aria-label="Minimize to queue"
-                title="Minimize to queue"
+                aria-label={t("Minimize to queue", "Minimize to queue")}
+                title={t("Minimize to queue", "Minimize to queue")}
                 className="flex size-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <X className="size-4" />
@@ -214,7 +220,7 @@ export function IncomingOrderModal({
             <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-3">
               <AlertCircle className="size-4 text-rose-600 shrink-0 mt-0.5" />
               <p className="text-xs font-medium text-rose-900 leading-relaxed">
-                Select why you cannot fulfill order #{order.code}. Repeated declines may lower search ranking.
+                {t("Select why you cannot fulfill order #{code}. Repeated declines may lower search ranking.", { code: order.code }, `Select why you cannot fulfill order #${order.code}. Repeated declines may lower search ranking.`)}
               </p>
             </div>
 
@@ -232,7 +238,7 @@ export function IncomingOrderModal({
                         : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
                     }`}
                   >
-                    <span>{reason}</span>
+                    <span>{t(reason, reason)}</span>
                     {active ? <Check className="size-3.5 text-zinc-950" /> : null}
                   </button>
                 );
@@ -246,7 +252,7 @@ export function IncomingOrderModal({
                 onClick={() => setShowRejectStep(false)}
                 className="flex-1 h-11 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 cursor-pointer"
               >
-                Back to Order
+                {t("Back to Order", "Back to Order")}
               </button>
               <button
                 type="button"
@@ -254,7 +260,7 @@ export function IncomingOrderModal({
                 onClick={handleConfirmReject}
                 className="flex-1 h-11 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
               >
-                {submitting ? "Declining..." : "Confirm Decline"}
+                {submitting ? t("Declining...", "Declining...") : t("Confirm Decline", "Confirm Decline")}
               </button>
             </div>
           </div>
@@ -264,7 +270,7 @@ export function IncomingOrderModal({
             <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 flex items-center justify-between gap-3">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Estimated Payout
+                  {t("Estimated Payout", "Estimated Payout")}
                 </p>
                 <div className="flex items-baseline gap-2 mt-0.5">
                   <span className="text-2xl font-bold tracking-tight text-zinc-950 tabular-nums">
@@ -273,7 +279,7 @@ export function IncomingOrderModal({
                   {expressBonus > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                       <Zap className="size-2.5 fill-amber-600 text-amber-600" />
-                      +{inr(expressBonus)} Express
+                      +{inr(expressBonus)} {t("Express", "Express")}
                     </span>
                   ) : null}
                 </div>
@@ -288,14 +294,14 @@ export function IncomingOrderModal({
                   }`}
                 >
                   {order.paymentMode === "online" || order.paymentStatus === "paid"
-                    ? "Online Paid"
-                    : "Cash Collect"}
+                    ? t("Online Paid", "Online Paid")
+                    : t("Cash Collect", "Cash Collect")}
                 </span>
                 {order.isExpress ? (
-                  <p className="text-[11px] font-semibold text-amber-700">Priority Express</p>
+                  <p className="text-[11px] font-semibold text-amber-700">{t("Priority Express", "Priority Express")}</p>
                 ) : (
                   <p className="text-[11px] font-medium text-zinc-500">
-                    {order.pickupTime || "Instant Pickup"}
+                    {order.pickupTime || t("Instant Pickup", "Instant Pickup")}
                   </p>
                 )}
               </div>
@@ -307,7 +313,7 @@ export function IncomingOrderModal({
                 <span className="text-xs font-bold text-zinc-950">{customerName}</span>
                 {order.distanceKm ? (
                   <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
-                    {Number(order.distanceKm).toFixed(1)} km away
+                    {Number(order.distanceKm).toFixed(1)} {t("km away", "km away")}
                   </span>
                 ) : null}
               </div>
@@ -326,10 +332,10 @@ export function IncomingOrderModal({
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                   <ShoppingBag className="size-3.5" />
-                  Garment Breakdown
+                  {t("Garment Breakdown", "Garment Breakdown")}
                 </span>
                 <span className="text-xs font-bold text-zinc-900 tabular-nums">
-                  {order.itemCount || order.items?.reduce((s, i) => s + (i.qty || 1), 0) || 1} pcs
+                  {order.itemCount || order.items?.reduce((s, i) => s + (i.qty || 1), 0) || 1} {t("pcs", "pcs")}
                 </span>
               </div>
 
@@ -341,10 +347,10 @@ export function IncomingOrderModal({
                       className="flex items-center justify-between py-1.5 text-xs"
                     >
                       <span className="font-semibold text-zinc-900">
-                        {item.qty || 1}× {item.name}
+                        {item.qty || 1}× {t(item.name, item.name)}
                         {item.service ? (
                           <span className="ml-1.5 font-medium text-zinc-500 capitalize">
-                            ({item.service})
+                            ({t(item.service, item.service)})
                           </span>
                         ) : null}
                       </span>
@@ -357,22 +363,22 @@ export function IncomingOrderModal({
                   ))}
                   {order.items.length > 5 ? (
                     <p className="pt-1.5 text-[11px] font-semibold text-zinc-500">
-                      +{order.items.length - 5} more garment items
+                      +{order.items.length - 5} {t("more garment items", "more garment items")}
                     </p>
                   ) : null}
                 </div>
               ) : (
                 <p className="text-xs font-medium text-zinc-700">
                   {order.services?.length
-                    ? order.services.join(", ")
-                    : "Standard Laundry & Care"}
+                    ? order.services.map((s) => t(s, s)).join(", ")
+                    : t("Standard Laundry & Care", "Standard Laundry & Care")}
                 </p>
               )}
 
               {order.specialInstructions ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] font-medium text-amber-900 flex items-start gap-2">
                   <Sparkles className="size-3.5 text-amber-600 shrink-0 mt-0.5" />
-                  <span>Note: {order.specialInstructions}</span>
+                  <span>{t("Note:", "Note:")} {order.specialInstructions}</span>
                 </div>
               ) : null}
             </div>
@@ -380,27 +386,27 @@ export function IncomingOrderModal({
             {/* Readiness / Prep Time Control */}
             <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5">
               <div>
-                <p className="text-xs font-semibold text-zinc-950">Intake & Sorting Buffer</p>
+                <p className="text-xs font-semibold text-zinc-950">{t("Intake & Sorting Buffer", "Intake & Sorting Buffer")}</p>
                 <p className="text-[11px] font-medium text-zinc-500">
-                  Captain arrival & processing ETA
+                  {t("Captain arrival & processing ETA", "Captain arrival & processing ETA")}
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setPrepMinutes((m) => Math.max(10, m - 5))}
-                  aria-label="Decrease minutes"
+                  aria-label={t("Decrease minutes", "Decrease minutes")}
                   className="flex size-7 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-800 cursor-pointer"
                 >
                   <Minus className="size-3.5" />
                 </button>
                 <span className="w-12 text-center text-xs font-bold text-zinc-950 tabular-nums">
-                  {prepMinutes}m
+                  {prepMinutes}{t("m", "m")}
                 </span>
                 <button
                   type="button"
                   onClick={() => setPrepMinutes((m) => Math.min(120, m + 5))}
-                  aria-label="Increase minutes"
+                  aria-label={t("Increase minutes", "Increase minutes")}
                   className="flex size-7 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-zinc-800 cursor-pointer"
                 >
                   <Plus className="size-3.5" />
@@ -420,7 +426,7 @@ export function IncomingOrderModal({
                       : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50"
                   }`}
                 >
-                  {preset} min
+                  {preset} {t("min", "min")}
                 </button>
               ))}
             </div>
@@ -433,7 +439,7 @@ export function IncomingOrderModal({
                 onClick={() => setShowRejectStep(true)}
                 className="h-11 px-4 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 transition-colors cursor-pointer disabled:opacity-50"
               >
-                Decline
+                {t("Decline", "Decline")}
               </button>
               <button
                 type="button"
@@ -442,7 +448,7 @@ export function IncomingOrderModal({
                 className="flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white shadow-xs transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5"
               >
                 <Check className="size-4" />
-                {submitting ? "Accepting Order..." : `Accept Order · ${inr(totalAmount)}`}
+                {submitting ? t("Accepting Order...", "Accepting Order...") : `${t("Accept Order", "Accept Order")} · ${inr(totalAmount)}`}
               </button>
             </div>
           </div>

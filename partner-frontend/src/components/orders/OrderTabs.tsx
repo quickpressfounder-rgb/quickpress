@@ -1,4 +1,5 @@
 import { ORDER_TABS, type OrderStage } from "../../data/partner-orders-mock";
+import { useLanguage } from "../../lib/i18n";
 
 /** Horizontally scrollable stage tabs with live badge counts. */
 export function OrderTabs({
@@ -10,10 +11,11 @@ export function OrderTabs({
   counts: Record<OrderStage, number>;
   onChange: (stage: OrderStage) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <div
       role="tablist"
-      aria-label="Order stages"
+      aria-label={t("Order stages", "Order stages")}
       className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
     >
       {ORDER_TABS.map((tab) => {
@@ -32,8 +34,8 @@ export function OrderTabs({
                 : "border-border bg-card text-muted-foreground hover:border-primary/60"
             }`}
           >
-            <span className="hidden sm:inline">{tab.label}</span>
-            <span className="sm:hidden">{tab.short}</span>
+            <span className="hidden sm:inline">{t(tab.label, tab.label)}</span>
+            <span className="sm:hidden">{t(tab.short, tab.short)}</span>
             <span
               className={`min-w-5 rounded-full px-1.5 py-0.5 text-[0.6rem] font-black tabular-nums ${
                 isActive ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"

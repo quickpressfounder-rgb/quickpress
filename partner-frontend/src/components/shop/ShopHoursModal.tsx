@@ -2,6 +2,7 @@ import { CalendarOff, Check, Clock3, Sunrise, Sunset } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { WEEKLY_OFF_OPTIONS, formatTimeLabel } from "../../data/partner-shop-mock";
+import { useLanguage } from "../../lib/i18n";
 import { ShopSheet } from "./ShopSheet";
 
 export interface ShopHoursModalProps {
@@ -28,6 +29,7 @@ export function ShopHoursModal({
   weeklyOff: initialWeeklyOff,
   onSave,
 }: ShopHoursModalProps) {
+  const { t } = useLanguage();
   const [openingTime, setOpeningTime] = useState(initialOpeningTime || "08:00");
   const [closingTime, setClosingTime] = useState(initialClosingTime || "21:00");
   const [weeklyOff, setWeeklyOff] = useState(initialWeeklyOff || "None");
@@ -36,21 +38,27 @@ export function ShopHoursModal({
   const handleApplyPreset = (openT: string, closeT: string) => {
     setOpeningTime(openT);
     setClosingTime(closeT);
-    toast.info(`Applied ${openT} – ${closeT} preset`);
+    toast.info(
+      t("Applied {open} – {close} preset", { open: openT, close: closeT }, `Applied ${openT} – ${closeT} preset`)
+    );
   };
 
   const handleSave = async () => {
     if (!openingTime || !closingTime) {
-      toast.error("Please provide both opening and closing times");
+      toast.error(
+        t("Please provide both opening and closing times", "Please provide both opening and closing times")
+      );
       return;
     }
     setIsSaving(true);
     try {
       await onSave({ openingTime, closingTime, weeklyOff });
-      toast.success("Store operating hours updated successfully!");
+      toast.success(
+        t("Store operating hours updated successfully!", "Store operating hours updated successfully!")
+      );
       onClose();
     } catch {
-      toast.error("Failed to update store operating hours");
+      toast.error(t("Failed to update store operating hours", "Failed to update store operating hours"));
     } finally {
       setIsSaving(false);
     }
@@ -60,8 +68,11 @@ export function ShopHoursModal({
     <ShopSheet
       open={open}
       onClose={onClose}
-      title="Store Operating Hours & Off Day"
-      subtitle="Define daily store schedule when riders can pickup & dropoff laundry"
+      title={t("Store Operating Hours & Off Day", "Store Operating Hours & Off Day")}
+      subtitle={t(
+        "Define daily store schedule when riders can pickup & dropoff laundry",
+        "Define daily store schedule when riders can pickup & dropoff laundry"
+      )}
       footer={
         <div className="flex items-center gap-3">
           <button
@@ -70,7 +81,7 @@ export function ShopHoursModal({
             disabled={isSaving}
             className="flex-1 rounded-2xl border border-zinc-200 py-3 text-xs font-bold text-zinc-700 hover:bg-zinc-50 active:scale-95 transition-all"
           >
-            Cancel
+            {t("Cancel", "Cancel")}
           </button>
           <button
             type="button"
@@ -78,7 +89,7 @@ export function ShopHoursModal({
             disabled={isSaving}
             className="flex-1 flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-xs font-black text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all"
           >
-            {isSaving ? "Saving..." : "Save Operating Hours"}
+            {isSaving ? t("Saving...", "Saving...") : t("Save Operating Hours", "Save Operating Hours")}
           </button>
         </div>
       }
@@ -87,7 +98,7 @@ export function ShopHoursModal({
         {/* Presets */}
         <div>
           <p className="text-[11px] font-black uppercase tracking-wider text-zinc-400 mb-2">
-            Quick Timing Presets
+            {t("Quick Timing Presets", "Quick Timing Presets")}
           </p>
           <div className="grid grid-cols-2 gap-2">
             {PRESETS.map((p) => {
@@ -103,8 +114,8 @@ export function ShopHoursModal({
                       : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700"
                   }`}
                 >
-                  <span className="text-xs font-black">{p.label}</span>
-                  <span className="text-[10px] text-zinc-500 font-medium">{p.desc}</span>
+                  <span className="text-xs font-black">{t(p.label, p.label)}</span>
+                  <span className="text-[10px] text-zinc-500 font-medium">{t(p.desc, p.desc)}</span>
                 </button>
               );
             })}
@@ -116,7 +127,7 @@ export function ShopHoursModal({
           {/* Morning Opening Time */}
           <div className="space-y-1.5">
             <label className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-              Morning Opening Time
+              {t("Morning Opening Time", "Morning Opening Time")}
             </label>
             <div className="flex items-center gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-emerald-600 focus-within:bg-white transition-all">
               <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-600 shadow-2xs border border-zinc-100">
@@ -137,7 +148,7 @@ export function ShopHoursModal({
           {/* Evening Closing Time */}
           <div className="space-y-1.5">
             <label className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-              Evening Closing Time
+              {t("Evening Closing Time", "Evening Closing Time")}
             </label>
             <div className="flex items-center gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-emerald-600 focus-within:bg-white transition-all">
               <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-white text-amber-600 shadow-2xs border border-zinc-100">
@@ -159,7 +170,7 @@ export function ShopHoursModal({
         {/* Weekly Off Day */}
         <div className="space-y-1.5">
           <label className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-            Weekly Holiday / Maintenance Rest Day
+            {t("Weekly Holiday / Maintenance Rest Day", "Weekly Holiday / Maintenance Rest Day")}
           </label>
           <div className="flex items-center gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-emerald-600 focus-within:bg-white transition-all">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-white text-zinc-700 shadow-2xs border border-zinc-100">
@@ -172,7 +183,9 @@ export function ShopHoursModal({
             >
               {WEEKLY_OFF_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
-                  {opt === "None" ? "None (Open All 7 Days)" : `${opt} (Weekly Off)`}
+                  {opt === "None"
+                    ? t("None (Open All 7 Days)", "None (Open All 7 Days)")
+                    : t("{day} (Weekly Off)", { day: t(opt, opt) }, `${opt} (Weekly Off)`)}
                 </option>
               ))}
             </select>
@@ -186,12 +199,16 @@ export function ShopHoursModal({
           </div>
           <div className="text-xs font-medium text-emerald-950">
             <p className="font-black text-emerald-900">
-              {formatTimeLabel(openingTime)} to {formatTimeLabel(closingTime)}
+              {formatTimeLabel(openingTime)} {t("to", "to")} {formatTimeLabel(closingTime)}
             </p>
             <p className="text-[11px] text-emerald-800">
               {weeklyOff === "None"
-                ? "Your shop will accept orders 7 days a week."
-                : `Your shop will be marked closed on ${weeklyOff}s automatically.`}
+                ? t("Your shop will accept orders 7 days a week.", "Your shop will accept orders 7 days a week.")
+                : t(
+                    "Your shop will be marked closed on {day}s automatically.",
+                    { day: t(weeklyOff, weeklyOff) },
+                    `Your shop will be marked closed on ${weeklyOff}s automatically.`
+                  )}
             </p>
           </div>
         </div>

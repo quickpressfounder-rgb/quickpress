@@ -26,8 +26,10 @@ import {
   fetchPartnerWalletTransactions,
   withdrawToBank,
 } from "@/api/partner/partner-wallet-api";
+import { useLanguage } from "../lib/i18n";
 
 export function WalletScreen() {
+  const { t, formatLocaleNumber } = useLanguage();
   const navigate = useNavigate();
   const walletState = usePartnerResource(fetchPartnerWallet);
   const txnState = usePartnerResource(fetchPartnerWalletTransactions);
@@ -43,9 +45,9 @@ export function WalletScreen() {
     try {
       const result = await withdrawToBank(wallet.availableBalance);
       walletState.setData({ ...wallet, availableBalance: result.wallet.balance });
-      toast.success("Withdrawal requested — credited within 24 hours");
+      toast.success(t("Withdrawal requested — credited within 24 hours", "Withdrawal requested — credited within 24 hours"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Withdrawal failed");
+      toast.error(err instanceof Error ? err.message : t("Withdrawal failed", "Withdrawal failed"));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -55,8 +57,8 @@ export function WalletScreen() {
   return (
     <PartnerLayout
       activeTab="earnings"
-      title="Store Wallet"
-      subtitle="Manage live wallet balance, settlement transactions and withdrawal ledger"
+      title={t("Store Wallet", "Store Wallet")}
+      subtitle={t("Manage live wallet balance, settlement transactions and withdrawal ledger", "Manage live wallet balance, settlement transactions and withdrawal ledger")}
     >
       <div className="min-h-full bg-[#FAFAFA] pb-20">
         {/* Sticky Clean Wallet Header */}
@@ -65,17 +67,17 @@ export function WalletScreen() {
             <button
               type="button"
               onClick={() => navigate({ to: partnerRoutes.earnings })}
-              aria-label="Back to earnings"
+              aria-label={t("Back to earnings", "Back to earnings")}
               className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all cursor-pointer md:hidden"
             >
               <ArrowLeft className="size-4" />
             </button>
             <div className="min-w-0">
               <h1 className="text-base font-bold tracking-tight text-zinc-950 truncate">
-                Store Wallet
+                {t("Store Wallet", "Store Wallet")}
               </h1>
               <p className="text-[11px] font-medium text-zinc-500 truncate">
-                Available balance, settlements &amp; ledger
+                {t("Available balance, settlements & ledger", "Available balance, settlements & ledger")}
               </p>
             </div>
           </div>
@@ -93,11 +95,11 @@ export function WalletScreen() {
                 <div className="relative flex items-center gap-2 text-white/70">
                   <WalletIcon className="size-4" />
                   <p className="text-xs font-bold uppercase tracking-widest">
-                    Available Balance
+                    {t("Available Balance", "Available Balance")}
                   </p>
                 </div>
                 <p className="relative mt-2 text-3xl font-black tracking-tight text-white md:text-4xl">
-                  ₹{wallet.availableBalance.toLocaleString("en-IN")}
+                  ₹{formatLocaleNumber(wallet.availableBalance)}
                 </p>
                 <p className="relative mt-1 text-xs font-semibold text-white/70">
                   ₹{wallet.onHold.toLocaleString("en-IN")} on hold · Bank ••{wallet.bankLast4}

@@ -6,6 +6,7 @@ import {
   DirectContactActions,
   PrintBagTagButton,
 } from "../orders/OrderQuickTools";
+import { useLanguage } from "@/lib/i18n";
 
 export type LiveOrder = {
   id: string;
@@ -64,6 +65,7 @@ export function LiveOrderCard({
   onView: (order: LiveOrder) => void;
   onTrackMap?: (order: LiveOrder) => void;
 }) {
+  const { t } = useLanguage();
   const isPending = order.status === "pending";
   const [countdown, setCountdown] = useState(180);
   const lastBuzzerRef = useRef<number>(0);
@@ -113,7 +115,11 @@ export function LiveOrderCard({
           <div className="flex items-center justify-between text-xs font-black">
             <span className="flex items-center gap-1.5 text-black">
               {isUrgent ? <Flame className="size-3.5 text-rose-600 animate-bounce" /> : <Timer className="size-3.5 text-black" />}
-              <span>{isUrgent ? "URGENT SLA ACCEPTANCE" : "Acceptance Window (3m SLA)"}</span>
+              <span>
+                {isUrgent
+                  ? t("URGENT SLA ACCEPTANCE", "URGENT SLA ACCEPTANCE")
+                  : t("Acceptance Window (3m SLA)", "Acceptance Window (3m SLA)")}
+              </span>
             </span>
             <span
               className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
@@ -122,7 +128,7 @@ export function LiveOrderCard({
                   : "bg-amber-200 text-black"
               }`}
             >
-              {formattedTime} remaining
+              {formattedTime} {t("remaining", "remaining")}
             </span>
           </div>
           {/* Progress countdown bar */}
@@ -155,7 +161,7 @@ export function LiveOrderCard({
         <span
           className={`shrink-0 rounded-full px-2.5 py-1 text-[0.65rem] font-black uppercase tracking-wider ${STATUS_STYLE[order.status]}`}
         >
-          {STATUS_LABEL_MAP[order.status] || order.status}
+          {t(STATUS_LABEL_MAP[order.status] || order.status, STATUS_LABEL_MAP[order.status] || order.status)}
         </span>
       </div>
 
@@ -182,20 +188,20 @@ export function LiveOrderCard({
                 onClick={() => onReject(order)}
                 className="flex items-center gap-1 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-black text-rose-700 transition-all hover:bg-rose-100 active:scale-95"
               >
-                <X className="size-3.5" /> Reject
+                <X className="size-3.5" /> {t("Reject", "Reject")}
               </button>
               <button
                 type="button"
                 onClick={() => onAccept(order)}
                 className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-95"
               >
-                <Check className="size-3.5" /> Accept
+                <Check className="size-3.5" /> {t("Accept", "Accept")}
               </button>
             </>
           ) : (
             <>
               <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 text-xs font-black text-emerald-800">
-                <Check className="size-3.5" /> Accepted
+                <Check className="size-3.5" /> {t("Accepted", "Accepted")}
               </span>
               <button
                 type="button"
@@ -203,7 +209,7 @@ export function LiveOrderCard({
                 className="flex items-center gap-1 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 px-3 py-2 text-xs font-black transition-all hover:bg-emerald-100 active:scale-95 cursor-pointer"
               >
                 <MapPin className="size-3.5 text-emerald-700" />
-                <span>Live Map</span>
+                <span>{t("Live Map", "Live Map")}</span>
               </button>
             </>
           )}
@@ -212,7 +218,7 @@ export function LiveOrderCard({
             onClick={() => onView(order)}
             className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-95 cursor-pointer"
           >
-            View Details <ChevronRight className="size-3.5" />
+            {t("View Details", "View Details")} <ChevronRight className="size-3.5" />
           </button>
         </div>
       </div>

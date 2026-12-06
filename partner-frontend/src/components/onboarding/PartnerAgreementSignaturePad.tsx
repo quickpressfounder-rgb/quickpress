@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiGetJson } from "@/api/core/transport";
+import { useLanguage } from "../../lib/i18n";
 
 export interface AgreementSignatureData {
   signatureUrl: string;
@@ -45,6 +46,7 @@ export function PartnerAgreementSignaturePad({
   onSignatureConfirmed,
   initialSignature,
 }: PartnerAgreementSignaturePadProps) {
+  const { t } = useLanguage();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -71,9 +73,13 @@ export function PartnerAgreementSignaturePad({
       .catch(() => null);
   }, []);
 
-  const effectiveSignerName = ownerName || "Authorized Merchant Signatory";
+  const effectiveSignerName =
+    ownerName || t("Authorized Merchant Signatory", "Authorized Merchant Signatory");
   const rawAadhaar = (aadhaar || "").replace(/\s/g, "");
-  const maskedAadhaar = rawAadhaar.length >= 4 ? `XXXX-XXXX-${rawAadhaar.slice(-4)}` : "Verified Aadhaar";
+  const maskedAadhaar =
+    rawAadhaar.length >= 4
+      ? `XXXX-XXXX-${rawAadhaar.slice(-4)}`
+      : t("Verified Aadhaar", "Verified Aadhaar");
 
   // Setup canvas drawing context
   useEffect(() => {
@@ -109,12 +115,22 @@ export function PartnerAgreementSignaturePad({
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      toast.error("Please upload an image file (PNG, JPG, or WEBP)");
+      toast.error(
+        t(
+          "Please upload an image file (PNG, JPG, or WEBP)",
+          "Please upload an image file (PNG, JPG, or WEBP)"
+        )
+      );
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image file size should be less than 5MB");
+      toast.error(
+        t(
+          "Image file size should be less than 5MB",
+          "Image file size should be less than 5MB"
+        )
+      );
       return;
     }
 
@@ -124,7 +140,12 @@ export function PartnerAgreementSignaturePad({
       setSignatureData(result);
       setHasDrawn(true);
       setUploadedFileName(file.name);
-      toast.success("Signature photo uploaded successfully! ✓");
+      toast.success(
+        t(
+          "Signature photo uploaded successfully! ✓",
+          "Signature photo uploaded successfully! ✓"
+        )
+      );
 
       if (consentChecked) {
         onSignatureConfirmed({
@@ -248,7 +269,11 @@ export function PartnerAgreementSignaturePad({
 
     ctx.font = "bold 9px sans-serif";
     ctx.fillStyle = "#64748b";
-    ctx.fillText(`DIGITALLY E-SIGNED VIA AADHAAR (${maskedAadhaar})`, rect.width / 2, rect.height - 6);
+    ctx.fillText(
+      `${t("DIGITALLY E-SIGNED VIA AADHAAR", "DIGITALLY E-SIGNED VIA AADHAAR")} (${maskedAadhaar})`,
+      rect.width / 2,
+      rect.height - 6
+    );
 
     setHasDrawn(true);
     setSignatureMode("adopt");
@@ -301,7 +326,7 @@ export function PartnerAgreementSignaturePad({
             }`}
         >
           <FileText className="size-3.5 text-amber-500" />
-          <span>1. Read Merchant SLA Terms</span>
+          <span>{t("1. Read Merchant SLA Terms", "1. Read Merchant SLA Terms")}</span>
         </button>
 
         <button
@@ -313,7 +338,12 @@ export function PartnerAgreementSignaturePad({
             }`}
         >
           <PenTool className="size-3.5 text-emerald-600" />
-          <span>2. Digital Signature & Aadhaar E-Sign</span>
+          <span>
+            {t(
+              "2. Digital Signature & Aadhaar E-Sign",
+              "2. Digital Signature & Aadhaar E-Sign"
+            )}
+          </span>
           {hasDrawn && consentChecked && (
             <span className="size-2 rounded-full bg-emerald-500"></span>
           )}
@@ -328,13 +358,18 @@ export function PartnerAgreementSignaturePad({
               <Scale className="size-5 text-amber-500" />
               <div>
                 <h4 className="text-xs font-black text-zinc-900 uppercase tracking-wider">
-                  QuickPress Merchant Franchise & Service Level Agreement
+                  {t(
+                    "QuickPress Merchant Franchise & Service Level Agreement",
+                    "QuickPress Merchant Franchise & Service Level Agreement"
+                  )}
                 </h4>
-                <p className="text-[10px] font-semibold text-zinc-500">Document No: QP-SLA-2026-v4.2</p>
+                <p className="text-[10px] font-semibold text-zinc-500">
+                  {t("Document No: QP-SLA-2026-v4.2", "Document No: QP-SLA-2026-v4.2")}
+                </p>
               </div>
             </div>
             <span className="rounded-full bg-amber-100 border border-amber-300 px-2.5 py-0.5 text-[10px] font-black text-amber-800">
-              Legally Binding
+              {t("Legally Binding", "Legally Binding")}
             </span>
           </div>
 
@@ -346,23 +381,67 @@ export function PartnerAgreementSignaturePad({
             ) : (
               <>
                 <p>
-                  <strong>1. PARTIES:</strong> This Agreement is executed between <strong>{companyProfile?.legalName || "QuickPress"}</strong> (&quot;Platform&quot;), represented by authorized signatory <strong>{companyProfile?.authorizedSignatoryName || "Platform Signatory"}</strong>, and <strong>{storeName || "The Partner Store"}</strong>, represented by authorized signatory <strong>{effectiveSignerName}</strong> (&quot;Merchant Partner&quot;).
+                  <strong>{t("1. PARTIES:", "1. PARTIES:")}</strong>{" "}
+                  {t("This Agreement is executed between", "This Agreement is executed between")}{" "}
+                  <strong>{companyProfile?.legalName || "QuickPress"}</strong>{" "}
+                  {t(
+                    '("Platform"), represented by authorized signatory',
+                    '("Platform"), represented by authorized signatory'
+                  )}{" "}
+                  <strong>
+                    {companyProfile?.authorizedSignatoryName ||
+                      t("Platform Signatory", "Platform Signatory")}
+                  </strong>
+                  {t(", and", ", and")}{" "}
+                  <strong>
+                    {storeName || t("The Partner Store", "The Partner Store")}
+                  </strong>
+                  {t(", represented by authorized signatory", ", represented by authorized signatory")}{" "}
+                  <strong>{effectiveSignerName}</strong>{" "}
+                  {t('("Merchant Partner").', '("Merchant Partner").')}
                 </p>
 
                 <p>
-                  <strong>2. COMMISSION &amp; SETTLEMENTS:</strong> The Platform deducts agreed platform technology commission and applicable statutory TCS under GST rules. Net partner earnings are settled automatically into the verified bank account ({pan ? `PAN: ${pan}` : ""}) on the platform payout cycle.
+                  <strong>
+                    {t("2. COMMISSION & SETTLEMENTS:", "2. COMMISSION & SETTLEMENTS:")}
+                  </strong>{" "}
+                  {t(
+                    "The Platform deducts agreed platform technology commission and applicable statutory TCS under GST rules. Net partner earnings are settled automatically into the verified bank account",
+                    "The Platform deducts agreed platform technology commission and applicable statutory TCS under GST rules. Net partner earnings are settled automatically into the verified bank account"
+                  )}{" "}
+                  ({pan ? `${t("PAN:", "PAN:")} ${pan}` : ""}){" "}
+                  {t("on the platform payout cycle.", "on the platform payout cycle.")}
                 </p>
 
                 <p>
-                  <strong>3. QUALITY &amp; SLA COMMITMENT:</strong> The Partner warrants to process laundry items using approved professional detergents and machinery, maintaining agreed turnaround times. Any garment damage or loss during store custody will be indemnified according to platform Fair Compensation Guidelines.
+                  <strong>
+                    {t("3. QUALITY & SLA COMMITMENT:", "3. QUALITY & SLA COMMITMENT:")}
+                  </strong>{" "}
+                  {t(
+                    "The Partner warrants to process laundry items using approved professional detergents and machinery, maintaining agreed turnaround times. Any garment damage or loss during store custody will be indemnified according to platform Fair Compensation Guidelines.",
+                    "The Partner warrants to process laundry items using approved professional detergents and machinery, maintaining agreed turnaround times. Any garment damage or loss during store custody will be indemnified according to platform Fair Compensation Guidelines."
+                  )}
                 </p>
 
                 <p>
-                  <strong>4. DISPATCH HANDOVER:</strong> Partner agrees to tag garments with unique QuickPress Order Barcodes and handover packed orders strictly to verified QuickPress Delivery Captains via Dispatch OTP.
+                  <strong>{t("4. DISPATCH HANDOVER:", "4. DISPATCH HANDOVER:")}</strong>{" "}
+                  {t(
+                    "Partner agrees to tag garments with unique QuickPress Order Barcodes and handover packed orders strictly to verified QuickPress Delivery Captains via Dispatch OTP.",
+                    "Partner agrees to tag garments with unique QuickPress Order Barcodes and handover packed orders strictly to verified QuickPress Delivery Captains via Dispatch OTP."
+                  )}
                 </p>
 
                 <p>
-                  <strong>5. ELECTRONIC SIGNATURE VALIDITY:</strong> Under Section 3A and Section 10A of the Information Technology Act, 2000, electronic execution of this agreement holds full legal validity and enforceability equivalent to physical paper execution.
+                  <strong>
+                    {t(
+                      "5. ELECTRONIC SIGNATURE VALIDITY:",
+                      "5. ELECTRONIC SIGNATURE VALIDITY:"
+                    )}
+                  </strong>{" "}
+                  {t(
+                    "Under Section 3A and Section 10A of the Information Technology Act, 2000, electronic execution of this agreement holds full legal validity and enforceability equivalent to physical paper execution.",
+                    "Under Section 3A and Section 10A of the Information Technology Act, 2000, electronic execution of this agreement holds full legal validity and enforceability equivalent to physical paper execution."
+                  )}
                 </p>
               </>
             )}
@@ -374,7 +453,9 @@ export function PartnerAgreementSignaturePad({
               onClick={() => setActiveTab("signature")}
               className="flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-black text-black hover:bg-amber-300 transition-all cursor-pointer shadow-sm"
             >
-              <span>Accept & Proceed to E-Sign</span>
+              <span>
+                {t("Accept & Proceed to E-Sign", "Accept & Proceed to E-Sign")}
+              </span>
               <PenTool className="size-3.5" />
             </button>
           </div>
@@ -387,10 +468,18 @@ export function PartnerAgreementSignaturePad({
             <div>
               <h4 className="text-xs font-black text-zinc-900 uppercase tracking-wider flex items-center gap-1.5">
                 <PenTool className="size-4 text-emerald-600" />
-                <span>Merchant Authorized Signature *</span>
+                <span>
+                  {t(
+                    "Merchant Authorized Signature *",
+                    "Merchant Authorized Signature *"
+                  )}
+                </span>
               </h4>
               <p className="text-[11px] font-semibold text-zinc-500">
-                Choose how you want to provide your signature
+                {t(
+                  "Choose how you want to provide your signature",
+                  "Choose how you want to provide your signature"
+                )}
               </p>
             </div>
 
@@ -404,7 +493,9 @@ export function PartnerAgreementSignaturePad({
                   }`}
               >
                 <Camera className="size-3.5 text-emerald-600" />
-                <span>Upload Photo (Recommended)</span>
+                <span>
+                  {t("Upload Photo (Recommended)", "Upload Photo (Recommended)")}
+                </span>
               </button>
 
               <button
@@ -416,7 +507,7 @@ export function PartnerAgreementSignaturePad({
                   }`}
               >
                 <PenTool className="size-3.5 text-blue-600" />
-                <span>Draw</span>
+                <span>{t("Draw", "Draw")}</span>
               </button>
 
               <button
@@ -428,7 +519,7 @@ export function PartnerAgreementSignaturePad({
                   }`}
               >
                 <Sparkles className="size-3.5 text-amber-600" />
-                <span>Auto E-Sign</span>
+                <span>{t("Auto E-Sign", "Auto E-Sign")}</span>
               </button>
             </div>
           </div>
@@ -450,21 +541,24 @@ export function PartnerAgreementSignaturePad({
                   <div className="max-h-36 overflow-hidden rounded-xl bg-white border border-emerald-200 p-2 shadow-xs">
                     <img
                       src={signatureData}
-                      alt="Uploaded Signature"
+                      alt={t("Uploaded Signature", "Uploaded Signature")}
                       className="max-h-28 object-contain mx-auto"
                     />
                   </div>
                   <div className="mt-2 text-center">
                     <span className="text-[11px] font-black text-emerald-800 flex items-center gap-1 justify-center">
                       <CheckCircle2 className="size-3.5 text-emerald-600" />
-                      <span>Signature Photo Attached: {uploadedFileName || "Handwritten Signature"}</span>
+                      <span>
+                        {t("Signature Photo Attached:", "Signature Photo Attached:")}{" "}
+                        {uploadedFileName || t("Handwritten Signature", "Handwritten Signature")}
+                      </span>
                     </span>
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       className="mt-1 text-[10px] font-bold text-emerald-700 underline hover:text-emerald-900 cursor-pointer"
                     >
-                      Change Photo / Take Another
+                      {t("Change Photo / Take Another", "Change Photo / Take Another")}
                     </button>
                   </div>
 
@@ -474,7 +568,7 @@ export function PartnerAgreementSignaturePad({
                     className="absolute top-3 right-3 flex items-center gap-1 rounded-xl bg-white/90 border border-zinc-200 px-2 py-1 text-[10px] font-black text-rose-600 shadow-xs hover:bg-white cursor-pointer"
                   >
                     <Eraser className="size-3 text-rose-500" />
-                    <span>Clear</span>
+                    <span>{t("Clear", "Clear")}</span>
                   </button>
                 </div>
               ) : (
@@ -486,14 +580,20 @@ export function PartnerAgreementSignaturePad({
                     <Upload className="size-6" />
                   </div>
                   <h5 className="mt-3 text-xs font-black text-zinc-900">
-                    Click to Take Photo or Upload Signature
+                    {t(
+                      "Click to Take Photo or Upload Signature",
+                      "Click to Take Photo or Upload Signature"
+                    )}
                   </h5>
                   <p className="mt-1 text-[11px] text-zinc-500 max-w-sm">
-                    Sign with pen on clean white paper, snap a photo using camera or choose from gallery. Supports JPG, PNG, WEBP.
+                    {t(
+                      "Sign with pen on clean white paper, snap a photo using camera or choose from gallery. Supports JPG, PNG, WEBP.",
+                      "Sign with pen on clean white paper, snap a photo using camera or choose from gallery. Supports JPG, PNG, WEBP."
+                    )}
                   </p>
                   <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-black shadow-xs">
                     <Camera className="size-3.5" />
-                    <span>Open Camera / Browse</span>
+                    <span>{t("Open Camera / Browse", "Open Camera / Browse")}</span>
                   </div>
                 </div>
               )}
@@ -518,7 +618,12 @@ export function PartnerAgreementSignaturePad({
               {!hasDrawn && (
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-zinc-400">
                   <PenTool className="size-6 opacity-40 animate-pulse" />
-                  <span className="text-xs font-bold">Draw Signature Here (Finger / Stylus)</span>
+                  <span className="text-xs font-bold">
+                    {t(
+                      "Draw Signature Here (Finger / Stylus)",
+                      "Draw Signature Here (Finger / Stylus)"
+                    )}
+                  </span>
                 </div>
               )}
 
@@ -530,7 +635,7 @@ export function PartnerAgreementSignaturePad({
                   className="absolute top-3 right-3 flex items-center gap-1 rounded-xl bg-white/90 border border-zinc-200 px-2.5 py-1 text-[10px] font-black text-zinc-700 shadow-sm hover:bg-white active:scale-95 transition-all cursor-pointer"
                 >
                   <Eraser className="size-3 text-rose-500" />
-                  <span>Clear</span>
+                  <span>{t("Clear", "Clear")}</span>
                 </button>
               )}
             </div>
@@ -542,21 +647,25 @@ export function PartnerAgreementSignaturePad({
             <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-3.5 flex items-center gap-3">
               <img
                 src="/assets/quickpress-seal.png"
-                alt="QuickPress Seal"
+                alt={t("QuickPress Seal", "QuickPress Seal")}
                 className="size-16 object-contain shrink-0 drop-shadow-xs"
               />
               <div className="min-w-0">
                 <span className="text-[9px] font-black text-blue-700 uppercase tracking-wider block">
-                  First Party (Platform)
+                  {t("First Party (Platform)", "First Party (Platform)")}
                 </span>
                 <div className="text-xs font-black text-zinc-900 truncate">
                   {companyProfile?.brandName || "QUICKPRESS"}
                 </div>
                 <div className="text-[11px] font-bold text-zinc-700">
-                  Signatory: {companyProfile?.authorizedSignatoryName || "Authorized Signatory"}
+                  {t("Signatory:", "Signatory:")}{" "}
+                  {companyProfile?.authorizedSignatoryName ||
+                    t("Authorized Signatory", "Authorized Signatory")}
                 </div>
                 <div className="text-[10px] text-zinc-500 truncate">
-                  {companyProfile?.authorizedSignatoryDesignation || "Platform Signatory"} · {companyProfile?.supportEmail || "official.quickpress@gmail.com"}
+                  {companyProfile?.authorizedSignatoryDesignation ||
+                    t("Platform Signatory", "Platform Signatory")}{" "}
+                  · {companyProfile?.supportEmail || "official.quickpress@gmail.com"}
                 </div>
               </div>
             </div>
@@ -567,7 +676,7 @@ export function PartnerAgreementSignaturePad({
                 {signatureData ? (
                   <img
                     src={signatureData}
-                    alt="Merchant Sign"
+                    alt={t("Merchant Sign", "Merchant Sign")}
                     className="max-h-full max-w-full object-contain"
                   />
                 ) : (
@@ -576,16 +685,16 @@ export function PartnerAgreementSignaturePad({
               </div>
               <div className="min-w-0">
                 <span className="text-[9px] font-black text-emerald-700 uppercase tracking-wider block">
-                  Second Party (Merchant)
+                  {t("Second Party (Merchant)", "Second Party (Merchant)")}
                 </span>
                 <div className="text-xs font-black text-zinc-900 truncate">
-                  {storeName || "Partner Store"}
+                  {storeName || t("Partner Store", "Partner Store")}
                 </div>
                 <div className="text-[11px] font-bold text-zinc-700 truncate">
-                  Proprietor: {effectiveSignerName}
+                  {t("Proprietor:", "Proprietor:")} {effectiveSignerName}
                 </div>
                 <div className="text-[10px] text-emerald-700 font-mono truncate">
-                  {maskedAadhaar} (Verified ✓)
+                  {maskedAadhaar} ({t("Verified ✓", "Verified ✓")})
                 </div>
               </div>
             </div>
@@ -600,9 +709,22 @@ export function PartnerAgreementSignaturePad({
               className="mt-0.5 size-4 rounded text-amber-500 focus:ring-amber-400 cursor-pointer"
             />
             <div className="text-[11px] leading-tight text-zinc-800">
-              <strong className="font-black text-zinc-900">I hereby e-sign and agree to the QuickPress Merchant SLA:</strong>
+              <strong className="font-black text-zinc-900">
+                {t(
+                  "I hereby e-sign and agree to the QuickPress Merchant SLA:",
+                  "I hereby e-sign and agree to the QuickPress Merchant SLA:"
+                )}
+              </strong>
               <p className="mt-0.5 text-[10px] text-zinc-600">
-                I declare that I am the authorized owner/signatory of <strong>{storeName || "this business"}</strong>. I agree to platform commissions, 24-hr turnaround SLA, and acknowledge that this digital signature is legally binding under Section 3A and Section 10A of the IT Act, 2000.
+                {t(
+                  "I declare that I am the authorized owner/signatory of",
+                  "I declare that I am the authorized owner/signatory of"
+                )}{" "}
+                <strong>{storeName || t("this business", "this business")}</strong>
+                {t(
+                  ". I agree to platform commissions, 24-hr turnaround SLA, and acknowledge that this digital signature is legally binding under Section 3A and Section 10A of the IT Act, 2000.",
+                  ". I agree to platform commissions, 24-hr turnaround SLA, and acknowledge that this digital signature is legally binding under Section 3A and Section 10A of the IT Act, 2000."
+                )}
               </p>
             </div>
           </label>
@@ -611,7 +733,12 @@ export function PartnerAgreementSignaturePad({
           {hasDrawn && consentChecked && (
             <div className="flex items-center justify-center gap-1.5 text-xs font-black text-emerald-700 bg-emerald-100/80 border border-emerald-300 rounded-xl py-2">
               <CheckCircle2 className="size-4 text-emerald-600" />
-              <span>Merchant SLA Agreement Digitally Signed &amp; Attached ✓</span>
+              <span>
+                {t(
+                  "Merchant SLA Agreement Digitally Signed & Attached ✓",
+                  "Merchant SLA Agreement Digitally Signed & Attached ✓"
+                )}
+              </span>
             </div>
           )}
         </div>

@@ -23,9 +23,13 @@ import {
   TIMELINE_STEPS,
   type ManagedOrder,
 } from "../../data/partner-orders-mock";
+import { useLanguage } from "../../lib/i18n";
 
-function formatTimelineTime(time?: string): string {
-  if (!time) return "Completed";
+function formatTimelineTime(
+  time: string | undefined,
+  t: (key: string, fallback: string) => string
+): string {
+  if (!time) return t("Completed", "Completed");
   if (
     time.includes("ago") ||
     time === "Just now" ||
@@ -33,7 +37,7 @@ function formatTimelineTime(time?: string): string {
     time === "Pending" ||
     time === "Cancelled"
   ) {
-    return time;
+    return t(time, time);
   }
   try {
     const d = new Date(time);
@@ -88,6 +92,7 @@ export function OrderTimeline({
   timeline?: { id: string; label: string; time: string; done?: boolean; current?: boolean }[];
   stage?: string;
 }) {
+  const { t } = useLanguage();
   const currentStage = (order?.stage || propStage || "new") as string;
   const activeIndex = STAGE_TIMELINE_INDEX[currentStage] ?? 0;
   const timelineList = order?.timeline || propTimeline || [];
@@ -157,10 +162,11 @@ export function OrderTimeline({
       }
 
       if (entry?.done || hasTime) {
+        const stepSubtext = STEP_SUBTEXTS[step.key];
         completedSteps.push({
           key: step.key,
-          label: step.label,
-          subtext: STEP_SUBTEXTS[step.key] || "",
+          label: t(step.label, step.label),
+          subtext: stepSubtext ? t(stepSubtext, stepSubtext) : "",
           ...(entry?.time !== undefined ? { time: entry.time } : {}),
         });
       }
@@ -170,15 +176,15 @@ export function OrderTimeline({
     if (completedSteps.length === 0) {
       completedSteps.push({
         key: "pending",
-        label: "Order Placed",
-        subtext: STEP_SUBTEXTS["pending"] || "",
+        label: t("Order Placed", "Order Placed"),
+        subtext: STEP_SUBTEXTS["pending"] ? t(STEP_SUBTEXTS["pending"], STEP_SUBTEXTS["pending"]) : "",
         time: (order as any)?.placedAt,
       });
       if ((order as any)?.partnerAcceptedAt || (order as any)?.acceptedAt) {
         completedSteps.push({
           key: "accepted",
-          label: "Accepted",
-          subtext: STEP_SUBTEXTS["accepted"] || "",
+          label: t("Accepted", "Accepted"),
+          subtext: STEP_SUBTEXTS["accepted"] ? t(STEP_SUBTEXTS["accepted"], STEP_SUBTEXTS["accepted"]) : "",
           time: (order as any)?.partnerAcceptedAt || (order as any)?.acceptedAt,
         });
       }
@@ -187,8 +193,8 @@ export function OrderTimeline({
     // Terminal Cancelled Step
     completedSteps.push({
       key: "cancelled",
-      label: isSlaBreached ? "Order Auto-Cancelled (SLA Timeout)" : "Order Cancelled & Closed",
-      subtext: cancelReason || "This order was cancelled and closed.",
+      label: isSlaBreached ? t("Order Auto-Cancelled (SLA Timeout)", "Order Auto-Cancelled (SLA Timeout)") : t("Order Cancelled & Closed", "Order Cancelled & Closed"),
+      subtext: cancelReason ? t(cancelReason, cancelReason) : t("This order was cancelled and closed.", "This order was cancelled and closed."),
       time: cancelTime || (completedSteps[completedSteps.length - 1]?.time ? "Cancelled" : undefined),
       isCancelledNode: true,
     });
@@ -237,7 +243,7 @@ export function OrderTimeline({
                           : "text-zinc-950 dark:text-white"
                       }`}
                     >
-                      {isCancelledNode ? "Order Cancelled" : item.label}
+                      {isCancelledNode ? t("Order Cancelled", "Order Cancelled") : item.label}
                     </p>
                     <span
                       className={`text-[10px] font-semibold shrink-0 ${
@@ -247,8 +253,8 @@ export function OrderTimeline({
                       }`}
                     >
                       {isCancelledNode
-                        ? formatTimelineTime(item.time) || "Cancelled"
-                        : formatTimelineTime(item.time)}
+                        ? formatTimelineTime(item.time, t) || t("Cancelled", "Cancelled")
+                        : formatTimelineTime(item.time, t)}
                     </span>
                   </div>
 
@@ -280,13 +286,15 @@ export function OrderTimeline({
         <div className="flex items-center justify-between text-xs font-bold text-zinc-700 dark:text-zinc-300">
           <span className="flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-emerald-500 animate-ping" />
-            <span>Current Stage:</span>
+            <span>{t("Current Stage:", "Current Stage:")}</span>
             <span className="font-black text-zinc-950 dark:text-white capitalize">
-              {TIMELINE_STEPS[activeIndex]?.label || "In Progress"}
+              {TIMELINE_STEPS[activeIndex]?.label
+                ? t(TIMELINE_STEPS[activeIndex].label, TIMELINE_STEPS[activeIndex].label)
+                : t("In Progress", "In Progress")}
             </span>
           </span>
           <span className="text-[11px] font-mono font-black text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-            {progressPercent}% Complete
+            {progressPercent}% {t("Complete", "Complete")}
           </span>
         </div>
 
@@ -352,7 +360,7 @@ export function OrderTimeline({
                         : "text-zinc-500 dark:text-zinc-500"
                     }`}
                   >
-                    {step.label}
+                    {t(step.label, step.label)}
                   </p>
                   <span
                     className={`text-[10px] font-semibold shrink-0 ${
@@ -364,20 +372,23 @@ export function OrderTimeline({
                     }`}
                   >
                     {done
-                      ? formatTimelineTime(entry?.time)
-                      : "Pending"}
+                      ? formatTimelineTime(entry?.time, t)
+                      : t("Pending", "Pending")}
                   </span>
                 </div>
 
                 <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 leading-snug mt-0.5">
-                  {STEP_SUBTEXTS[step.key]}
+                  {(() => {
+                    const stepSubtext = STEP_SUBTEXTS[step.key];
+                    return stepSubtext ? t(stepSubtext, stepSubtext) : "";
+                  })()}
                 </p>
 
                 {/* Current Stage Highlight Pill */}
                 {current && (
                   <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-300">
                     <span className="size-1.5 rounded-full bg-blue-600 animate-ping" />
-                    <span>In Progress Now</span>
+                    <span>{t("In Progress Now", "In Progress Now")}</span>
                   </div>
                 )}
 
@@ -391,10 +402,10 @@ export function OrderTimeline({
                       </div>
                       <div>
                         <p className="font-black text-zinc-900 dark:text-white text-[11px]">
-                          Captain: {riderObj.name || "Assigned"}
+                          {t("Captain:", "Captain:")} {riderObj.name || t("Assigned", "Assigned")}
                         </p>
                         <p className="text-[10px] text-zinc-500">
-                          {riderObj.vehicleNumber || "QuickPress Delivery Bike"}
+                          {riderObj.vehicleNumber || t("QuickPress Delivery Bike", "QuickPress Delivery Bike")}
                         </p>
                       </div>
                     </div>
@@ -404,7 +415,7 @@ export function OrderTimeline({
                         className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-1 rounded-lg border border-emerald-200 transition-colors"
                       >
                         <Phone className="size-2.5" />
-                        <span>Call</span>
+                        <span>{t("Call", "Call")}</span>
                       </a>
                     )}
                   </div>
@@ -413,7 +424,7 @@ export function OrderTimeline({
                 {/* Pickup OTP Badge */}
                 {step.key === "picked" && pickupOtp && (
                   <div className="mt-1.5 inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono font-bold">
-                    <span>Pickup OTP:</span>
+                    <span>{t("Pickup OTP:", "Pickup OTP:")}</span>
                     <span className="font-black">{pickupOtp} ✓</span>
                   </div>
                 )}
@@ -421,15 +432,15 @@ export function OrderTimeline({
                 {/* Dispatch OTP Badge */}
                 {step.key === "dispatch" && (
                   <div className="mt-1.5 inline-flex items-center gap-1 bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300 px-2 py-0.5 rounded-md border border-amber-200 dark:border-amber-800 text-[10px] font-mono font-bold">
-                    <span>Dispatch OTP:</span>
-                    <span className="font-black">{dispatchOtp || "Required at handoff"}</span>
+                    <span>{t("Dispatch OTP:", "Dispatch OTP:")}</span>
+                    <span className="font-black">{dispatchOtp || t("Required at handoff", "Required at handoff")}</span>
                   </div>
                 )}
 
                 {/* Delivery OTP Badge */}
                 {step.key === "delivered" && deliveryOtp && (
                   <div className="mt-1.5 inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono font-bold">
-                    <span>Delivery OTP:</span>
+                    <span>{t("Delivery OTP:", "Delivery OTP:")}</span>
                     <span className="font-black">{deliveryOtp} ✓</span>
                   </div>
                 )}

@@ -1,4 +1,5 @@
 import { AlignLeft, Clock3, ImageIcon, IndianRupee, Layers, Tag, Wallet } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 import {
   ChoiceChip,
@@ -82,31 +83,33 @@ export function ServiceForm({
   errors: ServiceFormErrors;
   onChange: <K extends keyof ServiceFormValues>(key: K, value: ServiceFormValues[K]) => void;
 }) {
+  const { t } = useLanguage();
   const isCreate = mode === "create";
+  const lockedUnitLabel = SERVICE_UNITS.find((unit) => unit.id === values.unit)?.label;
 
   return (
     <div className="space-y-4">
       {isCreate ? (
-        <SectionCard title="Service basics">
+        <SectionCard title={t("Service basics", "Service basics")}>
           <FormField
             id="service-name"
-            label="Service Name"
+            label={t("Service Name", "Service Name")}
             icon={Tag}
-            placeholder="e.g. Wash & Fold"
+            placeholder={t("e.g. Wash & Fold", "e.g. Wash & Fold")}
             value={values.name}
-            error={errors.name}
+            error={errors.name ? t(errors.name, errors.name) : undefined}
             onChange={(event) => onChange("name", event.target.value)}
           />
 
           <div>
             <p className="text-[0.68rem] font-bold uppercase tracking-widest text-muted-foreground">
-              Category
+              {t("Category", "Category")}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {SERVICE_CATEGORIES.map((category) => (
                 <ChoiceChip
                   key={category.id}
-                  label={category.label}
+                  label={t(category.label, category.label)}
                   icon={Layers}
                   selected={values.category === category.id}
                   onClick={() => onChange("category", category.id)}
@@ -117,21 +120,24 @@ export function ServiceForm({
         </SectionCard>
       ) : null}
 
-      <SectionCard title="Description">
+      <SectionCard title={t("Description", "Description")}>
         <TextAreaField
           id="service-description"
-          label="Short Description"
+          label={t("Short Description", "Short Description")}
           value={values.description}
-          error={errors.description}
-          placeholder="What's included, fabric care notes, packaging…"
+          error={errors.description ? t(errors.description, errors.description) : undefined}
+          placeholder={t(
+            "What's included, fabric care notes, packaging…",
+            "What's included, fabric care notes, packaging…"
+          )}
           onChange={(next: string) => onChange("description", next)}
         />
       </SectionCard>
 
-      <SectionCard title="Pricing">
+      <SectionCard title={t("Pricing", "Pricing")}>
         <FormField
           id="service-price"
-          label="Base Price"
+          label={t("Base Price", "Base Price")}
           prefix="₹"
           type="number"
           min="1"
@@ -139,20 +145,20 @@ export function ServiceForm({
           inputMode="numeric"
           placeholder="79"
           value={values.price}
-          error={errors.price}
+          error={errors.price ? t(errors.price, errors.price) : undefined}
           onChange={(event) => onChange("price", event.target.value.replace(/[^\d]/g, ""))}
         />
 
         {isCreate ? (
           <div>
             <p className="text-[0.68rem] font-bold uppercase tracking-widest text-muted-foreground">
-              Pricing Unit
+              {t("Pricing Unit", "Pricing Unit")}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {SERVICE_UNITS.map((unit) => (
                 <ChoiceChip
                   key={unit.id}
-                  label={unit.label}
+                  label={t(unit.label, unit.label)}
                   selected={values.unit === unit.id}
                   onClick={() => onChange("unit", unit.id)}
                 />
@@ -161,44 +167,44 @@ export function ServiceForm({
           </div>
         ) : (
           <p className="rounded-2xl bg-muted px-4 py-3 text-[0.7rem] font-semibold text-muted-foreground">
-            Pricing unit locked to{" "}
+            {t("Pricing unit locked to", "Pricing unit locked to")}{" "}
             <span className="text-foreground">
-              {SERVICE_UNITS.find((unit) => unit.id === values.unit)?.label}
+              {lockedUnitLabel ? t(lockedUnitLabel, lockedUnitLabel) : ""}
             </span>{" "}
-            for live services.
+            {t("for live services.", "for live services.")}
           </p>
         )}
 
         <FormField
           id="service-min-order"
-          label="Minimum Order Value"
+          label={t("Minimum Order Value", "Minimum Order Value")}
           prefix="₹"
           inputMode="numeric"
           placeholder="199"
           value={values.minOrderValue}
-          error={errors.minOrderValue}
+          error={errors.minOrderValue ? t(errors.minOrderValue, errors.minOrderValue) : undefined}
           onChange={(event) => onChange("minOrderValue", event.target.value.replace(/[^\d]/g, ""))}
         />
       </SectionCard>
 
-      <SectionCard title="Turnaround">
+      <SectionCard title={t("Turnaround", "Turnaround")}>
         <FormField
           id="service-time"
-          label="Estimated Time (hours)"
+          label={t("Estimated Time (hours)", "Estimated Time (hours)")}
           icon={Clock3}
           inputMode="numeric"
           placeholder="24"
-          hint="Shown to customers as the delivery promise."
+          hint={t("Shown to customers as the delivery promise.", "Shown to customers as the delivery promise.")}
           value={values.estimatedHours}
-          error={errors.estimatedHours}
+          error={errors.estimatedHours ? t(errors.estimatedHours, errors.estimatedHours) : undefined}
           onChange={(event) => onChange("estimatedHours", event.target.value.replace(/[^\d]/g, ""))}
         />
       </SectionCard>
 
-      <SectionCard title="Service image">
+      <SectionCard title={t("Service image", "Service image")}>
         <UploadTile
-          label="Service Image"
-          hint="Placeholder only — upload wires up later"
+          label={t("Service Image", "Service Image")}
+          hint={t("Placeholder only — upload wires up later", "Placeholder only — upload wires up later")}
           icon={ImageIcon}
           aspect="wide"
           value={values.imageLabel}
@@ -207,11 +213,15 @@ export function ServiceForm({
         />
       </SectionCard>
 
-      <SectionCard title="Availability">
+      <SectionCard title={t("Availability", "Availability")}>
         <ToggleRow
           icon={Layers}
-          label="Available for orders"
-          description={values.enabled ? "Live on the customer app" : "Hidden from customers"}
+          label={t("Available for orders", "Available for orders")}
+          description={
+            values.enabled
+              ? t("Live on the customer app", "Live on the customer app")
+              : t("Hidden from customers", "Hidden from customers")
+          }
           checked={values.enabled}
           onChange={(next) => onChange("enabled", next)}
         />

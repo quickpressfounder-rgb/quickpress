@@ -35,6 +35,7 @@ import {
 import { toast } from "sonner";
 
 import { PartnerLayout } from "../components/layout/PartnerLayout";
+import { useLanguage } from "../lib/i18n";
 import { partnerRoutes } from "../navigation/partner-routes";
 import { usePartnerOrders } from "../context/PartnerOrdersContext";
 import {
@@ -75,6 +76,7 @@ const FAQ_ITEMS = [
 ];
 
 export function PartnerHelpScreen() {
+  const { t, language, formatLocaleDate } = useLanguage();
   const navigate = useNavigate();
   const { orders } = usePartnerOrders();
 
@@ -105,7 +107,7 @@ export function PartnerHelpScreen() {
       const data = await fetchPartnerTickets();
       setTickets(data);
     } catch {
-      toast.error("Failed to fetch support tickets.");
+      toast.error(t("Failed to fetch support tickets.", "Failed to fetch support tickets."));
     } finally {
       setLoadingTickets(false);
     }
@@ -135,11 +137,11 @@ export function PartnerHelpScreen() {
     setTicketCategory("order_issue");
     setTicketOrderCode(selectedOrder ? selectedOrder.code : selectedOrderCode);
     if (topic) {
-      setTicketSubject(`${topic.title} · Order #${selectedOrder?.code || selectedOrderCode}`);
-      setTicketDescription(`Issue regarding Order #${selectedOrder?.code || selectedOrderCode}:\n${topic.shortDesc}\n\nDetails:\n`);
+      setTicketSubject(`${t(topic.title, topic.title)} · ${t("Order #", "Order #")}${selectedOrder?.code || selectedOrderCode}`);
+      setTicketDescription(`${t("Issue regarding Order #", "Issue regarding Order #")}${selectedOrder?.code || selectedOrderCode}:\n${t(topic.shortDesc, topic.shortDesc)}\n\n${t("Details:", "Details:")}\n`);
       setTicketPriority(topic.defaultPriority);
     } else {
-      setTicketSubject(`Order Query · Order #${selectedOrder?.code || selectedOrderCode}`);
+      setTicketSubject(`${t("Order Query", "Order Query")} · ${t("Order #", "Order #")}${selectedOrder?.code || selectedOrderCode}`);
       setTicketDescription("");
       setTicketPriority("normal");
     }
@@ -149,18 +151,18 @@ export function PartnerHelpScreen() {
   const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ticketSubject.trim() || !ticketDescription.trim()) {
-      toast.error("Please fill in both the ticket subject and description.");
+      toast.error(t("Please fill in both the ticket subject and description.", "Please fill in both the ticket subject and description."));
       return;
     }
     setIsSubmittingTicket(true);
     try {
       const categoryLabelMap: Record<TicketCategory, string> = {
-        order_issue: "Order Issue",
-        payout_finance: "Payout & Finance",
-        delivery_captain: "Delivery Fleet",
-        garment_damage: "Garment & Quality",
-        store_operations: "Store Operations",
-        other: "General Help",
+        order_issue: t("Order Issue", "Order Issue"),
+        payout_finance: t("Payout & Finance", "Payout & Finance"),
+        delivery_captain: t("Delivery Fleet", "Delivery Fleet"),
+        garment_damage: t("Garment & Quality", "Garment & Quality"),
+        store_operations: t("Store Operations", "Store Operations"),
+        other: t("General Help", "General Help"),
       };
 
       const newTicket = await createPartnerTicket({
@@ -173,30 +175,45 @@ export function PartnerHelpScreen() {
       });
 
       setTickets((prev) => [newTicket, ...prev]);
-      toast.success(`✓ Support Ticket #${newTicket.id} created! Our Merchant Ops team will respond shortly.`);
+      toast.success(
+        t(
+          "✓ Support Ticket #{id} created! Our Merchant Ops team will respond shortly.",
+          { id: newTicket.id },
+          "✓ Support Ticket #{id} created! Our Merchant Ops team will respond shortly."
+        )
+      );
       setShowTicketModal(false);
       setTicketSubject("");
       setTicketDescription("");
       setTicketOrderCode("");
       setActiveTab("tickets");
     } catch {
-      toast.error("Failed to create support ticket. Please try again.");
+      toast.error(t("Failed to create support ticket. Please try again.", "Failed to create support ticket. Please try again."));
     } finally {
       setIsSubmittingTicket(false);
     }
   };
 
+  const translatedFaqs = useMemo(
+    () =>
+      FAQ_ITEMS.map((item) => ({
+        q: t(item.q, item.q),
+        a: t(item.a, item.a),
+      })),
+    [t]
+  );
+
   const filteredFaqs = useMemo(() => {
-    if (!faqSearch.trim()) return FAQ_ITEMS;
+    if (!faqSearch.trim()) return translatedFaqs;
     const q = faqSearch.toLowerCase();
-    return FAQ_ITEMS.filter((item) => item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q));
-  }, [faqSearch]);
+    return translatedFaqs.filter((item) => item.q.toLowerCase().includes(q) || item.a.toLowerCase().includes(q));
+  }, [faqSearch, translatedFaqs]);
 
   return (
     <PartnerLayout
       activeTab="settings"
-      title="Partner Support & Help Centre"
-      subtitle="Order troubleshooting, dedicated helpline, payouts, and ticket management"
+      title={t("Partner Support & Help Centre", "Partner Support & Help Centre")}
+      subtitle={t("Order troubleshooting, dedicated helpline, payouts, and ticket management", "Order troubleshooting, dedicated helpline, payouts, and ticket management")}
     >
       <div className="mx-auto w-full max-w-7xl px-4 py-4 md:px-8 md:py-6 space-y-4 md:space-y-6">
         {/* Mobile Sticky Top Bar */}
@@ -210,10 +227,10 @@ export function PartnerHelpScreen() {
               <ArrowLeft className="size-4" />
             </button>
             <div>
-              <h1 className="text-sm font-black text-zinc-950">Help &amp; Support</h1>
+              <h1 className="text-sm font-black text-zinc-950">{t("Help & Support", "Help & Support")}</h1>
               <div className="flex items-center gap-1.5">
                 <span className="size-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                <span className="text-[10px] font-bold text-emerald-800">24x7 Active Desk</span>
+                <span className="text-[10px] font-bold text-emerald-800">{t("24x7 Active Desk", "24x7 Active Desk")}</span>
               </div>
             </div>
           </div>
@@ -229,7 +246,7 @@ export function PartnerHelpScreen() {
             className="flex items-center gap-1 rounded-xl bg-zinc-950 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-2xs active:scale-95 cursor-pointer"
           >
             <Plus className="size-3.5" />
-            <span>Ticket</span>
+            <span>{t("Ticket", "Ticket")}</span>
           </button>
         </div>
 
@@ -240,22 +257,22 @@ export function PartnerHelpScreen() {
               type="button"
               onClick={() => navigate({ to: partnerRoutes.orders })}
               className="flex size-10 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 active:scale-95 transition-all shadow-2xs cursor-pointer"
-              title="Back to Orders"
+              title={t("Back to Orders", "Back to Orders")}
             >
               <ArrowLeft className="size-5" />
             </button>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-black text-zinc-950 tracking-tight">
-                  Partner Help Centre &amp; Operations Support
+                  {t("Partner Help Centre & Operations Support", "Partner Help Centre & Operations Support")}
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                   <span className="size-2 rounded-full bg-emerald-600 animate-pulse" />
-                  24x7 Active
+                  {t("24x7 Active", "24x7 Active")}
                 </span>
               </div>
               <p className="text-xs text-zinc-500 font-medium mt-0.5">
-                Instant resolution for active orders, delivery fleet coordination, bank payouts, and support tickets.
+                {t("Instant resolution for active orders, delivery fleet coordination, bank payouts, and support tickets.", "Instant resolution for active orders, delivery fleet coordination, bank payouts, and support tickets.")}
               </p>
             </div>
           </div>
@@ -272,7 +289,7 @@ export function PartnerHelpScreen() {
             className="inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2.5 text-xs font-bold text-white hover:bg-zinc-800 active:scale-95 transition-all shadow-2xs cursor-pointer self-start sm:self-auto"
           >
             <Plus className="size-4" />
-            <span>Raise Support Ticket</span>
+            <span>{t("Raise Support Ticket", "Raise Support Ticket")}</span>
           </button>
         </div>
 
@@ -285,8 +302,8 @@ export function PartnerHelpScreen() {
             <div className="flex size-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 mb-1">
               <PhoneCall className="size-4" />
             </div>
-            <p className="text-[11px] font-black text-zinc-950">Call Desk</p>
-            <p className="text-[9px] text-emerald-700 font-semibold">24×7 Support</p>
+            <p className="text-[11px] font-black text-zinc-950">{t("Call Desk", "Call Desk")}</p>
+            <p className="text-[9px] text-emerald-700 font-semibold">{t("24×7 Support", "24×7 Support")}</p>
           </a>
 
           <a
@@ -298,8 +315,8 @@ export function PartnerHelpScreen() {
             <div className="flex size-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 mb-1">
               <MessageSquare className="size-4" />
             </div>
-            <p className="text-[11px] font-black text-zinc-950">WhatsApp</p>
-            <p className="text-[9px] text-zinc-500 font-semibold">Chat Ops</p>
+            <p className="text-[11px] font-black text-zinc-950">{t("WhatsApp", "WhatsApp")}</p>
+            <p className="text-[9px] text-zinc-500 font-semibold">{t("Chat Ops", "Chat Ops")}</p>
           </a>
 
           <a
@@ -309,8 +326,8 @@ export function PartnerHelpScreen() {
             <div className="flex size-8 items-center justify-center rounded-xl bg-blue-50 text-blue-700 border border-blue-200 mb-1">
               <Mail className="size-4" />
             </div>
-            <p className="text-[11px] font-black text-zinc-950">Email</p>
-            <p className="text-[9px] text-zinc-500 font-semibold">Desk</p>
+            <p className="text-[11px] font-black text-zinc-950">{t("Email", "Email")}</p>
+            <p className="text-[9px] text-zinc-500 font-semibold">{t("Desk", "Desk")}</p>
           </a>
         </div>
 
@@ -324,9 +341,9 @@ export function PartnerHelpScreen() {
               <PhoneCall className="size-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Priority Helpline</p>
+              <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider">{t("Priority Helpline", "Priority Helpline")}</p>
               <p className="text-sm font-black text-zinc-950">+91 92587 30561</p>
-              <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">24×7 · Instant Connect</p>
+              <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">{t("24×7 · Instant Connect", "24×7 · Instant Connect")}</p>
             </div>
           </a>
 
@@ -340,9 +357,9 @@ export function PartnerHelpScreen() {
               <MessageSquare className="size-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider">WhatsApp Merchant Desk</p>
+              <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider">{t("WhatsApp Merchant Desk", "WhatsApp Merchant Desk")}</p>
               <p className="text-sm font-black text-zinc-950">+91 92587 30561</p>
-              <p className="text-[10px] text-zinc-500 font-semibold mt-0.5">Chat with Merchant Ops Team</p>
+              <p className="text-[10px] text-zinc-500 font-semibold mt-0.5">{t("Chat with Merchant Ops Team", "Chat with Merchant Ops Team")}</p>
             </div>
           </a>
 
@@ -354,9 +371,9 @@ export function PartnerHelpScreen() {
               <Mail className="size-5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Official Email Desk</p>
+              <p className="text-xs font-bold text-zinc-500 uppercase tracking-wider">{t("Official Email Desk", "Official Email Desk")}</p>
               <p className="text-sm font-black text-zinc-950">official.quickpress@gmail.com</p>
-              <p className="text-[10px] text-zinc-500 font-semibold mt-0.5">Formal Inquiries &amp; Statements</p>
+              <p className="text-[10px] text-zinc-500 font-semibold mt-0.5">{t("Formal Inquiries & Statements", "Formal Inquiries & Statements")}</p>
             </div>
           </a>
         </div>
@@ -373,7 +390,7 @@ export function PartnerHelpScreen() {
             }`}
           >
             <Package className="size-4 shrink-0" />
-            <span>Order Issues</span>
+            <span>{t("Order Issues", "Order Issues")}</span>
           </button>
 
           <button
@@ -386,7 +403,7 @@ export function PartnerHelpScreen() {
             }`}
           >
             <Store className="size-4 shrink-0" />
-            <span>Store Operations</span>
+            <span>{t("Store Operations", "Store Operations")}</span>
           </button>
 
           <button
@@ -399,7 +416,7 @@ export function PartnerHelpScreen() {
             }`}
           >
             <LifeBuoy className="size-4 shrink-0" />
-            <span>Tickets ({tickets.length})</span>
+            <span>{t("Tickets", "Tickets")} ({tickets.length})</span>
           </button>
 
           <button
@@ -412,7 +429,7 @@ export function PartnerHelpScreen() {
             }`}
           >
             <HelpCircle className="size-4 shrink-0" />
-            <span>FAQs &amp; Guides</span>
+            <span>{t("FAQs & Guides", "FAQs & Guides")}</span>
           </button>
         </div>
 
@@ -426,10 +443,10 @@ export function PartnerHelpScreen() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-zinc-100">
                 <div>
                   <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-zinc-950">
-                    Select Order for Instant Resolution
+                    {t("Select Order for Instant Resolution", "Select Order for Instant Resolution")}
                   </h2>
                   <p className="text-[11px] sm:text-xs text-zinc-500 font-medium">
-                    Pick an active or past order to troubleshoot customer, delivery, or payout issues directly.
+                    {t("Pick an active or past order to troubleshoot customer, delivery, or payout issues directly.", "Pick an active or past order to troubleshoot customer, delivery, or payout issues directly.")}
                   </p>
                 </div>
                 {selectedOrder && (
@@ -438,7 +455,7 @@ export function PartnerHelpScreen() {
                     params={{ orderId: selectedOrder.id }}
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 hover:underline cursor-pointer self-start sm:self-auto"
                   >
-                    <span>View Order Details</span>
+                    <span>{t("View Order Details", "View Order Details")}</span>
                     <ArrowRight className="size-3.5" />
                   </Link>
                 )}
@@ -446,9 +463,9 @@ export function PartnerHelpScreen() {
 
               {/* Order Selection Pill Row (Horizontal Scroll on Mobile) */}
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-                <span className="text-xs font-bold text-zinc-500 shrink-0">Orders:</span>
+                <span className="text-xs font-bold text-zinc-500 shrink-0">{t("Orders:", "Orders:")}</span>
                 {orders.length === 0 ? (
-                  <span className="text-xs text-zinc-400 italic">No active orders found</span>
+                  <span className="text-xs text-zinc-400 italic">{t("No active orders found", "No active orders found")}</span>
                 ) : (
                   orders.slice(0, 10).map((o) => (
                     <button
@@ -479,13 +496,13 @@ export function PartnerHelpScreen() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-black text-zinc-950">Order #{selectedOrder.code}</span>
+                        <span className="text-sm font-black text-zinc-950">{t("Order #", "Order #")}{selectedOrder.code}</span>
                         <span className="rounded-md bg-white border border-zinc-200 px-2 py-0.5 text-[10px] font-bold text-zinc-700 capitalize">
                           {selectedOrder.stage}
                         </span>
                       </div>
                       <p className="text-[11px] sm:text-xs text-zinc-500 font-medium mt-0.5">
-                        Customer: <strong className="text-zinc-800">{selectedOrder.customerName}</strong> · Bill: <strong className="text-zinc-950">₹{selectedOrder.amount}</strong> · {selectedOrder.services.join(", ")}
+                        {t("Customer:", "Customer:")} <strong className="text-zinc-800">{selectedOrder.customerName}</strong> · {t("Bill:", "Bill:")} <strong className="text-zinc-950">₹{selectedOrder.amount}</strong> · {selectedOrder.services.join(", ")}
                       </p>
                     </div>
                   </div>
@@ -497,7 +514,7 @@ export function PartnerHelpScreen() {
                         className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer active:scale-95"
                       >
                         <PhoneCall className="size-3.5 text-emerald-700" />
-                        <span>Call</span>
+                        <span>{t("Call", "Call")}</span>
                       </a>
                     )}
                     <button
@@ -506,7 +523,7 @@ export function PartnerHelpScreen() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-800 hover:bg-zinc-100 cursor-pointer active:scale-95"
                     >
                       <Plus className="size-3.5" />
-                      <span>Raise Ticket</span>
+                      <span>{t("Raise Ticket", "Raise Ticket")}</span>
                     </button>
                   </div>
                 </div>
@@ -518,10 +535,10 @@ export function PartnerHelpScreen() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-100 pb-3">
                 <div>
                   <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
-                    Order Assistance &amp; Direct Resolution
+                    {t("Order Assistance & Direct Resolution", "Order Assistance & Direct Resolution")}
                   </h3>
                   <p className="text-xs text-zinc-500 font-medium">
-                    Immediate escalation pathways for active or delivered bookings
+                    {t("Immediate escalation pathways for active or delivered bookings", "Immediate escalation pathways for active or delivered bookings")}
                   </p>
                 </div>
                 {selectedOrder && (
@@ -531,7 +548,7 @@ export function PartnerHelpScreen() {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-4 py-2 text-xs font-bold text-white hover:bg-zinc-800 active:scale-95 transition-all shadow-2xs cursor-pointer self-start sm:self-auto"
                   >
                     <Plus className="size-3.5" />
-                    <span>Raise Ticket for #{selectedOrder.code}</span>
+                    <span>{t("Raise Ticket for #", "Raise Ticket for #")}{selectedOrder.code}</span>
                   </button>
                 )}
               </div>
@@ -540,69 +557,69 @@ export function PartnerHelpScreen() {
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-1.5">
                   <div className="flex items-center gap-2">
                     <Bike className="size-4 text-blue-600" />
-                    <span className="text-xs font-bold text-zinc-900">Captain Coordination</span>
+                    <span className="text-xs font-bold text-zinc-900">{t("Captain Coordination", "Captain Coordination")}</span>
                   </div>
                   <p className="text-xs text-zinc-600 leading-relaxed">
-                    Check captain ETA or report doorstep handoff delays directly to fleet dispatch.
+                    {t("Check captain ETA or report doorstep handoff delays directly to fleet dispatch.", "Check captain ETA or report doorstep handoff delays directly to fleet dispatch.")}
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       setTicketCategory("delivery_captain");
                       setTicketOrderCode(selectedOrder?.code || "");
-                      setTicketSubject(`Delivery Captain Query · Order #${selectedOrder?.code || ""}`);
-                      setTicketDescription("Captain coordination inquiry:");
+                      setTicketSubject(`${t("Delivery Captain Query", "Delivery Captain Query")} · ${t("Order #", "Order #")}${selectedOrder?.code || ""}`);
+                      setTicketDescription(t("Captain coordination inquiry:", "Captain coordination inquiry:"));
                       setShowTicketModal(true);
                     }}
                     className="text-xs font-bold text-blue-700 hover:underline inline-flex items-center gap-1 pt-1 cursor-pointer"
                   >
-                    <span>Contact Logistics →</span>
+                    <span>{t("Contact Logistics →", "Contact Logistics →")}</span>
                   </button>
                 </div>
 
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-1.5">
                   <div className="flex items-center gap-2">
                     <Shirt className="size-4 text-emerald-600" />
-                    <span className="text-xs font-bold text-zinc-900">Garment &amp; Quality Query</span>
+                    <span className="text-xs font-bold text-zinc-900">{t("Garment & Quality Query", "Garment & Quality Query")}</span>
                   </div>
                   <p className="text-xs text-zinc-600 leading-relaxed">
-                    Flag pre-existing fabric stains, count discrepancies, or special laundry instructions.
+                    {t("Flag pre-existing fabric stains, count discrepancies, or special laundry instructions.", "Flag pre-existing fabric stains, count discrepancies, or special laundry instructions.")}
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       setTicketCategory("garment_damage");
                       setTicketOrderCode(selectedOrder?.code || "");
-                      setTicketSubject(`Garment Care Query · Order #${selectedOrder?.code || ""}`);
-                      setTicketDescription("Garment inspection / stain warning details:");
+                      setTicketSubject(`${t("Garment Care Query", "Garment Care Query")} · ${t("Order #", "Order #")}${selectedOrder?.code || ""}`);
+                      setTicketDescription(t("Garment inspection / stain warning details:", "Garment inspection / stain warning details:"));
                       setShowTicketModal(true);
                     }}
                     className="text-xs font-bold text-emerald-700 hover:underline inline-flex items-center gap-1 pt-1 cursor-pointer"
                   >
-                    <span>Report Discrepancy →</span>
+                    <span>{t("Report Discrepancy →", "Report Discrepancy →")}</span>
                   </button>
                 </div>
 
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-1.5">
                   <div className="flex items-center gap-2">
                     <Wallet className="size-4 text-zinc-900" />
-                    <span className="text-xs font-bold text-zinc-900">Billing &amp; Settlement</span>
+                    <span className="text-xs font-bold text-zinc-900">{t("Billing & Settlement", "Billing & Settlement")}</span>
                   </div>
                   <p className="text-xs text-zinc-600 leading-relaxed">
-                    Audit order gross value, platform commission deduction, and GST credit invoice.
+                    {t("Audit order gross value, platform commission deduction, and GST credit invoice.", "Audit order gross value, platform commission deduction, and GST credit invoice.")}
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       setTicketCategory("payout_finance");
                       setTicketOrderCode(selectedOrder?.code || "");
-                      setTicketSubject(`Settlement Ledger Query · Order #${selectedOrder?.code || ""}`);
-                      setTicketDescription("Audit net payout breakdown:");
+                      setTicketSubject(`${t("Settlement Ledger Query", "Settlement Ledger Query")} · ${t("Order #", "Order #")}${selectedOrder?.code || ""}`);
+                      setTicketDescription(t("Audit net payout breakdown:", "Audit net payout breakdown:"));
                       setShowTicketModal(true);
                     }}
                     className="text-xs font-bold text-zinc-900 hover:underline inline-flex items-center gap-1 pt-1 cursor-pointer"
                   >
-                    <span>Verify Settlement →</span>
+                    <span>{t("Verify Settlement →", "Verify Settlement →")}</span>
                   </button>
                 </div>
               </div>
@@ -623,23 +640,23 @@ export function PartnerHelpScreen() {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-zinc-950 uppercase tracking-wider">
-                    Payouts, Bank &amp; Finances
+                    {t("Payouts, Bank & Finances", "Payouts, Bank & Finances")}
                   </h3>
-                  <p className="text-xs text-zinc-500 font-medium">Automated weekly 7-day cycles &amp; tax reconciliation</p>
+                  <p className="text-xs text-zinc-500 font-medium">{t("Automated weekly 7-day cycles & tax reconciliation", "Automated weekly 7-day cycles & tax reconciliation")}</p>
                 </div>
               </div>
 
               <div className="space-y-2 text-xs text-zinc-700">
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="font-bold text-zinc-950">Automated 7-Day Weekly Cycle</p>
+                  <p className="font-bold text-zinc-950">{t("Automated 7-Day Weekly Cycle", "Automated 7-Day Weekly Cycle")}</p>
                   <p className="mt-0.5 text-zinc-600">
-                    All completed orders are settled weekly into your verified bank account via direct IMPS bank transfer every Monday.
+                    {t("All completed orders are settled weekly into your verified bank account via direct IMPS bank transfer every Monday.", "All completed orders are settled weekly into your verified bank account via direct IMPS bank transfer every Monday.")}
                   </p>
                 </div>
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="font-bold text-zinc-950">Itemized GST &amp; Tax Reconciliations</p>
+                  <p className="font-bold text-zinc-950">{t("Itemized GST & Tax Reconciliations", "Itemized GST & Tax Reconciliations")}</p>
                   <p className="mt-0.5 text-zinc-600">
-                    Download official double-entry settlement statements (PDF &amp; Excel) and Monthly SAC 998311 GST Invoices for Input Tax Credit (ITC).
+                    {t("Download official double-entry settlement statements (PDF & Excel) and Monthly SAC 998311 GST Invoices for Input Tax Credit (ITC).", "Download official double-entry settlement statements (PDF & Excel) and Monthly SAC 998311 GST Invoices for Input Tax Credit (ITC).")}
                   </p>
                 </div>
               </div>
@@ -648,13 +665,13 @@ export function PartnerHelpScreen() {
                 type="button"
                 onClick={() => {
                   setTicketCategory("payout_finance");
-                  setTicketSubject("Bank Account / Payout Settlement Assistance");
-                  setTicketDescription("Please assist with my store payout / bank settlement query:");
+                  setTicketSubject(t("Bank Account / Payout Settlement Assistance", "Bank Account / Payout Settlement Assistance"));
+                  setTicketDescription(t("Please assist with my store payout / bank settlement query:", "Please assist with my store payout / bank settlement query:"));
                   setShowTicketModal(true);
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white py-2.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
               >
-                <span>Raise Payout Support Query</span>
+                <span>{t("Raise Payout Support Query", "Raise Payout Support Query")}</span>
                 <ArrowRight className="size-3.5" />
               </button>
             </div>
@@ -667,23 +684,23 @@ export function PartnerHelpScreen() {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-zinc-950 uppercase tracking-wider">
-                    Delivery Fleet &amp; Captains
+                    {t("Delivery Fleet & Captains", "Delivery Fleet & Captains")}
                   </h3>
-                  <p className="text-xs text-zinc-500 font-medium">Logistics handoff, OTP verification &amp; radius</p>
+                  <p className="text-xs text-zinc-500 font-medium">{t("Logistics handoff, OTP verification & radius", "Logistics handoff, OTP verification & radius")}</p>
                 </div>
               </div>
 
               <div className="space-y-2 text-xs text-zinc-700">
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="font-bold text-zinc-950">Physical Handshake Dispatch OTP</p>
+                  <p className="font-bold text-zinc-950">{t("Physical Handshake Dispatch OTP", "Physical Handshake Dispatch OTP")}</p>
                   <p className="mt-0.5 text-zinc-600">
-                    Never release packed clothes to a captain without entering their 4-digit code in your console. This transfers legal custody and protects your store.
+                    {t("Never release packed clothes to a captain without entering their 4-digit code in your console. This transfers legal custody and protects your store.", "Never release packed clothes to a captain without entering their 4-digit code in your console. This transfers legal custody and protects your store.")}
                   </p>
                 </div>
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="font-bold text-zinc-950">Captain Breakdown / Delay SOP</p>
+                  <p className="font-bold text-zinc-950">{t("Captain Breakdown / Delay SOP", "Captain Breakdown / Delay SOP")}</p>
                   <p className="mt-0.5 text-zinc-600">
-                    If an assigned captain does not reach your store within 15 minutes, the system auto-reassigns to a standby fleet captain.
+                    {t("If an assigned captain does not reach your store within 15 minutes, the system auto-reassigns to a standby fleet captain.", "If an assigned captain does not reach your store within 15 minutes, the system auto-reassigns to a standby fleet captain.")}
                   </p>
                 </div>
               </div>
@@ -692,13 +709,13 @@ export function PartnerHelpScreen() {
                 type="button"
                 onClick={() => {
                   setTicketCategory("delivery_captain");
-                  setTicketSubject("Fleet Logistics & Delivery Captain Assistance");
-                  setTicketDescription("Please assist with delivery captain dispatch / logistics query:");
+                  setTicketSubject(t("Fleet Logistics & Delivery Captain Assistance", "Fleet Logistics & Delivery Captain Assistance"));
+                  setTicketDescription(t("Please assist with delivery captain dispatch / logistics query:", "Please assist with delivery captain dispatch / logistics query:"));
                   setShowTicketModal(true);
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white py-2.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
               >
-                <span>Contact Logistics Dispatch</span>
+                <span>{t("Contact Logistics Dispatch", "Contact Logistics Dispatch")}</span>
                 <ArrowRight className="size-3.5" />
               </button>
             </div>
@@ -711,23 +728,23 @@ export function PartnerHelpScreen() {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-zinc-950 uppercase tracking-wider">
-                    Garment Care &amp; Quality SOPs
+                    {t("Garment Care & Quality SOPs", "Garment Care & Quality SOPs")}
                   </h3>
-                  <p className="text-xs text-zinc-500 font-medium">Stain claims, delicate fabrics &amp; packaging</p>
+                  <p className="text-xs text-zinc-500 font-medium">{t("Stain claims, delicate fabrics & packaging", "Stain claims, delicate fabrics & packaging")}</p>
                 </div>
               </div>
 
               <div className="space-y-2 text-xs text-zinc-700">
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="font-bold text-zinc-950">QuickPress Quality Guidelines</p>
+                  <p className="font-bold text-zinc-950">{t("QuickPress Quality Guidelines", "QuickPress Quality Guidelines")}</p>
                   <p className="mt-0.5 text-zinc-600">
-                    Formal shirts require crisp collar steam pressing; silk sarees must be wrapped in breathable tissue before bag sealing.
+                    {t("Formal shirts require crisp collar steam pressing; silk sarees must be wrapped in breathable tissue before bag sealing.", "Formal shirts require crisp collar steam pressing; silk sarees must be wrapped in breathable tissue before bag sealing.")}
                   </p>
                 </div>
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="font-bold text-zinc-950">Ordering Official Packaging Bags</p>
+                  <p className="font-bold text-zinc-950">{t("Ordering Official Packaging Bags", "Ordering Official Packaging Bags")}</p>
                   <p className="mt-0.5 text-zinc-600">
-                    Store hubs can order subsidized QuickPress laundry bags, garment tags, and hangers delivered in bundles of 250.
+                    {t("Store hubs can order subsidized QuickPress laundry bags, garment tags, and hangers delivered in bundles of 250.", "Store hubs can order subsidized QuickPress laundry bags, garment tags, and hangers delivered in bundles of 250.")}
                   </p>
                 </div>
               </div>
@@ -736,13 +753,13 @@ export function PartnerHelpScreen() {
                 type="button"
                 onClick={() => {
                   setTicketCategory("garment_damage");
-                  setTicketSubject("Garment Care / Packaging Supplies Request");
-                  setTicketDescription("Request for packaging materials or quality dispute assistance:");
+                  setTicketSubject(t("Garment Care / Packaging Supplies Request", "Garment Care / Packaging Supplies Request"));
+                  setTicketDescription(t("Request for packaging materials or quality dispute assistance:", "Request for packaging materials or quality dispute assistance:"));
                   setShowTicketModal(true);
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white py-2.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
               >
-                <span>Request Packaging Materials</span>
+                <span>{t("Request Packaging Materials", "Request Packaging Materials")}</span>
                 <ArrowRight className="size-3.5" />
               </button>
             </div>
@@ -755,23 +772,23 @@ export function PartnerHelpScreen() {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-zinc-950 uppercase tracking-wider">
-                    Store Operations &amp; Holidays
+                    {t("Store Operations & Holidays", "Store Operations & Holidays")}
                   </h3>
-                  <p className="text-xs text-zinc-500 font-medium">Rush capacity pause &amp; schedule management</p>
+                  <p className="text-xs text-zinc-500 font-medium">{t("Rush capacity pause & schedule management", "Rush capacity pause & schedule management")}</p>
                 </div>
               </div>
 
               <div className="space-y-2 text-xs text-zinc-700">
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="font-bold text-zinc-950">Peak Capacity Pause</p>
+                  <p className="font-bold text-zinc-950">{t("Peak Capacity Pause", "Peak Capacity Pause")}</p>
                   <p className="mt-0.5 text-zinc-600">
-                    If your drying lines or steam boilers are at maximum capacity, toggle your outlet to 'Offline' to temporarily pause incoming bookings.
+                    {t("If your drying lines or steam boilers are at maximum capacity, toggle your outlet to 'Offline' to temporarily pause incoming bookings.", "If your drying lines or steam boilers are at maximum capacity, toggle your outlet to 'Offline' to temporarily pause incoming bookings.")}
                   </p>
                 </div>
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                  <p className="font-bold text-zinc-950">Setting Weekly Holiday or Leave</p>
+                  <p className="font-bold text-zinc-950">{t("Setting Weekly Holiday or Leave", "Setting Weekly Holiday or Leave")}</p>
                   <p className="mt-0.5 text-zinc-600">
-                    Plan your weekly store closure in advance from Outlet Info so customers cannot schedule pickup slots on off days.
+                    {t("Plan your weekly store closure in advance from Outlet Info so customers cannot schedule pickup slots on off days.", "Plan your weekly store closure in advance from Outlet Info so customers cannot schedule pickup slots on off days.")}
                   </p>
                 </div>
               </div>
@@ -781,7 +798,7 @@ export function PartnerHelpScreen() {
                 onClick={() => navigate({ to: partnerRoutes.shop })}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white py-2.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
               >
-                <span>Manage Store Timings &amp; Services</span>
+                <span>{t("Manage Store Timings & Services", "Manage Store Timings & Services")}</span>
                 <ArrowRight className="size-3.5" />
               </button>
             </div>
@@ -796,10 +813,10 @@ export function PartnerHelpScreen() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-black uppercase tracking-wider text-zinc-950">
-                  My Support Tickets &amp; Audit Trail
+                  {t("My Support Tickets & Audit Trail", "My Support Tickets & Audit Trail")}
                 </h2>
                 <p className="text-xs text-zinc-500 font-medium">
-                  Official inquiries submitted to QuickPress Merchant Support &amp; Fleet Operations.
+                  {t("Official inquiries submitted to QuickPress Merchant Support & Fleet Operations.", "Official inquiries submitted to QuickPress Merchant Support & Fleet Operations.")}
                 </p>
               </div>
 
@@ -809,59 +826,63 @@ export function PartnerHelpScreen() {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
               >
                 <RefreshCw className={`size-3.5 ${loadingTickets ? "animate-spin" : ""}`} />
-                <span>Refresh</span>
+                <span>{t("Refresh", "Refresh")}</span>
               </button>
             </div>
 
             {tickets.length === 0 ? (
               <div className="rounded-2xl border border-zinc-200 bg-white p-12 text-center shadow-2xs space-y-2">
                 <LifeBuoy className="size-10 text-zinc-300 mx-auto" />
-                <h3 className="text-sm font-black text-zinc-950">No support tickets found</h3>
+                <h3 className="text-sm font-black text-zinc-950">{t("No support tickets found", "No support tickets found")}</h3>
                 <p className="text-xs text-zinc-500">
-                  You have not raised any support requests yet. Everything is running smoothly!
+                  {t("You have not raised any support requests yet. Everything is running smoothly!", "You have not raised any support requests yet. Everything is running smoothly!")}
                 </p>
               </div>
             ) : (
               <div className="space-y-3.5">
-                {tickets.map((t) => (
+                {tickets.map((ticket) => (
                   <div
-                    key={t.id}
+                    key={ticket.id}
                     className="rounded-2xl border border-zinc-200/90 bg-white p-5 shadow-2xs transition-all hover:border-zinc-300"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-mono text-xs font-black text-zinc-950 bg-zinc-100 px-2 py-0.5 rounded-md border border-zinc-200">
-                            #{t.id}
+                            #{ticket.id}
                           </span>
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${
-                              t.status === "resolved"
+                              ticket.status === "resolved"
                                 ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                : t.status === "in_review"
+                                : ticket.status === "in_review"
                                 ? "bg-blue-100 text-blue-800 border border-blue-300"
                                 : "bg-amber-100 text-amber-900 border border-amber-300"
                             }`}
                           >
-                            {t.status === "resolved" ? "✓ Resolved" : t.status === "in_review" ? "● Under Review" : "● Open"}
+                            {ticket.status === "resolved"
+                              ? t("✓ Resolved", "✓ Resolved")
+                              : ticket.status === "in_review"
+                              ? t("● Under Review", "● Under Review")
+                              : t("● Open", "● Open")}
                           </span>
                           <span className="text-xs font-bold text-zinc-500">
-                            {t.categoryLabel}
+                            {t(ticket.categoryLabel, ticket.categoryLabel)}
                           </span>
-                          {t.orderCode && (
+                          {ticket.orderCode && (
                             <span className="rounded-md bg-zinc-100 px-2 py-0.2 text-[10px] font-bold text-zinc-700">
-                              Order #{t.orderCode}
+                              {t("Order #", "Order #")}{ticket.orderCode}
                             </span>
                           )}
                         </div>
-                        <h4 className="mt-2 text-sm font-black text-zinc-950">{t.subject}</h4>
+                        <h4 className="mt-2 text-sm font-black text-zinc-950">{ticket.subject}</h4>
                         <p className="mt-1 text-xs text-zinc-600 leading-relaxed font-medium whitespace-pre-line">
-                          {t.description}
+                          {ticket.description}
                         </p>
                       </div>
 
                       <div className="text-right text-[11px] text-zinc-400 shrink-0">
-                        {new Date(t.createdAt).toLocaleDateString("en-IN", {
+                        {formatLocaleDate(ticket.createdAt, {
                           day: "numeric",
                           month: "short",
                           hour: "2-digit",
@@ -871,14 +892,14 @@ export function PartnerHelpScreen() {
                     </div>
 
                     {/* Support Team Resolution Bubble */}
-                    {t.supportReply && (
+                    {ticket.supportReply && (
                       <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs">
                         <div className="flex items-center gap-1.5 font-bold text-emerald-950">
                           <ShieldCheck className="size-4 text-emerald-700" />
-                          <span>QuickPress Merchant Support Resolution:</span>
+                          <span>{t("QuickPress Merchant Support Resolution:", "QuickPress Merchant Support Resolution:")}</span>
                         </div>
                         <p className="mt-1 text-emerald-900 leading-relaxed font-normal">
-                          {t.supportReply}
+                          {ticket.supportReply}
                         </p>
                       </div>
                     )}
@@ -897,17 +918,17 @@ export function PartnerHelpScreen() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-100">
               <div>
                 <h2 className="text-sm font-black uppercase tracking-wider text-zinc-950">
-                  Frequently Asked Questions &amp; Merchant Operating Guide
+                  {t("Frequently Asked Questions & Merchant Operating Guide", "Frequently Asked Questions & Merchant Operating Guide")}
                 </h2>
                 <p className="text-xs text-zinc-500 font-medium">
-                  Instant answers to common operational, logistics, and payout questions.
+                  {t("Instant answers to common operational, logistics, and payout questions.", "Instant answers to common operational, logistics, and payout questions.")}
                 </p>
               </div>
 
               <div className="w-full sm:w-64">
                 <input
                   type="text"
-                  placeholder="Search FAQ topics..."
+                  placeholder={t("Search FAQ topics...", "Search FAQ topics...")}
                   value={faqSearch}
                   onChange={(e) => setFaqSearch(e.target.value)}
                   className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none"
@@ -950,7 +971,7 @@ export function PartnerHelpScreen() {
                 <div className="flex items-center gap-2">
                   <LifeBuoy className="size-5 text-zinc-900" />
                   <h3 className="text-sm font-black text-zinc-950 uppercase tracking-wider">
-                    Raise Support Ticket
+                    {t("Raise Support Ticket", "Raise Support Ticket")}
                   </h3>
                 </div>
                 <button
@@ -965,29 +986,29 @@ export function PartnerHelpScreen() {
               <form onSubmit={handleCreateTicket} className="space-y-3.5 text-xs">
                 {/* Category Picker */}
                 <div>
-                  <label className="block font-bold text-zinc-700 mb-1">Issue Category:</label>
+                  <label className="block font-bold text-zinc-700 mb-1">{t("Issue Category:", "Issue Category:")}</label>
                   <select
                     value={ticketCategory}
                     onChange={(e) => setTicketCategory(e.target.value as TicketCategory)}
                     className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 focus:border-zinc-400 focus:outline-none"
                   >
-                    <option value="order_issue">Active Order Issue</option>
-                    <option value="payout_finance">Bank Payout &amp; Settlement</option>
-                    <option value="delivery_captain">Delivery Captain / Logistics</option>
-                    <option value="garment_damage">Garment Care, Stains &amp; Damage</option>
-                    <option value="store_operations">Store Operations &amp; Packaging</option>
-                    <option value="other">General Merchant Support</option>
+                    <option value="order_issue">{t("Active Order Issue", "Active Order Issue")}</option>
+                    <option value="payout_finance">{t("Bank Payout & Settlement", "Bank Payout & Settlement")}</option>
+                    <option value="delivery_captain">{t("Delivery Captain / Logistics", "Delivery Captain / Logistics")}</option>
+                    <option value="garment_damage">{t("Garment Care, Stains & Damage", "Garment Care, Stains & Damage")}</option>
+                    <option value="store_operations">{t("Store Operations & Packaging", "Store Operations & Packaging")}</option>
+                    <option value="other">{t("General Merchant Support", "General Merchant Support")}</option>
                   </select>
                 </div>
 
                 {/* Related Order Code (Optional) */}
                 <div>
                   <label className="block font-bold text-zinc-700 mb-1">
-                    Related Order ID / Code <span className="font-normal text-zinc-400">(Optional)</span>:
+                    {t("Related Order ID / Code", "Related Order ID / Code")} <span className="font-normal text-zinc-400">{t("(Optional)", "(Optional)")}</span>:
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. PRT-4040"
+                    placeholder={t("e.g. PRT-4040", "e.g. PRT-4040")}
                     value={ticketOrderCode}
                     onChange={(e) => setTicketOrderCode(e.target.value)}
                     className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-400 focus:outline-none"
@@ -996,11 +1017,11 @@ export function PartnerHelpScreen() {
 
                 {/* Subject */}
                 <div>
-                  <label className="block font-bold text-zinc-700 mb-1">Subject / Summary:</label>
+                  <label className="block font-bold text-zinc-700 mb-1">{t("Subject / Summary:", "Subject / Summary:")}</label>
                   <input
                     type="text"
                     required
-                    placeholder="Brief summary of the issue..."
+                    placeholder={t("Brief summary of the issue...", "Brief summary of the issue...")}
                     value={ticketSubject}
                     onChange={(e) => setTicketSubject(e.target.value)}
                     className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-400 focus:outline-none"
@@ -1009,11 +1030,11 @@ export function PartnerHelpScreen() {
 
                 {/* Description */}
                 <div>
-                  <label className="block font-bold text-zinc-700 mb-1">Detailed Description:</label>
+                  <label className="block font-bold text-zinc-700 mb-1">{t("Detailed Description:", "Detailed Description:")}</label>
                   <textarea
                     rows={4}
                     required
-                    placeholder="Describe what happened, any captain/customer details, and what action is required..."
+                    placeholder={t("Describe what happened, any captain/customer details, and what action is required...", "Describe what happened, any captain/customer details, and what action is required...")}
                     value={ticketDescription}
                     onChange={(e) => setTicketDescription(e.target.value)}
                     className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-xs text-zinc-900 focus:border-zinc-400 focus:outline-none"
@@ -1022,7 +1043,7 @@ export function PartnerHelpScreen() {
 
                 {/* Priority */}
                 <div>
-                  <label className="block font-bold text-zinc-700 mb-1">Urgency Level:</label>
+                  <label className="block font-bold text-zinc-700 mb-1">{t("Urgency Level:", "Urgency Level:")}</label>
                   <div className="flex items-center gap-3">
                     {(["normal", "high", "urgent"] as TicketPriority[]).map((p) => (
                       <label key={p} className="flex items-center gap-1.5 cursor-pointer">
@@ -1034,7 +1055,7 @@ export function PartnerHelpScreen() {
                           onChange={() => setTicketPriority(p)}
                           className="text-zinc-950 focus:ring-zinc-950"
                         />
-                        <span className="capitalize font-semibold text-zinc-800">{p}</span>
+                        <span className="capitalize font-semibold text-zinc-800">{t(p, p)}</span>
                       </label>
                     ))}
                   </div>
@@ -1046,7 +1067,7 @@ export function PartnerHelpScreen() {
                     onClick={() => setShowTicketModal(false)}
                     className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
                   >
-                    Cancel
+                    {t("Cancel", "Cancel")}
                   </button>
                   <button
                     type="submit"
@@ -1058,7 +1079,7 @@ export function PartnerHelpScreen() {
                     ) : (
                       <Send className="size-3.5" />
                     )}
-                    <span>Submit Ticket</span>
+                    <span>{t("Submit Ticket", "Submit Ticket")}</span>
                   </button>
                 </div>
               </form>

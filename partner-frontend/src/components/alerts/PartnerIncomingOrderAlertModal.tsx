@@ -20,6 +20,7 @@ import {
   startPartnerOrderAlertRing,
   stopPartnerOrderAlertRing,
 } from "../../lib/partner-order-alert-sound";
+import { useLanguage } from "@/lib/i18n";
 
 export interface PartnerIncomingOrder {
   id: string;
@@ -54,6 +55,7 @@ export function PartnerIncomingOrderAlertModal({
   onReject,
   onClose,
 }: PartnerIncomingOrderAlertModalProps) {
+  const { t } = useLanguage();
   const computeInitialCountdown = () => {
     if (!order) return PARTNER_SLA_SECONDS;
     const now = Date.now();
@@ -142,7 +144,7 @@ export function PartnerIncomingOrderAlertModal({
     setIsRejecting(true);
     stopPartnerOrderAlertRing();
     try {
-      await onReject(order.id, rejectReason || "Store capacity full");
+      await onReject(order.id, rejectReason || t("Store capacity full", "Store capacity full"));
     } finally {
       setIsRejecting(false);
       if (onClose) onClose();
@@ -172,7 +174,7 @@ export function PartnerIncomingOrderAlertModal({
                 <span className="relative inline-flex rounded-full size-3.5 bg-amber-400" />
               </span>
               <span className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
-                New Incoming Laundry Order
+                {t("New Incoming Laundry Order", "New Incoming Laundry Order")}
               </span>
             </div>
 
@@ -181,18 +183,18 @@ export function PartnerIncomingOrderAlertModal({
                 type="button"
                 onClick={toggleMute}
                 className="flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white hover:bg-white/30 transition-all cursor-pointer backdrop-blur-xs"
-                title={isMuted ? "Unmute siren" : "Mute siren"}
+                title={isMuted ? t("Unmute siren", "Unmute siren") : t("Mute siren", "Mute siren")}
               >
                 {isMuted ? <VolumeX className="size-3.5 text-rose-200" /> : <Volume2 className="size-3.5 text-amber-300 animate-pulse" />}
-                <span>{isMuted ? "Muted" : "Ringing"}</span>
+                <span>{isMuted ? t("Muted", "Muted") : t("Ringing", "Ringing")}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleBack}
                 className="flex items-center justify-center size-8 rounded-full bg-white/20 text-white hover:bg-white/30 transition-all cursor-pointer"
-                title="Back to Dashboard / Dismiss Alert"
-                aria-label="Back to Dashboard"
+                title={t("Back to Dashboard / Dismiss Alert", "Back to Dashboard / Dismiss Alert")}
+                aria-label={t("Back to Dashboard", "Back to Dashboard")}
               >
                 <X className="size-4" />
               </button>
@@ -202,8 +204,10 @@ export function PartnerIncomingOrderAlertModal({
           {/* Countdown Progress Bar */}
           <div className="mt-3.5">
             <div className="flex justify-between text-[11px] font-bold text-emerald-100 mb-1.5">
-              <span>3-Minute SLA Guarantee:</span>
-              <span className="text-amber-300 font-mono font-black">{formattedCountdown} remaining</span>
+              <span>{t("3-Minute SLA Guarantee:", "3-Minute SLA Guarantee:")}</span>
+              <span className="text-amber-300 font-mono font-black">
+                {formattedCountdown} {t("remaining", "remaining")}
+              </span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-black/20">
               <div
@@ -222,7 +226,7 @@ export function PartnerIncomingOrderAlertModal({
           <div className="flex items-center justify-between rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 p-4">
             <div>
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                Estimated Net Store Earnings
+                {t("Estimated Net Store Earnings", "Estimated Net Store Earnings")}
               </span>
               <div className="text-3xl sm:text-4xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight">
                 ₹{order.estimatedEarnings}
@@ -232,11 +236,13 @@ export function PartnerIncomingOrderAlertModal({
             <div className="text-right">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-black text-white shadow-xs">
                 <Package className="size-3.5" />
-                <span>{order.itemsCount || order.items.length} Items</span>
+                <span>
+                  {order.itemsCount || order.items.length} {t("Items", "Items")}
+                </span>
               </span>
               {order.expressDelivery && (
                 <div className="mt-1 text-[11px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                  Express Priority Order
+                  {t("Express Priority Order", "Express Priority Order")}
                 </div>
               )}
             </div>
@@ -252,15 +258,24 @@ export function PartnerIncomingOrderAlertModal({
                   </span>
                   <div>
                     <span className="text-xs sm:text-sm font-black text-amber-900 dark:text-amber-200 tracking-wide block uppercase">
-                      EXPRESS + EXPRESS CHARGES KA {order.expressPartnerSharePercent || 50}% BONUS
+                      {t(
+                        "EXPRESS + EXPRESS CHARGES KA {percent}% BONUS",
+                        { percent: order.expressPartnerSharePercent || 50 },
+                        "EXPRESS + EXPRESS CHARGES KA {percent}% BONUS"
+                      )}
                     </span>
                     <span className="text-xs font-medium text-amber-800/90 dark:text-amber-300/80">
-                      Priority express order! Surcharge bonus credited directly to your store payout.
+                      {t(
+                        "Priority express order! Surcharge bonus credited directly to your store payout.",
+                        "Priority express order! Surcharge bonus credited directly to your store payout."
+                      )}
                     </span>
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 block uppercase">Bonus</span>
+                  <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 block uppercase">
+                    {t("Bonus", "Bonus")}
+                  </span>
                   <span className="text-xl font-black text-amber-700 dark:text-amber-400">
                     +₹{order.partnerExpressBonus || Math.round((order.expressFee || 40) * 0.2)}
                   </span>
@@ -277,13 +292,14 @@ export function PartnerIncomingOrderAlertModal({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                  Customer Pickup Address:
+                  {t("Customer Pickup Address:", "Customer Pickup Address:")}
                 </div>
                 <div className="text-sm font-bold text-foreground leading-snug mt-0.5">
                   {order.pickupAddress}
                 </div>
                 <div className="mt-1 text-xs font-semibold text-muted-foreground">
-                  Customer: <span className="font-bold text-foreground">{order.customerName}</span>
+                  {t("Customer:", "Customer:")}{" "}
+                  <span className="font-bold text-foreground">{order.customerName}</span>
                 </div>
               </div>
             </div>
@@ -291,7 +307,10 @@ export function PartnerIncomingOrderAlertModal({
             {order.pickupSlot && (
               <div className="flex items-center gap-2 pt-2.5 border-t border-border/60 text-xs text-muted-foreground">
                 <Clock className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Pickup Slot: <strong className="text-foreground">{order.pickupSlot}</strong></span>
+                <span>
+                  {t("Pickup Slot:", "Pickup Slot:")}{" "}
+                  <strong className="text-foreground">{order.pickupSlot}</strong>
+                </span>
               </div>
             )}
           </div>
@@ -299,7 +318,7 @@ export function PartnerIncomingOrderAlertModal({
           {/* Laundry Services Breakdown */}
           <div className="space-y-2">
             <div className="text-xs font-black uppercase tracking-wider text-muted-foreground">
-              Service Items ({order.items.length})
+              {t("Service Items", "Service Items")} ({order.items.length})
             </div>
             <div className="max-h-32 overflow-y-auto space-y-1.5 pr-1">
               {order.items.map((item, idx) => (
@@ -309,7 +328,7 @@ export function PartnerIncomingOrderAlertModal({
                 >
                   <span className="font-bold text-foreground">{item.name}</span>
                   <span className="font-mono font-black text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md">
-                    x{item.quantity} {item.unit || "pcs"}
+                    x{item.quantity} {item.unit ? t(item.unit, item.unit) : t("pcs", "pcs")}
                   </span>
                 </div>
               ))}
@@ -320,13 +339,16 @@ export function PartnerIncomingOrderAlertModal({
           {showRejectBox && (
             <div className="space-y-2 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 p-3.5 animate-in fade-in">
               <label className="text-[11px] font-bold text-rose-800 dark:text-rose-300">
-                Select or Enter Reason for Rejection:
+                {t("Select or Enter Reason for Rejection:", "Select or Enter Reason for Rejection:")}
               </label>
               <input
                 type="text"
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="e.g. Store at max capacity / Steam press boiler maintenance"
+                placeholder={t(
+                  "e.g. Store at max capacity / Steam press boiler maintenance",
+                  "e.g. Store at max capacity / Steam press boiler maintenance"
+                )}
                 className="w-full rounded-xl bg-white dark:bg-card border border-rose-300 dark:border-rose-700 px-3 py-2 text-xs text-foreground placeholder-muted-foreground outline-none focus:border-rose-500"
               />
             </div>
@@ -341,7 +363,11 @@ export function PartnerIncomingOrderAlertModal({
               className="flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-700 to-emerald-600 hover:from-emerald-700 hover:to-emerald-800 font-black text-sm uppercase tracking-wider text-white shadow-lg shadow-emerald-600/30 active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="size-5 stroke-[2.5]" />
-              <span>{isAccepting ? "Accepting Order..." : "ACCEPT ORDER NOW"}</span>
+              <span>
+                {isAccepting
+                  ? t("Accepting Order...", "Accepting Order...")
+                  : t("ACCEPT ORDER NOW", "ACCEPT ORDER NOW")}
+              </span>
             </button>
 
             {!showRejectBox ? (
@@ -352,7 +378,7 @@ export function PartnerIncomingOrderAlertModal({
                   className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-slate-300 dark:border-border bg-white dark:bg-card text-xs font-bold text-slate-700 dark:text-foreground hover:bg-slate-50 dark:hover:bg-muted active:scale-[0.98] transition-all cursor-pointer"
                 >
                   <ArrowLeft className="size-3.5" />
-                  <span>Back to Dashboard</span>
+                  <span>{t("Back to Dashboard", "Back to Dashboard")}</span>
                 </button>
 
                 <button
@@ -360,7 +386,7 @@ export function PartnerIncomingOrderAlertModal({
                   onClick={() => setShowRejectBox(true)}
                   className="flex h-11 flex-1 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700 active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  Reject Order
+                  {t("Reject Order", "Reject Order")}
                 </button>
               </div>
             ) : (
@@ -371,14 +397,14 @@ export function PartnerIncomingOrderAlertModal({
                   disabled={isRejecting}
                   className="flex h-11 flex-1 items-center justify-center rounded-2xl bg-rose-600 font-bold text-xs text-white hover:bg-rose-500 active:scale-95 transition-all cursor-pointer"
                 >
-                  {isRejecting ? "Rejecting..." : "Confirm Reject"}
+                  {isRejecting ? t("Rejecting...", "Rejecting...") : t("Confirm Reject", "Confirm Reject")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowRejectBox(false)}
                   className="flex h-11 px-4 items-center justify-center rounded-2xl border border-slate-300 dark:border-border text-xs font-bold text-muted-foreground hover:bg-muted cursor-pointer"
                 >
-                  Cancel
+                  {t("Cancel", "Cancel")}
                 </button>
               </div>
             )}

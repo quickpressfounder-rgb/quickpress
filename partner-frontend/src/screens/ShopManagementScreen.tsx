@@ -34,6 +34,7 @@ import {
 } from "../data/partner-shop-mock";
 import { compressImage } from "../lib/image-compression";
 import { partnerRoutes } from "../navigation/partner-routes";
+import { useLanguage } from "../lib/i18n";
 
 type StoreSectionTab = "overview" | "hours" | "coverage" | "photos" | "preview";
 
@@ -45,6 +46,7 @@ function formatCompactRevenue(amount: number): string {
 }
 
 function ShopManagementContent() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const {
     profile,
@@ -168,9 +170,9 @@ function ShopManagementContent() {
     try {
       const dataUrl = await compressImage(file, { maxWidth: 1600, maxHeight: 1000, quality: 0.85 });
       await uploadBanner(dataUrl);
-      toast.success("Store cover banner updated!");
+      toast.success(t("Store cover banner updated!", "Store cover banner updated!"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to upload banner");
+      toast.error(err instanceof Error ? err.message : t("Failed to upload banner", "Failed to upload banner"));
     } finally {
       setUploadingBanner(false);
       if (bannerInputRef.current) bannerInputRef.current.value = "";
@@ -185,9 +187,9 @@ function ShopManagementContent() {
     try {
       const dataUrl = await compressImage(file, { maxWidth: 600, maxHeight: 600, quality: 0.85 });
       await uploadLogo(dataUrl);
-      toast.success("Store logo updated!");
+      toast.success(t("Store logo updated!", "Store logo updated!"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to upload logo");
+      toast.error(err instanceof Error ? err.message : t("Failed to upload logo", "Failed to upload logo"));
     } finally {
       setUploadingLogo(false);
       if (logoInputRef.current) logoInputRef.current.value = "";
@@ -202,12 +204,12 @@ function ShopManagementContent() {
       const dataUrl = await compressImage(file, { maxWidth: 1200, maxHeight: 1200, quality: 0.82 });
       const ok = await addImage(dataUrl);
       if (ok) {
-        toast.success("Store photo added to gallery!");
+        toast.success(t("Store photo added to gallery!", "Store photo added to gallery!"));
       } else {
-        toast.error("Failed to upload photo");
+        toast.error(t("Failed to upload photo", "Failed to upload photo"));
       }
     } catch {
-      toast.error("Could not process image file");
+      toast.error(t("Could not process image file", "Could not process image file"));
     } finally {
       setUploadingGallery(false);
       if (galleryInputRef.current) galleryInputRef.current.value = "";
@@ -217,7 +219,7 @@ function ShopManagementContent() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (profileDraft.name.trim().length < 2) {
-      toast.error("Store name needs at least 2 characters");
+      toast.error(t("Store name needs at least 2 characters", "Store name needs at least 2 characters"));
       return;
     }
     setSavingProfile(true);
@@ -230,9 +232,9 @@ function ShopManagementContent() {
         description: profileDraft.description.trim(),
       });
       setInlineEditOpen(false);
-      setSuccess("Store profile saved");
+      setSuccess(t("Store profile saved", "Store profile saved"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to update store profile");
+      toast.error(err instanceof Error ? err.message : t("Failed to update store profile", "Failed to update store profile"));
     } finally {
       setSavingProfile(false);
     }
@@ -325,7 +327,7 @@ function ShopManagementContent() {
                   <ArrowLeft className="size-4" />
                 </button>
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-zinc-950 truncate">
-                  Store Profile
+                  {t("Store Profile", "Store Profile")}
                 </h1>
               </div>
 
@@ -343,7 +345,7 @@ function ShopManagementContent() {
                       : "bg-zinc-500"
                   }`}
                 />
-                <span>{statusInfo.label}</span>
+                <span>{t(statusInfo.label, statusInfo.label)}</span>
               </button>
             </div>
 
@@ -351,11 +353,11 @@ function ShopManagementContent() {
             <nav className="flex flex-nowrap overflow-x-auto no-scrollbar gap-5 border-t border-zinc-100">
               {(
                 [
-                  { id: "overview", label: "Overview" },
-                  { id: "hours", label: "Timings & Status" },
-                  { id: "coverage", label: "Coverage & PINs" },
-                  { id: "photos", label: `Photos (${gallery.length})` },
-                  { id: "preview", label: "Customer View" },
+                  { id: "overview", label: t("Overview", "Overview") },
+                  { id: "hours", label: t("Timings & Status", "Timings & Status") },
+                  { id: "coverage", label: t("Coverage & PINs", "Coverage & PINs") },
+                  { id: "photos", label: `${t("Photos", "Photos")} (${gallery.length})` },
+                  { id: "preview", label: t("Customer View", "Customer View") },
                 ] as Array<{ id: StoreSectionTab; label: string }>
               ).map((tab) => (
                 <button

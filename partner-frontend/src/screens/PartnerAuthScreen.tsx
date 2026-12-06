@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { Toaster } from "@/shared/ui/sonner";
 import { usePartnerContext } from "../context/PartnerContext";
 import { partnerRoutes } from "../navigation/partner-routes";
+import { useLanguage } from "../lib/i18n";
 import { validateMobile } from "../lib/partner-validation";
 import {
   isPartnerApproved,
@@ -63,6 +64,7 @@ function GoogleGlyph() {
 
 export function PartnerAuthScreen() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const { setPhone, signIn, session, hydrating } = usePartnerContext();
 
   // Auth steps: "intro" (welcome carousel) | "phone" (mobile login)
@@ -251,7 +253,7 @@ export function PartnerAuthScreen() {
 
             {/* Instruction Prompt */}
             <p className="text-center text-sm font-medium text-zinc-600 mb-6 px-4 leading-relaxed">
-              Enter your mobile number to log in or register your store. We will send an OTP to continue.
+              {t("Enter your mobile number to log in or register your store. We will send an OTP to continue.", "Enter your mobile number to log in or register your store. We will send an OTP to continue.")}
             </p>
 
             {/* Phone Form */}
@@ -284,7 +286,7 @@ export function PartnerAuthScreen() {
                       setError(null);
                     }
                   }}
-                  placeholder="Enter phone number"
+                  placeholder={t("Enter phone number", "Enter phone number")}
                   className="w-full pl-3 text-base font-semibold text-zinc-950 placeholder:text-zinc-400 placeholder:font-normal outline-none bg-transparent"
                   autoFocus
                 />
@@ -323,10 +325,10 @@ export function PartnerAuthScreen() {
                 {busy ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Sending OTP...</span>
+                    <span>{t("Sending OTP...", "Sending OTP...")}</span>
                   </>
                 ) : (
-                  <span>Continue with OTP</span>
+                  <span>{t("Continue with OTP", "Continue with OTP")}</span>
                 )}
               </button>
             </form>
@@ -338,7 +340,7 @@ export function PartnerAuthScreen() {
               </div>
               <div className="relative flex justify-center text-xs uppercase">
                 <span className="bg-white px-3 font-semibold tracking-wider text-zinc-400">
-                  OR
+                  {t("OR", "OR")}
                 </span>
               </div>
             </div>
@@ -356,7 +358,7 @@ export function PartnerAuthScreen() {
                 ) : (
                   <GoogleGlyph />
                 )}
-                <span>Login with Google</span>
+                <span>{t("Login with Google", "Login with Google")}</span>
               </button>
             </div>
 
@@ -367,7 +369,7 @@ export function PartnerAuthScreen() {
                 onClick={() => setShowHelpModal(true)}
                 className="text-xs font-semibold text-[#2563eb] hover:underline cursor-pointer"
               >
-                Need help with login
+                {t("Need help with login", "Need help with login")}
               </button>
             </div>
           </div>
@@ -376,7 +378,7 @@ export function PartnerAuthScreen() {
           <div className="text-center pt-8 pb-3">
             <p className="text-[11px] text-zinc-400 flex items-center justify-center gap-1.5 font-medium">
               <ShieldCheck className="size-3.5 text-emerald-600" />
-              QuickPress Partner Portal · Secure 256-bit Login
+              {t("QuickPress Partner Portal · Secure 256-bit Login", "QuickPress Partner Portal · Secure 256-bit Login")}
             </p>
           </div>
         </div>
@@ -391,7 +393,7 @@ export function PartnerAuthScreen() {
             <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
               <div className="flex items-center gap-2">
                 <Headphones className="size-5 text-[#2563eb]" />
-                <h3 className="font-bold text-base text-zinc-950">Partner Support</h3>
+                <h3 className="font-bold text-base text-zinc-950">{t("Partner Support", "Partner Support")}</h3>
               </div>
               <button
                 type="button"
@@ -403,7 +405,7 @@ export function PartnerAuthScreen() {
             </div>
 
             <p className="text-xs text-zinc-600 leading-relaxed">
-              If your phone number has changed or you are facing OTP issues, contact our Merchant Onboarding team directly:
+              {t("If your phone number has changed or you are facing OTP issues, contact our Merchant Onboarding team directly:", "If your phone number has changed or you are facing OTP issues, contact our Merchant Onboarding team directly:")}
             </p>
 
             <div className="space-y-2.5 pt-1">
@@ -414,7 +416,7 @@ export function PartnerAuthScreen() {
                 className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <MessageSquare className="size-4" />
-                <span>Chat on WhatsApp Support</span>
+                <span>{t("Chat on WhatsApp Support", "Chat on WhatsApp Support")}</span>
               </a>
 
               <a
@@ -422,7 +424,7 @@ export function PartnerAuthScreen() {
                 className="w-full py-3 px-4 rounded-xl border border-zinc-200 hover:bg-zinc-50 text-zinc-800 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <Phone className="size-4" />
-                <span>Call Helpline (+91 92587 30561)</span>
+                <span>{t("Call Helpline (+91 92587 30561)", "Call Helpline (+91 92587 30561)")}</span>
               </a>
             </div>
 
@@ -431,7 +433,7 @@ export function PartnerAuthScreen() {
               onClick={() => setShowHelpModal(false)}
               className="w-full py-2 text-xs font-semibold text-zinc-500 hover:text-zinc-800 text-center block cursor-pointer"
             >
-              Dismiss
+              {t("Dismiss", "Dismiss")}
             </button>
           </div>
         </div>

@@ -21,6 +21,7 @@ export function PartnerTopBar({
   showBack?: boolean;
   action?: ReactNode;
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   return (
@@ -29,7 +30,7 @@ export function PartnerTopBar({
         {showBack ? (
           <button
             type="button"
-            aria-label="Go back"
+            aria-label={t("Back", "Go back")}
             onClick={() => (onBack ? onBack() : navigate({ to: partnerRoutes.dashboard }))}
             className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-muted text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.94]"
           >
@@ -39,9 +40,9 @@ export function PartnerTopBar({
           <div className="size-10 shrink-0" />
         )}
         <div className="min-w-0 flex-1 text-center">
-          <h1 className="truncate text-sm font-bold tracking-tight text-foreground">{title}</h1>
+          <h1 className="truncate text-sm font-bold tracking-tight text-foreground">{t(title, title)}</h1>
           {subtitle ? (
-            <p className="truncate text-[0.68rem] font-medium text-muted-foreground">{subtitle}</p>
+            <p className="truncate text-[0.68rem] font-medium text-muted-foreground">{t(subtitle, subtitle)}</p>
           ) : null}
         </div>
         <div className="flex size-10 shrink-0 items-center justify-end">{action}</div>
@@ -51,13 +52,14 @@ export function PartnerTopBar({
 }
 
 export function PartnerLanguageAction() {
-  const { openLanguageModal, language } = useLanguage();
+  const navigate = useNavigate();
+  const { language, t } = useLanguage();
 
   return (
     <button
       type="button"
-      aria-label="Change Language"
-      onClick={openLanguageModal}
+      aria-label={t("Change Language", "Change Language")}
+      onClick={() => navigate({ to: partnerRoutes.settings })}
       className="flex size-9 items-center justify-center rounded-xl bg-primary/10 border border-primary/20 text-primary font-bold text-xs shadow-2xs hover:bg-primary/20 active:scale-95 transition-all cursor-pointer"
     >
       <span className="uppercase text-[11px] font-black">{language}</span>

@@ -24,6 +24,7 @@ import {
 } from "@/api/partner/partner-finance-api";
 import { SettlementSummaryModal } from "../components/finance/SettlementSummaryModal";
 import { inr } from "../lib/currency";
+import { useLanguage } from "../lib/i18n";
 
 /** Format cycle/payout dates cleanly as Date & Month only (strips prefixes & weekday names). */
 function formatDateMonthOnly(raw?: string | null): string {
@@ -35,6 +36,7 @@ function formatDateMonthOnly(raw?: string | null): string {
 }
 
 export function EarningsScreen() {
+  const { t } = useLanguage();
   const { data: profile } = usePartnerResource(fetchPartnerProfile);
 
   const cachedOverview = getCachedFinanceOverview();
@@ -84,14 +86,14 @@ export function EarningsScreen() {
   const copyToClipboard = (text: string, label = "UTR") => {
     if (!text) return;
     void navigator.clipboard?.writeText(text);
-    toast.success(`${label} copied`);
+    toast.success(`${label} ${t("copied", "copied")}`);
   };
 
   const handleDownloadCyclePdf = async (cycleId: string) => {
     setDownloadingId(`pdf-${cycleId}`);
     try {
       await downloadSettlementPdfBlob(cycleId);
-      toast.success("Settlement PDF downloaded");
+      toast.success(t("Settlement PDF downloaded", "Settlement PDF downloaded"));
     } catch (err: any) {
       toast.error(err?.message || "Failed to download PDF");
     } finally {
@@ -119,9 +121,9 @@ export function EarningsScreen() {
         targetId,
         `QuickPress-Invoice-${inv.invoiceNumber.replace(/\//g, "-")}.pdf`
       );
-      toast.success(`Invoice ${inv.invoiceNumber} downloaded`);
+      toast.success(`${t("Invoice", "Invoice")} ${inv.invoiceNumber} ${t("downloaded", "downloaded")}`);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to download order invoice");
+      toast.error(err?.message || t("Failed to download order invoice", "Failed to download order invoice"));
     } finally {
       setDownloadingId(null);
     }
@@ -136,9 +138,9 @@ export function EarningsScreen() {
         periodKey,
         `QuickPress-Commission-${inv.invoiceNumber}.pdf`
       );
-      toast.success(`Commission invoice ${inv.invoiceNumber} downloaded`);
+      toast.success(`${t("Commission invoice", "Commission invoice")} ${inv.invoiceNumber} ${t("downloaded", "downloaded")}`);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to download commission PDF");
+      toast.error(err?.message || t("Failed to download commission PDF", "Failed to download commission PDF"));
     } finally {
       setDownloadingId(null);
     }
@@ -153,9 +155,9 @@ export function EarningsScreen() {
         periodKey,
         `QuickPress-Commission-${inv.invoiceNumber}.xlsx`
       );
-      toast.success(`Commission Excel ${inv.invoiceNumber} downloaded`);
+      toast.success(`${t("Commission Excel", "Commission Excel")} ${inv.invoiceNumber} ${t("downloaded", "downloaded")}`);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to download commission Excel");
+      toast.error(err?.message || t("Failed to download commission Excel", "Failed to download commission Excel"));
     } finally {
       setDownloadingId(null);
     }
@@ -399,13 +401,13 @@ export function EarningsScreen() {
     : Math.max(0, 100 - commissionPct - tcsPct);
 
   return (
-    <PartnerLayout activeTab="earnings" title="Settlements & Payouts">
+    <PartnerLayout activeTab="earnings" title={t("Settlements & Payouts", "Settlements & Payouts")}>
       <div className="min-h-full bg-[#FAFAFA] pb-20 text-zinc-950">
         {/* Ultra-Clean Sticky Header (ONLY "Settlements & Payouts" — nothing else) */}
         <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
           <div className="app-header-safe mx-auto max-w-6xl px-4 pb-3.5 md:px-6 md:pt-4">
             <h1 className="text-base sm:text-lg font-bold tracking-tight text-zinc-950">
-              Settlements &amp; Payouts
+              {t("Settlements & Payouts", "Settlements & Payouts")}
             </h1>
           </div>
         </header>
@@ -425,7 +427,7 @@ export function EarningsScreen() {
                   : "border-transparent text-zinc-500 hover:text-zinc-900"
               }`}
             >
-              <span>Settlement Passbook</span>
+              <span>{t("Settlement Passbook", "Settlement Passbook")}</span>
               {passbookCycles.length > 0 ? (
                 <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-700 tabular-nums">
                   {passbookCycles.length}
@@ -445,7 +447,7 @@ export function EarningsScreen() {
                   : "border-transparent text-zinc-500 hover:text-zinc-900"
               }`}
             >
-              Cashflow &amp; Margin
+              {t("Cashflow & Margin", "Cashflow & Margin")}
             </button>
 
             <button
@@ -460,7 +462,7 @@ export function EarningsScreen() {
                   : "border-transparent text-zinc-500 hover:text-zinc-900"
               }`}
             >
-              <span>GST &amp; Tax Invoices</span>
+              <span>{t("GST & Tax Invoices", "GST & Tax Invoices")}</span>
               {invoices.length + orderInvoices.length > 0 ? (
                 <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-700 tabular-nums">
                   {invoices.length + orderInvoices.length}

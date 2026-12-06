@@ -1,6 +1,7 @@
 import { CalendarOff, Clock, DoorClosed, Plane, Sunrise, Sunset } from "lucide-react";
 import { formatTimeLabel, WEEKLY_OFF_OPTIONS, type BusinessHours } from "../../data/partner-shop-mock";
 import { toast } from "sonner";
+import { useLanguage } from "../../lib/i18n";
 
 function TimeField({
   id,
@@ -76,9 +77,10 @@ export function ShopHoursCard({
   hours: BusinessHours;
   onSave: (patch: Partial<BusinessHours>) => void;
 }) {
+  const { t } = useLanguage();
   const handleTimeChange = (patch: Partial<BusinessHours>) => {
     onSave(patch);
-    toast.success("Store timings updated!");
+    toast.success(t("Store timings updated!", "Store timings updated!"));
   };
 
   return (
@@ -87,14 +89,14 @@ export function ShopHoursCard({
       <div className="grid gap-3 sm:grid-cols-2">
         <TimeField
           id="opening-time"
-          label="Morning Opening Time"
+          label={t("Morning Opening Time", "Morning Opening Time")}
           icon={Sunrise}
           value={hours.openingTime}
           onChange={(value) => handleTimeChange({ openingTime: value })}
         />
         <TimeField
           id="closing-time"
-          label="Evening Closing Time"
+          label={t("Evening Closing Time", "Evening Closing Time")}
           icon={Sunset}
           value={hours.closingTime}
           onChange={(value) => handleTimeChange({ closingTime: value })}
@@ -107,7 +109,7 @@ export function ShopHoursCard({
           htmlFor="weekly-off"
           className="text-[11px] font-black uppercase tracking-wider text-zinc-500"
         >
-          Weekly Holiday / Rest Day
+          {t("Weekly Holiday / Rest Day", "Weekly Holiday / Rest Day")}
         </label>
         <div className="flex items-center gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2.5 transition-all focus-within:border-emerald-600 focus-within:bg-white">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-white text-zinc-700 shadow-2xs border border-zinc-100">
@@ -118,13 +120,21 @@ export function ShopHoursCard({
             value={hours.weeklyOff}
             onChange={(event) => {
               onSave({ weeklyOff: event.target.value });
-              toast.success(`Weekly off set to ${event.target.value}`);
+              toast.success(
+                t(
+                  "Weekly off set to {day}",
+                  { day: t(event.target.value, event.target.value) },
+                  `Weekly off set to ${event.target.value}`
+                )
+              );
             }}
             className="min-w-0 flex-1 bg-transparent text-sm font-bold text-zinc-900 outline-none"
           >
             {WEEKLY_OFF_OPTIONS.map((day) => (
               <option key={day} value={day}>
-                {day === "None" ? "None (Open 7 Days a Week)" : `${day} Closed`}
+                {day === "None"
+                  ? t("None (Open 7 Days a Week)", "None (Open 7 Days a Week)")
+                  : t("{day} Closed", { day: t(day, day) }, `${day} Closed`)}
               </option>
             ))}
           </select>
@@ -139,9 +149,11 @@ export function ShopHoursCard({
               <Plane className="size-4.5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-zinc-900">Planned Vacation Mode</p>
+              <p className="text-xs font-bold text-zinc-900">
+                {t("Planned Vacation Mode", "Planned Vacation Mode")}
+              </p>
               <p className="text-[11px] font-medium text-zinc-500">
-                Pause incoming orders while away on holiday
+                {t("Pause incoming orders while away on holiday", "Pause incoming orders while away on holiday")}
               </p>
             </div>
           </div>
@@ -149,7 +161,11 @@ export function ShopHoursCard({
             checked={hours.holidayMode}
             onChange={(next) => {
               onSave({ holidayMode: next });
-              toast.success(next ? "Vacation mode activated" : "Vacation mode turned off");
+              toast.success(
+                next
+                  ? t("Vacation mode activated", "Vacation mode activated")
+                  : t("Vacation mode turned off", "Vacation mode turned off")
+              );
             }}
           />
         </div>
@@ -160,9 +176,11 @@ export function ShopHoursCard({
               <DoorClosed className="size-4.5" />
             </div>
             <div>
-              <p className="text-xs font-bold text-zinc-900">Temporarily Closed</p>
+              <p className="text-xs font-bold text-zinc-900">
+                {t("Temporarily Closed", "Temporarily Closed")}
+              </p>
               <p className="text-[11px] font-medium text-zinc-500">
-                Stop orders for a short break today
+                {t("Stop orders for a short break today", "Stop orders for a short break today")}
               </p>
             </div>
           </div>
@@ -170,7 +188,11 @@ export function ShopHoursCard({
             checked={hours.temporarilyClosed}
             onChange={(next) => {
               onSave({ temporarilyClosed: next });
-              toast.success(next ? "Store closed temporarily" : "Store open again");
+              toast.success(
+                next
+                  ? t("Store closed temporarily", "Store closed temporarily")
+                  : t("Store open again", "Store open again")
+              );
             }}
           />
         </div>

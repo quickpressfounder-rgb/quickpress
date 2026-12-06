@@ -1,4 +1,5 @@
 import { ArrowUpDown, Plus, Search, SlidersHorizontal, Tag, X } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 import {
   SERVICE_FILTERS,
@@ -31,14 +32,15 @@ export function ServiceToolbar({
   onAddService: () => void;
   onCreateOffer: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex">
         <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-border bg-card px-4 py-3 shadow-soft transition-colors focus-within:border-primary md:flex-1">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
-            aria-label="Search services by name or category"
-            placeholder="Search service or category"
+            aria-label={t("Search services by name or category", "Search services by name or category")}
+            placeholder={t("Search service or category", "Search service or category")}
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             className="min-w-0 flex-1 bg-transparent text-sm font-semibold tracking-tight text-foreground outline-none placeholder:text-muted-foreground"
@@ -46,7 +48,7 @@ export function ServiceToolbar({
           {query ? (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={t("Clear search", "Clear search")}
               onClick={() => onQueryChange("")}
               className="shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -57,7 +59,7 @@ export function ServiceToolbar({
 
         <label className="flex shrink-0 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-3 shadow-soft">
           <ArrowUpDown className="size-4 text-muted-foreground" />
-          <span className="sr-only">Sort services</span>
+          <span className="sr-only">{t("Sort services", "Sort services")}</span>
           <select
             value={sort}
             onChange={(event) => onSortChange(event.target.value as ServiceSortId)}
@@ -65,7 +67,7 @@ export function ServiceToolbar({
           >
             {SERVICE_SORTS.map((option) => (
               <option key={option.id} value={option.id}>
-                {option.label}
+                {t(option.label, option.label)}
               </option>
             ))}
           </select>
@@ -75,7 +77,7 @@ export function ServiceToolbar({
       <div className="no-scrollbar -mx-5 flex items-center gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:px-0">
         <span className="flex shrink-0 items-center gap-1 text-[0.68rem] font-bold uppercase tracking-wider text-muted-foreground">
           <SlidersHorizontal className="size-3.5" />
-          Filters
+          {t("Filters", "Filters")}
         </span>
         {SERVICE_FILTERS.map((filter) => {
           const isActive = filters.includes(filter.id);
@@ -91,7 +93,7 @@ export function ServiceToolbar({
                   : "border-border bg-card text-muted-foreground hover:border-primary/60"
               }`}
             >
-              {filter.label}
+              {t(filter.label, filter.label)}
             </button>
           );
         })}
@@ -101,14 +103,14 @@ export function ServiceToolbar({
             onClick={onClearFilters}
             className="shrink-0 rounded-full px-2 py-1.5 text-[0.7rem] font-bold text-destructive"
           >
-            Clear
+            {t("Clear", "Clear")}
           </button>
         ) : null}
       </div>
 
       <div className="flex items-center justify-between gap-2">
         <p className="text-[0.68rem] font-semibold uppercase tracking-wider text-muted-foreground">
-          {resultCount} {resultCount === 1 ? "service" : "services"}
+          {resultCount} {resultCount === 1 ? t("service", "service") : t("services", "services")}
         </p>
         <div className="flex items-center gap-2">
           <button
@@ -117,7 +119,7 @@ export function ServiceToolbar({
             className="ripple flex items-center gap-1.5 rounded-2xl border border-border bg-card px-3 py-2 text-[0.7rem] font-bold tracking-tight text-foreground transition-all duration-300 hover:border-primary/60 active:scale-[0.96]"
           >
             <Tag className="size-3.5" />
-            Create Offer
+            {t("Create Offer", "Create Offer")}
           </button>
           <button
             type="button"
@@ -125,7 +127,7 @@ export function ServiceToolbar({
             className="ripple flex items-center gap-1.5 rounded-2xl bg-primary px-3.5 py-2 text-[0.7rem] font-black tracking-tight text-primary-foreground transition-all duration-300 active:scale-[0.96]"
           >
             <Plus className="size-3.5" />
-            Add Service
+            {t("Add Service", "Add Service")}
           </button>
         </div>
       </div>

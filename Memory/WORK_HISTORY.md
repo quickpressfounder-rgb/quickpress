@@ -1,5 +1,23 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 136)
+
+### Partner Panel Full 10-Language Multi-Language System (`v1.0.9`)
+
+1. **Modular Typed 10-Language i18n Engine (`partner-frontend/src/lib/i18n/`):**
+   - Replaced the monolithic runtime text-replacement map with `types.ts`, `index.tsx`, and 10 strictly typed `Record<TranslationKey, string>` locale modules (`locales/{en,hi,mr,bn,ta,te,kn,ml,gu,pa}.ts`) covering **2,685 keys per locale**.
+   - Added lazy-loaded Vite chunks for all 9 regional Indian languages with synchronous English fallback, `{param}` placeholder interpolation, locale-aware date/number formatters (`${language}-IN`), `document.documentElement.lang` synchronization, and an exact-match-only DOM + input attribute fallback (`translateExactOnly`).
+   - Updated `partner-frontend/src/lib/i18n.tsx` to re-export `./i18n/index` and added `partner-frontend/scripts/verify-i18n.mjs` CI parity verifier.
+
+2. **First-Time-Only Auto Modal & Settings Language Grid:**
+   - Updated `PartnerLanguageProvider` + `LanguageSelectionModal.tsx` so the full-screen language picker opens automatically only on first launch (`!localStorage.getItem("quickpress_lang_chosen_v1")`) and stays dismissed thereafter.
+   - Added `AppLanguageSettingsCard` inside `BusinessSettingsScreen.tsx` (both Mobile and Desktop layouts) displaying all 10 languages (`हिन्दी`, `English`, `मराठी`, `മലയാളം`, `ಕನ್ನಡ`, `తెలుగు`, `বাংলা`, `தமிழ்`, `ગુજરાતી`, `ਪੰਜਾਬੀ`) with 1-tap instant switch + localized confirmation toast.
+   - Updated `PartnerDesktopTopBar.tsx` and `PartnerTopBar.tsx` so top-bar language buttons navigate directly to `/settings`.
+
+3. **Comprehensive Screen & Component Localization & Android APK Release (`v1.0.9`):**
+   - Wired `useLanguage()` (`t`) across all onboarding, auth, OTP, business registration, KYC camera/lightbox, agreements, legal docs, navigation chrome (`PartnerSidebar`, `PartnerBottomNav`, `ZomatoBottomNav`, `PartnerLayout`, `OfflineConfirmModal`, `PartnerOnlineToggle`), dashboard (`PartnerDashboardScreen` + all 12 `components/dashboard/*` cards), orders (`OrdersScreen`, `OrderDetailsScreen`, `PartnerIncomingOrderAlertModal`, `components/orders/*`, `hooks/use-order-action-handler.tsx`), services (`ManageServicesScreen`, `AddServiceScreen`, `EditServiceScreen`, `components/services/*`), shop (`ShopManagementScreen`, `components/shop/*`), finance (`EarningsScreen`, `WalletScreen`, `SettlementSummaryModal`, `AnalyticsScreen`), CRM & profile (`CustomersScreen`, `PartnerReviewsScreen`, `PartnerProfileScreen`, `PartnerHelpScreen`, `NotificationsScreen`).
+   - Bumped `partner-frontend/package.json` (`1.0.9`) and `partner-frontend/android/app/build.gradle` (`versionCode 9`, `versionName "1.0.9"`), synced Capacitor (`capacitor.build.gradle` Java 21), built verified web SSR + Vite bundles (`npm run build`), and compiled/signed `QuickPress-Partner.apk` (`18,840,154` bytes) & `.aab` (`apks/` gitignored local artifacts).
+
 ## Session: December 6, 2026 (Part 135)
 
 ### Google for Jobs (`JobPosting`) Rich Schema & Dedicated Job URLs (`/careers/:slug`)

@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import type { DefectType, GarmentDefect } from "@/shared/types/partner";
 import { reportGarmentDefect } from "@/api/partner/partner-defects-api";
+import { useLanguage } from "../../lib/i18n";
 
 interface PrewashDefectModalProps {
   isOpen: boolean;
@@ -48,8 +49,7 @@ export function PrewashDefectModal({
   availableItems,
   onDefectReported,
 }: PrewashDefectModalProps) {
-  if (!isOpen) return null;
-
+  const { t } = useLanguage();
   const defaultItemName = availableItems[0]?.name ?? "";
   const [selectedItemName, setSelectedItemName] = useState<string>(defaultItemName || "Garment");
   const [customItemName, setCustomItemName] = useState<string>("");
@@ -61,10 +61,12 @@ export function PrewashDefectModal({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
+  if (!isOpen) return null;
+
   // Compress captured photo via HTML5 Canvas
   const processImageFile = (file: File) => {
     if (!file.type.startsWith("image/")) {
-      toast.error("Please select a valid image file");
+      toast.error(t("Please select a valid image file", "Please select a valid image file"));
       return;
     }
     const reader = new FileReader();
@@ -114,11 +116,11 @@ export function PrewashDefectModal({
   const handleSubmit = async () => {
     const finalItemName = selectedItemName === "__custom__" ? customItemName.trim() : selectedItemName.trim();
     if (!finalItemName) {
-      toast.error("Please enter or select the garment name");
+      toast.error(t("Please enter or select the garment name", "Please enter or select the garment name"));
       return;
     }
     if (!photoDataUrl) {
-      toast.error("Please capture or upload a photo of the defect");
+      toast.error(t("Please capture or upload a photo of the defect", "Please capture or upload a photo of the defect"));
       return;
     }
 
@@ -131,14 +133,14 @@ export function PrewashDefectModal({
         description: description.trim(),
       });
 
-      toast.success("Defect report logged & customer notified!", {
-        description: `Pre-wash inspection saved for ${finalItemName}.`,
+      toast.success(t("Defect report logged & customer notified!", "Defect report logged & customer notified!"), {
+        description: `${t("Pre-wash inspection saved for", "Pre-wash inspection saved for")} ${finalItemName}.`,
       });
       onDefectReported(logged);
       onClose();
     } catch (err: any) {
-      toast.error("Failed to submit defect report", {
-        description: err?.message || "Please check your connection and try again.",
+      toast.error(t("Failed to submit defect report", "Failed to submit defect report"), {
+        description: err?.message || t("Please check your connection and try again.", "Please check your connection and try again."),
       });
     } finally {
       setSubmitting(false);
@@ -155,12 +157,13 @@ export function PrewashDefectModal({
               <span className="flex size-7 items-center justify-center rounded-lg bg-zinc-900 text-white">
                 <Camera className="size-4" />
               </span>
-              <h2 className="text-base font-black text-zinc-950">Pre-Wash Defect Tagging</h2>
+              <h2 className="text-base font-black text-zinc-950">{t("Pre-Wash Defect Tagging", "Pre-Wash Defect Tagging")}</h2>
             </div>
-            <p className="text-xs text-zinc-500 mt-0.5">Order #{orderCode} · Inspect before washing</p>
+            <p className="text-xs text-zinc-500 mt-0.5">{t("Order", "Order")} #{orderCode} · {t("Inspect before washing", "Inspect before washing")}</p>
           </div>
           <button
             onClick={onClose}
+            aria-label={t("Close", "Close")}
             className="flex size-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-200/60 hover:text-zinc-700 transition-colors"
           >
             <X className="size-5" />
@@ -172,7 +175,7 @@ export function PrewashDefectModal({
           {/* Garment Selector */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-              1. Which Garment Has The Defect?
+              {t("1. Which Garment Has The Defect?", "1. Which Garment Has The Defect?")}
             </label>
             <select
               value={selectedItemName}
@@ -181,16 +184,16 @@ export function PrewashDefectModal({
             >
               {availableItems.map((item, idx) => (
                 <option key={item.id || idx} value={item.name}>
-                  {item.name}
+                  {t(item.name, item.name)}
                 </option>
               ))}
-              <option value="__custom__">+ Other Item (Type manually)</option>
+              <option value="__custom__">{t("+ Other Item (Type manually)", "+ Other Item (Type manually)")}</option>
             </select>
 
             {selectedItemName === "__custom__" && (
               <input
                 type="text"
-                placeholder="e.g. Silk Kurta, White Saree, Woolen Coat..."
+                placeholder={t("e.g. Silk Kurta, White Saree, Woolen Coat...", "e.g. Silk Kurta, White Saree, Woolen Coat...")}
                 value={customItemName}
                 onChange={(e) => setCustomItemName(e.target.value)}
                 className="mt-2 w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs text-zinc-900 focus:border-zinc-950 focus:outline-none focus:ring-1 focus:ring-zinc-950"
@@ -201,7 +204,7 @@ export function PrewashDefectModal({
           {/* Defect Category Pills */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-              2. Defect Category
+              {t("2. Defect Category", "2. Defect Category")}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {DEFECT_CATEGORIES.map((cat) => {
@@ -219,7 +222,7 @@ export function PrewashDefectModal({
                     }`}
                   >
                     <IconComp className={`w-4 h-4 shrink-0 ${isSelected ? "text-white" : "text-zinc-600"}`} />
-                    <span className="truncate">{cat.label}</span>
+                    <span className="truncate">{t(cat.label, cat.label)}</span>
                   </button>
                 );
               })}
@@ -229,7 +232,7 @@ export function PrewashDefectModal({
           {/* Photo Capture / Upload */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-              3. Defect Photo Proof (Required)
+              {t("3. Defect Photo Proof (Required)", "3. Defect Photo Proof (Required)")}
             </label>
 
             {/* Hidden file inputs */}
@@ -260,8 +263,8 @@ export function PrewashDefectModal({
                     <Camera className="size-5" />
                   </span>
                   <div>
-                    <p className="font-bold text-zinc-950 text-xs">Take Photo Now</p>
-                    <p className="text-[10px] text-zinc-500">Use phone camera directly</p>
+                    <p className="font-bold text-zinc-950 text-xs">{t("Take Photo Now", "Take Photo Now")}</p>
+                    <p className="text-[10px] text-zinc-500">{t("Use phone camera directly", "Use phone camera directly")}</p>
                   </div>
                 </button>
 
@@ -274,8 +277,8 @@ export function PrewashDefectModal({
                     <Upload className="size-5" />
                   </span>
                   <div>
-                    <p className="font-bold text-zinc-950 text-xs">Upload from Gallery</p>
-                    <p className="text-[10px] text-zinc-500">Pick saved image file</p>
+                    <p className="font-bold text-zinc-950 text-xs">{t("Upload from Gallery", "Upload from Gallery")}</p>
+                    <p className="text-[10px] text-zinc-500">{t("Pick saved image file", "Pick saved image file")}</p>
                   </div>
                 </button>
               </div>
@@ -283,12 +286,12 @@ export function PrewashDefectModal({
               <div className="relative overflow-hidden rounded-xl border border-zinc-300 bg-zinc-100">
                 <img
                   src={photoDataUrl}
-                  alt="Defect Preview"
+                  alt={t("Defect Preview", "Defect Preview")}
                   className="h-44 w-full object-cover"
                 />
                 <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/70 p-2.5 backdrop-blur-sm">
                   <span className="text-[11px] font-bold text-white flex items-center gap-1.5">
-                    <CheckCircle2 className="size-3.5 text-emerald-400" /> Photo attached
+                    <CheckCircle2 className="size-3.5 text-emerald-400" /> {t("Photo attached", "Photo attached")}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -296,21 +299,21 @@ export function PrewashDefectModal({
                       onClick={() => cameraInputRef.current?.click()}
                       className="rounded-lg bg-white/20 px-2 py-1 text-[10px] font-bold text-white hover:bg-white/30 transition-colors"
                     >
-                      Retake
+                      {t("Retake", "Retake")}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
-                        if (window.confirm("Are you sure you want to delete this defect photo?")) {
+                        if (window.confirm(t("Are you sure you want to delete this defect photo?", "Are you sure you want to delete this defect photo?"))) {
                           setPhotoDataUrl("");
-                          toast.info("Defect photo removed");
+                          toast.info(t("Defect photo removed", "Defect photo removed"));
                         }
                       }}
-                      title="Delete photo"
+                      title={t("Delete photo", "Delete photo")}
                       className="rounded-lg bg-red-600/90 hover:bg-red-700 px-2 py-1 text-[10px] font-bold text-white transition-colors flex items-center gap-1 shadow-xs cursor-pointer ml-1"
                     >
                       <Trash2 className="size-3" />
-                      <span>Delete</span>
+                      <span>{t("Delete", "Delete")}</span>
                     </button>
                   </div>
                 </div>
@@ -321,13 +324,13 @@ export function PrewashDefectModal({
           {/* Description / Notes */}
           <div>
             <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-700 mb-1.5">
-              4. Defect Location & Notes (Optional)
+              {t("4. Defect Location & Notes (Optional)", "4. Defect Location & Notes (Optional)")}
             </label>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Left collar ke paas oil stain hai, right pocket par cut..."
+              placeholder={t("e.g. Left collar ke paas oil stain hai, right pocket par cut...", "e.g. Left collar ke paas oil stain hai, right pocket par cut...")}
               className="w-full rounded-xl border border-zinc-300 bg-white p-3 text-xs text-zinc-900 focus:border-zinc-950 focus:outline-none focus:ring-1 focus:ring-zinc-950"
             />
           </div>
@@ -336,7 +339,7 @@ export function PrewashDefectModal({
           <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200/80 p-3 text-amber-900">
             <AlertTriangle className="size-4 shrink-0 mt-0.5 text-amber-700" />
             <p className="text-[11px] leading-relaxed">
-              This photo will be visible to the customer on their live tracking screen. They will be asked to either <strong>approve wash with care</strong> or <strong>request item return as-is</strong>.
+              {t("This photo will be visible to the customer on their live tracking screen. They will be asked to either", "This photo will be visible to the customer on their live tracking screen. They will be asked to either")} <strong>{t("approve wash with care", "approve wash with care")}</strong> {t("or", "or")} <strong>{t("request item return as-is", "request item return as-is")}</strong>.
             </p>
           </div>
         </div>
@@ -349,7 +352,7 @@ export function PrewashDefectModal({
             disabled={submitting}
             className="rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100 transition-colors"
           >
-            Cancel
+            {t("Cancel", "Cancel")}
           </button>
           <button
             type="button"
@@ -359,11 +362,11 @@ export function PrewashDefectModal({
           >
             {submitting ? (
               <>
-                <Loader2 className="size-4 animate-spin" /> Submitting...
+                <Loader2 className="size-4 animate-spin" /> {t("Submitting...", "Submitting...")}
               </>
             ) : (
               <>
-                <Camera className="size-4" /> Submit Defect Report
+                <Camera className="size-4" /> {t("Submit Defect Report", "Submit Defect Report")}
               </>
             )}
           </button>

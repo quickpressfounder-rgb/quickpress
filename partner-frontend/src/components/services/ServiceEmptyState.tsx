@@ -1,5 +1,6 @@
 import { PackageOpen, SearchX, WifiOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 export type ServiceEmptyVariant = "no-services" | "no-results" | "offline";
 
@@ -36,6 +37,7 @@ export function ServiceEmptyState({
   isSearching?: boolean;
   onAction?: () => void;
 }) {
+  const { t } = useLanguage();
   const resolvedVariant: ServiceEmptyVariant =
     variant ?? (isSearching ? "no-results" : "no-services");
   const config = VARIANTS[resolvedVariant] || VARIANTS["no-services"];
@@ -52,15 +54,19 @@ export function ServiceEmptyState({
       >
         <Icon className="size-6" />
       </span>
-      <p className="mt-4 text-sm font-black tracking-tight text-foreground">{config.title}</p>
-      <p className="mt-1 max-w-xs text-xs font-medium text-muted-foreground">{config.body}</p>
+      <p className="mt-4 text-sm font-black tracking-tight text-foreground">
+        {t(config.title, config.title)}
+      </p>
+      <p className="mt-1 max-w-xs text-xs font-medium text-muted-foreground">
+        {t(config.body, config.body)}
+      </p>
       {onAction ? (
         <button
           type="button"
           onClick={onAction}
           className="mt-5 rounded-2xl bg-primary px-5 py-2.5 text-xs font-black tracking-tight text-brand-dark shadow-sm transition-all hover:brightness-105 active:scale-95"
         >
-          {config.cta}
+          {t(config.cta, config.cta)}
         </button>
       ) : null}
     </div>

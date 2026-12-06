@@ -22,9 +22,11 @@ import {
   areAllMerchantPermissionsGranted,
   hasCompletedPermissionsOnboarding,
 } from "../lib/merchant-device-opt";
+import { useLanguage } from "../lib/i18n";
 
 export function OtpVerificationScreen() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const { phone, signIn } = usePartnerContext();
   const { remaining, canResend, restart } = useOtpCountdown(45);
   const [digits, setDigits] = useState("");
@@ -40,9 +42,9 @@ export function OtpVerificationScreen() {
     phone ||
     (typeof window !== "undefined"
       ? window.sessionStorage.getItem("qp.partner.pendingPhone") ||
-        window.localStorage.getItem("qp.partner.pendingPhone") ||
-        window.localStorage.getItem("qp.partner.rememberedPhone") ||
-        ""
+      window.localStorage.getItem("qp.partner.pendingPhone") ||
+      window.localStorage.getItem("qp.partner.rememberedPhone") ||
+      ""
       : "");
 
   const displayPhone = () => {
@@ -104,7 +106,7 @@ export function OtpVerificationScreen() {
         realIsOnboarded = Boolean(statusRes.isOnboarded);
         realIsVerified = Boolean(statusRes.isVerified);
       }
-    } catch {}
+    } catch { }
 
     const resolved = { ...session, isOnboarded: realIsOnboarded, isVerified: realIsVerified };
     signIn(resolved);
@@ -177,7 +179,7 @@ export function OtpVerificationScreen() {
               onClick={() => navigate({ to: partnerRoutes.auth })}
               className="text-xs font-bold text-[#2563eb] hover:underline cursor-pointer"
             >
-              Edit Number
+              {t("Edit Number", "Edit Number")}
             </button>
           </div>
 
@@ -191,10 +193,10 @@ export function OtpVerificationScreen() {
           </div>
 
           <h2 className="text-xl font-black text-center text-zinc-900 tracking-tight">
-            Verify OTP Code
+            {t("Verify OTP Code", "Verify OTP Code")}
           </h2>
           <p className="text-center text-sm font-medium text-zinc-600 mt-1 mb-6 px-3">
-            Enter the 6-digit WhatsApp code sent to{" "}
+            {t("Enter the 6-digit WhatsApp code sent to", "Enter the 6-digit WhatsApp code sent to")}{" "}
             <span className="font-bold text-zinc-950">{displayPhone()}</span>
           </p>
 
@@ -228,17 +230,16 @@ export function OtpVerificationScreen() {
                   return (
                     <div
                       key={i}
-                      className={`flex h-13 sm:h-14 flex-1 items-center justify-center rounded-xl border-2 text-xl font-black tracking-tight transition-all select-none ${
-                        isInvalid
-                          ? "border-red-500 bg-red-50 text-red-600 animate-shake"
-                          : verified
+                      className={`flex h-13 sm:h-14 flex-1 items-center justify-center rounded-xl border-2 text-xl font-black tracking-tight transition-all select-none ${isInvalid
+                        ? "border-red-500 bg-red-50 text-red-600 animate-shake"
+                        : verified
                           ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                           : active
-                          ? "border-[#2563eb] bg-blue-50/20 shadow-xs scale-105"
-                          : filled
-                          ? "border-zinc-400 bg-white text-zinc-950"
-                          : "border-zinc-200 bg-zinc-50 text-zinc-400"
-                      }`}
+                            ? "border-[#2563eb] bg-blue-50/20 shadow-xs scale-105"
+                            : filled
+                              ? "border-zinc-400 bg-white text-zinc-950"
+                              : "border-zinc-200 bg-zinc-50 text-zinc-400"
+                        }`}
                     >
                       {filled ? digits[i] : ""}
                     </div>
@@ -259,26 +260,25 @@ export function OtpVerificationScreen() {
             <button
               type="submit"
               disabled={busy || verified || digits.length !== 6}
-              className={`w-full h-12 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 ${
-                digits.length === 6 && !busy && !verified
-                  ? "bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm active:scale-[0.98] cursor-pointer"
-                  : verified
+              className={`w-full h-12 rounded-xl font-bold text-sm tracking-wide transition-all flex items-center justify-center gap-2 ${digits.length === 6 && !busy && !verified
+                ? "bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-sm active:scale-[0.98] cursor-pointer"
+                : verified
                   ? "bg-emerald-600 text-white cursor-default"
                   : "bg-zinc-200 text-zinc-400 cursor-not-allowed"
-              }`}
+                }`}
             >
               {busy ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  <span>Verifying Code...</span>
+                  <span>{t("Verifying Code...", "Verifying Code...")}</span>
                 </>
               ) : verified ? (
                 <>
                   <Check className="size-4 stroke-[3]" />
-                  <span>Verified! Entering Store...</span>
+                  <span>{t("Verified! Entering Store...", "Verified! Entering Store...")}</span>
                 </>
               ) : (
-                <span>Verify & Enter Store</span>
+                <span>{t("Verify & Enter Store", "Verify & Enter Store")}</span>
               )}
             </button>
 
@@ -293,10 +293,10 @@ export function OtpVerificationScreen() {
                 <RotateCcw className={`size-3.5 ${resending ? "animate-spin" : ""}`} />
                 <span>
                   {resending
-                    ? "Sending OTP..."
+                    ? t("Sending OTP...", "Sending OTP...")
                     : canResend
-                    ? "Resend WhatsApp OTP"
-                    : `Resend OTP in ${remaining}s`}
+                      ? t("Resend WhatsApp OTP", "Resend WhatsApp OTP")
+                      : `${t("Resend OTP in", "Resend OTP in")} ${remaining}s`}
                 </span>
               </button>
             </div>

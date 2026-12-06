@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { apiGetJson } from "../api/core/transport";
+import { useLanguage } from "../lib/i18n";
 
 export interface PublicLegalDoc {
   slug: string;
@@ -56,6 +57,7 @@ export const Route = createFileRoute("/legal/$docSlug")({
 });
 
 function PartnerLegalDocScreen() {
+  const { t } = useLanguage();
   const { docSlug } = useParams({ from: "/legal/$docSlug" });
   const navigate = useNavigate();
   const [doc, setDoc] = useState<PublicLegalDoc | null>(null);
@@ -77,11 +79,16 @@ function PartnerLegalDocScreen() {
         if (data && (data.content || data.title)) {
           setDoc(data);
         } else {
-          throw new Error("Document content unavailable");
+          throw new Error(
+            t("Document content unavailable", "Document content unavailable")
+          );
         }
       })
       .catch((err) => {
-        setError(err.message || "Failed to load legal document");
+        setError(
+          err.message ||
+            t("Failed to load legal document", "Failed to load legal document")
+        );
       })
       .finally(() => setLoading(false));
   }, [docSlug]);
@@ -109,12 +116,24 @@ function PartnerLegalDocScreen() {
   };
 
   const legalPolicies = [
-    { slug: "partner-agreement", label: "Partner Agreement & SLA" },
-    { slug: "privacy-policy", label: "Privacy Policy" },
-    { slug: "terms-of-service", label: "Terms of Service" },
-    { slug: "cancellation-refund-policy", label: "Cancellation & SLA" },
-    { slug: "garment-care-policy", label: "Garment Care & Defects" },
-    { slug: "grievance-redressal", label: "Grievance Officer" },
+    {
+      slug: "partner-agreement",
+      label: t("Partner Agreement & SLA", "Partner Agreement & SLA"),
+    },
+    { slug: "privacy-policy", label: t("Privacy Policy", "Privacy Policy") },
+    { slug: "terms-of-service", label: t("Terms of Service", "Terms of Service") },
+    {
+      slug: "cancellation-refund-policy",
+      label: t("Cancellation & SLA", "Cancellation & SLA"),
+    },
+    {
+      slug: "garment-care-policy",
+      label: t("Garment Care & Defects", "Garment Care & Defects"),
+    },
+    {
+      slug: "grievance-redressal",
+      label: t("Grievance Officer", "Grievance Officer"),
+    },
   ];
 
   return (
@@ -133,7 +152,7 @@ function PartnerLegalDocScreen() {
                 }
               }}
               className="inline-flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs hover:bg-slate-50 active:scale-95 transition cursor-pointer"
-              aria-label="Back"
+              aria-label={t("Back", "Back")}
             >
               <ArrowLeft className="size-4" />
             </button>
@@ -143,11 +162,11 @@ function PartnerLegalDocScreen() {
                   Quick<span className="text-emerald-600">Press</span> Partner
                 </span>
                 <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                  Merchant Compliance
+                  {t("Merchant Compliance", "Merchant Compliance")}
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-medium truncate">
-                {doc?.title || "Legal Document"}
+                {doc?.title || t("Legal Document", "Legal Document")}
               </p>
             </div>
           </div>
@@ -158,13 +177,13 @@ function PartnerLegalDocScreen() {
               onClick={handlePrint}
               className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition cursor-pointer"
             >
-              <Printer className="size-3.5" /> Print Policy
+              <Printer className="size-3.5" /> {t("Print Policy", "Print Policy")}
             </button>
             <button
               type="button"
               onClick={handleOpenWebsite}
               className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs hover:bg-emerald-100 transition cursor-pointer"
-              title="View on Official Website"
+              title={t("View on Official Website", "View on Official Website")}
             >
               <Globe className="size-3.5 text-emerald-600" />
               <span>withquickpress.com</span>
@@ -182,7 +201,7 @@ function PartnerLegalDocScreen() {
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
                 <FileText className="size-3.5 text-emerald-600" />
-                Partner Policies & SLAs
+                {t("Partner Policies & SLAs", "Partner Policies & SLAs")}
               </h2>
               <nav className="space-y-1.5">
                 {legalPolicies.map((p) => {
@@ -212,12 +231,26 @@ function PartnerLegalDocScreen() {
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-2 text-xs">
               <h3 className="font-black text-slate-900 flex items-center gap-1.5">
                 <ShieldCheck className="size-4 text-emerald-600" />
-                Statutory Compliance
+                {t("Statutory Compliance", "Statutory Compliance")}
               </h3>
               <p className="text-slate-500 leading-relaxed">
-                Operating Entity: <strong>{companyProfile?.legalName || "QuickPress Platform"}</strong><br />
-                {companyProfile?.cin ? <>CIN: <strong>{companyProfile.cin}</strong><br /></> : null}
-                Registered Office: <strong>{companyProfile?.registeredAddress || "Platform Operations Desk"}</strong>
+                {t("Operating Entity:", "Operating Entity:")}{" "}
+                <strong>
+                  {companyProfile?.legalName ||
+                    t("QuickPress Platform", "QuickPress Platform")}
+                </strong>
+                <br />
+                {companyProfile?.cin ? (
+                  <>
+                    {t("CIN:", "CIN:")} <strong>{companyProfile.cin}</strong>
+                    <br />
+                  </>
+                ) : null}
+                {t("Registered Office:", "Registered Office:")}{" "}
+                <strong>
+                  {companyProfile?.registeredAddress ||
+                    t("Platform Operations Desk", "Platform Operations Desk")}
+                </strong>
               </p>
               <div className="pt-2 border-t border-slate-100 space-y-1">
                 <a
@@ -236,18 +269,25 @@ function PartnerLegalDocScreen() {
               {loading ? (
                 <div className="py-20 text-center text-slate-400">
                   <div className="inline-block size-6 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-                  <p className="mt-3 text-xs font-medium">Fetching verified legal document...</p>
+                  <p className="mt-3 text-xs font-medium">
+                    {t(
+                      "Fetching verified legal document...",
+                      "Fetching verified legal document..."
+                    )}
+                  </p>
                 </div>
               ) : error ? (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-800">
-                  <p className="font-semibold">Unable to load document</p>
+                  <p className="font-semibold">
+                    {t("Unable to load document", "Unable to load document")}
+                  </p>
                   <p className="text-xs text-rose-600 mt-1">{error}</p>
                   <button
                     type="button"
                     onClick={() => window.location.reload()}
                     className="mt-4 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
                   >
-                    Retry
+                    {t("Retry", "Retry")}
                   </button>
                 </div>
               ) : doc ? (
@@ -256,7 +296,10 @@ function PartnerLegalDocScreen() {
                     <div>
                       <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 mb-1">
                         <ShieldCheck className="size-3.5" />
-                        Officially Published Bilateral Policy
+                        {t(
+                          "Officially Published Bilateral Policy",
+                          "Officially Published Bilateral Policy"
+                        )}
                       </div>
                       <h1 className="text-2xl font-black text-slate-900 tracking-tight">
                         {doc.title}
@@ -267,14 +310,16 @@ function PartnerLegalDocScreen() {
                         v{doc.currentVersion || "1.0"}
                       </span>
                       <span>•</span>
-                      <span>Effective: {doc.effectiveDate}</span>
+                      <span>
+                        {t("Effective:", "Effective:")} {doc.effectiveDate}
+                      </span>
                     </div>
                   </div>
 
                   {doc.summary && (
                     <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 text-xs sm:text-sm text-emerald-950 leading-relaxed font-medium">
                       <span className="font-bold uppercase tracking-wider text-emerald-800 text-[10px] block mb-1">
-                        Executive Summary
+                        {t("Executive Summary", "Executive Summary")}
                       </span>
                       {doc.summary}
                     </div>

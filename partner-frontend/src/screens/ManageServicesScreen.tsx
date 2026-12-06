@@ -52,12 +52,14 @@ import { partnerRoutes } from "../navigation/partner-routes";
 import { fetchPartnerProfile, toggleStoreStatus } from "@/api/partner/partner-profile-api";
 import { usePartnerResource } from "../hooks/use-partner-resource";
 import { usePartnerContext } from "../context/PartnerContext";
+import { useLanguage } from "../lib/i18n";
 
 function getServiceIcon(_name: string, _category?: string) {
   return "";
 }
 
 export function ManageServicesScreen() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [mounted, setMounted] = useState(false);
   const { isOnline, toggleOnline } = usePartnerContext();
@@ -91,9 +93,9 @@ export function ManageServicesScreen() {
   const handleToggleStore = async () => {
     try {
       await toggleOnline();
-      toast.success(isOnline ? "Store is now OFFLINE" : "Store is now ONLINE");
+      toast.success(isOnline ? t("Store is now OFFLINE", "Store is now OFFLINE") : t("Store is now ONLINE", "Store is now ONLINE"));
     } catch {
-      toast.error("Failed to update store status");
+      toast.error(t("Failed to update store status", "Failed to update store status"));
     }
   };
 
@@ -111,16 +113,16 @@ export function ManageServicesScreen() {
   );
 
   const CATEGORY_TABS = useMemo(() => [
-    { id: "all", label: `All (${services.length})` },
-    ...(pendingCount > 0 ? [{ id: "pending", label: `Pending (${pendingCount})` }] : []),
-    { id: "wash", label: "Wash & Fold" },
-    { id: "iron", label: "Steam Iron" },
-    { id: "dry", label: "Dry Clean" },
-    { id: "shoe", label: "Shoe Clean" },
-    { id: "offers", label: `Offers (${offers.length})` },
-    { id: "paused", label: `Paused (${services.length - trueLiveCount - pendingCount - rejectedCount})` },
-    ...(rejectedCount > 0 ? [{ id: "rejected", label: `Rejected (${rejectedCount})` }] : []),
-  ], [services.length, pendingCount, rejectedCount, trueLiveCount, offers.length]);
+    { id: "all", label: `${t("All", "All")} (${services.length})` },
+    ...(pendingCount > 0 ? [{ id: "pending", label: `${t("Pending", "Pending")} (${pendingCount})` }] : []),
+    { id: "wash", label: t("Wash & Fold", "Wash & Fold") },
+    { id: "iron", label: t("Steam Iron", "Steam Iron") },
+    { id: "dry", label: t("Dry Clean", "Dry Clean") },
+    { id: "shoe", label: t("Shoe Clean", "Shoe Clean") },
+    { id: "offers", label: `${t("Offers", "Offers")} (${offers.length})` },
+    { id: "paused", label: `${t("Paused", "Paused")} (${services.length - trueLiveCount - pendingCount - rejectedCount})` },
+    ...(rejectedCount > 0 ? [{ id: "rejected", label: `${t("Rejected", "Rejected")} (${rejectedCount})` }] : []),
+  ], [services.length, pendingCount, rejectedCount, trueLiveCount, offers.length, t]);
 
   const visible = useMemo(() => {
     let list = services;
@@ -164,8 +166,8 @@ export function ManageServicesScreen() {
   return (
     <PartnerLayout
       activeTab="services"
-      title="Services & Rate Card"
-      subtitle={`${trueLiveCount} of ${services.length} services live in customer catalog`}
+      title={t("Services & Rate Card", "Services & Rate Card")}
+      subtitle={`${trueLiveCount} / ${services.length} ${t("Live Services", "services live in customer catalog")}`}
       searchQuery={query}
       onSearchChange={setQuery}
     >
@@ -181,9 +183,9 @@ export function ManageServicesScreen() {
                 {mounted ? (profile?.businessName || profile?.ownerName || "QuickPress Partner") : "QuickPress Partner"}
               </h1>
               <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-500 flex items-center gap-1.5">
-                <span>{mounted && profile?.city ? `${profile.city}` : "Catalog & Rates"}</span>
+                <span>{mounted && profile?.city ? `${profile.city}` : t("Catalog & Rates", "Catalog & Rates")}</span>
                 <span>•</span>
-                <span className="font-bold text-emerald-700">{mounted ? activeCount : services.length} Live Services</span>
+                <span className="font-bold text-emerald-700">{mounted ? activeCount : services.length} {t("Live Services", "Live Services")}</span>
               </p>
             </div>
 
@@ -206,7 +208,7 @@ export function ManageServicesScreen() {
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 py-2.5 px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition-all cursor-pointer"
             >
               <Plus className="size-3.5" strokeWidth={2.5} />
-              <span>+ Add Service</span>
+              <span>{t("+ Add Service", "+ Add Service")}</span>
             </button>
           </div>
 
@@ -217,7 +219,7 @@ export function ManageServicesScreen() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search laundry service, category, or garment..."
+              placeholder={t("Search laundry service, category, or garment...", "Search laundry service, category, or garment...")}
               className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-10 pr-8 text-xs font-medium text-zinc-800 placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none transition-colors"
             />
             {query ? (
@@ -265,17 +267,17 @@ export function ManageServicesScreen() {
             <div className="rounded-2xl border border-dashed border-zinc-200 bg-white p-8 text-center shadow-2xs">
               <Layers className="mx-auto size-10 text-zinc-300" />
               <h3 className="mt-3 text-sm font-black text-zinc-900">
-                {isSearching ? "No matching services" : "No services in this category"}
+                {isSearching ? t("No matching services", "No matching services") : t("No services in this category", "No services in this category")}
               </h3>
               <p className="mt-1 text-xs text-zinc-500">
-                {isSearching ? "Try adjusting your search query." : "Add your first laundry service rate."}
+                {isSearching ? t("Try adjusting your search query.", "Try adjusting your search query.") : t("Add your first laundry service rate.", "Add your first laundry service rate.")}
               </p>
               <button
                 type="button"
                 onClick={isSearching ? resetSearch : () => navigate({ to: partnerRoutes.serviceNew })}
                 className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-4 py-2 text-xs font-black text-white active:scale-95 cursor-pointer shadow-2xs"
               >
-                {isSearching ? "Reset filters" : "+ Add Service"}
+                {isSearching ? t("Reset filters", "Reset filters") : t("+ Add Service", "+ Add Service")}
               </button>
             </div>
           ) : (

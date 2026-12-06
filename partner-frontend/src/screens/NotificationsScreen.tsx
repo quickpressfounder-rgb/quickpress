@@ -21,6 +21,7 @@ import { Toaster } from "@/shared/ui/sonner";
 import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { PartnerListSkeleton } from "../components/PartnerSkeletons";
 import { usePartnerResource } from "../hooks/use-partner-resource";
+import { useLanguage } from "../lib/i18n";
 import { partnerRoutes } from "../navigation/partner-routes";
 import {
   fetchPartnerNotifications,
@@ -32,25 +33,29 @@ import {
 import { subscribePartnerNotifications } from "../lib/partner-socket";
 import type { PartnerNotification } from "@/shared/types/partner";
 
-function formatNotificationTime(rawTime?: string): string {
-  if (!rawTime) return "Just now";
+function formatNotificationTime(
+  rawTime: string | undefined,
+  t: (key: string, fallback?: string) => string,
+  formatLocaleDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string
+): string {
+  if (!rawTime) return t("Just now", "Just now");
   try {
     const d = new Date(rawTime);
     if (isNaN(d.getTime())) return rawTime;
     const diffMs = Date.now() - d.getTime();
-    if (diffMs < 0) return "Just now";
+    if (diffMs < 0) return t("Just now", "Just now");
     const diffSec = Math.floor(diffMs / 1000);
     const diffMin = Math.floor(diffSec / 60);
     const diffHour = Math.floor(diffMin / 60);
     const diffDays = Math.floor(diffHour / 24);
 
-    if (diffSec < 45) return "Just now";
-    if (diffMin < 60) return `${diffMin}m ago`;
-    if (diffHour < 24) return `${diffHour}h ago`;
-    if (diffDays === 1) return "Yesterday";
-    if (diffDays < 7) return `${diffDays}d ago`;
+    if (diffSec < 45) return t("Just now", "Just now");
+    if (diffMin < 60) return `${diffMin}${t("m ago", "m ago")}`;
+    if (diffHour < 24) return `${diffHour}${t("h ago", "h ago")}`;
+    if (diffDays === 1) return t("Yesterday", "Yesterday");
+    if (diffDays < 7) return `${diffDays}${t("d ago", "d ago")}`;
 
-    return d.toLocaleDateString("en-IN", {
+    return formatLocaleDate(d, {
       day: "numeric",
       month: "short",
       hour: "2-digit",
@@ -114,6 +119,7 @@ const KIND_META: Record<
 };
 
 export function NotificationsScreen() {
+  const { t, language, formatLocaleDate } = useLanguage();
   const navigate = useNavigate();
   const { data: items, setData } = usePartnerResource(fetchPartnerNotifications);
   const [selectedFilter, setSelectedFilter] = useState<FilterKind>("all");
@@ -175,15 +181,15 @@ export function NotificationsScreen() {
 
   const handleReadAll = async () => {
     if (unreadCount === 0 || safeItems.length === 0) {
-      toast.info("All notifications are already marked as read");
+      toast.info(t("All notifications are already marked as read", "All notifications are already marked as read"));
       return;
     }
     setData(safeItems.map((item) => ({ ...item, read: true })));
     try {
       await markNotificationsRead();
-      toast.success("All notifications marked as read");
+      toast.success(t("All notifications marked as read", "All notifications marked as read"));
     } catch {
-      toast.error("Failed to mark notifications read");
+      toast.error(t("Failed to mark notifications read", "Failed to mark notifications read"));
     }
   };
 
@@ -232,7 +238,7 @@ export function NotificationsScreen() {
             <button
               type="button"
               onClick={handleGoBack}
-              aria-label="Back"
+              aria-label={t("Back", "Back")}
               className="flex size-10 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-2xs transition-all hover:bg-zinc-100 active:scale-95 cursor-pointer"
             >
               <ArrowLeft className="size-5" />
@@ -240,16 +246,16 @@ export function NotificationsScreen() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base sm:text-lg font-black tracking-tight text-zinc-900">
-                  Notifications
+                  {t("Notifications", "Notifications")}
                 </h1>
                 {unreadCount > 0 && (
                   <span className="flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-black text-white shadow-xs animate-pulse">
-                    {unreadCount} New
+                    {unreadCount} {t("New", "New")}
                   </span>
                 )}
               </div>
               <p className="text-[11px] font-medium text-zinc-500">
-                Live store alerts, order bookings & payouts
+                {t("Live store alerts, order bookings & payouts", "Live store alerts, order bookings & payouts")}
               </p>
             </div>
           </div>
@@ -265,8 +271,8 @@ export function NotificationsScreen() {
             }`}
           >
             <CheckCheck className="size-3.5" />
-            <span className="hidden xs:inline">Mark all read</span>
-            <span className="xs:hidden">Read all</span>
+            <span className="hidden xs:inline">{t("Mark all read", "Mark all read")}</span>
+            <span className="xs:hidden">{t("Read all", "Read all")}</span>
           </button>
         </div>
 
@@ -298,7 +304,7 @@ export function NotificationsScreen() {
                     : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300"
                 }`}
               >
-                <span>{tab.label}</span>
+                <span>{t(tab.label, tab.label)}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.2 text-[9px] font-black ${
                     isActive ? "bg-white/20 text-white" : "bg-zinc-100 text-zinc-600"
@@ -324,12 +330,12 @@ export function NotificationsScreen() {
               <BellRing className="size-7" />
             </div>
             <h3 className="mt-4 text-base font-black text-zinc-900">
-              {selectedFilter === "all" ? "All Caught Up!" : `No ${selectedFilter} updates`}
+              {selectedFilter === "all" ? t("All Caught Up!", "All Caught Up!") : t(`No ${selectedFilter} updates`, `No ${selectedFilter} updates`)}
             </h3>
             <p className="mt-1 max-w-xs text-xs text-zinc-500 font-medium">
               {selectedFilter === "all"
-                ? "You don't have any new notifications right now. Upcoming laundry orders and settlement receipts will appear here in real-time."
-                : `There are currently no notifications in the ${selectedFilter} category.`}
+                ? t("You don't have any new notifications right now. Upcoming laundry orders and settlement receipts will appear here in real-time.", "You don't have any new notifications right now. Upcoming laundry orders and settlement receipts will appear here in real-time.")
+                : t(`There are currently no notifications in the ${selectedFilter} category.`, `There are currently no notifications in the ${selectedFilter} category.`)}
             </p>
             {selectedFilter !== "all" && (
               <button
@@ -337,7 +343,7 @@ export function NotificationsScreen() {
                 onClick={() => setSelectedFilter("all")}
                 className="mt-4 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-black text-white hover:bg-zinc-800 transition-all cursor-pointer"
               >
-                View all notifications
+                {t("View all notifications", "View all notifications")}
               </button>
             )}
           </div>
@@ -370,17 +376,17 @@ export function NotificationsScreen() {
                       <span
                         className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${meta.badgeBg} ${meta.badgeText}`}
                       >
-                        {meta.label}
+                        {t(meta.label, meta.label)}
                       </span>
                       {!item.read && (
                         <span className="flex items-center gap-1 text-[10px] font-extrabold text-emerald-700">
                           <span className="size-1.5 rounded-full bg-emerald-500 animate-ping" />
-                          Unread
+                          {t("Unread", "Unread")}
                         </span>
                       )}
                       <span className="ml-auto flex items-center gap-1 text-[10px] font-bold text-zinc-400">
                         <Clock className="size-3" />
-                        {formatNotificationTime(item.time)}
+                        {formatNotificationTime(item.time, t, formatLocaleDate)}
                       </span>
                     </div>
 

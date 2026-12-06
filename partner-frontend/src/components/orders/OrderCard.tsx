@@ -40,6 +40,7 @@ import { OrderActionBar } from "./OrderActionBar";
 import type { OrderActionId } from "./order-actions";
 
 import { NeedMoreTimeModal } from "./NeedMoreTimeModal";
+import { useLanguage } from "../../lib/i18n";
 
 const PAYMENT_TONE: Record<PaymentStatus, string> = {
   paid: "bg-secondary/10 text-brand-green-dark",
@@ -54,6 +55,7 @@ const PAYMENT_LABEL: Record<PaymentStatus, string> = {
 };
 
 export const OrderStatusBadge = React.memo(function OrderStatusBadge({ order }: { order: ManagedOrder }) {
+  const { t } = useLanguage();
   const stage = order?.stage || "new";
   const tone = STAGE_TONE[stage] || "bg-primary/15 text-brand-dark";
   const label = STAGE_LABEL[stage] || stage || "Active";
@@ -61,7 +63,7 @@ export const OrderStatusBadge = React.memo(function OrderStatusBadge({ order }: 
     <span
       className={`shrink-0 rounded-full px-2.5 py-1 text-[0.62rem] font-bold uppercase tracking-wider transition-colors duration-500 ${tone}`}
     >
-      {label}
+      {t(label, label)}
     </span>
   );
 });
@@ -78,6 +80,7 @@ export const OrderCard = React.memo(function OrderCard({
   onAction: (order: ManagedOrder, actionId: OrderActionId) => void;
   busyAction?: OrderActionId | null;
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [showNeedMoreTime, setShowNeedMoreTime] = useState(false);
@@ -189,7 +192,11 @@ export const OrderCard = React.memo(function OrderCard({
     } else if (isNew) {
       onAction(order, "accept");
     } else if (isAwaitingCaptainDrop) {
-      toast.info(riderName ? `Clothes are with Captain ${riderName}. Awaiting store handover.` : "Captain is picking up clothes. Awaiting handover.");
+      toast.info(
+        riderName
+          ? `${t("Clothes are with Captain", "Clothes are with Captain")} ${riderName}. ${t("Awaiting store handover.", "Awaiting store handover.")}`
+          : t("Captain is picking up clothes. Awaiting handover.", "Captain is picking up clothes. Awaiting handover.")
+      );
     } else if (isReadyToConfirmHandover) {
       void confirmHandover(order.id);
     } else if (isReadyToStartProcessing || isAccepted) {
@@ -226,7 +233,7 @@ export const OrderCard = React.memo(function OrderCard({
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
               className="flex size-7 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-950 transition-colors cursor-pointer"
-              title="More Actions"
+              title={t("More Actions", "More Actions")}
             >
               <MoreVertical className="size-4.5" />
             </button>
@@ -242,7 +249,7 @@ export const OrderCard = React.memo(function OrderCard({
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-bold text-zinc-800 hover:bg-zinc-100 transition-colors cursor-pointer"
                 >
                   <FileText className="size-3.5 text-zinc-500" />
-                  <span>View Details</span>
+                  <span>{t("View Details", "View Details")}</span>
                 </button>
                 <button
                   type="button"
@@ -255,19 +262,19 @@ export const OrderCard = React.memo(function OrderCard({
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-bold text-zinc-800 hover:bg-zinc-100 transition-colors cursor-pointer"
                 >
                   <Phone className="size-3.5 text-emerald-600" />
-                  <span>Call Customer</span>
+                  <span>{t("Call Customer", "Call Customer")}</span>
                 </button>
                 <div className="my-1 border-t border-zinc-100" />
                 <button
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
-                    toast.info(`Bag tag printed for Order #${order.code}`);
+                    toast.info(`${t("Bag tag printed for Order", "Bag tag printed for Order")} #${order.code}`);
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-bold text-zinc-800 hover:bg-zinc-100 transition-colors cursor-pointer"
                 >
                   <Printer className="size-3.5 text-zinc-500" />
-                  <span>Print Bag Tag</span>
+                  <span>{t("Print Bag Tag", "Print Bag Tag")}</span>
                 </button>
               </div>
             )}
@@ -297,24 +304,24 @@ export const OrderCard = React.memo(function OrderCard({
           }`}
         >
           {isCancelled
-            ? "CANCELLED"
+            ? t("CANCELLED", "CANCELLED")
             : isNew
-            ? "INCOMING"
+            ? t("INCOMING", "INCOMING")
             : isAccepted
-            ? "CONFIRMED"
+            ? t("CONFIRMED", "CONFIRMED")
             : isProcessing
-            ? "PREPARING"
+            ? t("PREPARING", "PREPARING")
             : isReady
-            ? "READY"
+            ? t("READY", "READY")
             : isOutForDelivery
-            ? "DISPATCHED"
+            ? t("DISPATCHED", "DISPATCHED")
             : isDelivered
-            ? "DELIVERED"
-            : STAGE_LABEL[order.stage]?.toUpperCase() || "ACTIVE"}
+            ? t("DELIVERED", "DELIVERED")
+            : t(STAGE_LABEL[order.stage]?.toUpperCase() || "ACTIVE", STAGE_LABEL[order.stage]?.toUpperCase() || "ACTIVE")}
         </span>
 
         <span className="text-xs font-bold text-[#0284c7]">
-          {repeatCount}th order by {order.customerName}
+          {repeatCount}{t("th order by", "th order by")} {order.customerName}
         </span>
       </div>
 
@@ -326,7 +333,7 @@ export const OrderCard = React.memo(function OrderCard({
       <div className="rounded-lg border border-rose-300 bg-rose-50/25 px-2.5 py-1.5 flex items-center gap-2 text-xs font-medium text-rose-700">
         <Shirt className="size-3.5 shrink-0 text-rose-600" />
         <span className="truncate">
-          {order.specialInstructions || "Handle with care · Fold neatly & pack in eco-friendly laundry bag"}
+          {order.specialInstructions || t("Handle with care · Fold neatly & pack in eco-friendly laundry bag", "Handle with care · Fold neatly & pack in eco-friendly laundry bag")}
         </span>
       </div>
 
@@ -343,7 +350,7 @@ export const OrderCard = React.memo(function OrderCard({
                   <div className="size-1.5 rounded-full bg-emerald-600" />
                 </div>
                 <span className="font-bold text-zinc-900 truncate">
-                  {item.qty || 1} x {item.name}
+                  {item.qty || 1} x {t(item.name, item.name)}
                 </span>
               </div>
               <span className="shrink-0 font-bold text-zinc-900 font-mono">
@@ -358,7 +365,7 @@ export const OrderCard = React.memo(function OrderCard({
                 <div className="size-1.5 rounded-full bg-emerald-600" />
               </div>
               <span className="font-bold text-zinc-900">
-                {order.itemCount || 3} x Garments (Wash & Fold)
+                {order.itemCount || 3} x {t("Garments (Wash & Fold)", "Garments (Wash & Fold)")}
               </span>
             </div>
             <span className="shrink-0 font-bold text-zinc-900 font-mono">
@@ -376,10 +383,10 @@ export const OrderCard = React.memo(function OrderCard({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-zinc-700 border-b border-dashed border-zinc-400 pb-0.5">
-            Total bill
+            {t("Total bill", "Total bill")}
           </span>
           <span className="rounded border border-teal-500 bg-teal-50/50 px-1.5 py-0.2 text-[10px] font-black uppercase tracking-wider text-teal-700">
-            {order.paymentMode === "cod" ? "COD" : "PAID"}
+            {order.paymentMode === "cod" ? t("COD", "COD") : t("PAID", "PAID")}
           </span>
         </div>
 
@@ -406,11 +413,11 @@ export const OrderCard = React.memo(function OrderCard({
             </div>
             <div className="min-w-0">
               <p className="text-xs font-bold text-zinc-900 truncate">
-                {riderName} {isReady ? "is waiting at store" : "is on the way"}
+                {riderName} {isReady ? t("is waiting at store", "is waiting at store") : t("is on the way", "is on the way")}
               </p>
               {Boolean((order as any).pickupOtp || (order as any).dispatchOtp || (order as any).handoverOtp) && (
                 <span className="inline-block mt-0.5 text-[11px] font-black text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded">
-                  OTP: {(order as any).pickupOtp || (order as any).dispatchOtp || (order as any).handoverOtp}
+                  {t("OTP:", "OTP:")} {(order as any).pickupOtp || (order as any).dispatchOtp || (order as any).handoverOtp}
                 </span>
               )}
             </div>
@@ -430,7 +437,7 @@ export const OrderCard = React.memo(function OrderCard({
               className="flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-black text-zinc-800 shadow-2xs hover:bg-zinc-50 active:scale-95 transition-all cursor-pointer shrink-0"
             >
               <Phone className="size-3.5 text-zinc-700" />
-              <span>Call</span>
+              <span>{t("Call", "Call")}</span>
             </button>
           )}
         </div>
@@ -438,7 +445,7 @@ export const OrderCard = React.memo(function OrderCard({
         <div className="mt-3.5 flex items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2.5 text-xs text-zinc-700 font-medium">
           <Bike className="size-4 shrink-0 text-zinc-600" />
           <span className="truncate font-semibold text-zinc-800">
-            Assigning delivery captain soon
+            {t("Assigning delivery captain soon", "Assigning delivery captain soon")}
           </span>
         </div>
       ) : null}
@@ -456,7 +463,7 @@ export const OrderCard = React.memo(function OrderCard({
             }}
             className="px-3.5 py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-black text-rose-700 active:scale-[0.98] transition-all cursor-pointer shrink-0"
           >
-            Decline
+            {t("Decline", "Decline")}
           </button>
         ) : null}
         <button
@@ -486,34 +493,38 @@ export const OrderCard = React.memo(function OrderCard({
           {busyAction ? (
             <span className="flex items-center justify-center gap-1.5">
               <Loader2 className="size-4 animate-spin shrink-0" />
-              <span>Updating order...</span>
+              <span>{t("Updating order...", "Updating order...")}</span>
             </span>
           ) : isCancelled ? (
-            <span>Cancelled</span>
+            <span>{t("Cancelled", "Cancelled")}</span>
           ) : isNew ? (
-            <span>Accept Order</span>
+            <span>{t("Accept Order", "Accept Order")}</span>
           ) : isDelivered ? (
-            <span>Delivered ✓</span>
+            <span>{t("Delivered ✓", "Delivered ✓")}</span>
           ) : isAwaitingCaptainDrop ? (
             <span className="flex items-center gap-1.5 text-xs font-bold truncate px-1">
               <Bike className="size-4 shrink-0 text-white" />
-              <span className="truncate">{riderName ? `Captain ${riderName} En Route · Awaiting Store Drop` : "Assigning Captain · Awaiting Store Drop"}</span>
+              <span className="truncate">
+                {riderName
+                  ? `${t("Captain", "Captain")} ${riderName} ${t("En Route · Awaiting Store Drop", "En Route · Awaiting Store Drop")}`
+                  : t("Assigning Captain · Awaiting Store Drop", "Assigning Captain · Awaiting Store Drop")}
+              </span>
             </span>
           ) : isReadyToConfirmHandover ? (
             <span className="flex items-center gap-1.5">
               <Package className="size-4 shrink-0" />
-              <span>Confirm Handover from Captain</span>
+              <span>{t("Confirm Handover from Captain", "Confirm Handover from Captain")}</span>
             </span>
           ) : isReadyToStartProcessing ? (
-            <span>Start Processing</span>
+            <span>{t("Start Processing", "Start Processing")}</span>
           ) : isProcessing ? (
-            <span>Order ready ({formatPrepTime(countdown)})</span>
+            <span>{t("Order ready", "Order ready")} ({formatPrepTime(countdown)})</span>
           ) : isReady ? (
-            <span>Handover to Captain · Verify OTP</span>
+            <span>{t("Handover to Captain · Verify OTP", "Handover to Captain · Verify OTP")}</span>
           ) : isOutForDelivery ? (
-            <span>Out for Delivery</span>
+            <span>{t("Out for Delivery", "Out for Delivery")}</span>
           ) : (
-            <span>Order Completed ✓</span>
+            <span>{t("Order Completed ✓", "Order Completed ✓")}</span>
           )}
         </button>
 
@@ -526,10 +537,10 @@ export const OrderCard = React.memo(function OrderCard({
               setShowNeedMoreTime(true);
             }}
             className="flex items-center gap-1.5 px-3 py-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-black hover:bg-blue-100 active:scale-95 transition-all cursor-pointer shrink-0"
-            title="Request extra prep time"
+            title={t("Request extra prep time", "Request extra prep time")}
           >
             <Clock className="size-3.5 text-blue-600" />
-            <span className="hidden sm:inline">+ Time</span>
+            <span className="hidden sm:inline">{t("+ Time", "+ Time")}</span>
           </button>
         )}
       </div>
@@ -542,7 +553,12 @@ export const OrderCard = React.memo(function OrderCard({
         onClose={() => setShowNeedMoreTime(false)}
         onAddTime={async (additionalMinutes) => {
           await extendOrderTime(order.id, additionalMinutes);
-          toast.success(`Added +${additionalMinutes} mins prep time for Order #${order.code || order.id.slice(-4)}`);
+          toast.success(
+            t("Added +{mins} mins prep time for Order #{code}", {
+              mins: additionalMinutes,
+              code: order.code || order.id.slice(-4),
+            }, `Added +${additionalMinutes} mins prep time for Order #${order.code || order.id.slice(-4)}`)
+          );
         }}
       />
     </article>

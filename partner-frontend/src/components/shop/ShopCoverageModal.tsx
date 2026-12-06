@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useLanguage } from "../../lib/i18n";
 import { ShopSheet } from "./ShopSheet";
 
 export interface ShopCoverageModalProps {
@@ -43,6 +44,7 @@ export function ShopCoverageModal({
   city = "",
   onSave,
 }: ShopCoverageModalProps) {
+  const { t } = useLanguage();
   const [pickupRadius, setPickupRadius] = useState<number>(initialPickupRadius || 8);
   const [deliveryRadius, setDeliveryRadius] = useState<number>(initialDeliveryRadius || 10);
   const [pincodes, setPincodes] = useState<string[]>(
@@ -59,16 +61,27 @@ export function ShopCoverageModal({
   const handleAddPincode = () => {
     const clean = newPincode.trim();
     if (!/^\d{6}$/.test(clean)) {
-      toast.error("Please enter a valid 6-digit Indian PIN code (e.g. 207001)");
+      toast.error(
+        t(
+          "Please enter a valid 6-digit Indian PIN code (e.g. 207001)",
+          "Please enter a valid 6-digit Indian PIN code (e.g. 207001)"
+        )
+      );
       return;
     }
     if (pincodes.includes(clean)) {
-      toast.warning(`Pincode ${clean} is already in your service area`);
+      toast.warning(
+        t(
+          "Pincode {code} is already in your service area",
+          { code: clean },
+          `Pincode ${clean} is already in your service area`
+        )
+      );
       return;
     }
     setPincodes([...pincodes, clean]);
     setNewPincode("");
-    toast.success(`Added PIN code ${clean}`);
+    toast.success(t("Added PIN code {code}", { code: clean }, `Added PIN code ${clean}`));
   };
 
   const handleRemovePincode = (code: string) => {
@@ -79,12 +92,14 @@ export function ShopCoverageModal({
     const clean = newSector.trim();
     if (!clean) return;
     if (sectors.some((s) => s.toLowerCase() === clean.toLowerCase())) {
-      toast.warning(`Sector "${clean}" is already added`);
+      toast.warning(
+        t('Sector "{sector}" is already added', { sector: clean }, `Sector "${clean}" is already added`)
+      );
       return;
     }
     setSectors([...sectors, clean]);
     setNewSector("");
-    toast.success(`Added locality "${clean}"`);
+    toast.success(t('Added locality "{sector}"', { sector: clean }, `Added locality "${clean}"`));
   };
 
   const handleRemoveSector = (sec: string) => {
@@ -100,10 +115,15 @@ export function ShopCoverageModal({
         servicePincodes: pincodes,
         sectors: sectors,
       });
-      toast.success("Service coverage & pincodes updated successfully!");
+      toast.success(
+        t(
+          "Service coverage & pincodes updated successfully!",
+          "Service coverage & pincodes updated successfully!"
+        )
+      );
       onClose();
     } catch {
-      toast.error("Failed to update coverage settings");
+      toast.error(t("Failed to update coverage settings", "Failed to update coverage settings"));
     } finally {
       setIsSaving(false);
     }
@@ -113,8 +133,12 @@ export function ShopCoverageModal({
     <ShopSheet
       open={open}
       onClose={onClose}
-      title="Coverage Radius & Service Pincodes"
-      subtitle={`Configure store dispatch boundary and delivery locations for ${city}`}
+      title={t("Coverage Radius & Service Pincodes", "Coverage Radius & Service Pincodes")}
+      subtitle={t(
+        "Configure store dispatch boundary and delivery locations for {city}",
+        { city },
+        `Configure store dispatch boundary and delivery locations for ${city}`
+      )}
       footer={
         <div className="flex items-center gap-3">
           <button
@@ -123,7 +147,7 @@ export function ShopCoverageModal({
             disabled={isSaving}
             className="flex-1 rounded-2xl border border-zinc-200 py-3 text-xs font-bold text-zinc-700 hover:bg-zinc-50 active:scale-95 transition-all"
           >
-            Cancel
+            {t("Cancel", "Cancel")}
           </button>
           <button
             type="button"
@@ -131,7 +155,7 @@ export function ShopCoverageModal({
             disabled={isSaving}
             className="flex-1 flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-xs font-black text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all"
           >
-            {isSaving ? "Saving..." : "Save Coverage Area"}
+            {isSaving ? t("Saving...", "Saving...") : t("Save Coverage Area", "Save Coverage Area")}
           </button>
         </div>
       }
@@ -145,12 +169,16 @@ export function ShopCoverageModal({
                 <Bike className="size-4" strokeWidth={2.4} />
               </span>
               <div>
-                <p className="text-xs font-black text-zinc-900">Customer Pickup Radius</p>
-                <p className="text-[10px] text-zinc-500">Max distance for captain pickup dispatch</p>
+                <p className="text-xs font-black text-zinc-900">
+                  {t("Customer Pickup Radius", "Customer Pickup Radius")}
+                </p>
+                <p className="text-[10px] text-zinc-500">
+                  {t("Max distance for captain pickup dispatch", "Max distance for captain pickup dispatch")}
+                </p>
               </div>
             </div>
             <span className="rounded-xl border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-black text-purple-700">
-              {pickupRadius} km
+              {pickupRadius} {t("km", "km")}
             </span>
           </div>
 
@@ -182,7 +210,7 @@ export function ShopCoverageModal({
 
           {/* Presets */}
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <span className="text-[10px] font-bold text-zinc-400 mr-1">Quick:</span>
+            <span className="text-[10px] font-bold text-zinc-400 mr-1">{t("Quick:", "Quick:")}</span>
             {RADIUS_PRESETS.map((km) => (
               <button
                 key={km}
@@ -194,7 +222,7 @@ export function ShopCoverageModal({
                     : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
                 }`}
               >
-                {km} km
+                {km} {t("km", "km")}
               </button>
             ))}
           </div>
@@ -208,12 +236,16 @@ export function ShopCoverageModal({
                 <Truck className="size-4" strokeWidth={2.4} />
               </span>
               <div>
-                <p className="text-xs font-black text-zinc-900">Delivery SLA Radius</p>
-                <p className="text-[10px] text-zinc-500">Guaranteed doorstep dropoff boundary</p>
+                <p className="text-xs font-black text-zinc-900">
+                  {t("Delivery SLA Radius", "Delivery SLA Radius")}
+                </p>
+                <p className="text-[10px] text-zinc-500">
+                  {t("Guaranteed doorstep dropoff boundary", "Guaranteed doorstep dropoff boundary")}
+                </p>
               </div>
             </div>
             <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-black text-amber-700">
-              {deliveryRadius} km
+              {deliveryRadius} {t("km", "km")}
             </span>
           </div>
 
@@ -245,7 +277,7 @@ export function ShopCoverageModal({
 
           {/* Presets */}
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <span className="text-[10px] font-bold text-zinc-400 mr-1">Quick:</span>
+            <span className="text-[10px] font-bold text-zinc-400 mr-1">{t("Quick:", "Quick:")}</span>
             {RADIUS_PRESETS.map((km) => (
               <button
                 key={km}
@@ -257,7 +289,7 @@ export function ShopCoverageModal({
                     : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
                 }`}
               >
-                {km} km
+                {km} {t("km", "km")}
               </button>
             ))}
           </div>
@@ -271,16 +303,18 @@ export function ShopCoverageModal({
                 <MapPin className="size-4" strokeWidth={2.4} />
               </span>
               <div>
-                <p className="text-xs font-black text-zinc-900">Serviceable PIN Codes</p>
+                <p className="text-xs font-black text-zinc-900">
+                  {t("Serviceable PIN Codes", "Serviceable PIN Codes")}
+                </p>
                 <p className="text-[10px] text-zinc-500">
                   {pincodes.length === 0
-                    ? "Store visible to all nearby customers"
-                    : `${pincodes.length} PIN codes assigned`}
+                    ? t("Store visible to all nearby customers", "Store visible to all nearby customers")
+                    : t("{count} PIN codes assigned", { count: pincodes.length }, `${pincodes.length} PIN codes assigned`)}
                 </p>
               </div>
             </div>
             <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-black text-blue-700">
-              {pincodes.length} PINs
+              {pincodes.length} {t("PINs", "PINs")}
             </span>
           </div>
 
@@ -289,7 +323,7 @@ export function ShopCoverageModal({
             <input
               type="text"
               maxLength={6}
-              placeholder="Enter 6-digit PIN (e.g. 207001)"
+              placeholder={t("Enter 6-digit PIN (e.g. 207001)", "Enter 6-digit PIN (e.g. 207001)")}
               value={newPincode}
               onChange={(e) => setNewPincode(e.target.value.replace(/\D/g, ""))}
               onKeyDown={(e) => {
@@ -306,7 +340,7 @@ export function ShopCoverageModal({
               className="flex items-center gap-1 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700 active:scale-95 transition-all shadow-2xs cursor-pointer"
             >
               <Plus className="size-3.5" />
-              <span>Add</span>
+              <span>{t("Add", "Add")}</span>
             </button>
           </div>
 
@@ -322,7 +356,7 @@ export function ShopCoverageModal({
                   <button
                     type="button"
                     onClick={() => handleRemovePincode(code)}
-                    aria-label={`Remove pincode ${code}`}
+                    aria-label={t("Remove pincode {code}", { code }, `Remove pincode ${code}`)}
                     className="size-4 rounded-full hover:bg-blue-200/80 flex items-center justify-center text-blue-600 transition-colors"
                   >
                     <X className="size-3" />
@@ -332,7 +366,11 @@ export function ShopCoverageModal({
             </div>
           ) : (
             <p className="text-[11px] text-zinc-400 italic">
-              No specific PIN codes added. QuickPress will automatically show your store to customers within your {pickupRadius} km radius.
+              {t(
+                "No specific PIN codes added. QuickPress will automatically show your store to customers within your {radius} km radius.",
+                { radius: pickupRadius },
+                `No specific PIN codes added. QuickPress will automatically show your store to customers within your ${pickupRadius} km radius.`
+              )}
             </p>
           )}
         </div>
@@ -345,12 +383,16 @@ export function ShopCoverageModal({
                 <Navigation className="size-4" strokeWidth={2.4} />
               </span>
               <div>
-                <p className="text-xs font-black text-zinc-900">Service Localities & Sectors</p>
-                <p className="text-[10px] text-zinc-500">Key covered landmarks or colonies</p>
+                <p className="text-xs font-black text-zinc-900">
+                  {t("Service Localities & Sectors", "Service Localities & Sectors")}
+                </p>
+                <p className="text-[10px] text-zinc-500">
+                  {t("Key covered landmarks or colonies", "Key covered landmarks or colonies")}
+                </p>
               </div>
             </div>
             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-black text-emerald-700">
-              {sectors.length} Areas
+              {sectors.length} {t("Areas", "Areas")}
             </span>
           </div>
 
@@ -358,7 +400,7 @@ export function ShopCoverageModal({
           <div className="flex items-center gap-2">
             <input
               type="text"
-              placeholder="e.g. Civil Lines, Main Market, Sector 14"
+              placeholder={t("e.g. Civil Lines, Main Market, Sector 14", "e.g. Civil Lines, Main Market, Sector 14")}
               value={newSector}
               onChange={(e) => setNewSector(e.target.value)}
               onKeyDown={(e) => {
@@ -375,7 +417,7 @@ export function ShopCoverageModal({
               className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 active:scale-95 transition-all shadow-2xs cursor-pointer"
             >
               <Plus className="size-3.5" />
-              <span>Add</span>
+              <span>{t("Add", "Add")}</span>
             </button>
           </div>
 
@@ -391,7 +433,7 @@ export function ShopCoverageModal({
                   <button
                     type="button"
                     onClick={() => handleRemoveSector(sec)}
-                    aria-label={`Remove sector ${sec}`}
+                    aria-label={t("Remove sector {sector}", { sector: sec }, `Remove sector ${sec}`)}
                     className="size-4 rounded-full hover:bg-emerald-200/80 flex items-center justify-center text-emerald-600 transition-colors"
                   >
                     <X className="size-3" />
@@ -401,7 +443,10 @@ export function ShopCoverageModal({
             </div>
           ) : (
             <p className="text-[11px] text-zinc-400 italic">
-              Add your primary neighborhood sectors so customers recognize your local presence.
+              {t(
+                "Add your primary neighborhood sectors so customers recognize your local presence.",
+                "Add your primary neighborhood sectors so customers recognize your local presence."
+              )}
             </p>
           )}
         </div>
@@ -410,7 +455,10 @@ export function ShopCoverageModal({
         <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs text-emerald-900">
           <ShieldCheck className="size-4 shrink-0 text-emerald-600" />
           <p className="font-medium text-[11px] leading-snug">
-            Updating your radius and PIN codes automatically updates customer marketplace visibility and purges the catalog cache immediately.
+            {t(
+              "Updating your radius and PIN codes automatically updates customer marketplace visibility and purges the catalog cache immediately.",
+              "Updating your radius and PIN codes automatically updates customer marketplace visibility and purges the catalog cache immediately."
+            )}
           </p>
         </div>
       </div>

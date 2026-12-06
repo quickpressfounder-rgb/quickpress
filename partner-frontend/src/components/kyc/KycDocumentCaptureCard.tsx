@@ -26,6 +26,7 @@ import {
   SmartDocumentCameraModal,
   type SmartDocumentCaptureOutput,
 } from "./SmartDocumentCameraModal";
+import { useLanguage } from "@/lib/i18n";
 
 interface KycDocumentCaptureCardProps {
   label: string;
@@ -102,11 +103,12 @@ export function KycDocumentCaptureCard({
   error,
   compressImage,
 }: KycDocumentCaptureCardProps) {
+  const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
-  const [busyLabel, setBusyLabel] = useState("Analyzing & Uploading...");
+  const [busyLabel, setBusyLabel] = useState(t("Analyzing & Uploading...", "Analyzing & Uploading..."));
   const [rejectedMessage, setRejectedMessage] = useState<string | null>(null);
   const [extractedSummary, setExtractedSummary] = useState<string>("");
 
@@ -114,7 +116,7 @@ export function KycDocumentCaptureCard({
     dataUrl: string,
     analysis: KycDocumentAnalysisResult
   ) => {
-    setBusyLabel("Encrypting & saving to cloud...");
+    setBusyLabel(t("Encrypting & saving to cloud...", "Encrypting & saving to cloud..."));
     setIsBusy(true);
     try {
       let finalUrl = dataUrl;
@@ -219,11 +221,11 @@ export function KycDocumentCaptureCard({
             }`}
           >
             <Check className="w-3 h-3 stroke-[3]" />
-            {isVerified ? "AI Verified" : "Attached"}
+            {isVerified ? t("AI Verified", "AI Verified") : t("Attached", "Attached")}
           </span>
         ) : (
           <span className="text-[10px] font-semibold text-neutral-400">
-            {required ? "Required" : "Optional"}
+            {required ? t("Required", "Required") : t("Optional", "Optional")}
           </span>
         )}
       </div>
@@ -242,12 +244,12 @@ export function KycDocumentCaptureCard({
           <div className="size-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
             <Loader2 className="w-5 h-5 animate-spin" />
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-black text-emerald-950">{busyLabel}</p>
-            <p className="text-[11px] text-emerald-700/80">
-              Verifying clarity, corners &amp; document match
-            </p>
-          </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-emerald-950">{busyLabel}</p>
+              <p className="text-[11px] text-emerald-700/80">
+                {t("Verifying clarity, corners & document match", "Verifying clarity, corners & document match")}
+              </p>
+            </div>
         </div>
       ) : value ? (
         /* Verified / Attached Spacious FinTech Card */
@@ -276,7 +278,7 @@ export function KycDocumentCaptureCard({
                 </p>
               ) : (
                 <p className="text-[10px] text-neutral-500 truncate">
-                  {value.startsWith("http") ? "Encrypted in cloud vault" : "Document ready"}
+                  {value.startsWith("http") ? t("Encrypted in cloud vault", "Encrypted in cloud vault") : t("Document ready", "Document ready")}
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -286,14 +288,14 @@ export function KycDocumentCaptureCard({
                   className="px-2.5 py-1 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white text-[10px] font-bold flex items-center gap-1 transition cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>Rescan</span>
+                  <span>{t("Rescan", "Rescan")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="px-2.5 py-1 rounded-lg bg-white hover:bg-neutral-100 border border-neutral-200 text-neutral-700 text-[10px] font-bold transition cursor-pointer"
                 >
-                  Gallery
+                  {t("Gallery", "Gallery")}
                 </button>
                 <button
                   type="button"
@@ -321,15 +323,15 @@ export function KycDocumentCaptureCard({
             <div className="min-w-0 flex-1 space-y-0.5">
               <p className="text-xs font-black text-neutral-900">{label}</p>
               <p className="text-[11px] text-neutral-500 leading-snug">
-                {sublabel || "Align inside camera frame — auto-captures when sharp"}
+                {sublabel || t("Align inside camera frame — auto-captures when sharp", "Align inside camera frame — auto-captures when sharp")}
               </p>
               <div className="flex items-center gap-2 pt-0.5 text-[10px] font-semibold text-emerald-700">
                 <span className="flex items-center gap-1">
                   <Sparkles className="w-3 h-3" />
-                  AI Verified
+                  {t("AI Verified", "AI Verified")}
                 </span>
                 <span className="text-neutral-300">•</span>
-                <span className="text-neutral-500">All 4 corners clear</span>
+                <span className="text-neutral-500">{t("All 4 corners clear", "All 4 corners clear")}</span>
               </div>
             </div>
           </div>
@@ -341,7 +343,7 @@ export function KycDocumentCaptureCard({
               className="col-span-3 py-2.5 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-[0.98] transition cursor-pointer"
             >
               <Camera className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Scan Camera</span>
+              <span>{t("Scan Camera", "Scan Camera")}</span>
             </button>
             <button
               type="button"
@@ -349,7 +351,7 @@ export function KycDocumentCaptureCard({
               className="col-span-2 py-2.5 px-2.5 rounded-xl bg-white hover:bg-neutral-100 border border-neutral-200 text-neutral-700 font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-[0.98] transition cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Upload</span>
+              <span>{t("Upload", "Upload")}</span>
             </button>
           </div>
         </div>
@@ -367,7 +369,7 @@ export function KycDocumentCaptureCard({
               className="text-[10px] font-black text-amber-950 underline flex items-center gap-1 cursor-pointer"
             >
               <ShieldCheck className="w-3 h-3" />
-              <span>Open Smart Camera to retake</span>
+              <span>{t("Open Smart Camera to retake", "Open Smart Camera to retake")}</span>
             </button>
           </div>
         </div>
@@ -383,8 +385,8 @@ export function KycDocumentCaptureCard({
       <SmartDocumentCameraModal
         isOpen={cameraOpen}
         docType={docType}
-        title={`Scan ${label}`}
-        subtitle={sublabel || "Hold card flat inside frame for automatic capture"}
+        title={`${t("Scan", "Scan")} ${t(label, label)}`}
+        subtitle={sublabel || t("Hold card flat inside frame for automatic capture", "Hold card flat inside frame for automatic capture")}
         expectedNumber={expectedNumber}
         onClose={() => setCameraOpen(false)}
         onVerifiedCapture={handleCameraVerified}
@@ -393,9 +395,9 @@ export function KycDocumentCaptureCard({
 
       <DocumentLightboxModal
         isOpen={lightboxOpen}
-        title={label}
+        title={t(label, label)}
         imageUrl={value}
-        badgeText={isVerified ? "AI Verified" : undefined}
+        badgeText={isVerified ? t("AI Verified", "AI Verified") : undefined}
         onClose={() => setLightboxOpen(false)}
       />
     </div>

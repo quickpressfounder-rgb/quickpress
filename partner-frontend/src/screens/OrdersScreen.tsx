@@ -60,6 +60,7 @@ import {
   playPartnerOrderChime,
 } from "../lib/partner-order-alert-sound";
 import { inr } from "../lib/currency";
+import { useLanguage } from "../lib/i18n";
 
 type StageFilter =
   | "new"
@@ -145,6 +146,7 @@ export function OrdersScreen() {
       ""
     );
   });
+  const { t } = useLanguage();
   const [logoFailed, setLogoFailed] = useState(false);
   const [todayEarnings, setTodayEarnings] = useState<number>(
     Number(cachedSummary?.todayEarnings || 0)
@@ -440,24 +442,24 @@ export function OrdersScreen() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-xs font-bold text-rose-950">
                       {pauseMode === "timed" && countdownLabel
-                        ? "Storefront paused on timed break"
+                        ? t("Storefront paused on timed break", "Storefront paused on timed break")
                         : pauseMode === "closing_today"
-                          ? "Storefront closed for today"
-                          : "Storefront on Manual Hold"}
+                          ? t("Storefront closed for today", "Storefront closed for today")
+                          : t("Storefront on Manual Hold", "Storefront on Manual Hold")}
                     </p>
                     {pauseMode === "timed" && countdownLabel ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-bold text-rose-700 tabular-nums">
                         <Clock className="size-3" />
-                        Auto-resumes in {countdownLabel}
+                        {t("Auto-resumes in", "Auto-resumes in")} {countdownLabel}
                       </span>
                     ) : null}
                   </div>
                   <p className="text-[11px] font-medium text-rose-800/80">
                     {pauseMode === "timed" && countdownLabel
-                      ? "Timer runs continuously and will switch you back Live automatically."
+                      ? t("Timer runs continuously and will switch you back Live automatically.", "Timer runs continuously and will switch you back Live automatically.")
                       : pauseMode === "closing_today"
-                        ? "Stays offline until your next scheduled opening."
-                        : "Never auto-opens — stays paused until you switch Live."}
+                        ? t("Stays offline until your next scheduled opening.", "Stays offline until your next scheduled opening.")
+                        : t("Never auto-opens — stays paused until you switch Live.", "Never auto-opens — stays paused until you switch Live.")}
                   </p>
                 </div>
               </div>
@@ -465,12 +467,12 @@ export function OrdersScreen() {
                 type="button"
                 onClick={() => {
                   void setOnline(true);
-                  toast.success("Store is now LIVE — ready to receive orders");
+                  toast.success(t("Store is now LIVE — ready to receive orders", "Store is now LIVE — ready to receive orders"));
                 }}
                 className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer"
               >
                 <Radio className="size-3.5" />
-                Go Live
+                {t("Go Live", "Go Live")}
               </button>
             </div>
           ) : null}
@@ -484,23 +486,23 @@ export function OrdersScreen() {
               className="rounded-2xl border border-zinc-200 bg-white p-3.5 text-left hover:border-zinc-300 transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-500">Today&apos;s Payout</span>
+                <span className="text-[11px] font-semibold text-zinc-500">{t("Today's Payout", "Today's Payout")}</span>
                 <IndianRupee className="size-3.5 text-zinc-400" />
               </div>
               <p className="mt-1.5 text-xl font-bold tracking-tight text-zinc-950 tabular-nums">
                 {inr(todayEarnings)}
               </p>
               <p className="mt-0.5 text-[11px] font-medium text-emerald-700">
-                View settlements →
+                {t("View settlements →", "View settlements →")}
               </p>
             </button>
 
             {/* Active Queue & Store Load */}
             <div className="rounded-2xl border border-zinc-200 bg-white p-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-500">Active Queue</span>
+                <span className="text-[11px] font-semibold text-zinc-500">{t("Active Queue", "Active Queue")}</span>
                 <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
-                  {loadPercent}% load
+                  {loadPercent}% {t("load", "load")}
                 </span>
               </div>
               <p className="mt-1.5 text-xl font-bold tracking-tight text-zinc-950 tabular-nums">
@@ -522,14 +524,14 @@ export function OrdersScreen() {
               className="hidden lg:block rounded-2xl border border-zinc-200 bg-white p-3.5 text-left hover:border-zinc-300 transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-500">New Requests</span>
+                <span className="text-[11px] font-semibold text-zinc-500">{t("New Requests", "New Requests")}</span>
                 <Zap className={`size-3.5 ${stageCounts.new > 0 ? "text-amber-600" : "text-zinc-400"}`} />
               </div>
               <p className="mt-1.5 text-xl font-bold tracking-tight text-zinc-950 tabular-nums">
                 {stageCounts.new}
               </p>
               <p className="mt-0.5 text-[11px] font-medium text-zinc-500">
-                {stageCounts.new > 0 ? "Awaiting acceptance" : "Queue clear"}
+                {stageCounts.new > 0 ? t("Awaiting acceptance", "Awaiting acceptance") : t("Queue clear", "Queue clear")}
               </p>
             </button>
 
@@ -540,14 +542,14 @@ export function OrdersScreen() {
               className="hidden lg:block rounded-2xl border border-zinc-200 bg-white p-3.5 text-left hover:border-zinc-300 transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-500">Ready Dispatch</span>
+                <span className="text-[11px] font-semibold text-zinc-500">{t("Ready Dispatch", "Ready Dispatch")}</span>
                 <Package className="size-3.5 text-zinc-400" />
               </div>
               <p className="mt-1.5 text-xl font-bold tracking-tight text-zinc-950 tabular-nums">
                 {stageCounts.ready}
               </p>
               <p className="mt-0.5 text-[11px] font-medium text-zinc-500">
-                {stageCounts.completed} completed overall
+                {stageCounts.completed} {t("completed overall", "completed overall")}
               </p>
             </button>
           </div>
@@ -561,7 +563,7 @@ export function OrdersScreen() {
                 className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-3 py-2 text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer"
               >
                 <QrCode className="size-3.5" />
-                Scan Bag QR
+                {t("Scan Bag QR", "Scan Bag QR")}
               </button>
 
               <button
@@ -577,7 +579,7 @@ export function OrdersScreen() {
                 ) : (
                   <Volume2 className="size-3.5 text-emerald-600" />
                 )}
-                {isAlarmMuted ? "Sound Muted" : "Alerts On"}
+                {isAlarmMuted ? t("Sound Muted", "Sound Muted") : t("Alerts On", "Alerts On")}
               </button>
 
               <button
@@ -586,7 +588,7 @@ export function OrdersScreen() {
                 className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-700 transition-all active:scale-95 cursor-pointer"
               >
                 <History className="size-3.5 text-zinc-500" />
-                Analytics
+                {t("Analytics", "Analytics")}
               </button>
             </div>
 
@@ -629,7 +631,7 @@ export function OrdersScreen() {
                     : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
                     }`}
                 >
-                  <span>{pill.label}</span>
+                  <span>{t(pill.label, pill.label)}</span>
                   {count > 0 ? (
                     <span
                       className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${selected
@@ -676,8 +678,8 @@ export function OrdersScreen() {
               </div>
               <p className="mt-3 text-sm font-bold text-zinc-950">
                 {query
-                  ? "No matching orders found"
-                  : `No ${STAGE_PILLS.find((p) => p.id === activeTab)?.label.toLowerCase()} orders`}
+                  ? t("No matching orders found", "No matching orders found")
+                  : `${t("No", "No")} ${t(STAGE_PILLS.find((p) => p.id === activeTab)?.label || "New", STAGE_PILLS.find((p) => p.id === activeTab)?.label || "New")} ${t("Orders", "orders")}`}
               </p>
               {query || activeTab !== "new" ? (
                 <button

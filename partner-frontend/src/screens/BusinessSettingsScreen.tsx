@@ -4,12 +4,14 @@ import {
   ArrowLeft,
   Bike,
   Calendar,
+  Check,
   ChevronRight,
   Clock3,
   CreditCard,
   ExternalLink,
   FileText,
   Gauge,
+  Globe,
   KeyRound,
   Laptop,
   Lock,
@@ -50,6 +52,90 @@ import { usePartnerContext } from "../context/PartnerContext";
 import { ShopHoursModal } from "../components/shop/ShopHoursModal";
 import { ShopCoverageModal } from "../components/shop/ShopCoverageModal";
 import { ShopCapacityModal } from "../components/shop/ShopCapacityModal";
+import { SUPPORTED_LANGUAGES, type LanguageCode, useLanguage } from "../lib/i18n";
+
+function AppLanguageSettingsCard({
+  compact = false,
+}: {
+  compact?: boolean;
+}) {
+  const { language, setLanguage, t } = useLanguage();
+
+  const handleSelect = (code: LanguageCode, nativeName: string) => {
+    setLanguage(code);
+    toast.success(
+      t("settings.languageSavedToast", { language: nativeName }, `App language changed to ${nativeName}`)
+    );
+  };
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between px-1">
+        <div className="flex items-center gap-2">
+          <Globe className="size-4 text-emerald-600" />
+          <p className="text-xs font-black uppercase tracking-wider text-zinc-500">
+            {t("settings.appLanguage", "App Language")}
+          </p>
+        </div>
+        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+          {SUPPORTED_LANGUAGES.find((l) => l.code === language)?.nativeName || "English"}
+        </span>
+      </div>
+
+      <div
+        className={`rounded-2xl border border-zinc-200/90 bg-white shadow-xs ${
+          compact ? "p-3.5 space-y-3" : "p-5 space-y-4 rounded-3xl"
+        }`}
+      >
+        <div>
+          <p className="text-xs font-semibold text-zinc-600">
+            {t("settings.appLanguageSubtitle", "Choose your preferred display language across the entire Partner App")}
+          </p>
+          <p className="text-[11px] text-zinc-400 mt-0.5">
+            {t("settings.languageTapHint", "Tap any language below to convert all screens immediately")}
+          </p>
+        </div>
+
+        <div className={compact ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"}>
+          {SUPPORTED_LANGUAGES.map((lang) => {
+            const isSelected = language === lang.code;
+            return (
+              <button
+                key={lang.code}
+                type="button"
+                onClick={() => handleSelect(lang.code, lang.nativeName)}
+                className={`flex items-center justify-between gap-2 p-3 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] ${
+                  isSelected
+                    ? "border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-400/40 shadow-2xs"
+                    : "border-zinc-200/90 bg-white hover:border-zinc-300 hover:bg-zinc-50/60"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`flex size-8 shrink-0 items-center justify-center rounded-xl text-sm font-black ${
+                      isSelected ? "bg-emerald-600 text-white" : "bg-zinc-100 text-zinc-800"
+                    }`}
+                  >
+                    {lang.scriptBadge}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-zinc-900 truncate">{lang.nativeName}</div>
+                    <div className="text-[10px] font-semibold text-zinc-500 truncate">{lang.englishName}</div>
+                  </div>
+                </div>
+                {isSelected && (
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                    <Check className="size-3 stroke-[3]" />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * High-contrast iOS toggle switch component
@@ -102,6 +188,7 @@ function SwitchToggle({
 
 export function BusinessSettingsScreen() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const { isOnline, setOnline } = usePartnerContext();
   const { data: settings, setData } = usePartnerResource(fetchBusinessSettings);
   const [closeAccountOpen, setCloseAccountOpen] = useState(false);
@@ -720,10 +807,13 @@ export function BusinessSettingsScreen() {
                 </div>
               </div>
 
+              {/* Card 3B: App Language Selector (All 10 Languages) */}
+              <AppLanguageSettingsCard compact />
+
               {/* Card 4: Security & Legal Governance */}
               <div className="space-y-2">
                 <p className="text-xs font-black uppercase tracking-wider text-zinc-400 px-1">
-                  Security & Policies
+                  {t("Security & Policies", "Security & Policies")}
                 </p>
 
                 <div className="rounded-2xl border border-zinc-200/90 bg-white overflow-hidden shadow-xs divide-y divide-zinc-100">
@@ -1149,6 +1239,9 @@ export function BusinessSettingsScreen() {
                 </div>
               </section>
             </div>
+
+            {/* App Language Selector Section (All 10 Languages) on Desktop */}
+            <AppLanguageSettingsCard />
 
             {/* Security, Devices & Compliance on Desktop */}
             <section className="rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-sm space-y-4">

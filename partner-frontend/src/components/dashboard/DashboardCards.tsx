@@ -25,6 +25,7 @@ import type { ManagedOrder } from "../../data/partner-orders-mock";
 import { useCountUp } from "../../hooks/use-count-up";
 import { partnerRoutes } from "../../navigation/partner-routes";
 import { orderStatusFlow } from "../../data/partner-dashboard-mock";
+import { useLanguage } from "@/lib/i18n";
 
 const inr = (value: number) => `₹${value.toLocaleString("en-IN")}`;
 
@@ -58,9 +59,11 @@ export function WelcomeCard({
   shop: DashboardShop;
   summary: DashboardSummaryCard;
 }) {
+  const { t } = useLanguage();
   const totalOrders = useCountUp(summary.totalOrders);
   const earnings = useCountUp(summary.earnings);
   const active = useCountUp(summary.activeOrders);
+  const greetingLabel = greeting();
 
   return (
     <section className="animate-rise relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs md:p-6">
@@ -68,23 +71,25 @@ export function WelcomeCard({
         <div>
           <div className="flex items-center justify-between">
             <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700 border border-blue-200/60">
-              {greeting()}
+              {t(greetingLabel, greetingLabel)}
             </span>
-            <span className="text-[11px] font-bold text-slate-500">Live Partner Terminal</span>
+            <span className="text-[11px] font-bold text-slate-500">
+              {t("Live Partner Terminal", "Live Partner Terminal")}
+            </span>
           </div>
 
           <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950 md:text-3xl">
             {shop.partnerName}
           </h2>
           <p className="mt-0.5 text-xs font-semibold text-slate-500">
-            Today's Laundry Operations Overview
+            {t("Today's Laundry Operations Overview", "Today's Laundry Operations Overview")}
           </p>
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <SummaryTile label="Total Orders" value={`${totalOrders}`} />
-          <SummaryTile label="Earnings" value={inr(earnings)} isHighlight />
-          <SummaryTile label="Active Orders" value={`${active}`} />
+          <SummaryTile label={t("Total Orders", "Total Orders")} value={`${totalOrders}`} />
+          <SummaryTile label={t("Earnings", "Earnings")} value={inr(earnings)} isHighlight />
+          <SummaryTile label={t("Active Orders", "Active Orders")} value={`${active}`} />
         </div>
       </div>
     </section>
@@ -177,6 +182,7 @@ function QuickStatCard({
   delay: number;
   onNavigate?: () => void;
 }) {
+  const { t } = useLanguage();
   const value = useCountUp(stat.value, 700 + delay);
   const Icon = STAT_ICON[stat.id as keyof typeof STAT_ICON] ?? ListOrdered;
 
@@ -185,36 +191,36 @@ function QuickStatCard({
     switch (stat.id) {
       case "new":
         return {
-          title: "New Orders",
-          sub: "Awaiting store response",
-          badge: stat.value > 0 ? `${stat.value} Required` : "All Clear",
+          title: t("New Orders", "New Orders"),
+          sub: t("Awaiting store response", "Awaiting store response"),
+          badge: stat.value > 0 ? `${stat.value} ${t("Required", "Required")}` : t("All Clear", "All Clear"),
         };
       case "processing":
         return {
-          title: "In Processing",
-          sub: "Washing, drying & steam iron",
-          badge: stat.value > 0 ? "In Production" : "Idle",
+          title: t("In Processing", "In Processing"),
+          sub: t("Washing, drying & steam iron", "Washing, drying & steam iron"),
+          badge: stat.value > 0 ? t("In Production", "In Production") : t("Idle", "Idle"),
         };
       case "ready":
         return {
-          title: "Ready for Delivery",
-          sub: "Packed & verified for Captain",
-          badge: stat.value > 0 ? "Awaiting Rider" : "Zero Queued",
+          title: t("Ready for Delivery", "Ready for Delivery"),
+          sub: t("Packed & verified for Captain", "Packed & verified for Captain"),
+          badge: stat.value > 0 ? t("Awaiting Rider", "Awaiting Rider") : t("Zero Queued", "Zero Queued"),
         };
       case "completed":
         return {
-          title: "Completed Today",
-          sub: "Delivered & revenue credited",
-          badge: "100% SLA",
+          title: t("Completed Today", "Completed Today"),
+          sub: t("Delivered & revenue credited", "Delivered & revenue credited"),
+          badge: t("100% SLA", "100% SLA"),
         };
       default:
         return {
-          title: stat.label,
-          sub: "Store operational metric",
-          badge: "Active",
+          title: t(stat.label, stat.label),
+          sub: t("Store operational metric", "Store operational metric"),
+          badge: t("Active", "Active"),
         };
     }
-  }, [stat.id, stat.value, stat.label]);
+  }, [stat.id, stat.value, stat.label, t]);
 
   return (
     <div
@@ -291,6 +297,7 @@ export function RevenueCard({
   isLoading: boolean;
   orders?: ManagedOrder[];
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   // Real calculations from orders and earnings (strict: never count cancelled orders)
@@ -342,14 +349,18 @@ export function RevenueCard({
               <IndianRupee className="size-5 stroke-[2.2]" />
             </span>
             <div>
-              <h3 className="text-sm font-black tracking-tight text-zinc-950">Today's Sale</h3>
-              <p className="text-[11px] font-semibold text-zinc-500">Today's Total Settled &amp; Billed Sale</p>
+              <h3 className="text-sm font-black tracking-tight text-zinc-950">
+                {t("Today's Sale", "Today's Sale")}
+              </h3>
+              <p className="text-[11px] font-semibold text-zinc-500">
+                {t("Today's Total Settled & Billed Sale", "Today's Total Settled & Billed Sale")}
+              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-bold text-zinc-600">
             <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Auto-Payout Daily 06:00 AM</span>
+            <span>{t("Auto-Payout Daily 06:00 AM", "Auto-Payout Daily 06:00 AM")}</span>
           </div>
         </div>
 
@@ -360,11 +371,14 @@ export function RevenueCard({
               {isLoading ? "..." : inr(amount)}
             </p>
             <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-200 px-2.5 py-0.5 text-xs font-black">
-              <ArrowUpRight className="size-3.5" /> Today's Sale
+              <ArrowUpRight className="size-3.5" /> {t("Today's Sale", "Today's Sale")}
             </span>
           </div>
           <p className="mt-1 text-xs font-medium text-zinc-500">
-            Total sales credited from today's completed &amp; billed orders
+            {t(
+              "Total sales credited from today's completed & billed orders",
+              "Total sales credited from today's completed & billed orders"
+            )}
           </p>
         </div>
 
@@ -373,11 +387,11 @@ export function RevenueCard({
           <div className="mt-4 flex items-center justify-between rounded-xl bg-zinc-50 border border-zinc-200 px-3.5 py-2.5 text-xs">
             <div className="flex items-center gap-2 font-bold text-zinc-900">
               <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>In-Flight Pipeline:</span>
+              <span>{t("In-Flight Pipeline:", "In-Flight Pipeline:")}</span>
               <span className="font-extrabold text-zinc-950">{inr(pipelineAmount)}</span>
             </div>
             <span className="text-[11px] font-bold text-zinc-600">
-              {activeOrders.length} bookings active
+              {activeOrders.length} {t("bookings active", "bookings active")}
             </span>
           </div>
         ) : null}
@@ -385,19 +399,27 @@ export function RevenueCard({
         {/* 3 Key Operational Stat Tiles with 100% Real Data */}
         <div className="relative mt-4 grid grid-cols-3 gap-2.5 pt-3 border-t border-zinc-100">
           <div className="rounded-xl bg-zinc-50 p-2.5 border border-zinc-200/80">
-            <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Completed</p>
-            <p className="mt-0.5 text-sm font-black text-zinc-950">{completedCount} Orders</p>
+            <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">
+              {t("Completed", "Completed")}
+            </p>
+            <p className="mt-0.5 text-sm font-black text-zinc-950">
+              {completedCount} {t("Orders", "Orders")}
+            </p>
           </div>
           <div className="rounded-xl bg-zinc-50 p-2.5 border border-zinc-200/80">
-            <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Avg Value</p>
+            <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">
+              {t("Avg Value", "Avg Value")}
+            </p>
             <p className="mt-0.5 text-sm font-black text-zinc-950">
               {completedCount > 0 ? inr(avgOrderValue) : "₹0"}
             </p>
           </div>
           <div className="rounded-xl bg-zinc-50 p-2.5 border border-zinc-200/80">
-            <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">Disbursal</p>
+            <p className="text-[10px] font-black uppercase tracking-wider text-zinc-500">
+              {t("Disbursal", "Disbursal")}
+            </p>
             <p className="mt-0.5 text-sm font-black text-zinc-900">
-              Weekly Direct
+              {t("Weekly Direct", "Weekly Direct")}
             </p>
           </div>
         </div>
@@ -410,7 +432,8 @@ export function RevenueCard({
           onClick={() => navigate({ to: partnerRoutes.earnings })}
           className="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1 cursor-pointer"
         >
-          View Detailed Statement &amp; Ledger <ArrowRight className="size-3.5" />
+          {t("View Detailed Statement & Ledger", "View Detailed Statement & Ledger")}{" "}
+          <ArrowRight className="size-3.5" />
         </button>
       </div>
     </section>
@@ -437,6 +460,7 @@ export function OrderStatusFlowCard({
   orders: ManagedOrder[];
   stageCounts: Record<string, number>;
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   // Find the most relevant stage to show first (the first active stage with count > 0, else "pending")
@@ -503,7 +527,7 @@ export function OrderStatusFlowCard({
                     }`}
                   >
                     <Icon className="size-3.5" />
-                    <span>{stage.label}</span>
+                    <span>{t(stage.label, stage.label)}</span>
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
                         isSelected
@@ -526,13 +550,15 @@ export function OrderStatusFlowCard({
         <div className="mt-3.5 flex items-center justify-between border-b border-border/60 pb-3 text-xs">
           <div className="flex items-center gap-1.5 font-bold text-foreground">
             <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{currentStageObj.label}:</span>
+            <span>{t(currentStageObj.label, currentStageObj.label)}:</span>
             <span className="text-emerald-700 dark:text-emerald-400 font-extrabold">
-              {stageOrders.length} {stageOrders.length === 1 ? "Order" : "Orders"}
+              {stageOrders.length}{" "}
+              {stageOrders.length === 1 ? t("Order", "Order") : t("Orders", "Orders")}
             </span>
           </div>
           <div className="text-[11px] font-medium text-muted-foreground">
-            {activeOrders.length} active in workflow (₹{pipelineValue.toLocaleString("en-IN")})
+            {activeOrders.length} {t("active in workflow", "active in workflow")} (₹
+            {pipelineValue.toLocaleString("en-IN")})
           </div>
         </div>
 
@@ -543,7 +569,7 @@ export function OrderStatusFlowCard({
               {stageOrders.map((order) => {
                 const servicesText = order.services?.length
                   ? order.services.join(", ")
-                  : `${order.itemCount || 1} items`;
+                  : `${order.itemCount || 1} ${t("items", "items")}`;
 
                 return (
                   <div
@@ -561,7 +587,7 @@ export function OrderStatusFlowCard({
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-[11px] font-medium text-muted-foreground">
-                        {servicesText} · {order.pickupTime || "Today"}
+                        {servicesText} · {order.pickupTime || t("Today", "Today")}
                       </p>
                     </div>
 
@@ -572,7 +598,7 @@ export function OrderStatusFlowCard({
                             ₹{order.amount}
                           </span>
                           <span className="text-[10px] font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded-md">
-                            Cancelled (₹0)
+                            {t("Cancelled (₹0)", "Cancelled (₹0)")}
                           </span>
                         </div>
                       ) : (
@@ -594,12 +620,23 @@ export function OrderStatusFlowCard({
                 <CurrentIcon className="size-5" />
               </span>
               <p className="text-xs font-bold text-foreground">
-                No orders in {currentStageObj.label} stage
+                {t(
+                  "No orders in {stage} stage",
+                  { stage: t(currentStageObj.label, currentStageObj.label) },
+                  "No orders in {stage} stage"
+                )}
               </p>
               <p className="text-[11px] text-muted-foreground mt-0.5 max-w-xs">
                 {activeOrders.length > 0
-                  ? `${activeOrders.length} bookings are currently moving through other pipeline stages.`
-                  : "All clear! New incoming customer orders will appear here in real time."}
+                  ? t(
+                      "{count} bookings are currently moving through other pipeline stages.",
+                      { count: activeOrders.length },
+                      "{count} bookings are currently moving through other pipeline stages."
+                    )
+                  : t(
+                      "All clear! New incoming customer orders will appear here in real time.",
+                      "All clear! New incoming customer orders will appear here in real time."
+                    )}
               </p>
               {(stageCounts[defaultStage] ?? 0) > 0 && defaultStage !== selectedStage ? (
                 <button
@@ -607,7 +644,12 @@ export function OrderStatusFlowCard({
                   onClick={() => setSelectedStage(defaultStage)}
                   className="mt-3 inline-flex items-center gap-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer"
                 >
-                  View {ORDER_STAGES.find((s) => s.id === defaultStage)?.label} ({stageCounts[defaultStage]}) →
+                  {t("View", "View")}{" "}
+                  {t(
+                    ORDER_STAGES.find((s) => s.id === defaultStage)?.label || defaultStage,
+                    ORDER_STAGES.find((s) => s.id === defaultStage)?.label || defaultStage
+                  )}{" "}
+                  ({stageCounts[defaultStage]}) →
                 </button>
               ) : (
                 <button
@@ -615,7 +657,7 @@ export function OrderStatusFlowCard({
                   onClick={() => navigate({ to: partnerRoutes.orders })}
                   className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                 >
-                  View Full Orders Queue →
+                  {t("View Full Orders Queue →", "View Full Orders Queue →")}
                 </button>
               )}
             </div>
@@ -630,10 +672,10 @@ export function OrderStatusFlowCard({
           onClick={() => navigate({ to: partnerRoutes.orders })}
           className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
         >
-          Open Live Queue Manager <ArrowRight className="size-3.5" />
+          {t("Open Live Queue Manager", "Open Live Queue Manager")} <ArrowRight className="size-3.5" />
         </button>
         <span className="text-[11px] font-semibold text-muted-foreground">
-          {orders.length} total orders recorded
+          {orders.length} {t("total orders recorded", "total orders recorded")}
         </span>
       </div>
     </div>
@@ -649,6 +691,7 @@ export function OrderStatusChips({
   counts?: Record<string, number>;
   onSelect?: (stage: string) => void;
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   return (
@@ -677,7 +720,7 @@ export function OrderStatusChips({
               style={{ animationDelay: `${index * 30}ms` }}
             >
               <Icon className="size-3.5" />
-              <span>{stage.label}</span>
+              <span>{t(stage.label, stage.label)}</span>
               <span
                 className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
                   isActive
@@ -735,6 +778,7 @@ const QUICK_ACTIONS = [
 ] as const;
 
 export function QuickActionsGrid() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   return (
     <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
@@ -750,10 +794,10 @@ export function QuickActionsGrid() {
           </div>
           <div className="min-w-0">
             <p className="text-xs font-black tracking-tight text-foreground group-hover:text-emerald-600 transition-colors">
-              {action.label}
+              {t(action.label, action.label)}
             </p>
             <p className="text-[11px] font-semibold text-muted-foreground mt-0.5 truncate">
-              {action.subtext}
+              {t(action.subtext, action.subtext)}
             </p>
           </div>
         </button>

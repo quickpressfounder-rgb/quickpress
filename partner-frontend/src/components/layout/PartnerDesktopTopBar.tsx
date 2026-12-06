@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Bell,
@@ -50,7 +50,8 @@ export function PartnerDesktopTopBar({
   searchQuery?: string;
   onSearchChange?: (q: string) => void;
 }) {
-  const { language, openLanguageModal } = useLanguage();
+  const navigate = useNavigate();
+  const { language, t } = useLanguage();
   const [imgFailed, setImgFailed] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
@@ -105,9 +106,9 @@ export function PartnerDesktopTopBar({
   const handleTestChime = () => {
     try {
       playPartnerOrderAlertChime();
-      toast.success("Order alert buzzer test ringing!");
+      toast.success(t("Order alert buzzer test ringing!", "Order alert buzzer test ringing!"));
     } catch {
-      toast.error("Could not play sound. Please click anywhere to enable audio.");
+      toast.error(t("Could not play sound. Please click anywhere to enable audio.", "Could not play sound. Please click anywhere to enable audio."));
     }
   };
 
@@ -161,7 +162,7 @@ export function PartnerDesktopTopBar({
         <button
           type="button"
           onClick={handleTestChime}
-          title="Test Order Alert Buzzer (ऑर्डर बजर टेस्ट)"
+          title={t("Test Audio Buzzer", "Test Order Alert Buzzer")}
           className="flex size-8 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 transition-all cursor-pointer"
         >
           <Volume2 className="size-4 stroke-[2.2]" />
@@ -170,7 +171,7 @@ export function PartnerDesktopTopBar({
         {/* Notifications Bell with Red Badge */}
         <Link
           to={partnerRoutes.notifications}
-          title="Notifications"
+          title={t("Notifications", "Notifications")}
           className="relative flex size-8 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 transition-all cursor-pointer"
         >
           <Bell className="size-4.5 stroke-[2.2]" />
@@ -182,7 +183,7 @@ export function PartnerDesktopTopBar({
         {/* Settings Gear */}
         <Link
           to={partnerRoutes.settings}
-          title="Store Settings"
+          title={t("Store Settings", "Store Settings")}
           className="flex size-8 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 transition-all cursor-pointer"
         >
           <Settings2 className="size-4.5 stroke-[2.2]" />
@@ -211,7 +212,7 @@ export function PartnerDesktopTopBar({
                 }`}
               />
             </span>
-            <span>{isOnline ? "Online" : "Offline"}</span>
+            <span>{isOnline ? t("Online", "Online") : t("Offline", "Offline")}</span>
             {!isOnline && countdownLabel ? (
               <span className="inline-flex items-center gap-0.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200 tabular-nums">
                 <Clock className="size-2.5" />
@@ -296,7 +297,7 @@ export function PartnerDesktopTopBar({
                   {shopName || "Partner Store"}
                 </p>
                 <p className="text-[10px] font-semibold text-zinc-500">
-                  QuickPress Partner Outlet
+                  {t("QuickPress Partner Outlet", "QuickPress Partner Outlet")}
                 </p>
               </div>
 
@@ -307,7 +308,7 @@ export function PartnerDesktopTopBar({
                   className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors"
                 >
                   <Store className="size-4 text-zinc-500" />
-                  <span>Outlet Info</span>
+                  <span>{t("Outlet info", "Outlet Info")}</span>
                 </Link>
 
                 <Link
@@ -316,7 +317,7 @@ export function PartnerDesktopTopBar({
                   className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors"
                 >
                   <Sparkles className="size-4 text-zinc-500" />
-                  <span>Menu &amp; Rate Card</span>
+                  <span>{t("Menu & Rate Card", "Menu & Rate Card")}</span>
                 </Link>
 
                 <Link
@@ -325,7 +326,7 @@ export function PartnerDesktopTopBar({
                   className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors"
                 >
                   <Settings2 className="size-4 text-zinc-500" />
-                  <span>Store Settings</span>
+                  <span>{t("Store Settings", "Store Settings")}</span>
                 </Link>
 
                 <Link
@@ -334,7 +335,7 @@ export function PartnerDesktopTopBar({
                   className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors"
                 >
                   <Star className="size-4 fill-amber-400 text-amber-500" />
-                  <span>Customer Reviews</span>
+                  <span>{t("Customer Reviews", "Customer Reviews")}</span>
                 </Link>
 
                 <Link
@@ -343,20 +344,20 @@ export function PartnerDesktopTopBar({
                   className="flex items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors"
                 >
                   <HelpCircle className="size-4 text-zinc-500" />
-                  <span>Help Centre &amp; Tickets</span>
+                  <span>{t("Help Centre & Tickets", "Help Centre & Tickets")}</span>
                 </Link>
 
                 <button
                   type="button"
                   onClick={() => {
                     setDropdownOpen(false);
-                    openLanguageModal();
+                    navigate({ to: partnerRoutes.settings });
                   }}
                   className="flex w-full items-center justify-between rounded-xl px-3 py-2 font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5">
                     <Globe className="size-4 text-zinc-500" />
-                    <span>Language</span>
+                    <span>{t("Language", "Language")}</span>
                   </div>
                   <span className="uppercase text-[10px] font-black bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-600">
                     {language}

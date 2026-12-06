@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 
 import { SHOP_STATUSES, type ShopStatusId } from "../../data/partner-shop-mock";
+import { useLanguage } from "../../lib/i18n";
 import { ShopSheet } from "./ShopSheet";
 
 const TONE_DOT: Record<string, string> = {
@@ -22,11 +23,12 @@ export function ShopStatusSheet({
   onClose: () => void;
   onSelect: (next: ShopStatusId) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <ShopSheet
       open={open}
-      title="Shop Status"
-      subtitle="Controls how customers see your shop"
+      title={t("Shop Status", "Shop Status")}
+      subtitle={t("Controls how customers see your shop", "Controls how customers see your shop")}
       onClose={onClose}
     >
       <div className="space-y-2.5">
@@ -46,10 +48,10 @@ export function ShopStatusSheet({
               <span className={`size-2.5 shrink-0 rounded-full ${TONE_DOT[option.tone]}`} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-bold tracking-tight text-foreground">
-                  {option.label}
+                  {t(option.label, option.label)}
                 </span>
                 <span className="block truncate text-[0.7rem] font-medium text-muted-foreground">
-                  {option.description}
+                  {t(option.description, option.description)}
                 </span>
               </span>
               {isActive ? <Check className="size-4 shrink-0 text-brand-green-dark" /> : null}

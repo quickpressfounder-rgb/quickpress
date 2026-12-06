@@ -3,6 +3,7 @@ import { ArrowRight, Bike, Clock, Inbox, MapPin, PowerOff, Radio, Sparkles, Wren
 import type { ReactNode } from "react";
 
 import { Skeleton } from "@/shared/ui/skeleton";
+import { useLanguage } from "@/lib/i18n";
 
 /* ---------------------------------------------------------- Empty states */
 
@@ -32,6 +33,7 @@ function EmptyShell({
 }
 
 export function NoOrdersEmptyState() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   return (
@@ -52,14 +54,17 @@ export function NoOrdersEmptyState() {
       <div className="mt-4 max-w-xl mx-auto">
         <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-3.5 py-1 text-xs font-bold text-emerald-800 dark:text-emerald-300 shadow-xs">
           <span className="size-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981] animate-pulse" />
-          <span>Store Radar Active · Accepting Live Laundry Bookings</span>
+          <span>{t("Store Radar Active · Accepting Live Laundry Bookings", "Store Radar Active · Accepting Live Laundry Bookings")}</span>
         </div>
 
         <h4 className="mt-3 text-lg md:text-xl font-black tracking-tight text-slate-900 dark:text-white">
-          Listening for Live Customer Orders in Real-Time
+          {t("Listening for Live Customer Orders in Real-Time", "Listening for Live Customer Orders in Real-Time")}
         </h4>
         <p className="mx-auto mt-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 leading-relaxed max-w-md">
-          Customer laundry bookings placed within your service radius will appear here instantly with live incoming order sound and push notifications.
+          {t(
+            "Customer laundry bookings placed within your service radius will appear here instantly with live incoming order sound and push notifications.",
+            "Customer laundry bookings placed within your service radius will appear here instantly with live incoming order sound and push notifications."
+          )}
         </p>
 
         {/* 3 Telemetry Feature Chips for Desktop */}
@@ -67,28 +72,38 @@ export function NoOrdersEmptyState() {
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-3 shadow-2xs">
             <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
               <MapPin className="size-4 text-blue-600 shrink-0" />
-              <span className="text-[11px] font-bold">Geofence Radius</span>
+              <span className="text-[11px] font-bold">{t("Geofence Radius", "Geofence Radius")}</span>
             </div>
-            <p className="mt-1 text-xs font-black text-slate-900 dark:text-white">Hyper-Local Coverage</p>
-            <p className="text-[10px] text-slate-400">Store Hub Active</p>
+            <p className="mt-1 text-xs font-black text-slate-900 dark:text-white">
+              {t("Hyper-Local Coverage", "Hyper-Local Coverage")}
+            </p>
+            <p className="text-[10px] text-slate-400">{t("Store Hub Active", "Store Hub Active")}</p>
           </div>
 
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-3 shadow-2xs">
             <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
               <Bike className="size-4 text-emerald-600 shrink-0" />
-              <span className="text-[11px] font-bold">Delivery Fleet</span>
+              <span className="text-[11px] font-bold">{t("Delivery Fleet", "Delivery Fleet")}</span>
             </div>
-            <p className="mt-1 text-xs font-black text-slate-900 dark:text-white">Captains on Duty</p>
-            <p className="text-[10px] text-slate-400">Nearest rider auto-dispatch</p>
+            <p className="mt-1 text-xs font-black text-slate-900 dark:text-white">
+              {t("Captains on Duty", "Captains on Duty")}
+            </p>
+            <p className="text-[10px] text-slate-400">
+              {t("Nearest rider auto-dispatch", "Nearest rider auto-dispatch")}
+            </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-3 shadow-2xs">
             <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
               <Zap className="size-4 text-amber-500 shrink-0" />
-              <span className="text-[11px] font-bold">Live Stream</span>
+              <span className="text-[11px] font-bold">{t("Live Stream", "Live Stream")}</span>
             </div>
-            <p className="mt-1 text-xs font-black text-slate-900 dark:text-white">Supabase Realtime</p>
-            <p className="text-[10px] text-slate-400">Instant WebSocket ping</p>
+            <p className="mt-1 text-xs font-black text-slate-900 dark:text-white">
+              {t("Supabase Realtime", "Supabase Realtime")}
+            </p>
+            <p className="text-[10px] text-slate-400">
+              {t("Instant WebSocket ping", "Instant WebSocket ping")}
+            </p>
           </div>
         </div>
 
@@ -99,7 +114,7 @@ export function NoOrdersEmptyState() {
             onClick={() => navigate({ to: "/orders" })}
             className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-5 py-2.5 text-xs font-bold shadow-md hover:bg-slate-800 dark:hover:bg-slate-100 transition-all cursor-pointer active:scale-95"
           >
-            <span>View Full Orders Queue</span>
+            <span>{t("View Full Orders Queue", "View Full Orders Queue")}</span>
             <ArrowRight className="size-3.5" />
           </button>
           <button
@@ -108,7 +123,7 @@ export function NoOrdersEmptyState() {
             className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all cursor-pointer active:scale-95"
           >
             <Sparkles className="size-3.5 text-blue-600" />
-            <span>Manage Price List & Services</span>
+            <span>{t("Manage Price List & Services", "Manage Price List & Services")}</span>
           </button>
         </div>
       </div>
@@ -117,18 +132,22 @@ export function NoOrdersEmptyState() {
 }
 
 export function OfflineEmptyState({ onGoOnline }: { onGoOnline: () => void }) {
+  const { t } = useLanguage();
   return (
     <EmptyShell
       icon={<PowerOff className="size-6 text-slate-600" />}
-      title="You're offline"
-      body="Customers can't book your shop while you're offline. Go online to start receiving orders."
+      title={t("You're offline", "You're offline")}
+      body={t(
+        "Customers can't book your shop while you're offline. Go online to start receiving orders.",
+        "Customers can't book your shop while you're offline. Go online to start receiving orders."
+      )}
       action={
         <button
           type="button"
           onClick={onGoOnline}
           className="rounded-full bg-gradient-to-r from-[#00c6ff] via-[#0099ff] to-[#0072ff] px-5 py-2.5 text-xs font-black text-white shadow-[0_0_16px_rgba(0,198,255,0.4)] hover:opacity-95 transition-all duration-300 active:scale-[0.95] cursor-pointer"
         >
-          Go online
+          {t("Go online", "Go online")}
         </button>
       }
     />
@@ -136,11 +155,15 @@ export function OfflineEmptyState({ onGoOnline }: { onGoOnline: () => void }) {
 }
 
 export function MaintenanceEmptyState() {
+  const { t } = useLanguage();
   return (
     <EmptyShell
       icon={<Wrench className="size-6" />}
-      title="Scheduled maintenance"
-      body="Order intake is paused for a short QuickPress maintenance window. We'll be back shortly."
+      title={t("Scheduled maintenance", "Scheduled maintenance")}
+      body={t(
+        "Order intake is paused for a short QuickPress maintenance window. We'll be back shortly.",
+        "Order intake is paused for a short QuickPress maintenance window. We'll be back shortly."
+      )}
     />
   );
 }

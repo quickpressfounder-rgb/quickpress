@@ -18,6 +18,7 @@ import type { EarningsSummary } from "@/shared/types/partner";
 import type { ManagedOrder } from "../../data/partner-orders-mock";
 import { fetchPartnerAnalytics, type PartnerAnalyticsData } from "../../api/partner/partner-analytics-api";
 import { partnerRoutes } from "../../navigation/partner-routes";
+import { useLanguage } from "@/lib/i18n";
 
 const inr = (value: number) => `₹${value.toLocaleString("en-IN")}`;
 
@@ -41,6 +42,7 @@ export function DailyAnalyticsSection({
   orders?: ManagedOrder[];
   earnings?: EarningsSummary | null;
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [metricMode, setMetricMode] = useState<"revenue" | "orders">("revenue");
   const [period, setPeriod] = useState<"7d" | "30d">("7d");
@@ -188,15 +190,15 @@ export function DailyAnalyticsSection({
               <IndianRupee className="size-4" strokeWidth={2.5} />
             </span>
             <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-              Order Sales
+              {t("Order Sales", "Order Sales")}
             </span>
           </div>
           <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Daily Revenue
+            {t("Daily Revenue", "Daily Revenue")}
           </p>
           <p className="mt-0.5 text-xl font-black text-foreground sm:text-2xl">{inr(totalRevenue)}</p>
           <p className="mt-1 text-[11px] font-semibold text-zinc-500">
-            {totalOrdersCount} Completed Orders
+            {totalOrdersCount} {t("Completed Orders", "Completed Orders")}
           </p>
         </div>
 
@@ -207,17 +209,17 @@ export function DailyAnalyticsSection({
               <Package className="size-4" strokeWidth={2.5} />
             </span>
             <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300">
-              Live Volume
+              {t("Live Volume", "Live Volume")}
             </span>
           </div>
           <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Completed Orders
+            {t("Completed Orders", "Completed Orders")}
           </p>
           <p className="mt-0.5 text-xl font-black text-foreground sm:text-2xl">
-            {totalOrdersCount} Orders
+            {totalOrdersCount} {t("Orders", "Orders")}
           </p>
           <p className="mt-1 text-[11px] font-semibold text-muted-foreground">
-            {activeOrders.length} active in workflow
+            {activeOrders.length} {t("active in workflow", "active in workflow")}
           </p>
         </div>
 
@@ -228,14 +230,16 @@ export function DailyAnalyticsSection({
               <TrendingUp className="size-4" strokeWidth={2.5} />
             </span>
             <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-              AOV
+              {t("AOV", "AOV")}
             </span>
           </div>
           <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Avg Order Value
+            {t("Avg Order Value", "Avg Order Value")}
           </p>
           <p className="mt-0.5 text-xl font-black text-foreground sm:text-2xl">{inr(avgOrderValue)}</p>
-          <p className="mt-1 text-[11px] font-semibold text-muted-foreground">Per completed booking</p>
+          <p className="mt-1 text-[11px] font-semibold text-muted-foreground">
+            {t("Per completed booking", "Per completed booking")}
+          </p>
         </div>
 
         {/* Metric 4: Fulfillment SLA */}
@@ -245,15 +249,17 @@ export function DailyAnalyticsSection({
               <Zap className="size-4" strokeWidth={2.5} />
             </span>
             <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-              99.4% SLA
+              {t("99.4% SLA", "99.4% SLA")}
             </span>
           </div>
           <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Turnaround Speed
+            {t("Turnaround Speed", "Turnaround Speed")}
           </p>
-          <p className="mt-0.5 text-xl font-black text-foreground sm:text-2xl">~2.4 hrs</p>
+          <p className="mt-0.5 text-xl font-black text-foreground sm:text-2xl">
+            {t("~2.4 hrs", "~2.4 hrs")}
+          </p>
           <p className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-            Express & Standard on-time
+            {t("Express & Standard on-time", "Express & Standard on-time")}
           </p>
         </div>
       </div>
@@ -268,13 +274,21 @@ export function DailyAnalyticsSection({
                 <BarChart3 className="size-4" />
               </span>
               <h3 className="text-base font-black tracking-tight text-foreground">
-                {metricMode === "revenue" ? "Daily Revenue Trend (₹)" : "Daily Order Volume"}
+                {metricMode === "revenue"
+                  ? t("Daily Revenue Trend (₹)", "Daily Revenue Trend (₹)")
+                  : t("Daily Order Volume", "Daily Order Volume")}
               </h3>
             </div>
             <p className="mt-1 text-xs font-semibold text-muted-foreground">
               {metricMode === "revenue"
-                ? "Daily gross revenue and settlement distribution over time"
-                : "Real-time count of customer orders received per day"}
+                ? t(
+                    "Daily gross revenue and settlement distribution over time",
+                    "Daily gross revenue and settlement distribution over time"
+                  )
+                : t(
+                    "Real-time count of customer orders received per day",
+                    "Real-time count of customer orders received per day"
+                  )}
             </p>
           </div>
 
@@ -290,7 +304,7 @@ export function DailyAnalyticsSection({
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Revenue (₹)
+                {t("Revenue (₹)", "Revenue (₹)")}
               </button>
               <button
                 type="button"
@@ -301,7 +315,7 @@ export function DailyAnalyticsSection({
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Orders
+                {t("Orders", "Orders")}
               </button>
             </div>
 
@@ -316,7 +330,7 @@ export function DailyAnalyticsSection({
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                7 Days
+                {t("7 Days", "7 Days")}
               </button>
               <button
                 type="button"
@@ -327,7 +341,7 @@ export function DailyAnalyticsSection({
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                14 Days
+                {t("14 Days", "14 Days")}
               </button>
             </div>
           </div>
@@ -414,11 +428,14 @@ export function DailyAnalyticsSection({
                 }`}
               />
               <span className="font-bold text-foreground">
-                {metricMode === "revenue" ? "Gross Daily Earnings" : "Customer Orders Placed"}
+                {metricMode === "revenue"
+                  ? t("Gross Daily Earnings", "Gross Daily Earnings")
+                  : t("Customer Orders Placed", "Customer Orders Placed")}
               </span>
             </div>
             <span className="text-muted-foreground font-semibold">
-              Peak: {metricMode === "revenue" ? inr(maxRevenue) : `${maxOrders} Orders`}
+              {t("Peak:", "Peak:")}{" "}
+              {metricMode === "revenue" ? inr(maxRevenue) : `${maxOrders} ${t("Orders", "Orders")}`}
             </span>
           </div>
 
@@ -427,7 +444,8 @@ export function DailyAnalyticsSection({
             onClick={() => navigate({ to: partnerRoutes.analytics })}
             className="flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
           >
-            Open Comprehensive Analytics Dashboard <ArrowRight className="size-3.5" />
+            {t("Open Comprehensive Analytics Dashboard", "Open Comprehensive Analytics Dashboard")}{" "}
+            <ArrowRight className="size-3.5" />
           </button>
         </div>
       </div>
@@ -440,21 +458,24 @@ export function DailyAnalyticsSection({
               <Sparkles className="size-4" />
             </span>
             <h4 className="text-sm font-black tracking-tight text-foreground">
-              Top Booked Services & Category Velocity
+              {t("Top Booked Services & Category Velocity", "Top Booked Services & Category Velocity")}
             </h4>
           </div>
           <span className="text-[11px] font-semibold text-muted-foreground">
-            Live Rate Card Share
+            {t("Live Rate Card Share", "Live Rate Card Share")}
           </span>
         </div>
 
         {topServices.length === 0 ? (
           <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 bg-muted/20 py-8 text-center">
             <p className="text-xs font-bold text-muted-foreground">
-              No completed service orders yet
+              {t("No completed service orders yet", "No completed service orders yet")}
             </p>
             <p className="mt-0.5 text-[11px] text-muted-foreground/80">
-              Service velocity will appear automatically as orders are delivered.
+              {t(
+                "Service velocity will appear automatically as orders are delivered.",
+                "Service velocity will appear automatically as orders are delivered."
+              )}
             </p>
           </div>
         ) : (
@@ -471,10 +492,10 @@ export function DailyAnalyticsSection({
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black text-foreground truncate pr-2">
-                        {service.name}
+                        {t(service.name, service.name)}
                       </span>
                       <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                        {service.count} booked
+                        {service.count} {t("booked", "booked")}
                       </span>
                     </div>
                     <p className="mt-1 text-sm font-extrabold text-foreground">

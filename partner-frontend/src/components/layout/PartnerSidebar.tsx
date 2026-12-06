@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { partnerRoutes } from "../../navigation/partner-routes";
 import { usePartnerOrders } from "../../context/PartnerOrdersContext";
 import { playPartnerOrderAlertChime } from "../../lib/partner-order-alert-sound";
+import { useLanguage } from "../../lib/i18n";
 
 export function PartnerSidebar({
   shopName,
@@ -41,6 +42,7 @@ export function PartnerSidebar({
   onLogout?: () => void;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { t } = useLanguage();
   const [collapsed, setCollapsed] = useState(false);
 
   // Active bookings count for live Orders badge
@@ -58,9 +60,9 @@ export function PartnerSidebar({
   const handleTestChime = () => {
     try {
       playPartnerOrderAlertChime();
-      toast.success("Order alert buzzer test ringing!");
+      toast.success(t("Order alert buzzer test ringing!", "Order alert buzzer test ringing!"));
     } catch {
-      toast.error("Could not play sound. Please click anywhere to enable audio.");
+      toast.error(t("Could not play sound. Please click anywhere to enable audio.", "Could not play sound. Please click anywhere to enable audio."));
     }
   };
 
@@ -68,7 +70,7 @@ export function PartnerSidebar({
   const navItems = [
     {
       id: "orders",
-      label: "Live Orders",
+      label: t("Live Orders", "Live Orders"),
       icon: ShoppingBag,
       to: partnerRoutes.orders,
       badge: activeOrdersCount > 0 ? activeOrdersCount : undefined,
@@ -77,49 +79,49 @@ export function PartnerSidebar({
     },
     {
       id: "services",
-      label: "Rate Card & Menu",
+      label: t("Rate Card & Menu", "Rate Card & Menu"),
       icon: Sparkles,
       to: partnerRoutes.services,
       isActive: pathname.startsWith("/services"),
     },
     {
       id: "reporting",
-      label: "Analytics & Trends",
+      label: t("Analytics & Trends", "Analytics & Trends"),
       icon: BarChart3,
       to: partnerRoutes.analytics,
       isActive: pathname === partnerRoutes.analytics,
     },
     {
       id: "finance",
-      label: "Wallet & Payouts",
+      label: t("Wallet & Payouts", "Wallet & Payouts"),
       icon: Wallet,
       to: partnerRoutes.earnings,
       isActive: pathname === partnerRoutes.earnings || pathname === partnerRoutes.wallet,
     },
     {
       id: "outlet_info",
-      label: "Outlet Profile",
+      label: t("Outlet Profile", "Outlet Profile"),
       icon: Store,
       to: partnerRoutes.shop,
       isActive: pathname === partnerRoutes.shop,
     },
     {
       id: "reviews",
-      label: "Customer Reviews",
+      label: t("Customer Reviews", "Customer Reviews"),
       icon: MessageSquare,
       to: partnerRoutes.reviews,
       isActive: pathname === partnerRoutes.reviews,
     },
     {
       id: "settings",
-      label: "Store Settings",
+      label: t("Store Settings", "Store Settings"),
       icon: Settings2,
       to: partnerRoutes.settings,
       isActive: pathname === partnerRoutes.settings,
     },
     {
       id: "help",
-      label: "Help Centre",
+      label: t("Help Centre", "Help Centre"),
       icon: HelpCircle,
       to: partnerRoutes.help,
       isActive: pathname === partnerRoutes.help,
@@ -195,9 +197,9 @@ export function PartnerSidebar({
           >
             <div className="flex items-center gap-2">
               <Volume2 className="size-3.5 text-zinc-500" />
-              <span>Test Audio Buzzer</span>
+              <span>{t("Test Audio Buzzer", "Test Audio Buzzer")}</span>
             </div>
-            <span className="text-[10px] text-zinc-400">Ring</span>
+            <span className="text-[10px] text-zinc-400">{t("Ring", "Ring")}</span>
           </button>
 
           {/* Online / Offline Status Indicator */}
@@ -208,7 +210,11 @@ export function PartnerSidebar({
                   }`}
               />
               <span className="text-[11px] font-bold text-zinc-800 truncate">
-                {isOnline ? "Store Online" : countdownLabel ? `Paused (${countdownLabel})` : "Store Offline"}
+                {isOnline
+                  ? t("Store Online", "Store Online")
+                  : countdownLabel
+                    ? `${t("Paused", "Paused")} (${countdownLabel})`
+                    : t("Store Offline", "Store Offline")}
               </span>
             </div>
 

@@ -3,6 +3,7 @@ import { BadgeCheck, Bell, ChevronDown, UserRound } from "lucide-react";
 
 import { partnerRoutes } from "../../navigation/partner-routes";
 import type { DashboardShop } from "./DashboardCards";
+import { useLanguage } from "@/lib/i18n";
 
 /**
  * Sprint 3.2 — Partner dashboard top header.
@@ -17,6 +18,7 @@ export function DashboardHeader({
   isOnline: boolean;
   onToggleOnline: () => void;
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   return (
@@ -34,7 +36,7 @@ export function DashboardHeader({
               <span className="truncate">{shop.partnerName}</span>
               {shop.isVerified ? (
                 <span className="flex shrink-0 items-center gap-0.5 text-brand-green">
-                  <BadgeCheck className="size-3.5" /> Verified
+                  <BadgeCheck className="size-3.5" /> {t("Verified", "Verified")}
                 </span>
               ) : null}
             </p>
@@ -46,7 +48,7 @@ export function DashboardHeader({
 
           <button
             type="button"
-            aria-label="Notifications"
+            aria-label={t("Notifications", "Notifications")}
             onClick={() => navigate({ to: partnerRoutes.notifications })}
             className="relative flex size-10 items-center justify-center rounded-2xl bg-muted text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.94]"
           >
@@ -60,7 +62,7 @@ export function DashboardHeader({
 
           <button
             type="button"
-            aria-label="Profile"
+            aria-label={t("Profile", "Profile")}
             onClick={() => navigate({ to: partnerRoutes.profile })}
             className="flex items-center gap-1 rounded-2xl bg-muted px-2 py-2 text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.94]"
           >
@@ -74,12 +76,13 @@ export function DashboardHeader({
 }
 
 function OnlineToggle({ isOnline, onToggle }: { isOnline: boolean; onToggle: () => void }) {
+  const { t } = useLanguage();
   return (
     <button
       type="button"
       role="switch"
       aria-checked={isOnline}
-      aria-label="Online status"
+      aria-label={t("Online status", "Online status")}
       onClick={onToggle}
       className={`flex items-center gap-2 rounded-full px-2 py-1.5 transition-all duration-300 active:scale-[0.95] ${
         isOnline ? "bg-secondary/15" : "bg-muted"
@@ -99,7 +102,7 @@ function OnlineToggle({ isOnline, onToggle }: { isOnline: boolean; onToggle: () 
           isOnline ? "text-brand-green" : "text-muted-foreground"
         }`}
       >
-        {isOnline ? "Online" : "Offline"}
+        {isOnline ? t("Online", "Online") : t("Offline", "Offline")}
       </span>
     </button>
   );

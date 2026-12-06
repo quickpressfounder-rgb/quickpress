@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import type { ManagedOrder } from "../../data/partner-orders-mock";
 import { inr } from "../../lib/currency";
 import { createWalkInOrder } from "../../api/partner/partner-orders-api";
+import { useLanguage } from "@/lib/i18n";
 
 interface WalkInOrderModalProps {
   onClose: () => void;
@@ -40,6 +41,7 @@ const SERVICE_TIERS = [
 ];
 
 export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalProps) {
+  const { t } = useLanguage();
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [selectedService, setSelectedService] = useState("wash_iron");
@@ -86,15 +88,19 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim()) {
-      toast.error("Please enter customer name");
+      toast.error(t("Please enter customer name", "Please enter customer name"));
       return;
     }
     if (customerPhone.trim().length < 10) {
-      toast.error("Please enter a valid 10-digit mobile number");
+      toast.error(
+        t("Please enter a valid 10-digit mobile number", "Please enter a valid 10-digit mobile number")
+      );
       return;
     }
     if (totalGarments === 0) {
-      toast.error("Please add at least 1 garment to the order");
+      toast.error(
+        t("Please add at least 1 garment to the order", "Please add at least 1 garment to the order")
+      );
       return;
     }
 
@@ -179,12 +185,18 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
         assignedRider: null,
       };
 
-      toast.success(`Walk-In Order #${effectiveOrder.code} Created!`, {
-        description: `Thermal Tag: ${tagCode} • Total: ${inr(computedTotal)} (${paymentMode.toUpperCase()})`,
-      });
+      toast.success(
+        `${t("Walk-In Order", "Walk-In Order")} #${effectiveOrder.code} ${t("Created!", "Created!")}`,
+        {
+          description: `${t("Thermal Tag:", "Thermal Tag:")} ${tagCode} • ${t("Total:", "Total:")} ${inr(computedTotal)} (${paymentMode.toUpperCase()})`,
+        }
+      );
       onOrderCreated(effectiveOrder);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to save walk-in order to database");
+      toast.error(
+        err?.message ||
+          t("Failed to save walk-in order to database", "Failed to save walk-in order to database")
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -206,16 +218,20 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
             </span>
             <div>
               <h2 className="text-base font-black text-slate-950">
-                New Counter Walk-In Order
+                {t("New Counter Walk-In Order", "New Counter Walk-In Order")}
               </h2>
               <p className="text-xs text-slate-500 font-medium">
-                Offline customer intake & instant thermal bag tagging
+                {t(
+                  "Offline customer intake & instant thermal bag tagging",
+                  "Offline customer intake & instant thermal bag tagging"
+                )}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label={t("Close dialog", "Close dialog")}
             className="flex size-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
           >
             <X className="size-5" />
@@ -227,14 +243,14 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-black uppercase tracking-wider text-slate-700 block mb-1.5">
-                Customer Name *
+                {t("Customer Name *", "Customer Name *")}
               </label>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Ramesh Sharma"
+                  placeholder={t("e.g. Ramesh Sharma", "e.g. Ramesh Sharma")}
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   className="w-full rounded-2xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
@@ -244,7 +260,7 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
 
             <div>
               <label className="text-xs font-black uppercase tracking-wider text-slate-700 block mb-1.5">
-                Mobile Number *
+                {t("Mobile Number *", "Mobile Number *")}
               </label>
               <div className="relative">
                 <Phone className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
@@ -252,7 +268,7 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
                   type="tel"
                   required
                   maxLength={10}
-                  placeholder="98XXXXXXXX"
+                  placeholder={t("98XXXXXXXX", "98XXXXXXXX")}
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ""))}
                   className="w-full rounded-2xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
@@ -264,7 +280,7 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
           {/* Service Tier Selection */}
           <div>
             <label className="text-xs font-black uppercase tracking-wider text-slate-700 block mb-1.5">
-              Service Selected
+              {t("Service Selected", "Service Selected")}
             </label>
             <div className="grid grid-cols-2 gap-2">
               {SERVICE_TIERS.map((tier) => (
@@ -278,7 +294,7 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
                       : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-bold"
                   }`}
                 >
-                  <p className="text-xs leading-none">{tier.label}</p>
+                  <p className="text-xs leading-none">{t(tier.label, tier.label)}</p>
                 </button>
               ))}
             </div>
@@ -286,7 +302,9 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
 
           {/* Intake Calculation Mode: Garments vs Weight */}
           <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-            <span className="text-[11px] font-bold text-slate-500">Calculate By:</span>
+            <span className="text-[11px] font-bold text-slate-500">
+              {t("Calculate By:", "Calculate By:")}
+            </span>
             <button
               type="button"
               onClick={() => setOrderMode("garments")}
@@ -296,7 +314,7 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
               }`}
             >
-              Piece Count ({totalGarments})
+              {t("Piece Count", "Piece Count")} ({totalGarments})
             </button>
             <button
               type="button"
@@ -308,7 +326,9 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
               }`}
             >
               <Scale className="size-3" />
-              <span>Weight ({weightKg} Kg)</span>
+              <span>
+                {t("Weight", "Weight")} ({weightKg} {t("Kg", "Kg")})
+              </span>
             </button>
           </div>
 
@@ -316,9 +336,11 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-black uppercase tracking-wider text-slate-700">
-                  Laundry Weight (Kg)
+                  {t("Laundry Weight (Kg)", "Laundry Weight (Kg)")}
                 </label>
-                <span className="text-xs font-black text-blue-600">Rate: ₹{ratePerKg}/Kg</span>
+                <span className="text-xs font-black text-blue-600">
+                  {t("Rate:", "Rate:")} ₹{ratePerKg}/{t("Kg", "Kg")}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -327,23 +349,26 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
                   step="0.5"
                   value={weightKg || ""}
                   onChange={(e) => setWeightKg(Math.max(0, parseFloat(e.target.value) || 0))}
-                  placeholder="Enter laundry weight in Kg..."
+                  placeholder={t("Enter laundry weight in Kg...", "Enter laundry weight in Kg...")}
                   className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-black text-slate-900 focus:outline-none focus:border-blue-600"
                 />
-                <span className="text-xs font-black text-slate-600">Kg</span>
+                <span className="text-xs font-black text-slate-600">{t("Kg", "Kg")}</span>
               </div>
               <p className="text-[11px] text-slate-500 font-medium">
-                Live calculation: {weightKg} Kg × ₹{ratePerKg}/Kg × {currentMult} = <span className="font-bold text-slate-900">{inr(computedWeightTotal)}</span>
+                {t("Live calculation:", "Live calculation:")} {weightKg} {t("Kg", "Kg")} × ₹{ratePerKg}/{t("Kg", "Kg")} × {currentMult} ={" "}
+                <span className="font-bold text-slate-900">{inr(computedWeightTotal)}</span>
               </p>
             </div>
           ) : (
             <div>
               <label className="text-xs font-black uppercase tracking-wider text-slate-700 block mb-1.5">
-                Garments & Quantities ({totalGarments} items)
+                {t("Garments & Quantities", "Garments & Quantities")} ({totalGarments}{" "}
+                {t("items", "items")})
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {COMMON_GARMENTS.map((item) => {
                   const qty = quantities[item.id] || 0;
+                  const shortName = item.name.split("/")[0] || item.name;
                   return (
                     <div
                       key={item.id}
@@ -352,10 +377,10 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
                       <div className="min-w-0 pr-1">
                         <p className="font-bold text-slate-900 truncate">
                           <span className="mr-1">{item.icon}</span>
-                          {item.name.split("/")[0]}
+                          {t(shortName.trim(), shortName.trim())}
                         </p>
                         <p className="text-[10px] text-slate-500 font-semibold">
-                          ₹{Math.round(item.price * currentMult)}/pc
+                          ₹{Math.round(item.price * currentMult)}/{t("pc", "pc")}
                         </p>
                       </div>
 
@@ -388,13 +413,13 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
           {/* Payment Method */}
           <div>
             <label className="text-xs font-black uppercase tracking-wider text-slate-700 block mb-1.5">
-              Payment Status
+              {t("Payment Status", "Payment Status")}
             </label>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: "cash", label: "Cash Paid" },
-                { id: "upi", label: "UPI / QR Paid" },
-                { id: "unpaid", label: "Pay on Pickup" },
+                { id: "cash", label: t("Cash Paid", "Cash Paid") },
+                { id: "upi", label: t("UPI / QR Paid", "UPI / QR Paid") },
+                { id: "unpaid", label: t("Pay on Pickup", "Pay on Pickup") },
               ].map((pm) => (
                 <button
                   type="button"
@@ -420,7 +445,7 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
               </span>
               <div>
                 <p className="text-[11px] font-black uppercase tracking-wider text-blue-900">
-                  Total Payable Amount
+                  {t("Total Payable Amount", "Total Payable Amount")}
                 </p>
                 <p className="text-lg font-black text-blue-950">
                   {inr(computedTotal)}
@@ -428,7 +453,7 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
               </div>
             </div>
             <span className="rounded-full bg-white border border-blue-200 px-3 py-1 text-xs font-black text-blue-700 shadow-2xs">
-              {totalGarments} Garments
+              {totalGarments} {t("Garments", "Garments")}
             </span>
           </div>
 
@@ -439,7 +464,7 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
               onClick={onClose}
               className="rounded-2xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors"
             >
-              Cancel
+              {t("Cancel", "Cancel")}
             </button>
             <button
               type="submit"
@@ -447,7 +472,11 @@ export function WalkInOrderModal({ onClose, onOrderCreated }: WalkInOrderModalPr
               className="inline-flex items-center gap-2 rounded-2xl border-2 border-black bg-zinc-950 px-6 py-2.5 text-xs font-black text-white shadow-xs hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="size-4" />
-              <span>{isSubmitting ? "Creating..." : "Confirm & Create Order"}</span>
+              <span>
+                {isSubmitting
+                  ? t("Creating...", "Creating...")
+                  : t("Confirm & Create Order", "Confirm & Create Order")}
+              </span>
             </button>
           </div>
         </form>

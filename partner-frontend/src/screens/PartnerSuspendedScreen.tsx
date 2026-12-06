@@ -25,8 +25,10 @@ import { apiGetJson, apiPostJson } from "@/api/core/transport";
 import { usePartnerContext } from "../context/PartnerContext";
 import { partnerRoutes } from "../navigation/partner-routes";
 import { formatPartnerId } from "../lib/format-ids";
+import { useLanguage } from "../lib/i18n";
 
 export function PartnerSuspendedScreen() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const { session, signIn, signOut } = usePartnerContext();
 
@@ -73,7 +75,12 @@ export function PartnerSuspendedScreen() {
             status: "active",
           });
         }
-        toast.success("Your Partner Store is now ACTIVE! Redirecting to Dashboard...");
+        toast.success(
+          t(
+            "Your Partner Store is now ACTIVE! Redirecting to Dashboard...",
+            "Your Partner Store is now ACTIVE! Redirecting to Dashboard..."
+          )
+        );
         setTimeout(() => navigate({ to: partnerRoutes.dashboard }), 600);
       }
     } catch {
@@ -96,17 +103,33 @@ export function PartnerSuspendedScreen() {
   const handleAppealSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!appealText.trim()) {
-      toast.error("Please provide an explanation for your store appeal.");
+      toast.error(
+        t(
+          "Please provide an explanation for your store appeal.",
+          "Please provide an explanation for your store appeal."
+        )
+      );
       return;
     }
     setSubmittingAppeal(true);
     try {
       await apiPostJson("/api/partner/appeal", { reason: appealText });
-      toast.success("Store appeal submitted successfully! Trust & Safety team has been notified.");
+      toast.success(
+        t(
+          "Store appeal submitted successfully! Trust & Safety team has been notified.",
+          "Store appeal submitted successfully! Trust & Safety team has been notified."
+        )
+      );
       setAppealText("");
       await fetchSuspensionDetails(true);
     } catch (err: any) {
-      toast.error(err.message || "Failed to submit appeal. Please try again.");
+      toast.error(
+        err.message ||
+          t(
+            "Failed to submit appeal. Please try again.",
+            "Failed to submit appeal. Please try again."
+          )
+      );
     } finally {
       setSubmittingAppeal(false);
     }
@@ -115,7 +138,9 @@ export function PartnerSuspendedScreen() {
   const handleCopyId = () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(partnerId);
-      toast.success("Partner ID copied to clipboard!");
+      toast.success(
+        t("Partner ID copied to clipboard!", "Partner ID copied to clipboard!")
+      );
     }
   };
 
@@ -151,14 +176,17 @@ export function PartnerSuspendedScreen() {
 
             <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 px-3.5 py-1 text-[11px] font-black uppercase tracking-wider text-rose-400 border border-rose-500/30">
               <AlertTriangle className="size-3.5" />
-              Partner Store Suspended
+              {t("Partner Store Suspended", "Partner Store Suspended")}
             </span>
 
             <h1 className="mt-3 text-2xl font-black tracking-tight text-white sm:text-3xl">
-              Store Operations Suspended
+              {t("Store Operations Suspended", "Store Operations Suspended")}
             </h1>
             <p className="mt-2 text-xs font-medium leading-relaxed text-slate-400 max-w-sm mx-auto">
-              Your store ordering, public catalog visibility, and payout disbursements have been temporarily halted by Operations Trust &amp; Safety.
+              {t(
+                "Your store ordering, public catalog visibility, and payout disbursements have been temporarily halted by Operations Trust & Safety.",
+                "Your store ordering, public catalog visibility, and payout disbursements have been temporarily halted by Operations Trust & Safety."
+              )}
             </p>
           </div>
 
@@ -167,7 +195,7 @@ export function PartnerSuspendedScreen() {
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                  Store Name &amp; Partner ID
+                  {t("Store Name & Partner ID", "Store Name & Partner ID")}
                 </p>
                 <p className="mt-0.5 font-mono text-base font-black text-white tracking-wide">
                   {profileData?.businessName || session?.businessName || partnerId}
@@ -179,24 +207,27 @@ export function PartnerSuspendedScreen() {
                 className="flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-700 active:scale-95 transition-all"
               >
                 <Copy className="size-3.5" />
-                <span>Copy</span>
+                <span>{t("Copy", "Copy")}</span>
               </button>
             </div>
 
             <div className="mt-4 space-y-2">
               <p className="text-[10px] font-black uppercase tracking-wider text-rose-400">
-                Reason for Suspension
+                {t("Reason for Suspension", "Reason for Suspension")}
               </p>
               <div className="rounded-2xl border border-rose-900/50 bg-rose-950/30 p-3.5 text-xs font-semibold text-rose-200 leading-snug">
                 {profileData?.suspensionReason ||
-                  "Store under review due to SLA guidelines breach or compliance standards check."}
+                  t(
+                    "Store under review due to SLA guidelines breach or compliance standards check.",
+                    "Store under review due to SLA guidelines breach or compliance standards check."
+                  )}
               </div>
             </div>
 
             <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-3 text-[11px] text-slate-400 font-medium">
-              <span>Current Status</span>
+              <span>{t("Current Status", "Current Status")}</span>
               <span className="font-bold text-rose-400 uppercase tracking-wider">
-                Store Inactive &amp; Locked
+                {t("Store Inactive & Locked", "Store Inactive & Locked")}
               </span>
             </div>
           </div>
@@ -209,16 +240,25 @@ export function PartnerSuspendedScreen() {
                   <Clock3 className="size-6 animate-pulse" />
                 </span>
                 <h3 className="mt-3 text-base font-black text-white">
-                  Store Appeal Under Review ⏳
+                  {t(
+                    "Store Appeal Under Review ⏳",
+                    "Store Appeal Under Review ⏳"
+                  )}
                 </h3>
                 <p className="mt-1.5 text-xs font-medium text-slate-400 leading-relaxed max-w-md mx-auto">
-                  Your store appeal has been recorded and submitted to the Trust &amp; Safety committee. We review appeals within 24 hours. Your store will remain inactive until reviewed and approved.
+                  {t(
+                    "Your store appeal has been recorded and submitted to the Trust & Safety committee. We review appeals within 24 hours. Your store will remain inactive until reviewed and approved.",
+                    "Your store appeal has been recorded and submitted to the Trust & Safety committee. We review appeals within 24 hours. Your store will remain inactive until reviewed and approved."
+                  )}
                 </p>
 
                 {profileData?.appealDetails && (
                   <div className="mt-3.5 rounded-2xl border border-slate-800 bg-slate-900/80 p-3 text-left">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Your Submitted Explanation:
+                      {t(
+                        "Your Submitted Explanation:",
+                        "Your Submitted Explanation:"
+                      )}
                     </p>
                     <p className="mt-1 text-xs text-slate-200 italic font-normal">
                       &quot;{profileData.appealDetails}&quot;
@@ -233,7 +273,11 @@ export function PartnerSuspendedScreen() {
                   className="mt-4 inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-black text-white shadow-sm hover:bg-slate-700 active:scale-95 transition-all"
                 >
                   <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
-                  <span>{refreshing ? "Checking..." : "Refresh Status"}</span>
+                  <span>
+                    {refreshing
+                      ? t("Checking...", "Checking...")
+                      : t("Refresh Status", "Refresh Status")}
+                  </span>
                 </button>
               </div>
             ) : (
@@ -243,18 +287,27 @@ export function PartnerSuspendedScreen() {
                     <Sparkles className="size-4" />
                   </span>
                   <h3 className="text-sm font-black text-white">
-                    Submit Appeal to Operations Team
+                    {t(
+                      "Submit Appeal to Operations Team",
+                      "Submit Appeal to Operations Team"
+                    )}
                   </h3>
                 </div>
                 <p className="mt-1 text-xs text-slate-400">
-                  If you believe this suspension is in error or you have resolved the SLA / store issue, submit an explanation below for reconsideration.
+                  {t(
+                    "If you believe this suspension is in error or you have resolved the SLA / store issue, submit an explanation below for reconsideration.",
+                    "If you believe this suspension is in error or you have resolved the SLA / store issue, submit an explanation below for reconsideration."
+                  )}
                 </p>
 
                 <textarea
                   rows={3}
                   value={appealText}
                   onChange={(e) => setAppealText(e.target.value)}
-                  placeholder="Explain your situation clearly (e.g. why SLA delay occurred or corrective actions taken)..."
+                  placeholder={t(
+                    "Explain your situation clearly (e.g. why SLA delay occurred or corrective actions taken)...",
+                    "Explain your situation clearly (e.g. why SLA delay occurred or corrective actions taken)..."
+                  )}
                   className="mt-3 w-full rounded-2xl border border-slate-700 bg-slate-900 p-3.5 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-hidden"
                 />
 
@@ -268,7 +321,12 @@ export function PartnerSuspendedScreen() {
                   ) : (
                     <Send className="size-4" />
                   )}
-                  <span>Submit Store Appeal for Review</span>
+                  <span>
+                    {t(
+                      "Submit Store Appeal for Review",
+                      "Submit Store Appeal for Review"
+                    )}
+                  </span>
                 </button>
               </form>
             )}
@@ -278,7 +336,7 @@ export function PartnerSuspendedScreen() {
         {/* 24/7 Help & Support Actions */}
         <div className="mt-8 space-y-3">
           <p className="text-center text-[10px] font-black uppercase tracking-widest text-slate-500">
-            Need Immediate Help?
+            {t("Need Immediate Help?", "Need Immediate Help?")}
           </p>
 
           <div className="space-y-2.5">
@@ -288,7 +346,12 @@ export function PartnerSuspendedScreen() {
               className="flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/10 px-4 py-3.5 text-xs font-black text-amber-300 hover:bg-amber-400/20 active:scale-[0.98] transition-all shadow-md"
             >
               <Store className="size-4" />
-              <span>Update Store Details &amp; Re-Submit Documents / पुनः सुधारें</span>
+              <span>
+                {t(
+                  "Update Store Details & Re-Submit Documents / पुनः सुधारें",
+                  "Update Store Details & Re-Submit Documents / पुनः सुधारें"
+                )}
+              </span>
             </button>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -299,7 +362,7 @@ export function PartnerSuspendedScreen() {
               className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-3 py-3 text-xs font-black text-white shadow-md hover:bg-emerald-700 active:scale-[0.98] transition-all"
             >
               <MessageCircle className="size-4" />
-              <span>WhatsApp Support</span>
+              <span>{t("WhatsApp Support", "WhatsApp Support")}</span>
             </button>
 
             {/* Helpline */}
@@ -308,7 +371,7 @@ export function PartnerSuspendedScreen() {
               className="flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-3 py-3 text-xs font-black text-slate-200 hover:bg-slate-700 active:scale-[0.98] transition-all"
             >
               <Phone className="size-4" />
-              <span>Call Helpline</span>
+              <span>{t("Call Helpline", "Call Helpline")}</span>
             </a>
             </div>
           </div>
@@ -321,7 +384,9 @@ export function PartnerSuspendedScreen() {
               className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-rose-400 transition-colors"
             >
               <LogOut className="size-3.5" />
-              <span>Log Out &amp; Switch Account</span>
+              <span>
+                {t("Log Out & Switch Account", "Log Out & Switch Account")}
+              </span>
             </button>
           </div>
         </div>

@@ -16,6 +16,7 @@ import { FormField, SelectField, TextAreaField } from "../PartnerFormPrimitives"
 import { BUSINESS_TYPES, type ShopProfile } from "../../data/partner-shop-mock";
 import { usePartnerShop, type ShopEditableFields } from "../../context/PartnerShopContext";
 import { compressImage } from "../../lib/image-compression";
+import { useLanguage } from "../../lib/i18n";
 import { ShopSheet } from "./ShopSheet";
 
 type Errors = Partial<Record<keyof ShopEditableFields, string>>;
@@ -33,6 +34,7 @@ export function ShopEditSheet({
   onClose: () => void;
   onSave: (next: Partial<ShopProfile>) => Promise<void> | void;
 }) {
+  const { t } = useLanguage();
   const { uploadLogo, uploadBanner } = usePartnerShop();
 
   const baseProfile = profile || {
@@ -108,10 +110,10 @@ export function ShopEditSheet({
         const url = await uploadBanner(dataUrl);
         setBannerPreview(url);
       }
-      toast.success("Store banner uploaded successfully!");
+      toast.success(t("Store banner uploaded successfully!", "Store banner uploaded successfully!"));
     } catch (err) {
       console.error("Banner upload error:", err);
-      toast.error(err instanceof Error ? err.message : "Failed to upload banner");
+      toast.error(err instanceof Error ? t(err.message, err.message) : t("Failed to upload banner", "Failed to upload banner"));
     } finally {
       setUploadingBanner(false);
       if (bannerInputRef.current) bannerInputRef.current.value = "";
@@ -133,10 +135,10 @@ export function ShopEditSheet({
         const url = await uploadLogo(dataUrl);
         setLogoPreview(url);
       }
-      toast.success("Shop logo uploaded successfully!");
+      toast.success(t("Shop logo uploaded successfully!", "Shop logo uploaded successfully!"));
     } catch (err) {
       console.error("Logo upload error:", err);
-      toast.error(err instanceof Error ? err.message : "Failed to upload logo");
+      toast.error(err instanceof Error ? t(err.message, err.message) : t("Failed to upload logo", "Failed to upload logo"));
     } finally {
       setUploadingLogo(false);
       if (logoInputRef.current) logoInputRef.current.value = "";
@@ -145,16 +147,17 @@ export function ShopEditSheet({
 
   const submit = async () => {
     const next: Errors = {};
-    if (form.name.trim().length < 2) next.name = "Shop name needs at least 2 characters";
+    if (form.name.trim().length < 2)
+      next.name = t("Shop name needs at least 2 characters", "Shop name needs at least 2 characters");
     if (form.description.trim().length > 0 && form.description.trim().length < 5)
-      next.description = "Add at least 5 characters";
+      next.description = t("Add at least 5 characters", "Add at least 5 characters");
     if (
       form.contactNumber.trim() &&
       !/^\+?\d{10,13}$/.test(form.contactNumber.replace(/[\s-]/g, ""))
     )
-      next.contactNumber = "Enter a valid phone number";
+      next.contactNumber = t("Enter a valid phone number", "Enter a valid phone number");
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
-      next.email = "Enter a valid email";
+      next.email = t("Enter a valid email", "Enter a valid email");
 
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -172,7 +175,7 @@ export function ShopEditSheet({
         ...(logoPreview ? { logo: logoPreview, logoUrl: logoPreview } : {}),
       });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save changes");
+      toast.error(err instanceof Error ? t(err.message, err.message) : t("Failed to save changes", "Failed to save changes"));
     } finally {
       setIsSaving(false);
     }
@@ -181,8 +184,11 @@ export function ShopEditSheet({
   return (
     <ShopSheet
       open={open}
-      title="Edit Shop Details"
-      subtitle="Update store photos, identity & customer visible details"
+      title={t("Edit Shop Details", "Edit Shop Details")}
+      subtitle={t(
+        "Update store photos, identity & customer visible details",
+        "Update store photos, identity & customer visible details"
+      )}
       onClose={onClose}
       footer={
         <div className="flex items-center gap-2">
@@ -191,7 +197,7 @@ export function ShopEditSheet({
             onClick={onClose}
             className="flex-1 rounded-2xl border border-zinc-200 bg-white py-3 text-xs font-bold text-zinc-700 transition-all hover:bg-zinc-50 active:scale-[0.97]"
           >
-            Cancel
+            {t("Cancel", "Cancel")}
           </button>
           <button
             type="button"
@@ -200,7 +206,7 @@ export function ShopEditSheet({
             className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 py-3 text-xs font-black text-white shadow-sm transition-all hover:bg-emerald-700 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
           >
             {isSaving ? <Loader2 className="size-4 animate-spin" /> : null}
-            <span>{isSaving ? "Saving..." : "Save Changes"}</span>
+            <span>{isSaving ? t("Saving...", "Saving...") : t("Save Changes", "Save Changes")}</span>
           </button>
         </div>
       }
@@ -225,10 +231,13 @@ export function ShopEditSheet({
         {/* 1. Visual Store Banner & Logo Upload Block */}
         <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-3.5 shadow-2xs">
           <label className="block text-[11px] font-black uppercase tracking-wider text-zinc-700">
-            Store Banner & Logo
+            {t("Store Banner & Logo", "Store Banner & Logo")}
           </label>
           <p className="mt-0.5 text-[11px] font-medium text-zinc-500">
-            These will be shown to customers on the Customer App storefront
+            {t(
+              "These will be shown to customers on the Customer App storefront",
+              "These will be shown to customers on the Customer App storefront"
+            )}
           </p>
 
           {/* Banner Box */}
@@ -236,13 +245,15 @@ export function ShopEditSheet({
             {bannerPreview ? (
               <img
                 src={bannerPreview}
-                alt="Store Banner"
+                alt={t("Store Banner", "Store Banner")}
                 className="size-full object-cover"
               />
             ) : (
               <div className="flex size-full flex-col items-center justify-center text-zinc-400">
                 <ImageIcon className="size-6 opacity-60" />
-                <span className="mt-1 text-[10px] font-bold">No Banner Selected</span>
+                <span className="mt-1 text-[10px] font-bold">
+                  {t("No Banner Selected", "No Banner Selected")}
+                </span>
               </div>
             )}
 
@@ -258,7 +269,13 @@ export function ShopEditSheet({
               ) : (
                 <Camera className="size-3 text-emerald-600" />
               )}
-              <span>{uploadingBanner ? "Uploading..." : bannerPreview ? "Change Banner" : "Upload Banner"}</span>
+              <span>
+                {uploadingBanner
+                  ? t("Uploading...", "Uploading...")
+                  : bannerPreview
+                    ? t("Change Banner", "Change Banner")
+                    : t("Upload Banner", "Upload Banner")}
+              </span>
             </button>
 
             {/* Logo Avatar Overlap */}
@@ -268,7 +285,7 @@ export function ShopEditSheet({
                   {logoPreview ? (
                     <img
                       src={logoPreview}
-                      alt="Shop Logo"
+                      alt={t("Shop Logo", "Shop Logo")}
                       className="size-full object-cover"
                     />
                   ) : (
@@ -280,7 +297,7 @@ export function ShopEditSheet({
                   type="button"
                   disabled={uploadingLogo}
                   onClick={() => logoInputRef.current?.click()}
-                  title="Change Shop Logo"
+                  title={t("Change Shop Logo", "Change Shop Logo")}
                   className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full bg-amber-400 text-zinc-950 shadow-md ring-2 ring-white transition-all hover:bg-amber-300 active:scale-90 disabled:opacity-50"
                 >
                   {uploadingLogo ? (
@@ -294,65 +311,69 @@ export function ShopEditSheet({
           </div>
 
           <p className="mt-2 text-right text-[10px] font-semibold text-zinc-400">
-            Recommended: 1600x600 for Banner, 500x500 for Logo
+            {t("Recommended: 1600x600 for Banner, 500x500 for Logo", "Recommended: 1600x600 for Banner, 500x500 for Logo")}
           </p>
         </div>
 
         {/* 2. Form Fields */}
         <FormField
           id="shop-name"
-          label="Shop Name"
+          label={t("Shop Name", "Shop Name")}
           icon={Store}
           value={form.name}
           error={errors.name}
-          placeholder="e.g. Shree Krishna Laundry"
+          placeholder={t("e.g. Shree Krishna Laundry", "e.g. Shree Krishna Laundry")}
           onChange={(event) => set("name", event.target.value)}
         />
         <TextAreaField
           id="shop-description"
-          label="Description"
+          label={t("Description", "Description")}
           value={form.description}
           error={errors.description}
-          placeholder="Tell customers what makes your shop different (e.g. 100% Eco-friendly, German Steam Press)"
+          placeholder={t(
+            "Tell customers what makes your shop different (e.g. 100% Eco-friendly, German Steam Press)",
+            "Tell customers what makes your shop different (e.g. 100% Eco-friendly, German Steam Press)"
+          )}
           onChange={(value: string) => set("description", value)}
         />
         <FormField
           id="shop-contact"
-          label="Contact Number"
+          label={t("Contact Number", "Contact Number")}
           icon={Phone}
           prefix="+91"
           inputMode="numeric"
           value={form.contactNumber}
           error={errors.contactNumber}
-          placeholder="10-digit mobile number"
+          placeholder={t("10-digit mobile number", "10-digit mobile number")}
           onChange={(event) => set("contactNumber", event.target.value)}
         />
         <FormField
           id="shop-email"
-          label="Email"
+          label={t("Email", "Email")}
           icon={AtSign}
           type="email"
           value={form.email}
           error={errors.email}
-          placeholder="partner@quickpress.in"
+          placeholder={t("partner@quickpress.in", "partner@quickpress.in")}
           onChange={(event) => set("email", event.target.value)}
         />
         <FormField
           id="shop-gst"
-          label="GST Number"
+          label={t("GST Number", "GST Number")}
           icon={FileText}
           value={form.gstNumber}
           error={errors.gstNumber}
-          hint="15-character GSTIN (Optional)"
+          hint={t("15-character GSTIN (Optional)", "15-character GSTIN (Optional)")}
           placeholder="07AAAAA0000A1Z5"
           onChange={(event) => set("gstNumber", event.target.value)}
         />
         <SelectField
           id="shop-business-type"
-          label="Business Type"
+          label={t("Business Type", "Business Type")}
           icon={Building2}
           value={form.businessType}
           error={errors.businessType}
+          placeholder={t("Select an option", "Select an option")}
           options={BUSINESS_TYPES}
           onChange={(value) => set("businessType", value)}
         />

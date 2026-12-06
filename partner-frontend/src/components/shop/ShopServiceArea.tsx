@@ -1,6 +1,7 @@
 import { Bike, Compass, MapPin, Navigation, Pencil, ShieldCheck, Truck } from "lucide-react";
 
 import type { ServiceArea } from "../../data/partner-shop-mock";
+import { useLanguage } from "../../lib/i18n";
 
 /** Modern service area & coverage summary with PIN codes and edit trigger. */
 export function ShopServiceArea({
@@ -10,33 +11,35 @@ export function ShopServiceArea({
   area: ServiceArea;
   onEdit?: () => void;
 }) {
+  const { t } = useLanguage();
+  const radiusValue = `${area.pickupRadiusKm || 8}.0`;
   const items = [
     {
       icon: MapPin,
-      label: "Registered Hub City",
-      value: area.city || "Operating City",
-      desc: "Primary delivery hub and center",
+      label: t("Registered Hub City", "Registered Hub City"),
+      value: area.city || t("Operating City", "Operating City"),
+      desc: t("Primary delivery hub and center", "Primary delivery hub and center"),
       color: "bg-blue-50 text-blue-600",
     },
     {
       icon: Navigation,
-      label: "Outlet Location / Area",
-      value: area.area || "Store Outlet",
-      desc: "Store physical address sector",
+      label: t("Outlet Location / Area", "Outlet Location / Area"),
+      value: area.area || t("Store Outlet", "Store Outlet"),
+      desc: t("Store physical address sector", "Store physical address sector"),
       color: "bg-emerald-50 text-emerald-600",
     },
     {
       icon: Bike,
-      label: "Customer Pickup Radius",
-      value: `${area.pickupRadiusKm || 8}.0 km`,
-      desc: "Max distance for automated rider pickup",
+      label: t("Customer Pickup Radius", "Customer Pickup Radius"),
+      value: `${area.pickupRadiusKm || 8}.0 ${t("km", "km")}`,
+      desc: t("Max distance for automated rider pickup", "Max distance for automated rider pickup"),
       color: "bg-purple-50 text-purple-600",
     },
     {
       icon: Truck,
-      label: "Delivery SLA Radius",
-      value: `${area.deliveryRadiusKm || 8}.0 km`,
-      desc: "Guaranteed 24h doorstep dropoff zone",
+      label: t("Delivery SLA Radius", "Delivery SLA Radius"),
+      value: `${area.deliveryRadiusKm || 8}.0 ${t("km", "km")}`,
+      desc: t("Guaranteed 24h doorstep dropoff zone", "Guaranteed 24h doorstep dropoff zone"),
       color: "bg-amber-50 text-amber-600",
     },
   ];
@@ -71,7 +74,7 @@ export function ShopServiceArea({
       {area.servicePincodes && area.servicePincodes.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 p-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/50">
           <span className="text-[11px] font-black text-zinc-400 uppercase tracking-wider mr-1">
-            Service PINs:
+            {t("Service PINs:", "Service PINs:")}
           </span>
           {area.servicePincodes.map((pin) => (
             <span
@@ -87,7 +90,13 @@ export function ShopServiceArea({
       <div className="flex items-center justify-between gap-2 rounded-2xl bg-emerald-50 border border-emerald-200/70 p-3 text-xs font-bold text-emerald-800">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <ShieldCheck className="size-4 shrink-0 text-emerald-600" />
-          <span className="truncate">Rider auto-dispatch is active within {area.pickupRadiusKm || 8}.0 km coverage area.</span>
+          <span className="truncate">
+            {t(
+              "Rider auto-dispatch is active within {radius} km coverage area.",
+              { radius: radiusValue },
+              `Rider auto-dispatch is active within ${radiusValue} km coverage area.`
+            )}
+          </span>
         </div>
         {onEdit && (
           <button
@@ -96,7 +105,7 @@ export function ShopServiceArea({
             className="shrink-0 flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-700 active:scale-95 transition-all shadow-2xs cursor-pointer"
           >
             <Pencil className="size-3" />
-            <span>Edit Coverage</span>
+            <span>{t("Edit Coverage", "Edit Coverage")}</span>
           </button>
         )}
       </div>

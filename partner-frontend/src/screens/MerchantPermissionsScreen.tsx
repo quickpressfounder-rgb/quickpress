@@ -34,6 +34,7 @@ import {
   startPartnerOrderAlertRing,
   stopPartnerOrderAlertRing,
 } from "../lib/partner-order-alert-sound";
+import { useLanguage } from "../lib/i18n";
 import { partnerRoutes } from "../navigation/partner-routes";
 
 const STORAGE_KEYS = {
@@ -46,6 +47,7 @@ const STORAGE_KEYS = {
 
 export function MerchantPermissionsScreen() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   const [batteryIgnored, setBatteryIgnored] = useState(() => {
     if (typeof window !== "undefined") {
@@ -164,7 +166,12 @@ export function MerchantPermissionsScreen() {
   const handleAllowBattery = () => {
     setBatteryIgnored(true);
     localStorage.setItem(STORAGE_KEYS.battery, "true");
-    toast.success("Battery optimization disabled for instant order alerts");
+    toast.success(
+      t(
+        "Battery optimization disabled for instant order alerts",
+        "Battery optimization disabled for instant order alerts"
+      )
+    );
     try {
       requestIgnoreBatteryOptimization();
     } catch {}
@@ -173,7 +180,12 @@ export function MerchantPermissionsScreen() {
   const handleAllowNotifications = () => {
     setNotificationsAllowed(true);
     localStorage.setItem(STORAGE_KEYS.notifications, "true");
-    toast.success("Order siren & push notifications enabled");
+    toast.success(
+      t(
+        "Order siren & push notifications enabled",
+        "Order siren & push notifications enabled"
+      )
+    );
     try {
       if (typeof window !== "undefined" && "Notification" in window) {
         Notification.requestPermission();
@@ -185,7 +197,12 @@ export function MerchantPermissionsScreen() {
   const handleAllowOverlay = () => {
     setOverlaysAllowed(true);
     localStorage.setItem(STORAGE_KEYS.overlay, "true");
-    toast.success("Order screen popup overlay enabled");
+    toast.success(
+      t(
+        "Order screen popup overlay enabled",
+        "Order screen popup overlay enabled"
+      )
+    );
     try {
       requestOverlayPermission();
     } catch {}
@@ -194,7 +211,12 @@ export function MerchantPermissionsScreen() {
   const handleAllowLocation = () => {
     setLocationAllowed(true);
     localStorage.setItem(STORAGE_KEYS.location, "true");
-    toast.success("Store GPS location enabled for captains");
+    toast.success(
+      t(
+        "Store GPS location enabled for captains",
+        "Store GPS location enabled for captains"
+      )
+    );
     try {
       if (typeof navigator !== "undefined" && navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
@@ -210,7 +232,9 @@ export function MerchantPermissionsScreen() {
   const handleAllowCamera = () => {
     setCameraAllowed(true);
     localStorage.setItem(STORAGE_KEYS.camera, "true");
-    toast.success("Camera enabled for tag scanning");
+    toast.success(
+      t("Camera enabled for tag scanning", "Camera enabled for tag scanning")
+    );
     try {
       if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
         navigator.mediaDevices.getUserMedia({ video: true }).catch(() => {});
@@ -223,11 +247,16 @@ export function MerchantPermissionsScreen() {
     if (isTestingSound) {
       stopPartnerOrderAlertRing();
       setIsTestingSound(false);
-      toast.info("Audio test stopped.");
+      toast.info(t("Audio test stopped.", "Audio test stopped."));
     } else {
       setIsTestingSound(true);
       startPartnerOrderAlertRing();
-      toast.success("Playing store order alert chime...");
+      toast.success(
+        t(
+          "Playing store order alert chime...",
+          "Playing store order alert chime..."
+        )
+      );
       setTimeout(() => {
         stopPartnerOrderAlertRing();
         setIsTestingSound(false);
@@ -244,40 +273,55 @@ export function MerchantPermissionsScreen() {
   const permissionItems = [
     {
       id: "battery",
-      title: "Background Battery Access",
-      description: "Keep app active to receive new orders instantly even when phone screen is off.",
+      title: t("Background Battery Access", "Background Battery Access"),
+      description: t(
+        "Keep app active to receive new orders instantly even when phone screen is off.",
+        "Keep app active to receive new orders instantly even when phone screen is off."
+      ),
       icon: BatteryCharging,
       isAllowed: batteryIgnored,
       onAllow: handleAllowBattery,
     },
     {
       id: "notifications",
-      title: "Order Siren & Notifications",
-      description: "Play loud commercial ringtone and show push alerts for instant order dispatch.",
+      title: t("Order Siren & Notifications", "Order Siren & Notifications"),
+      description: t(
+        "Play loud commercial ringtone and show push alerts for instant order dispatch.",
+        "Play loud commercial ringtone and show push alerts for instant order dispatch."
+      ),
       icon: BellRing,
       isAllowed: notificationsAllowed,
       onAllow: handleAllowNotifications,
     },
     {
       id: "overlay",
-      title: "Display Over Other Apps",
-      description: "Show instant order popup over WhatsApp or other apps when a new order arrives.",
+      title: t("Display Over Other Apps", "Display Over Other Apps"),
+      description: t(
+        "Show instant order popup over WhatsApp or other apps when a new order arrives.",
+        "Show instant order popup over WhatsApp or other apps when a new order arrives."
+      ),
       icon: Layers,
       isAllowed: overlaysAllowed,
       onAllow: handleAllowOverlay,
     },
     {
       id: "location",
-      title: "Store GPS Location",
-      description: "Share store location with delivery captains for hassle-free customer pickups.",
+      title: t("Store GPS Location", "Store GPS Location"),
+      description: t(
+        "Share store location with delivery captains for hassle-free customer pickups.",
+        "Share store location with delivery captains for hassle-free customer pickups."
+      ),
       icon: MapPin,
       isAllowed: locationAllowed,
       onAllow: handleAllowLocation,
     },
     {
       id: "camera",
-      title: "Camera & Tag Scanning",
-      description: "Scan garment QR tags and capture defect photos during intake and dispatch.",
+      title: t("Camera & Tag Scanning", "Camera & Tag Scanning"),
+      description: t(
+        "Scan garment QR tags and capture defect photos during intake and dispatch.",
+        "Scan garment QR tags and capture defect photos during intake and dispatch."
+      ),
       icon: Camera,
       isAllowed: cameraAllowed,
       onAllow: handleAllowCamera,
@@ -301,16 +345,19 @@ export function MerchantPermissionsScreen() {
                 }
               }}
               className="flex size-9 items-center justify-center rounded-full bg-zinc-100 text-zinc-700 hover:bg-zinc-200 active:scale-95 transition cursor-pointer"
-              title="Back"
+              title={t("Back", "Back")}
             >
               <ArrowLeft className="size-4" />
             </button>
             <div>
               <h1 className="text-base font-bold tracking-tight text-zinc-950">
-                Device Permissions & Alerts
+                {t("Device Permissions & Alerts", "Device Permissions & Alerts")}
               </h1>
               <p className="text-xs text-zinc-500">
-                Configure background alerts for new incoming orders
+                {t(
+                  "Configure background alerts for new incoming orders",
+                  "Configure background alerts for new incoming orders"
+                )}
               </p>
             </div>
           </div>
@@ -319,18 +366,18 @@ export function MerchantPermissionsScreen() {
             <button
               type="button"
               onClick={openAppSettings}
-              title="Open Device Settings"
+              title={t("Open Device Settings", "Open Device Settings")}
               className="hidden sm:flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 active:scale-95 transition cursor-pointer"
             >
               <Smartphone className="size-3.5" />
-              <span>Settings</span>
+              <span>{t("Settings", "Settings")}</span>
             </button>
             <button
               type="button"
               onClick={handleContinue}
               className="text-xs font-bold text-zinc-900 hover:text-black px-2 py-1 cursor-pointer"
             >
-              Skip
+              {t("Skip", "Skip")}
             </button>
           </div>
         </div>
@@ -373,10 +420,10 @@ export function MerchantPermissionsScreen() {
                       type="button"
                       onClick={item.onAllow}
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700 cursor-pointer active:scale-95 transition-all"
-                      title="Permission enabled"
+                      title={t("Permission enabled", "Permission enabled")}
                     >
                       <Check className="size-3.5" />
-                      <span>Allowed</span>
+                      <span>{t("Allowed", "Allowed")}</span>
                     </button>
                   ) : (
                     <button
@@ -384,7 +431,7 @@ export function MerchantPermissionsScreen() {
                       onClick={item.onAllow}
                       className="rounded-lg bg-zinc-950 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-black active:scale-95 transition-all shadow-xs cursor-pointer"
                     >
-                      Allow
+                      {t("Allow", "Allow")}
                     </button>
                   )}
                 </div>
@@ -401,10 +448,13 @@ export function MerchantPermissionsScreen() {
             </div>
             <div>
               <h3 className="text-sm font-bold text-zinc-950">
-                Test Order Ringtone
+                {t("Test Order Ringtone", "Test Order Ringtone")}
               </h3>
               <p className="text-xs text-zinc-500">
-                Check commercial alert sound and vibration
+                {t(
+                  "Check commercial alert sound and vibration",
+                  "Check commercial alert sound and vibration"
+                )}
               </p>
             </div>
           </div>
@@ -421,12 +471,12 @@ export function MerchantPermissionsScreen() {
             {isTestingSound ? (
               <>
                 <VolumeX className="size-3.5" />
-                <span>Stop Sound</span>
+                <span>{t("Stop Sound", "Stop Sound")}</span>
               </>
             ) : (
               <>
                 <Volume2 className="size-3.5" />
-                <span>Test Chime</span>
+                <span>{t("Test Chime", "Test Chime")}</span>
               </>
             )}
           </button>
@@ -441,7 +491,7 @@ export function MerchantPermissionsScreen() {
             onClick={handleContinue}
             className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-zinc-950 px-6 py-2.5 text-xs font-bold text-white hover:bg-black active:scale-95 transition-all shadow-xs cursor-pointer"
           >
-            <span>Continue to Dashboard</span>
+            <span>{t("Continue to Dashboard", "Continue to Dashboard")}</span>
             <ArrowRight className="size-4" />
           </button>
         </div>

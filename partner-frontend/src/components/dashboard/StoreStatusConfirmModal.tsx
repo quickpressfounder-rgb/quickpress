@@ -1,5 +1,6 @@
 import type { ToggleStoreStatusOptions } from "@/api/partner/partner-profile-api";
 import { StoreStatusControlModal } from "../layout/OfflineConfirmModal";
+import { useLanguage } from "@/lib/i18n";
 
 interface StoreStatusConfirmModalProps {
   isOpen: boolean;
@@ -20,6 +21,8 @@ export function StoreStatusConfirmModal({
   onConfirm,
   isLoading = false,
 }: StoreStatusConfirmModalProps) {
+  const { t } = useLanguage();
+  void t;
   return (
     <StoreStatusControlModal
       isOpen={isOpen}

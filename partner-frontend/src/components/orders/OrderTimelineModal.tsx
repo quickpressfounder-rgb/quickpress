@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { OrderTimeline } from "./OrderTimeline";
 import type { ManagedOrder } from "../../data/partner-orders-mock";
+import { useLanguage } from "../../lib/i18n";
 
 interface OrderTimelineModalProps {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export const OrderTimelineModal: React.FC<OrderTimelineModalProps> = ({
   onClose,
   order,
 }) => {
+  const { t } = useLanguage();
   if (!isOpen) return null;
 
   const orderCode = order.code || (order.id ? order.id.slice(-6).toUpperCase() : "LIVE");
@@ -45,7 +47,7 @@ export const OrderTimelineModal: React.FC<OrderTimelineModalProps> = ({
   const handleCopyCode = () => {
     try {
       navigator.clipboard.writeText(orderCode);
-      toast.success(`Order code #${orderCode} copied!`);
+      toast.success(`${t("Order code", "Order code")} #${orderCode} ${t("copied!", "copied!")}`);
     } catch {}
   };
 
@@ -67,7 +69,7 @@ export const OrderTimelineModal: React.FC<OrderTimelineModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-black text-zinc-950 dark:text-zinc-50 tracking-tight">
-                  Live Order Lifecycle
+                  {t("Live Order Lifecycle", "Live Order Lifecycle")}
                 </h3>
                 <span
                   className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider border ${
@@ -76,7 +78,7 @@ export const OrderTimelineModal: React.FC<OrderTimelineModalProps> = ({
                       : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400"
                   }`}
                 >
-                  {isCancelled ? "Cancelled" : "Active Flow"}
+                  {isCancelled ? t("Cancelled", "Cancelled") : t("Active Flow", "Active Flow")}
                 </span>
               </div>
               <button
@@ -84,7 +86,7 @@ export const OrderTimelineModal: React.FC<OrderTimelineModalProps> = ({
                 onClick={handleCopyCode}
                 className="text-[11px] font-mono font-bold text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 flex items-center gap-1 mt-0.5 cursor-pointer"
               >
-                <span>Order #{orderCode}</span>
+                <span>{t("Order", "Order")} #{orderCode}</span>
                 <Copy className="size-2.5" />
               </button>
             </div>
@@ -94,7 +96,7 @@ export const OrderTimelineModal: React.FC<OrderTimelineModalProps> = ({
             type="button"
             onClick={onClose}
             className="flex size-8 items-center justify-center rounded-full bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 transition-all cursor-pointer"
-            aria-label="Close"
+            aria-label={t("Close", "Close")}
           >
             <X className="size-4.5 stroke-[2.5]" />
           </button>
@@ -103,18 +105,18 @@ export const OrderTimelineModal: React.FC<OrderTimelineModalProps> = ({
         {/* Quick Order Info Banner */}
         <div className="px-4 py-2.5 bg-zinc-100/80 dark:bg-zinc-800/50 border-b border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between text-xs">
           <div className="flex items-center gap-1.5 font-bold text-zinc-800 dark:text-zinc-200">
-            <span>Customer:</span>
+            <span>{t("Customer:", "Customer:")}</span>
             <span className="font-black text-zinc-950 dark:text-white">
-              {order.customerName || "Customer"}
+              {order.customerName || t("Customer", "Customer")}
             </span>
           </div>
           <div className="flex items-center gap-1.5 font-bold text-zinc-800 dark:text-zinc-200">
-            <span>Amount:</span>
+            <span>{t("Amount:", "Amount:")}</span>
             <span className="font-mono font-black text-emerald-700 dark:text-emerald-400">
               ₹{Number(order.total || order.amount || 0).toFixed(2)}
             </span>
             <span className="text-[10px] text-zinc-500 font-normal">
-              ({order.paymentMode === "cod" ? "COD" : "Prepaid"})
+              ({order.paymentMode === "cod" ? t("COD", "COD") : t("Prepaid", "Prepaid")})
             </span>
           </div>
         </div>
@@ -127,14 +129,14 @@ export const OrderTimelineModal: React.FC<OrderTimelineModalProps> = ({
         {/* Footer */}
         <div className="p-3.5 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between">
           <span className="text-[11px] font-semibold text-zinc-500">
-            SLA Monitored in Real-Time
+            {t("SLA Monitored in Real-Time", "SLA Monitored in Real-Time")}
           </span>
           <button
             type="button"
             onClick={onClose}
             className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 font-black text-xs rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
           >
-            Done
+            {t("Done", "Done")}
           </button>
         </div>
       </div>

@@ -7,6 +7,7 @@ import {
   downloadPartnerInvoicePdfBlob,
   getPartnerOrderInvoicePdfUrl,
 } from "../../api/partner/partner-finance-api";
+import { useLanguage } from "../../lib/i18n";
 
 function Sheet({
   title,
@@ -19,11 +20,12 @@ function Sheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <button
         type="button"
-        aria-label="Close"
+        aria-label={t("Close", "Close")}
         onClick={onClose}
         className="animate-overlay-in absolute inset-0 bg-foreground/40 backdrop-blur-sm"
       />
@@ -38,7 +40,7 @@ function Sheet({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("Close", "Close")}
             className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground"
           >
             <X className="size-4" />
@@ -66,10 +68,11 @@ export function RejectOrderSheet({
   onClose: () => void;
   onConfirm: (reason: string) => void;
 }) {
+  const { t } = useLanguage();
   const [reason, setReason] = useState(REJECT_REASONS[0] ?? "");
 
   return (
-    <Sheet title={`Reject ${order.code}`} icon={<X className="size-4" />} onClose={onClose}>
+    <Sheet title={`${t("Reject", "Reject")} ${order.code}`} icon={<X className="size-4" />} onClose={onClose}>
       <div className="space-y-2">
         {REJECT_REASONS.map((option) => (
           <button
@@ -82,7 +85,7 @@ export function RejectOrderSheet({
                 : "border-border bg-card text-muted-foreground hover:border-primary/60"
             }`}
           >
-            {option}
+            {t(option, option)}
           </button>
         ))}
       </div>
@@ -91,7 +94,7 @@ export function RejectOrderSheet({
         onClick={() => onConfirm(reason)}
         className="ripple mt-4 w-full rounded-2xl border border-destructive/30 bg-destructive/10 py-3.5 text-sm font-black tracking-tight text-destructive transition-all duration-300 active:scale-[0.97]"
       >
-        Confirm rejection
+        {t("Confirm rejection", "Confirm rejection")}
       </button>
     </Sheet>
   );
@@ -112,10 +115,11 @@ export function AssignRiderSheet({
   onClose: () => void;
   onAssign: (riderName: string) => void;
 }) {
+  const { t } = useLanguage();
   return (
-    <Sheet title={`Assign rider · ${order.code}`} icon={<Bike className="size-4" />} onClose={onClose}>
+    <Sheet title={`${t("Assign rider", "Assign rider")} · ${order.code}`} icon={<Bike className="size-4" />} onClose={onClose}>
       <p className="mb-3 text-[0.7rem] font-semibold text-muted-foreground">
-        Rider allocation is a UI placeholder — dispatch will be wired to the rider network later.
+        {t("Rider allocation is a UI placeholder — dispatch will be wired to the rider network later.", "Rider allocation is a UI placeholder — dispatch will be wired to the rider network later.")}
       </p>
       <div className="space-y-2">
         {RIDERS.map((rider) => (
@@ -130,11 +134,11 @@ export function AssignRiderSheet({
                 {rider.name}
               </span>
               <span className="block text-[0.68rem] font-semibold text-muted-foreground">
-                {rider.eta} · {rider.rating}
+                {t(rider.eta, rider.eta)} · {rider.rating}
               </span>
             </span>
             <span className="shrink-0 rounded-full bg-primary/15 px-3 py-1 text-[0.65rem] font-bold text-brand-dark">
-              Assign
+              {t("Assign", "Assign")}
             </span>
           </button>
         ))}
@@ -144,6 +148,7 @@ export function AssignRiderSheet({
 }
 
 export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose: () => void }) {
+  const { t } = useLanguage();
   const [downloading, setDownloading] = useState(false);
 
   const orderId = order.id || order.code;
@@ -155,11 +160,11 @@ export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose:
     setDownloading(true);
     try {
       await downloadPartnerInvoicePdfBlob(orderId, `QuickPress-Tax-Invoice-${order.code}.pdf`);
-      toast.success("Tax Invoice PDF downloaded successfully!");
+      toast.success(t("Tax Invoice PDF downloaded successfully!", "Tax Invoice PDF downloaded successfully!"));
     } catch {
       const url = getPartnerOrderInvoicePdfUrl(orderId);
       window.open(url, "_blank", "noopener");
-      toast.success("Opening Tax Invoice PDF...");
+      toast.success(t("Opening Tax Invoice PDF...", "Opening Tax Invoice PDF..."));
     } finally {
       setDownloading(false);
     }
@@ -171,17 +176,17 @@ export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose:
   };
 
   return (
-    <Sheet title="Tax Invoice & Cash Receipt" icon={<FileText className="size-4" />} onClose={onClose}>
+    <Sheet title={t("Tax Invoice & Cash Receipt", "Tax Invoice & Cash Receipt")} icon={<FileText className="size-4" />} onClose={onClose}>
       <div className="space-y-4">
         {/* Header Card */}
         <div className="rounded-2xl border border-border bg-muted/30 p-4">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-                Official Tax Invoice
+                {t("Official Tax Invoice", "Official Tax Invoice")}
               </p>
               <h4 className="mt-0.5 text-sm font-black text-foreground">{invoiceNumber}</h4>
-              <p className="text-xs font-semibold text-muted-foreground">Order: {order.code}</p>
+              <p className="text-xs font-semibold text-muted-foreground">{t("Order:", "Order:")} {order.code}</p>
             </div>
             <span
               className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${
@@ -190,22 +195,22 @@ export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose:
                   : "bg-amber-500/10 text-amber-600 border border-amber-500/20"
               }`}
             >
-              {order.paymentStatus === "paid" ? "Paid" : "Pay on Delivery"}
+              {order.paymentStatus === "paid" ? t("Paid", "Paid") : t("Pay on Delivery", "Pay on Delivery")}
             </span>
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-3 border-t border-dashed border-border/80 pt-3 text-[11px]">
             <div>
-              <p className="font-bold text-muted-foreground uppercase tracking-wide text-[9px]">Billed To</p>
+              <p className="font-bold text-muted-foreground uppercase tracking-wide text-[9px]">{t("Billed To", "Billed To")}</p>
               <p className="font-black text-foreground">{order.customerName}</p>
               {order.customerPhone && (
-                <p className="text-muted-foreground font-medium">Verified Customer</p>
+                <p className="text-muted-foreground font-medium">{t("Verified Customer", "Verified Customer")}</p>
               )}
             </div>
             <div>
-              <p className="font-bold text-muted-foreground uppercase tracking-wide text-[9px]">Store Hub</p>
-              <p className="font-black text-foreground">QuickPress Partner Hub</p>
-              <p className="text-muted-foreground font-medium">GSTIN: Registered Partner</p>
+              <p className="font-bold text-muted-foreground uppercase tracking-wide text-[9px]">{t("Store Hub", "Store Hub")}</p>
+              <p className="font-black text-foreground">{t("QuickPress Partner Hub", "QuickPress Partner Hub")}</p>
+              <p className="text-muted-foreground font-medium">{t("GSTIN: Registered Partner", "GSTIN: Registered Partner")}</p>
             </div>
           </div>
         </div>
@@ -213,19 +218,19 @@ export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose:
         {/* Itemized Services Breakdown */}
         <div className="rounded-2xl border border-border bg-card p-4">
           <p className="text-[11px] font-black uppercase tracking-wider text-muted-foreground">
-            Billed Items ({order.items?.length || 1})
+            {t("Billed Items", "Billed Items")} ({order.items?.length || 1})
           </p>
           <div className="mt-2.5 divide-y divide-border/60">
             {!order.items || order.items.length === 0 ? (
               <div className="flex justify-between py-1.5 text-xs">
-                <span className="font-semibold text-foreground">Standard Laundry Service</span>
+                <span className="font-semibold text-foreground">{t("Standard Laundry Service", "Standard Laundry Service")}</span>
                 <span className="font-bold text-foreground">₹{order.charges.subtotal}</span>
               </div>
             ) : (
               order.items.map((item, idx) => (
                 <div key={item.id || idx} className="flex items-center justify-between py-1.5 text-xs">
                   <div>
-                    <span className="font-bold text-foreground">{item.name}</span>
+                    <span className="font-bold text-foreground">{t(item.name, item.name)}</span>
                     <span className="ml-1.5 text-[11px] text-muted-foreground">
                       ({item.qty} × ₹{item.price})
                     </span>
@@ -239,27 +244,27 @@ export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose:
           {/* Charges and Tax breakdown */}
           <div className="mt-3 space-y-1.5 border-t border-dashed border-border pt-3 text-xs">
             <div className="flex justify-between text-muted-foreground font-medium">
-              <span>Item Subtotal</span>
+              <span>{t("Item Subtotal", "Item Subtotal")}</span>
               <span className="font-semibold text-foreground">₹{order.charges.subtotal}</span>
             </div>
             {order.charges.pickupFee > 0 && (
               <div className="flex justify-between text-muted-foreground font-medium">
-                <span>Pickup & Delivery Fee</span>
+                <span>{t("Pickup & Delivery Fee", "Pickup & Delivery Fee")}</span>
                 <span className="font-semibold text-foreground">₹{order.charges.pickupFee}</span>
               </div>
             )}
             <div className="flex justify-between text-muted-foreground font-medium">
-              <span>GST (CGST 2.5% + SGST 2.5%)</span>
+              <span>{t("GST (CGST 2.5% + SGST 2.5%)", "GST (CGST 2.5% + SGST 2.5%)")}</span>
               <span className="font-semibold text-foreground">₹{order.charges.taxes}</span>
             </div>
             {order.charges.discount > 0 && (
               <div className="flex justify-between text-emerald-600 font-medium">
-                <span>Discount Applied</span>
+                <span>{t("Discount Applied", "Discount Applied")}</span>
                 <span>−₹{order.charges.discount}</span>
               </div>
             )}
             <div className="flex justify-between border-t border-border pt-2 text-sm font-black text-foreground">
-              <span>Total Bill Value</span>
+              <span>{t("Total Bill Value", "Total Bill Value")}</span>
               <span className="text-primary font-black">₹{order.charges.total.toLocaleString("en-IN")}</span>
             </div>
           </div>
@@ -274,7 +279,7 @@ export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose:
             className="flex items-center justify-center gap-2 rounded-2xl bg-zinc-900 dark:bg-white px-4 py-3 text-xs font-black text-white dark:text-zinc-900 shadow-sm active:scale-[0.98] transition-all disabled:opacity-50"
           >
             {downloading ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-            <span>Download PDF</span>
+            <span>{t("Download PDF", "Download PDF")}</span>
           </button>
           <button
             type="button"
@@ -282,7 +287,7 @@ export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose:
             className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-xs font-black text-foreground hover:bg-muted/50 active:scale-[0.98] transition-all"
           >
             <Printer className="size-4" />
-            <span>Print Receipt</span>
+            <span>{t("Print Receipt", "Print Receipt")}</span>
           </button>
         </div>
       </div>
@@ -291,11 +296,12 @@ export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose:
 }
 
 export function CancelReasonSheet({ order, onClose }: { order: ManagedOrder; onClose: () => void }) {
+  const { t } = useLanguage();
   return (
-    <Sheet title="Cancellation reason" icon={<Info className="size-4" />} onClose={onClose}>
+    <Sheet title={t("Cancellation reason", "Cancellation reason")} icon={<Info className="size-4" />} onClose={onClose}>
       <div className="rounded-2xl border border-destructive/20 bg-destructive/5 p-4">
         <p className="text-xs font-bold tracking-tight text-destructive">
-          {order.cancelReason ?? "No reason recorded for this order."}
+          {order.cancelReason ? t(order.cancelReason, order.cancelReason) : t("No reason recorded for this order.", "No reason recorded for this order.")}
         </p>
         <p className="mt-2 text-[0.68rem] font-semibold text-muted-foreground">
           {order.code} · {order.placedAt}

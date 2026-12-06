@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 
 import { PartnerLayout } from "../components/layout/PartnerLayout";
+import { useLanguage } from "../lib/i18n";
 import { partnerRoutes } from "../navigation/partner-routes";
 import {
   computeReviewStats,
@@ -31,11 +32,11 @@ import {
   type ReviewStats,
 } from "../api/partner/partner-reviews-api";
 
-function formatReviewDate(dateStr: string): string {
+function formatReviewDate(dateStr: string, language: string): string {
   try {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleString("en-IN", {
+    return d.toLocaleString(`${language}-IN`, {
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -56,6 +57,7 @@ const SMART_REPLY_TEMPLATES = [
 ];
 
 export function PartnerReviewsScreen() {
+  const { t, language, formatLocaleDate } = useLanguage();
   const navigate = useNavigate();
   const [reviews, setReviews] = useState<PartnerReview[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,7 +78,7 @@ export function PartnerReviewsScreen() {
       const data = await fetchPartnerReviews();
       setReviews(data);
     } catch {
-      toast.error("Failed to load customer reviews.");
+      toast.error(t("Failed to load customer reviews.", "Failed to load customer reviews."));
     } finally {
       setLoading(false);
     }
@@ -126,7 +128,7 @@ export function PartnerReviewsScreen() {
 
   const handleSubmitReply = async (reviewId: string) => {
     if (!replyText.trim()) {
-      toast.error("Please enter a reply message before posting.");
+      toast.error(t("Please enter a reply message before posting.", "Please enter a reply message before posting."));
       return;
     }
     setSubmittingReply(true);
@@ -143,11 +145,11 @@ export function PartnerReviewsScreen() {
             : r
         )
       );
-      toast.success("✓ Reply posted successfully! It will now be visible on your customer store profile.");
+      toast.success(t("✓ Reply posted successfully! It will now be visible on your customer store profile.", "✓ Reply posted successfully! It will now be visible on your customer store profile."));
       setActiveReplyId(null);
       setReplyText("");
     } catch {
-      toast.error("Failed to post reply. Please try again.");
+      toast.error(t("Failed to post reply. Please try again.", "Failed to post reply. Please try again."));
     } finally {
       setSubmittingReply(false);
     }
@@ -156,8 +158,8 @@ export function PartnerReviewsScreen() {
   return (
     <PartnerLayout
       activeTab="profile"
-      title="Customer Reviews & Ratings"
-      subtitle="Public feedback, star ratings, and store responses"
+      title={t("Customer Reviews & Ratings", "Customer Reviews & Ratings")}
+      subtitle={t("Public feedback, star ratings, and store responses", "Public feedback, star ratings, and store responses")}
     >
       {/* Mobile Top App Bar (< md) */}
       <div className="sticky top-0 z-20 flex items-center justify-between border-b border-zinc-200 bg-white px-4 pb-3 md:hidden app-header-safe">
@@ -170,7 +172,7 @@ export function PartnerReviewsScreen() {
             <ArrowLeft className="size-4" />
           </button>
           <div>
-            <h1 className="text-base font-black text-black">Reviews &amp; Ratings</h1>
+            <h1 className="text-base font-black text-black">{t("Reviews & Ratings", "Reviews & Ratings")}</h1>
           </div>
         </div>
 
@@ -183,7 +185,7 @@ export function PartnerReviewsScreen() {
             type="button"
             onClick={loadData}
             className="flex size-8 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-700 active:scale-95 transition"
-            title="Refresh"
+            title={t("Refresh", "Refresh")}
           >
             <RotateCcw className="size-3.5" />
           </button>
@@ -198,22 +200,22 @@ export function PartnerReviewsScreen() {
               type="button"
               onClick={() => navigate({ to: partnerRoutes.shop })}
               className="flex size-10 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 active:scale-95 transition-all shadow-2xs cursor-pointer"
-              title="Back to Outlet info"
+              title={t("Back to Outlet info", "Back to Outlet info")}
             >
               <ArrowLeft className="size-5" />
             </button>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-black text-zinc-950 tracking-tight">
-                  Customer Reviews &amp; Feedback
+                  {t("Customer Reviews & Feedback", "Customer Reviews & Feedback")}
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                   <Star className="size-3 fill-emerald-600 text-emerald-600" />
-                  {stats.averageRating} Rating
+                  {stats.averageRating} {t("Rating", "Rating")}
                 </span>
               </div>
               <p className="text-xs text-zinc-500 font-medium mt-0.5">
-                Reviews posted by verified customers after completing laundry orders. Replies reflect on your public profile.
+                {t("Reviews posted by verified customers after completing laundry orders. Replies reflect on your public profile.", "Reviews posted by verified customers after completing laundry orders. Replies reflect on your public profile.")}
               </p>
             </div>
           </div>
@@ -225,7 +227,7 @@ export function PartnerReviewsScreen() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-xs font-bold text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
             >
               <RotateCcw className="size-3.5 text-zinc-500" />
-              <span>Refresh</span>
+              <span>{t("Refresh", "Refresh")}</span>
             </button>
           </div>
         </div>
@@ -236,7 +238,7 @@ export function PartnerReviewsScreen() {
             {/* Score & Stars */}
             <div className="space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                Store Rating
+                {t("Store Rating", "Store Rating")}
               </span>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-black text-black">{stats.averageRating}</span>
@@ -254,7 +256,7 @@ export function PartnerReviewsScreen() {
                 </div>
               </div>
               <p className="text-[11px] font-semibold text-zinc-500">
-                {stats.totalReviews} verified reviews · <span className="text-emerald-700 font-bold">{stats.responseRate}% replied</span>
+                {stats.totalReviews} {t("verified reviews", "verified reviews")} · <span className="text-emerald-700 font-bold">{stats.responseRate}% {t("replied", "replied")}</span>
               </p>
             </div>
 
@@ -301,7 +303,7 @@ export function PartnerReviewsScreen() {
           <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xs flex flex-col justify-between">
             <div>
               <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">
-                Overall Store Rating
+                {t("Overall Store Rating", "Overall Store Rating")}
               </span>
               <div className="mt-3 flex items-baseline gap-3">
                 <span className="text-4xl font-black text-zinc-950">{stats.averageRating}</span>
@@ -319,16 +321,16 @@ export function PartnerReviewsScreen() {
                     ))}
                   </div>
                   <p className="text-xs font-bold text-zinc-500">
-                    Based on {stats.totalReviews} verified reviews
+                    {t("Based on", "Based on")} {stats.totalReviews} {t("verified reviews", "verified reviews")}
                   </p>
                 </div>
               </div>
             </div>
 
             <div className="mt-4 pt-3 border-t border-zinc-100 flex items-center justify-between text-xs">
-              <span className="text-zinc-600 font-medium">Store Response Rate:</span>
+              <span className="text-zinc-600 font-medium">{t("Store Response Rate:", "Store Response Rate:")}</span>
               <span className="font-black text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200/60">
-                {stats.responseRate}% Responded
+                {stats.responseRate}% {t("Responded", "Responded")}
               </span>
             </div>
           </div>
@@ -336,7 +338,7 @@ export function PartnerReviewsScreen() {
           {/* Star Breakdown Progress Bars */}
           <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xs space-y-2">
             <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">
-              Rating Distribution
+              {t("Rating Distribution", "Rating Distribution")}
             </span>
             <div className="space-y-1.5 pt-1">
               {[5, 4, 3, 2, 1].map((star) => {
@@ -366,12 +368,12 @@ export function PartnerReviewsScreen() {
           <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xs flex flex-col justify-between">
             <div>
               <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wider">
-                Customer Sentiments &amp; Badges
+                {t("Customer Sentiments & Badges", "Customer Sentiments & Badges")}
               </span>
-              <p className="text-xs text-zinc-500 mt-0.5">Top garment care attributes praised by customers</p>
+              <p className="text-xs text-zinc-500 mt-0.5">{t("Top garment care attributes praised by customers", "Top garment care attributes praised by customers")}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {stats.highlights.length === 0 ? (
-                  <p className="text-xs text-zinc-400 font-medium py-1">No customer tags earned yet.</p>
+                  <p className="text-xs text-zinc-400 font-medium py-1">{t("No customer tags earned yet.", "No customer tags earned yet.")}</p>
                 ) : (
                   stats.highlights.map((h) => (
                     <span
@@ -388,7 +390,7 @@ export function PartnerReviewsScreen() {
             </div>
 
             <div className="mt-4 pt-3 border-t border-zinc-100 text-[11px] text-zinc-500">
-              Replying to reviews boosts repeat customer bookings by 24%.
+              {t("Replying to reviews boosts repeat customer bookings by 24%.", "Replying to reviews boosts repeat customer bookings by 24%.")}
             </div>
           </div>
         </div>
@@ -406,7 +408,7 @@ export function PartnerReviewsScreen() {
                   : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
               }`}
             >
-              All ({reviews.length})
+              {t("All", "All")} ({reviews.length})
             </button>
             <button
               type="button"
@@ -417,7 +419,7 @@ export function PartnerReviewsScreen() {
                   : "bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100"
               }`}
             >
-              <span>Needs Reply</span>
+              <span>{t("Needs Reply", "Needs Reply")}</span>
               {pendingReplyCount > 0 && (
                 <span className="rounded-full bg-white px-1.5 py-0.2 text-[10px] font-black text-amber-900">
                   {pendingReplyCount}
@@ -433,7 +435,7 @@ export function PartnerReviewsScreen() {
                   : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
               }`}
             >
-              Replied ({reviews.length - pendingReplyCount})
+              {t("Replied", "Replied")} ({reviews.length - pendingReplyCount})
             </button>
 
             <span className="text-zinc-200">|</span>
@@ -446,7 +448,7 @@ export function PartnerReviewsScreen() {
                 selectedRating === "all" ? "bg-zinc-800 text-white" : "text-zinc-600 hover:bg-zinc-100"
               }`}
             >
-              All Stars
+              {t("All Stars", "All Stars")}
             </button>
             {[5, 4, 3, 2, 1].map((st) => (
               <button
@@ -470,7 +472,7 @@ export function PartnerReviewsScreen() {
             <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
             <input
               type="text"
-              placeholder="Search reviews by customer name, order #..."
+              placeholder={t("Search reviews by customer name, order #...", "Search reviews by customer name, order #...")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-black focus:bg-white focus:outline-none"
@@ -482,18 +484,18 @@ export function PartnerReviewsScreen() {
         {loading ? (
           <div className="py-16 text-center rounded-2xl bg-white border border-zinc-200 shadow-2xs">
             <div className="size-6 animate-spin rounded-full border-2 border-zinc-900 border-t-transparent mx-auto" />
-            <p className="mt-3 text-xs font-bold text-zinc-500">Loading customer reviews...</p>
+            <p className="mt-3 text-xs font-bold text-zinc-500">{t("Loading customer reviews...", "Loading customer reviews...")}</p>
           </div>
         ) : filteredReviews.length === 0 ? (
           <div className="rounded-2xl border border-zinc-200 bg-white p-12 text-center shadow-2xs space-y-2">
             <MessageSquare className="size-10 text-zinc-300 mx-auto" />
             <h3 className="text-sm font-black text-zinc-900">
-              {reviews.length === 0 ? "No Customer Reviews Yet" : "No matching reviews found"}
+              {reviews.length === 0 ? t("No Customer Reviews Yet", "No Customer Reviews Yet") : t("No matching reviews found", "No matching reviews found")}
             </h3>
             <p className="text-xs text-zinc-500 max-w-sm mx-auto">
               {reviews.length === 0
-                ? "Ratings, tags, and feedback posted by verified customers for completed orders will appear here automatically."
-                : "Try adjusting your rating or status filter to see other customer reviews."}
+                ? t("Ratings, tags, and feedback posted by verified customers for completed orders will appear here automatically.", "Ratings, tags, and feedback posted by verified customers for completed orders will appear here automatically.")
+                : t("Try adjusting your rating or status filter to see other customer reviews.", "Try adjusting your rating or status filter to see other customer reviews.")}
             </p>
           </div>
         ) : (
@@ -517,7 +519,7 @@ export function PartnerReviewsScreen() {
                         <div className="flex items-center gap-2">
                           <h3 className="text-sm font-black text-zinc-950">{review.customerName}</h3>
                           <span className="rounded-full bg-zinc-100 px-2 py-0.2 text-[10px] font-bold text-zinc-600 border border-zinc-200/60">
-                            Verified Customer
+                            {t("Verified Customer", "Verified Customer")}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-xs text-zinc-500 font-medium mt-0.5 flex-wrap">
@@ -534,7 +536,7 @@ export function PartnerReviewsScreen() {
                             ))}
                           </span>
                           <span className="text-zinc-300">•</span>
-                          <span>{formatReviewDate(review.date)}</span>
+                          <span>{formatReviewDate(review.date, language)}</span>
                           {review.serviceName && (
                             <>
                               <span className="text-zinc-300">•</span>
@@ -553,10 +555,10 @@ export function PartnerReviewsScreen() {
                         to={partnerRoutes.orderDetails}
                         params={{ orderId: review.orderId || review.orderCode }}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-bold text-zinc-800 hover:bg-zinc-100 hover:border-zinc-300 transition-all cursor-pointer self-start"
-                        title="View Full Order Details"
+                        title={t("View Full Order Details", "View Full Order Details")}
                       >
                         <Package className="size-3.5 text-zinc-500" />
-                        <span>Order #{review.orderCode}</span>
+                        <span>{t("Order #", "Order #")}{review.orderCode}</span>
                       </Link>
                     )}
                   </div>
@@ -587,14 +589,14 @@ export function PartnerReviewsScreen() {
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5 font-bold text-zinc-950">
                           <Store className="size-3.5 text-emerald-600" />
-                          <span>Store Response (Your Outlet):</span>
+                          <span>{t("Store Response (Your Outlet):", "Store Response (Your Outlet):")}</span>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleStartReply(review)}
                           className="text-[11px] font-bold text-zinc-600 hover:text-zinc-950 underline cursor-pointer"
                         >
-                          Edit Reply
+                          {t("Edit Reply", "Edit Reply")}
                         </button>
                       </div>
                       <p className="mt-1.5 text-zinc-700 leading-relaxed font-normal">
@@ -602,7 +604,7 @@ export function PartnerReviewsScreen() {
                       </p>
                       {review.repliedAt && (
                         <p className="mt-1.5 text-[10px] font-medium text-zinc-400">
-                          Replied {formatReviewDate(review.repliedAt)}
+                          {t("Replied", "Replied")} {formatReviewDate(review.repliedAt, language)}
                         </p>
                       )}
                     </div>
@@ -612,7 +614,7 @@ export function PartnerReviewsScreen() {
                   {!hasReplied && !isReplying && (
                     <div className="mt-4 pt-3 border-t border-zinc-100 flex items-center justify-between">
                       <span className="text-[11px] text-amber-800 font-bold bg-amber-50 px-2.5 py-0.5 rounded-md border border-amber-200">
-                        Customer is waiting for store response
+                        {t("Customer is waiting for store response", "Customer is waiting for store response")}
                       </span>
                       <button
                         type="button"
@@ -620,7 +622,7 @@ export function PartnerReviewsScreen() {
                         className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-bold text-zinc-900 hover:bg-zinc-50 active:scale-95 shadow-2xs transition-all cursor-pointer"
                       >
                         <MessageSquare className="size-3.5 text-zinc-600" />
-                        <span>Reply to Customer</span>
+                        <span>{t("Reply to Customer", "Reply to Customer")}</span>
                       </button>
                     </div>
                   )}
@@ -631,7 +633,7 @@ export function PartnerReviewsScreen() {
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-zinc-950 flex items-center gap-1.5">
                           <Store className="size-4 text-emerald-600" />
-                          <span>Compose Public Response to {review.customerName}</span>
+                          <span>{t("Compose Public Response to", "Compose Public Response to")} {review.customerName}</span>
                         </span>
                         <button
                           type="button"
@@ -645,19 +647,22 @@ export function PartnerReviewsScreen() {
                       {/* Quick Smart Templates */}
                       <div>
                         <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider mb-1.5">
-                          Quick Templates (Click to fill):
+                          {t("Quick Templates (Click to fill):", "Quick Templates (Click to fill):")}
                         </p>
                         <div className="flex flex-wrap gap-1.5">
-                          {SMART_REPLY_TEMPLATES.map((tmpl, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => setReplyText(tmpl)}
-                              className="text-[11px] text-zinc-700 bg-white border border-zinc-200 rounded-lg px-2.5 py-1 hover:bg-zinc-100 active:scale-95 transition-all text-left cursor-pointer"
-                            >
-                              "{tmpl.slice(0, 48)}..."
-                            </button>
-                          ))}
+                          {SMART_REPLY_TEMPLATES.map((tmpl, idx) => {
+                            const localizedTmpl = t(tmpl, tmpl);
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => setReplyText(localizedTmpl)}
+                                className="text-[11px] text-zinc-700 bg-white border border-zinc-200 rounded-lg px-2.5 py-1 hover:bg-zinc-100 active:scale-95 transition-all text-left cursor-pointer"
+                              >
+                                "{localizedTmpl.slice(0, 48)}..."
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -665,13 +670,13 @@ export function PartnerReviewsScreen() {
                         rows={3}
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
-                        placeholder="Write a polite, professional reply to the customer..."
+                        placeholder={t("Write a polite, professional reply to the customer...", "Write a polite, professional reply to the customer...")}
                         className="w-full rounded-xl border border-zinc-300 bg-white p-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                       />
 
                       <div className="flex items-center justify-between">
                         <p className="text-[10px] text-zinc-500">
-                          This response will be shown publicly to customers viewing your store.
+                          {t("This response will be shown publicly to customers viewing your store.", "This response will be shown publicly to customers viewing your store.")}
                         </p>
                         <div className="flex items-center gap-2">
                           <button
@@ -679,7 +684,7 @@ export function PartnerReviewsScreen() {
                             onClick={handleCancelReply}
                             className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-100 cursor-pointer"
                           >
-                            Cancel
+                            {t("Cancel", "Cancel")}
                           </button>
                           <button
                             type="button"
@@ -692,7 +697,7 @@ export function PartnerReviewsScreen() {
                             ) : (
                               <Send className="size-3.5" />
                             )}
-                            <span>Post Reply</span>
+                            <span>{t("Post Reply", "Post Reply")}</span>
                           </button>
                         </div>
                       </div>

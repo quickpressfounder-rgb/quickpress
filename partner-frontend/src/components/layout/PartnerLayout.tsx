@@ -10,6 +10,7 @@ import { StoreStatusControlModal } from "./OfflineConfirmModal";
 import { partnerRoutes, type PartnerTabId } from "../../navigation/partner-routes";
 import { fetchPartnerProfile, getCachedPartnerProfile, getCleanPartnerName } from "../../api/partner/partner-profile-api";
 import { usePartnerContext } from "../../context/PartnerContext";
+import { useLanguage } from "../../lib/i18n";
 
 export function PartnerLayout({
   children,
@@ -29,6 +30,7 @@ export function PartnerLayout({
   hideBottomNav?: boolean;
 }) {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const { session, hydrating, isOnline, pauseMode, countdownLabel, setOnline, signOut } = usePartnerContext();
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [shopName, setShopName] = useState<string>(() => {
@@ -133,17 +135,17 @@ export function PartnerLayout({
       ...(isTimed && durationMinutes !== undefined ? { durationMinutes } : {}),
       pauseMode: isTimed ? "timed" : (pauseModeChoice ?? "manual"),
     });
-    toast.warning(`Store paused: ${reason}`, {
+    toast.warning(`${t("Store paused:", "Store paused:")} ${t(reason, reason)}`, {
       description: isTimed
-        ? `Stays offline for ${durationMinutes} minutes, then auto-resumes.`
-        : "Stays offline until you switch Live.",
+        ? t("Stays offline for {minutes} minutes, then auto-resumes.", { minutes: durationMinutes ?? 0 }, `Stays offline for ${durationMinutes} minutes, then auto-resumes.`)
+        : t("Stays offline until you switch Live.", "Stays offline until you switch Live."),
     });
   };
 
   const handleConfirmOnline = () => {
     setStatusModalOpen(false);
     void setOnline(true);
-    toast.success("Store is now LIVE — ready to receive laundry orders");
+    toast.success(t("Store is now LIVE — ready to receive laundry orders", "Store is now LIVE — ready to receive laundry orders"));
   };
 
   const activeTimedCountdown = !isOnline && pauseMode === "timed" ? countdownLabel : null;
@@ -163,7 +165,7 @@ export function PartnerLayout({
       <div className="flex min-h-screen items-center justify-center bg-white text-black">
         <div className="flex flex-col items-center gap-3">
           <div className="size-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-          <p className="text-xs font-bold text-zinc-600">Checking store session...</p>
+          <p className="text-xs font-bold text-zinc-600">{t("Checking store session...", "Checking store session...")}</p>
         </div>
       </div>
     );

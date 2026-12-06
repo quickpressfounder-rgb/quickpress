@@ -14,6 +14,7 @@ import {
 import { partnerRoutes, type PartnerTabId } from "../navigation/partner-routes";
 import { usePartnerOrders } from "../context/PartnerOrdersContext";
 import { usePartnerContext } from "../context/PartnerContext";
+import { useLanguage } from "../lib/i18n";
 
 interface NavTabItem {
   id: PartnerTabId;
@@ -41,6 +42,7 @@ const TABS: NavTabItem[] = [
  * - Safe area padding for modern iPhones & Androids
  */
 export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -156,7 +158,7 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
                     isActive ? "text-[#5B63D3] font-black" : "text-zinc-500"
                   }`}
                 >
-                  {tab.label}
+                  {t(tab.label, tab.label)}
                 </span>
               </button>
             );
@@ -193,7 +195,7 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
                     className={`absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-white ${
                       isStoreOnline ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"
                     }`}
-                    title={isStoreOnline ? "Store Online" : "Store Offline"}
+                    title={isStoreOnline ? t("Store Online", "Store Online") : t("Store Offline", "Store Offline")}
                   />
                 ) : null}
               </div>
@@ -204,7 +206,7 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
                   isActive ? "font-black text-[#5B63D3]" : "font-semibold text-zinc-500"
                 }`}
               >
-                {tab.label}
+                {t(tab.label, tab.label)}
               </span>
 
               {/* Minimal Micro Indicator Dot under active label */}

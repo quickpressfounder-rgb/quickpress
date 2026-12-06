@@ -13,7 +13,7 @@ export function LanguageSelectionModal({
   onClose: customOnClose,
   canDismiss = true,
 }: LanguageSelectionModalProps) {
-  const { language, setLanguage, isLanguageModalOpen, closeLanguageModal } = useLanguage();
+  const { language, setLanguage, isLanguageModalOpen, closeLanguageModal, t } = useLanguage();
 
   const isOpen = forcedIsOpen !== undefined ? forcedIsOpen : isLanguageModalOpen;
   const handleClose = customOnClose || closeLanguageModal;
@@ -63,7 +63,7 @@ export function LanguageSelectionModal({
               className="flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md transition-all active:scale-95 cursor-pointer shadow-sm"
             >
               <HelpCircle className="size-3.5 text-sky-400" />
-              <span>Help</span>
+              <span>{t("languageModal.help", "Help")}</span>
             </button>
 
             {canDismiss && (
@@ -102,9 +102,9 @@ export function LanguageSelectionModal({
         {/* Header Title */}
         <div className="text-center mb-4">
           <div className="mx-auto w-10 h-1 rounded-full bg-zinc-200 mb-3" />
-          <h3 className="text-lg font-black tracking-tight text-zinc-900">Select App Language</h3>
+          <h3 className="text-lg font-black tracking-tight text-zinc-900">{t("languageModal.title", "Select App Language")}</h3>
           <p className="text-xs font-semibold text-zinc-500 mt-0.5">
-            अपनी पसंदीदा भाषा चुनें / Choose your language
+            {t("languageModal.subtitle", "Choose your preferred language — you can change this anytime in Settings")}
           </p>
         </div>
 
@@ -118,11 +118,10 @@ export function LanguageSelectionModal({
                 key={lang.code}
                 type="button"
                 onClick={() => setSelectedLang(lang.code)}
-                className={`relative flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] ${
-                  isSelected
-                    ? "border-amber-400 bg-amber-50/70 shadow-sm ring-2 ring-amber-300/60"
-                    : "border-zinc-200/90 bg-white hover:border-zinc-300 hover:bg-zinc-50/50"
-                }`}
+                className={`relative flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] ${isSelected
+                  ? "border-amber-400 bg-amber-50/70 shadow-sm ring-2 ring-amber-300/60"
+                  : "border-zinc-200/90 bg-white hover:border-zinc-300 hover:bg-zinc-50/50"
+                  }`}
               >
                 <div className="min-w-0 pr-2">
                   <div className="text-sm font-black text-zinc-900 truncate">{lang.nativeName}</div>
@@ -131,9 +130,8 @@ export function LanguageSelectionModal({
 
                 {/* Radio Selection Indicator */}
                 <div
-                  className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
-                    isSelected ? "border-amber-500 bg-amber-400 text-black shadow-xs" : "border-zinc-300 bg-white"
-                  }`}
+                  className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-all ${isSelected ? "border-amber-500 bg-amber-400 text-black shadow-xs" : "border-zinc-300 bg-white"
+                    }`}
                 >
                   {isSelected && <Check className="size-3.5 stroke-[3.5]" />}
                 </div>
@@ -149,9 +147,15 @@ export function LanguageSelectionModal({
             onClick={handleConfirm}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0A192F] hover:bg-[#112240] py-3.5 text-sm font-black text-white shadow-lg active:scale-[0.98] transition-all cursor-pointer"
           >
-            <span>Confirm & Continue</span>
-            <span className="text-xs text-amber-400 font-bold">
-              ({SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang)?.nativeName})
+            <span>
+              {t(
+                "languageModal.continueWith",
+                {
+                  language:
+                    SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang)?.nativeName || "English",
+                },
+                "Confirm & Continue"
+              )}
             </span>
           </button>
         </div>

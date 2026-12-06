@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 export interface IntroSlide {
   id: string;
@@ -38,6 +39,7 @@ export function PartnerIntroCarousel({
   onLoginClick,
   onSignUpClick,
 }: PartnerIntroCarouselProps) {
+  const { t } = useLanguage();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [touchStart, setTouchStart] = useState<number | null>(null);
   const [touchEnd, setTouchEnd] = useState<number | null>(null);
@@ -140,12 +142,12 @@ export function PartnerIntroCarousel({
 
           {/* Slide Heading */}
           <h2 className="text-2xl sm:text-[26px] font-black text-white leading-tight mb-2 drop-shadow-md">
-            {currentSlide?.title}
+            {currentSlide ? t(currentSlide.title, currentSlide.title) : ""}
           </h2>
 
           {/* Slide Subtitle */}
           <p className="text-xs sm:text-sm text-white/80 line-clamp-2 leading-relaxed mb-4">
-            {currentSlide?.subtitle}
+            {currentSlide ? t(currentSlide.subtitle, currentSlide.subtitle) : ""}
           </p>
 
           {/* Carousel Pagination Dots (Exact 3-dot style in Image 1) */}
@@ -202,7 +204,7 @@ export function PartnerIntroCarousel({
           onClick={onLoginClick}
           className="w-full py-3.5 px-4 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] active:scale-[0.99] text-white font-bold text-base shadow-sm transition-all cursor-pointer flex items-center justify-center"
         >
-          Login
+          {t("Login", "Login")}
         </button>
       </div>
     </div>

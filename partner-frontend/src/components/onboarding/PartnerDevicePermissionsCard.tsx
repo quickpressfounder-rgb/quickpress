@@ -31,6 +31,7 @@ import {
   getNotificationPermission,
   requestPushNotificationPermission,
 } from "@/api/core/firebase-messaging";
+import { useLanguage } from "../../lib/i18n";
 import {
   playPartnerOrderChime,
   startPartnerOrderAlertRing,
@@ -52,67 +53,122 @@ interface PartnerDevicePermissionsCardProps {
   isCompact?: boolean;
 }
 
-const BRAND_GUIDES = [
-  {
-    id: "xiaomi",
-    name: "Xiaomi / Redmi / POCO",
-    badge: "MIUI / HyperOS",
-    steps: [
-      "Open Settings ➔ Apps ➔ Manage Apps ➔ QuickPress Partner",
-      "Turn ON 'Autostart' & 'Autostart in background'",
-      "Go to Battery Saver ➔ Select 'No Restrictions'",
-      "Enable 'Display pop-up windows while running in the background'",
-    ],
-  },
-  {
-    id: "samsung",
-    name: "Samsung Galaxy",
-    badge: "One UI",
-    steps: [
-      "Open Settings ➔ Battery and Device Care ➔ Battery",
-      "Tap 'Background usage limits' ➔ 'Never sleeping apps'",
-      "Tap '+' and add 'QuickPress Partner'",
-      "Turn OFF 'Put unused apps to sleep'",
-    ],
-  },
-  {
-    id: "vivo",
-    name: "Vivo / iQOO",
-    badge: "Funtouch OS",
-    steps: [
-      "Open Settings ➔ Battery ➔ High background power consumption",
-      "Enable toggle for 'QuickPress Partner'",
-      "Go to App Manager ➔ Permissions ➔ Autostart ➔ Allow",
-    ],
-  },
-  {
-    id: "oppo",
-    name: "Oppo / Realme / OnePlus",
-    badge: "ColorOS / OxygenOS",
-    steps: [
-      "Open Settings ➔ Apps ➔ App Management ➔ QuickPress Partner",
-      "Tap 'Battery usage' ➔ Allow background activity & Auto-launch",
-      "Tap 'Display over other apps' ➔ Allow",
-    ],
-  },
-  {
-    id: "apple",
-    name: "Apple iPhone",
-    badge: "iOS",
-    steps: [
-      "Open Settings ➔ QuickPress Partner",
-      "Enable 'Notifications' ➔ Turn ON 'Allow Notifications' & 'Banners'",
-      "Enable 'Background App Refresh' ➔ ON",
-      "Enable 'Location' ➔ 'Always' or 'While Using the App'",
-    ],
-  },
-];
-
 export function PartnerDevicePermissionsCard({
   onAllPermissionsReady,
   className = "",
   isCompact = false,
 }: PartnerDevicePermissionsCardProps) {
+  const { t } = useLanguage();
+
+  const brandGuides = [
+    {
+      id: "xiaomi",
+      name: t("Xiaomi / Redmi / POCO", "Xiaomi / Redmi / POCO"),
+      badge: t("MIUI / HyperOS", "MIUI / HyperOS"),
+      steps: [
+        t(
+          "Open Settings ➔ Apps ➔ Manage Apps ➔ QuickPress Partner",
+          "Open Settings ➔ Apps ➔ Manage Apps ➔ QuickPress Partner"
+        ),
+        t(
+          "Turn ON 'Autostart' & 'Autostart in background'",
+          "Turn ON 'Autostart' & 'Autostart in background'"
+        ),
+        t(
+          "Go to Battery Saver ➔ Select 'No Restrictions'",
+          "Go to Battery Saver ➔ Select 'No Restrictions'"
+        ),
+        t(
+          "Enable 'Display pop-up windows while running in the background'",
+          "Enable 'Display pop-up windows while running in the background'"
+        ),
+      ],
+    },
+    {
+      id: "samsung",
+      name: t("Samsung Galaxy", "Samsung Galaxy"),
+      badge: t("One UI", "One UI"),
+      steps: [
+        t(
+          "Open Settings ➔ Battery and Device Care ➔ Battery",
+          "Open Settings ➔ Battery and Device Care ➔ Battery"
+        ),
+        t(
+          "Tap 'Background usage limits' ➔ 'Never sleeping apps'",
+          "Tap 'Background usage limits' ➔ 'Never sleeping apps'"
+        ),
+        t(
+          "Tap '+' and add 'QuickPress Partner'",
+          "Tap '+' and add 'QuickPress Partner'"
+        ),
+        t(
+          "Turn OFF 'Put unused apps to sleep'",
+          "Turn OFF 'Put unused apps to sleep'"
+        ),
+      ],
+    },
+    {
+      id: "vivo",
+      name: t("Vivo / iQOO", "Vivo / iQOO"),
+      badge: t("Funtouch OS", "Funtouch OS"),
+      steps: [
+        t(
+          "Open Settings ➔ Battery ➔ High background power consumption",
+          "Open Settings ➔ Battery ➔ High background power consumption"
+        ),
+        t(
+          "Enable toggle for 'QuickPress Partner'",
+          "Enable toggle for 'QuickPress Partner'"
+        ),
+        t(
+          "Go to App Manager ➔ Permissions ➔ Autostart ➔ Allow",
+          "Go to App Manager ➔ Permissions ➔ Autostart ➔ Allow"
+        ),
+      ],
+    },
+    {
+      id: "oppo",
+      name: t("Oppo / Realme / OnePlus", "Oppo / Realme / OnePlus"),
+      badge: t("ColorOS / OxygenOS", "ColorOS / OxygenOS"),
+      steps: [
+        t(
+          "Open Settings ➔ Apps ➔ App Management ➔ QuickPress Partner",
+          "Open Settings ➔ Apps ➔ App Management ➔ QuickPress Partner"
+        ),
+        t(
+          "Tap 'Battery usage' ➔ Allow background activity & Auto-launch",
+          "Tap 'Battery usage' ➔ Allow background activity & Auto-launch"
+        ),
+        t(
+          "Tap 'Display over other apps' ➔ Allow",
+          "Tap 'Display over other apps' ➔ Allow"
+        ),
+      ],
+    },
+    {
+      id: "apple",
+      name: t("Apple iPhone", "Apple iPhone"),
+      badge: t("iOS", "iOS"),
+      steps: [
+        t(
+          "Open Settings ➔ QuickPress Partner",
+          "Open Settings ➔ QuickPress Partner"
+        ),
+        t(
+          "Enable 'Notifications' ➔ Turn ON 'Allow Notifications' & 'Banners'",
+          "Enable 'Notifications' ➔ Turn ON 'Allow Notifications' & 'Banners'"
+        ),
+        t(
+          "Enable 'Background App Refresh' ➔ ON",
+          "Enable 'Background App Refresh' ➔ ON"
+        ),
+        t(
+          "Enable 'Location' ➔ 'Always' or 'While Using the App'",
+          "Enable 'Location' ➔ 'Always' or 'While Using the App'"
+        ),
+      ],
+    },
+  ];
   // 1. Notification Permission State
   const [notifState, setNotifState] = useState<NotificationPermission>(() => {
     return getNotificationPermission();
@@ -161,7 +217,12 @@ export function PartnerDevicePermissionsCard({
     setRequestingNotif(true);
     try {
       if (!isPushNotificationSupported()) {
-        toast.info("Push notifications are not supported in this browser environment.");
+        toast.info(
+          t(
+            "Push notifications are not supported in this browser environment.",
+            "Push notifications are not supported in this browser environment."
+          )
+        );
         return;
       }
       const token = await requestPushNotificationPermission();
@@ -169,12 +230,28 @@ export function PartnerDevicePermissionsCard({
       setNotifState(current);
 
       if (current === "granted") {
-        toast.success("Order Push Notifications Enabled! High-priority alerts active.");
+        toast.success(
+          t(
+            "Order Push Notifications Enabled! High-priority alerts active.",
+            "Order Push Notifications Enabled! High-priority alerts active."
+          )
+        );
       } else if (current === "denied") {
-        toast.error("Notification permission denied. Please allow notifications in browser address bar.");
+        toast.error(
+          t(
+            "Notification permission denied. Please allow notifications in browser address bar.",
+            "Notification permission denied. Please allow notifications in browser address bar."
+          )
+        );
       }
     } catch (err: any) {
-      toast.error(err?.message || "Failed to request notification permission.");
+      toast.error(
+        err?.message ||
+          t(
+            "Failed to request notification permission.",
+            "Failed to request notification permission."
+          )
+      );
     } finally {
       setRequestingNotif(false);
     }
@@ -193,7 +270,12 @@ export function PartnerDevicePermissionsCard({
     setAudioUnlocked(true);
     setIsPlayingSiren(true);
     startPartnerOrderAlertRing();
-    toast.success("Playing Zomato-style High-Priority Order Siren + Vibration!");
+    toast.success(
+      t(
+        "Playing Zomato-style High-Priority Order Siren + Vibration!",
+        "Playing Zomato-style High-Priority Order Siren + Vibration!"
+      )
+    );
 
     let seconds = 5;
     setSirenCountdown(seconds);
@@ -214,7 +296,12 @@ export function PartnerDevicePermissionsCard({
   // Request GPS Geolocation
   const handleRequestGps = () => {
     if (!navigator.geolocation) {
-      toast.error("GPS Geolocation is not supported by your device.");
+      toast.error(
+        t(
+          "GPS Geolocation is not supported by your device.",
+          "GPS Geolocation is not supported by your device."
+        )
+      );
       return;
     }
 
@@ -227,11 +314,19 @@ export function PartnerDevicePermissionsCard({
           lng: Number(pos.coords.longitude.toFixed(5)),
           accuracy: Math.round(pos.coords.accuracy),
         });
-        toast.success(`Live GPS Verified! Accuracy: ±${Math.round(pos.coords.accuracy)}m`);
+        toast.success(
+          `${t("Live GPS Verified! Accuracy:", "Live GPS Verified! Accuracy:")} ±${Math.round(pos.coords.accuracy)}m`
+        );
       },
       (err) => {
         setGpsState("denied");
-        toast.error(err.message || "GPS location permission was denied.");
+        toast.error(
+          err.message ||
+            t(
+              "GPS location permission was denied.",
+              "GPS location permission was denied."
+            )
+        );
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
@@ -267,7 +362,12 @@ export function PartnerDevicePermissionsCard({
         );
       }
 
-      toast.success("All device permissions & High-Priority Order Alerts initialized!");
+      toast.success(
+        t(
+          "All device permissions & High-Priority Order Alerts initialized!",
+          "All device permissions & High-Priority Order Alerts initialized!"
+        )
+      );
     } catch {
       // Handled silently
     } finally {
@@ -289,10 +389,16 @@ export function PartnerDevicePermissionsCard({
           </span>
           <div>
             <h4 className="text-xs font-black uppercase tracking-wider text-zinc-900">
-              High-Priority Order Alert &amp; Device Setup
+              {t(
+                "High-Priority Order Alert & Device Setup",
+                "High-Priority Order Alert & Device Setup"
+              )}
             </h4>
             <p className="text-[11px] font-semibold text-zinc-600">
-              Never miss customer orders even when phone is locked or on silent
+              {t(
+                "Never miss customer orders even when phone is locked or on silent",
+                "Never miss customer orders even when phone is locked or on silent"
+              )}
             </p>
           </div>
         </div>
@@ -304,7 +410,9 @@ export function PartnerDevicePermissionsCard({
               : "bg-amber-200 text-amber-900 border border-amber-300"
           }`}
         >
-          {isAllGranted ? "✓ 100% Ready" : "Setup Required"}
+          {isAllGranted
+            ? t("✓ 100% Ready", "✓ 100% Ready")
+            : t("Setup Required", "Setup Required")}
         </span>
       </div>
 
@@ -327,15 +435,20 @@ export function PartnerDevicePermissionsCard({
                 }`}
               >
                 {notifState === "granted"
-                  ? "✓ Allowed"
+                  ? t("✓ Allowed", "✓ Allowed")
                   : notifState === "denied"
-                  ? "Blocked"
-                  : "Tap to Allow"}
+                  ? t("Blocked", "Blocked")
+                  : t("Tap to Allow", "Tap to Allow")}
               </span>
             </div>
-            <h5 className="mt-2 text-xs font-black text-zinc-900">Push Notifications</h5>
+            <h5 className="mt-2 text-xs font-black text-zinc-900">
+              {t("Push Notifications", "Push Notifications")}
+            </h5>
             <p className="mt-0.5 text-[10.5px] text-zinc-500 leading-tight">
-              FCM High-Priority push dispatch for instant order pop-up
+              {t(
+                "FCM High-Priority push dispatch for instant order pop-up",
+                "FCM High-Priority push dispatch for instant order pop-up"
+              )}
             </p>
           </div>
 
@@ -356,7 +469,11 @@ export function PartnerDevicePermissionsCard({
             ) : (
               <Bell className="size-3" />
             )}
-            <span>{notifState === "granted" ? "Notifications Active" : "Allow Push Alerts"}</span>
+            <span>
+              {notifState === "granted"
+                ? t("Notifications Active", "Notifications Active")
+                : t("Allow Push Alerts", "Allow Push Alerts")}
+            </span>
           </button>
         </div>
 
@@ -374,12 +491,19 @@ export function PartnerDevicePermissionsCard({
                     : "bg-orange-100 text-orange-800"
                 }`}
               >
-                {audioUnlocked ? "✓ Active" : "Enable Siren"}
+                {audioUnlocked
+                  ? t("✓ Active", "✓ Active")
+                  : t("Enable Siren", "Enable Siren")}
               </span>
             </div>
-            <h5 className="mt-2 text-xs font-black text-zinc-900">Loud Order Siren</h5>
+            <h5 className="mt-2 text-xs font-black text-zinc-900">
+              {t("Loud Order Siren", "Loud Order Siren")}
+            </h5>
             <p className="mt-0.5 text-[10.5px] text-zinc-500 leading-tight">
-              Repeating merchant chime &amp; haptic vibration loop
+              {t(
+                "Repeating merchant chime & haptic vibration loop",
+                "Repeating merchant chime & haptic vibration loop"
+              )}
             </p>
           </div>
 
@@ -397,12 +521,18 @@ export function PartnerDevicePermissionsCard({
             {isPlayingSiren ? (
               <>
                 <Square className="size-3 fill-white" />
-                <span>Stop Siren ({sirenCountdown}s)</span>
+                <span>
+                  {t("Stop Siren", "Stop Siren")} ({sirenCountdown}s)
+                </span>
               </>
             ) : (
               <>
                 <Volume2 className="size-3" />
-                <span>{audioUnlocked ? "Play Siren Ringtone" : "Enable & Activate Siren"}</span>
+                <span>
+                  {audioUnlocked
+                    ? t("Play Siren Ringtone", "Play Siren Ringtone")
+                    : t("Enable & Activate Siren", "Enable & Activate Siren")}
+                </span>
               </>
             )}
           </button>
@@ -425,17 +555,22 @@ export function PartnerDevicePermissionsCard({
                 }`}
               >
                 {gpsState === "granted"
-                  ? "✓ Verified"
+                  ? t("✓ Verified", "✓ Verified")
                   : gpsState === "denied"
-                  ? "Denied"
-                  : "Allow GPS"}
+                  ? t("Denied", "Denied")
+                  : t("Allow GPS", "Allow GPS")}
               </span>
             </div>
-            <h5 className="mt-2 text-xs font-black text-zinc-900">Store GPS Geofence</h5>
+            <h5 className="mt-2 text-xs font-black text-zinc-900">
+              {t("Store GPS Geofence", "Store GPS Geofence")}
+            </h5>
             <p className="mt-0.5 text-[10.5px] text-zinc-500 leading-tight">
               {gpsDetails
-                ? `±${gpsDetails.accuracy}m live accuracy verified`
-                : "Pinpoint pickup dispatch & rider route mapping"}
+                ? `±${gpsDetails.accuracy}m ${t("live accuracy verified", "live accuracy verified")}`
+                : t(
+                    "Pinpoint pickup dispatch & rider route mapping",
+                    "Pinpoint pickup dispatch & rider route mapping"
+                  )}
             </p>
           </div>
 
@@ -456,7 +591,11 @@ export function PartnerDevicePermissionsCard({
             ) : (
               <MapPin className="size-3" />
             )}
-            <span>{gpsState === "granted" ? "GPS Live Active" : "Allow GPS Location"}</span>
+            <span>
+              {gpsState === "granted"
+                ? t("GPS Live Active", "GPS Live Active")
+                : t("Allow GPS Location", "Allow GPS Location")}
+            </span>
           </button>
         </div>
       </div>
@@ -474,7 +613,12 @@ export function PartnerDevicePermissionsCard({
           ) : (
             <Zap className="size-4 text-amber-400 fill-amber-400" />
           )}
-          <span>Grant All Required Permissions in 1 Click</span>
+          <span>
+            {t(
+              "Grant All Required Permissions in 1 Click",
+              "Grant All Required Permissions in 1 Click"
+            )}
+          </span>
         </button>
       )}
 
@@ -489,10 +633,16 @@ export function PartnerDevicePermissionsCard({
             <Smartphone className="size-4 text-amber-700" />
             <div>
               <span className="text-xs font-black text-zinc-900">
-                Lock Screen &amp; Battery Saver Setup (By Device)
+                {t(
+                  "Lock Screen & Battery Saver Setup (By Device)",
+                  "Lock Screen & Battery Saver Setup (By Device)"
+                )}
               </span>
               <p className="text-[10px] text-zinc-500">
-                How to keep order siren active on Xiaomi, Samsung, Vivo, Oppo &amp; iPhone
+                {t(
+                  "How to keep order siren active on Xiaomi, Samsung, Vivo, Oppo & iPhone",
+                  "How to keep order siren active on Xiaomi, Samsung, Vivo, Oppo & iPhone"
+                )}
               </p>
             </div>
           </div>
@@ -507,7 +657,7 @@ export function PartnerDevicePermissionsCard({
           <div className="mt-3 pt-3 border-t border-amber-100 space-y-3">
             {/* Device Brand Tabs */}
             <div className="flex flex-wrap gap-1.5">
-              {BRAND_GUIDES.map((brand) => (
+              {brandGuides.map((brand) => (
                 <button
                   key={brand.id}
                   type="button"
@@ -525,7 +675,7 @@ export function PartnerDevicePermissionsCard({
 
             {/* Selected Brand Instruction List */}
             {(() => {
-              const guide = BRAND_GUIDES.find((b) => b.id === selectedBrand) || BRAND_GUIDES[0];
+              const guide = brandGuides.find((b) => b.id === selectedBrand) || brandGuides[0];
               if (!guide) return null;
               return (
                 <div className="rounded-xl bg-amber-50/70 border border-amber-200/70 p-3">
@@ -551,7 +701,11 @@ export function PartnerDevicePermissionsCard({
       <div className="flex items-start gap-2 text-[10.5px] text-zinc-600">
         <Info className="size-3.5 text-amber-600 shrink-0 mt-0.5" />
         <span>
-          <strong>Merchant SLA Guarantee:</strong> High-priority siren ensures your store accepts customer laundry orders within the 5-minute SLA window.
+          <strong>{t("Merchant SLA Guarantee:", "Merchant SLA Guarantee:")}</strong>{" "}
+          {t(
+            "High-priority siren ensures your store accepts customer laundry orders within the 5-minute SLA window.",
+            "High-priority siren ensures your store accepts customer laundry orders within the 5-minute SLA window."
+          )}
         </span>
       </div>
     </div>

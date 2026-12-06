@@ -15,6 +15,7 @@ import {
   ZapOff,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n";
 import {
   analyzePartnerKycDocument,
   type KycDocType,
@@ -81,6 +82,7 @@ export function SmartDocumentCameraModal({
   onVerifiedCapture,
   onFallbackUpload,
 }: SmartDocumentCameraModalProps) {
+  const { t } = useLanguage();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const prevSampleRef = useRef<Uint8ClampedArray | null>(null);
@@ -92,7 +94,9 @@ export function SmartDocumentCameraModal({
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
 
-  const [statusHint, setStatusHint] = useState("Position document inside frame");
+  const [statusHint, setStatusHint] = useState(
+    t("Position document inside frame", "Position document inside frame")
+  );
   const [frameReady, setFrameReady] = useState(false);
   const [autoProgress, setAutoProgress] = useState(0);
   const [qrLocked, setQrLocked] = useState(false);
@@ -133,7 +137,12 @@ export function SmartDocumentCameraModal({
       }
 
       if (!navigator?.mediaDevices?.getUserMedia) {
-        throw new Error("Live camera is unavailable in this browser. Please upload from gallery.");
+        throw new Error(
+          t(
+            "Live camera is unavailable in this browser. Please upload from gallery.",
+            "Live camera is unavailable in this browser. Please upload from gallery."
+          )
+        );
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -160,10 +169,14 @@ export function SmartDocumentCameraModal({
     } catch (err: any) {
       setIsStarting(false);
       setCameraError(
-        err?.message || "Camera permission denied. Allow camera access or upload photo from gallery."
+        err?.message ||
+          t(
+            "Camera permission denied. Allow camera access or upload photo from gallery.",
+            "Camera permission denied. Allow camera access or upload photo from gallery."
+          )
       );
     }
-  }, [facingMode, stopStream]);
+  }, [facingMode, stopStream, t]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -196,22 +209,27 @@ export function SmartDocumentCameraModal({
         });
         setAnalysis(res);
         if (!res.verified) {
-          setAnalysisError(res.message || "Document could not be verified. Please retake clearly.");
+          setAnalysisError(
+            res.message ||
+              t("Document could not be verified. Please retake clearly.", "Document could not be verified. Please retake clearly.")
+          );
         }
       } catch (err: any) {
-        setAnalysisError(err?.message || "Document check failed. Please try again.");
+        setAnalysisError(
+          err?.message || t("Document check failed. Please try again.", "Document check failed. Please try again.")
+        );
       } finally {
         setIsAnalyzing(false);
       }
     },
-    [docType, expectedNumber]
+    [docType, expectedNumber, t]
   );
 
   const performCapture = useCallback(() => {
     if (!videoRef.current) return;
     const shot = captureCroppedDocumentDataUrl(videoRef.current, meta.aspectRatio);
     if (!shot) {
-      toast.error("Unable to capture frame. Try again.");
+      toast.error(t("Unable to capture frame. Try again.", "Unable to capture frame. Try again."));
       return;
     }
     if (navigator.vibrate) {
@@ -224,7 +242,7 @@ export function SmartDocumentCameraModal({
     stopStream();
     setCapturedDataUrl(shot.dataUrl);
     void runVerification(shot.dataUrl, shot.qrDetected, shot.qrText);
-  }, [meta.aspectRatio, runVerification, stopStream]);
+  }, [meta.aspectRatio, runVerification, stopStream, t]);
 
   // Real-time auto-capture quality scanner (runs every 250ms while viewfinder active)
   useEffect(() => {
@@ -271,7 +289,7 @@ export function SmartDocumentCameraModal({
       await (track as any).applyConstraints({ advanced: [{ torch: next }] });
       setTorchOn(next);
     } catch {
-      toast.error("Flashlight is unavailable on this camera");
+      toast.error(t("Flashlight is unavailable on this camera", "Flashlight is unavailable on this camera"));
     }
   };
 
@@ -299,12 +317,12 @@ export function SmartDocumentCameraModal({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-black tracking-tight truncate">{title}</h3>
+              <h3 className="text-sm font-black tracking-tight truncate">{t(title, title)}</h3>
               <span className="text-[9px] font-mono font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">
-                {meta.badge}
+                {t(meta.badge, meta.badge)}
               </span>
             </div>
-            <p className="text-[11px] text-neutral-400 truncate">{subtitle}</p>
+            <p className="text-[11px] text-neutral-400 truncate">{t(subtitle, subtitle)}</p>
           </div>
         </div>
 
@@ -315,7 +333,7 @@ export function SmartDocumentCameraModal({
             onClose();
           }}
           className="size-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition cursor-pointer shrink-0"
-          aria-label="Close scanner"
+          aria-label={t("Close scanner", "Close scanner")}
         >
           <X className="w-4 h-4" />
         </button>
@@ -330,7 +348,9 @@ export function SmartDocumentCameraModal({
               {isStarting && (
                 <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-neutral-950/90">
                   <Loader2 className="w-7 h-7 animate-spin text-emerald-400" />
-                  <span className="text-xs font-semibold text-neutral-300">Starting HD Scanner...</span>
+                  <span className="text-xs font-semibold text-neutral-300">
+                    {t("Starting HD Scanner...", "Starting HD Scanner...")}
+                  </span>
                 </div>
               )}
 
@@ -338,7 +358,7 @@ export function SmartDocumentCameraModal({
                 <div className="absolute inset-0 z-20 p-6 flex flex-col items-center justify-center text-center gap-3 bg-neutral-900">
                   <AlertCircle className="w-9 h-9 text-amber-400" />
                   <p className="text-xs font-bold text-neutral-100 max-w-xs leading-relaxed">
-                    {cameraError}
+                    {t(cameraError, cameraError)}
                   </p>
                   <div className="flex items-center gap-2 pt-1">
                     <button
@@ -346,7 +366,7 @@ export function SmartDocumentCameraModal({
                       onClick={() => void startCamera()}
                       className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer"
                     >
-                      Retry Camera
+                      {t("Retry Camera", "Retry Camera")}
                     </button>
                     {onFallbackUpload && (
                       <button
@@ -358,7 +378,7 @@ export function SmartDocumentCameraModal({
                         }}
                         className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 text-xs font-black cursor-pointer"
                       >
-                        Upload Photo Instead
+                        {t("Upload Photo Instead", "Upload Photo Instead")}
                       </button>
                     )}
                   </div>
@@ -415,7 +435,7 @@ export function SmartDocumentCameraModal({
 
                       {qrLocked && (
                         <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-emerald-500 text-neutral-950 text-[10px] font-black uppercase tracking-wide">
-                          QR Locked ✓
+                          {t("QR Locked ✓", "QR Locked ✓")}
                         </span>
                       )}
                     </div>
@@ -431,14 +451,16 @@ export function SmartDocumentCameraModal({
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span>{statusHint}</span>
+                      <span>{t(statusHint, statusHint)}</span>
                     </div>
                   </div>
                 </>
               )}
             </div>
 
-            <p className="text-center text-xs text-neutral-400 font-medium">{meta.guideText}</p>
+            <p className="text-center text-xs text-neutral-400 font-medium">
+              {t(meta.guideText, meta.guideText)}
+            </p>
           </div>
         ) : (
           /* Verification Preview Stage */
@@ -449,15 +471,20 @@ export function SmartDocumentCameraModal({
             >
               <img
                 src={capturedDataUrl}
-                alt={title}
+                alt={t(title, title)}
                 className="w-full h-full object-cover"
               />
               {isAnalyzing && (
                 <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center gap-2.5 text-center p-4">
                   <Loader2 className="w-8 h-8 animate-spin text-emerald-400" />
-                  <p className="text-xs font-black text-white">Analyzing &amp; Identifying Document...</p>
+                  <p className="text-xs font-black text-white">
+                    {t("Analyzing & Identifying Document...", "Analyzing & Identifying Document...")}
+                  </p>
                   <p className="text-[11px] text-neutral-400">
-                    Checking clarity, document side &amp; authenticity
+                    {t(
+                      "Checking clarity, document side & authenticity",
+                      "Checking clarity, document side & authenticity"
+                    )}
                   </p>
                 </div>
               )}
@@ -467,11 +494,11 @@ export function SmartDocumentCameraModal({
               <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 space-y-1.5">
                 <div className="flex items-center gap-2 text-emerald-300 text-xs font-black">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{analysis.message}</span>
+                  <span>{t(analysis.message, analysis.message)}</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] font-mono text-emerald-200/90">
                   <span className="px-2 py-0.5 rounded bg-emerald-500/20">
-                    Detected: {analysis.detectedDocType.replace("_", " ").toUpperCase()}
+                    {t("Detected:", "Detected:")} {analysis.detectedDocType.replace("_", " ").toUpperCase()}
                   </span>
                   {analysis.extracted.aadhaarLast4 && (
                     <span className="px-2 py-0.5 rounded bg-emerald-500/20">
@@ -484,7 +511,9 @@ export function SmartDocumentCameraModal({
                     </span>
                   )}
                   {analysis.extracted.hasQrCode && (
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/20">QR Validated ✓</span>
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/20">
+                      {t("QR Validated ✓", "QR Validated ✓")}
+                    </span>
                   )}
                 </div>
               </div>
@@ -494,8 +523,10 @@ export function SmartDocumentCameraModal({
               <div className="p-3.5 rounded-2xl bg-red-500/15 border border-red-400/40 flex items-start gap-2.5 text-xs">
                 <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <p className="font-black text-red-200">Verification Failed</p>
-                  <p className="text-[11px] text-red-200/90 leading-relaxed">{analysisError}</p>
+                  <p className="font-black text-red-200">{t("Verification Failed", "Verification Failed")}</p>
+                  <p className="text-[11px] text-red-200/90 leading-relaxed">
+                    {t(analysisError, analysisError)}
+                  </p>
                 </div>
               </div>
             )}
@@ -508,7 +539,7 @@ export function SmartDocumentCameraModal({
                 className="py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-40"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Retake Photo</span>
+                <span>{t("Retake Photo", "Retake Photo")}</span>
               </button>
               <button
                 type="button"
@@ -517,7 +548,7 @@ export function SmartDocumentCameraModal({
                 className="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-black text-xs flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-emerald-500/20"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>Use Verified Photo</span>
+                <span>{t("Use Verified Photo", "Use Verified Photo")}</span>
               </button>
             </div>
           </div>
@@ -532,7 +563,11 @@ export function SmartDocumentCameraModal({
             disabled={!torchSupported}
             onClick={toggleTorch}
             className="size-11 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 flex items-center justify-center transition cursor-pointer"
-            title={torchSupported ? "Toggle Flash" : "Flashlight not supported"}
+            title={
+              torchSupported
+                ? t("Toggle Flash", "Toggle Flash")
+                : t("Flashlight not supported", "Flashlight not supported")
+            }
           >
             {torchOn ? <Zap className="w-5 h-5 text-amber-300" /> : <ZapOff className="w-5 h-5 text-neutral-300" />}
           </button>
@@ -542,7 +577,7 @@ export function SmartDocumentCameraModal({
             disabled={isStarting}
             onClick={performCapture}
             className="group size-16 rounded-full border-4 border-white p-1 flex items-center justify-center active:scale-95 transition cursor-pointer disabled:opacity-40"
-            title="Capture Now"
+            title={t("Capture Now", "Capture Now")}
           >
             <div className="w-full h-full rounded-full bg-emerald-500 group-hover:bg-emerald-400 flex items-center justify-center">
               <Camera className="w-6 h-6 text-neutral-950" />
@@ -559,7 +594,7 @@ export function SmartDocumentCameraModal({
                   onFallbackUpload();
                 }}
                 className="size-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition cursor-pointer"
-                title="Upload from Gallery"
+                title={t("Upload from Gallery", "Upload from Gallery")}
               >
                 <ImagePlus className="w-4 h-4 text-neutral-200" />
               </button>
@@ -568,7 +603,7 @@ export function SmartDocumentCameraModal({
               type="button"
               onClick={() => setFacingMode((m) => (m === "environment" ? "user" : "environment"))}
               className="size-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition cursor-pointer"
-              title="Switch Camera"
+              title={t("Switch Camera", "Switch Camera")}
             >
               <FlipHorizontal className="w-4 h-4 text-neutral-200" />
             </button>

@@ -36,9 +36,11 @@ import {
 } from "@/api/partner/partner-auth-api";
 import { formatPartnerId } from "../lib/format-ids";
 import { isPartnerApproved } from "../lib/auth-guard";
+import { useLanguage } from "../lib/i18n";
 import { initPartnerSocket, subscribePartnerStatus } from "../lib/partner-socket";
 
 export function RegistrationSubmittedScreen() {
+  const { t } = useLanguage();
   const handleGoToResubmit = () => {
     try {
       sessionStorage.setItem("qp_partner_resubmit_mode", "true");
@@ -51,7 +53,10 @@ export function RegistrationSubmittedScreen() {
   const [checking, setChecking] = useState(false);
   const [isApproved, setIsApproved] = useState(Boolean(session?.isVerified));
   const [businessName, setBusinessName] = useState(
-    session?.businessName || (session as any)?.name || (session as any)?.account?.name || "Your Partner Store"
+    session?.businessName ||
+      (session as any)?.name ||
+      (session as any)?.account?.name ||
+      t("Your Partner Store", "Your Partner Store")
   );
   const [partnerId, setPartnerId] = useState(session?.partnerId || "");
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
@@ -103,23 +108,43 @@ export function RegistrationSubmittedScreen() {
           setIsApproved(false);
           if (manual) {
             if (result.kycStatus === "rejected" || result.rejectionReason) {
-              toast.error("Application rejected / update required by Admin. Please re-submit documents.");
+              toast.error(
+                t(
+                  "Application rejected / update required by Admin. Please re-submit documents.",
+                  "Application rejected / update required by Admin. Please re-submit documents."
+                )
+              );
             } else if (result.agreementStatus !== "APPROVED") {
-              toast.info("Please review and sign your Master Merchant Agreement sent to your email.");
+              toast.info(
+                t(
+                  "Please review and sign your Master Merchant Agreement sent to your email.",
+                  "Please review and sign your Master Merchant Agreement sent to your email."
+                )
+              );
             } else {
-              toast.info("Verification is in progress. The Admin team is reviewing your store.");
+              toast.info(
+                t(
+                  "Verification is in progress. The Admin team is reviewing your store.",
+                  "Verification is in progress. The Admin team is reviewing your store."
+                )
+              );
             }
           }
         }
       } catch (err) {
         if (manual) {
-          toast.error("Could not refresh status. Please check your network connection.");
+          toast.error(
+            t(
+              "Could not refresh status. Please check your network connection.",
+              "Could not refresh status. Please check your network connection."
+            )
+          );
         }
       } finally {
         setChecking(false);
       }
     },
-    [session, signIn, navigate, redirecting],
+    [session, signIn, navigate, redirecting, t],
   );
 
   const handleResendAgreement = async () => {
@@ -131,12 +156,29 @@ export function RegistrationSubmittedScreen() {
         ...(session?.email ? { email: session.email } : {}),
       });
       if (res.ok) {
-        toast.success(res.message || "Merchant agreement link sent to your registered email.");
+        toast.success(
+          res.message ||
+            t(
+              "Merchant agreement link sent to your registered email.",
+              "Merchant agreement link sent to your registered email."
+            )
+        );
       } else {
-        toast.error("Could not resend email. Please try again.");
+        toast.error(
+          t(
+            "Could not resend email. Please try again.",
+            "Could not resend email. Please try again."
+          )
+        );
       }
     } catch (err: any) {
-      toast.error(err?.message || "Failed to resend agreement email.");
+      toast.error(
+        err?.message ||
+          t(
+            "Failed to resend agreement email.",
+            "Failed to resend agreement email."
+          )
+      );
     } finally {
       setResendingAgreement(false);
     }
@@ -169,7 +211,12 @@ export function RegistrationSubmittedScreen() {
           isVerified: true,
           isOnboarded: true,
         });
-        toast.success("Congratulations! Your Store has been Approved by Admin!");
+        toast.success(
+          t(
+            "Congratulations! Your Store has been Approved by Admin!",
+            "Congratulations! Your Store has been Approved by Admin!"
+          )
+        );
         setTimeout(() => {
           navigate({ to: partnerRoutes.dashboard, replace: true });
         }, 500);
@@ -207,34 +254,64 @@ export function RegistrationSubmittedScreen() {
   const timeline = [
     {
       icon: Check,
-      label: "Application Received",
-      body: "Store details, services rate card & bank proof submitted",
+      label: t("Application Received", "Application Received"),
+      body: t(
+        "Store details, services rate card & bank proof submitted",
+        "Store details, services rate card & bank proof submitted"
+      ),
       status: "done" as const,
     },
     {
       icon: isAgrApproved ? FileCheck2 : Mail,
-      label: "Master Merchant Agreement",
+      label: t("Master Merchant Agreement", "Master Merchant Agreement"),
       body: isAgrApproved
-        ? "Bilateral Master Merchant SLA digitally executed"
-        : "Action Required: Review & digitally sign agreement sent to your email",
+        ? t(
+            "Bilateral Master Merchant SLA digitally executed",
+            "Bilateral Master Merchant SLA digitally executed"
+          )
+        : t(
+            "Action Required: Review & digitally sign agreement sent to your email",
+            "Action Required: Review & digitally sign agreement sent to your email"
+          ),
       status: isAgrApproved ? ("done" as const) : ("active" as const),
     },
     {
       icon: isApproved ? ShieldCheck : Clock3,
-      label: "Admin & Document Verification",
+      label: t(
+        "Admin & Document Verification",
+        "Admin & Document Verification"
+      ),
       body: isApproved
-        ? "Documents verified & approved by QuickPress Admin"
+        ? t(
+            "Documents verified & approved by QuickPress Admin",
+            "Documents verified & approved by QuickPress Admin"
+          )
         : isAgrApproved
-        ? "Admin team is reviewing business credentials & store details"
-        : "Awaiting partner agreement digital signature before approval",
+        ? t(
+            "Admin team is reviewing business credentials & store details",
+            "Admin team is reviewing business credentials & store details"
+          )
+        : t(
+            "Awaiting partner agreement digital signature before approval",
+            "Awaiting partner agreement digital signature before approval"
+          ),
       status: isApproved ? ("done" as const) : (isAgrApproved ? ("active" as const) : ("locked" as const)),
     },
     {
       icon: isApproved ? BadgeCheck : Lock,
-      label: "Store Live & Ready for Orders",
+      label: t(
+        "Store Live & Ready for Orders",
+        "Store Live & Ready for Orders"
+      ),
       body: isApproved
-        ? "Your catalog & ordering are live on QuickPress"
-        : "Unlocks automatically once Admin approval is granted",
+        ? t(
+            "Your catalog & ordering are live on QuickPress",
+            "Your catalog & ordering are live on QuickPress"
+          )
+        : t(
+            "Unlocks automatically once Admin approval is granted",
+            "Unlocks automatically once Admin approval is granted"
+          ),
       status: isApproved ? ("done" as const) : ("locked" as const),
     },
   ];
@@ -259,19 +336,24 @@ export function RegistrationSubmittedScreen() {
 
             <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-4 py-1.5 text-[0.72rem] font-black uppercase tracking-widest text-primary">
               <Sparkles className="size-3.5" />
-              Approved & Activated
+              {t("Approved & Activated", "Approved & Activated")}
             </span>
 
             <h1 className="mt-3 text-2xl font-black leading-tight tracking-tight text-foreground">
-              Application Approved!
+              {t("Application Approved!", "Application Approved!")}
             </h1>
             <p className="mt-2 text-sm font-medium text-muted-foreground">
-              <span className="font-bold text-foreground">{businessName}</span> is verified and ready to accept laundry & dry cleaning orders.
+              <span className="font-bold text-foreground">{businessName}</span>{" "}
+              {t(
+                "is verified and ready to accept laundry & dry cleaning orders.",
+                "is verified and ready to accept laundry & dry cleaning orders."
+              )}
             </p>
 
             {partnerId ? (
               <p className="mt-2 text-[0.7rem] font-semibold text-muted-foreground">
-                Partner ID · <span className="font-mono text-foreground">{formatPartnerId(partnerId)}</span>
+                {t("Partner ID", "Partner ID")} ·{" "}
+                <span className="font-mono text-foreground">{formatPartnerId(partnerId)}</span>
               </p>
             ) : null}
           </section>
@@ -287,20 +369,25 @@ export function RegistrationSubmittedScreen() {
 
             <span className="mt-5 inline-flex items-center gap-2 rounded-full bg-amber-500/15 px-4 py-1.5 text-[0.72rem] font-black uppercase tracking-widest text-amber-800">
               <Clock3 className="size-3.5" strokeWidth={2.8} />
-              Application Under Process
+              {t("Application Under Process", "Application Under Process")}
             </span>
 
             <h1 className="mt-3 text-2xl font-black leading-tight tracking-tight text-foreground">
-              Under Admin Verification
+              {t("Under Admin Verification", "Under Admin Verification")}
             </h1>
             <p className="mt-2 text-sm font-medium leading-relaxed text-muted-foreground">
-              Your application for <span className="font-bold text-foreground">{businessName}</span> is submitted and queued for verification.
+              {t("Your application for", "Your application for")}{" "}
+              <span className="font-bold text-foreground">{businessName}</span>{" "}
+              {t(
+                "is submitted and queued for verification.",
+                "is submitted and queued for verification."
+              )}
             </p>
 
             {partnerId ? (
               <div className="mt-3 inline-flex items-center gap-2 rounded-xl border border-border bg-card/60 px-3 py-1.5 text-[0.72rem] font-semibold text-muted-foreground shadow-sm">
                 <Store className="size-3.5 text-primary" />
-                <span>Application ID:</span>
+                <span>{t("Application ID:", "Application ID:")}</span>
                 <span className="font-mono font-bold text-foreground">{formatPartnerId(partnerId)}</span>
               </div>
             ) : null}
@@ -317,18 +404,25 @@ export function RegistrationSubmittedScreen() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <p className="text-xs font-black uppercase tracking-wider text-rose-700">
-                    Document Correction Required
+                    {t(
+                      "Document Correction Required",
+                      "Document Correction Required"
+                    )}
                   </p>
                   <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[0.62rem] font-black text-rose-800">
-                    REJECTED / ACTION NEEDED
+                    {t("REJECTED / ACTION NEEDED", "REJECTED / ACTION NEEDED")}
                   </span>
                 </div>
                 <div className="mt-2 rounded-xl border border-rose-200 bg-white/90 p-3 shadow-xs">
                   <p className="text-[0.68rem] font-bold uppercase text-rose-500 tracking-wider">
-                    Admin Rejection Reason:
+                    {t("Admin Rejection Reason:", "Admin Rejection Reason:")}
                   </p>
                   <p className="mt-0.5 text-xs font-semibold leading-relaxed text-foreground">
-                    {rejectionReason || "One or more documents or business details were rejected during admin verification. Please correct and re-submit."}
+                    {rejectionReason ||
+                      t(
+                        "One or more documents or business details were rejected during admin verification. Please correct and re-submit.",
+                        "One or more documents or business details were rejected during admin verification. Please correct and re-submit."
+                      )}
                   </p>
                 </div>
                 <button
@@ -337,7 +431,10 @@ export function RegistrationSubmittedScreen() {
                   className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 py-3 text-xs font-black text-white shadow-cta transition-all hover:bg-rose-700 active:scale-95 cursor-pointer"
                 >
                   <Edit3 className="size-3.5" />
-                  Update &amp; Re-Submit Store Documents
+                  {t(
+                    "Update & Re-Submit Store Documents",
+                    "Update & Re-Submit Store Documents"
+                  )}
                 </button>
               </div>
             </div>
@@ -353,10 +450,16 @@ export function RegistrationSubmittedScreen() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-indigo-900">
-                  Documents Re-Submitted Successfully!
+                  {t(
+                    "Documents Re-Submitted Successfully!",
+                    "Documents Re-Submitted Successfully!"
+                  )}
                 </p>
                 <p className="text-[0.68rem] text-indigo-700">
-                  Your corrected partner documents have been queued for priority admin review.
+                  {t(
+                    "Your corrected partner documents have been queued for priority admin review.",
+                    "Your corrected partner documents have been queued for priority admin review."
+                  )}
                 </p>
               </div>
             </div>
@@ -373,14 +476,28 @@ export function RegistrationSubmittedScreen() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <p className="text-xs font-black uppercase tracking-wider text-amber-900">
-                    Action Required: Sign Merchant Agreement
+                    {t(
+                      "Action Required: Sign Merchant Agreement",
+                      "Action Required: Sign Merchant Agreement"
+                    )}
                   </p>
                   <span className="rounded bg-amber-500/30 px-1.5 py-0.5 text-[0.62rem] font-black text-amber-950">
-                    SLA PENDING
+                    {t("SLA PENDING", "SLA PENDING")}
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs font-semibold leading-relaxed text-amber-950">
-                  Your Master Merchant Agreement has been dispatched to <strong>{session?.email || "your registered email"}</strong>. Please review commercial terms and digitally sign the agreement to unlock Admin approval.
+                  {t(
+                    "Your Master Merchant Agreement has been dispatched to",
+                    "Your Master Merchant Agreement has been dispatched to"
+                  )}{" "}
+                  <strong>
+                    {session?.email ||
+                      t("your registered email", "your registered email")}
+                  </strong>
+                  {t(
+                    ". Please review commercial terms and digitally sign the agreement to unlock Admin approval.",
+                    ". Please review commercial terms and digitally sign the agreement to unlock Admin approval."
+                  )}
                 </p>
 
                 <div className="mt-3.5 flex flex-col sm:flex-row gap-2">
@@ -395,7 +512,10 @@ export function RegistrationSubmittedScreen() {
                     className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 text-xs font-black text-white shadow-cta transition-all active:scale-95 cursor-pointer"
                   >
                     <FileCheck2 className="size-4" />
-                    Review &amp; Sign Agreement Now
+                    {t(
+                      "Review & Sign Agreement Now",
+                      "Review & Sign Agreement Now"
+                    )}
                   </button>
 
                   <button
@@ -409,7 +529,7 @@ export function RegistrationSubmittedScreen() {
                     ) : (
                       <Mail className="size-3.5 text-amber-700" />
                     )}
-                    <span>Resend Email</span>
+                    <span>{t("Resend Email", "Resend Email")}</span>
                   </button>
                 </div>
               </div>
@@ -426,10 +546,16 @@ export function RegistrationSubmittedScreen() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-emerald-950">
-                  Merchant SLA Agreement Digitally Executed ✓
+                  {t(
+                    "Merchant SLA Agreement Digitally Executed ✓",
+                    "Merchant SLA Agreement Digitally Executed ✓"
+                  )}
                 </p>
                 <p className="text-[0.68rem] text-emerald-800">
-                  Your signed agreement is archived. The Operations Desk is completing final store verification.
+                  {t(
+                    "Your signed agreement is archived. The Operations Desk is completing final store verification.",
+                    "Your signed agreement is archived. The Operations Desk is completing final store verification."
+                  )}
                 </p>
               </div>
             </div>
@@ -445,10 +571,16 @@ export function RegistrationSubmittedScreen() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-foreground">
-                  Verification in Progress (24-48 Hours)
+                  {t(
+                    "Verification in Progress (24-48 Hours)",
+                    "Verification in Progress (24-48 Hours)"
+                  )}
                 </p>
                 <p className="mt-1 text-[0.7rem] font-medium leading-relaxed text-muted-foreground">
-                  Our admin team is currently auditing your KYC, shop location, and service rates. You will gain full access to the Partner Dashboard as soon as your account is approved.
+                  {t(
+                    "Our admin team is currently auditing your KYC, shop location, and service rates. You will gain full access to the Partner Dashboard as soon as your account is approved.",
+                    "Our admin team is currently auditing your KYC, shop location, and service rates. You will gain full access to the Partner Dashboard as soon as your account is approved."
+                  )}
                 </p>
               </div>
             </div>
@@ -458,7 +590,7 @@ export function RegistrationSubmittedScreen() {
         {/* Verification Timeline */}
         <section className="animate-slide-up stagger-3 card-soft mt-5 space-y-4 border border-border p-4 shadow-soft">
           <p className="text-[0.68rem] font-bold uppercase tracking-widest text-muted-foreground">
-            Onboarding Progress
+            {t("Onboarding Progress", "Onboarding Progress")}
           </p>
           <div className="space-y-4">
             {timeline.map((item, idx) => (
@@ -486,11 +618,11 @@ export function RegistrationSubmittedScreen() {
                     <p className="text-xs font-bold tracking-tight text-foreground">{item.label}</p>
                     {item.status === "done" ? (
                       <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[0.62rem] font-black text-emerald-700">
-                        COMPLETED
+                        {t("COMPLETED", "COMPLETED")}
                       </span>
                     ) : item.status === "active" ? (
                       <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[0.62rem] font-black text-amber-800">
-                        IN REVIEW
+                        {t("IN REVIEW", "IN REVIEW")}
                       </span>
                     ) : null}
                   </div>
@@ -512,7 +644,10 @@ export function RegistrationSubmittedScreen() {
               className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-primary py-4 text-sm font-black tracking-tight text-white shadow-cta"
             >
               <Loader2 className="size-4 animate-spin" />
-              Approved! Redirecting to Dashboard...
+              {t(
+                "Approved! Redirecting to Dashboard...",
+                "Approved! Redirecting to Dashboard..."
+              )}
             </button>
           ) : isApproved ? (
             <button
@@ -520,7 +655,7 @@ export function RegistrationSubmittedScreen() {
               onClick={() => navigate({ to: partnerRoutes.dashboard })}
               className="ripple focus-key flex w-full items-center justify-center gap-2 rounded-2xl bg-primary hover:bg-primary-dark py-4 text-sm font-black tracking-tight text-white shadow-cta transition-all duration-300 active:scale-[0.97] cursor-pointer"
             >
-              Go to Partner Dashboard
+              {t("Go to Partner Dashboard", "Go to Partner Dashboard")}
               <ArrowRight className="size-4" strokeWidth={2.6} />
             </button>
           ) : (
@@ -535,7 +670,12 @@ export function RegistrationSubmittedScreen() {
               ) : (
                 <RefreshCw className="size-4" strokeWidth={2.4} />
               )}
-              {checking ? "Checking Approval Status..." : "Check Verification Status"}
+              {checking
+                ? t(
+                    "Checking Approval Status...",
+                    "Checking Approval Status..."
+                  )
+                : t("Check Verification Status", "Check Verification Status")}
             </button>
           )}
 
@@ -546,7 +686,10 @@ export function RegistrationSubmittedScreen() {
               className="ripple focus-key flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card py-3.5 text-xs font-bold text-foreground shadow-soft transition-all duration-300 hover:bg-muted active:scale-[0.97] cursor-pointer"
             >
               <Edit3 className="size-3.5 text-primary" />
-              Update / Re-Submit Store Documents
+              {t(
+                "Update / Re-Submit Store Documents",
+                "Update / Re-Submit Store Documents"
+              )}
             </button>
           )}
 
@@ -557,7 +700,7 @@ export function RegistrationSubmittedScreen() {
               className="ripple focus-key flex items-center justify-center gap-2 rounded-2xl border border-border bg-card py-3 text-xs font-bold tracking-tight text-foreground shadow-soft transition-all duration-300 active:scale-[0.97]"
             >
               <Headphones className="size-3.5" strokeWidth={2.4} />
-              Support
+              {t("Support", "Support")}
             </button>
 
             <button
@@ -566,13 +709,14 @@ export function RegistrationSubmittedScreen() {
               className="ripple focus-key flex items-center justify-center gap-2 rounded-2xl border border-border bg-card py-3 text-xs font-bold tracking-tight text-destructive shadow-soft transition-all duration-300 active:scale-[0.97]"
             >
               <LogOut className="size-3.5" strokeWidth={2.4} />
-              Sign Out
+              {t("Sign Out", "Sign Out")}
             </button>
           </div>
 
           {lastChecked ? (
             <p className="text-center text-[0.65rem] font-medium text-muted-foreground">
-              Last checked at {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              {t("Last checked at", "Last checked at")}{" "}
+              {lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
             </p>
           ) : null}
         </div>

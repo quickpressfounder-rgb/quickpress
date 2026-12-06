@@ -53,6 +53,7 @@ import { useOrderActionHandler } from "../hooks/use-order-action-handler";
 import { partnerRoutes } from "../navigation/partner-routes";
 import { printThermalOrderTag } from "../lib/thermal-printer";
 import { inr } from "../lib/currency";
+import { useLanguage } from "../lib/i18n";
 
 function getDisplayCustomerName(name?: string): string {
   if (!name) return "QuickPress Customer";
@@ -270,6 +271,7 @@ function stageRank(stage?: string): number {
 }
 
 export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const routeParams = (useParams({ strict: false }) as { orderId?: string }) || {};
   const orderId = propOrderId || routeParams?.orderId;
@@ -377,7 +379,8 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   }, [fetchedOrder, matchedOrder]);
   const isScreenLoading = (isLoading && !order) || (fetchLoading && !order);
 
-  const stageLabel = order ? STAGE_LABEL[order.stage] || order.stage || "Active" : "";
+  const rawStageLabel = order ? STAGE_LABEL[order.stage] || order.stage || "Active" : "";
+  const stageLabel = rawStageLabel ? t(rawStageLabel, rawStageLabel) : "";
   const placedInfo = formatOrderPlacedTime(
     (order as any)?.placedAt || (order as any)?.placedAtRaw || order?.placedAt
   );
@@ -480,15 +483,16 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   const copyCode = () => {
     if (!order?.code) return;
     void navigator.clipboard?.writeText(order.code);
-    toast.success(`Copied #${order.code}`);
+    toast.success(`${t("Copied", "Copied")} #${order.code}`);
   };
 
   const handlePrintTag = () => {
     if (!order) return;
+    const rawCustomer = getDisplayCustomerName(order.customerName);
     printThermalOrderTag({
       id: order.id,
       code: order.code,
-      customerName: getDisplayCustomerName(order.customerName),
+      customerName: rawCustomer === "QuickPress Customer" ? t("QuickPress Customer", "QuickPress Customer") : rawCustomer,
       customerPhone: order.customerPhone,
       placedAt: order.placedAt,
       amount: order.amount,
@@ -500,16 +504,16 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
       pickupAddress: order.pickupAddress,
       specialInstructions: order.specialInstructions,
     });
-    toast.success(`Printing 58mm Bag Tag & Receipt for #${order.code}`);
+    toast.success(`${t("Printing 58mm Bag Tag & Receipt for", "Printing 58mm Bag Tag & Receipt for")} #${order.code}`);
   };
 
   const handleInitiateCall = (name: string, phone: string, role: string) => {
     const clean = phone.replace(/\s/g, "");
     if (!clean || clean.includes("••")) {
-      toast.error("Phone number is not available for this order");
+      toast.error(t("Phone number is not available for this order", "Phone number is not available for this order"));
       return;
     }
-    if (window.confirm(`Call ${name} (${role}) at ${phone}?`)) {
+    if (window.confirm(`${t("Call", "Call")} ${name} (${t(role, role)}) ${t("at", "at")} ${phone}?`)) {
       window.open(`tel:${clean}`);
     }
   };
@@ -542,10 +546,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     );
     try {
       await confirmHandover(order.id);
-      toast.success("Shop handover verified — ready to start washing");
+      toast.success(t("Shop handover verified — ready to start washing", "Shop handover verified — ready to start washing"));
       void loadRemoteOrder();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to confirm shop handover");
+      toast.error(err?.message || t("Failed to confirm shop handover", "Failed to confirm shop handover"));
     } finally {
       setHandoverBusy(false);
     }
@@ -556,10 +560,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     setExtendingEta(true);
     try {
       await extendOrderTime(order.id, mins, "Stain care / extra drying time");
-      toast.success(`Prep ETA extended by +${mins} mins`);
+      toast.success(`${t("Prep ETA extended by", "Prep ETA extended by")} +${mins} ${t("mins", "mins")}`);
       await loadRemoteOrder();
     } catch {
-      toast.error("Could not update prep ETA");
+      toast.error(t("Could not update prep ETA", "Could not update prep ETA"));
     } finally {
       setExtendingEta(false);
     }
@@ -570,18 +574,18 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     if (!targetId) return;
     const cleanOtp = dispatchInputOtp.trim();
     if (cleanOtp.length !== 4) {
-      toast.error("Enter the 4-digit Dispatch OTP shown on the Captain's app");
+      toast.error(t("Enter the 4-digit Dispatch OTP shown on the Captain's app", "Enter the 4-digit Dispatch OTP shown on the Captain's app"));
       return;
     }
     setIsVerifyingDispatch(true);
     try {
       await verifyPartnerDispatchOtp(targetId, cleanOtp);
-      toast.success("Dispatch OTP verified — handed over to Delivery Captain");
+      toast.success(t("Dispatch OTP verified — handed over to Delivery Captain", "Dispatch OTP verified — handed over to Delivery Captain"));
       setDispatchInputOtp("");
       setFetchedOrder((prev) => (prev ? { ...prev, stage: "out_for_delivery" as any } : prev));
       await loadRemoteOrder();
     } catch (err: any) {
-      toast.error(err?.message || "Invalid Dispatch OTP. Check with Captain.");
+      toast.error(err?.message || t("Invalid Dispatch OTP. Check with Captain.", "Invalid Dispatch OTP. Check with Captain."));
     } finally {
       setIsVerifyingDispatch(false);
     }
@@ -597,7 +601,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     <PartnerLayout
       activeTab="orders"
       hideBottomNav={true}
-      title={order ? `Order #${order.code}` : "Order Details"}
+      title={order ? `${t("Order", "Order")} #${order.code}` : t("Order Details", "Order Details")}
       subtitle={order ? stageLabel : ""}
     >
       <div className="min-h-full bg-[#FAFAFA] pb-28 text-zinc-950">
@@ -608,7 +612,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
               <button
                 type="button"
                 onClick={() => navigate({ to: partnerRoutes.orders })}
-                aria-label="Back to orders queue"
+                aria-label={t("Back to orders queue", "Back to orders queue")}
                 className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all cursor-pointer"
               >
                 <ArrowLeft className="size-4" />
@@ -617,7 +621,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-sm md:text-base font-bold tracking-tight text-zinc-950 tabular-nums">
-                    #{order ? order.code || order.id.slice(-6) : orderId?.slice(-6) || "Order"}
+                    #{order ? order.code || order.id.slice(-6) : orderId?.slice(-6) || t("Order", "Order")}
                   </h1>
                   {order ? (
                     <>
@@ -627,7 +631,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 cursor-pointer"
                       >
                         <Copy className="size-2.5" />
-                        Copy
+                        {t("Copy", "Copy")}
                       </button>
                       <span
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
@@ -642,12 +646,12 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                                   : "border-zinc-200 bg-zinc-100 text-zinc-900"
                         }`}
                       >
-                        {isOrderCancelled ? "Cancelled" : isCompletedStage ? "Delivered ✓" : stageLabel}
+                        {isOrderCancelled ? t("Cancelled", "Cancelled") : isCompletedStage ? t("Delivered ✓", "Delivered ✓") : stageLabel}
                       </span>
                       {order.isExpress ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                           <Zap className="size-2.5" />
-                          Express
+                          {t("Express", "Express")}
                         </span>
                       ) : null}
                     </>
@@ -658,9 +662,9 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                   <p className="mt-0.5 text-[11px] font-medium text-zinc-500 tabular-nums truncate">
                     {placedInfo.date}, {placedInfo.time} ·{" "}
                     {order.paymentMode === "online" || order.paymentStatus === "paid"
-                      ? "Online Paid"
-                      : "Cash on Delivery"}{" "}
-                    · {totalPieces} pcs
+                      ? t("Online Paid", "Online Paid")
+                      : t("Cash on Delivery", "Cash on Delivery")}{" "}
+                    · {totalPieces} {t("pcs", "pcs")}
                   </p>
                 ) : null}
               </div>
@@ -689,7 +693,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                   className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-800 cursor-pointer"
                 >
                   <Printer className="size-3.5" />
-                  Print Bag QR
+                  {t("Print Bag QR", "Print Bag QR")}
                 </button>
 
                 {/* Kebab Overflow Menu */}
@@ -697,7 +701,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                   <button
                     type="button"
                     onClick={() => setMenuOpen((prev) => !prev)}
-                    aria-label="More order actions"
+                    aria-label={t("More order actions", "More order actions")}
                     className="flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 cursor-pointer"
                   >
                     <MoreVertical className="size-4" />
@@ -714,7 +718,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
                       >
                         <FileText className="size-3.5 text-zinc-500" />
-                        View Tax Invoice
+                        {t("View Tax Invoice", "View Tax Invoice")}
                       </button>
                       <button
                         type="button"
@@ -725,7 +729,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
                       >
                         <Camera className="size-3.5 text-amber-600" />
-                        Log Pre-Wash Defect
+                        {t("Log Pre-Wash Defect", "Log Pre-Wash Defect")}
                       </button>
                       <button
                         type="button"
@@ -736,7 +740,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
                       >
                         <Printer className="size-3.5 text-zinc-500" />
-                        Print 58mm Bag Tag QR
+                        {t("Print 58mm Bag Tag QR", "Print 58mm Bag Tag QR")}
                       </button>
                       <button
                         type="button"
@@ -747,7 +751,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
                       >
                         <Star className="size-3.5 text-amber-500" />
-                        Rate Customer / Captain
+                        {t("Rate Customer / Captain", "Rate Customer / Captain")}
                       </button>
                       <div className="my-1 border-t border-zinc-100" />
                       <button
@@ -762,7 +766,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
                       >
                         <HelpCircle className="size-3.5" />
-                        Report Order Issue
+                        {t("Report Order Issue", "Report Order Issue")}
                       </button>
                     </div>
                   ) : null}
@@ -779,9 +783,9 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
           ) : !order ? (
             <div className="rounded-2xl border border-zinc-200 bg-white px-6 py-16 text-center">
               <Package className="mx-auto size-11 text-zinc-300" />
-              <h2 className="mt-3 text-sm font-bold text-zinc-950">Order not found</h2>
+              <h2 className="mt-3 text-sm font-bold text-zinc-950">{t("Order not found", "Order not found")}</h2>
               <p className="mt-1 text-xs text-zinc-500">
-                This order may have been archived or reassigned.
+                {t("This order may have been archived or reassigned.", "This order may have been archived or reassigned.")}
               </p>
               <button
                 type="button"
@@ -789,7 +793,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                 className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 cursor-pointer"
               >
                 <ArrowLeft className="size-3.5" />
-                Back to Orders Queue
+                {t("Back to Orders Queue", "Back to Orders Queue")}
               </button>
             </div>
           ) : (
@@ -800,7 +804,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                 <section className="rounded-2xl border border-zinc-200 bg-white p-4 md:p-5 space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                      Order Workflow Pipeline
+                      {t("Order Workflow Pipeline", "Order Workflow Pipeline")}
                     </span>
                     <span className="text-xs font-semibold text-zinc-700">{stageLabel}</span>
                   </div>
@@ -836,7 +840,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                                     : "text-zinc-400"
                               }`}
                             >
-                              {step.label}
+                              {t(step.label, step.label)}
                             </span>
                           </div>
                         </div>
@@ -850,24 +854,24 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       <div className="flex items-start gap-2.5">
                         <AlertCircle className="size-4 text-rose-600 shrink-0 mt-0.5" />
                         <div>
-                          <p className="text-xs font-bold text-rose-950">Order Cancelled</p>
+                          <p className="text-xs font-bold text-rose-950">{t("Order Cancelled", "Order Cancelled")}</p>
                           <p className="text-[11px] font-medium text-rose-800 mt-0.5">
-                            {order.cancelReason || "This order has been closed or refunded."}
+                            {order.cancelReason ? t(order.cancelReason, order.cancelReason) : t("This order has been closed or refunded.", "This order has been closed or refunded.")}
                           </p>
                         </div>
                       </div>
                       <span className="shrink-0 inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white">
-                        Cancelled
+                        {t("Cancelled", "Cancelled")}
                       </span>
                     </div>
                   ) : order.stage === "new" ? (
                     <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <p className="text-xs font-bold text-zinc-950">
-                          Incoming request waiting for store acceptance
+                          {t("Incoming request waiting for store acceptance", "Incoming request waiting for store acceptance")}
                         </p>
                         <p className="text-[11px] text-zinc-600 mt-0.5">
-                          Accept promptly to dispatch pickup Captain within SLA.
+                          {t("Accept promptly to dispatch pickup Captain within SLA.", "Accept promptly to dispatch pickup Captain within SLA.")}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -876,14 +880,14 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                           onClick={() => handleDetailsAction(order, "reject")}
                           className="rounded-xl border border-rose-200 bg-white hover:bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-600 cursor-pointer"
                         >
-                          Decline
+                          {t("Decline", "Decline")}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDetailsAction(order, "accept")}
                           className="rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
                         >
-                          Accept Order
+                          {t("Accept Order", "Accept Order")}
                         </button>
                       </div>
                     </div>
@@ -892,10 +896,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-950">
                           <ShieldCheck className="size-4 text-emerald-600" />
-                          Enter 4-Digit Captain Dispatch OTP
+                          {t("Enter 4-Digit Captain Dispatch OTP", "Enter 4-Digit Captain Dispatch OTP")}
                         </span>
                         <span className="text-[11px] font-medium text-zinc-500">
-                          Ask Delivery Captain before handover
+                          {t("Ask Delivery Captain before handover", "Ask Delivery Captain before handover")}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -915,7 +919,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                           onClick={handleVerifyDispatch}
                           className="flex-1 h-10 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 text-xs font-bold text-white cursor-pointer transition-colors"
                         >
-                          {isVerifyingDispatch ? "Verifying..." : "Verify OTP & Dispatch"}
+                          {isVerifyingDispatch ? t("Verifying...", "Verifying...") : t("Verify OTP & Dispatch", "Verify OTP & Dispatch")}
                         </button>
                       </div>
                     </div>
@@ -925,10 +929,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
                         <div>
                           <p className="text-xs font-bold text-emerald-950">
-                            Order Delivered & Settled ({inr(charges.total)})
+                            {t("Order Delivered & Settled", "Order Delivered & Settled")} ({inr(charges.total)})
                           </p>
                           <p className="text-[11px] text-emerald-800 mt-0.5">
-                            Settlement synced with Wallet & Payouts.
+                            {t("Settlement synced with Wallet & Payouts.", "Settlement synced with Wallet & Payouts.")}
                           </p>
                         </div>
                       </div>
@@ -937,17 +941,17 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         onClick={() => setShowInvoiceSheet(true)}
                         className="rounded-xl border border-emerald-200 bg-white hover:bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-zinc-900 cursor-pointer"
                       >
-                        View Tax Invoice
+                        {t("View Tax Invoice", "View Tax Invoice")}
                       </button>
                     </div>
                   ) : isProcessingStage ? (
                     <div className="rounded-xl border border-blue-200/80 bg-blue-50/50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <p className="text-xs font-bold text-zinc-950">
-                          Garments actively in washing & finishing cycle
+                          {t("Garments actively in washing & finishing cycle", "Garments actively in washing & finishing cycle")}
                         </p>
                         <p className="text-[11px] text-zinc-600 mt-0.5">
-                          Need extra time for tough stains? Extend prep ETA or mark ready.
+                          {t("Need extra time for tough stains? Extend prep ETA or mark ready.", "Need extra time for tough stains? Extend prep ETA or mark ready.")}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -958,14 +962,14 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                           className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-800 cursor-pointer"
                         >
                           <Clock className="size-3.5" />
-                          +15m ETA
+                          {t("+15m ETA", "+15m ETA")}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDetailsAction(order, "mark_ready")}
                           className="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white cursor-pointer active:scale-95 transition-all"
                         >
-                          Mark Ready
+                          {t("Mark Ready", "Mark Ready")}
                         </button>
                       </div>
                     </div>
@@ -974,13 +978,13 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       <div>
                         <p className="text-xs font-bold text-zinc-950">
                           {isReadyToStartProcessing
-                            ? "Garments checked in — ready to start wash"
+                            ? t("Garments checked in — ready to start wash", "Garments checked in — ready to start wash")
                             : isReadyToConfirmHandover
-                              ? "Captain dropped garments — confirm store intake"
-                              : "Captain assigned & picking up garments"}
+                              ? t("Captain dropped garments — confirm store intake", "Captain dropped garments — confirm store intake")
+                              : t("Captain assigned & picking up garments", "Captain assigned & picking up garments")}
                         </p>
                         <p className="text-[11px] text-zinc-500 mt-0.5">
-                          Verify {totalPieces} pieces, tag any defects, and attach Bag Tag QR.
+                          {t("Verify {count} pieces, tag any defects, and attach Bag Tag QR.", { count: totalPieces }, `Verify ${totalPieces} pieces, tag any defects, and attach Bag Tag QR.`)}
                         </p>
                       </div>
 
@@ -991,7 +995,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                           className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shrink-0 cursor-pointer active:scale-95 transition-all"
                         >
                           <WashingMachine className="size-3.5" />
-                          Start Washing
+                          {t("Start Washing", "Start Washing")}
                         </button>
                       ) : (
                         <button
@@ -1001,7 +1005,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                           className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-4 py-2 text-xs font-bold text-white shrink-0 cursor-pointer"
                         >
                           <PackageCheck className="size-3.5" />
-                          {handoverBusy ? "Confirming..." : "Confirm Shop Handover"}
+                          {handoverBusy ? t("Confirming...", "Confirming...") : t("Confirm Shop Handover", "Confirm Shop Handover")}
                         </button>
                       )}
                     </div>
@@ -1013,11 +1017,13 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                   <div className="flex items-center justify-between px-4 md:px-5 py-3.5 border-b border-zinc-100">
                     <div>
                       <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                        Garments & Inspection
+                        {t("Garments & Inspection", "Garments & Inspection")}
                       </h2>
                       <p className="text-[11px] font-medium text-zinc-500 mt-0.5 tabular-nums">
-                        {totalPieces} total pieces ·{" "}
-                        {order.services?.join(", ") || "Standard Laundry"}
+                        {totalPieces} {t("total pieces", "total pieces")} ·{" "}
+                        {order.services?.length
+                          ? order.services.map((s) => t(s, s)).join(", ")
+                          : t("Standard Laundry", "Standard Laundry")}
                       </p>
                     </div>
                     <button
@@ -1026,7 +1032,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-800 cursor-pointer"
                     >
                       <Camera className="size-3.5 text-amber-600" />
-                      Log Defect
+                      {t("Log Defect", "Log Defect")}
                     </button>
                   </div>
 
@@ -1039,11 +1045,11 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         >
                           <div className="min-w-0">
                             <p className="font-bold text-zinc-950 truncate">
-                              {item.qty || 1} × {item.name}
+                              {item.qty || 1} × {t(item.name, item.name)}
                             </p>
                             {item.service ? (
                               <p className="text-[11px] text-zinc-500 capitalize mt-0.5">
-                                {item.service}
+                                {t(item.service, item.service)}
                               </p>
                             ) : null}
                           </div>
@@ -1057,8 +1063,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     </div>
                   ) : (
                     <div className="px-4 md:px-5 py-4 text-xs font-medium text-zinc-600">
-                      {totalPieces} garment pieces queued under{" "}
-                      {order.services?.join(", ") || "Laundry Care"}.
+                      {totalPieces} {t("garment pieces queued under", "garment pieces queued under")}{" "}
+                      {order.services?.length
+                        ? order.services.map((s) => t(s, s)).join(", ")
+                        : t("Laundry Care", "Laundry Care")}.
                     </div>
                   )}
 
@@ -1066,7 +1074,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                   {defects.length > 0 ? (
                     <div className="border-t border-amber-200/80 bg-amber-50/70 px-4 md:px-5 py-3 space-y-2">
                       <p className="text-[11px] font-bold text-amber-900">
-                        Pre-Wash Defect Log ({defects.length})
+                        {t("Pre-Wash Defect Log", "Pre-Wash Defect Log")} ({defects.length})
                       </p>
                       <div className="space-y-1.5">
                         {defects.map((defect, idx) => (
@@ -1075,7 +1083,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                             className="flex items-center justify-between gap-2 text-[11px] text-amber-900"
                           >
                             <span className="font-medium truncate">
-                              {defect.item_name || "Garment"}: {defect.description || defect.defect_type}
+                              {defect.item_name ? t(defect.item_name, defect.item_name) : t("Garment", "Garment")}: {defect.description || defect.defect_type}
                             </span>
                             {defect.photo_url ? (
                               <button
@@ -1083,7 +1091,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                                 onClick={() => setViewingPhotoUrl(defect.photo_url || null)}
                                 className="shrink-0 font-bold text-amber-800 underline cursor-pointer"
                               >
-                                View Photo
+                                {t("View Photo", "View Photo")}
                               </button>
                             ) : null}
                           </div>
@@ -1097,7 +1105,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     <div className="border-t border-zinc-100 bg-zinc-50/70 px-4 md:px-5 py-3 flex items-start gap-2 text-xs text-zinc-800">
                       <Sparkles className="size-3.5 text-amber-600 shrink-0 mt-0.5" />
                       <div>
-                        <span className="font-semibold text-zinc-500">Customer Note: </span>
+                        <span className="font-semibold text-zinc-500">{t("Customer Note:", "Customer Note:")} </span>
                         <span className="font-medium text-zinc-950">
                           {order.specialInstructions}
                         </span>
@@ -1110,7 +1118,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                 <section className="rounded-2xl border border-zinc-200 bg-white p-4 md:p-5 space-y-3">
                   <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                      Payout & Billing Summary
+                      {t("Payout & Billing Summary", "Payout & Billing Summary")}
                     </h2>
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
@@ -1120,21 +1128,21 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       }`}
                     >
                       {order.paymentMode === "online" || order.paymentStatus === "paid"
-                        ? "Online Paid"
-                        : "Cash Collect"}
+                        ? t("Online Paid", "Online Paid")
+                        : t("Cash Collect", "Cash Collect")}
                     </span>
                   </div>
 
                   <div className="space-y-2 text-xs">
                     <div className="flex justify-between">
-                      <span className="text-zinc-500 font-medium">Garment Subtotal</span>
+                      <span className="text-zinc-500 font-medium">{t("Garment Subtotal", "Garment Subtotal")}</span>
                       <span className="font-semibold text-zinc-900 tabular-nums">
                         {inr(charges.subtotal)}
                       </span>
                     </div>
                     {expressBonus > 0 ? (
                       <div className="flex justify-between">
-                        <span className="text-zinc-500 font-medium">Express Partner Bonus</span>
+                        <span className="text-zinc-500 font-medium">{t("Express Partner Bonus", "Express Partner Bonus")}</span>
                         <span className="font-bold text-emerald-700 tabular-nums">
                           +{inr(expressBonus)}
                         </span>
@@ -1142,7 +1150,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     ) : null}
                     {charges.pickupFee > 0 ? (
                       <div className="flex justify-between">
-                        <span className="text-zinc-500 font-medium">Pickup & Delivery Fee</span>
+                        <span className="text-zinc-500 font-medium">{t("Pickup & Delivery Fee", "Pickup & Delivery Fee")}</span>
                         <span className="font-semibold text-zinc-900 tabular-nums">
                           {inr(charges.pickupFee)}
                         </span>
@@ -1150,7 +1158,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     ) : null}
                     {charges.taxes > 0 ? (
                       <div className="flex justify-between">
-                        <span className="text-zinc-500 font-medium">Taxes & GST</span>
+                        <span className="text-zinc-500 font-medium">{t("Taxes & GST", "Taxes & GST")}</span>
                         <span className="font-semibold text-zinc-900 tabular-nums">
                           {inr(charges.taxes)}
                         </span>
@@ -1158,7 +1166,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     ) : null}
                     {charges.discount > 0 ? (
                       <div className="flex justify-between">
-                        <span className="text-zinc-500 font-medium">Discount Applied</span>
+                        <span className="text-zinc-500 font-medium">{t("Discount Applied", "Discount Applied")}</span>
                         <span className="font-semibold text-emerald-700 tabular-nums">
                           -{inr(charges.discount)}
                         </span>
@@ -1166,7 +1174,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     ) : null}
 
                     <div className="border-t border-zinc-100 pt-2.5 flex items-center justify-between">
-                      <span className="text-sm font-bold text-zinc-950">Net Order Value</span>
+                      <span className="text-sm font-bold text-zinc-950">{t("Net Order Value", "Net Order Value")}</span>
                       <span className="text-base font-bold text-zinc-950 tabular-nums">
                         {inr(charges.total || order.amount)}
                       </span>
@@ -1180,7 +1188,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 py-2.5 px-3 text-xs font-semibold text-zinc-800 cursor-pointer"
                     >
                       <FileText className="size-3.5" />
-                      Tax Invoice
+                      {t("Tax Invoice", "Tax Invoice")}
                     </button>
                     <button
                       type="button"
@@ -1188,7 +1196,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 py-2.5 px-3 text-xs font-semibold text-zinc-800 cursor-pointer"
                     >
                       <Printer className="size-3.5" />
-                      Print 58mm Slip
+                      {t("Print 58mm Slip", "Print 58mm Slip")}
                     </button>
                   </div>
                 </section>
@@ -1199,14 +1207,16 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                 {/* 4. Customer & Captain Card */}
                 <section className="rounded-2xl border border-zinc-200 bg-white p-4 space-y-3">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                    Customer & Captain
+                    {t("Customer & Captain", "Customer & Captain")}
                   </h2>
 
                   <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-zinc-950 truncate">
-                          {getDisplayCustomerName(order.customerName)}
+                          {getDisplayCustomerName(order.customerName) === "QuickPress Customer"
+                            ? t("QuickPress Customer", "QuickPress Customer")
+                            : getDisplayCustomerName(order.customerName)}
                         </p>
                         <p className="text-[11px] font-medium text-zinc-500 mt-0.5 tabular-nums">
                           {maskPhone(order.customerPhone)}
@@ -1217,7 +1227,9 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                           type="button"
                           onClick={() =>
                             handleInitiateCall(
-                              getDisplayCustomerName(order.customerName),
+                              getDisplayCustomerName(order.customerName) === "QuickPress Customer"
+                                ? t("QuickPress Customer", "QuickPress Customer")
+                                : getDisplayCustomerName(order.customerName),
                               order.customerPhone,
                               "Customer"
                             )
@@ -1225,7 +1237,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                           className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-900 shrink-0 cursor-pointer"
                         >
                           <Phone className="size-3 text-emerald-600" />
-                          Call
+                          {t("Call", "Call")}
                         </button>
                       ) : null}
                     </div>
@@ -1241,10 +1253,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                   <div className="rounded-xl border border-zinc-200 bg-white p-3 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                        Assigned Captain
+                        {t("Assigned Captain", "Assigned Captain")}
                       </p>
                       <p className="text-xs font-bold text-zinc-950 truncate mt-0.5">
-                        {hasAssignedRider ? riderName : "Searching nearby Captain..."}
+                        {hasAssignedRider ? riderName : t("Searching nearby Captain...", "Searching nearby Captain...")}
                       </p>
                       {riderVehicle ? (
                         <p className="text-[11px] font-medium text-zinc-500 mt-0.5">
@@ -1255,11 +1267,11 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     {riderPhone ? (
                       <button
                         type="button"
-                        onClick={() => handleInitiateCall(riderName || "Captain", riderPhone, "Captain")}
+                        onClick={() => handleInitiateCall(riderName || t("Captain", "Captain"), riderPhone, "Captain")}
                         className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-white shrink-0 cursor-pointer"
                       >
                         <Bike className="size-3" />
-                        Call
+                        {t("Call", "Call")}
                       </button>
                     ) : null}
                   </div>
@@ -1269,14 +1281,14 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                 <section className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
                   <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-100">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                      Pickup & Drop Route
+                      {t("Pickup & Drop Route", "Pickup & Drop Route")}
                     </h2>
                     <button
                       type="button"
                       onClick={() => setShowRiderLocationModal(true)}
                       className="text-[11px] font-semibold text-zinc-600 hover:text-zinc-950 cursor-pointer"
                     >
-                      Expand GPS
+                      {t("Expand GPS", "Expand GPS")}
                     </button>
                   </div>
 
@@ -1289,7 +1301,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         center={{
                           latitude: rLat,
                           longitude: rLng,
-                          label: "Delivery Captain",
+                          label: t("Delivery Captain", "Delivery Captain"),
                           tone: "primary",
                         }}
                         markers={[
@@ -1297,7 +1309,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                             id: "rider",
                             latitude: rLat,
                             longitude: rLng,
-                            label: riderName || "Captain",
+                            label: riderName || t("Captain", "Captain"),
                             tone: "primary",
                           },
                           {
@@ -1308,7 +1320,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                             longitude: Number(
                               (order as any)?.partnerLng || (order as any)?.pickupLng || rLng
                             ),
-                            label: "Your Store",
+                            label: t("Your Store", "Your Store"),
                             tone: "secondary",
                           },
                         ]}
@@ -1318,10 +1330,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     <div className="px-4 py-8 text-center bg-zinc-50/70">
                       <MapPin className="size-6 text-zinc-400 mx-auto" />
                       <p className="mt-2 text-xs font-semibold text-zinc-800">
-                        {hasAssignedRider ? "Captain GPS syncing" : "Route loads after Captain assigns"}
+                        {hasAssignedRider ? t("Captain GPS syncing", "Captain GPS syncing") : t("Route loads after Captain assigns", "Route loads after Captain assigns")}
                       </p>
                       <p className="mt-0.5 text-[11px] text-zinc-500">
-                        {order.distanceKm ? `${order.distanceKm.toFixed(1)} km from store` : "Live store tracking"}
+                        {order.distanceKm ? `${order.distanceKm.toFixed(1)} ${t("km from store", "km from store")}` : t("Live store tracking", "Live store tracking")}
                       </p>
                     </div>
                   )}
@@ -1330,7 +1342,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                 {/* 6. Live Timeline + Rate / Help */}
                 <section className="rounded-2xl border border-zinc-200 bg-white p-4 space-y-3">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900 pb-2 border-b border-zinc-100">
-                    Live Timeline
+                    {t("Live Timeline", "Live Timeline")}
                   </h2>
 
                   <OrderTimeline order={order} timeline={timeline} stage={order.stage} />
@@ -1342,7 +1354,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 py-2 px-2.5 text-xs font-semibold text-zinc-800 cursor-pointer"
                     >
                       <Star className="size-3.5 text-amber-500" />
-                      {(order as any)?.partnerReviewed ? "Rated" : "Rate Order"}
+                      {(order as any)?.partnerReviewed ? t("Rated", "Rated") : t("Rate Order", "Rate Order")}
                     </button>
                     <button
                       type="button"
@@ -1355,7 +1367,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       className="inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 py-2 px-2.5 text-xs font-semibold text-rose-600 cursor-pointer"
                     >
                       <HelpCircle className="size-3.5" />
-                      Order Help
+                      {t("Order Help", "Order Help")}
                     </button>
                   </div>
                 </section>
@@ -1390,12 +1402,13 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
           <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
               <div>
-                <h3 className="text-sm font-bold text-zinc-950">Captain GPS Tracking</h3>
-                <p className="text-[11px] text-zinc-500">Order #{order.code}</p>
+                <h3 className="text-sm font-bold text-zinc-950">{t("Captain GPS Tracking", "Captain GPS Tracking")}</h3>
+                <p className="text-[11px] text-zinc-500">{t("Order", "Order")} #{order.code}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowRiderLocationModal(false)}
+                aria-label={t("Close", "Close")}
                 className="flex size-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:text-zinc-900 cursor-pointer"
               >
                 <X className="size-4" />
@@ -1408,16 +1421,16 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                   className="h-full w-full"
                   interactive={true}
                   zoom={15}
-                  center={{ latitude: rLat, longitude: rLng, label: "Captain", tone: "primary" }}
-                  markers={[{ id: "rider", latitude: rLat, longitude: rLng, label: riderName || "Captain", tone: "primary" }]}
+                  center={{ latitude: rLat, longitude: rLng, label: t("Captain", "Captain"), tone: "primary" }}
+                  markers={[{ id: "rider", latitude: rLat, longitude: rLng, label: riderName || t("Captain", "Captain"), tone: "primary" }]}
                 />
               </div>
             ) : (
               <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-6 text-center space-y-1.5">
                 <MapPin className="size-6 text-zinc-400 mx-auto" />
-                <p className="text-xs font-bold text-zinc-800">Waiting for Captain GPS signal</p>
+                <p className="text-xs font-bold text-zinc-800">{t("Waiting for Captain GPS signal", "Waiting for Captain GPS signal")}</p>
                 <p className="text-[11px] text-zinc-500">
-                  Live coordinates appear automatically once the Captain starts navigation.
+                  {t("Live coordinates appear automatically once the Captain starts navigation.", "Live coordinates appear automatically once the Captain starts navigation.")}
                 </p>
               </div>
             )}
@@ -1427,7 +1440,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
               onClick={() => setShowRiderLocationModal(false)}
               className="w-full rounded-xl bg-zinc-900 hover:bg-zinc-800 py-2.5 text-xs font-semibold text-white cursor-pointer"
             >
-              Close
+              {t("Close", "Close")}
             </button>
           </div>
         </div>
@@ -1446,8 +1459,12 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
           onClose={() => setShowReviewModal(false)}
           orderId={order.id}
           orderCode={order.code}
-          customerName={getDisplayCustomerName(order.customerName)}
-          riderName={riderName || "Delivery Captain"}
+          customerName={
+            getDisplayCustomerName(order.customerName) === "QuickPress Customer"
+              ? t("QuickPress Customer", "QuickPress Customer")
+              : getDisplayCustomerName(order.customerName)
+          }
+          riderName={riderName || t("Delivery Captain", "Delivery Captain")}
           onSuccess={() => {
             if (matchedOrder) (matchedOrder as any).partnerReviewed = true;
             if (fetchedOrder) (fetchedOrder as any).partnerReviewed = true;
@@ -1488,14 +1505,14 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
             <button
               type="button"
               onClick={() => setViewingPhotoUrl(null)}
-              aria-label="Close photo"
+              aria-label={t("Close photo", "Close photo")}
               className="absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black cursor-pointer"
             >
               <X className="size-4" />
             </button>
             <img
               src={viewingPhotoUrl}
-              alt="Pre-wash defect evidence"
+              alt={t("Pre-wash defect evidence", "Pre-wash defect evidence")}
               className="max-h-[82vh] w-auto object-contain mx-auto rounded-xl"
             />
           </div>

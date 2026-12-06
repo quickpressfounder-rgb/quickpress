@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Clock, X } from "lucide-react";
+import { useLanguage } from "../../lib/i18n";
 
 interface NeedMoreTimeModalProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ export function NeedMoreTimeModal({
   onClose,
   onAddTime,
 }: NeedMoreTimeModalProps) {
+  const { t } = useLanguage();
   const [submitting, setSubmitting] = useState<number | null>(null);
 
   if (!isOpen) return null;
@@ -45,7 +47,7 @@ export function NeedMoreTimeModal({
         <div className="flex items-center justify-between px-5 pt-4 pb-2 border-b border-zinc-100">
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold text-zinc-900">
-              Need more time {orderCode ? `· #${orderCode}` : ""}
+              {t("Need more time", "Need more time")} {orderCode ? `· #${orderCode}` : ""}
             </span>
           </div>
           <button
@@ -63,7 +65,7 @@ export function NeedMoreTimeModal({
           <div className="relative mx-auto mb-4 w-44 h-32 sm:w-52 sm:h-36 rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 shadow-inner flex items-center justify-center">
             <img
               src="/images/modals/need-more-time.jpg"
-              alt="Need more laundry preparation time"
+              alt={t("Need more laundry preparation time", "Need more laundry preparation time")}
               className="w-full h-full object-cover"
               onError={(e) => {
                 // Fallback icon if image cannot load
@@ -77,10 +79,10 @@ export function NeedMoreTimeModal({
 
           {/* Headline and Subtext */}
           <h3 className="text-base sm:text-lg font-black text-zinc-900 tracking-tight">
-            How much more time do you need to prepare laundry?
+            {t("How much more time do you need to prepare laundry?", "How much more time do you need to prepare laundry?")}
           </h3>
           <p className="mt-1 text-xs text-zinc-500 max-w-xs mx-auto">
-            The same will be shown to the customer and delivery captain.
+            {t("The same will be shown to the customer and delivery captain.", "The same will be shown to the customer and delivery captain.")}
           </p>
 
           {/* Time Selector Pills */}
@@ -96,7 +98,7 @@ export function NeedMoreTimeModal({
                 {submitting === mins ? (
                   <span className="size-3.5 rounded-full border-2 border-blue-600 border-t-transparent animate-spin mr-1.5" />
                 ) : null}
-                <span>{mins} mins</span>
+                <span>{mins} {t("mins", "mins")}</span>
               </button>
             ))}
           </div>
