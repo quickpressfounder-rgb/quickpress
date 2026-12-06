@@ -1,5 +1,22 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 141)
+
+### Phantom Rider Ring Cleanup, 2-Hour Dispatch Expiry Guard & `₹92 + ₹32` Double-Add Fix (`QuickPress-Captain v1.0.5`)
+
+1. **Stale Production Queue Cleanup (`quickpress-postgres` on EC2):**
+   - Root cause of phantom ringing without new orders: `customer_orders:ord-QP1049` (`createdAt: 2026-11-25T15:40:32Z`, `status: 'rider_searching'`) and orphaned `OFFER_SENT` / `pending` rows (`QP1043`–`QP1047`, `QP1049`, `QP1052`, `QP1053`) were repeatedly re-dispatched by `order_timeline_engine.py` (generating fresh `rider_offers` & `ride_assignments` on Dec 6).
+   - Expired all 27 stale `pending` offers/assignments, 2 stale `rides`, and closed `customer_orders:ord-QP1049` cleanly on EC2 Postgres (`0` stale non-terminal rows remaining).
+
+2. **Backend Permanent 2-Hour Dispatch Expiry Guard & Fare Payload Hygiene (`backend-python`):**
+   - `backend-python/app/services/order_timeline_engine.py`: Added a 2-hour (`7200s`) upper bound on rider re-dispatch inside `check_and_expire_sla_timeouts()`; expired orders/rides/offers mark `rides.status = "EXPIRED"`, `rider_offers/ride_assignments.status = "expired"`, and `customer_orders.status = "no_rider_found"` instead of endlessly re-broadcasting days-old orders.
+   - `backend-python/app/api/rider.py` & `backend-python/app/services/zomato_dispatch_engine.py`: Added 2-hour dispatch age guard on `GET /api/rider/offers`, filtered `no_rider_found` / past `expiresAt` offers, and explicitly included `baseFare`, `isExpress`, and `riderExpressBonus` so frontend never guesses or double-adds bonuses.
+   - Added regression test `backend-python/tests/test_stale_dispatch_expiry.py`; verified **`10 passed`** across `test_stale_dispatch_expiry.py`, `test_zomato_wave_dispatch.py`, `test_order_rider_real_data.py`, and `test_partner_accept_direct_rider_assign.py`.
+
+3. **Rider App `₹92 + ₹32` Double-Add / Fallback Fix & Signed Captain APK (`v1.0.5`, `versionCode 4`):**
+   - `rider-frontend/src/components/orders/GlobalOrderDispatchListener.tsx`, `rider-frontend/src/screens/RiderOrdersScreen.tsx`, `rider-frontend/src/components/orders/FlashTripOfferModal.tsx`: Removed `|| 32` and `|| 12` truthy fallbacks on non-express orders (now `0` unless `isExpress`), prevented double-adding `riderExpressBonus` when backend `fare` already includes it (`baseFare + bonus`), hid `+ ₹bonus` badge when `bonus <= 0`, added persistent 2-hour `qp_declined_offers_v1` suppression on declined/expired offers, and invoked `rejectRiderOrder` on countdown expiration.
+   - `rider-frontend/vite.config.ts`, `rider-frontend/package.json`, `rider-frontend/android/app/build.gradle`: Set `target: ["es2020", "chrome87", "safari14"]`, bumped to `versionCode 4`, `versionName "1.0.5"`, built/signed `QuickPress-Captain.apk` (`zipalign` + `apksigner` v2/v3 verified), mirrored to `apks/` & `website/public/apks/`, and uploaded to EC2.
+
 ## Session: December 6, 2026 (Part 140)
 
 ### Admin Partner 360° Crash Fix + Senior UI/UX Redesign & Partner APK v1.0.10 White-Screen Fix

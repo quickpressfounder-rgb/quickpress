@@ -28,6 +28,7 @@ export interface FlashOfferData {
   rideId?: string;
   orderCode?: string;
   rideType?: string;
+  baseFare?: number;
   fare: number;
   isExpress?: boolean;
   riderExpressBonus?: number;
@@ -86,8 +87,19 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
   const hasTriggeredAudioRef = useRef(false);
 
   const isExpress = Boolean(offer?.isExpress);
-  const bonus = Number(offer?.riderExpressBonus || (isExpress ? 12 : 12));
-  const baseFare = Number(offer?.fare || 51);
+  const bonus = isExpress ? Math.max(0, Number(offer?.riderExpressBonus ?? 0)) : 0;
+  const explicitBase =
+    offer?.baseFare !== undefined && offer?.baseFare !== null && Number(offer.baseFare) > 0
+      ? Number(offer.baseFare)
+      : null;
+  const rawFare = Number(offer?.fare || 45);
+  // Backend `fare` often equals `baseFare + bonus`; avoid adding `bonus` twice
+  const baseFare =
+    explicitBase !== null
+      ? explicitBase
+      : bonus > 0 && rawFare > bonus
+      ? rawFare - bonus
+      : rawFare;
   const totalEarning = baseFare + bonus;
   const pickupDist = offer?.pickupDistanceKm || 1.2;
   const dropDist = offer?.dropDistanceKm || 1.0;
@@ -132,6 +144,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
         if (prev <= 1) {
           clearInterval(timer);
           stopOrderAlertSound();
+          void rejectRiderOrder(offer.orderId).catch(() => {});
           onDeclined(offer.orderId);
           toast.info(t("Trip offer time expired"));
           return 0;
@@ -284,14 +297,16 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
               <span>{offer.rideType === "delivery" ? t("Delivery") : t("Auto")}</span>
             </div>
 
-            {/* Split Price: ₹51 + ₹12 */}
+            {/* Split Price: show + bonus ONLY when express bonus > 0 */}
             <div className="flex items-baseline gap-1.5 mt-0.5">
               <span className="text-2xl font-black text-zinc-950 tracking-tight">
                 ₹{baseFare}
               </span>
-              <span className="text-xl font-black text-[#10b981] tracking-tight">
-                + ₹{bonus}
-              </span>
+              {bonus > 0 && (
+                <span className="text-xl font-black text-[#10b981] tracking-tight">
+                  + ₹{bonus}
+                </span>
+              )}
             </div>
 
             {/* Itemized Fare Rate Breakdown from Distance Rate Engine */}

@@ -28,6 +28,7 @@ export default defineConfig({
     envDir: resolvePath("../"),
     build: {
       sourcemap: false,
+      target: ["es2020", "chrome87", "safari14"],
     },
     esbuild: {
       drop: process.env.NODE_ENV === "production" ? ["console", "debugger"] : [],

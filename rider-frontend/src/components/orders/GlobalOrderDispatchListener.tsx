@@ -20,6 +20,34 @@ export const GlobalOrderDispatchListener: React.FC = () => {
   const [activeFlashOffer, setActiveFlashOffer] = useState<FlashOfferData | null>(null);
   const activeFlashOfferRef = useRef<FlashOfferData | null>(null);
 
+  const isRecentlyDeclined = (id: string) => {
+    if (!id) return false;
+    if (declinedOrderIdsRef.current.has(id)) return true;
+    try {
+      const raw = localStorage.getItem("qp_declined_offers_v1");
+      if (!raw) return false;
+      const map = JSON.parse(raw) as Record<string, number>;
+      const exp = map[id];
+      if (exp && Date.now() < exp) return true;
+    } catch {}
+    return false;
+  };
+
+  const rememberDeclined = (id: string) => {
+    if (!id) return;
+    declinedOrderIdsRef.current.add(id);
+    try {
+      const raw = localStorage.getItem("qp_declined_offers_v1");
+      const map: Record<string, number> = raw ? JSON.parse(raw) : {};
+      const now = Date.now();
+      for (const [k, ts] of Object.entries(map)) {
+        if (ts < now) delete map[k];
+      }
+      map[id] = now + 2 * 60 * 60 * 1000; // 2 hours suppress
+      localStorage.setItem("qp_declined_offers_v1", JSON.stringify(map));
+    } catch {}
+  };
+
   useEffect(() => {
     // Only listen for incoming orders if rider is authenticated and online
     const hasAuth = Boolean(
@@ -35,10 +63,10 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       const targetId = String(offer.orderId || offer.id || offer.rideId || "");
       const offerId = String(offer.offerId || targetId || `offer-${Date.now()}`);
 
-      // Permanently skip already accepted or declined orders in this session
+      // Permanently skip already accepted or declined/expired orders in this session
       if (
-        (targetId && (acceptedOrderIdsRef.current.has(targetId) || declinedOrderIdsRef.current.has(targetId))) ||
-        (offerId && (acceptedOrderIdsRef.current.has(offerId) || declinedOrderIdsRef.current.has(offerId)))
+        (targetId && (acceptedOrderIdsRef.current.has(targetId) || isRecentlyDeclined(targetId))) ||
+        (offerId && (acceptedOrderIdsRef.current.has(offerId) || isRecentlyDeclined(offerId)))
       ) {
         return;
       }
@@ -67,7 +95,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
               const fresh = offers.find(
                 (o) =>
                   !acceptedOrderIdsRef.current.has(String(o.orderId || o.id || o.rideId)) &&
-                  !declinedOrderIdsRef.current.has(String(o.orderId || o.id || o.rideId))
+                  !isRecentlyDeclined(String(o.orderId || o.id || o.rideId))
               );
               if (fresh) handleIncomingOffer(fresh);
             }
@@ -85,8 +113,11 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       lastDispatchedOrderIdRef.current = targetId;
 
       const isExpress = Boolean(offer.isExpress || offer.express || (offer.rideDoc && offer.rideDoc.isExpress));
-      const riderBonus = Number(offer.riderExpressBonus || (offer.rideDoc && offer.rideDoc.riderExpressBonus) || 32);
+      const rawBonus = offer.riderExpressBonus ?? (offer.rideDoc && offer.rideDoc.riderExpressBonus);
+      const riderBonus = isExpress ? (rawBonus !== undefined && rawBonus !== null ? Number(rawBonus) : 0) : 0;
       const fare = Number(offer.fare || offer.estimatedEarning || 45);
+      const explicitBaseFare =
+        offer.baseFare !== undefined && offer.baseFare !== null ? Number(offer.baseFare) : undefined;
       const pickupTitle = offer.pickupTitle || offer.pickupAddress || "Customer Pickup";
       const dropTitle = offer.dropTitle || offer.dropAddress || "QuickPress Partner Store";
 
@@ -96,6 +127,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         rideId: String(offer.rideId || targetId),
         orderCode: String(offer.orderCode || (targetId ? targetId.slice(-6).toUpperCase() : "TRIP")),
         rideType: offer.rideType || "pickup",
+        ...(explicitBaseFare !== undefined ? { baseFare: explicitBaseFare } : {}),
         fare: fare,
         isExpress: isExpress,
         riderExpressBonus: riderBonus,
@@ -135,16 +167,16 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       activeFlashOfferRef.current = flashData;
       setActiveFlashOffer(flashData);
 
-      if (isExpress) {
-        toast.warning(
-          tRef.current("EXPRESS PICKUP ALERT! +₹{bonus} Captain Bonus Shamil Hai!", {
-            bonus: riderBonus,
-          }),
-          {
-            duration: 5000,
-          }
-        );
-      }
+        if (isExpress && riderBonus > 0) {
+          toast.warning(
+            tRef.current("EXPRESS PICKUP ALERT! +₹{bonus} Captain Bonus Shamil Hai!", {
+              bonus: riderBonus,
+            }),
+            {
+              duration: 5000,
+            }
+          );
+        }
     };
 
     // 1. Listen for new incoming offers via WebSocket
@@ -227,7 +259,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
           const fresh = offers.find(
             (o) =>
               !acceptedOrderIdsRef.current.has(String(o.orderId || o.id || o.rideId)) &&
-              !declinedOrderIdsRef.current.has(String(o.orderId || o.id || o.rideId))
+              !isRecentlyDeclined(String(o.orderId || o.id || o.rideId))
           );
           if (fresh) handleIncomingOffer(fresh);
         }
@@ -243,7 +275,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
           const fresh = offers.find(
             (o) =>
               !acceptedOrderIdsRef.current.has(String(o.orderId || o.id || o.rideId)) &&
-              !declinedOrderIdsRef.current.has(String(o.orderId || o.id || o.rideId))
+              !isRecentlyDeclined(String(o.orderId || o.id || o.rideId))
           );
           if (fresh) {
             handleIncomingOffer(fresh);
@@ -328,7 +360,8 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       }}
       onDeclined={(declinedId) => {
         stopOrderAlertSound();
-        if (declinedId) declinedOrderIdsRef.current.add(String(declinedId));
+        if (declinedId) rememberDeclined(String(declinedId));
+        if (activeFlashOfferRef.current?.rideId) rememberDeclined(String(activeFlashOfferRef.current.rideId));
         activeFlashOfferRef.current = null;
         setActiveFlashOffer(null);
       }}

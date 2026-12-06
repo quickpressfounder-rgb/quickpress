@@ -327,6 +327,33 @@ class OrderTimelineEngine:
                     continue
 
                 age_seconds = (now - accepted_dt).total_seconds()
+                # Hard upper bound (2 hours): stop endlessly dispatching stale/orphaned orders to Captains
+                if age_seconds > 7200:
+                    try:
+                        now_iso_exp = lifecycle.now_iso()
+                        await database.collection("rides").update_many(
+                            {
+                                "orderId": order_id,
+                                "status": {"$in": ["OFFER_SENT", "SEARCHING_RIDER", "NO_RIDER_FOUND", "created"]},
+                            },
+                            {"$set": {"status": "EXPIRED", "expiredReason": "dispatch_window_exceeded", "updatedAt": now_iso_exp}},
+                        )
+                        await database.collection("rider_offers").update_many(
+                            {"orderId": order_id, "status": "pending"},
+                            {"$set": {"status": "expired", "updatedAt": now_iso_exp}},
+                        )
+                        await database.collection("ride_assignments").update_many(
+                            {"orderId": order_id, "status": "pending"},
+                            {"$set": {"status": "expired", "updatedAt": now_iso_exp}},
+                        )
+                        await database.collection("customer_orders").update_one(
+                            {"_id": order_id, "status": {"$in": ["partner_accepted", "rider_searching", "rider_pickup_assigning"]}},
+                            {"$set": {"status": "no_rider_found", "updatedAt": now_iso_exp}},
+                        )
+                    except Exception as exc:
+                        logger.debug("Failed expiring stale dispatch order %s: %s", order_id, exc)
+                    continue
+
                 # Continuous dispatch heartbeat: re-broadcast to online captains every 15s so offers never go stale
                 if int(age_seconds) % 15 == 0 or age_seconds < 60:
                     try:

@@ -293,8 +293,8 @@ export function RiderOrdersScreen() {
             isRouteMatch: Boolean(r.isRouteMatch),
             routeBadge: r.routeBadge || undefined,
             isExpress: Boolean(r.isExpress || r.express || (r.rideDoc && r.rideDoc.isExpress)),
-            expressFee: Number(r.expressFee || (r.rideDoc && r.rideDoc.expressFee) || 40),
-            riderExpressBonus: Number(r.riderExpressBonus || (r.rideDoc && r.rideDoc.riderExpressBonus) || 32),
+            expressFee: (r.isExpress || r.express || r.rideDoc?.isExpress) ? Number(r.expressFee ?? r.rideDoc?.expressFee ?? 0) : 0,
+            riderExpressBonus: (r.isExpress || r.express || r.rideDoc?.isExpress) ? Number(r.riderExpressBonus ?? r.rideDoc?.riderExpressBonus ?? 0) : 0,
             expressRiderSharePercent: Number(r.expressRiderSharePercent || 80),
           };
         });
@@ -532,8 +532,8 @@ export function RiderOrdersScreen() {
         placedAt: rawOffer.placedAt || rawOffer.createdAt,
         expiresInSeconds: 120,
         isExpress: Boolean(rawOffer.isExpress || rawOffer.express || (rawOffer.rideDoc && rawOffer.rideDoc.isExpress)),
-        expressFee: Number(rawOffer.expressFee || (rawOffer.rideDoc && rawOffer.rideDoc.expressFee) || 40),
-        riderExpressBonus: Number(rawOffer.riderExpressBonus || (rawOffer.rideDoc && rawOffer.rideDoc.riderExpressBonus) || 32),
+        expressFee: (rawOffer.isExpress || rawOffer.express || rawOffer.rideDoc?.isExpress) ? Number(rawOffer.expressFee ?? rawOffer.rideDoc?.expressFee ?? 0) : 0,
+        riderExpressBonus: (rawOffer.isExpress || rawOffer.express || rawOffer.rideDoc?.isExpress) ? Number(rawOffer.riderExpressBonus ?? rawOffer.rideDoc?.riderExpressBonus ?? 0) : 0,
         expressRiderSharePercent: Number(rawOffer.expressRiderSharePercent || 80),
       };
 

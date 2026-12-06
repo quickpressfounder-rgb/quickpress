@@ -3335,6 +3335,9 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
                 "city": norm_r_city.title(),
                 "distanceKm": r.get("distanceKm", 2.0),
                 "estimatedEarning": r.get("estimatedEarning", 45),
+                "baseFare": r.get("baseFare"),
+                "isExpress": bool(r.get("isExpress")),
+                "riderExpressBonus": float(r.get("riderExpressBonus") or 0.0),
                 "pickupAddress": p_loc.get("address") or "",
                 "dropAddress": d_loc.get("address") or "",
                 "customerName": p_loc.get("contactName") or "",
@@ -3524,9 +3527,27 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
             off["autoAssigned"] = True
             off["status"] = "assigned"
 
-        # Active unassigned order offer validity: always keep alive while waiting for rider
+        # Expiry guard: ignore abandoned/stale dispatch orders whose dispatch window > 2 hours old
+        dispatch_ts_raw = (
+            real_order.get("riderDispatchStartedAt")
+            or real_order.get("partnerAcceptedAt")
+            or off.get("createdAt")
+            or real_order.get("createdAt")
+        )
+        if dispatch_ts_raw:
+            try:
+                disp_str = str(dispatch_ts_raw).replace("Z", "+00:00")
+                disp_dt = datetime.fromisoformat(disp_str)
+                if disp_dt.tzinfo is None:
+                    disp_dt = disp_dt.replace(tzinfo=timezone.utc)
+                if (now_dt - disp_dt).total_seconds() > 7200:
+                    continue
+            except Exception:
+                pass
+
+        # Active unassigned order offer validity: always keep alive while waiting for rider (within 2h window)
         is_unassigned = not real_order.get("riderId") and not real_order.get("rider")
-        if is_unassigned and order_status not in ("delivered", "completed", "cancelled", "rejected"):
+        if is_unassigned and order_status not in ("delivered", "completed", "cancelled", "rejected", "no_rider_found"):
             off["expiresAt"] = (now_dt + timedelta(minutes=15)).isoformat()
         else:
             exp = off.get("expiresAt")

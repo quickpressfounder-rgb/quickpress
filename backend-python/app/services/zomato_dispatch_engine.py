@@ -313,6 +313,7 @@ class ZomatoDispatchEngine:
         target_loc = ride.get("pickupLocation") or {}
         drop_loc = ride.get("dropLocation") or {}
         base_fare = ride.get("fare") or ride.get("estimatedEarning", 45)
+        raw_base_fare = ride.get("baseFare") or base_fare
         is_express = bool(ride.get("isExpress"))
         rider_express_bonus = float(ride.get("riderExpressBonus") or 0.0)
         express_fee = float(ride.get("expressFee") or 0.0)
@@ -336,6 +337,7 @@ class ZomatoDispatchEngine:
             "orderCode": ride.get("orderCode"),
             "rideType": ride_type,
             "type": ride_type,
+            "baseFare": raw_base_fare,
             "fare": base_fare,
             "estimatedEarning": base_fare,
             "pickupAddress": target_loc.get("address") or "Customer Pickup Location",
@@ -384,6 +386,7 @@ class ZomatoDispatchEngine:
                 "proximityTier": tier_label,
                 "proximityBadge": badge_text,
                 "estimatedEarning": base_fare,
+                "baseFare": raw_base_fare,
                 "fare": base_fare,
                 "isExpress": is_express,
                 "expressFee": express_fee,
