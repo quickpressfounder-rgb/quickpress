@@ -7465,3 +7465,15 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `npm run build` (`NITRO_PRESET=node-server`): bundled `manrope-*.woff2` and `jetbrains-mono-*.woff2` offline assets into `.output/public/assets/` and generated `.output/public/index.html` cleanly.
   - `npx cap sync android` + `./gradlew clean assembleRelease`: `zipalign -c -v 4` OK, `apksigner verify` v2+v3 verified (`versionCode 6`, `versionName 1.0.7`), mirrored to `apks/QuickPress-Captain.apk` and `website/public/apks/QuickPress-Captain.apk`.
 - **Commit Hash:** `37b22ea3`
+
+### 2026-12-06 — Rider Orders, Order Receive Flow, Menu & Clean Classic Notifications Redesign (APK v1.0.8)
+- **Modified Files:**
+  - `rider-frontend/src/screens/RiderOrdersScreen.tsx` (replaced heavy charcoal `#373A42` offer cards with smooth white Rapido offer cards, `tabular-nums` fare/Express/COD hierarchy, crisp `#F8F9FA` pickup-to-drop route box, circular `-` reject button + Rapido yellow `Accept`, and radar empty state)
+  - `rider-frontend/src/components/orders/FlashTripOfferModal.tsx` (smooth incoming order dispatch card with single proximity pill, monospace `tabular-nums` countdown timer, red depleting SVG arc decline button, and `#FFC107` Accept button)
+  - `rider-frontend/src/screens/RiderMenuScreen.tsx`, `rider-frontend/src/components/layout/CaptainSidebarDrawer.tsx` (removed extra hub/rating badge clutter and purple video promo box, added sky-blue `#E8F0FE` `Today's Earnings` + white `Wallet Balance` tiles)
+  - `rider-frontend/src/screens/RiderNotificationsScreen.tsx` (clean & classic chronological notifications inbox: removed purple top banner and oversized `size-10` icon boxes in favor of clean typography-first rows, `size-2` unread dots, `2px` underline tabs, and concise `Mark all read`)
+  - `rider-frontend/src/lib/i18n/locales/*.ts` (added 13 verified keys across all 10 locales), `rider-frontend/package.json`, `rider-frontend/android/app/build.gradle` (bumped to `versionCode 7`, `versionName "1.0.8"`)
+- **Verification & Build:**
+  - `node scripts/verify-i18n.mjs`: `ALL 10 LOCALES VERIFIED SUCCESSFULLY` (`2411` keys/locale, `2286` used, `missingInEn=0`).
+  - `npm run build` (`NITRO_PRESET=node-server`) + `npx cap sync android` + `./gradlew clean assembleRelease`: `zipalign -c -v 4` OK, `apksigner verify` v2+v3 verified (`versionCode 7`, `versionName 1.0.8`), copied to `apks/QuickPress-Captain.apk` and `website/public/apks/QuickPress-Captain.apk`.
+- **Commit Hash:** `6ee4b366`
