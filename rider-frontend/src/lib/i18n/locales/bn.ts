@@ -2399,6 +2399,19 @@ export const bn: Record<TranslationKey, string> = {
   "Error": "ত্রুটি",
   "your registered email": "আপনার নিবন্ধিত ইমেল",
   "registered email": "নিবন্ধিত ইমেল",
+  "Laundry Pickup": "লন্ড্রি পিকআপ",
+  "Express": "এক্সপ্রেস",
+  "Accept within": "সময়ের মধ্যে গ্রহণ করুন",
+  "Available": "উপলব্ধ",
+  "Cash ₹{amount}": "নগদ ₹{amount}",
+  "Order": "অর্ডার",
+  "Cash on Delivery": "ক্যাশ অন ডেলিভারি",
+  "Paid Online": "অনলাইন পেমেন্ট",
+  "Customer Pickup Location": "গ্রাহকের পিকআপ স্থান",
+  "QuickPress Partner Hub": "কুইকপ্রেস পার্টনার হাব",
+  "Partner Hub": "পার্টনার হাব",
+  "Keep Duty ON to receive instant pickups": "তাৎক্ষণিক পিকআপ পেতে ডিউটি ON রাখুন",
+  "Go ON DUTY to start receiving trips": "ট্রিপ পেতে ON DUTY চালু করুন",
 };
 
 export default bn;

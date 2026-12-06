@@ -2399,6 +2399,19 @@ export const hi: Record<TranslationKey, string> = {
   "Error": "त्रुटि",
   "your registered email": "आपका पंजीकृत ईमेल",
   "registered email": "पंजीकृत ईमेल",
+  "Laundry Pickup": "लॉन्ड्री पिकअप",
+  "Express": "एक्सप्रेस",
+  "Accept within": "इतने समय में स्वीकारें",
+  "Available": "उपलब्ध",
+  "Cash ₹{amount}": "नकद ₹{amount}",
+  "Order": "ऑर्डर",
+  "Cash on Delivery": "कैश ऑन डिलीवरी",
+  "Paid Online": "ऑनलाइन भुगतान",
+  "Customer Pickup Location": "ग्राहक पिकअप स्थान",
+  "QuickPress Partner Hub": "क्विकप्रेस पार्टनर हब",
+  "Partner Hub": "पार्टनर हब",
+  "Keep Duty ON to receive instant pickups": "तुरंत पिकअप पाने के लिए ड्यूटी ON रखें",
+  "Go ON DUTY to start receiving trips": "ट्रिप्स प्राप्त करने के लिए ON DUTY जाएं",
 };
 
 export default hi;

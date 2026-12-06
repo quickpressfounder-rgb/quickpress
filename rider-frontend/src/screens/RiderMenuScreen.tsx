@@ -14,12 +14,10 @@ import {
   Layers,
   LogOut,
   MapPin,
-  Play,
   QrCode,
   RefreshCw,
   ShieldCheck,
   Smartphone,
-  Star,
   Tag,
   TrendingUp,
   Trophy,
@@ -176,50 +174,48 @@ export function RiderMenuScreen() {
   const lifetimeTotal = Number(wallet?.lifetimeEarnings ?? 735).toFixed(2);
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-900 select-none font-sans pb-32">
-      {/* 1. TOP HEADER (Notch Safe, Stays locked above content on scroll) */}
+    <div className="min-h-screen bg-[#F8F9FA] text-zinc-900 select-none font-sans pb-32">
+      {/* 1. CLEAN WHITE TOP HEADER */}
       <header
-        className="sticky top-0 z-40 bg-[#F8F9FA] border-b border-slate-200/80 px-4 pb-3 shadow-2xs"
+        className="sticky top-0 z-40 bg-white border-b border-zinc-100 px-4 pb-3"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
       >
         <div className="mx-auto max-w-lg flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
                 navigate({ to: "/dashboard" });
               }}
-              className="flex size-9 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs hover:bg-slate-50 active:scale-95 transition cursor-pointer"
+              className="flex size-8 items-center justify-center rounded-xl hover:bg-zinc-100 text-zinc-900 active:scale-95 transition cursor-pointer"
               aria-label={t("Back to Dashboard")}
             >
               <ArrowLeft className="size-5 stroke-[2.2]" />
             </button>
-            <h1 className="text-lg font-black tracking-tight text-slate-950">
+            <h1 className="text-[18px] font-extrabold tracking-tight text-zinc-950">
               {t("Menu")}
             </h1>
           </div>
 
           <div className="flex items-center gap-2">
-            {/*  Help Button Pill (Exact match to screenshot) */}
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
                 navigate({ to: "/help" });
               }}
-              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50 active:scale-95 transition cursor-pointer"
             >
-              <Headphones className="size-3.5 stroke-[2.2] text-slate-700" />
+              <Headphones className="size-3.5 stroke-[2.2] text-zinc-700" />
               <span>{t("Help")}</span>
             </button>
 
-            {/*  Circular Refresh Button */}
             <button
               type="button"
               onClick={loadData}
               disabled={loading}
-              className={`flex size-9 items-center justify-center rounded-full bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer ${
+              className={`flex size-8 items-center justify-center rounded-full hover:bg-zinc-100 text-zinc-700 active:scale-95 transition cursor-pointer ${
                 loading ? "animate-spin text-amber-600" : ""
               }`}
               title={t("Refresh Menu")}
@@ -232,8 +228,8 @@ export function RiderMenuScreen() {
       </header>
 
       {/* 2. MAIN SCROLLABLE CONTENT */}
-      <main className="mx-auto max-w-lg px-4 pt-2 space-y-3.5">
-        {/* CAPTAIN PROFILE HERO CARD */}
+      <main className="mx-auto max-w-lg px-4 pt-3 space-y-3.5">
+        {/* CAPTAIN PROFILE HERO CARD (Zero Badge Clutter) */}
         <div
           role="button"
           tabIndex={0}
@@ -241,50 +237,40 @@ export function RiderMenuScreen() {
             triggerHaptic(20);
             navigate({ to: "/profile" });
           }}
-          className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-slate-300 active:scale-99 transition-all cursor-pointer text-left"
+          className="w-full flex items-center justify-between p-3.5 bg-white rounded-2xl border border-zinc-200/80 hover:bg-zinc-50 active:scale-99 transition-all cursor-pointer text-left"
         >
-          <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             {photoUrl ? (
               <img
                 src={photoUrl}
                 alt={captainName}
-                className="size-13 rounded-full object-cover border-2 border-amber-400 shadow-2xs shrink-0"
+                className="size-12 rounded-full object-cover border-2 border-amber-400 shrink-0"
               />
             ) : (
-              <div className="flex size-13 items-center justify-center rounded-full bg-amber-400 text-slate-950 font-black text-xl shadow-2xs shrink-0">
+              <div className="flex size-12 items-center justify-center rounded-full bg-amber-400 text-zinc-950 font-extrabold text-lg shrink-0">
                 {captainName.slice(0, 1).toUpperCase()}
               </div>
             )}
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="text-base font-black text-slate-950 truncate leading-tight">
+                <h2 className="text-sm font-extrabold text-zinc-950 truncate leading-tight">
                   {captainName}
                 </h2>
                 <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
               </div>
 
-              <p className="text-xs font-semibold text-slate-500 mt-0.5 font-mono">
-                {formatCaptainId(captainId)} • {captainPhone}
+              <p className="text-[11px] font-semibold text-zinc-500 mt-0.5 font-mono tabular-nums truncate">
+                {formatCaptainId(captainId)} · {captainPhone}
               </p>
-
-              <div className="flex items-center gap-2 mt-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  <Star className="size-2.5 fill-emerald-700 text-emerald-700" />
-                  {t("4.9 Rating")}
-                </span>
-                <span className="text-[10px] font-bold text-slate-500">
-                  {t("Kasganj Hub")}
-                </span>
-              </div>
             </div>
           </div>
 
-          <ChevronRight className="size-5 text-slate-400 shrink-0" />
+          <ChevronRight className="size-4 text-zinc-400 shrink-0" />
         </div>
 
-        {/* 2-COLUMN STATS GRID (Exact match to Screenshot 1 "Past 7 Days" & "Lifetime Total") */}
-        <div className="grid grid-cols-2 gap-3">
+        {/* 2-COLUMN FINANCE TILES (Smooth Sky-Blue + Crisp White) */}
+        <div className="grid grid-cols-2 gap-2.5">
           <div
             role="button"
             tabIndex={0}
@@ -292,10 +278,10 @@ export function RiderMenuScreen() {
               triggerHaptic(20);
               navigate({ to: "/wallet" });
             }}
-            className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-slate-300 active:scale-98 transition cursor-pointer text-left"
+            className="p-3.5 bg-[#E8F0FE]/75 hover:bg-[#E8F0FE] rounded-2xl border border-[#D2E3FC] active:scale-98 transition cursor-pointer text-left"
           >
-            <p className="text-xs font-semibold text-slate-500">{t("dash.todayEarnings", "Today's Earnings")}</p>
-            <p className="text-2xl font-black text-slate-950 mt-1">₹{todayEarned}</p>
+            <p className="text-[11px] font-semibold text-zinc-600">{t("dash.todayEarnings", "Today's Earnings")}</p>
+            <p className="text-xl font-extrabold text-zinc-950 mt-1 tabular-nums">₹{todayEarned}</p>
           </div>
 
           <div
@@ -305,42 +291,11 @@ export function RiderMenuScreen() {
               triggerHaptic(20);
               navigate({ to: "/wallet" });
             }}
-            className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-slate-300 active:scale-98 transition cursor-pointer text-left"
+            className="p-3.5 bg-white hover:bg-zinc-50 rounded-2xl border border-zinc-200/80 active:scale-98 transition cursor-pointer text-left"
           >
-            <p className="text-xs font-semibold text-slate-500">{t("Wallet Balance")}</p>
-            <p className="text-2xl font-black text-slate-950 mt-1">₹{walletBalance}</p>
+            <p className="text-[11px] font-semibold text-zinc-600">{t("Wallet Balance")}</p>
+            <p className="text-xl font-extrabold text-zinc-950 mt-1 tabular-nums">₹{walletBalance}</p>
           </div>
-        </div>
-
-        {/* PROMO / VIDEO BANNER (Exact Match to Screenshot 1 banner) */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            triggerHaptic(20);
-            setIsGuidelinesOpen(true);
-          }}
-          className="flex items-center justify-between p-4 bg-[#F6F4FF] rounded-2xl border border-purple-100 hover:border-purple-200 active:scale-99 transition cursor-pointer text-left"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            {/* Red circular play / target icon */}
-            <div className="flex size-11 items-center justify-center rounded-full bg-red-600 text-white shadow-2xs shrink-0">
-              <div className="size-4 rounded-full border-2 border-white flex items-center justify-center">
-                <Play className="size-2 fill-white ml-0.5" />
-              </div>
-            </div>
-
-            <div className="min-w-0 pr-2">
-              <h3 className="text-sm font-black text-slate-950 leading-snug">
-                {t("Know all about your Earnings")}
-              </h3>
-              <p className="text-xs text-slate-500 font-medium leading-tight mt-0.5">
-                {t("Watch quick video to understand fares, bonuses and daily payouts")}
-              </p>
-            </div>
-          </div>
-
-          <ChevronRight className="size-5 text-slate-400 shrink-0" />
         </div>
 
         {/* CARD GROUP 1: OPERATIONAL HUB (ALL ORDERS, EARNINGS, RATE CARD) */}

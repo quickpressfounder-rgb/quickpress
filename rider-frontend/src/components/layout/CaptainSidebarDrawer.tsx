@@ -145,25 +145,19 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h3 className="text-sm font-black text-slate-950 leading-tight truncate">
-                    {captainName === "Captain" ? t("Captain") : captainName || t("Captain")}
-                  </h3>
-                  {captainId && formatCaptainId(captainId) ? (
-                    <p className="text-[11px] font-bold text-slate-500 mt-0.5 font-mono">
-                      {t("ID: {id}", { id: formatCaptainId(captainId) })}
-                    </p>
-                  ) : null}
-                  <div className="flex items-center gap-1.5 mt-1">
-                    {session?.isVerified ? (
-                      <span className="text-[10px] font-black text-emerald-800 bg-emerald-100/90 border border-emerald-200 px-2 py-0.5 rounded-full">
-                        {rating && rating > 0 ? `${rating.toFixed(1)}  ` : ""}{t("Verified Captain")}
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-black text-amber-900 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full">
-                        {t("Under Verification")}
-                      </span>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-sm font-extrabold text-zinc-950 leading-tight truncate">
+                      {captainName === "Captain" ? t("Captain") : captainName || t("Captain")}
+                    </h3>
+                    {session?.isVerified && (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                     )}
                   </div>
+                  {captainId && formatCaptainId(captainId) ? (
+                    <p className="text-[11px] font-semibold text-zinc-500 mt-0.5 font-mono tabular-nums">
+                      {formatCaptainId(captainId)}{rating && rating > 0 ? ` · ★ ${rating.toFixed(1)}` : ""}
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />

@@ -270,102 +270,92 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
       className="fixed inset-x-0 z-[9999] flex justify-center px-3 sm:px-4 pointer-events-none select-none animate-in fade-in slide-in-from-top-4 duration-300"
       style={{ top: "max(calc(env(safe-area-inset-top, 0px) + 14px), 48px)" }}
     >
-      {/* Exact Card from Video (Frame 00:02 - 00:07) */}
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-[0_12px_40px_rgba(0,0,0,0.18)] border border-zinc-200/90 p-4 text-zinc-900 pointer-events-auto flex flex-col gap-3 font-sans">
-        
-        {/* Zomato Wave Proximity Pill Banner */}
-        <div className={`flex items-center justify-between px-3 py-1 rounded-xl border text-[11px] font-semibold ${waveBadgeConfig.pillClass}`}>
-          <div className="flex items-center gap-1.5 min-w-0">
+      {/* Smooth Rapido Dispatch Offer Card */}
+      <div className="w-full max-w-md bg-white rounded-[26px] shadow-[0_14px_40px_rgba(0,0,0,0.16)] border border-zinc-200 p-4 text-zinc-900 pointer-events-auto flex flex-col gap-3 font-sans">
+        {/* Clean Distance Pill & Sound Control */}
+        <div className="flex items-center justify-between">
+          <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold min-w-0 ${waveBadgeConfig.pillClass}`}>
             <span className={`size-2 rounded-full shrink-0 ${waveBadgeConfig.dotClass}`} />
-            <span className="font-bold truncate">{waveBadgeConfig.badgeText}</span>
+            <span className="truncate tabular-nums">{waveBadgeConfig.badgeText}</span>
           </div>
-          <span className="text-[10px] opacity-80 shrink-0 pl-1 font-semibold">{t("Wave {wave}", { wave: waveNumber })}</span>
+
+          <button
+            type="button"
+            onClick={handleMuteToggle}
+            className="size-8 rounded-full bg-zinc-100 hover:bg-zinc-200 active:scale-95 transition-all text-zinc-700 flex items-center justify-center cursor-pointer shrink-0"
+            title={isMuted ? t("Unmute Sound") : t("Mute Sound")}
+            aria-label={isMuted ? t("Unmute Sound") : t("Mute Sound")}
+          >
+            {isMuted ? <VolumeX className="size-4 text-rose-600" /> : <Volume2 className="size-4 text-zinc-700" />}
+          </button>
         </div>
 
-        {/* Row 1: Vehicle Badge + Big Fare Price + Sound */}
-        <div className="flex items-center justify-between">
+        {/* Row 1: Vehicle + Bold Tabular Fare + Monospace Timer */}
+        <div className="flex items-end justify-between border-b border-zinc-100 pb-2.5">
           <div className="flex flex-col">
-            {/* Vehicle Pill */}
-            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-600 text-[11px] font-bold tracking-tight w-fit">
-              <Bike className="size-3.5 text-zinc-700" />
-              <span>{offer.rideType === "delivery" ? t("Delivery") : t("Auto")}</span>
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-500">
+              <Bike className="size-3.5 text-zinc-600" />
+              <span>{offer.rideType === "delivery" ? t("Delivery") : t("Laundry Pickup")}</span>
             </div>
 
-            {/* Split Price: show + bonus ONLY when express bonus > 0 */}
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-2xl font-black text-zinc-950 tracking-tight">
+            <div className="flex items-baseline gap-2 mt-0.5">
+              <span className="text-[28px] font-extrabold text-zinc-950 leading-none tracking-tight tabular-nums">
                 ₹{baseFare}
               </span>
               {bonus > 0 && (
-                <span className="text-xl font-black text-[#10b981] tracking-tight">
-                  + ₹{bonus}
+                <span className="text-[18px] font-extrabold text-emerald-600 leading-none tracking-tight tabular-nums">
+                  + ₹{bonus} {t("Express")}
                 </span>
               )}
             </div>
 
-            {/* Itemized Fare Rate Breakdown from Distance Rate Engine */}
             {offer.fareBreakdownText && (
-              <div className="text-[10px] font-semibold text-zinc-600 bg-zinc-100/80 px-2 py-0.5 rounded-md border border-zinc-200/60 w-fit mt-1">
+              <div className="text-[10px] font-semibold text-zinc-500 mt-1 tabular-nums">
                 {offer.fareBreakdownText}
               </div>
             )}
           </div>
 
-          {/* Sound Toggle */}
-          <button
-            type="button"
-            onClick={handleMuteToggle}
-            className="p-2 rounded-full hover:bg-zinc-100 active:scale-95 transition-all text-zinc-500 cursor-pointer"
-            title={isMuted ? t("Unmute Sound") : t("Mute Sound")}
-          >
-            {isMuted ? <VolumeX className="size-4.5 text-red-500" /> : <Volume2 className="size-4.5 text-zinc-700" />}
-          </button>
+          <div className="text-right shrink-0 pl-2">
+            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+              {t("Accept within")}
+            </span>
+            <span className="font-mono text-sm font-bold text-rose-600 tabular-nums">{timeLeft}s</span>
+          </div>
         </div>
 
-        {/* Row 2: Route Details (Pickup & Drop) */}
+        {/* Row 2: Route Details (Pickup -> Drop) */}
         <div className="flex flex-col gap-2.5 text-xs">
-          {/* Pickup: Green circle */}
           <div className="flex items-start gap-2.5">
-            <span className="size-2 rounded-full bg-[#10b981] mt-1 shrink-0" />
+            <span className="size-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15 mt-1 shrink-0" />
             <div className="min-w-0 flex-1">
-              <span className="font-extrabold text-zinc-900 text-xs">
-                {t("{dist} km", { dist: pickupDist })}
-              </span>
-              <span className="font-bold text-zinc-800 ml-1.5 text-xs truncate">
-                {pickupLocationTitle}
-              </span>
-              <span className="text-zinc-400 font-normal ml-1 truncate">
-                - {pickupLocationAddress}
-              </span>
+              <p className="font-extrabold text-zinc-900 text-xs truncate">
+                <span className="tabular-nums">{t("{dist} km", { dist: pickupDist })}</span> · {pickupLocationTitle}
+              </p>
+              <p className="text-[11px] text-zinc-500 truncate mt-0.5">{pickupLocationAddress}</p>
             </div>
           </div>
 
-          {/* Drop: Black square */}
           <div className="flex items-start gap-2.5">
-            <span className="size-2 rounded-[2px] bg-zinc-900 mt-1 shrink-0" />
+            <span className="size-2.5 rounded-[3px] bg-zinc-900 mt-1 shrink-0" />
             <div className="min-w-0 flex-1">
-              <span className="font-extrabold text-zinc-900 text-xs">
-                {t("{dist} km", { dist: dropDist })}
-              </span>
-              <span className="font-bold text-zinc-800 ml-1.5 text-xs truncate">
-                {dropLocationTitle}
-              </span>
-              <span className="text-zinc-400 font-normal ml-1 truncate">
-                - {dropLocationAddress}
-              </span>
+              <p className="font-extrabold text-zinc-900 text-xs truncate">
+                <span className="tabular-nums">{t("{dist} km", { dist: dropDist })}</span> · {dropLocationTitle}
+              </p>
+              <p className="text-[11px] text-zinc-500 truncate mt-0.5">{dropLocationAddress}</p>
             </div>
           </div>
         </div>
 
         {/* Row 3: Action Buttons (Circular Countdown Minus & Yellow Accept Button) */}
         <div className="flex items-center gap-3 pt-1">
-          {/* Reject Circular Button with animated ring */}
           <button
             type="button"
             onClick={handleDecline}
             disabled={isAccepting || isDeclining}
             className="relative size-12 rounded-full flex items-center justify-center bg-zinc-100 hover:bg-zinc-200 active:scale-95 transition-all shrink-0 cursor-pointer disabled:opacity-50"
             title={t("Decline")}
+            aria-label={t("Decline")}
           >
             <svg className="absolute inset-0 size-12 -rotate-90">
               <circle
@@ -380,7 +370,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
                 cx="24"
                 cy="24"
                 r={radius}
-                className="stroke-red-500 transition-all duration-1000 ease-linear"
+                className="stroke-rose-600 transition-all duration-1000 ease-linear"
                 strokeWidth="2.5"
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
@@ -388,15 +378,14 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
                 fill="transparent"
               />
             </svg>
-            <Minus className="size-5 stroke-[2.8] text-zinc-900" />
+            <Minus className="size-5 stroke-[2.6] text-zinc-900 relative" />
           </button>
 
-          {/* Big Yellow Accept Button matching Video */}
           <button
             type="button"
             onClick={handleAccept}
             disabled={isAccepting || isDeclining}
-            className="flex-1 h-12 rounded-full bg-[#f59e0b] hover:bg-[#d97706] active:scale-[0.98] transition-all font-black text-sm text-zinc-950 flex items-center justify-center shadow-sm cursor-pointer disabled:opacity-60"
+            className="flex-1 h-12 rounded-full bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] transition-all font-extrabold text-sm text-zinc-950 flex items-center justify-center shadow-sm cursor-pointer disabled:opacity-60 tabular-nums"
           >
             {isAccepting ? (
               <span className="flex items-center gap-2">
@@ -404,11 +393,10 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
                 <span>{t("Accepting...")}</span>
               </span>
             ) : (
-              <span>{t("Accept")}</span>
+              <span>{t("Accept")} (₹{totalEarning})</span>
             )}
           </button>
         </div>
-
       </div>
     </div>
   );

@@ -2399,6 +2399,19 @@ export const pa: Record<TranslationKey, string> = {
   "Error": "ਗਲਤੀ",
   "your registered email": "ਤੁਹਾਡਾ ਰਜਿਸਟਰਡ ਈਮੇਲ",
   "registered email": "ਰਜਿਸਟਰਡ ਈਮੇਲ",
+  "Laundry Pickup": "ਲਾਂਡਰੀ ਪਿਕਅੱਪ",
+  "Express": "ਐਕਸਪ੍ਰੈਸ",
+  "Accept within": "ਸਮੇਂ ਵਿੱਚ ਸਵੀਕਾਰ ਕਰੋ",
+  "Available": "ਉਪਲਬਧ",
+  "Cash ₹{amount}": "ਨਕਦ ₹{amount}",
+  "Order": "ਆਰਡਰ",
+  "Cash on Delivery": "ਕੈਸ਼ ਆਨ ਡਿਲੀਵਰੀ",
+  "Paid Online": "ਆਨਲਾਈਨ ਭੁਗਤਾਨ",
+  "Customer Pickup Location": "ਗਾਹਕ ਪਿਕਅੱਪ ਸਥਾਨ",
+  "QuickPress Partner Hub": "QuickPress ਪਾਰਟਨਰ ਹੱਬ",
+  "Partner Hub": "ਪਾਰਟਨਰ ਹੱਬ",
+  "Keep Duty ON to receive instant pickups": "ਤੁਰੰਤ ਪਿਕਅੱਪ ਲਈ ਡਿਊਟੀ ON ਰੱਖੋ",
+  "Go ON DUTY to start receiving trips": "ਟ੍ਰਿਪ ਪ੍ਰਾਪਤ ਕਰਨ ਲਈ ON DUTY ਜਾਓ",
 };
 
 export default pa;

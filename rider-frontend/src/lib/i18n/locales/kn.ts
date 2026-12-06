@@ -2399,6 +2399,19 @@ export const kn: Record<TranslationKey, string> = {
   "Error": "ದೋಷ",
   "your registered email": "ನಿಮ್ಮ ನೋಂದಾಯಿತ ಇಮೇಲ್",
   "registered email": "ನೋಂದಾಯಿತ ಇಮೇಲ್",
+  "Laundry Pickup": "ಲಾಂಡ್ರಿ ಪಿಕಪ್",
+  "Express": "ಎಕ್ಸ್‌ಪ್ರೆಸ್",
+  "Accept within": "ಒಳಗೆ ಸ್ವೀಕರಿಸಿ",
+  "Available": "ಲಭ್ಯವಿದೆ",
+  "Cash ₹{amount}": "ನಗದು ₹{amount}",
+  "Order": "ಆರ್ಡರ್",
+  "Cash on Delivery": "ಕ್ಯಾಶ್ ಆನ್ ಡೆಲಿವರಿ",
+  "Paid Online": "ಆನ್‌ಲೈನ್ ಪಾವತಿ",
+  "Customer Pickup Location": "ಗ್ರಾಹಕರ ಪಿಕಪ್ ಸ್ಥಳ",
+  "QuickPress Partner Hub": "QuickPress ಪಾರ್ಟ್ನರ್ ಹಬ್",
+  "Partner Hub": "ಪಾರ್ಟ್ನರ್ ಹಬ್",
+  "Keep Duty ON to receive instant pickups": "ತಕ್ಷಣದ ಪಿಕಪ್ ಪಡೆಯಲು ಡ್ಯೂಟಿ ON ಇರಿಸಿ",
+  "Go ON DUTY to start receiving trips": "ಟ್ರಿಪ್‌ಗಳನ್ನು ಪಡೆಯಲು ON DUTY ಗೆ ಹೋಗಿ",
 };
 
 export default kn;

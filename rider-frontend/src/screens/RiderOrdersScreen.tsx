@@ -788,24 +788,29 @@ export function RiderOrdersScreen() {
   const totalOrders = offers.length;
 
   return (
-    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F9FAFB] shadow-2xl overflow-y-auto text-zinc-900 select-none pb-24">
-      {/* 1. Clean Top Header (Screenshot 3 & 4 Match) */}
+    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] shadow-2xl overflow-y-auto text-zinc-900 select-none pb-24">
+      {/* 1. Clean White Rapido Header */}
       <div
-        className="sticky top-0 z-30 px-5 pb-3 bg-white border-b border-zinc-200/80 shadow-2xs"
+        className="sticky top-0 z-30 px-4 pb-3 bg-white border-b border-zinc-100"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 52px)" }}
       >
         <div className="flex items-center justify-between">
-          <h1 className="text-base sm:text-lg font-bold text-zinc-900 tracking-tight">
-            {totalOrders !== 1
-              ? t("{count} Orders", { count: totalOrders })
-              : t("{count} Order", { count: totalOrders })}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-[18px] font-extrabold text-zinc-950 tracking-tight">
+              {t("nav.orders", "Orders")}
+            </h1>
+            {totalOrders > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 text-[11px] font-bold tabular-nums">
+                {totalOrders} {t("Available")}
+              </span>
+            )}
+          </div>
 
           <button
             type="button"
             onClick={() => loadOffers()}
             disabled={isLoading}
-            className="flex size-8 items-center justify-center text-zinc-500 hover:text-zinc-950 rounded-lg active:scale-95 transition-all cursor-pointer"
+            className="flex size-8 items-center justify-center text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 rounded-full active:scale-95 transition-all cursor-pointer"
             title={t("Refresh Orders")}
           >
             <RotateCw className={`size-4 ${isLoading ? "animate-spin text-zinc-900" : ""}`} />
@@ -814,14 +819,14 @@ export function RiderOrdersScreen() {
       </div>
 
       {/* 2. Top Action Pills (Go To + Route Batch & Bags + Active Trip) */}
-      <div className="px-5 pt-3 pb-1 flex items-center gap-2 overflow-x-auto no-scrollbar">
+      <div className="px-4 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar bg-white/85 border-b border-zinc-100 shrink-0">
         <button
           type="button"
           onClick={() => {
             triggerHaptic(20);
             toast.info(t("Set Preferred Destination: Receive rides on your route home"));
           }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-50 border border-zinc-200/90 shadow-2xs text-xs font-bold text-zinc-800 active:scale-95 transition-all cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-zinc-50 border border-zinc-200/90 text-xs font-bold text-zinc-800 active:scale-95 transition-all cursor-pointer shrink-0"
         >
           <MapPin className="size-3.5 fill-zinc-900 text-zinc-900" />
           <span>{t("Go To")}</span>
@@ -833,7 +838,7 @@ export function RiderOrdersScreen() {
             triggerHaptic(20);
             setIsBatchModalOpen(true);
           }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-50 border border-zinc-200/90 shadow-2xs text-xs font-bold text-zinc-800 active:scale-95 transition-all cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-zinc-50 border border-zinc-200/90 text-xs font-bold text-zinc-800 active:scale-95 transition-all cursor-pointer shrink-0"
         >
           <Bike className="size-3.5 text-zinc-900" />
           <span>{t("Route Batch & Bags")}</span>
@@ -846,9 +851,9 @@ export function RiderOrdersScreen() {
               triggerHaptic(20);
               setIsHudMinimized(false);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs text-xs font-black active:scale-95 transition-all cursor-pointer shrink-0 animate-pulse"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold active:scale-95 transition-all cursor-pointer shrink-0"
           >
-            <span className="size-2 rounded-full bg-white animate-ping" />
+            <span className="size-2 rounded-full bg-white" />
             <span>
               {t("Active Trip #{code}", {
                 code: activeOrder.orderCode || activeOrder.orderId?.slice(-6)?.toUpperCase() || "",
@@ -903,118 +908,138 @@ export function RiderOrdersScreen() {
 
       {/* 4. Orders List or Clean Empty State */}
       {totalOrders > 0 ? (
-        <div className="flex-1 px-4 py-3 space-y-4">
+        <div className="flex-1 px-3.5 py-3 space-y-3">
           {offers.map((offer) => {
-            return (
-              <div key={offer.id} className="flex items-start gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                {/* Left status indicator if Missed (Screenshot 3 Match) */}
-                {offer.isMissed && (
-                  <div className="flex flex-col items-center gap-1 shrink-0 pt-2">
-                    <div className="size-6.5 rounded-full bg-red-50 border border-red-300 text-red-600 flex items-center justify-center font-black text-xs shadow-2xs">
-                      !
-                    </div>
-                    <span className="text-[10px] font-bold text-red-600 tracking-tight">{t("Missed")}</span>
-                  </div>
-                )}
+            const expressBonus = offer.isExpress ? Math.max(0, Number(offer.riderExpressBonus || 0)) : 0;
+            const totalFare = Math.round(Number(offer.fare || 45));
+            const isCod = String(offer.paymentMode || "").toLowerCase() === "cod";
 
-                {/* Main Dark Order Card (Screenshot 3 Match) */}
-                <div className="flex-1 rounded-3xl bg-[#373A42] p-4.5 sm:p-5 text-white shadow-xl border border-zinc-700/50 space-y-3.5">
-                  {/* Missed Warning Alert Pill (Screenshot 3 Match) */}
+            return (
+              <div key={offer.id} className="animate-in fade-in slide-in-from-bottom-2 duration-200">
+                {/* Smooth White Rapido Offer Card */}
+                <div className="rounded-[24px] bg-white p-4 text-zinc-900 shadow-xs border border-zinc-200/90 space-y-3.5">
+                  {/* Missed Warning Banner */}
                   {offer.isMissed && (
-                    <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#FEE2E2] border border-[#FECACA] text-left">
-                      <AlertCircle className="size-4.5 text-red-600 shrink-0 mt-0.5" />
+                    <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-red-50 border border-red-200/80 text-left">
+                      <AlertCircle className="size-4 text-red-600 shrink-0 mt-0.5" />
                       <div>
-                        <h4 className="text-xs font-bold text-red-950">{t("You missed the order")}</h4>
-                        <p className="text-[11px] text-red-800 mt-0.5 leading-snug">
+                        <h4 className="text-xs font-extrabold text-red-950">{t("You missed the order")}</h4>
+                        <p className="text-[11px] text-red-700 mt-0.5 leading-snug">
                           {offer.missedReason || t("Sorry, this order was accepted by another captain.")}
                         </p>
                       </div>
                     </div>
                   )}
 
-                  {/* Fare & SLA Row (for active offers) */}
+                  {/* Fare & Timer Header (for active offers) */}
                   {!offer.isMissed && (
-                    <div className="flex items-center justify-between pb-1 border-b border-zinc-700/60">
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-2xl font-black text-white">₹{offer.fare?.toFixed(0) || "45"}</span>
-                        {offer.orderCode && (
-                          <span className="text-[11px] text-zinc-400 font-semibold bg-zinc-800/80 px-2 py-0.5 rounded-md border border-zinc-700/60">
-                            #{offer.orderCode}
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[24px] font-extrabold text-zinc-950 leading-none tabular-nums">
+                            ₹{totalFare}
                           </span>
-                        )}
+                          {expressBonus > 0 && (
+                            <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 tabular-nums">
+                              +₹{expressBonus} {t("Express")}
+                            </span>
+                          )}
+                          {isCod && Number(offer.amount || 0) > 0 && (
+                            <span className="text-[11px] font-bold text-zinc-700 bg-zinc-100 px-2 py-0.5 rounded-full tabular-nums">
+                              {t("Cash ₹{amount}", { amount: Math.round(Number(offer.amount)) })}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-semibold text-zinc-500 mt-1 tabular-nums">
+                          {offer.orderCode ? `#${offer.orderCode}` : t("Order")} ·{" "}
+                          {isCod ? t("Cash on Delivery") : t("Paid Online")}
+                        </p>
                       </div>
 
                       <div className="flex items-center gap-1.5">
                         {countdown > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 bg-amber-950/70 border border-amber-600/40 px-2.5 py-0.5 rounded-full">
-                            <Clock className="size-3 text-amber-400 animate-pulse" />
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200/80 px-2.5 py-1 rounded-full tabular-nums font-mono">
+                            <Clock className="size-3 text-amber-600" />
                             <span>{countdown > 60 ? `${Math.floor(countdown / 60)}m ${countdown % 60}s` : `${countdown}s`}</span>
                           </span>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenGoogleMaps(offer)}
+                          className="size-8 rounded-full bg-[#E8F0FE] text-blue-700 hover:bg-blue-100 flex items-center justify-center active:scale-95 transition cursor-pointer"
+                          title={t("Navigate")}
+                          aria-label={t("Navigate")}
+                        >
+                          <Navigation className="size-3.5" />
+                        </button>
                       </div>
                     </div>
                   )}
 
-                  {/* Route Stepper (Pickup -> Drop with precise km, Screenshot 3 Match) */}
-                  <div className="space-y-1 py-0.5">
+                  {/* Smooth Inner Route Container (Pickup -> Drop) */}
+                  <div className="bg-[#F8F9FA] rounded-2xl p-3 border border-zinc-100 space-y-2.5">
                     {/* Pickup Point */}
-                    <div className="flex items-start gap-3">
-                      <div className="flex flex-col items-center pt-0.5">
-                        <div className="size-2 rounded-full bg-white shrink-0 mt-1" />
-                        <div className="w-[1.5px] h-8 bg-zinc-500/80 my-0.5" />
+                    <div className="flex items-start gap-2.5">
+                      <div className="flex flex-col items-center pt-1">
+                        <span className="size-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15 shrink-0" />
+                        <span className="w-[1.5px] h-7 bg-zinc-200 my-0.5" />
                       </div>
-                      <div className="flex-1 min-w-0 -mt-0.5">
-                        <span className="font-extrabold text-sm text-white block leading-tight">
-                          {offer.pickupDistanceKm || 1.7} km
-                        </span>
-                        <p className="text-xs text-zinc-300 leading-snug mt-1">
-                          <strong className="font-bold text-white">{offer.pickupTitle || "Tarora - 1"}</strong>
-                          {" - "}
-                          <span className="text-zinc-300">{offer.pickupAddress || "near Gayatri Temple, Kasganj"}</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-zinc-900 truncate">
+                            {offer.pickupTitle || t("Pickup")}
+                          </span>
+                          <span className="text-[11px] font-bold text-zinc-500 tabular-nums shrink-0">
+                            {offer.pickupDistanceKm || 1.2} km
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 truncate mt-0.5">
+                          {offer.pickupAddress || t("Customer Pickup Location")}
                         </p>
                       </div>
                     </div>
 
                     {/* Drop Point */}
-                    <div className="flex items-start gap-3">
-                      <div className="flex flex-col items-center pt-0.5">
-                        <span className="text-[10px] text-white shrink-0 leading-none">▼</span>
+                    <div className="flex items-start gap-2.5">
+                      <div className="flex flex-col items-center pt-1">
+                        <span className="size-2.5 rounded-[3px] bg-zinc-900 shrink-0" />
                       </div>
-                      <div className="flex-1 min-w-0 -mt-0.5">
-                        <span className="font-extrabold text-sm text-white block leading-tight">
-                          {offer.dropDistanceKm || 2.5} km
-                        </span>
-                        <p className="text-xs text-zinc-300 leading-snug mt-1">
-                          <strong className="font-bold text-white">{offer.dropTitle || "Kasganj Junction"}</strong>
-                          {" - "}
-                          <span className="text-zinc-300">{offer.dropAddress || "Kasganj Railway Station, Kasganj"}</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-zinc-900 truncate">
+                            {offer.dropTitle || t("QuickPress Partner Hub")}
+                          </span>
+                          <span className="text-[11px] font-bold text-zinc-500 tabular-nums shrink-0">
+                            {offer.dropDistanceKm || 2.1} km
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 truncate mt-0.5">
+                          {offer.dropAddress || t("Partner Hub")}
                         </p>
                       </div>
                     </div>
                   </div>
 
-                  {/* Action Buttons: [ Circular (-) ] [ Yellow Accept CTA ] (Screenshot 3 Match) */}
-                  <div className="flex items-center gap-3 pt-1">
-                    {/* Reject or Dismiss Circular Button */}
+                  {/* Action Buttons: Circular (-) + Rapido Yellow Accept */}
+                  <div className="flex items-center gap-2.5 pt-0.5">
                     <button
                       type="button"
                       onClick={() => (offer.isMissed ? handleDismissMissed(offer) : handleReject(offer))}
-                      className="size-12 rounded-full border border-zinc-600 bg-zinc-700/80 hover:bg-zinc-700 text-zinc-300 active:scale-90 transition-all flex items-center justify-center shrink-0 cursor-pointer"
+                      className="size-11 rounded-full border border-zinc-200/80 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 active:scale-90 transition-all flex items-center justify-center shrink-0 cursor-pointer"
                       title={offer.isMissed ? t("Dismiss") : t("Decline trip")}
                       aria-label={t("Decline or Dismiss")}
                     >
-                      <Minus className="size-5 stroke-[2.4]" />
+                      <Minus className="size-4.5 stroke-[2.5]" />
                     </button>
 
-                    {/* Large Yellow Accept Button */}
                     <button
                       type="button"
                       disabled={offer.isMissed}
                       onClick={() => handleAccept(offer)}
-                      className={`flex-1 h-12 rounded-full font-black text-base transition-all flex items-center justify-center shadow-md ${
+                      className={`flex-1 h-11 rounded-full font-extrabold text-sm transition-all flex items-center justify-center shadow-xs ${
                         offer.isMissed
-                          ? "bg-zinc-700 text-zinc-500 cursor-not-allowed"
-                          : "bg-[#FFC700] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 cursor-pointer"
+                          ? "bg-zinc-100 text-zinc-400 cursor-not-allowed"
+                          : "bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 cursor-pointer"
                       }`}
                     >
                       <span>{t("orders.accept", "Accept")}</span>
@@ -1026,14 +1051,17 @@ export function RiderOrdersScreen() {
           })}
         </div>
       ) : (
-        /* Empty State: Searching for orders... (Screenshot 4 Match) */
+        /* Empty State: Clean Searching Beacon */
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center my-auto min-h-[50vh]">
           <div className="relative flex items-center justify-center size-14 mb-3">
-            <span className="absolute size-10 rounded-full bg-zinc-300/40 animate-ping opacity-60" />
-            <span className="relative size-3 rounded-full bg-zinc-400" />
+            <span className="absolute size-12 rounded-full bg-emerald-500/20 radar-ring" />
+            <span className="relative size-3.5 rounded-full bg-emerald-600" />
           </div>
-          <p className="text-sm sm:text-base font-medium text-zinc-700 tracking-tight">
+          <p className="text-sm font-bold text-zinc-800 tracking-tight">
             {t("Searching for orders...")}
+          </p>
+          <p className="text-xs text-zinc-500 mt-1">
+            {isOnline ? t("Keep Duty ON to receive instant pickups") : t("Go ON DUTY to start receiving trips")}
           </p>
         </div>
       )}

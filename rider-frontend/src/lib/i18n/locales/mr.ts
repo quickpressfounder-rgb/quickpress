@@ -2399,6 +2399,19 @@ export const mr: Record<TranslationKey, string> = {
   "Error": "त्रुटी",
   "your registered email": "तुमचा नोंदणीकृत ईमेल",
   "registered email": "नोंदणीकृत ईमेल",
+  "Laundry Pickup": "लॉन्ड्री पिकअप",
+  "Express": "एक्स्प्रेस",
+  "Accept within": "या वेळेत स्वीकारा",
+  "Available": "उपलब्ध",
+  "Cash ₹{amount}": "रोख ₹{amount}",
+  "Order": "ऑर्डर",
+  "Cash on Delivery": "कॅश ऑन डिलिव्हरी",
+  "Paid Online": "ऑनलाइन पेमेंट",
+  "Customer Pickup Location": "ग्राहक पिकअप ठिकाण",
+  "QuickPress Partner Hub": "क्विकप्रेस पार्टनर हब",
+  "Partner Hub": "पार्टनर हब",
+  "Keep Duty ON to receive instant pickups": "त्वरित पिकअप मिळवण्यासाठी ड्युटी ON ठेवा",
+  "Go ON DUTY to start receiving trips": "ट्रिप्स मिळवण्यासाठी ON DUTY वर जा",
 };
 
 export default mr;

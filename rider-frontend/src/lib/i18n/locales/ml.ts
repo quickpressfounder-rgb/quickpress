@@ -2399,6 +2399,19 @@ export const ml: Record<TranslationKey, string> = {
   "Error": "പിശക്",
   "your registered email": "നിങ്ങളുടെ രജിസ്റ്റർ ചെയ്ത ഇമെയിൽ",
   "registered email": "രജിസ്റ്റർ ചെയ്ത ഇമെയിൽ",
+  "Laundry Pickup": "ലോൺഡ്രി പിക്കപ്പ്",
+  "Express": "എക്സ്പ്രസ്",
+  "Accept within": "സമയത്തിനുള്ളിൽ സ്വീകരിക്കുക",
+  "Available": "ലഭ്യമാണ്",
+  "Cash ₹{amount}": "പണം ₹{amount}",
+  "Order": "ഓർഡർ",
+  "Cash on Delivery": "ക്യാഷ് ഓൺ ഡെലിവറി",
+  "Paid Online": "ഓൺലൈൻ പേയ്മെന്റ്",
+  "Customer Pickup Location": "ഉപഭോക്താവിന്റെ പിക്കപ്പ് സ്ഥലം",
+  "QuickPress Partner Hub": "QuickPress പാർട്ണർ ഹബ്",
+  "Partner Hub": "പാർട്ണർ ഹബ്",
+  "Keep Duty ON to receive instant pickups": "ഉടനടി പിക്കപ്പുകൾ ലഭിക്കാൻ ഡ്യൂട്ടി ON ആക്കുക",
+  "Go ON DUTY to start receiving trips": "ട്രിപ്പുകൾ ലഭിക്കാൻ ON DUTY ആക്കുക",
 };
 
 export default ml;

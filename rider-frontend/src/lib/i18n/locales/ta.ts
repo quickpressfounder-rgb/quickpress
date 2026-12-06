@@ -2399,6 +2399,19 @@ export const ta: Record<TranslationKey, string> = {
   "Error": "பிழை",
   "your registered email": "உங்கள் பதிவு செய்யப்பட்ட மின்னஞ்சல்",
   "registered email": "பதிவு செய்யப்பட்ட மின்னஞ்சல்",
+  "Laundry Pickup": "லாண்ட்ரி பிக்கப்",
+  "Express": "எக்ஸ்பிரஸ்",
+  "Accept within": "நேரத்திற்குள் ஏற்கவும்",
+  "Available": "கிடைக்கிறது",
+  "Cash ₹{amount}": "ரொக்கம் ₹{amount}",
+  "Order": "ஆர்டர்",
+  "Cash on Delivery": "பணம் செலுத்தி பெறுதல்",
+  "Paid Online": "ஆன்லைன் கட்டணம்",
+  "Customer Pickup Location": "வாடிக்கையாளர் பிக்கப் இடம்",
+  "QuickPress Partner Hub": "QuickPress பார்ட்னர் ஹப்",
+  "Partner Hub": "பார்ட்னர் ஹப்",
+  "Keep Duty ON to receive instant pickups": "உடனடி பிக்கப்களைப் பெற Duty ON வைக்கவும்",
+  "Go ON DUTY to start receiving trips": "பயணங்களைப் பெற ON DUTY செல்லவும்",
 };
 
 export default ta;

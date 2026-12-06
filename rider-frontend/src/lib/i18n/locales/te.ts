@@ -2399,6 +2399,19 @@ export const te: Record<TranslationKey, string> = {
   "Error": "లోపం",
   "your registered email": "మీ నమోదిత ఇమెయిల్",
   "registered email": "నమోదిత ఇమెయిల్",
+  "Laundry Pickup": "లాండ్రీ పికప్",
+  "Express": "ఎక్స్‌ప్రెస్",
+  "Accept within": "లోపు అంగీకరించండి",
+  "Available": "అందుబాటులో",
+  "Cash ₹{amount}": "నగదు ₹{amount}",
+  "Order": "ఆర్డర్",
+  "Cash on Delivery": "క్యాష్ ఆన్ డెలివరీ",
+  "Paid Online": "ఆన్‌లైన్ చెల్లింపు",
+  "Customer Pickup Location": "కస్టమర్ పికప్ స్థలం",
+  "QuickPress Partner Hub": "QuickPress పార్ట్నర్ హబ్",
+  "Partner Hub": "పార్ట్నర్ హబ్",
+  "Keep Duty ON to receive instant pickups": "తక్షణ పికప్‌ల కోసం డ్యూటీ ON ఉంచండి",
+  "Go ON DUTY to start receiving trips": "ట్రిప్‌లు పొందడానికి ON DUTY కి వెళ్లండి",
 };
 
 export default te;

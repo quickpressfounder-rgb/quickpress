@@ -2399,6 +2399,19 @@ export const gu: Record<TranslationKey, string> = {
   "Error": "ભૂલ",
   "your registered email": "તમારું નોંધાયેલું ઇમેઇલ",
   "registered email": "નોંધાયેલું ઇમેઇલ",
+  "Laundry Pickup": "લોન્ડ્રી પિકઅપ",
+  "Express": "એક્સપ્રેસ",
+  "Accept within": "સમયમાં સ્વીકારો",
+  "Available": "ઉપલબ્ધ",
+  "Cash ₹{amount}": "રોકડ ₹{amount}",
+  "Order": "ઓર્ડર",
+  "Cash on Delivery": "કેશ ઓન ડિલિવરી",
+  "Paid Online": "ઓનલાઇન ચુકવણી",
+  "Customer Pickup Location": "ગ્રાહક પિકઅપ સ્થળ",
+  "QuickPress Partner Hub": "QuickPress પાર્ટનર હબ",
+  "Partner Hub": "પાર્ટનર હબ",
+  "Keep Duty ON to receive instant pickups": "ત્વરિત પિકઅપ મેળવવા ડ્યુટી ON રાખો",
+  "Go ON DUTY to start receiving trips": "ટ્રિપ્સ મેળવવા માટે ON DUTY પર જાઓ",
 };
 
 export default gu;

@@ -2397,6 +2397,19 @@ export const en = {
   "Error": "Error",
   "your registered email": "your registered email",
   "registered email": "registered email",
+  "Laundry Pickup": "Laundry Pickup",
+  "Express": "Express",
+  "Accept within": "Accept within",
+  "Available": "Available",
+  "Cash ₹{amount}": "Cash ₹{amount}",
+  "Order": "Order",
+  "Cash on Delivery": "Cash on Delivery",
+  "Paid Online": "Paid Online",
+  "Customer Pickup Location": "Customer Pickup Location",
+  "QuickPress Partner Hub": "QuickPress Partner Hub",
+  "Partner Hub": "Partner Hub",
+  "Keep Duty ON to receive instant pickups": "Keep Duty ON to receive instant pickups",
+  "Go ON DUTY to start receiving trips": "Go ON DUTY to start receiving trips",
 } as const;
 
 export type TranslationKey = keyof typeof en;
