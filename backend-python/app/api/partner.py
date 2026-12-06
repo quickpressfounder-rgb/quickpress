@@ -641,7 +641,7 @@ async def send_partner_phone_verification_otp(body: dict, user: User = Depends(c
         role="partner",
         ttl_seconds=settings.otp_ttl_seconds,
     )
-    if not ok and settings.whatsapp_configured:
+    if not ok and settings.whatsapp_configured and not settings.allow_test_otp_bypass:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Failed to send WhatsApp OTP: {err or 'WhatsApp Gateway unavailable'}. Please try again.",
@@ -683,7 +683,7 @@ async def verify_partner_phone_otp(body: dict, user: User = Depends(current_user
         if not clean_code or len(clean_code) != 6 or not clean_code.isdigit():
             raise HTTPException(status_code=400, detail="Please enter a valid 6-digit OTP.")
 
-        allow_dev_bypass = settings.app_env != "production" or not settings.whatsapp_configured
+        allow_dev_bypass = settings.otp_bypass_active
         is_bypass = allow_dev_bypass and clean_code == "706513"
 
         if is_bypass:

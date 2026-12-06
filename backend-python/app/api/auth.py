@@ -396,12 +396,13 @@ async def send_otp(payload: SendOtpRequest) -> SendOtpResponse:
 
     if not ok:
         _log.warning("WhatsApp OTP Dispatch failed (%s): %s", provider, err)
-        if settings.whatsapp_configured:
+        if settings.whatsapp_configured and not settings.allow_test_otp_bypass:
             # Never return HTTP 502 from FastAPI behind Cloudflare (Cloudflare strips CORS headers on 502)
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Failed to send WhatsApp OTP: {err or 'WhatsApp Gateway unavailable'}. Please try again or use Login with Google.",
             )
+        used_channel = "bypass_sandbox"
 
     return SendOtpResponse(
         expiresInSeconds=settings.otp_ttl_seconds,
@@ -446,7 +447,7 @@ async def verify_phone(payload: VerifyPhoneRequest, request: Request) -> AuthSes
                 )
 
     clean_code = (payload.code or "").strip()
-    allow_dev_bypass = settings.app_env != "production" or not settings.whatsapp_configured
+    allow_dev_bypass = settings.otp_bypass_active and payload.role not in (Role.admin, Role.super_admin)
     is_bypass = allow_dev_bypass and clean_code == "706513"
 
     if is_bypass:

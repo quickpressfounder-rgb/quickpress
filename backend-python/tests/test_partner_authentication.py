@@ -90,7 +90,7 @@ async def test_partner_send_otp_endpoint(partner_test_users):
     with patch("app.core.twilio_sms.send_twilio_sms_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "fast2sms", None)
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(transport=transport, base_url="https://test") as client:
             resp = await client.post(
                 "/api/auth/phone/send-otp",
                 json={"phone": "+919876599999", "role": "partner"},
@@ -115,7 +115,7 @@ async def test_partner_send_otp_whatsapp_only_and_returns_422_on_gateway_error(p
         settings.whatsapp_access_token = "test_wa_token"
 
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(transport=transport, base_url="https://test") as client:
             # 1. WhatsApp succeeds -> 200 channel=whatsapp
             with patch(
                 "app.core.whatsapp_service.whatsapp_service.send_login_otp_whatsapp",
@@ -313,3 +313,78 @@ async def test_google_login_dual_token_verification_and_single_pass_upsert():
             await database.collection("users").delete_one({"_id": uid})
             await database.collection("customers").delete_many({"user_id": uid})
             await database.collection("partners").delete_many({"user_id": uid})
+
+
+@pytest.mark.asyncio
+async def test_temporary_706513_otp_bypass_when_whatsapp_not_connected(partner_test_users):
+    """When ALLOW_TEST_OTP_BYPASS is enabled until Meta registration completes,
+    send-otp falls back cleanly without 422 and verify accepts 706513 for non-admin roles."""
+    from unittest.mock import AsyncMock, patch
+    from app.config import get_settings
+    from app.models.user import User, UserStatus
+
+    settings = get_settings()
+    orig_env = settings.app_env
+    orig_bypass = settings.allow_test_otp_bypass
+    orig_wa_id = settings.whatsapp_phone_number_id
+    orig_wa_tok = settings.whatsapp_access_token
+    try:
+        settings.app_env = "production"
+        settings.allow_test_otp_bypass = True
+        settings.whatsapp_phone_number_id = "123456"
+        settings.whatsapp_access_token = "pending_meta_token"
+
+        stub_cust = User(
+            id="cust_bypass_test_1",
+            firebase_uid="phone-+919876540011-customer",
+            role=Role.customer,
+            phone="+919876540011",
+            status=UserStatus.active,
+            is_verified=True,
+            is_onboarded=True,
+        )
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="https://test") as client:
+            with (
+                patch(
+                    "app.core.whatsapp_service.whatsapp_service.send_login_otp_whatsapp",
+                    new_callable=AsyncMock,
+                    return_value=(False, "whatsapp_cloud", "Meta #133010: Account not registered."),
+                ),
+                patch("app.api.auth.users.by_phone", new=AsyncMock(return_value=None)),
+                patch("app.api.auth.users.create_phone_user", new=AsyncMock(return_value=stub_cust)),
+                patch("app.api.auth.database.find_one", new=AsyncMock(return_value=None)),
+            ):
+                s_resp = await client.post(
+                    "/api/auth/phone/send-otp",
+                    json={"phone": "+919876540011", "role": "customer"},
+                )
+                assert s_resp.status_code == 200
+                assert s_resp.json()["channel"] == "bypass_sandbox"
+
+                v_resp = await client.post(
+                    "/api/auth/phone/verify",
+                    json={"phone": "+919876540011", "role": "customer", "code": "706513"},
+                )
+                assert v_resp.status_code == 200
+                assert v_resp.json()["account"]["id"] == "cust_bypass_test_1"
+
+                # Wrong code is still rejected cleanly
+                bad_resp = await client.post(
+                    "/api/auth/phone/verify",
+                    json={"phone": "+919876540011", "role": "customer", "code": "111111"},
+                )
+                assert bad_resp.status_code == 400
+
+                # Admin role never uses phone OTP bypass
+                admin_resp = await client.post(
+                    "/api/auth/phone/verify",
+                    json={"phone": "+919876540011", "role": "admin", "code": "706513"},
+                )
+                assert admin_resp.status_code == 403
+    finally:
+        settings.app_env = orig_env
+        settings.allow_test_otp_bypass = orig_bypass
+        settings.whatsapp_phone_number_id = orig_wa_id
+        settings.whatsapp_access_token = orig_wa_tok

@@ -182,6 +182,9 @@ upsert_env "APP_ENV" "production" .env
 upsert_env "POSTGRES_USER" "quickpress_app" .env
 upsert_env "POSTGRES_PASSWORD" "$EC2_PG_PASS" .env
 upsert_env "POSTGRES_DB" "quickpress" .env
+if [ -n "${ALLOW_TEST_OTP_BYPASS:-}" ]; then
+  upsert_env "ALLOW_TEST_OTP_BYPASS" "$ALLOW_TEST_OTP_BYPASS" .env
+fi
 if [ -n "$SOURCE_DB_URL" ]; then
   upsert_env "SUPABASE_PRE_MIGRATION_URL" "$SOURCE_DB_URL" .env
 fi

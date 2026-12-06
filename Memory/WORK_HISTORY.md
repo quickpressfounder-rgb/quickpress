@@ -1,5 +1,15 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 139)
+
+### Temporary Controlled `706513` OTP Fallback Until Meta WhatsApp Number Connects
+
+1. **Config-Controlled Fallback (`backend-python/app/config.py`, `app/api/auth.py`, `app/api/partner.py`):**
+   - Added `allow_test_otp_bypass: bool = False` (`ALLOW_TEST_OTP_BYPASS`) and `otp_bypass_active` property in `Settings`.
+   - When `ALLOW_TEST_OTP_BYPASS=true`, if Meta WhatsApp Cloud API rejects OTP dispatch (e.g., `Meta #133010: Account not registered` while number registration is pending), `/api/auth/phone/send-otp` and `/api/partner/verify/phone/send-otp` degrade cleanly (`200 OK`, `channel="bypass_sandbox"`) instead of failing with HTTP `422`, and `/api/auth/phone/verify` accepts `706513` strictly for non-admin roles (`customer`, `partner`, `rider`) while keeping Admin / Admin 2FA locked down.
+   - Configured `ALLOW_TEST_OTP_BYPASS=true` in GitHub Secrets and wired automatic sync via `.github/workflows/deploy.yml` and `scripts/ec2_postgres_deploy.sh` so disabling the temporary bypass once WhatsApp is `Connected` requires only setting `ALLOW_TEST_OTP_BYPASS=false` in GitHub Secrets.
+   - Added `test_temporary_706513_otp_bypass_when_whatsapp_not_connected` (`backend-python/tests/test_partner_authentication.py`); verified `18 passed` across auth/OTP/WhatsApp suites.
+
 ## Session: December 6, 2026 (Part 138)
 
 ### Zero-Cost Persistent EC2 Docker PostgreSQL Migration, GitHub Secrets Sync & E2E Verification

@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     # --- OTP ------------------------------------------------------------
     otp_ttl_seconds: int = 300
     otp_max_sends_per_hour: int = 50
+    allow_test_otp_bypass: bool = False
 
     # --- Twilio & Fast2SMS / Indian SMS Gateways -------------------------
     twilio_account_sid: str = ""
@@ -193,6 +194,10 @@ class Settings(BaseSettings):
     @property
     def whatsapp_configured(self) -> bool:
         return bool(self.whatsapp_phone_number_id.strip() and self.whatsapp_access_token.strip())
+
+    @property
+    def otp_bypass_active(self) -> bool:
+        return self.app_env != "production" or not self.whatsapp_configured or self.allow_test_otp_bypass
 
     @property
     def fast2sms_configured(self) -> bool:
