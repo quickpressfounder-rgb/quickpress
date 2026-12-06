@@ -7488,3 +7488,16 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `node scripts/verify-i18n.mjs`: `ALL 10 LOCALES VERIFIED SUCCESSFULLY` (`2434` keys/locale, `2298` used, `missingInEn=0`).
   - `npm run build` + `npx cap sync android` + `./gradlew clean assembleRelease`: `zipalign -c -v 4` OK, `apksigner verify` v2+v3 verified (`versionCode 8`, `versionName 1.0.9`), mirrored to `apks/QuickPress-Captain.apk` and `website/public/apks/QuickPress-Captain.apk`.
 - **Commit Hash:** `02dd14f9`
+
+### 2026-12-06 — Rider Account Screens Redesign: Wallet Statement & Payout Status, Profile + App Language Page, End-to-End Trip Detail & Ticket Chat (APK v1.0.10)
+- **Modified Files:**
+  - `rider-frontend/src/screens/RiderWalletScreen.tsx` (Smooth Rapido + Classic Wallet & Payouts screen: `#E8F0FE` Withdrawable Balance card with `Withdraw to Bank` / `Deposit COD Cash`, live 3-step `Latest Payout Status` tracker from real withdrawal transactions, `COD Cash-in-Hand Limit` meter, `Overview & Payout Status | Statement & Ledger` tabs with date/type filters, `Payout Statement` modal & CSV export, rate card & official payment receipt modals)
+  - `rider-frontend/src/screens/RiderProfileScreen.tsx`, `rider-frontend/src/components/auth/CaptainLanguageSelector.tsx` (replaced inline language grid on Profile with a clean tappable `App Language` card navigating to `/language`, preserved `#language` highlight navigation, and upgraded `/language` into a dedicated Smooth Rapido + Classic 10-language selector screen with bottom yellow Proceed/Save button)
+  - `rider-frontend/src/screens/RiderHistoryScreen.tsx`, `rider-frontend/src/components/history/CaptainTripDetailView.tsx` (redesigned Trip History cards & full End-to-End Trip Detail View with `#E8F0FE` net earning summary, privacy-masked Customer & Partner Store contacts + click-to-call, connected vertical 5-step Trip Timeline with OTP/Dispatch code verification badges, Captain Payout vs Customer Bill tabs, Customer/Store ratings, and `Need Help with This Trip →` direct ticket escalation)
+  - `rider-frontend/src/screens/CaptainHelpScreen.tsx`, `rider-frontend/src/routes/help.tsx` (redesigned Help & Tickets with always-visible header `SOS Helpline` 112 action, 24/7 Call & WhatsApp card, `My Tickets | Raise Ticket | Live Chat | FAQs` tabs, prefilled order linking via `/help?tab=ticket&orderId=...`, photo proof upload, and dedicated full-screen In-Ticket Live Chat thread with quick-reply pills)
+  - `rider-frontend/src/lib/i18n/locales/*.ts` (89 new keys translated across all 10 locales), `rider-frontend/package.json`, `rider-frontend/android/app/build.gradle` (bumped to `versionCode 9`, `versionName "1.0.10"`)
+- **Verification & Build:**
+  - `npx tsc --noEmit -p tsconfig.typecheck.json`: 0 errors across all 7 modified/new UI files.
+  - `node scripts/verify-i18n.mjs`: `ALL 10 LOCALES VERIFIED SUCCESSFULLY` (`2523` keys/locale, `2318` used, `missingInEn=0`).
+  - `NITRO_PRESET=node-server npm run build` + `npx cap sync android` + `./gradlew clean assembleRelease`: `zipalign -c -v 4` OK, `apksigner verify` v2+v3 verified (`versionCode 9`, `versionName 1.0.10`), mirrored to `apks/QuickPress-Captain.apk` and `website/public/apks/QuickPress-Captain.apk`.
+- **Commit Hash:** `fef2a4b1`
