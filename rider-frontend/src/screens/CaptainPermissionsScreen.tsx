@@ -232,7 +232,7 @@ export function CaptainPermissionsScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] pb-32 text-slate-900 select-none font-sans">
+    <div className="min-h-screen bg-[#F8F9FA] pb-44 text-slate-900 select-none font-sans">
       {/* 1. Clean Top App Header (Notch Safe, Never clips on scroll) */}
       <header
         className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 pb-3 shadow-2xs"

@@ -80,8 +80,8 @@ const DEFAULT_LANG_OBJ: LanguageOption = {
 
 const LanguageContext = createContext<LanguageContextType>({
   language: "en",
-  setLanguage: () => {},
-  confirmLanguageSelection: () => {},
+  setLanguage: () => { },
+  confirmLanguageSelection: () => { },
   t: (key, paramsOrFallback, fallback) => {
     const raw =
       typeof paramsOrFallback === "string"
@@ -91,13 +91,14 @@ const LanguageContext = createContext<LanguageContextType>({
   },
   selectedLanguageObj: DEFAULT_LANG_OBJ,
   isLanguageModalOpen: false,
-  openLanguageModal: () => {},
-  closeLanguageModal: () => {},
+  openLanguageModal: () => { },
+  closeLanguageModal: () => { },
   formatLocaleDate: (val, options) => new Date(val).toLocaleDateString("en-IN", options),
   formatLocaleNumber: (val) => val.toLocaleString("en-IN"),
 });
 
 const originalTextMap = new WeakMap<Node, string>();
+const translatedTextMap = new WeakMap<Node, string>();
 
 function translateExactOnly(text: string, dict: LocaleDict, lang: LanguageCode): string {
   if (lang === "en" || !text) return text;
@@ -276,26 +277,50 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     [language]
   );
 
-  // Exact-match-only DOM safety pass (zero partial substring replacement)
+  // Exact-match-only DOM safety pass (non-destructive: never overwrites React dynamic text updates)
   useEffect(() => {
     if (typeof window === "undefined" || !document.body) return;
 
     let isTranslating = false;
+    let rafId: number | null = null;
 
-    const translateAttr = (el: HTMLElement, attr: "placeholder" | "title" | "aria-label", dataKey: string) => {
+    const shouldSkipElement = (el: HTMLElement): boolean => {
+      const tag = el.tagName;
+      return (
+        tag === "SCRIPT" ||
+        tag === "STYLE" ||
+        tag === "CODE" ||
+        tag === "SVG" ||
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        el.hasAttribute("data-no-i18n") ||
+        el.classList?.contains("leaflet-container")
+      );
+    };
+
+    const translateAttr = (el: HTMLElement, attr: "placeholder" | "title" | "aria-label", dataKey: string, transKey: string) => {
       const val = el.getAttribute(attr);
       if (!val) return;
-      if (!el.hasAttribute(dataKey)) {
+      const lastTranslated = el.getAttribute(transKey);
+      if (language === "en") {
+        // Restore only if we previously replaced this attribute; never clobber React's updated English value
+        if (lastTranslated && val === lastTranslated) {
+          const orig = el.getAttribute(dataKey);
+          if (orig && orig !== val) el.setAttribute(attr, orig);
+        }
+        el.removeAttribute(transKey);
+        el.removeAttribute(dataKey);
+        return;
+      }
+
+      if (!el.hasAttribute(dataKey) || (lastTranslated && val !== lastTranslated)) {
         el.setAttribute(dataKey, val);
       }
       const orig = el.getAttribute(dataKey) || val;
-      if (language === "en") {
-        if (val !== orig) el.setAttribute(attr, orig);
-        return;
-      }
       const next = translateExactOnly(orig, activeDict, language);
       if (next !== orig && next !== val) {
         el.setAttribute(attr, next);
+        el.setAttribute(transKey, next);
       }
     };
 
@@ -304,36 +329,36 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         const text = node.nodeValue || "";
         if (!text.trim()) return;
 
-        if (!originalTextMap.has(node)) {
+        const prevTranslated = translatedTextMap.get(node);
+        if (language === "en") {
+          // Only restore a node if this observer previously translated it and React has not updated it
+          if (prevTranslated !== undefined && text === prevTranslated) {
+            const orig = originalTextMap.get(node);
+            if (orig && orig !== text) node.nodeValue = orig;
+          }
+          translatedTextMap.delete(node);
+          return;
+        }
+
+        // If React updated this text node directly (e.g. OFF DUTY -> ON DUTY, timers), refresh originalTextMap
+        if (!originalTextMap.has(node) || (prevTranslated !== undefined && text !== prevTranslated)) {
           originalTextMap.set(node, text);
         }
         const originalText = originalTextMap.get(node) || text;
-
-        if (language === "en") {
-          if (node.nodeValue !== originalText) {
-            node.nodeValue = originalText;
-          }
-          return;
-        }
-
         const translated = translateExactOnly(originalText, activeDict, language);
-        if (translated !== originalText && translated !== node.nodeValue) {
-          node.nodeValue = translated;
+        if (translated !== originalText) {
+          if (translated !== node.nodeValue) {
+            node.nodeValue = translated;
+          }
+          translatedTextMap.set(node, translated);
         }
       } else if (node.nodeType === Node.ELEMENT_NODE) {
         const el = node as HTMLElement;
-        if (
-          el.tagName === "SCRIPT" ||
-          el.tagName === "STYLE" ||
-          el.tagName === "CODE" ||
-          el.hasAttribute("data-no-i18n")
-        ) {
-          return;
-        }
+        if (shouldSkipElement(el)) return;
 
-        translateAttr(el, "placeholder", "data-orig-ph");
-        translateAttr(el, "title", "data-orig-title");
-        translateAttr(el, "aria-label", "data-orig-aria");
+        translateAttr(el, "placeholder", "data-orig-ph", "data-trans-ph");
+        translateAttr(el, "title", "data-orig-title", "data-trans-title");
+        translateAttr(el, "aria-label", "data-orig-aria", "data-trans-aria");
 
         const children = node.childNodes;
         for (let i = 0; i < children.length; i++) {
@@ -343,21 +368,42 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    let observer: MutationObserver | null = null;
+
     const runDOMTranslation = () => {
-      if (isTranslating) return;
+      if (isTranslating || !document.body) return;
       isTranslating = true;
       try {
         translateNode(document.body);
       } finally {
+        // Drain self-inflicted DOM mutations before unlocking so observer never loops
+        observer?.takeRecords();
         isTranslating = false;
       }
     };
 
     runDOMTranslation();
 
-    const observer = new MutationObserver(() => {
+    // In English, react-rendered t() strings are authoritative; do not keep a global body observer alive
+    if (language === "en") return;
+
+    observer = new MutationObserver((mutations) => {
       if (isTranslating) return;
-      runDOMTranslation();
+      for (let i = 0; i < mutations.length; i++) {
+        const m = mutations[i];
+        if (!m) continue;
+        if (m.type === "characterData" && m.target.nodeType === Node.TEXT_NODE) {
+          const cur = m.target.nodeValue || "";
+          if (cur !== translatedTextMap.get(m.target)) {
+            originalTextMap.set(m.target, cur);
+          }
+        }
+      }
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        runDOMTranslation();
+      });
     });
 
     observer.observe(document.body, {
@@ -367,7 +413,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
-      observer.disconnect();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
     };
   }, [language, activeDict]);
 

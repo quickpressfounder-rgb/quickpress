@@ -221,20 +221,14 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
     }
   };
 
-  const handleDecline = async () => {
+  const handleDecline = () => {
     if (isAccepting || isDeclining) return;
     setIsDeclining(true);
     stopOrderAlertSound();
     triggerHaptic([80, 50, 80]);
-
-    try {
-      await rejectRiderOrder(offer.orderId);
-    } catch {
-      // Best-effort
-    } finally {
-      setIsDeclining(false);
-      onDeclined(offer.orderId);
-    }
+    void rejectRiderOrder(offer.orderId).catch(() => {});
+    setIsDeclining(false);
+    onDeclined(offer.orderId);
   };
 
   // Circular timer calculation for reject button

@@ -376,9 +376,10 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
       )}
 
       {/* 3. FLOATING MAP CONTROLS (Exact Screenshot Match: Left Surge/Go To/..., Right Recenter & SOS) */}
+      {/* Positioned cleanly above the 268px collapsed drawer so taps are never intercepted */}
       {/* Left Edge: Surge, Go to, ... Pills */}
       <div
-        className={`absolute bottom-[220px] left-3.5 z-20 flex items-center gap-2 pointer-events-auto select-none transition-all duration-300 ${
+        className={`absolute bottom-[280px] left-3.5 z-30 flex items-center gap-2 pointer-events-auto select-none transition-all duration-300 ${
           isDrawerExpanded ? "opacity-0 pointer-events-none translate-y-3" : "opacity-100 pointer-events-auto translate-y-0"
         }`}
       >
@@ -434,7 +435,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
 
       {/* Right Edge: Recenter & SOS Siren Buttons */}
       <div
-        className={`absolute bottom-[218px] right-3.5 z-20 flex flex-col gap-2.5 pointer-events-auto select-none transition-all duration-300 ${
+        className={`absolute bottom-[280px] right-3.5 z-30 flex flex-col gap-2.5 pointer-events-auto select-none transition-all duration-300 ${
           isDrawerExpanded ? "opacity-0 pointer-events-none translate-y-3" : "opacity-100 pointer-events-auto translate-y-0"
         }`}
       >

@@ -1,5 +1,27 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 142)
+
+### Rider App Unresponsive Tap / UI Freeze Fixes (`QuickPress-Captain v1.0.6`, `versionCode 5`)
+
+1. **Online Map Floating Controls Overlay Trap (`rider-frontend/src/components/map/CaptainOnlineMapView.tsx`):**
+   - **Root Cause:** Left map action pills (`Surge`, `Go to`, `•••`) at `bottom-[220px]` and right controls (`Recenter`, `SOS` emergency) at `bottom-[218px]` rendered on `z-20` underneath the collapsed `h-[268px]` `z-30` bottom sheet drawer, intercepting all touches/clicks (`document.elementFromPoint` hit `div.z-30`).
+   - **Fix:** Moved both floating map control groups to `bottom-[280px]` at `z-30`, sitting cleanly above the `268px` drawer edge.
+
+2. **i18n `MutationObserver` Text-Freezing & UI-Thread Re-Entrancy Fix (`rider-frontend/src/lib/i18n/index.tsx`):**
+   - **Root Cause:** Global `MutationObserver` on `document.body` (`childList`, `subtree`, `characterData`) cached the initial text node string in `originalTextMap` even in English (`language === "en"`) and forced `node.nodeValue = originalText` whenever React updated text in-place (e.g., `"OFF DUTY"` -> `"ON DUTY"`, status labels, countdowns), freezing UI text state and running synchronous full-body DOM walks without draining `observer.takeRecords()`.
+   - **Fix:** Tracked replaced nodes in `translatedTextMap`, stopped attaching the global `MutationObserver` in English (`t()` renders directly and only previously translated nodes restore safely on switch), refreshed `originalTextMap` whenever React updates `characterData`, skipped `SVG`/`SCRIPT`/`STYLE`/`CODE`/`INPUT`/`TEXTAREA`/`.leaflet-container`/`[data-no-i18n]`, drained `observer.takeRecords()` before unlocking, and coalesced observer passes via `requestAnimationFrame`.
+
+3. **Splash Hydration Safety, Root ErrorBoundary & Modal/Scroll Unblocking (`__root.tsx`, `index.tsx`, `FlashTripOfferModal.tsx`, `CaptainPermissionsScreen.tsx`):**
+   - Added `RiderRootErrorBoundary` wrapping global providers in `rider-frontend/src/routes/__root.tsx` plus `suppressHydrationWarning` on the shell container.
+   - Added a `1800ms` hard navigation fallback on `RiderSplashScreen` (`rider-frontend/src/routes/index.tsx`) so the `fixed inset-0 z-50` splash overlay can never strand taps on WebView stalls.
+   - Changed `handleDecline` in `rider-frontend/src/components/orders/FlashTripOfferModal.tsx` to fire-and-forget `rejectRiderOrder` cleanly so declining an offer dismisses the modal in 0ms without blocking on network latency.
+   - Increased scroll bottom padding in `rider-frontend/src/screens/CaptainPermissionsScreen.tsx` (`pb-44`) above the sticky bottom action bar.
+
+4. **Build, Verification & Signed APK (`v1.0.6`, `versionCode 5`):**
+   - Verified `node scripts/verify-i18n.mjs` (`10` locales, `2,398` keys each, `0` errors), `NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build`, and headless Chromium E2E touch verification across `/` -> `/language` (`errs: 0`), `/dashboard` offline <-> online (`ON DUTY` updates cleanly, `blocked: []` across all 18 buttons, `Surge` & `Go to` modals open on tap), Hindi duty toggle (`ON DUTY 8` -> `ऑफ ड्यूटी 8`), and `/orders` (`blocked: 0`).
+   - Built/signed `QuickPress-Captain.apk` (`v1.0.6`, `versionCode 5`), verified with `zipalign`, `apksigner verify` (v2/v3), and `aapt dump badging`, and mirrored to `apks/QuickPress-Captain.apk` & `website/public/apks/QuickPress-Captain.apk`.
+
 ## Session: December 6, 2026 (Part 141)
 
 ### Phantom Rider Ring Cleanup, 2-Hour Dispatch Expiry Guard & `₹92 + ₹32` Double-Add Fix (`QuickPress-Captain v1.0.5`)

@@ -7,7 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import {
   AlertTriangle,
   RotateCcw,
@@ -193,7 +193,7 @@ function RootShell({ children }: { children: ReactNode }) {
         className="min-h-screen bg-white text-slate-950 antialiased selection:bg-amber-400 selection:text-black overflow-x-clip w-full max-w-full"
         suppressHydrationWarning
       >
-        <div className="min-h-dvh bg-white relative overflow-x-clip w-full max-w-full">
+        <div className="min-h-dvh bg-white relative overflow-x-clip w-full max-w-full" suppressHydrationWarning>
           {children}
         </div>
         <Scripts />
@@ -207,6 +207,60 @@ import { CapacitorBackHandler } from "@/components/common/CapacitorBackHandler";
 import { CaptainLanguageModal } from "@/components/common/CaptainLanguageModal";
 import { Toaster } from "@/shared/ui/sonner";
 import { installGlobalAudioUnlocker } from "@/lib/captain-audio";
+
+class RiderRootErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || "Unexpected application error" };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("[QuickPress Captain RootErrorBoundary]", error, info?.componentStack);
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-dvh items-center justify-center bg-white px-6 text-slate-900 select-none">
+          <div className="max-w-sm w-full rounded-2xl bg-slate-50 border border-slate-200 p-6 text-center space-y-4 shadow-sm">
+            <h1 className="text-lg font-black tracking-tight text-slate-950">QuickPress Captain Recovery</h1>
+            <p className="text-xs text-slate-600">{this.state.message}</p>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="w-full rounded-xl bg-[#00C853] hover:bg-[#00B248] px-4 py-2.5 text-xs font-black text-white cursor-pointer"
+              >
+                Reload App
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.localStorage.removeItem("qp_active_rider_order");
+                    window.localStorage.removeItem("qp_cached_rider_orders_v1");
+                  } catch {}
+                  window.location.href = "/dashboard";
+                }}
+                className="w-full rounded-xl bg-slate-200 hover:bg-slate-300 px-4 py-2.5 text-xs font-bold text-slate-800 cursor-pointer"
+              >
+                Go to Dashboard
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -222,16 +276,18 @@ function RootComponent() {
   }, []);
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <LanguageProvider>
-        <RiderProvider>
-          <CapacitorBackHandler />
-          <CaptainLanguageModal />
-          <GlobalOrderDispatchListener />
-          <Outlet />
-          <Toaster />
-        </RiderProvider>
-      </LanguageProvider>
-    </QueryClientProvider>
+    <RiderRootErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <LanguageProvider>
+          <RiderProvider>
+            <CapacitorBackHandler />
+            <CaptainLanguageModal />
+            <GlobalOrderDispatchListener />
+            <Outlet />
+            <Toaster />
+          </RiderProvider>
+        </LanguageProvider>
+      </QueryClientProvider>
+    </RiderRootErrorBoundary>
   );
 }

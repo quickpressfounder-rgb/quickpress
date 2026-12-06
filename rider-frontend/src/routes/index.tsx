@@ -60,15 +60,25 @@ function RiderSplashScreen() {
       router.preloadRoute({ to: targetRoute as any });
     } catch {}
 
-    // Ultra-snappy Zomato-style splash display (280ms)
+    // Ultra-snappy Zomato-style splash display (280ms) with hard fallback if router stalls
     const timer = setTimeout(() => {
       if (cancelled) return;
-      navigate({ to: targetRoute as any, replace: true });
+      Promise.resolve(navigate({ to: targetRoute as any, replace: true })).catch(() => {
+        if (!cancelled) window.location.replace(targetRoute);
+      });
     }, 280);
+
+    const fallbackTimer = setTimeout(() => {
+      if (cancelled) return;
+      if (window.location.pathname === "/") {
+        window.location.replace(targetRoute);
+      }
+    }, 1800);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      clearTimeout(fallbackTimer);
     };
   }, [navigate, router]);
 
