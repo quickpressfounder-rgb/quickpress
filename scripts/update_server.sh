@@ -101,64 +101,13 @@ if command -v docker &> /dev/null; then
     sudo mkdir -p /home/ubuntu/quickpress-data/postgres
     sudo chown -R 999:999 /home/ubuntu/quickpress-data/postgres 2>/dev/null || true
 
-    # Ensure quickpress-postgres is running on quickpress-net with persistent volume
-    if ! sudo docker ps | grep -q "quickpress-postgres"; then
-        echo "  -> Starting quickpress-postgres container on quickpress-net..."
-        sudo docker start quickpress-postgres 2>/dev/null || sudo docker run -d \
-            --name quickpress-postgres \
-            --restart always \
-            --network quickpress-net \
-            -v /home/ubuntu/quickpress-data/postgres:/var/lib/postgresql/data \
-            -p 127.0.0.1:5432:5432 \
-            -e POSTGRES_DB=quickpress \
-            -e POSTGRES_USER=postgres \
-            -e POSTGRES_PASSWORD=QuickPressDB2026Secure \
-            postgres:16-alpine
-    fi
-    sudo docker network connect quickpress-net quickpress-postgres 2>/dev/null || true
-
-    sudo docker build -t quickpress-api .
-    sudo docker network disconnect -f quickpress-net quickpress-backend 2>/dev/null || true
-    sudo docker stop quickpress-backend 2>/dev/null || true
-    sudo docker rm -f quickpress-backend 2>/dev/null || true
-    FIREBASE_MOUNT=""
-    if [ -f "$REPO_ROOT/quickpress-firebase-service-account.json" ]; then
-        FIREBASE_MOUNT="-v $REPO_ROOT/quickpress-firebase-service-account.json:/app/quickpress-firebase-service-account.json"
-    fi
-    sudo docker run -d \
-        --name quickpress-backend \
-        --restart always \
-        --network quickpress-net \
-        --add-host=host.docker.internal:host-gateway \
-        --env-file .env \
-        $FIREBASE_MOUNT \
-        -v /home/ubuntu/quickpress/backend-python/app:/app/app \
-        -p 127.0.0.1:8000:8000 \
-        quickpress-api
-    echo "  -> Verifying backend container health..."
-    sleep 4
-    if sudo docker ps | grep -q "quickpress-backend"; then
-        echo "✅ Backend container running healthy on port 8000."
-        echo "  -> Verifying live PostgreSQL query connection..."
-        if sudo docker exec quickpress-backend python -c "
-import asyncio
-from app.db.client import database
-async def test():
-    await database.connect()
-    assert database.engine_type == 'supabase-postgresql', 'Engine is not postgresql'
-    coll = database.collection('admin_partners')
-    docs = await coll.find({}).to_list(1)
-    print('✅ DB OK: Successfully verified PostgreSQL connection')
-asyncio.run(test())
-"; then
-            echo "✅ Live database verification passed!"
-        else
-            echo "❌ Database verification warning. Dumping logs:"
-            sudo docker logs --tail 25 quickpress-backend || true
-        fi
+    # Delegate container orchestration, safe Postgres startup & persistence checks cleanly
+    if [ -f "$REPO_ROOT/scripts/ec2_postgres_deploy.sh" ]; then
+        chmod +x "$REPO_ROOT/scripts/ec2_postgres_deploy.sh"
+        REPO_ROOT="$REPO_ROOT" bash "$REPO_ROOT/scripts/ec2_postgres_deploy.sh"
     else
-        echo "⚠️ Warning: Backend container exited. Dumping last logs:"
-        sudo docker logs --tail 30 quickpress-backend || true
+        sudo docker build -t quickpress-api .
+        sudo docker restart quickpress-backend 2>/dev/null || true
     fi
 fi
 

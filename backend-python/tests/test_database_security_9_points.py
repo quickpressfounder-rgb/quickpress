@@ -50,6 +50,18 @@ def test_01_and_02_database_security_posture_and_weak_credentials():
     assert is_sec is True
     assert len(violations) == 0
 
+    # Secure private Docker network connection (EC2 internal quickpress-net)
+    docker_prod_url = "postgresql://quickpress_app:StrongRandomPass2026Xk@quickpress-postgres:5432/quickpress?sslmode=disable"
+    is_sec, violations = validate_database_security_posture(docker_prod_url, "production")
+    assert is_sec is True
+    assert len(violations) == 0
+
+    # Internal Docker host still rejects weak password
+    docker_weak_url = "postgresql://postgres:password123@quickpress-postgres:5432/quickpress?sslmode=disable"
+    is_sec, violations = validate_database_security_posture(docker_weak_url, "production")
+    assert is_sec is False
+    assert any("Weak or default database password" in v for v in violations)
+
 
 # -----------------------------------------------------------------------------
 # 3. Least-Privilege Role Specification

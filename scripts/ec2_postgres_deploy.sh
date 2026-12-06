@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# QuickPress Production PostgreSQL & Backend Orchestrator (EC2 Host)
+# Idempotently ensures:
+#   1. 2GB swap safeguard for small instances
+#   2. Persistent Docker PostgreSQL 16 bound to /home/ubuntu/quickpress-data/postgres
+#   3. Strong non-root role quickpress_app + database quickpress
+#   4. Zero-data-loss migration + row-count parity verification from Supabase
+#   5. Atomic .env update preserving all unrelated credentials (WhatsApp/Razorpay/etc.)
+#   6. Backend restart + live health check + daily backup + restart persistence test
+# ==============================================================================
+
+set -euo pipefail
+
+REPO_ROOT="${REPO_ROOT:-/home/ubuntu/quickpress}"
+cd "$REPO_ROOT"
+
+if [ ! -f .env ] && [ -f .env.example ]; then
+  cp .env.example .env
+fi
+touch .env
+
+upsert_env() {
+  local key="$1"
+  local val="$2"
+  local file="$3"
+  [ -z "$val" ] && return 0
+  python3 - "$key" "$val" "$file" <<'PY'
+import pathlib, sys
+
+k, v, path = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
+lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+out = []
+found = False
+for line in lines:
+    if line.startswith(f"{k}="):
+        out.append(f"{k}={v}")
+        found = True
+    else:
+        out.append(line)
+if not found:
+    out.append(f"{k}={v}")
+path.write_text("\n".join(out) + "\n", encoding="utf-8")
+PY
+}
+
+ensure_env_default() {
+  local key="$1"
+  local val="$2"
+  local file="$3"
+  [ -z "$val" ] && return 0
+  if ! grep -q "^${key}=" "$file" 2>/dev/null; then
+    upsert_env "$key" "$val" "$file"
+  fi
+}
+
+# 1. Swap safeguard for 1-2 GB EC2 instances
+if [ ! -f /swapfile ] && [ "$(swapon --show | wc -l)" -eq 0 ]; then
+  echo "💾 Creating 2GB swap file for database & container stability..."
+  sudo fallocate -l 2G /swapfile 2>/dev/null || sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile
+  sudo swapon /swapfile
+  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+fi
+
+# 2. Persistent host storage (never wiped on deploy)
+sudo mkdir -p /home/ubuntu/quickpress-data/postgres /home/ubuntu/quickpress-data/backups
+sudo chown -R 999:999 /home/ubuntu/quickpress-data/postgres 2>/dev/null || true
+sudo chown -R "${USER:-ubuntu}":"${USER:-ubuntu}" /home/ubuntu/quickpress-data/backups 2>/dev/null || true
+
+# 3. Resolve strong password for quickpress_app
+EXISTING_PG_PASS="$(grep -E '^POSTGRES_PASSWORD=' .env | head -n1 | cut -d'=' -f2- || true)"
+EC2_PG_PASS="${EC2_POSTGRES_PASSWORD:-$EXISTING_PG_PASS}"
+if [ -z "$EC2_PG_PASS" ]; then
+  echo "❌ EC2_POSTGRES_PASSWORD secret missing and POSTGRES_PASSWORD not found in .env" >&2
+  exit 1
+fi
+NEW_DB_URL="postgresql://quickpress_app:${EC2_PG_PASS}@quickpress-postgres:5432/quickpress?sslmode=disable"
+
+# 4. Private Docker network & persistent PostgreSQL container
+sudo docker network create quickpress-net 2>/dev/null || true
+if ! sudo docker ps -a --format '{{.Names}}' | grep -qx "quickpress-postgres"; then
+  echo "🐘 Creating persistent quickpress-postgres container..."
+  sudo docker run -d \
+    --name quickpress-postgres \
+    --restart always \
+    --network quickpress-net \
+    -v /home/ubuntu/quickpress-data/postgres:/var/lib/postgresql/data \
+    -p 127.0.0.1:5432:5432 \
+    -e POSTGRES_DB=quickpress \
+    -e POSTGRES_USER=quickpress_app \
+    -e POSTGRES_PASSWORD="$EC2_PG_PASS" \
+    postgres:16-alpine
+else
+  if ! sudo docker ps --format '{{.Names}}' | grep -qx "quickpress-postgres"; then
+    sudo docker start quickpress-postgres
+  fi
+  sudo docker network connect quickpress-net quickpress-postgres 2>/dev/null || true
+fi
+
+echo "⏳ Waiting for quickpress-postgres readiness..."
+PG_READY=0
+for _i in $(seq 1 30); do
+  if sudo docker exec quickpress-postgres pg_isready -q 2>/dev/null; then
+    PG_READY=1
+    break
+  fi
+  sleep 1
+done
+if [ "$PG_READY" -ne 1 ]; then
+  echo "❌ quickpress-postgres did not become ready within 30s" >&2
+  sudo docker logs --tail 30 quickpress-postgres || true
+  exit 1
+fi
+
+# 5. Ensure non-root role quickpress_app + database ownership cleanly (handles fresh or pre-existing DBs)
+SUPER_USER=""
+if sudo docker exec quickpress-postgres psql -U postgres -d postgres -c "SELECT 1;" >/dev/null 2>&1; then
+  SUPER_USER="postgres"
+elif sudo docker exec quickpress-postgres psql -U quickpress_app -d postgres -c "SELECT 1;" >/dev/null 2>&1; then
+  SUPER_USER="quickpress_app"
+fi
+
+if [ -n "$SUPER_USER" ]; then
+  sudo docker exec -i -e APP_PW="$EC2_PG_PASS" quickpress-postgres sh -c '
+    psql -U "'"$SUPER_USER"'" -d postgres -v pw="$APP_PW" <<'"'SQL'"'
+DO $$
+DECLARE
+  v_pw text := current_setting('"'"'app.pw'"'"', true);
+BEGIN
+  NULL;
+END $$;
+SQL
+' >/dev/null 2>&1 || true
+
+  # Reliable parameterized psql role & database setup using -v
+  sudo docker exec -i quickpress-postgres psql -U "$SUPER_USER" -d postgres -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'quickpress_app') THEN
+    EXECUTE format('CREATE ROLE quickpress_app WITH LOGIN PASSWORD %L', '${EC2_PG_PASS}');
+  ELSE
+    EXECUTE format('ALTER ROLE quickpress_app WITH LOGIN PASSWORD %L', '${EC2_PG_PASS}');
+  END IF;
+END
+\$\$;
+SELECT 'CREATE DATABASE quickpress OWNER quickpress_app'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'quickpress')\gexec
+SQL
+  sudo docker exec quickpress-postgres psql -U "$SUPER_USER" -d quickpress -v ON_ERROR_STOP=1 \
+    -c "ALTER DATABASE quickpress OWNER TO quickpress_app; GRANT ALL PRIVILEGES ON DATABASE quickpress TO quickpress_app; GRANT ALL ON SCHEMA public TO quickpress_app;" >/dev/null
+fi
+
+# 6. Resolve source Supabase URL before modifying DATABASE_URL
+CURRENT_DB_URL="$(grep -E '^DATABASE_URL=' .env | head -n1 | cut -d'=' -f2- || true)"
+SOURCE_DB_URL=""
+if [ -n "$CURRENT_DB_URL" ] && ! echo "$CURRENT_DB_URL" | grep -q "quickpress-postgres"; then
+  SOURCE_DB_URL="$CURRENT_DB_URL"
+elif [ -n "${SUPABASE_FALLBACK_DATABASE_URL:-}" ] && ! grep -q "quickpress-postgres" .env; then
+  SOURCE_DB_URL="$SUPABASE_FALLBACK_DATABASE_URL"
+fi
+
+ensure_env_default "SUPABASE_URL" "${SUPABASE_URL:-}" .env
+ensure_env_default "SUPABASE_SERVICE_ROLE_KEY" "${SUPABASE_SERVICE_ROLE_KEY:-}" .env
+ensure_env_default "JWT_SECRET" "${JWT_SECRET:-}" .env
+ensure_env_default "ADMIN_EMAILS" "official.quickpress@gmail.com,admin@quickpress.online,admin@quickpress.in" .env
+ensure_env_default "PORT" "8000" .env
+upsert_env "APP_ENV" "production" .env
+upsert_env "POSTGRES_USER" "quickpress_app" .env
+upsert_env "POSTGRES_PASSWORD" "$EC2_PG_PASS" .env
+upsert_env "POSTGRES_DB" "quickpress" .env
+if [ -n "$SOURCE_DB_URL" ]; then
+  upsert_env "SUPABASE_PRE_MIGRATION_URL" "$SOURCE_DB_URL" .env
+fi
+
+# 7. Build API image and run verified migration + parity gate
+sudo docker build -t quickpress-api .
+
+echo "📦 Verifying schema & migrating data to EC2 Docker PostgreSQL..."
+sudo docker run --rm \
+  --network quickpress-net \
+  -e SOURCE_DATABASE_URL="$SOURCE_DB_URL" \
+  -e TARGET_DATABASE_URL="$NEW_DB_URL" \
+  -v /home/ubuntu/quickpress/scripts:/app/ext_scripts:ro \
+  -v /home/ubuntu/quickpress-data/backups:/home/ubuntu/quickpress-data/backups \
+  quickpress-api python /app/ext_scripts/migrate_supabase_to_ec2_postgres.py
+
+# Only update DATABASE_URL after 100% migration parity check passes
+upsert_env "DATABASE_URL" "$NEW_DB_URL" .env
+
+# 8. Restart quickpress-backend on private Docker PostgreSQL
+sudo docker stop quickpress-backend 2>/dev/null || true
+sudo docker rm quickpress-backend 2>/dev/null || true
+
+FIREBASE_MOUNT=""
+if [ -f "/home/ubuntu/quickpress/quickpress-firebase-service-account.json" ]; then
+  FIREBASE_MOUNT="-v /home/ubuntu/quickpress/quickpress-firebase-service-account.json:/app/quickpress-firebase-service-account.json"
+fi
+
+sudo docker run -d \
+  --name quickpress-backend \
+  --restart always \
+  --network quickpress-net \
+  --add-host=host.docker.internal:host-gateway \
+  --env-file .env \
+  $FIREBASE_MOUNT \
+  -p 127.0.0.1:8000:8000 \
+  quickpress-api
+
+echo "🔍 Verifying backend & Docker PostgreSQL health on port 8000..."
+HEALTH_OK=0
+for _i in $(seq 1 20); do
+  HEALTH_JSON="$(curl -s --max-time 4 http://127.0.0.1:8000/api/health || true)"
+  if echo "$HEALTH_JSON" | grep -q '"status":"ok"' && echo "$HEALTH_JSON" | grep -q '"database":"supabase-postgresql"'; then
+    HEALTH_OK=1
+    echo "✅ Backend API healthy on EC2 Docker Postgres: $HEALTH_JSON"
+    break
+  fi
+  sleep 2
+done
+if [ "$HEALTH_OK" -ne 1 ]; then
+  echo "❌ Backend failed health check! Dumping logs:" >&2
+  sudo docker logs --tail 50 quickpress-backend || true
+  exit 1
+fi
+
+# 9. Verify daily backup script & archive integrity
+chmod +x scripts/backup_postgres.sh scripts/db_watchdog.sh
+PG_USER=quickpress_app PG_DB=quickpress bash scripts/backup_postgres.sh
+
+# 10. Live Container Restart Persistence Test (proves 0 data loss across restarts)
+BEFORE_ROWS="$(sudo docker exec quickpress-postgres psql -U quickpress_app -d quickpress -tAc 'SELECT COUNT(*) FROM quickpress_documents;')"
+echo "🧪 Restart Persistence Test: rows before restart = $BEFORE_ROWS"
+sudo docker restart quickpress-postgres quickpress-backend >/dev/null
+sudo docker network connect quickpress-net quickpress-postgres 2>/dev/null || true
+sudo docker network connect quickpress-net quickpress-backend 2>/dev/null || true
+
+RESTART_OK=0
+for _i in $(seq 1 25); do
+  if curl -s -f http://127.0.0.1:8000/api/health | grep -q '"database":"supabase-postgresql"'; then
+    RESTART_OK=1
+    break
+  fi
+  sleep 2
+done
+if [ "$RESTART_OK" -ne 1 ]; then
+  echo "❌ Backend failed to recover after Postgres restart!" >&2
+  sudo docker logs --tail 40 quickpress-backend || true
+  exit 1
+fi
+
+AFTER_ROWS="$(sudo docker exec quickpress-postgres psql -U quickpress_app -d quickpress -tAc 'SELECT COUNT(*) FROM quickpress_documents;')"
+echo "🧪 Restart Persistence Test: rows after restart  = $AFTER_ROWS"
+if [ "$AFTER_ROWS" != "$BEFORE_ROWS" ]; then
+  echo "❌ Persistence check failed! Row count changed on restart ($BEFORE_ROWS -> $AFTER_ROWS)" >&2
+  exit 1
+fi
+echo "✅ Restart Persistence Test PASSED ($AFTER_ROWS rows intact)."
+
+# 11. Install daily backup (02:30) and 2-min watchdog crons idempotently
+(crontab -l 2>/dev/null | grep -v "backup_postgres.sh" | grep -v "db_watchdog.sh"; \
+  echo "30 2 * * * PG_USER=quickpress_app PG_DB=quickpress /home/ubuntu/quickpress/scripts/backup_postgres.sh >> /home/ubuntu/quickpress-data/backups/backup.log 2>&1"; \
+  echo "*/2 * * * * /home/ubuntu/quickpress/scripts/db_watchdog.sh >> /home/ubuntu/quickpress-data/backups/watchdog.log 2>&1") | crontab -
+

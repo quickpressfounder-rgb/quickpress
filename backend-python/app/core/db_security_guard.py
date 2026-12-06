@@ -62,6 +62,7 @@ def validate_database_security_posture(
     # 2. Environment Isolation Guard
     host = (parsed.hostname or "").lower()
     is_localhost = host in ("localhost", "127.0.0.1", "0.0.0.0")
+    is_internal_docker = host in ("quickpress-postgres", "postgres")
 
     if is_production and is_localhost:
         violations.append("Production environment cannot bind to localhost/unsecured local database.")
@@ -74,7 +75,7 @@ def validate_database_security_posture(
     query = (parsed.query or "").lower()
     has_ssl = "sslmode=require" in query or "sslmode=verify-full" in query or "ssl=true" in query
 
-    if is_production and not is_localhost and not has_ssl and "supabase" not in host:
+    if is_production and not is_localhost and not is_internal_docker and not has_ssl and "supabase" not in host:
         violations.append("Production database connections must enforce SSL/TLS encryption (sslmode=require).")
 
     is_secure = len(violations) == 0

@@ -1,5 +1,20 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 138)
+
+### Zero-Cost Persistent EC2 Docker PostgreSQL Migration, GitHub Secrets Sync & E2E Verification
+
+1. **Database Guard & Internal Docker Pool Hardening (`backend-python`):**
+   - `backend-python/app/core/db_security_guard.py`: Recognized private Docker bridge host `quickpress-postgres` / `postgres` as an internal isolated container network while keeping `localhost` production blocks, external host SSL/TLS enforcement, and weak-password rejection strict.
+   - `backend-python/app/db/supabase_client.py`: Added `quickpress-postgres` to local internal connection handling in `get_pool()` so `asyncpg` connects on `quickpress-net` without external TLS handshake overhead.
+   - `backend-python/tests/test_database_security_9_points.py` & `backend-python/tests/test_ec2_docker_postgres_e2e.py`: Added security posture tests for `quickpress-postgres` plus end-to-end tests covering SSL detection, `asyncpg` pool config, batched zero-data-loss migration + row/payload parity verification, and overwrite-protection when EC2 data is already ahead.
+
+2. **Safe Zero-Data-Loss Migration, Persistent Storage & Daily Backup Engine (`scripts`, `.github/workflows/deploy.yml`):**
+   - Created `scripts/migrate_supabase_to_ec2_postgres.py`: Connects via `asyncpg`, initializes the canonical `quickpress_documents` schema + 30 JSONB/GIN indexes on EC2 Docker `quickpress-postgres`, migrates rows in batches of 500 cleanly without Supabase role conflicts, and gates traffic switch on 100% total + per-collection + payload parity (`migration_parity_report.json`).
+   - Created `scripts/ec2_postgres_deploy.sh` & `scripts/backup_postgres.sh`, updated `scripts/db_watchdog.sh` and `scripts/update_server.sh`:
+     - Ensures 2 GB swapfile safeguard, permanent host disk bind mount (`/home/ubuntu/quickpress-data/postgres`), dedicated non-root `quickpress_app` role, `.env` atomic upserts preserving existing keys, `pg_dump -Fc` + `pg_restore -l` integrity verification with 14-day retention, live `quickpress-postgres` + `quickpress-backend` container-restart row-count persistence test, and cron schedules (`02:30` daily backup + 2-minute watchdog).
+   - Configured GitHub Repository Secrets (`EC2_POSTGRES_PASSWORD`, `SUPABASE_FALLBACK_DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET`) via `gh secret set` and updated `.github/workflows/deploy.yml` to remove plaintext hardcoded secrets from git.
+
 ## Session: December 6, 2026 (Part 137)
 
 ### Rider / Captain App Full 10-Language Multi-Language System (`v1.0.4`)
