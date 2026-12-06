@@ -7451,3 +7451,17 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
 - **Modified File:** `website/src/pages/HomePage.tsx`
 - **Summary of Changes:** Tightened vertical spacing (`mb-10` -> `mb-5`, `mt-8 sm:mt-10` -> `mt-0`) between the hero subtitle and the official colored Google Play / Apple App Store badges strip so the buttons sit cleanly inside the available space right below the subtitle.
 - **Verification & Deployment:** `ZERO_TS_ERRORS_IN_HOMEPAGE`; `vite build` succeeded cleanly in `1.06s`; deployed to EC2 `/var/www/quickpress/website/`.
+
+### 2026-12-06 — Rider Captain Home Page Redesign (Smooth Rapido + Manrope Typography + APK v1.0.7)
+- **Modified & Created Files:**
+  - `rider-frontend/package.json`, `rider-frontend/package-lock.json`, `rider-frontend/android/app/build.gradle` (bundled `@fontsource-variable/manrope` & `@fontsource/jetbrains-mono`; bumped APK to `versionName "1.0.7"`, `versionCode 6`)
+  - `rider-frontend/src/styles.css`, `rider-frontend/src/shared/styles/theme.css`, `rider-frontend/src/routes/__root.tsx` (switched `--font-sans` to `"Manrope Variable", "Manrope", ...` and `--font-mono` to `"JetBrains Mono", ...`, imported offline `.woff2` bundles, and fixed an accidental editor prefix on `__root.tsx:1`)
+  - `rider-frontend/src/components/home/CaptainStoryStrip.tsx` (new shared Story highlight component using real Lucide icons instead of duplicated cartoon SVG fallbacks across Offline/Online sheets)
+  - `rider-frontend/src/components/layout/CaptainTopBar.tsx` (removed fake hardcoded `8` bell badge count when unread count is `0`, added clean unread dot, `tabular-nums` rupee figures, and smooth `#E8F0FE` strip elevation)
+  - `rider-frontend/src/screens/RiderDashboardScreen.tsx` (removed dark `bg-slate-900` `"Calibrating GPS... Live Sync"` status bar above the online map and unused `gpsAccuracy` state)
+  - `rider-frontend/src/components/home/CaptainHomeOfflineScreen.tsx`, `rider-frontend/src/components/map/CaptainOnlineMapView.tsx`, `rider-frontend/src/components/RiderBottomNav.tsx` (unified shared `<CaptainStoryStrip />`, smoothed drawer surfaces and `Quick actions`, restored missing `<Headphones />` & `<Sparkles />` icons in `CaptainOnlineMapView.tsx`, added `Rate Card` quick action on online sheet, and removed pulsing distraction from the bottom nav badge)
+- **Verification & Build:**
+  - `node scripts/verify-i18n.mjs`: `ALL 10 LOCALES VERIFIED SUCCESSFULLY` (`2398` keys/locale, `2284` used, `missingInEn=0`).
+  - `npm run build` (`NITRO_PRESET=node-server`): bundled `manrope-*.woff2` and `jetbrains-mono-*.woff2` offline assets into `.output/public/assets/` and generated `.output/public/index.html` cleanly.
+  - `npx cap sync android` + `./gradlew clean assembleRelease`: `zipalign -c -v 4` OK, `apksigner verify` v2+v3 verified (`versionCode 6`, `versionName 1.0.7`), mirrored to `apks/QuickPress-Captain.apk` and `website/public/apks/QuickPress-Captain.apk`.
+- **Commit Hash:** `37b22ea3`
