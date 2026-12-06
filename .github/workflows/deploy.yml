@@ -28,7 +28,7 @@ jobs:
             set -e
             echo "🚀 [1/6] Pulling latest changes from GitHub..."
             cd ~/quickpress
-            git checkout -- scripts/ 2>/dev/null || true
+            git checkout -- scripts/ '**/package-lock.json' package-lock.json 2>/dev/null || true
             git pull origin main
 
             echo "🔨 [2/6] Building Website & updating /var/www/quickpress/website (preserving APKs)..."
