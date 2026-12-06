@@ -12,9 +12,10 @@
    - **Directory (`/customers`):** Upgraded with harmonized 6-column KPI telemetry strip (`MetricStatCard` with active filter ring, semantic icon badges, `tabular-nums`), single-row scrollable segment pills (`All`, `Today`, `Repeat (2+)`, `VIP`, `High Spend`, `Dormant`) + `Reset` action, refined Table/Cards views with `<CustomerAvatar />`, copyable IDs, relative Last Active timestamps, and expandable Cohort & Geo Intelligence panel.
    - **Customer 360° Detail (`/customers?id=...`):** Added URL `?id=` deep-link synchronization (`syncCustomerUrlParam`), `normalizeCustomer360()` defensive normalization so partial `/360` payloads never crash `.map()`, crisp breadcrumb + `360° Live` sync header, Master Hero Card (copyable ID/phone/email, governance toolbar), 4-column GMV/Bookings/Wallet/Loyalty progress strip, Lifecycle + Preferences/Referral + live interactive **CRM Segment Tags editor** (`updateCustomerTags`), and a single-row 7-tab underline workspace (`Orders`, `Addresses`, `Wallet & Ledger`, `Loyalty & Membership`, `Security & Sessions`, `Support & Notes`, `Activity & Push`) + printable Certified Dossier modal.
 
-3. **Verification:**
+3. **Verification & Deploy Fix:**
    - `npx tsc --noEmit` -> `0` errors in `admin-frontend/src/routes/customers.tsx`; `NITRO_PRESET=node-server npm run build` succeeded (`2.50s`).
    - Headless Chromium E2E test against built server with mocked partial `/api/admin/customers` + `/360` payloads verified `/customers` render (`hasAarav: true, hasVip: true`), `Cohort Reports` + `Cards` switch, `/customers?id=CUST-101` transition, all 7 Customer 360° tabs clickable, and `RUNTIME ERRORS: []`.
+   - `scripts/ec2_postgres_deploy.sh`: Replaced `docker stop` + `docker rm` with a `docker rm -f` wait loop before recreating `quickpress-backend` so concurrent/auto-restart container recreation cannot collide with exit code 125.
 
 ## Session: December 6, 2026 (Part 142)
 

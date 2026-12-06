@@ -205,8 +205,14 @@ sudo docker run --rm \
 upsert_env "DATABASE_URL" "$NEW_DB_URL" .env
 
 # 8. Restart quickpress-backend on private Docker PostgreSQL
-sudo docker stop quickpress-backend 2>/dev/null || true
-sudo docker rm quickpress-backend 2>/dev/null || true
+sudo docker rm -f quickpress-backend 2>/dev/null || true
+for _w in $(seq 1 10); do
+  if ! sudo docker ps -a --format '{{.Names}}' | grep -qx 'quickpress-backend'; then
+    break
+  fi
+  sudo docker rm -f quickpress-backend 2>/dev/null || true
+  sleep 1
+done
 
 FIREBASE_MOUNT=""
 if [ -f "/home/ubuntu/quickpress/quickpress-firebase-service-account.json" ]; then
