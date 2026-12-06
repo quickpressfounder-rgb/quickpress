@@ -7,7 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "@/shared/lib/lovable-error-reporting";
@@ -205,6 +205,61 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+class PartnerRootErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || "Unexpected application error" };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("[QuickPress Partner ErrorBoundary]", error, info?.componentStack);
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-dvh items-center justify-center bg-[#0A192F] px-6 text-white">
+          <div className="max-w-sm w-full rounded-2xl bg-white/10 border border-white/15 p-6 text-center space-y-4">
+            <h1 className="text-lg font-bold tracking-tight">QuickPress Partner Recovery</h1>
+            <p className="text-xs text-white/75">{this.state.message}</p>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white cursor-pointer"
+              >
+                Reload App
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.localStorage.removeItem("quickpress.session.partner");
+                    window.sessionStorage.removeItem("quickpress.session.partner");
+                    window.localStorage.removeItem("quickpress.session");
+                  } catch {}
+                  window.location.href = "/auth";
+                }}
+                className="w-full rounded-xl bg-white/10 hover:bg-white/20 px-4 py-2.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                Reset Session &amp; Login
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
@@ -226,21 +281,23 @@ function RootComponent() {
   }, []);
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <LanguageProvider>
-        <PartnerProvider>
-          <PartnerOrdersProvider>
-            <PartnerServicesProvider>
-              <PartnerShopProvider>
-                {/* Global Language Selection Onboarding Screen */}
-                <LanguageSelectionModal />
-                {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-                <Outlet />
-              </PartnerShopProvider>
-            </PartnerServicesProvider>
-          </PartnerOrdersProvider>
-        </PartnerProvider>
-      </LanguageProvider>
-    </QueryClientProvider>
+    <PartnerRootErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <LanguageProvider>
+          <PartnerProvider>
+            <PartnerOrdersProvider>
+              <PartnerServicesProvider>
+                <PartnerShopProvider>
+                  {/* Global Language Selection Onboarding Screen */}
+                  <LanguageSelectionModal />
+                  {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+                  <Outlet />
+                </PartnerShopProvider>
+              </PartnerServicesProvider>
+            </PartnerOrdersProvider>
+          </PartnerProvider>
+        </LanguageProvider>
+      </QueryClientProvider>
+    </PartnerRootErrorBoundary>
   );
 }

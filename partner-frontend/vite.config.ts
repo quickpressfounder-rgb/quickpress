@@ -28,6 +28,7 @@ export default defineConfig({
     envDir: resolvePath("../"),
     build: {
       sourcemap: false,
+      target: ["es2020", "chrome87", "safari14"],
     },
   },
 });

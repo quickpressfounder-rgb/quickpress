@@ -225,7 +225,7 @@ function PartnersPage() {
     staleTime: 60 * 1000,
   });
 
-  const allPartners = partnersQuery.data ?? [];
+  const allPartners = Array.isArray(partnersQuery.data) ? partnersQuery.data : [];
   const selectedPartner = useMemo(() => {
     if (!selectedId) return null;
     return allPartners.find((p) => p.id === selectedId || (p as any).rawId === selectedId) || null;
@@ -250,6 +250,11 @@ function PartnersPage() {
     if (raw360?.header) {
       return {
         ...raw360,
+        header: {
+          ...raw360.header,
+          tags: Array.isArray(raw360.header.tags) ? raw360.header.tags : [],
+          servicePincodes: Array.isArray(raw360.header.servicePincodes) ? raw360.header.servicePincodes : [],
+        },
         overview: {
           totalOrders: raw360.overview?.totalOrders ?? (selectedPartner?.totalOrders || 0),
           completedOrders: raw360.overview?.completedOrders ?? (selectedPartner?.completedOrders || 0),
@@ -297,12 +302,31 @@ function PartnersPage() {
           currentBalance: raw360.wallet?.currentBalance ?? raw360.wallet?.balance ?? (selectedPartner as any)?.walletBalance ?? 0,
           totalDisbursed: raw360.wallet?.totalDisbursed ?? 0,
           pendingEarnings: raw360.wallet?.pendingEarnings ?? 0,
+          availableBalance: raw360.wallet?.availableBalance ?? raw360.wallet?.balance ?? 0,
+          paidAmount: raw360.wallet?.paidAmount ?? 0,
+          transactions: Array.isArray(raw360.wallet?.transactions) ? raw360.wallet.transactions : [],
         },
         agreement: raw360.agreement || {
           signed: false,
           signedAt: null,
           ipAddress: "",
         },
+        ratings: {
+          overall: raw360.ratings?.overall ?? raw360.overview?.rating ?? (selectedPartner?.rating || 5.0),
+          average: raw360.ratings?.score ?? raw360.ratings?.overall ?? (selectedPartner?.rating || 5.0),
+          totalReviews: raw360.ratings?.totalReviews ?? (Array.isArray(raw360.ratings?.reviews) ? raw360.ratings.reviews.length : 0),
+          distribution: raw360.ratings?.distribution || { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
+          reviews: Array.isArray(raw360.ratings?.reviews) ? raw360.ratings.reviews : [],
+        },
+        orders: Array.isArray(raw360.orders) ? raw360.orders : [],
+        services: Array.isArray(raw360.services) ? raw360.services : [],
+        pricing: Array.isArray(raw360.pricing) ? raw360.pricing : [],
+        settlements: Array.isArray(raw360.settlements) ? raw360.settlements : [],
+        documents: Array.isArray(raw360.documents) ? raw360.documents : [],
+        notifications: Array.isArray(raw360.notifications) ? raw360.notifications : [],
+        activity: Array.isArray(raw360.activity) ? raw360.activity : [],
+        auditLogs: Array.isArray(raw360.auditLogs) ? raw360.auditLogs : [],
+        internalNotes: Array.isArray(raw360.internalNotes) ? raw360.internalNotes : [],
       };
     }
     if (!selectedPartner) return null;
@@ -321,17 +345,31 @@ function PartnersPage() {
         rating: selectedPartner.rating,
         joinedDate: selectedPartner.joinedDate,
         lastActive: selectedPartner.lastActive,
-        tags: selectedPartner.tags || [],
+        tags: Array.isArray(selectedPartner.tags) ? selectedPartner.tags : [],
+        servicePincodes: Array.isArray((selectedPartner as any)?.servicePincodes) ? (selectedPartner as any).servicePincodes : [],
         activeOrdersCount: 0,
         isOpen: selectedPartner.isOnline,
         isOnline: selectedPartner.isOnline,
         logo: selectedPartner.logo,
         ownerPhoto: selectedPartner.ownerPhoto,
+        banner: selectedPartner.banner,
         address: selectedPartner.address,
         pincode: selectedPartner.pincode,
         area: selectedPartner.area,
         aadhaar: selectedPartner.aadhaar,
         pan: selectedPartner.pan,
+        aadhaarFront: selectedPartner.aadhaarFront,
+        aadhaarBack: selectedPartner.aadhaarBack,
+        panCard: selectedPartner.panCard,
+        chequePhoto: selectedPartner.chequePhoto,
+        signatureUrl: selectedPartner.signatureUrl,
+        bankName: selectedPartner.bankName,
+        accountNumber: selectedPartner.accountNumber,
+        ifsc: selectedPartner.ifsc,
+        accountHolder: selectedPartner.accountHolder,
+        agreementStatus: selectedPartner.agreementStatus,
+        agreementApproved: selectedPartner.agreementApproved,
+        agreementSignedAt: selectedPartner.agreementSignedAt,
       },
       overview: {
         totalOrders: selectedPartner.totalOrders || 0,
@@ -356,7 +394,7 @@ function PartnersPage() {
         lastOrder: "—",
         lastActive: selectedPartner.lastActive || "Just now",
       },
-      ratings: { average: selectedPartner.rating || 5.0, totalReviews: 0, distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, reviews: [] },
+      ratings: { overall: selectedPartner.rating || 5.0, average: selectedPartner.rating || 5.0, totalReviews: 0, distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, reviews: [] },
       specs: {
         floorAreaSqFt: (selectedPartner as any)?.floorAreaSqFt || raw360?.specs?.floorAreaSqFt || 1200,
         washersCount: (selectedPartner as any)?.washersCount || raw360?.specs?.washersCount || 6,
@@ -369,6 +407,7 @@ function PartnersPage() {
         dailyProcessingCapacityKg: (selectedPartner as any)?.dailyProcessingCapacityKg || raw360?.specs?.dailyProcessingCapacityKg || 150,
       },
       kyc: profile360Query.data?.kyc || {
+        status: selectedPartner.kycStatus || "Pending",
         gstinVerified: Boolean((selectedPartner as any).gstin),
         panVerified: Boolean((selectedPartner as any).pan),
         aadhaarVerified: Boolean((selectedPartner as any).aadhaar),
@@ -381,18 +420,27 @@ function PartnersPage() {
         currentBalance: (selectedPartner as any)?.walletBalance || 0,
         totalDisbursed: 0,
         pendingEarnings: 0,
+        availableBalance: (selectedPartner as any)?.walletBalance || 0,
+        paidAmount: 0,
+        transactions: [],
       },
       agreement: profile360Query.data?.agreement || {
         signed: false,
         signedAt: null,
         ipAddress: "",
       },
+      activity: [],
       activities: [],
       orders: [],
       payouts: [],
+      settlements: [],
       services: [],
+      pricing: [],
+      documents: [],
+      notifications: [],
+      auditLogs: [],
       internalNotes: [],
-      penalties: [],
+      penalties: { list: [] },
     } as any;
   }, [profile360Query.data, selectedPartner]);
 
@@ -1118,28 +1166,35 @@ function PartnersPage() {
           VIEW A: DEDICATED FULL-PAGE PARTNER 360 PROFILE (SAME RIDER PREVIEW STYLE)
       ========================================================================= */}
       {selectedId ? (
-        <div className="space-y-4 pb-12 animate-in fade-in duration-150">
-          {/* Top Bar with Back Button & Breadcrumbs */}
-          <div className="flex items-center justify-between gap-4 pb-2 border-b border-zinc-200">
-            <div className="flex items-center gap-3">
+        <div className="space-y-5 pb-14 animate-in fade-in duration-150 max-w-[1440px] mx-auto">
+          {/* Top Navigation & Context Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200/80">
+            <div className="flex items-center gap-2.5 min-w-0">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setSelectedId(null)}
-                className="gap-2 font-bold text-xs rounded-xl border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-100 h-8 shadow-xs"
+                className="gap-1.5 font-semibold text-xs rounded-lg border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 h-8 px-3 shadow-2xs shrink-0"
               >
-                <ArrowLeft className="size-4 text-emerald-600" />
-                <span>Back to Partner Directory</span>
-              </Button>
-              <div className="h-4 w-px bg-zinc-200 hidden sm:block" />
-              <div className="flex items-center gap-1.5 text-xs text-zinc-500 font-medium">
+                <ArrowLeft className="size-3.5 text-emerald-600" />
                 <span>Partners</span>
-                <ChevronRight className="size-3 text-zinc-400" />
-                <span className="font-bold text-zinc-900">{profile?.header?.businessName || selectedId}</span>
+              </Button>
+              <ChevronRight className="size-3.5 text-zinc-300 shrink-0" />
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-bold text-zinc-900 truncate">
+                  {profile?.header?.businessName || selectedId}
+                </span>
+                <span className="hidden sm:inline-flex items-center rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-mono font-semibold text-zinc-500">
+                  {selectedId}
+                </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
+              <div className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-50/80 border border-emerald-200/70 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+                <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Realtime Sync</span>
+              </div>
               <Button
                 variant="outline"
                 size="sm"
@@ -1147,367 +1202,478 @@ function PartnersPage() {
                   setSelectedId(null);
                   setActiveView("requests");
                 }}
-                className={`gap-1.5 font-bold text-xs rounded-xl h-8 shadow-xs transition-all ${
+                className={cn(
+                  "gap-1.5 font-semibold text-xs rounded-lg h-8 px-3 shadow-2xs transition-colors",
                   pendingRequestsCount > 0
                     ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
                     : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
-                }`}
+                )}
               >
-                {pendingRequestsCount > 0 && <span className="size-2 rounded-full bg-amber-500 animate-ping" />}
                 <FileCheck2 className="size-3.5 text-amber-600" />
-                <span>Partner Request Box</span>
+                <span>Request Box</span>
                 {pendingRequestsCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-bold">
+                  <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white text-[10px] font-bold tabular-nums">
                     {pendingRequestsCount}
                   </span>
                 )}
               </Button>
-              <div className="text-[11px] font-mono text-zinc-400 hidden sm:block">
-                Live Console Sync: <span className="text-emerald-600 font-bold">Active</span>
-              </div>
             </div>
           </div>
 
           {profile360Query.isLoading && !profile ? (
-            <div className="p-20 text-center text-xs font-bold text-zinc-500 bg-white rounded-2xl border border-zinc-200 shadow-xs">
-              <RefreshCw className="size-7 text-emerald-600 animate-spin mx-auto mb-3" />
-              Loading Complete Partner Store 360° Profile &amp; KYC Photos...
+            <div className="p-20 text-center bg-white rounded-2xl border border-zinc-200/90 shadow-xs space-y-3">
+              <RefreshCw className="size-7 text-emerald-600 animate-spin mx-auto" />
+              <p className="text-sm font-semibold text-zinc-800">
+                Loading Store 360° Workspace...
+              </p>
+              <p className="text-xs text-zinc-400">
+                Fetching KYC documents, banking proofs, live orders &amp; settlement ledgers
+              </p>
             </div>
           ) : profile ? (
             <div className="space-y-5">
               {/* =========================================================================
-                  1. MASTER MERCHANT STORE HERO CARD (NO VEHICLE BADGES, ULTRA PREMIUM)
+                  1. CLEAN ENTERPRISE STORE HERO & KPI STRIP
               ========================================================================= */}
-              <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-xs">
-                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-                  {/* Left: Store Monogram / Avatar + Details */}
-                  <div className="flex items-start gap-4">
-                    {/* Brand Monogram Badge */}
-                    <div
-                      className="relative flex size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-700 to-emerald-900 text-white font-black text-lg shadow-md shrink-0 border-2 border-emerald-500/20 group cursor-pointer overflow-hidden"
-                      onClick={() => {
-                        const src = isValidStoreImage(profile.header.logo)
-                          ? profile.header.logo
-                          : isValidStoreImage(profile.header.ownerPhoto)
-                          ? profile.header.ownerPhoto
-                          : null;
-                        if (src) setLightboxImage({ src, title: `${profile.header.businessName} — Store Photo / Logo` });
-                      }}
-                      title="Store Emblem (Click to preview uploaded photos)"
-                    >
-                      {isValidStoreImage(profile.header.logo || profile.header.ownerPhoto) ? (
-                        <img
-                          src={profile.header.logo || profile.header.ownerPhoto}
-                          alt={profile.header.businessName}
-                          className="w-full h-full object-cover rounded-2xl group-hover:scale-105 transition-transform"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLElement).style.display = "none";
-                            const fb = (e.currentTarget.parentElement as HTMLElement)?.querySelector(".partner-initials");
-                            if (fb) fb.classList.remove("hidden");
-                          }}
-                        />
-                      ) : null}
-                      <span className={cn("tracking-tight text-white font-black text-2xl leading-none uppercase partner-initials", isValidStoreImage(profile.header.logo || profile.header.ownerPhoto) ? "hidden" : "")}>
-                        {(profile.header.businessName || "P").trim().charAt(0).toUpperCase()}
-                      </span>
-                      <span
-                        className={`absolute -bottom-1 -right-1 size-4 rounded-full border-2 border-white ${
-                          profile.header.isOnline || profile.header.isOpen
-                            ? "bg-emerald-500 ring-2 ring-emerald-200 animate-pulse"
-                            : "bg-zinc-400"
-                        }`}
-                        title={profile.header.isOnline || profile.header.isOpen ? "Store Online & Open for Orders" : "Store Offline / Closed"}
-                      />
-                    </div>
-
-                    {/* Name, Category, Badges */}
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-xl font-bold text-zinc-900 tracking-tight">{profile.header.businessName}</h2>
-                        <StatusPill value={profile.header.status} />
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                            profile.header.isOnline || profile.header.isOpen
-                              ? "bg-emerald-50 text-emerald-800 border border-emerald-300 font-extrabold"
-                              : "bg-zinc-100 text-zinc-800 border border-zinc-300 font-extrabold"
-                          }`}
-                        >
-                          <span
-                            className={`size-1.5 rounded-full ${
-                              profile.header.isOnline || profile.header.isOpen ? "bg-emerald-600 animate-pulse" : "bg-zinc-400"
-                            }`}
-                          />
-                          {profile.header.isOnline || profile.header.isOpen ? "Store Online & Open" : "Store Offline / Closed"}
-                        </span>
-                        <span className="font-mono font-bold text-xs text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200 shadow-2xs">
-                          STORE NODE: #{profile.header.id}
-                        </span>
-                      </div>
-
-                      {/* Store Facility Tag */}
-                      <p className="text-xs font-semibold text-zinc-500 flex items-center gap-1.5">
-                        <Store className="size-3.5 text-emerald-600" />
-                        <span>Commercial Laundry &amp; Dry Cleaning Processing Hub</span>
-                        <span className="text-zinc-300">•</span>
-                        <span>Turnaround SLA: <strong className="text-zinc-900">{profile.header.turnaroundHours ?? 24} Hours</strong></span>
-                        <span className="text-zinc-300">•</span>
-                        <span>Service Radius: <strong className="text-zinc-900">{profile.header.deliveryRadiusKm ?? 10} km</strong></span>
-                      </p>
-
-                      {/* Detailed Metadata Line */}
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 pt-1 font-medium">
-                        <span className="flex items-center gap-1.5 text-zinc-900 font-semibold">
-                          <span className="text-zinc-400">Owner:</span> {profile.header.ownerName}
-                          {profile.header.gender && <span className="text-zinc-500 font-normal">({profile.header.gender})</span>}
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <Phone className="size-3 text-emerald-600" />
-                          <a href={`tel:${profile.header.phone}`} className="hover:text-emerald-700 transition-colors font-mono">
-                            {profile.header.phone}
-                          </a>
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <MapPin className="size-3 text-emerald-600" />
-                          <span>{profile.header.address ? `${profile.header.address}, ` : ""}{profile.header.city} ({profile.header.pincode || "201301"})</span>
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <Clock className="size-3 text-emerald-600" />
-                          <span>Hours: <strong className="text-zinc-800">{profile.header.operationalHours || "08:00 AM - 09:00 PM"}</strong></span>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right: Actions Bar */}
-                  <div className="flex flex-wrap items-center gap-2 lg:self-start shrink-0">
-                    <Button
-                      size="sm"
-                      onClick={() => setDossierModalOpen(true)}
-                      className="h-9 rounded-xl bg-zinc-950 text-white hover:bg-zinc-800 font-bold text-xs shadow-xs px-3.5"
-                    >
-                      <FileCheck2 className="size-3.5 mr-1.5 text-emerald-400" />
-                      <span>Export Store Dossier</span>
-                    </Button>
-                    {profile.header.status !== "ACTIVE" && (
-                      <Button
-                        size="sm"
-                        onClick={() => selectedId && handleApprovePartner(selectedId, profile)}
-                        disabled={approveMutation.isPending}
-                        className="h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs px-4"
-                      >
-                        <Check className="size-4 mr-1.5" />
-                        Approve Store
-                      </Button>
-                    )}
-                    {profile.header.status !== "REJECTED" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setRejectModalOpen(true)}
-                        className="h-9 rounded-xl border-rose-300 bg-white text-rose-700 hover:bg-rose-50 font-bold text-xs shadow-xs px-3"
-                      >
-                        <X className="size-3.5 mr-1 text-rose-600" />
-                        Reject / Flag
-                      </Button>
-                    )}
-                    {profile.header.status === "ACTIVE" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setSuspendModalOpen(true)}
-                        className="h-9 rounded-xl border-amber-300 bg-white text-amber-800 hover:bg-amber-50 font-bold text-xs shadow-xs px-3"
-                      >
-                        <PauseCircle className="size-3.5 mr-1 text-amber-600" />
-                        Suspend
-                      </Button>
-                    )}
-                    {profile.header.status !== "PERMANENTLY_BLOCKED" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setBlockModalOpen(true)}
-                        className="h-9 rounded-xl border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 font-bold text-xs shadow-xs px-3"
-                      >
-                        <Ban className="size-3.5 mr-1 text-rose-600" />
-                        Block
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setWalletModalOpen(true)}
-                      className="h-9 rounded-xl border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 font-bold text-xs shadow-xs px-3"
-                    >
-                      <Wallet className="size-3.5 mr-1 text-emerald-600" />
-                      Adjust Wallet
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setNotifyModalOpen(true)}
-                      className="h-9 rounded-xl border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 font-bold text-xs shadow-xs px-3"
-                    >
-                      <Send className="size-3.5 mr-1 text-emerald-600" />
-                      Push Notify
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Actionable Review Alert Banner (If pending or re-submitted) */}
-                {profile.header.status !== "ACTIVE" && (
-                  <div
-                    className={`mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl p-3.5 border transition-all ${
-                      profile.header.resubmitted
-                        ? "bg-indigo-50/90 border-indigo-200 text-slate-900"
-                        : profile.header.status === "REJECTED"
-                        ? "bg-rose-50/80 border-rose-200 text-slate-900"
-                        : "bg-amber-50/80 border-amber-200 text-slate-900"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
+              <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+                {/* Top Header & Actions */}
+                <div className="p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                    {/* Left: Emblem + Store Title + Status Pills */}
+                    <div className="flex items-start gap-4 min-w-0">
                       <div
-                        className={`flex size-9 items-center justify-center rounded-xl font-bold text-sm shrink-0 border ${
-                          profile.header.resubmitted
-                            ? "bg-indigo-100 text-indigo-800 border-indigo-300"
-                            : profile.header.status === "REJECTED"
-                            ? "bg-rose-100 text-rose-800 border-rose-300"
-                            : "bg-amber-100 text-amber-800 border-amber-300"
-                        }`}
+                        className="relative flex size-14 sm:size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-800 text-white font-bold text-lg shadow-sm shrink-0 border border-emerald-500/20 group cursor-pointer overflow-hidden"
+                        onClick={() => {
+                          const src = isValidStoreImage(profile.header.logo)
+                            ? profile.header.logo
+                            : isValidStoreImage(profile.header.ownerPhoto)
+                            ? profile.header.ownerPhoto
+                            : null;
+                          if (src) setLightboxImage({ src, title: `${profile.header.businessName} — Store Emblem` });
+                        }}
+                        title="Click to preview store photo"
                       >
-                        {profile.header.resubmitted ? (
-                          <RotateCcw className="size-4.5 text-indigo-700" />
-                        ) : profile.header.status === "REJECTED" ? (
-                          <ShieldAlert className="size-4.5" />
-                        ) : (
-                          <AlertTriangle className="size-4.5" />
-                        )}
+                        {isValidStoreImage(profile.header.logo || profile.header.ownerPhoto) ? (
+                          <img
+                            src={profile.header.logo || profile.header.ownerPhoto}
+                            alt={profile.header.businessName}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLElement).style.display = "none";
+                              const fb = (e.currentTarget.parentElement as HTMLElement)?.querySelector(".partner-initials");
+                              if (fb) fb.classList.remove("hidden");
+                            }}
+                          />
+                        ) : null}
+                        <span
+                          className={cn(
+                            "tracking-tight text-white font-bold text-xl leading-none uppercase partner-initials",
+                            isValidStoreImage(profile.header.logo || profile.header.ownerPhoto) ? "hidden" : ""
+                          )}
+                        >
+                          {getStoreInitials(profile.header.businessName)}
+                        </span>
+                        <span
+                          className={cn(
+                            "absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 border-white",
+                            profile.header.isOnline || profile.header.isOpen
+                              ? "bg-emerald-500"
+                              : "bg-zinc-400"
+                          )}
+                          title={profile.header.isOnline || profile.header.isOpen ? "Online & Open" : "Offline / Closed"}
+                        />
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                            {profile.header.resubmitted
-                              ? `MERCHANT RE-SUBMITTED KYC (ATTEMPT #${profile.header.resubmissionCount || 1})`
-                              : profile.header.status === "REJECTED"
-                              ? "STORE APPLICATION REJECTED / FLAGGED"
-                              : "STORE ONBOARDING KYC PENDING VERIFICATION"}
+
+                      <div className="space-y-2 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-lg sm:text-xl font-bold text-zinc-950 tracking-tight truncate">
+                            {profile.header.businessName}
+                          </h2>
+                          <StatusPill value={profile.header.status} />
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border whitespace-nowrap",
+                              profile.header.isOnline || profile.header.isOpen
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                profile.header.isOnline || profile.header.isOpen ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"
+                              )}
+                            />
+                            {profile.header.isOnline || profile.header.isOpen ? "Online & Open" : "Offline"}
                           </span>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                            KYC: {profile.kyc.status}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(String(profile.header.id || selectedId || ""));
+                              toast.success("Store Node ID copied");
+                            }}
+                            className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-zinc-600 hover:text-zinc-900 bg-zinc-100/90 hover:bg-zinc-200/70 px-2 py-0.5 rounded-md border border-zinc-200/80 transition-colors cursor-pointer whitespace-nowrap"
+                            title="Copy Store Node ID"
+                          >
+                            <span>#{String(profile.header.id).slice(0, 12)}</span>
+                            <Copy className="size-3 text-zinc-400" />
+                          </button>
+                        </div>
+
+                        {/* Clean Non-Squished Inline Telemetry Strip */}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500">
+                          <span className="inline-flex items-center gap-1.5 text-zinc-700 font-medium whitespace-nowrap">
+                            <Store className="size-3.5 text-emerald-600 shrink-0" />
+                            Commercial Laundry &amp; Dry Cleaning Hub
+                          </span>
+                          <span className="text-zinc-300 hidden sm:inline">|</span>
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            SLA: <strong className="text-zinc-800 font-semibold">{profile.header.turnaroundHours ?? 24}h</strong>
+                          </span>
+                          <span className="text-zinc-300 hidden sm:inline">|</span>
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            Radius: <strong className="text-zinc-800 font-semibold">{profile.header.deliveryRadiusKm ?? 10} km</strong>
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-700 font-medium mt-0.5">
-                          {profile.header.resubmitted
-                            ? `Merchant has updated Aadhaar, PAN, Bank Details & Signature${profile.header.resubmittedAt ? ` on ${formatTimestamp(profile.header.resubmittedAt)}` : ""}. Verify all 6 onboarding sections below and approve store.`
-                            : profile.header.rejectionReason
-                            ? `Admin Feedback: ${profile.header.rejectionReason}`
-                            : "Review all uploaded KYC documents & registered facility details below to approve store for live operations."}
-                        </p>
+
+                        {/* Clean Contact & Territory Strip */}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-zinc-600 pt-0.5">
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <UserRound className="size-3.5 text-zinc-400 shrink-0" />
+                            <span className="text-zinc-400">Owner:</span>
+                            <strong className="font-semibold text-zinc-900">{profile.header.ownerName}</strong>
+                          </span>
+                          {profile.header.phone ? (
+                            <a
+                              href={`tel:${profile.header.phone}`}
+                              className="inline-flex items-center gap-1.5 font-mono text-zinc-700 hover:text-emerald-700 transition-colors whitespace-nowrap"
+                            >
+                              <Phone className="size-3.5 text-emerald-600 shrink-0" />
+                              <span>{profile.header.phone}</span>
+                            </a>
+                          ) : null}
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <MapPin className="size-3.5 text-emerald-600 shrink-0" />
+                            <span>
+                              {profile.header.address ? `${profile.header.address}, ` : ""}
+                              {profile.header.city} ({profile.header.pincode || "201301"})
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <Clock className="size-3.5 text-zinc-400 shrink-0" />
+                            <span className="text-zinc-700 font-medium">{profile.header.operationalHours || "09:00 AM - 09:00 PM"}</span>
+                          </span>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    {/* Right: Structured Segmented Action Toolbar */}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 pt-2 xl:pt-0 border-t xl:border-t-0 border-zinc-100">
+                      {profile.header.status !== "ACTIVE" && (
+                        <Button
+                          size="sm"
+                          onClick={() => selectedId && handleApprovePartner(selectedId, profile)}
+                          disabled={approveMutation.isPending}
+                          className="h-8.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-2xs px-3.5"
+                        >
+                          <Check className="size-3.5 mr-1.5" />
+                          Approve Store
+                        </Button>
+                      )}
+                      {profile.header.status !== "REJECTED" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setRejectModalOpen(true)}
+                          className="h-8.5 rounded-lg border-rose-200 bg-rose-50/40 text-rose-700 hover:bg-rose-50 font-semibold text-xs px-3"
+                        >
+                          <X className="size-3.5 mr-1" />
+                          Reject
+                        </Button>
+                      )}
+                      {profile.header.status === "ACTIVE" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setSuspendModalOpen(true)}
+                          className="h-8.5 rounded-lg border-amber-200 bg-amber-50/40 text-amber-800 hover:bg-amber-50 font-semibold text-xs px-3"
+                        >
+                          <PauseCircle className="size-3.5 mr-1 text-amber-600" />
+                          Suspend
+                        </Button>
+                      )}
+                      {profile.header.status !== "PERMANENTLY_BLOCKED" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setBlockModalOpen(true)}
+                          className="h-8.5 rounded-lg border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 font-semibold text-xs px-3"
+                        >
+                          <Ban className="size-3.5 mr-1 text-rose-600" />
+                          Block
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        className="h-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs"
-                        onClick={() => selectedId && handleApprovePartner(selectedId, profile)}
-                        disabled={approveMutation.isPending}
+                        variant="outline"
+                        onClick={() => setWalletModalOpen(true)}
+                        className="h-8.5 rounded-lg border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 font-semibold text-xs px-3"
                       >
-                        <Check className="size-3.5 mr-1" />
-                        Approve Store Now
+                        <Wallet className="size-3.5 mr-1 text-emerald-600" />
+                        Wallet
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setNotifyModalOpen(true)}
+                        className="h-8.5 rounded-lg border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 font-semibold text-xs px-3"
+                      >
+                        <Send className="size-3.5 mr-1 text-emerald-600" />
+                        Notify
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => setDossierModalOpen(true)}
+                        className="h-8.5 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 font-semibold text-xs px-3 shadow-2xs"
+                      >
+                        <FileCheck2 className="size-3.5 mr-1.5 text-emerald-400" />
+                        <span>Dossier</span>
                       </Button>
                     </div>
                   </div>
-                )}
 
-                {/* Metric Cards Row */}
-                <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                  <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-100">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block">Live Wallet Balance</span>
-                    <div className="text-lg font-bold text-emerald-950 mt-0.5">
-                      ₹{((profile.wallet?.balance ?? profile.wallet?.currentBalance) || 0).toLocaleString("en-IN")}
-                    </div>
-                    <p className="text-[11px] text-emerald-700 mt-0.5 font-medium">Pending: ₹{profile.wallet?.pendingEarnings || 0}</p>
-                  </div>
+                  {/* Verification / Onboarding Alert Banner */}
+                  {profile.header.status !== "ACTIVE" && (
+                    <div
+                      className={cn(
+                        "flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-xl px-4 py-3 border",
+                        profile.header.resubmitted
+                          ? "bg-indigo-50/70 border-indigo-200/80"
+                          : profile.header.status === "REJECTED"
+                          ? "bg-rose-50/70 border-rose-200/80"
+                          : "bg-amber-50/70 border-amber-200/80"
+                      )}
+                    >
+                      <div className="flex items-start sm:items-center gap-3">
+                        <div
+                          className={cn(
+                            "flex size-9 items-center justify-center rounded-lg shrink-0 border",
+                            profile.header.resubmitted
+                              ? "bg-indigo-100 text-indigo-700 border-indigo-200"
+                              : profile.header.status === "REJECTED"
+                              ? "bg-rose-100 text-rose-700 border-rose-200"
+                              : "bg-amber-100 text-amber-700 border-amber-200"
+                          )}
+                        >
+                          {profile.header.resubmitted ? (
+                            <RotateCcw className="size-4" />
+                          ) : profile.header.status === "REJECTED" ? (
+                            <ShieldAlert className="size-4" />
+                          ) : (
+                            <AlertTriangle className="size-4" />
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold tracking-tight text-zinc-900">
+                              {profile.header.resubmitted
+                                ? `Merchant Re-submitted KYC (Attempt #${profile.header.resubmissionCount || 1})`
+                                : profile.header.status === "REJECTED"
+                                ? "Store Application Rejected / Flagged"
+                                : "Store Onboarding Pending Verification"}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white/90 text-amber-800 border border-amber-200">
+                              KYC: {profile.kyc?.status || "Pending"}
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-600">
+                            {profile.header.resubmitted
+                              ? `Updated Aadhaar, PAN, Bank & Signature${profile.header.resubmittedAt ? ` on ${formatTimestamp(profile.header.resubmittedAt)}` : ""}. Verify sections below to activate store.`
+                              : profile.header.rejectionReason
+                              ? `Admin Feedback: ${profile.header.rejectionReason}`
+                              : "Verify owner KYC, storefront photos, and payout bank details below before activating live operations."}
+                          </p>
+                        </div>
+                      </div>
 
-                  <div className="p-3.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Gross Store GMV</span>
-                    <div className="text-lg font-bold text-zinc-900 mt-0.5">
-                      ₹{(profile.overview?.revenue ?? profile.overview?.grossRevenue ?? 0).toLocaleString("en-IN")}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setKycModalOpen(true)}
+                          className="h-8 rounded-lg bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50 font-semibold text-xs"
+                        >
+                          Update KYC
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-2xs"
+                          onClick={() => selectedId && handleApprovePartner(selectedId, profile)}
+                          disabled={approveMutation.isPending}
+                        >
+                          <Check className="size-3.5 mr-1" />
+                          Approve Now
+                        </Button>
+                      </div>
                     </div>
-                    <p className="text-[11px] text-emerald-700 mt-0.5 font-medium">Store 82%: ₹{(profile.overview?.partnerEarnings ?? profile.overview?.earnings ?? 0).toLocaleString("en-IN")}</p>
-                  </div>
+                  )}
 
-                  <div className="p-3.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Total Orders</span>
-                    <div className="text-lg font-bold text-zinc-900 mt-0.5">
-                      {profile.overview.totalOrders} Orders
+                  {/* Harmonized 5-Column KPI Strip */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                    <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/40 hover:bg-white hover:border-emerald-200 transition-all p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Live Wallet</span>
+                        <span className="flex size-6 items-center justify-center rounded-md bg-emerald-50 text-emerald-600 border border-emerald-200/70">
+                          <Wallet className="size-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-lg font-bold text-zinc-950 mt-1.5 tabular-nums">
+                        ₹{((profile.wallet?.balance ?? profile.wallet?.currentBalance) || 0).toLocaleString("en-IN")}
+                      </div>
+                      <p className="text-[11px] text-zinc-500 mt-1 tabular-nums">
+                        Pending: <span className="text-emerald-700 font-semibold">₹{(profile.wallet?.pendingEarnings || 0).toLocaleString("en-IN")}</span>
+                      </p>
                     </div>
-                    <p className="text-[11px] text-zinc-500 mt-0.5 font-medium">Delivered: {profile.overview.completedOrders} • Active: {profile.overview.activeOrders}</p>
-                  </div>
 
-                  <div className="p-3.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Customer Rating</span>
-                    <div className="text-lg font-bold text-amber-600 mt-0.5 flex items-center gap-1">
-                      <Star className="size-4 fill-amber-500 text-amber-500" />
-                      <span>{profile.overview.rating}</span>
+                    <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/40 hover:bg-white hover:border-emerald-200 transition-all p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Gross GMV</span>
+                        <span className="flex size-6 items-center justify-center rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200">
+                          <IndianRupee className="size-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-lg font-bold text-zinc-950 mt-1.5 tabular-nums">
+                        ₹{(profile.overview?.revenue ?? profile.overview?.grossRevenue ?? 0).toLocaleString("en-IN")}
+                      </div>
+                      <p className="text-[11px] text-zinc-500 mt-1 tabular-nums">
+                        Store 82%: <span className="text-emerald-700 font-semibold">₹{(profile.overview?.partnerEarnings ?? profile.overview?.earnings ?? 0).toLocaleString("en-IN")}</span>
+                      </p>
                     </div>
-                    <p className="text-[11px] text-zinc-500 mt-0.5 font-medium">{profile.ratings.totalReviews || 0} reviews • 100% CSAT</p>
-                  </div>
 
-                  <div className="p-3.5 bg-zinc-50 rounded-xl border border-zinc-200/80">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Onboarding &amp; Status</span>
-                    <div className="text-xs font-bold text-zinc-900 mt-1 truncate">
-                      {profile.header.status === "ACTIVE" ? "Approved & Live" : "Pending Verification"}
+                    <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/40 hover:bg-white hover:border-emerald-200 transition-all p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Total Orders</span>
+                        <span className="flex size-6 items-center justify-center rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200">
+                          <PackageCheck className="size-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-lg font-bold text-zinc-950 mt-1.5 tabular-nums">
+                        {profile.overview?.totalOrders ?? 0}
+                      </div>
+                      <p className="text-[11px] text-zinc-500 mt-1 tabular-nums">
+                        Delivered: {profile.overview?.completedOrders ?? 0} • Active: {profile.overview?.activeOrders ?? 0}
+                      </p>
                     </div>
-                    <p className="text-[10px] text-zinc-400 mt-0.5 font-mono">
-                      Reg: {formatTimestamp(profile.header.registrationTimestamp || profile.header.joinedDate)}
-                    </p>
+
+                    <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/40 hover:bg-white hover:border-amber-200 transition-all p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Customer Rating</span>
+                        <span className="flex size-6 items-center justify-center rounded-md bg-amber-50 text-amber-600 border border-amber-200/70">
+                          <Star className="size-3.5 fill-amber-500 text-amber-500" />
+                        </span>
+                      </div>
+                      <div className="text-lg font-bold text-zinc-950 mt-1.5 tabular-nums flex items-center gap-1">
+                        <span>{profile.overview?.rating ?? 5}</span>
+                        <span className="text-xs font-medium text-zinc-400">/ 5.0</span>
+                      </div>
+                      <p className="text-[11px] text-zinc-500 mt-1">
+                        {profile.ratings?.totalReviews || 0} reviews • {profile.overview?.customerSatisfaction || "100%"} CSAT
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/40 hover:bg-white hover:border-zinc-300 transition-all p-3.5 col-span-2 sm:col-span-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Account Health</span>
+                        <span className="flex size-6 items-center justify-center rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200">
+                          <ShieldCheck className="size-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold text-zinc-900 mt-2 truncate">
+                        {profile.header.status === "ACTIVE" ? "Approved & Live" : "Pending Review"}
+                      </div>
+                      <p className="text-[10px] text-zinc-400 mt-1 font-mono truncate">
+                        Joined: {formatTimestamp(profile.header.registrationTimestamp || profile.header.joinedDate)}
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
 
               {/* =========================================================================
-                  2. ONBOARDING TABS (ORGANIZED BY THE 6 ONBOARDING STEPS + AUDIT)
+                  2. CLEAN SINGLE-ROW UNDERLINE TABS & WORKSPACE PANELS
               ========================================================================= */}
-              <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-xs">
-                <Tabs defaultValue="kyc" className="space-y-6">
-                  <TabsList className="bg-zinc-100 p-1.5 rounded-xl flex flex-wrap gap-1 h-auto border border-zinc-200/60">
-                    <TabsTrigger value="kyc" className="text-xs font-bold rounded-lg px-3.5 py-2 text-zinc-700 data-[state=active]:bg-white data-[state=active]:text-emerald-700 data-[state=active]:shadow-xs flex items-center gap-1.5">
-                      <FileCheck className="size-3.5" />
-                      <span>1. KYC &amp; Owner Verification</span>
-                    </TabsTrigger>
-                    <TabsTrigger value="facility" className="text-xs font-bold rounded-lg px-3.5 py-2 text-zinc-700 data-[state=active]:bg-white data-[state=active]:text-emerald-700 data-[state=active]:shadow-xs flex items-center gap-1.5">
-                      <Building2 className="size-3.5" />
-                      <span>2. Store Facility &amp; Specs</span>
-                    </TabsTrigger>
-                    <TabsTrigger value="services" className="text-xs font-bold rounded-lg px-3.5 py-2 text-zinc-700 data-[state=active]:bg-white data-[state=active]:text-emerald-700 data-[state=active]:shadow-xs flex items-center gap-1.5">
-                      <Layers className="size-3.5" />
-                      <span>3. Services &amp; Store Pricing ({profile.services.length})</span>
-                    </TabsTrigger>
-                    <TabsTrigger value="bank" className="text-xs font-bold rounded-lg px-3.5 py-2 text-zinc-700 data-[state=active]:bg-white data-[state=active]:text-emerald-700 data-[state=active]:shadow-xs flex items-center gap-1.5">
-                      <Landmark className="size-3.5" />
-                      <span>4. Bank Account &amp; Payouts</span>
-                    </TabsTrigger>
-                    <TabsTrigger value="agreement" className="text-xs font-bold rounded-lg px-3.5 py-2 text-zinc-700 data-[state=active]:bg-white data-[state=active]:text-emerald-700 data-[state=active]:shadow-xs flex items-center gap-1.5">
-                      <FileText className="size-3.5" />
-                      <span>5. SLA Agreement &amp; E-Signature</span>
-                    </TabsTrigger>
-                    <TabsTrigger value="orders" className="text-xs font-bold rounded-lg px-3.5 py-2 text-zinc-700 data-[state=active]:bg-white data-[state=active]:text-emerald-700 data-[state=active]:shadow-xs flex items-center gap-1.5">
-                      <Truck className="size-3.5" />
-                      <span>6. Orders &amp; Dispatch Ledger ({profile.orders.length})</span>
-                    </TabsTrigger>
-                    <TabsTrigger value="activity" className="text-xs font-bold rounded-lg px-3.5 py-2 text-zinc-700 data-[state=active]:bg-white data-[state=active]:text-emerald-700 data-[state=active]:shadow-xs flex items-center gap-1.5">
-                      <Activity className="size-3.5" />
-                      <span>7. Activity &amp; Admin Notes</span>
-                    </TabsTrigger>
-                  </TabsList>
+              <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+                <Tabs defaultValue="kyc" className="w-full">
+                  <div className="border-b border-zinc-200 bg-zinc-50/50 px-4 sm:px-6 overflow-x-auto no-scrollbar">
+                    <TabsList className="bg-transparent p-0 h-auto flex items-center gap-1 w-max min-w-full justify-start rounded-none">
+                      <TabsTrigger
+                        value="kyc"
+                        className="relative rounded-none border-b-2 border-transparent px-3.5 py-3 text-xs font-semibold text-zinc-500 hover:text-zinc-900 data-[state=active]:border-emerald-600 data-[state=active]:bg-transparent data-[state=active]:text-emerald-700 data-[state=active]:shadow-none flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <FileCheck className="size-3.5" />
+                        <span>KYC &amp; Owner</span>
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="facility"
+                        className="relative rounded-none border-b-2 border-transparent px-3.5 py-3 text-xs font-semibold text-zinc-500 hover:text-zinc-900 data-[state=active]:border-emerald-600 data-[state=active]:bg-transparent data-[state=active]:text-emerald-700 data-[state=active]:shadow-none flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Building2 className="size-3.5" />
+                        <span>Facility &amp; Specs</span>
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="services"
+                        className="relative rounded-none border-b-2 border-transparent px-3.5 py-3 text-xs font-semibold text-zinc-500 hover:text-zinc-900 data-[state=active]:border-emerald-600 data-[state=active]:bg-transparent data-[state=active]:text-emerald-700 data-[state=active]:shadow-none flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Layers className="size-3.5" />
+                        <span>Services</span>
+                        <span className="rounded-full bg-zinc-200/80 px-1.5 py-0.2 text-[10px] font-bold text-zinc-700 tabular-nums">
+                          {(profile.services ?? []).length}
+                        </span>
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="bank"
+                        className="relative rounded-none border-b-2 border-transparent px-3.5 py-3 text-xs font-semibold text-zinc-500 hover:text-zinc-900 data-[state=active]:border-emerald-600 data-[state=active]:bg-transparent data-[state=active]:text-emerald-700 data-[state=active]:shadow-none flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Landmark className="size-3.5" />
+                        <span>Bank &amp; Payouts</span>
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="agreement"
+                        className="relative rounded-none border-b-2 border-transparent px-3.5 py-3 text-xs font-semibold text-zinc-500 hover:text-zinc-900 data-[state=active]:border-emerald-600 data-[state=active]:bg-transparent data-[state=active]:text-emerald-700 data-[state=active]:shadow-none flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <FileText className="size-3.5" />
+                        <span>SLA Agreement</span>
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="orders"
+                        className="relative rounded-none border-b-2 border-transparent px-3.5 py-3 text-xs font-semibold text-zinc-500 hover:text-zinc-900 data-[state=active]:border-emerald-600 data-[state=active]:bg-transparent data-[state=active]:text-emerald-700 data-[state=active]:shadow-none flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Truck className="size-3.5" />
+                        <span>Orders Ledger</span>
+                        <span className="rounded-full bg-zinc-200/80 px-1.5 py-0.2 text-[10px] font-bold text-zinc-700 tabular-nums">
+                          {(profile.orders ?? []).length}
+                        </span>
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="activity"
+                        className="relative rounded-none border-b-2 border-transparent px-3.5 py-3 text-xs font-semibold text-zinc-500 hover:text-zinc-900 data-[state=active]:border-emerald-600 data-[state=active]:bg-transparent data-[state=active]:text-emerald-700 data-[state=active]:shadow-none flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Activity className="size-3.5" />
+                        <span>Activity &amp; Notes</span>
+                        <span className="rounded-full bg-zinc-200/80 px-1.5 py-0.2 text-[10px] font-bold text-zinc-700 tabular-nums">
+                          {(profile.activity ?? []).length}
+                        </span>
+                      </TabsTrigger>
+                    </TabsList>
+                  </div>
 
+                  <div className="p-5 sm:p-6">
                   {/* =========================================================================
                       TAB 1: KYC & OWNER VERIFICATION (STEPS 1 & 2 OF ONBOARDING)
                   ========================================================================= */}
-                  <TabsContent value="kyc" className="space-y-6">
+                  <TabsContent value="kyc" className="mt-0 space-y-6">
                     {/* Header with actions */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-100">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-100">
                       <div>
                         <h3 className="font-bold text-sm text-zinc-900 flex items-center gap-2">
                           <UserRound className="size-4 text-emerald-600" />
@@ -1522,17 +1688,17 @@ function PartnersPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => setKycModalOpen(true)}
-                          className="h-8.5 text-xs font-bold rounded-xl border-zinc-200 bg-white hover:bg-zinc-50"
+                          className="h-8 text-xs font-semibold rounded-lg border-zinc-200 bg-white hover:bg-zinc-50"
                         >
                           <ShieldCheck className="size-3.5 text-emerald-600 mr-1.5" />
-                          Update KYC ({profile.kyc.status})
+                          Update KYC ({profile.kyc?.status || "Pending"})
                         </Button>
                         {profile.header.status !== "ACTIVE" && (
                           <Button
                             size="sm"
                             onClick={() => selectedId && handleApprovePartner(selectedId, profile)}
                             disabled={approveMutation.isPending}
-                            className="h-8.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs"
+                            className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-2xs"
                           >
                             <Check className="size-3.5 mr-1.5" />
                             Approve Store
@@ -1542,26 +1708,26 @@ function PartnersPage() {
                     </div>
 
                     {/* Step 1: Owner Personal Profile Details */}
-                    <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4">
-                      <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                    <div className="bg-zinc-50/60 rounded-xl border border-zinc-200/80 p-4 sm:p-5">
+                      <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                         <IdCard className="size-3.5 text-emerald-600" />
-                        <span>Step 1: Store Owner Personal Profile</span>
+                        <span>Store Owner Personal Profile</span>
                       </h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-1">
                         <DetailRow label="Full Legal Name" value={profile.header.ownerName || "Merchant Partner"} />
-                        <DetailRow label="Mobile Phone" value={profile.header.phone || "—"} />
+                        <DetailRow label="Mobile Phone" value={<span className="font-mono">{profile.header.phone || "—"}</span>} />
                         <DetailRow label="Email Address" value={profile.header.email || "Not Provided"} />
-                        <DetailRow label="Date of Birth (DOB)" value={profile.header.dob || profile.kyc.dob || "2000-01-01"} />
-                        <DetailRow label="Gender" value={profile.header.gender || profile.kyc.gender || "Male"} />
-                        <DetailRow label="Operating City" value={`${profile.header.city}, Uttar Pradesh`} />
+                        <DetailRow label="Date of Birth (DOB)" value={<span className="font-mono">{profile.header.dob || profile.kyc?.dob || "2000-01-01"}</span>} />
+                        <DetailRow label="Gender" value={profile.header.gender || profile.kyc?.gender || "Male"} />
+                        <DetailRow label="Operating City" value={`${profile.header.city || "—"}`} />
                       </div>
                     </div>
 
                     {/* Step 2: High-Resolution Government KYC Documents Grid */}
                     <div>
-                      <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                      <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                         <FileCheck className="size-3.5 text-emerald-600" />
-                        <span>Step 2: Uploaded Government Identification Documents</span>
+                        <span>Uploaded Government Identification Documents</span>
                       </h4>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1597,25 +1763,27 @@ function PartnersPage() {
                         ].map((doc, idx) => (
                           <div
                             key={idx}
-                            className="bg-zinc-50 rounded-xl border border-zinc-200 p-4 flex flex-col justify-between hover:border-emerald-300 transition-colors"
+                            className="bg-white rounded-xl border border-zinc-200/90 p-3.5 flex flex-col justify-between hover:border-emerald-300 transition-colors shadow-2xs"
                           >
                             <div>
                               <div className="flex items-center justify-between mb-2">
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">{doc.tag}</span>
                                 <span
-                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                    doc.verified ? "bg-emerald-100 text-emerald-800" : "bg-zinc-200 text-zinc-600"
-                                  }`}
+                                  className={cn(
+                                    "text-[10px] font-semibold px-2 py-0.5 rounded-full border",
+                                    doc.verified
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : "bg-zinc-100 text-zinc-500 border-zinc-200"
+                                  )}
                                 >
                                   {doc.verified ? "Uploaded ✓" : "Pending"}
                                 </span>
                               </div>
-                              <h5 className="font-bold text-xs text-zinc-900 truncate mb-2">{doc.title}</h5>
+                              <h5 className="font-semibold text-xs text-zinc-900 truncate mb-2.5">{doc.title}</h5>
 
-                              {/* Photo Preview Thumbnail */}
                               {doc.url ? (
                                 <div
-                                  className="group relative aspect-[4/3] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-900 cursor-pointer shadow-xs mb-2"
+                                  className="group relative aspect-[4/3] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-950 cursor-pointer mb-2.5"
                                   onClick={() => setLightboxImage({ src: doc.url!, title: doc.title })}
                                 >
                                   <img
@@ -1626,31 +1794,31 @@ function PartnersPage() {
                                       (e.currentTarget as HTMLImageElement).alt = "Document file attached";
                                     }}
                                   />
-                                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-bold gap-1.5">
+                                  <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-semibold gap-1.5">
                                     <Eye className="size-4" />
-                                    <span>Zoom in Lightbox</span>
+                                    <span>Inspect</span>
                                   </div>
                                 </div>
                               ) : (
-                                <div className="aspect-[4/3] rounded-lg border border-dashed border-zinc-300 bg-white flex flex-col items-center justify-center text-zinc-400 text-xs mb-2">
-                                  <FileText className="size-6 text-zinc-300 mb-1" />
+                                <div className="aspect-[4/3] rounded-lg border border-dashed border-zinc-200 bg-zinc-50 flex flex-col items-center justify-center text-zinc-400 text-xs mb-2.5">
+                                  <FileText className="size-5 text-zinc-300 mb-1" />
                                   <span>No Photo Uploaded</span>
                                 </div>
                               )}
                             </div>
 
-                            <div className="pt-2 border-t border-zinc-200 flex items-center justify-between text-[11px]">
-                              <span className="font-mono text-zinc-700 font-semibold truncate max-w-[140px]">{doc.number}</span>
+                            <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-[11px]">
+                              <span className="font-mono text-zinc-600 font-medium truncate max-w-[145px]">{doc.number}</span>
                               {doc.url ? (
                                 <button
                                   type="button"
                                   onClick={() => setLightboxImage({ src: doc.url!, title: doc.title })}
-                                  className="text-emerald-700 hover:text-emerald-800 font-bold hover:underline"
+                                  className="text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer"
                                 >
-                                  View Full
+                                  View
                                 </button>
                               ) : (
-                                <span className="text-zinc-400 italic">Pending</span>
+                                <span className="text-zinc-400">Pending</span>
                               )}
                             </div>
                           </div>
@@ -1662,73 +1830,74 @@ function PartnersPage() {
                   {/* =========================================================================
                       TAB 2: STORE FACILITY & SPECS (STEP 3 OF ONBOARDING)
                   ========================================================================= */}
-                  <TabsContent value="facility" className="space-y-6">
-                    <div className="pb-3 border-b border-zinc-100">
+                  <TabsContent value="facility" className="mt-0 space-y-6">
+                    <div className="pb-4 border-b border-zinc-100">
                       <h3 className="font-bold text-sm text-zinc-900 flex items-center gap-2">
                         <Store className="size-4 text-emerald-600" />
                         <span>Store Facility Specifications &amp; Location Details</span>
                       </h3>
                       <p className="text-xs text-zinc-500 mt-0.5">
-                        Operating address, service pincodes, turnaround SLA, and storefront branding visuals.
+                        Operating address, service pincodes, turnaround SLA, machinery specs, and storefront branding visuals.
                       </p>
                     </div>
 
                     {/* Facility Specs Row */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* Facility Location Details */}
-                      <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4 space-y-2.5">
-                        <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider pb-2 border-b border-zinc-200 flex items-center gap-1.5">
+                      <div className="bg-zinc-50/60 rounded-xl border border-zinc-200/80 p-4 space-y-1">
+                        <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider pb-2 mb-1 border-b border-zinc-200/80 flex items-center gap-1.5">
                           <MapPin className="size-3.5 text-emerald-600" />
                           <span>Store Location &amp; Dispatch Coverage</span>
                         </h4>
                         <DetailRow label="Business / Trade Name" value={profile.header.businessName} />
-                        <DetailRow label="Facility Category" value="Commercial Laundry & Processing Plant" />
-                        <DetailRow label="Street Address" value={profile.header.address || "Sector 62, Near Metro Station"} />
-                        <DetailRow label="Area / Sector" value={profile.header.area || "Sector 62 Central"} />
-                        <DetailRow label="Operating City & State" value={`${profile.header.city}, Uttar Pradesh`} />
-                        <DetailRow label="Pincode" value={profile.header.pincode || "201301"} />
+                        <DetailRow label="Facility Category" value="Commercial Laundry & Processing Hub" />
+                        <DetailRow label="Street Address" value={profile.header.address || "—"} />
+                        <DetailRow label="Area / Sector" value={profile.header.area || profile.header.zone || "Central Zone"} />
+                        <DetailRow label="Operating City" value={profile.header.city || "—"} />
+                        <DetailRow label="Pincode" value={<span className="font-mono">{profile.header.pincode || "201301"}</span>} />
                         <DetailRow
                           label="Covered Pincodes"
-                          value={profile.header.servicePincodes?.join(", ") || profile.header.pincode || "201301"}
+                          value={<span className="font-mono">{(profile.header.servicePincodes ?? []).join(", ") || profile.header.pincode || "201301"}</span>}
                         />
                       </div>
 
                       {/* SLA & Compliance Specs */}
-                      <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4 space-y-2.5">
-                        <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider pb-2 border-b border-zinc-200 flex items-center gap-1.5">
+                      <div className="bg-zinc-50/60 rounded-xl border border-zinc-200/80 p-4 space-y-1">
+                        <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider pb-2 mb-1 border-b border-zinc-200/80 flex items-center gap-1.5">
                           <Clock className="size-3.5 text-emerald-600" />
-                          <span>Operating SLA &amp; Compliance</span>
+                          <span>Operating SLA &amp; Plant Capacity</span>
                         </h4>
                         <DetailRow label="Turnaround SLA" value={`${profile.header.turnaroundHours ?? 24} Hours Standard SLA`} />
                         <DetailRow label="Guaranteed Service Radius" value={`${profile.header.deliveryRadiusKm ?? 10} km`} />
-                        <DetailRow label="Store Operating Hours" value={profile.header.operationalHours || "08:00 AM - 09:00 PM"} />
-                        <DetailRow label="GSTIN Registration" value={profile.kyc.gstin || "Exempt / Not Provided"} />
-                        <DetailRow label="SLA Agreement Version" value={profile.kyc.agreementVersion || "QP-SLA-2026-v4.2"} />
-                        <DetailRow label="Digital Signed On" value={formatTimestamp(profile.kyc.signedAt || profile.header.signedAt)} />
+                        <DetailRow label="Store Operating Hours" value={profile.header.operationalHours || "09:00 AM - 09:00 PM"} />
+                        <DetailRow label="Workshop Area" value={`${profile.specs?.floorAreaSqFt || 1200} sq. ft.`} />
+                        <DetailRow label="Washers / Dryers" value={`${profile.specs?.washersCount || 6} Washers (${profile.specs?.washersCapacityKg || 60} kg) • ${profile.specs?.dryersCount || 4} Dryers`} />
+                        <DetailRow label="Daily Processing Cap" value={`${profile.specs?.dailyProcessingCapacityKg || 150} kg / day • ${profile.specs?.staffCount || 5} Staff`} />
+                        <DetailRow label="GSTIN Registration" value={<span className="font-mono">{profile.kyc?.gstin || profile.header.gstin || "Exempt / Not Provided"}</span>} />
                       </div>
                     </div>
 
                     {/* Storefront Visuals (Banner & Logo) */}
                     <div>
-                      <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                      <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                         <Eye className="size-3.5 text-emerald-600" />
                         <span>Storefront Visuals &amp; Branding Signboard</span>
                       </h4>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {/* Store Facade Banner */}
-                        <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4">
+                        <div className="bg-white rounded-xl border border-zinc-200/90 p-4 shadow-2xs">
                           <div className="flex items-center justify-between mb-2">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Exterior Storefront Facade</span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                              Uploaded ✓
+                            <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full border", profile.header.banner ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-zinc-100 text-zinc-500 border-zinc-200")}>
+                              {profile.header.banner ? "Uploaded ✓" : "Pending"}
                             </span>
                           </div>
-                          <h5 className="font-bold text-xs text-zinc-900 mb-2">Store Facade Banner &amp; Signboard</h5>
+                          <h5 className="font-semibold text-xs text-zinc-900 mb-2.5">Store Facade Banner &amp; Signboard</h5>
 
                           {profile.header.banner ? (
                             <div
-                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-900 cursor-pointer shadow-xs"
+                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-950 cursor-pointer"
                               onClick={() => setLightboxImage({ src: profile.header.banner!, title: "Store Facade Banner" })}
                             >
                               <img
@@ -1736,13 +1905,13 @@ function PartnersPage() {
                                 alt="Store Facade"
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                               />
-                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-bold gap-1.5">
+                              <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-semibold gap-1.5">
                                 <Eye className="size-4" />
                                 <span>Zoom Full Banner</span>
                               </div>
                             </div>
                           ) : (
-                            <div className="aspect-[16/9] rounded-lg border border-dashed border-zinc-300 bg-white flex flex-col items-center justify-center text-zinc-400 text-xs">
+                            <div className="aspect-[16/9] rounded-lg border border-dashed border-zinc-200 bg-zinc-50 flex flex-col items-center justify-center text-zinc-400 text-xs">
                               <Store className="size-6 text-zinc-300 mb-1" />
                               <span>No Banner Photo Uploaded</span>
                             </div>
@@ -1750,32 +1919,32 @@ function PartnersPage() {
                         </div>
 
                         {/* Storefront Logo */}
-                        <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4">
+                        <div className="bg-white rounded-xl border border-zinc-200/90 p-4 shadow-2xs">
                           <div className="flex items-center justify-between mb-2">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Official Brand Logo</span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                              Uploaded ✓
+                            <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full border", profile.header.logo ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-zinc-100 text-zinc-500 border-zinc-200")}>
+                              {profile.header.logo ? "Uploaded ✓" : "Pending"}
                             </span>
                           </div>
-                          <h5 className="font-bold text-xs text-zinc-900 mb-2">Storefront Brand Logo</h5>
+                          <h5 className="font-semibold text-xs text-zinc-900 mb-2.5">Storefront Brand Logo</h5>
 
                           {profile.header.logo ? (
                             <div
-                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-900 cursor-pointer shadow-xs"
+                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-950 cursor-pointer"
                               onClick={() => setLightboxImage({ src: profile.header.logo!, title: "Storefront Brand Logo" })}
                             >
                               <img
                                 src={profile.header.logo}
                                 alt="Store Logo"
-                                className="w-full h-full object-contain p-2 bg-zinc-900 group-hover:scale-105 transition-transform duration-200"
+                                className="w-full h-full object-contain p-3 bg-zinc-950 group-hover:scale-105 transition-transform duration-200"
                               />
-                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-bold gap-1.5">
+                              <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-semibold gap-1.5">
                                 <Eye className="size-4" />
                                 <span>Zoom Store Logo</span>
                               </div>
                             </div>
                           ) : (
-                            <div className="aspect-[16/9] rounded-lg border border-dashed border-zinc-300 bg-white flex flex-col items-center justify-center text-zinc-400 text-xs">
+                            <div className="aspect-[16/9] rounded-lg border border-dashed border-zinc-200 bg-zinc-50 flex flex-col items-center justify-center text-zinc-400 text-xs">
                               <Store className="size-6 text-zinc-300 mb-1" />
                               <span>No Logo Uploaded</span>
                             </div>
@@ -1788,8 +1957,8 @@ function PartnersPage() {
                   {/* =========================================================================
                       TAB 3: SERVICES & STORE PRICING (STEP 4 OF ONBOARDING)
                   ========================================================================= */}
-                  <TabsContent value="services" className="space-y-6">
-                    <div className="pb-3 border-b border-zinc-100">
+                  <TabsContent value="services" className="mt-0 space-y-6">
+                    <div className="pb-4 border-b border-zinc-100">
                       <h3 className="font-bold text-sm text-zinc-900 flex items-center gap-2">
                         <Sparkles className="size-4 text-emerald-600" />
                         <span>Laundry Services Catalog &amp; Active Rates</span>
@@ -1800,64 +1969,71 @@ function PartnersPage() {
                     </div>
 
                     {/* Services Cards Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                      {profile.services.map((svc) => (
-                        <div key={svc.name} className="p-4 bg-zinc-50 rounded-xl border border-zinc-200 flex flex-col justify-between">
-                          <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <h5 className="font-bold text-xs text-zinc-900">{svc.name}</h5>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  svc.enabled ? "bg-emerald-100 text-emerald-800" : "bg-zinc-200 text-zinc-600"
-                                }`}
-                              >
-                                {svc.enabled ? "Active" : "Disabled"}
-                              </span>
-                            </div>
-                            <div className="text-xl font-bold text-emerald-700 mt-2">
-                              ₹{svc.price || (svc as any).regularPrice || 0}
-                              <span className="text-xs font-medium text-zinc-500 ml-1">
-                                / {(svc as any).unit || "pc"}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-zinc-500 mt-1">
-                              {(svc as any).turnaroundHours || (svc as any).regularSlaHours || 24}h Turnaround SLA
-                            </p>
-                            {(svc as any).expressAvailable && (
-                              <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 text-amber-800 text-[10px] font-bold">
-                                <span>⚡ Express: ₹{(svc as any).expressPrice} ({(svc as any).expressSlaHours || 12}h)</span>
+                    {(profile.services ?? []).length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {(profile.services ?? []).map((svc: any, idx: number) => (
+                          <div key={svc.name || idx} className="p-4 bg-white rounded-xl border border-zinc-200/90 hover:border-emerald-300 transition-colors flex flex-col justify-between shadow-2xs">
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-2">
+                                <h5 className="font-bold text-xs text-zinc-900 truncate">{svc.name || svc.serviceName}</h5>
+                                <span
+                                  className={cn(
+                                    "px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0",
+                                    svc.enabled !== false ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-zinc-100 text-zinc-500 border-zinc-200"
+                                  )}
+                                >
+                                  {svc.enabled !== false ? "Active" : "Disabled"}
+                                </span>
                               </div>
-                            )}
-                            {(svc as any).notes && (
-                              <p className="text-[10px] text-zinc-500 italic mt-1 line-clamp-1">
-                                {(svc as any).notes}
+                              <div className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">
+                                ₹{svc.price || svc.regularPrice || 0}
+                                <span className="text-xs font-medium text-zinc-400 ml-1">
+                                  / {svc.unit || "pc"}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-zinc-500 mt-1">
+                                {svc.turnaroundHours || svc.regularSlaHours || 24}h Turnaround SLA
                               </p>
-                            )}
+                              {svc.expressAvailable && (
+                                <div className="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                  <span>⚡ Express: ₹{svc.expressPrice} ({svc.expressSlaHours || 12}h)</span>
+                                </div>
+                              )}
+                              {svc.notes && (
+                                <p className="text-[10px] text-zinc-500 italic mt-1.5 line-clamp-1">
+                                  {svc.notes}
+                                </p>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-zinc-500 mt-3 pt-2.5 border-t border-zinc-100 flex items-center justify-between">
+                              <span>Dispatched</span>
+                              <span className="font-bold text-zinc-800 tabular-nums">{svc.orders || 0} orders</span>
+                            </div>
                           </div>
-                          <div className="text-[11px] text-zinc-500 mt-3 pt-2 border-t border-zinc-200 flex items-center justify-between">
-                            <span>Dispatched:</span>
-                            <span className="font-bold text-zinc-800">{svc.orders || 0} orders</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="p-10 text-center rounded-xl border border-dashed border-zinc-200 bg-zinc-50/60 text-xs text-zinc-500">
+                        No custom service rates configured yet — platform default catalog rates apply.
+                      </div>
+                    )}
 
                     {/* Platform Split Card */}
-                    <div className="bg-emerald-50/60 rounded-xl border border-emerald-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="bg-emerald-50/50 rounded-xl border border-emerald-200/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
                         <h4 className="font-bold text-xs text-emerald-950 uppercase tracking-wider">Revenue Settlement Split</h4>
                         <p className="text-xs text-emerald-800 mt-0.5">
                           Standard QuickPress Franchise Agreement: Store retains <strong>82% of Order GMV</strong>. Platform technology fee is <strong>18%</strong>.
                         </p>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <div className="text-center px-3 py-1.5 bg-white rounded-lg border border-emerald-200 shadow-2xs">
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <div className="text-center px-3.5 py-2 bg-white rounded-lg border border-emerald-200/90 shadow-2xs">
                           <span className="text-[10px] font-bold text-zinc-400 block uppercase">Partner Share</span>
-                          <span className="text-sm font-bold text-emerald-700">82.0%</span>
+                          <span className="text-sm font-bold text-emerald-700 tabular-nums">82.0%</span>
                         </div>
-                        <div className="text-center px-3 py-1.5 bg-white rounded-lg border border-emerald-200 shadow-2xs">
+                        <div className="text-center px-3.5 py-2 bg-white rounded-lg border border-zinc-200 shadow-2xs">
                           <span className="text-[10px] font-bold text-zinc-400 block uppercase">QuickPress</span>
-                          <span className="text-sm font-bold text-zinc-700">18.0%</span>
+                          <span className="text-sm font-bold text-zinc-700 tabular-nums">18.0%</span>
                         </div>
                       </div>
                     </div>
@@ -1866,8 +2042,8 @@ function PartnersPage() {
                   {/* =========================================================================
                       TAB 4: BANK ACCOUNT & PAYOUTS (STEP 5 OF ONBOARDING)
                   ========================================================================= */}
-                  <TabsContent value="bank" className="space-y-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-100">
+                  <TabsContent value="bank" className="mt-0 space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-100">
                       <div>
                         <h3 className="font-bold text-sm text-zinc-900 flex items-center gap-2">
                           <Landmark className="size-4 text-emerald-600" />
@@ -1877,54 +2053,52 @@ function PartnersPage() {
                           Verified bank account for direct automated settlement transfers via NPCI / IMPS.
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => setWalletModalOpen(true)}
-                          className="h-8.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs"
-                        >
-                          <Wallet className="size-3.5 mr-1.5" />
-                          Transfer Payout / Adjust
-                        </Button>
-                      </div>
+                      <Button
+                        size="sm"
+                        onClick={() => setWalletModalOpen(true)}
+                        className="h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-2xs shrink-0"
+                      >
+                        <Wallet className="size-3.5 mr-1.5" />
+                        Transfer Payout / Adjust
+                      </Button>
                     </div>
 
                     {/* Bank Details Card + Cheque Card */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* Bank Account Details */}
-                      <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4 space-y-2.5">
-                        <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider pb-2 border-b border-zinc-200 flex items-center gap-1.5">
+                      <div className="bg-zinc-50/60 rounded-xl border border-zinc-200/80 p-4 space-y-1">
+                        <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider pb-2 mb-1 border-b border-zinc-200/80 flex items-center gap-1.5">
                           <Building2 className="size-3.5 text-emerald-600" />
                           <span>Settlement Bank Account</span>
                         </h4>
                         <DetailRow label="Bank Name" value={profile.header.bankName || "—"} />
                         <DetailRow label="Account Holder" value={profile.header.accountHolder || profile.header.ownerName} />
-                        <DetailRow label="Account Number" value={profile.header.accountNumber || "—"} />
-                        <DetailRow label="IFSC Code" value={profile.header.ifsc || "—"} />
+                        <DetailRow label="Account Number" value={<span className="font-mono">{profile.header.accountNumber || "—"}</span>} />
+                        <DetailRow label="IFSC Code" value={<span className="font-mono">{profile.header.ifsc || "—"}</span>} />
                         <DetailRow
-                          label="NPCI Live Verification"
-                          value={profile.kyc.bankVerified ? "Verified (NPCI Live) ✓" : "Verified ✓"}
+                          label="NPCI Verification"
+                          value={profile.kyc?.bankVerified ? "Verified (NPCI Live) ✓" : "Pending Verification"}
                         />
                         <DetailRow
-                          label="Available Settlement Balance"
-                          value={`₹${((profile.wallet?.balance ?? profile.wallet?.currentBalance) || 0).toLocaleString("en-IN")}`}
+                          label="Available Balance"
+                          value={<span className="font-bold text-emerald-700 tabular-nums">₹{((profile.wallet?.balance ?? profile.wallet?.currentBalance) || 0).toLocaleString("en-IN")}</span>}
                         />
                       </div>
 
                       {/* Cancelled Cheque / Passbook Image Card */}
-                      <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4 flex flex-col justify-between">
+                      <div className="bg-white rounded-xl border border-zinc-200/90 p-4 flex flex-col justify-between shadow-2xs">
                         <div>
                           <div className="flex items-center justify-between mb-2">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Bank Verification Proof</span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                              Uploaded ✓
+                            <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full border", profile.header.chequePhoto ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-zinc-100 text-zinc-500 border-zinc-200")}>
+                              {profile.header.chequePhoto ? "Uploaded ✓" : "Pending"}
                             </span>
                           </div>
-                          <h5 className="font-bold text-xs text-zinc-900 mb-2">Cancelled Cheque / Bank Passbook Photo</h5>
+                          <h5 className="font-semibold text-xs text-zinc-900 mb-2.5">Cancelled Cheque / Bank Passbook Photo</h5>
 
                           {profile.header.chequePhoto ? (
                             <div
-                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-900 cursor-pointer shadow-xs"
+                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-950 cursor-pointer"
                               onClick={() => setLightboxImage({ src: profile.header.chequePhoto!, title: "Cancelled Cheque / Passbook Proof" })}
                             >
                               <img
@@ -1932,26 +2106,26 @@ function PartnersPage() {
                                 alt="Cancelled Cheque"
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                               />
-                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-bold gap-1.5">
+                              <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-semibold gap-1.5">
                                 <Eye className="size-4" />
                                 <span>Zoom Bank Proof</span>
                               </div>
                             </div>
                           ) : (
-                            <div className="aspect-[16/9] rounded-lg border border-dashed border-zinc-300 bg-white flex flex-col items-center justify-center text-zinc-400 text-xs">
+                            <div className="aspect-[16/9] rounded-lg border border-dashed border-zinc-200 bg-zinc-50 flex flex-col items-center justify-center text-zinc-400 text-xs">
                               <FileText className="size-6 text-zinc-300 mb-1" />
                               <span>No Bank Document Uploaded</span>
                             </div>
                           )}
                         </div>
 
-                        <div className="pt-2 mt-2 border-t border-zinc-200 flex items-center justify-between text-[11px]">
-                          <span className="text-zinc-500 font-mono">Proof: {profile.header.bankName || "Bank Verification Proof"}</span>
+                        <div className="pt-2.5 mt-2.5 border-t border-zinc-100 flex items-center justify-between text-[11px]">
+                          <span className="text-zinc-500 font-mono">Bank: {profile.header.bankName || "—"}</span>
                           {profile.header.chequePhoto && (
                             <button
                               type="button"
                               onClick={() => setLightboxImage({ src: profile.header.chequePhoto!, title: "Cancelled Cheque Proof" })}
-                              className="text-emerald-700 hover:text-emerald-800 font-bold hover:underline"
+                              className="text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer"
                             >
                               View Full Size
                             </button>
@@ -1961,21 +2135,22 @@ function PartnersPage() {
                     </div>
 
                     {/* Settlements Table */}
-                    <div className="space-y-2 pt-2">
+                    <div className="space-y-2.5 pt-2">
                       <div className="flex items-center justify-between">
-                        <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider">
+                        <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider">
                           Settlement Transfers &amp; UTR Bank Ledger
                         </h4>
                         <span className="text-xs text-zinc-500 font-mono">
-                          Bank: {profile.header.bankName} ({profile.header.accountNumber})
+                          Account: {profile.header.accountNumber || "—"}
                         </span>
                       </div>
                       <DataTable
                         headers={["Settlement ID", "UTR / Bank Reference", "Amount", "Orders Count", "Payout Status", "Transfer Date"]}
-                        rows={profile.settlements.map((s) => [
+                        emptyMessage="No settlement transfers recorded for this partner yet."
+                        rows={(profile.settlements ?? []).map((s: any) => [
                           <span key="id" className="font-mono font-bold text-xs">{s.id}</span>,
                           <span key="utr" className="font-mono text-xs text-zinc-600">{s.utr || s.paymentReference}</span>,
-                          <span key="amt" className="font-bold text-xs text-emerald-700">₹{(s.amount || 0).toLocaleString("en-IN")}</span>,
+                          <span key="amt" className="font-bold text-xs text-emerald-700 tabular-nums">₹{(s.amount || 0).toLocaleString("en-IN")}</span>,
                           <span key="cnt" className="text-xs text-zinc-600">{s.ordersCount || s.ordersIncluded || 1} orders</span>,
                           <span key="st" className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">{s.status}</span>,
                           <span key="d" className="text-[10px] text-zinc-500">{s.date || s.createdAt}</span>,
@@ -1987,8 +2162,8 @@ function PartnersPage() {
                   {/* =========================================================================
                       TAB 5: SLA AGREEMENT & E-SIGNATURE (STEP 6 OF ONBOARDING)
                   ========================================================================= */}
-                  <TabsContent value="agreement" className="space-y-6">
-                    <div className="pb-3 border-b border-zinc-100">
+                  <TabsContent value="agreement" className="mt-0 space-y-6">
+                    <div className="pb-4 border-b border-zinc-100">
                       <h3 className="font-bold text-sm text-zinc-900 flex items-center gap-2">
                         <FileCheck2 className="size-4 text-emerald-600" />
                         <span>Signed SLA Franchise Agreement &amp; Digital Signature</span>
@@ -2000,13 +2175,13 @@ function PartnersPage() {
 
                     {/* Action Required: Agreement Pending Partner Signature */}
                     {!(profile.header.agreementStatus === "APPROVED" || profile.agreement?.signed || Boolean(profile.header.signatureUrl)) && (
-                      <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-950 shadow-xs">
+                      <div className="p-4 bg-amber-50/70 border border-amber-200/80 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-950">
                         <div className="flex items-start gap-2.5">
-                          <AlertTriangle className="size-5 text-amber-600 shrink-0 mt-0.5" />
+                          <AlertTriangle className="size-4.5 text-amber-600 shrink-0 mt-0.5" />
                           <div>
-                            <span className="font-black text-amber-950 block">Master Merchant SLA Agreement Pending Partner Signature</span>
-                            <span className="text-[11px] text-amber-800">
-                              Invitation email sent to <strong>{profile.header.email || "partner email"}</strong>. Store cannot be approved until partner reviews and signs agreement.
+                            <span className="font-bold text-zinc-900 block">Master Merchant SLA Agreement Pending Partner Signature</span>
+                            <span className="text-[11px] text-zinc-700">
+                              Invitation sent to <strong>{profile.header.email || "partner email"}</strong>. Store cannot be approved until partner signs the agreement.
                             </span>
                           </div>
                         </div>
@@ -2014,7 +2189,7 @@ function PartnersPage() {
                           size="sm"
                           disabled={resendAgreementMutation.isPending}
                           onClick={() => selectedId && resendAgreementMutation.mutate(selectedId)}
-                          className="h-8.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 shadow-xs"
+                          className="h-8 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shrink-0"
                         >
                           <Send className="size-3.5 mr-1.5" />
                           {resendAgreementMutation.isPending ? "Sending..." : "Resend Agreement Email"}
@@ -2022,29 +2197,29 @@ function PartnersPage() {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* Agreement Details Card */}
-                      <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4 space-y-3">
-                        <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider pb-2 border-b border-zinc-200 flex items-center gap-1.5">
+                      <div className="bg-zinc-50/60 rounded-xl border border-zinc-200/80 p-4 space-y-2">
+                        <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider pb-2 border-b border-zinc-200/80 flex items-center gap-1.5">
                           <ShieldCheck className="size-3.5 text-emerald-600" />
                           <span>Legal Contract Specifications</span>
                         </h4>
-                        <DetailRow label="Signer Name" value={profile.kyc.signedByName || profile.header.ownerName} />
-                        <DetailRow label="Agreement Version" value={profile.kyc.agreementVersion || "QP-SLA-2026-v4.2"} />
-                        <DetailRow label="Signing Timestamp" value={formatTimestamp(profile.kyc.signedAt || profile.header.signedAt)} />
+                        <DetailRow label="Signer Name" value={profile.kyc?.signedByName || profile.header.ownerName} />
+                        <DetailRow label="Agreement Version" value={<span className="font-mono">{profile.kyc?.agreementVersion || "QP-SLA-2026-v4.2"}</span>} />
+                        <DetailRow label="Signing Timestamp" value={formatTimestamp(profile.kyc?.signedAt || profile.header.signedAt)} />
                         <DetailRow
                           label="Legal Status"
                           value={
                             profile.header.agreementStatus === "APPROVED" || profile.agreement?.signed || Boolean(profile.header.signatureUrl)
                               ? "Executed & Legally Binding ✓"
-                              : "Pending Merchant Signature ⚠️"
+                              : "Pending Merchant Signature"
                           }
                         />
-                        <DetailRow label="Franchise Code" value={`QP-FRANCHISE-${profile.header.id}`} />
-                        <DetailRow label="Platform Revenue Split" value="82% Partner / 18% QuickPress" />
+                        <DetailRow label="Franchise Code" value={<span className="font-mono">QP-FRANCHISE-{profile.header.id}</span>} />
+                        <DetailRow label="Revenue Split" value="82% Partner / 18% QuickPress" />
 
-                        <div className="p-3 bg-white rounded-lg border border-zinc-200 text-[11px] text-zinc-600 mt-2 space-y-1">
-                          <p className="font-bold text-zinc-900">Key Terms Agreed by Store:</p>
+                        <div className="p-3 bg-white rounded-lg border border-zinc-200/80 text-[11px] text-zinc-600 mt-2 space-y-1">
+                          <p className="font-semibold text-zinc-900">Key Terms Agreed by Store:</p>
                           <ul className="list-disc pl-4 space-y-0.5 text-zinc-600">
                             <li>Strict compliance with 24h standard turnaround SLA.</li>
                             <li>Professional garment handling and damage liability cover.</li>
@@ -2054,25 +2229,25 @@ function PartnersPage() {
                       </div>
 
                       {/* E-Signature Canvas Card */}
-                      <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4 flex flex-col justify-between">
+                      <div className="bg-white rounded-xl border border-zinc-200/90 p-4 flex flex-col justify-between shadow-2xs">
                         <div>
                           <div className="flex items-center justify-between mb-2">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Electronic Signature</span>
                             {profile.header.agreementStatus === "APPROVED" || profile.agreement?.signed || Boolean(profile.header.signatureUrl) ? (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 Digitally Signed ✓
                               </span>
                             ) : (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                                Pending Partner Signature
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                                Pending Signature
                               </span>
                             )}
                           </div>
-                          <h5 className="font-bold text-xs text-zinc-900 mb-2">Authorized Representative E-Signature</h5>
+                          <h5 className="font-semibold text-xs text-zinc-900 mb-2.5">Authorized Representative E-Signature</h5>
 
                           {profile.header.signatureUrl ? (
                             <div
-                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-300 bg-white cursor-pointer shadow-2xs p-3 flex items-center justify-center"
+                              className="group relative aspect-[16/9] rounded-lg overflow-hidden border border-zinc-200 bg-zinc-50 cursor-pointer p-3 flex items-center justify-center"
                               onClick={() => setLightboxImage({ src: profile.header.signatureUrl!, title: `E-Signature — ${profile.header.ownerName}` })}
                             >
                               <img
@@ -2080,26 +2255,26 @@ function PartnersPage() {
                                 alt="Digital Signature"
                                 className="max-h-full max-w-full object-contain filter contrast-125 group-hover:scale-105 transition-transform duration-200"
                               />
-                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-bold gap-1.5">
+                              <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-xs font-semibold gap-1.5">
                                 <Eye className="size-4" />
                                 <span>Zoom E-Signature</span>
                               </div>
                             </div>
                           ) : (
-                            <div className="aspect-[16/9] rounded-lg border border-dashed border-zinc-300 bg-white flex flex-col items-center justify-center text-zinc-400 text-xs">
+                            <div className="aspect-[16/9] rounded-lg border border-dashed border-zinc-200 bg-zinc-50 flex flex-col items-center justify-center text-zinc-400 text-xs">
                               <FileText className="size-6 text-zinc-300 mb-1" />
                               <span>No Digital Signature Found</span>
                             </div>
                           )}
                         </div>
 
-                        <div className="pt-2 mt-2 border-t border-zinc-200 flex items-center justify-between text-[11px]">
-                          <span className="text-zinc-600 font-mono">Signer: {profile.kyc.signedByName || profile.header.ownerName}</span>
+                        <div className="pt-2.5 mt-2.5 border-t border-zinc-100 flex items-center justify-between text-[11px]">
+                          <span className="text-zinc-600 font-mono">Signer: {profile.kyc?.signedByName || profile.header.ownerName}</span>
                           {profile.header.signatureUrl && (
                             <button
                               type="button"
                               onClick={() => setLightboxImage({ src: profile.header.signatureUrl!, title: `E-Signature — ${profile.header.ownerName}` })}
-                              className="text-emerald-700 hover:text-emerald-800 font-bold hover:underline"
+                              className="text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer"
                             >
                               Inspect Signature
                             </button>
@@ -2112,40 +2287,41 @@ function PartnersPage() {
                   {/* =========================================================================
                       TAB 6: ORDERS & DISPATCH LEDGER
                   ========================================================================= */}
-                  <TabsContent value="orders" className="space-y-5">
+                  <TabsContent value="orders" className="mt-0 space-y-5">
                     {/* Orders Status KPI row */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200">
-                        <span className="text-[10px] font-bold uppercase text-zinc-400">Total Orders Received</span>
-                        <div className="text-lg font-bold text-zinc-900 mt-0.5">{profile.orders.length}</div>
+                      <div className="p-3.5 bg-zinc-50/60 rounded-xl border border-zinc-200/80">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Total Received</span>
+                        <div className="text-lg font-bold text-zinc-900 mt-1 tabular-nums">{(profile.orders ?? []).length}</div>
                       </div>
-                      <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200">
-                        <span className="text-[10px] font-bold uppercase text-zinc-400">Delivered Successfully</span>
-                        <div className="text-lg font-bold text-emerald-700 mt-0.5">{profile.overview.completedOrders}</div>
+                      <div className="p-3.5 bg-zinc-50/60 rounded-xl border border-zinc-200/80">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Delivered</span>
+                        <div className="text-lg font-bold text-emerald-700 mt-1 tabular-nums">{profile.overview?.completedOrders ?? 0}</div>
                       </div>
-                      <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200">
-                        <span className="text-[10px] font-bold uppercase text-zinc-400">In-Flight / Active</span>
-                        <div className="text-lg font-bold text-amber-700 mt-0.5">{profile.overview.activeOrders}</div>
+                      <div className="p-3.5 bg-zinc-50/60 rounded-xl border border-zinc-200/80">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">In-Flight / Active</span>
+                        <div className="text-lg font-bold text-amber-700 mt-1 tabular-nums">{profile.overview?.activeOrders ?? 0}</div>
                       </div>
-                      <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200">
-                        <span className="text-[10px] font-bold uppercase text-zinc-400">Cancelled / Rejected</span>
-                        <div className="text-lg font-bold text-rose-700 mt-0.5">{profile.overview.cancelledOrders}</div>
+                      <div className="p-3.5 bg-zinc-50/60 rounded-xl border border-zinc-200/80">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Cancelled / Rejected</span>
+                        <div className="text-lg font-bold text-rose-700 mt-1 tabular-nums">{profile.overview?.cancelledOrders ?? 0}</div>
                       </div>
                     </div>
 
                     {/* Orders Table */}
                     <DataTable
                       headers={["Order Code", "Customer", "Services & Items", "Total Amount", "Partner Share (82%)", "Commission (18%)", "Status", "Rider", "Order Date"]}
-                      rows={profile.orders.map((o) => [
+                      emptyMessage="No orders placed with this store node yet."
+                      rows={(profile.orders ?? []).map((o: any) => [
                         <span key="id" className="font-mono font-bold text-xs text-emerald-700">#{o.id}</span>,
                         <span key="cust" className="font-semibold text-xs text-zinc-900">{o.customer || o.customerName}</span>,
                         <span key="svc" className="text-xs text-zinc-600">{o.services} ({o.itemsCount || 1} items)</span>,
-                        <span key="amt" className="font-bold text-xs text-zinc-900">₹{(o.amount || o.totalAmount || 0).toLocaleString("en-IN")}</span>,
-                        <span key="earn" className="font-bold text-xs text-emerald-700">₹{(o.partnerEarnings || 0).toLocaleString("en-IN")}</span>,
-                        <span key="comm" className="font-semibold text-xs text-zinc-500">₹{(o.commission || 0).toLocaleString("en-IN")}</span>,
+                        <span key="amt" className="font-bold text-xs text-zinc-900 tabular-nums">₹{(o.amount || o.totalAmount || 0).toLocaleString("en-IN")}</span>,
+                        <span key="earn" className="font-bold text-xs text-emerald-700 tabular-nums">₹{(o.partnerEarnings || 0).toLocaleString("en-IN")}</span>,
+                        <span key="comm" className="font-semibold text-xs text-zinc-500 tabular-nums">₹{(o.commission || 0).toLocaleString("en-IN")}</span>,
                         <span key="st" className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-zinc-100 text-zinc-800">{o.status}</span>,
                         <span key="rider" className="text-xs text-zinc-500">{o.rider}</span>,
-                        <span key="date" className="text-[10px] text-zinc-400">{o.createdAt}</span>,
+                        <span key="date" className="text-[10px] text-zinc-400 font-mono">{o.createdAt}</span>,
                       ])}
                     />
                   </TabsContent>
@@ -2153,16 +2329,17 @@ function PartnersPage() {
                   {/* =========================================================================
                       TAB 7: ACTIVITY, AUDIT & INTERNAL NOTES
                   ========================================================================= */}
-                  <TabsContent value="activity" className="space-y-6">
+                  <TabsContent value="activity" className="mt-0 space-y-6">
                     {/* Live Online & Operating Status Card */}
-                    <div className="p-4 bg-zinc-50 rounded-xl border border-zinc-200">
+                    <div className="p-4 bg-zinc-50/60 rounded-xl border border-zinc-200/80">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
                           <div className="flex items-center gap-2">
                             <span
-                              className={`size-2.5 rounded-full ${
+                              className={cn(
+                                "size-2.5 rounded-full",
                                 profile.header.isOnline || profile.header.isOpen ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"
-                              }`}
+                              )}
                             />
                             <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider">
                               Store Online Status &amp; Session Telemetry
@@ -2171,43 +2348,45 @@ function PartnersPage() {
                           <p className="text-xs text-zinc-500 mt-1">
                             Status: <strong className={profile.header.isOnline || profile.header.isOpen ? "text-emerald-700" : "text-zinc-600"}>
                               {profile.header.isOnline || profile.header.isOpen ? "Online & Open for Dispatch" : "Offline / Store Closed"}
-                            </strong> • Operating Hours: {profile.header.operationalHours || "08:00 AM - 09:00 PM"}
+                            </strong> • Hours: {profile.header.operationalHours || "09:00 AM - 09:00 PM"}
                           </p>
                         </div>
-                        <div className="text-right">
-                          <span className="text-[10px] font-bold text-zinc-400 uppercase block">Last Active Session Ping</span>
-                          <span className="text-xs font-mono font-bold text-zinc-900">{formatTimestamp(profile.header.lastLoginTimestamp || profile.header.lastActive)}</span>
+                        <div className="sm:text-right">
+                          <span className="text-[10px] font-bold text-zinc-400 uppercase block">Last Active Ping</span>
+                          <span className="text-xs font-mono font-semibold text-zinc-900">{formatTimestamp(profile.header.lastLoginTimestamp || profile.header.lastActive)}</span>
                         </div>
                       </div>
                     </div>
 
                     {/* Timeline List */}
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Activity className="size-4 text-emerald-600" />
                           <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider">Store Event Timeline</h4>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                            {profile.activity?.length || 0} Events
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                            {(profile.activity ?? []).length} Events
                           </span>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
                           {[
-                            { id: "all", label: `All (${profile.activity?.length || 0})` },
-                            { id: "orders", label: `Orders (${profile.activity?.filter((a) => a.category === "orders").length || 0})` },
-                            { id: "store_status", label: `Status (${profile.activity?.filter((a) => a.category === "store_status").length || 0})` },
-                            { id: "finance", label: `Finance (${profile.activity?.filter((a) => a.category === "finance").length || 0})` },
-                            { id: "kyc", label: `KYC (${profile.activity?.filter((a) => a.category === "kyc").length || 0})` },
+                            { id: "all", label: `All (${(profile.activity ?? []).length})` },
+                            { id: "orders", label: `Orders (${(profile.activity ?? []).filter((a: any) => a.category === "orders").length})` },
+                            { id: "store_status", label: `Status (${(profile.activity ?? []).filter((a: any) => a.category === "store_status").length})` },
+                            { id: "finance", label: `Finance (${(profile.activity ?? []).filter((a: any) => a.category === "finance").length})` },
+                            { id: "kyc", label: `KYC (${(profile.activity ?? []).filter((a: any) => a.category === "kyc").length})` },
                           ].map((btn) => (
                             <button
                               key={btn.id}
+                              type="button"
                               onClick={() => setActivityCategoryFilter(btn.id)}
-                              className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${
+                              className={cn(
+                                "px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer",
                                 activityCategoryFilter === btn.id
-                                  ? "bg-emerald-600 text-white shadow-xs"
-                                  : "bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100"
-                              }`}
+                                  ? "bg-emerald-600 text-white shadow-2xs"
+                                  : "bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900"
+                              )}
                             >
                               {btn.label}
                             </button>
@@ -2216,18 +2395,18 @@ function PartnersPage() {
                       </div>
 
                       <div className="space-y-2.5">
-                        {profile.activity && profile.activity.length > 0 ? (
-                          profile.activity
-                            .filter((act) => activityCategoryFilter === "all" || act.category === activityCategoryFilter)
-                            .map((act) => (
-                              <div key={act.id} className="p-3 bg-white border border-zinc-200 rounded-xl flex items-start gap-3 hover:border-emerald-200 transition-colors">
-                                <div className="size-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0 mt-0.5">
+                        {(profile.activity ?? []).length > 0 ? (
+                          (profile.activity ?? [])
+                            .filter((act: any) => activityCategoryFilter === "all" || act.category === activityCategoryFilter)
+                            .map((act: any) => (
+                              <div key={act.id} className="p-3.5 bg-white border border-zinc-200/90 rounded-xl flex items-start gap-3 hover:border-emerald-200 transition-colors">
+                                <div className="size-8 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shrink-0 mt-0.5">
                                   <Activity className="size-4" />
                                 </div>
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center justify-between gap-2 flex-wrap">
                                     <div className="flex items-center gap-2">
-                                      <h5 className="font-bold text-xs text-zinc-900">{act.title || act.event}</h5>
+                                      <h5 className="font-semibold text-xs text-zinc-900">{act.title || act.event}</h5>
                                       {act.orderCode && (
                                         <span className="font-mono text-[10px] font-bold bg-zinc-100 text-zinc-700 px-1.5 py-0.5 rounded">
                                           #{act.orderCode}
@@ -2246,7 +2425,7 @@ function PartnersPage() {
                               </div>
                             ))
                         ) : (
-                          <div className="p-8 text-center bg-zinc-50 rounded-xl border border-zinc-200 text-zinc-500 text-xs">
+                          <div className="p-8 text-center bg-zinc-50 rounded-xl border border-zinc-200/80 text-zinc-500 text-xs">
                             No activity events recorded for this store yet.
                           </div>
                         )}
@@ -2254,8 +2433,8 @@ function PartnersPage() {
                     </div>
 
                     {/* Internal Notes */}
-                    <div className="p-4 bg-zinc-50 rounded-xl border border-zinc-200 space-y-3">
-                      <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider">Add Internal Admin Audit Note</h4>
+                    <div className="p-4 bg-zinc-50/60 rounded-xl border border-zinc-200/80 space-y-3">
+                      <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider">Add Internal Admin Audit Note</h4>
                       <div className="flex gap-2">
                         <Input
                           value={newNoteText}
@@ -2267,16 +2446,16 @@ function PartnersPage() {
                           size="sm"
                           disabled={!newNoteText.trim() || noteMutation.isPending}
                           onClick={() => selectedId && newNoteText.trim() && noteMutation.mutate({ id: selectedId, note: newNoteText.trim() })}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 rounded-xl"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0 rounded-lg"
                         >
                           Save Note
                         </Button>
                       </div>
 
-                      {profile.internalNotes && profile.internalNotes.length > 0 && (
+                      {(profile.internalNotes ?? []).length > 0 && (
                         <div className="space-y-2 pt-2">
-                          {profile.internalNotes.map((n) => (
-                            <div key={n.id} className="p-3 bg-white rounded-lg border border-zinc-200 text-xs">
+                          {(profile.internalNotes ?? []).map((n: any) => (
+                            <div key={n.id} className="p-3 bg-white rounded-lg border border-zinc-200/80 text-xs">
                               <p className="text-zinc-800 font-medium">{n.note}</p>
                               <p className="text-[10px] text-zinc-400 mt-1 font-mono">{n.author} • {n.at}</p>
                             </div>
@@ -2286,19 +2465,21 @@ function PartnersPage() {
                     </div>
 
                     {/* Immutable Audit Trail */}
-                    <div className="space-y-2">
-                      <h4 className="font-bold text-xs text-zinc-900 uppercase tracking-wider">Immutable Security &amp; Admin Audit Trail</h4>
+                    <div className="space-y-2.5">
+                      <h4 className="font-bold text-[11px] text-zinc-500 uppercase tracking-wider">Immutable Security &amp; Admin Audit Trail</h4>
                       <DataTable
                         headers={["Admin Actor", "Action", "Details", "Timestamp"]}
-                        rows={profile.auditLogs.map((a) => [
-                          <span key="act" className="font-bold text-xs text-zinc-900">{a.actor}</span>,
+                        emptyMessage="No security or admin audit events recorded yet."
+                        rows={(profile.auditLogs ?? []).map((a: any) => [
+                          <span key="act" className="font-bold text-xs text-zinc-900">{a.actor || a.admin || "System"}</span>,
                           <span key="ac" className="font-semibold text-xs text-emerald-700">{a.action}</span>,
-                          <span key="dt" className="text-xs text-zinc-600">{a.details}</span>,
-                          <span key="ts" className="text-[10px] text-zinc-400 font-mono">{a.timestamp}</span>,
+                          <span key="dt" className="text-xs text-zinc-600">{a.details || a.reason || "—"}</span>,
+                          <span key="ts" className="text-[10px] text-zinc-400 font-mono">{a.timestamp || a.at}</span>,
                         ])}
                       />
                     </div>
                   </TabsContent>
+                  </div>
                 </Tabs>
               </div>
             </div>

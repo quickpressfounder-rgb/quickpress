@@ -90,23 +90,41 @@ function PartnerSplashScreen() {
       router.preloadRoute({ to: initialTarget as any });
     } catch {}
 
-    // Splash screen open to close display duration (1.2 seconds)
-    const fadeTimer = setTimeout(() => {
-      if (!cancelled) setClosing(true);
-    }, 1200);
+    let didNavigate = false;
+    const go = (target: string) => {
+      if (cancelled || didNavigate) return;
+      didNavigate = true;
+      setClosing(true);
+      // Navigate immediately after triggering exit fade so white canvas is never exposed mid-load
+      navigate({ to: target as any, replace: true });
+    };
+
+    // Hard safety fallback so splash can NEVER hang on white screen under slow mobile networks
+    const safetyTimer = setTimeout(() => {
+      go(initialTarget);
+    }, 2200);
+
+    // Race network session validation against a fast 900ms cap; fall back to cached session if slower
+    const restoreWithCap = Promise.race([
+      restorePartnerSession().catch(() => sess),
+      new Promise<any>((res) => setTimeout(() => res(sess), 900)),
+    ]);
 
     Promise.all([
-      restorePartnerSession().catch(() => sess),
-      new Promise((res) => setTimeout(res, 1500)),
-    ]).then(([restored]) => {
-      if (cancelled) return;
-      const finalTarget = computeTargetRoute(restored || sess);
-      navigate({ to: finalTarget as any, replace: true });
-    });
+      restoreWithCap,
+      new Promise((res) => setTimeout(res, 750)),
+    ])
+      .then(([restored]) => {
+        const finalTarget = computeTargetRoute(restored || sess);
+        go(finalTarget);
+      })
+      .catch(() => {
+        go(initialTarget);
+      });
 
     return () => {
       cancelled = true;
-      clearTimeout(fadeTimer);
+      clearTimeout(safetyTimer);
     };
   }, [navigate, router]);
 

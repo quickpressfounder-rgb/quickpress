@@ -1,5 +1,24 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 140)
+
+### Admin Partner 360° Crash Fix + Senior UI/UX Redesign & Partner APK v1.0.10 White-Screen Fix
+
+1. **Admin Store 360° (`/partners?id=...`) Crash Fix & Clean Enterprise Redesign (`admin-frontend/src/routes/partners.tsx`):**
+   - **Root Cause Fixed:** `PartnersPage` crashed with `Cannot read properties of undefined (reading 'map')` when partial `fetchPartner360` responses or the `selectedPartner` loading fallback omitted array properties (`settlements`, `auditLogs`, `services`, `orders`, `internalNotes`, `activity`, `documents`, `notifications`, `pricing`, `ratings.reviews`).
+   - **Fix Applied:** Hardened both `raw360` and `selectedPartner` branches of `profile` `useMemo` with strict `Array.isArray(...)` normalization (including adding missing `settlements`, `auditLogs`, and `activity` fields to the fallback), and guarded all `.map()` / `.length` call sites across all 7 tabs with null-safe fallbacks.
+   - **Senior Enterprise UI/UX Redesign:** Rebuilt Store 360° around a clean Stripe/Linear-inspired Zinc + Emerald visual hierarchy: crisp breadcrumb & live sync bar, balanced Store Hero card with non-squished inline metadata, copyable Store Node ID chip, grouped action toolbar, structured pending-KYC verification strip, harmonized 5-column KPI strip with icon badges and `tabular-nums`, and a clean single-row scrollable underline tab bar (`KYC & Owner`, `Facility & Specs`, `Services`, `Bank & Payouts`, `SLA Agreement`, `Orders Ledger`, `Activity & Notes`) plus full plant capacity specs and empty states.
+   - **Verification:** `NITRO_PRESET=node-server npm run build` succeeded (`3.01s`); headless Chromium test with mocked partial `/api/admin/partners/{id}/360` (missing arrays) verified `hasCrash: false`, `storeHeroPresent: true`, all 7 tabs clickable (`ok`), and zero uncaught JS exceptions.
+
+2. **Partner Android APK White-Screen Root Cause Fix & `v1.0.10` Signed Release (`partner-frontend`):**
+   - **Root Cause Fixed:** `PartnerSplashScreen` (`partner-frontend/src/routes/index.tsx`) faded `<main>` to `opacity: 0` after `1200ms` (exposing the underlying `bg-white` container as a blank white screen) while `Promise.all([restorePartnerSession(), 1500ms])` could stall navigation up to 15–35s on mobile TLS/network cold boot; additionally, `RootComponent` lacked a top-level React ErrorBoundary around global providers (`LanguageProvider` / `PartnerProvider` / `PartnerOrdersProvider`), and Vite 8 used newer default syntax targets.
+   - **Fixes Applied:**
+     - `partner-frontend/src/routes/index.tsx`: Replaced blocking `Promise.all` with a fast `900ms` capped `Promise.race`, `2200ms` hard safety fallback timer, and exit transition triggered only right as navigation executes so `<main>` never exposes a blank white canvas while waiting on network requests.
+     - `partner-frontend/src/routes/__root.tsx`: Added top-level `PartnerRootErrorBoundary` wrapping `QueryClientProvider` / `LanguageProvider` / `Partner*Provider` with 1-tap `Reload App` & `Reset Session & Login` recovery actions.
+     - `partner-frontend/vite.config.ts`: Set explicit `build.target: ["es2020", "chrome87", "safari14"]` for broad Android System WebView compatibility.
+     - `partner-frontend/package.json` & `partner-frontend/android/app/build.gradle`: Bumped to `versionCode 10`, `versionName "1.0.10"`.
+   - **Verification:** `node scripts/verify-i18n.mjs` (`10` locales, `2,685` keys each, `0` errors), `npx tsc --noEmit -p tsconfig.typecheck.json` (`0` errors), `NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build` + `generate_index_html`, headless Chromium boot test across 4 scenarios (`fresh_unlogged`, `approved_partner_hi`, `pending_partner_hi`, `unonboarded_partner_hi` — all navigated off `/` cleanly with `ERRORS: []`), signed release APK built via `./gradlew clean assembleRelease`, verified with `zipalign`, `apksigner` (`v2: true`, `v3: true`), and `aapt dump badging`, copied to `apks/QuickPress-Partner.apk` & `website/public/apks/QuickPress-Partner.apk`, and uploaded to EC2 (`/var/www/quickpress/website/apks/QuickPress-Partner.apk`).
+
 ## Session: December 6, 2026 (Part 139)
 
 ### Temporary Controlled `706513` OTP Fallback Until Meta WhatsApp Number Connects
