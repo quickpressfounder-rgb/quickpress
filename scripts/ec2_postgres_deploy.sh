@@ -270,7 +270,13 @@ fi
 echo "✅ Restart Persistence Test PASSED ($AFTER_ROWS rows intact)."
 
 # 11. Install daily backup (02:30) and 2-min watchdog crons idempotently
-(crontab -l 2>/dev/null | grep -v "backup_postgres.sh" | grep -v "db_watchdog.sh"; \
-  echo "30 2 * * * PG_USER=quickpress_app PG_DB=quickpress /home/ubuntu/quickpress/scripts/backup_postgres.sh >> /home/ubuntu/quickpress-data/backups/backup.log 2>&1"; \
-  echo "*/2 * * * * /home/ubuntu/quickpress/scripts/db_watchdog.sh >> /home/ubuntu/quickpress-data/backups/watchdog.log 2>&1") | crontab -
+EXISTING_CRON="$((crontab -l 2>/dev/null || true) | grep -v "backup_postgres.sh" | grep -v "db_watchdog.sh" || true)"
+{
+  if [ -n "$EXISTING_CRON" ]; then
+    printf '%s\n' "$EXISTING_CRON"
+  fi
+  echo "30 2 * * * PG_USER=quickpress_app PG_DB=quickpress bash /home/ubuntu/quickpress/scripts/backup_postgres.sh >> /home/ubuntu/quickpress-data/backups/backup.log 2>&1"
+  echo "*/2 * * * * bash /home/ubuntu/quickpress/scripts/db_watchdog.sh >> /home/ubuntu/quickpress-data/backups/watchdog.log 2>&1"
+} | crontab -
+echo "✅ Installed daily backup & 2-min DB watchdog cron jobs."
 
