@@ -38,9 +38,15 @@ async def _connect(url: str) -> asyncpg.Connection:
 
 
 async def _ensure_target_schema(target_url: str) -> None:
-    backend_dir = Path(__file__).resolve().parent.parent / "backend-python"
-    if str(backend_dir) not in sys.path:
-        sys.path.insert(0, str(backend_dir))
+    root_candidates = [
+        Path.cwd(),
+        Path("/app"),
+        Path(__file__).resolve().parent.parent / "backend-python",
+        Path(__file__).resolve().parent.parent,
+    ]
+    for candidate in root_candidates:
+        if (candidate / "app").is_dir() and str(candidate) not in sys.path:
+            sys.path.insert(0, str(candidate))
     from app.db.supabase_client import SupabaseDatabase
 
     db = SupabaseDatabase(target_url)
