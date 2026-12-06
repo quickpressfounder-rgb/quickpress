@@ -43,6 +43,7 @@ interface ToastState {
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageType>("home");
   const [blogSlug, setBlogSlug] = useState<string>("");
+  const [careerJobSlug, setCareerJobSlug] = useState<string>("");
   const [partnerStoreId, setPartnerStoreId] = useState<string>("");
   const [cityServiceFocus, setCityServiceFocus] = useState<"laundry" | "dry-cleaning" | "steam-iron" | "shoe-cleaning">("laundry");
   const [selectedCityName, setSelectedCityName] = useState<string>("All India");
@@ -160,7 +161,17 @@ export default function App() {
         return;
       }
 
+      const careerPathMatch =
+        rawPath.match(/^(?:careers|work-with-us|jobs)\/([^/?#]+)/i) ||
+        rawHash.match(/^(?:careers|work-with-us|jobs)\/([^/?#]+)/i);
+      if (careerPathMatch && careerPathMatch[1]) {
+        setCareerJobSlug(decodeURIComponent(careerPathMatch[1]));
+        setCurrentPage("careers");
+        return;
+      }
+
       if (target === "careers" || target === "work-with-us" || target === "jobs" || target === "workwithus") {
+        setCareerJobSlug("");
         setCurrentPage("careers");
         return;
       }
@@ -255,7 +266,7 @@ export default function App() {
   }, [currentPage]);
 
   useEffect(() => {
-    if (currentPage === "blog") return;
+    if (currentPage === "blog" || (currentPage === "careers" && careerJobSlug)) return;
     const seoByPage: Partial<Record<PageType, { title: string; description: string; path: string }>> = {
       home: {
         title: "QuickPress — India's Fastest 24-Hour Laundry & Dry Cleaning Network",
@@ -324,11 +335,12 @@ export default function App() {
         canonicalPath: meta.path,
       });
     }
-  }, [currentPage, seoOverrides]);
+  }, [currentPage, seoOverrides, careerJobSlug]);
 
   const navigateTo = (page: PageType) => {
     setCurrentPage(page);
     if (page !== "blog") setBlogSlug("");
+    if (page !== "careers") setCareerJobSlug("");
     const routePathMap: Partial<Record<PageType, string>> = {
       home: "/",
       blog: "/blog",
@@ -459,6 +471,14 @@ export default function App() {
 
           {currentPage === "careers" && (
             <CareersPage
+              initialJobSlug={careerJobSlug}
+              onJobSlugChange={(nextSlug) => {
+                setCareerJobSlug(nextSlug);
+                const targetUrl = nextSlug ? `/careers/${encodeURIComponent(nextSlug)}` : "/careers";
+                if (window.location.pathname !== targetUrl) {
+                  window.history.pushState(null, "", targetUrl);
+                }
+              }}
               onNavigate={navigateTo}
               onOpenModal={handleOpenModal}
             />

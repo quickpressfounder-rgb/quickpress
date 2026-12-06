@@ -15,7 +15,7 @@ from __future__ import annotations
 import html
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from app.db.client import database
@@ -246,6 +246,103 @@ def iso_date_only(value: Optional[str]) -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+def slugify_career_job(job: Dict[str, Any]) -> str:
+    raw = str(job.get("slug") or "").strip() or str(job.get("title") or "").strip()
+    cleaned = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
+    if cleaned:
+        return cleaned
+    fallback_id = str(job.get("id") or job.get("_id") or "role").strip()
+    return re.sub(r"[^a-z0-9]+", "-", fallback_id.lower()).strip("-") or "role"
+
+
+def _map_employment_type(raw_type: Optional[str]) -> str:
+    norm = (raw_type or "").strip().lower()
+    if "part" in norm:
+        return "PART_TIME"
+    if "contract" in norm or "freelance" in norm:
+        return "CONTRACTOR"
+    if "intern" in norm:
+        return "INTERN"
+    if "temp" in norm:
+        return "TEMPORARY"
+    return "FULL_TIME"
+
+
+def _compute_valid_through(date_posted_yyyy_mm_dd: str, explicit_valid_through: Optional[str]) -> str:
+    if explicit_valid_through and len(str(explicit_valid_through).strip()) >= 10:
+        return iso_date_only(str(explicit_valid_through))
+    try:
+        dt = datetime.strptime(date_posted_yyyy_mm_dd, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    except ValueError:
+        dt = datetime.now(timezone.utc)
+    return (dt + timedelta(days=90)).strftime("%Y-%m-%d")
+
+
+def build_job_posting_json_ld(job: Dict[str, Any], job_url: str) -> Dict[str, Any]:
+    """Build a Google for Jobs compliant JobPosting schema.org payload."""
+    title = str(job.get("title") or "QuickPress Role").strip()
+    desc_text = str(job.get("desc") or "").strip() or f"{title} at QuickPress."
+    responsibilities = [
+        str(r).strip()
+        for r in (job.get("responsibilities") or [])
+        if str(r).strip()
+    ]
+    dept = str(job.get("department") or "Operations").strip()
+    exp = str(job.get("experience") or "").strip()
+    location_raw = str(job.get("location") or "Kasganj, Uttar Pradesh, India").strip()
+
+    desc_parts = [f"<p>{html.escape(desc_text)}</p>"]
+    if responsibilities:
+        bullets = "".join(f"<li>{html.escape(item)}</li>" for item in responsibilities)
+        desc_parts.append(f"<p><strong>Key Responsibilities:</strong></p><ul>{bullets}</ul>")
+    if dept or exp:
+        meta_line = " • ".join(p for p in [f"Department: {dept}" if dept else "", f"Experience: {exp}" if exp else ""] if p)
+        desc_parts.append(f"<p>{html.escape(meta_line)}</p>")
+
+    date_posted = iso_date_only(str(job.get("createdAt") or job.get("updatedAt") or ""))
+    valid_through = _compute_valid_through(date_posted, job.get("validThrough"))
+    job_id = str(job.get("id") or job.get("_id") or slugify_career_job(job))
+
+    payload: Dict[str, Any] = {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        "title": title,
+        "description": "".join(desc_parts),
+        "identifier": {
+            "@type": "PropertyValue",
+            "name": "QuickPress",
+            "value": job_id,
+        },
+        "datePosted": date_posted,
+        "validThrough": valid_through,
+        "employmentType": _map_employment_type(job.get("type")),
+        "directApply": True,
+        "url": job_url,
+        "hiringOrganization": {
+            "@type": "Organization",
+            "name": "QuickPress",
+            "legalName": "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+            "sameAs": SITE_ORIGIN,
+            "logo": f"{SITE_ORIGIN}/quickpress-logo.png",
+        },
+        "jobLocation": {
+            "@type": "Place",
+            "address": {
+                "@type": "PostalAddress",
+                "addressCountry": "IN",
+                "addressLocality": location_raw,
+            },
+        },
+    }
+    if "remote" in location_raw.lower():
+        payload["jobLocationType"] = "TELECOMMUTE"
+        payload["applicantLocationRequirements"] = {
+            "@type": "Country",
+            "name": "India",
+        }
+    return payload
+
+
 def safe_json_ld(payload: Any) -> str:
     return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
 
@@ -392,6 +489,20 @@ async def render_dynamic_sitemap_xml(blogs: List[Dict[str, Any]]) -> str:
             ])
         xml_lines.append("  </url>")
 
+    active_jobs = await _get_active_careers()
+    for job in active_jobs:
+        j_slug = slugify_career_job(job)
+        j_loc = f"{SITE_ORIGIN}/careers/{j_slug}"
+        j_lastmod = iso_date_only(str(job.get("updatedAt") or job.get("createdAt") or today))
+        xml_lines.extend([
+            "  <url>",
+            f"    <loc>{html.escape(j_loc)}</loc>",
+            f"    <lastmod>{html.escape(j_lastmod)}</lastmod>",
+            "    <changefreq>daily</changefreq>",
+            "    <priority>0.85</priority>",
+            "  </url>",
+        ])
+
     xml_lines.append("</urlset>")
     return "\n".join(xml_lines)
 
@@ -454,34 +565,23 @@ async def render_seo_page_html(raw_slug: str) -> tuple[int, str]:
         if jobs:
             job_cards: List[str] = []
             for j in jobs:
+                j_slug = slugify_career_job(j)
+                j_url = f"{SITE_ORIGIN}/careers/{j_slug}"
                 j_title = html.escape(str(j.get("title") or "Open Role"))
                 j_dept = html.escape(str(j.get("department") or "Operations"))
                 j_loc = html.escape(str(j.get("location") or "India"))
                 j_type = html.escape(str(j.get("type") or "Full-Time"))
+                j_exp = html.escape(str(j.get("experience") or "1-3 Years"))
                 j_desc = html.escape(str(j.get("desc") or ""))
                 job_cards.append(
                     f'<article style="margin-bottom:20px;padding:16px;border:1px solid #e4e4e7;border-radius:12px;">'
-                    f'<h3>{j_title}</h3>'
-                    f'<p><strong>Department:</strong> {j_dept} • <strong>Location:</strong> {j_loc} • <strong>Type:</strong> {j_type}</p>'
+                    f'<h3><a href="{html.escape(j_url)}">{j_title}</a></h3>'
+                    f'<p><strong>Department:</strong> {j_dept} • <strong>Location:</strong> {j_loc} • <strong>Type:</strong> {j_type} • <strong>Experience:</strong> {j_exp}</p>'
                     f'<p>{j_desc}</p>'
+                    f'<p><a href="{html.escape(j_url)}">View Full Role &amp; Apply &rarr;</a></p>'
                     f'</article>'
                 )
-                extra_schemas.append({
-                    "@context": "https://schema.org",
-                    "@type": "JobPosting",
-                    "title": str(j.get("title") or "QuickPress Role"),
-                    "description": str(j.get("desc") or ""),
-                    "employmentType": "FULL_TIME",
-                    "hiringOrganization": {
-                        "@type": "Organization",
-                        "name": "QuickPress",
-                        "sameAs": SITE_ORIGIN,
-                    },
-                    "jobLocation": {
-                        "@type": "Place",
-                        "address": {"@type": "PostalAddress", "addressCountry": "IN", "addressLocality": str(j.get("location") or "Kasganj")},
-                    },
-                })
+                extra_schemas.append(build_job_posting_json_ld(j, j_url))
             dynamic_sections_html = f"<section><h2>Current Open Positions ({len(jobs)})</h2>{''.join(job_cards)}</section>"
         else:
             dynamic_sections_html = (
@@ -619,4 +719,115 @@ async def render_seo_page_html(raw_slug: str) -> tuple[int, str]:
 </body>
 </html>"""
     return 200, page_html
+
+
+async def render_career_job_seo_html(job_slug_or_id: str) -> tuple[int, str]:
+    """Render Google for Jobs compliant SSR HTML for a single active QuickPress career opening."""
+    target = (job_slug_or_id or "").strip().lower().strip("/")
+    active_jobs = await _get_active_careers()
+    matched: Optional[Dict[str, Any]] = None
+    for j in active_jobs:
+        candidates = {
+            str(j.get("slug") or "").strip().lower(),
+            str(j.get("id") or "").strip().lower(),
+            str(j.get("_id") or "").strip().lower(),
+            slugify_career_job(j).lower(),
+        }
+        if target in candidates:
+            matched = j
+            break
+
+    if not matched:
+        not_found = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Job Opening Closed or Not Found | QuickPress Careers</title>
+  <meta name="robots" content="noindex, follow" />
+</head>
+<body style="font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:20px;">
+  <h1>Role Not Found</h1>
+  <p>This position may have been filled. Explore <a href="{SITE_ORIGIN}/careers">all open roles at QuickPress</a>.</p>
+</body>
+</html>"""
+        return 404, not_found
+
+    slug = slugify_career_job(matched)
+    canonical = f"{SITE_ORIGIN}/careers/{slug}"
+    title = str(matched.get("title") or "Open Role").strip()
+    dept = str(matched.get("department") or "Operations").strip()
+    location = str(matched.get("location") or "India").strip()
+    emp_type = str(matched.get("type") or "Full-Time").strip()
+    experience = str(matched.get("experience") or "Open").strip()
+    desc = str(matched.get("desc") or "").strip() or f"Join QuickPress as {title} in {location}."
+    responsibilities = [str(r).strip() for r in (matched.get("responsibilities") or []) if str(r).strip()]
+
+    seo_title = f"{title} ({location}) — QuickPress Careers"
+    meta_desc = f"Apply for {title} ({emp_type}, {dept}) at QuickPress in {location}. {desc}"[:160]
+    keywords = f"{title}, {dept} jobs QuickPress, QuickPress careers {location}, {emp_type} jobs India"
+
+    job_ld = build_job_posting_json_ld(matched, canonical)
+    breadcrumb_ld = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": f"{SITE_ORIGIN}/"},
+            {"@type": "ListItem", "position": 2, "name": "Careers", "item": f"{SITE_ORIGIN}/careers"},
+            {"@type": "ListItem", "position": 3, "name": title, "item": canonical},
+        ],
+    }
+
+    resp_html = ""
+    if responsibilities:
+        items = "".join(f"<li>{html.escape(r)}</li>" for r in responsibilities)
+        resp_html = f"<section><h2>Key Responsibilities</h2><ul>{items}</ul></section>"
+
+    other_jobs = [j for j in active_jobs if slugify_career_job(j) != slug][:5]
+    other_html = "".join(
+        f'<li><a href="{SITE_ORIGIN}/careers/{html.escape(slugify_career_job(oj))}">{html.escape(str(oj.get("title") or ""))} ({html.escape(str(oj.get("location") or ""))})</a></li>'
+        for oj in other_jobs
+    )
+
+    job_html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{html.escape(seo_title)}</title>
+  <meta name="description" content="{html.escape(meta_desc)}" />
+  <meta name="keywords" content="{html.escape(keywords)}" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <link rel="canonical" href="{canonical}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="QuickPress" />
+  <meta property="og:title" content="{html.escape(seo_title)}" />
+  <meta property="og:description" content="{html.escape(meta_desc)}" />
+  <meta property="og:url" content="{canonical}" />
+  <meta property="og:image" content="{SITE_ORIGIN}/og-image.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{html.escape(seo_title)}" />
+  <meta name="twitter:description" content="{html.escape(meta_desc)}" />
+  <meta name="twitter:image" content="{SITE_ORIGIN}/og-image.jpg" />
+  <script type="application/ld+json">{safe_json_ld(job_ld)}</script>
+  <script type="application/ld+json">{safe_json_ld(breadcrumb_ld)}</script>
+</head>
+<body style="font-family:system-ui,-apple-system,sans-serif;max-width:820px;margin:0 auto;padding:32px 20px;line-height:1.7;color:#111827;">
+  <nav style="font-size:14px;margin-bottom:20px;">
+    <a href="{SITE_ORIGIN}/">Home</a> / <a href="{SITE_ORIGIN}/careers">Careers</a> / <span>{html.escape(title)}</span>
+  </nav>
+  <main>
+    <p style="font-weight:700;color:#16a34a;text-transform:uppercase;font-size:12px;">{html.escape(dept)} • {html.escape(emp_type)}</p>
+    <h1 style="font-size:32px;line-height:1.25;margin:8px 0 12px;">{html.escape(title)}</h1>
+    <p style="font-size:14px;color:#52525b;"><strong>Location:</strong> {html.escape(location)} • <strong>Experience:</strong> {html.escape(experience)} • <strong>Posted:</strong> {html.escape(job_ld["datePosted"])}</p>
+    <section>
+      <h2>Role Overview</h2>
+      <p>{html.escape(desc)}</p>
+    </section>
+    {resp_html}
+    <p style="margin-top:24px;"><a href="{canonical}"><strong>Apply Online at QuickPress Careers &rarr;</strong></a></p>
+  </main>
+  {f'<section style="margin-top:40px;padding-top:20px;border-top:1px solid #e4e4e7;"><h2>More Open Roles at QuickPress</h2><ul>{other_html}</ul></section>' if other_html else ''}
+</body>
+</html>"""
+    return 200, job_html
 

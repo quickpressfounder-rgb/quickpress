@@ -1232,6 +1232,13 @@ export function PromotionsPage() {
                       {job.desc}
                     </p>
 
+                    <div className="pt-1 flex items-center gap-1.5 text-[10px] font-mono text-emerald-700 truncate">
+                      <Globe className="size-3 shrink-0" />
+                      <span className="truncate">
+                        /careers/{job.slug || (job.title || "role").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}
+                      </span>
+                    </div>
+
                     {job.responsibilities && job.responsibilities.length > 0 && (
                       <div className="pt-2 border-t border-zinc-100">
                         <span className="text-[10px] font-mono font-bold text-zinc-400 block mb-1">RESPONSIBILITIES</span>
@@ -1261,6 +1268,15 @@ export function PromotionsPage() {
                     </button>
 
                     <div className="flex items-center gap-1">
+                      <a
+                        href={`https://withquickpress.com/careers/${job.slug || (job.title || "role").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-1.5 text-zinc-500 hover:text-emerald-700 rounded-lg hover:bg-emerald-50"
+                        title="Open Live Google-Indexed Job URL"
+                      >
+                        <ExternalLink className="size-4" />
+                      </a>
                       <button
                         type="button"
                         onClick={() => handleEditJob(job)}

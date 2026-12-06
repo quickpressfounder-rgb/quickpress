@@ -67,6 +67,7 @@ export interface AdminBlog {
 export interface AdminCareerJob {
   _id?: string;
   id: string;
+  slug?: string;
   title: string;
   department: string;
   location: string;

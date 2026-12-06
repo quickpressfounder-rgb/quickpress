@@ -50,13 +50,16 @@ async def test_core_seo_pages_return_canonical_html_and_live_cms_data(admin_seo_
             {
                 "_id": job_id,
                 "id": job_id,
+                "slug": "senior-backend-engineer-fastapi-logistics",
                 "title": "Senior Backend Engineer (FastAPI & Logistics)",
                 "department": "Engineering",
                 "location": "Noida / Remote",
                 "type": "Full-Time",
                 "experience": "3-5 Years",
                 "desc": "Scale QuickPress hyperlocal dispatch & garment care ledger services.",
+                "responsibilities": ["Own dispatch APIs", "Maintain zero-rounding financial ledger"],
                 "isActive": True,
+                "createdAt": "2026-12-06T09:00:00+00:00",
                 "updatedAt": "2026-12-06T10:00:00+00:00",
             },
         )
@@ -83,6 +86,63 @@ async def test_core_seo_pages_return_canonical_html_and_live_cms_data(admin_seo_
         missing_resp = await client.get("/api/seo/page/does-not-exist-xyz")
         assert missing_resp.status_code == 404
         assert "noindex" in missing_resp.text
+
+
+@pytest.mark.asyncio
+async def test_google_for_jobs_schema_individual_urls_and_sitemap(admin_seo_headers):
+    headers, created_job_ids = admin_seo_headers
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Admin creates a Part-Time Remote job via Admin API
+        create_resp = await client.post(
+            "/api/admin/careers/jobs",
+            headers=headers,
+            json={
+                "title": "City Operations Intern",
+                "department": "Operations",
+                "location": "Kasganj / Remote",
+                "type": "Internship",
+                "experience": "0-1 Years",
+                "desc": "Coordinate hub onboarding and daily dispatch SLA audits.",
+                "responsibilities": ["Audit pickup slots", "Support local dhobi hubs"],
+                "isActive": True,
+            },
+        )
+        assert create_resp.status_code == 201
+        job = create_resp.json()["job"]
+        created_job_ids.append(job["id"])
+        assert job["slug"] == "city-operations-intern"
+
+        # 2. Individual job SSR route has canonical URL + Google Jobs required JobPosting fields
+        job_ssr = await client.get("/api/seo/careers/city-operations-intern")
+        assert job_ssr.status_code == 200
+        assert '<link rel="canonical" href="https://withquickpress.com/careers/city-operations-intern" />' in job_ssr.text
+        assert '"@type": "JobPosting"' in job_ssr.text
+        assert '"datePosted":' in job_ssr.text
+        assert '"validThrough":' in job_ssr.text
+        assert '"employmentType": "INTERN"' in job_ssr.text
+        assert '"jobLocationType": "TELECOMMUTE"' in job_ssr.text
+        assert "Audit pickup slots" in job_ssr.text
+
+        # 3. Dynamic sitemap lists the active job URL
+        sm_resp = await client.get("/api/seo/sitemap.xml")
+        assert sm_resp.status_code == 200
+        root = ET.fromstring(sm_resp.text)
+        ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        locs = {el.text for el in root.findall("sm:url/sm:loc", ns)}
+        assert "https://withquickpress.com/careers/city-operations-intern" in locs
+
+        # 4. Pausing job removes it from crawler SSR & sitemap (returns 404 noindex)
+        pause_resp = await client.put(
+            f"/api/admin/careers/jobs/{job['id']}",
+            headers=headers,
+            json={"isActive": False},
+        )
+        assert pause_resp.status_code == 200
+        closed_ssr = await client.get("/api/seo/careers/city-operations-intern")
+        assert closed_ssr.status_code == 404
+        assert "noindex" in closed_ssr.text
 
 
 @pytest.mark.asyncio

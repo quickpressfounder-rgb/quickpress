@@ -27,6 +27,7 @@ from app.models.user import Role, User
 from app.services.website_seo_renderer import (
     PAGE_DEFAULTS,
     get_all_pages_seo_config,
+    render_career_job_seo_html,
     render_dynamic_sitemap_xml,
     render_seo_page_html,
 )
@@ -630,6 +631,17 @@ async def get_public_seo_pages():
 async def render_public_seo_page(page_slug: str):
     """Crawler-friendly dynamic SSR HTML for core QuickPress informational & legal pages."""
     status_code, html_content = await render_seo_page_html(page_slug)
+    return HTMLResponse(
+        content=html_content,
+        status_code=status_code,
+        headers={"Cache-Control": "public, max-age=120"},
+    )
+
+
+@router.get("/seo/careers/{job_slug}", response_class=HTMLResponse)
+async def render_public_career_job_seo(job_slug: str):
+    """Crawler-friendly dynamic SSR HTML with Google JobPosting JSON-LD for a single open role."""
+    status_code, html_content = await render_career_job_seo_html(job_slug)
     return HTMLResponse(
         content=html_content,
         status_code=status_code,

@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
+import { applyHeadSeo } from "@/utils/seo";
 
 interface OpenRole {
   id: string;
+  _id?: string;
+  slug?: string;
   title: string;
   department: "Engineering" | "Operations" | "Growth" | "Quality & Care";
   location: string;
@@ -11,16 +14,34 @@ interface OpenRole {
   experience: string;
   desc: string;
   responsibilities: string[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
-const ROLES: OpenRole[] = [];
+function getJobSlug(role: Partial<OpenRole>): string {
+  const base = (role.slug || role.title || role.id || "role").trim().toLowerCase();
+  return base.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "role";
+}
+
+function mapJobEmploymentType(rawType?: string): string {
+  const norm = (rawType || "").trim().toLowerCase();
+  if (norm.includes("part")) return "PART_TIME";
+  if (norm.includes("contract")) return "CONTRACTOR";
+  if (norm.includes("intern")) return "INTERN";
+  if (norm.includes("temp")) return "TEMPORARY";
+  return "FULL_TIME";
+}
 
 export function CareersPage({
   onNavigate,
   onOpenModal,
+  initialJobSlug = "",
+  onJobSlugChange,
 }: {
   onNavigate: (page: PageType) => void;
   onOpenModal: (type: ModalType) => void;
+  initialJobSlug?: string;
+  onJobSlugChange?: (slug: string) => void;
 }) {
   const [roles, setRoles] = useState<OpenRole[]>([]);
   const [selectedDept, setSelectedDept] = useState<string>("All");
@@ -56,6 +77,52 @@ export function CareersPage({
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!initialJobSlug || roles.length === 0) return;
+    const cleanTarget = initialJobSlug.trim().toLowerCase();
+    const matched = roles.find(
+      (r) =>
+        getJobSlug(r) === cleanTarget ||
+        (r.id || "").toLowerCase() === cleanTarget ||
+        (r._id || "").toLowerCase() === cleanTarget
+    );
+    if (!matched) return;
+
+    const jobSlug = getJobSlug(matched);
+    const postedDate = (matched.createdAt || matched.updatedAt || new Date().toISOString()).slice(0, 10);
+    const validThrough = new Date(Date.parse(postedDate) + 90 * 86400_000).toISOString().slice(0, 10);
+    setApplyingRole(matched);
+    applyHeadSeo({
+      title: `${matched.title} (${matched.location}) — QuickPress Careers`,
+      description: `Apply for ${matched.title} (${matched.type}, ${matched.department}) at QuickPress in ${matched.location}. ${matched.desc}`.slice(0, 160),
+      canonicalPath: `/careers/${jobSlug}`,
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        title: matched.title,
+        description: matched.desc,
+        datePosted: postedDate,
+        validThrough,
+        employmentType: mapJobEmploymentType(matched.type),
+        directApply: true,
+        hiringOrganization: {
+          "@type": "Organization",
+          name: "QuickPress",
+          sameAs: "https://withquickpress.com",
+          logo: "https://withquickpress.com/quickpress-logo.png",
+        },
+        jobLocation: {
+          "@type": "Place",
+          address: {
+            "@type": "PostalAddress",
+            addressCountry: "IN",
+            addressLocality: matched.location || "Kasganj, Uttar Pradesh",
+          },
+        },
+      },
+    });
+  }, [initialJobSlug, roles]);
 
   const departments = ["All", "Engineering", "Operations", "Growth", "Quality & Care"];
 
@@ -296,6 +363,7 @@ export function CareersPage({
                       setApplyingRole(role);
                       setApplicationSuccess(false);
                       setApplicationTicket(null);
+                      onJobSlugChange?.(getJobSlug(role));
                     }}
                     className="w-full md:w-auto px-6 py-3.5 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all shadow-md hover:scale-105 cursor-pointer"
                   >
@@ -323,7 +391,10 @@ export function CareersPage({
               </div>
               <button
                 type="button"
-                onClick={() => setApplyingRole(null)}
+                onClick={() => {
+                  setApplyingRole(null);
+                  onJobSlugChange?.("");
+                }}
                 className="w-8 h-8 rounded-full bg-zinc-100 hover:bg-black hover:text-white flex items-center justify-center transition-all cursor-pointer font-bold"
               >
                 ✕
@@ -346,7 +417,10 @@ export function CareersPage({
                 </p>
                 <button
                   type="button"
-                  onClick={() => setApplyingRole(null)}
+                  onClick={() => {
+                    setApplyingRole(null);
+                    onJobSlugChange?.("");
+                  }}
                   className="px-6 py-3 rounded-xl bg-black text-white font-mono text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
                   Close Window

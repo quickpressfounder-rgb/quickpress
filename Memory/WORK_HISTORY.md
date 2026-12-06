@@ -1,5 +1,19 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 135)
+
+### Google for Jobs (`JobPosting`) Rich Schema & Dedicated Job URLs (`/careers/:slug`)
+
+1. **Google Jobs Rich Results & Job Slug Engine (`backend-python`):**
+   - `backend-python/app/api/admin.py`: Added unique career slug helpers (`_slugify_career_job_title`, `_ensure_unique_career_slug`) on `POST /api/admin/careers/jobs` and `PUT /api/admin/careers/jobs/{job_id}` so every job posting receives a deterministic SEO slug.
+   - `backend-python/app/services/website_seo_renderer.py`: Added `slugify_career_job`, `_map_employment_type` (`FULL_TIME`, `PART_TIME`, `CONTRACTOR`, `INTERN`, `TEMPORARY`), `build_job_posting_json_ld` (`datePosted`, `validThrough` (+90 days), `identifier`, `directApply`, `hiringOrganization.logo`, `TELECOMMUTE` + `applicantLocationRequirements` when remote), `render_career_job_seo_html`, and live active-job URL injection into `render_dynamic_sitemap_xml`.
+   - `backend-python/app/api/promotions.py`: Added `GET /api/seo/careers/{job_slug}` serving crawler SSR HTML with `JobPosting` and `BreadcrumbList` JSON-LD (returning `404 noindex` when closed/deleted).
+
+2. **Website, Nginx & Admin Career Link Support (`scripts`, `website`, `admin-frontend`):**
+   - `scripts/quickpress_nginx.conf`: Added dedicated `location ~ ^/careers(/.*)?$` routing crawlers on `/careers` to `/api/seo/page/careers` and `/careers/<slug>` to `/api/seo/careers/$1` while serving React SPA to browsers.
+   - `website/src/App.tsx` & `website/src/pages/CareersPage.tsx`: Added `/careers/:slug` deep-link routing, pre-opened role view, and client `JobPosting` head SEO synchronization.
+   - `admin-frontend/src/api/promotions.ts` & `admin-frontend/src/routes/promotions.tsx`: Display live `/careers/<slug>` URL and external Googlebot-ready preview link on each career role card.
+
 ## Session: December 6, 2026 (Part 134)
 
 ### Live-Updating Full-Site Google & AI Search SEO System (`/about`, `/who-we-are`, `/careers`, `/b2b`, `/contact`, Legal & Sitemap)

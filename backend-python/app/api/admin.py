@@ -3138,22 +3138,44 @@ async def admin_list_careers_jobs(
         return []
 
 
+def _slugify_career_job_title(raw_slug: Optional[str], title: str) -> str:
+    import re
+    base = (raw_slug or "").strip() or (title or "").strip() or "role"
+    cleaned = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")
+    return cleaned or "role"
+
+
+async def _ensure_unique_career_slug(candidate: str, exclude_job_id: Optional[str] = None) -> str:
+    existing = await database.find_many("careers_jobs") or []
+    taken = {
+        _slugify_career_job_title(doc.get("slug"), str(doc.get("title") or ""))
+        for doc in existing
+        if doc.get("_id") != exclude_job_id and doc.get("id") != exclude_job_id
+    }
+    if candidate not in taken:
+        return candidate
+    suffix = 2
+    while f"{candidate}-{suffix}" in taken:
+        suffix += 1
+    return f"{candidate}-{suffix}"
+
+
 @router.post("/careers/jobs", status_code=201)
 async def admin_create_career_job(
     payload: Dict[str, Any],
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
     """Admin: Create a new job opening."""
-    import re
-    job_id = payload.get("id")
-    if not job_id:
-        slug = re.sub(r"[^a-z0-9]+", "-", payload.get("title", "role").lower()).strip("-")
-        job_id = f"job-{slug[:30]}"
+    title = str(payload.get("title") or "Open Role").strip()
+    base_slug = _slugify_career_job_title(payload.get("slug"), title)
+    slug = await _ensure_unique_career_slug(base_slug)
+    job_id = str(payload.get("id") or f"job-{slug[:40]}").strip()
 
     doc = {
         "_id": job_id,
         "id": job_id,
-        "title": payload.get("title", "Open Role"),
+        "slug": slug,
+        "title": title,
         "department": payload.get("department", "Engineering"),
         "location": payload.get("location", "Kasganj / Remote"),
         "type": payload.get("type", "Full-Time"),
@@ -3175,10 +3197,13 @@ async def admin_update_career_job(
     user: User = Depends(require_roles(Role.admin)),
 ) -> Dict[str, Any]:
     """Admin: Update an existing job opening."""
-    changes = {
-        **payload,
-        "updatedAt": now_iso(),
-    }
+    changes = dict(payload)
+    if "title" in changes or "slug" in changes:
+        existing = await database.find_one("careers_jobs", {"_id": job_id}) or await database.find_one("careers_jobs", {"id": job_id}) or {}
+        next_title = str(changes.get("title") or existing.get("title") or "role")
+        base_slug = _slugify_career_job_title(changes.get("slug") or existing.get("slug"), next_title)
+        changes["slug"] = await _ensure_unique_career_slug(base_slug, exclude_job_id=job_id)
+    changes["updatedAt"] = now_iso()
     updated = await database.update("careers_jobs", {"_id": job_id}, changes)
     if not updated:
         updated = await database.update("careers_jobs", {"id": job_id}, changes)
