@@ -24,13 +24,17 @@ import {
   acceptRiderOrder,
   fetchRiderOffers,
   fetchRiderOrder,
+  fetchRiderOrders,
   rejectRiderOrder,
 } from "../api/rider/rider-orders-api";
 import { useRiderContext } from "../context/RiderContext";
 import { useLanguage } from "../lib/i18n";
 import { subscribeRiderOffers, subscribeRiderOrders } from "../lib/rider-socket";
 import {
+  playOrderAlertSound,
   playSuccessChime,
+  playTripAssignedBell,
+  speakLaundryReadyForDelivery,
   speakText,
   stopOrderAlertSound,
   triggerHaptic,
@@ -87,6 +91,53 @@ export interface OrderOfferItem {
 }
 
 const ACTIVE_ORDER_STORAGE_KEY = "qp_active_rider_order";
+const WAITING_ORDERS_STORAGE_KEY = "qp_waiting_orders";
+
+type OrdersHeaderTab = "available" | "waiting" | "active";
+
+interface WaitingOrderItem {
+  orderId: string;
+  orderCode: string;
+  partnerName: string;
+  partnerAddress?: string;
+  customerName?: string;
+  dropAddress?: string;
+  status: string;
+  pickupPayout?: number;
+  garmentsCount?: number;
+  processingStartedAt: string;
+  estimatedReadyAt?: string;
+  processingEstimateMinutes?: number;
+  rawOrder?: any;
+}
+
+const WAITING_STATUSES = new Set([
+  "at_partner",
+  "at_store",
+  "store_drop_confirmed",
+  "store_received",
+  "store_processing",
+  "processing",
+  "processing_started",
+  "sorting",
+  "washing",
+  "drying",
+  "dry_cleaning",
+  "ironing",
+  "quality_check",
+  "packed",
+]);
+
+function formatTimerClock(secs: number): string {
+  const safe = Math.max(0, Math.floor(secs));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const rem = safe % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+}
 
 export function RiderOrdersScreen() {
   const navigate = useNavigate();
@@ -98,6 +149,14 @@ export function RiderOrdersScreen() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedOfferForDetail, setSelectedOfferForDetail] = useState<OrderOfferItem | null>(null);
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+  const [headerTab, setHeaderTab] = useState<OrdersHeaderTab>(() => {
+    if (typeof window !== "undefined" && window.location.search.includes("tab=waiting")) {
+      return "waiting";
+    }
+    return "available";
+  });
+  const [waitingOrders, setWaitingOrders] = useState<WaitingOrderItem[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Restore saved active order on client mount safely and listen for instant active order updates
   useEffect(() => {
@@ -187,6 +246,73 @@ export function RiderOrdersScreen() {
   const [offers, setOffers] = useState<OrderOfferItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [countdown, setCountdown] = useState(10);
+
+  // Sync waiting orders from localStorage + backend API and tick live 1s countdown timer
+  const syncWaitingOrders = async () => {
+    const mergedMap = new Map<string, WaitingOrderItem>();
+    try {
+      const localRaw = localStorage.getItem(WAITING_ORDERS_STORAGE_KEY);
+      const localList = localRaw ? JSON.parse(localRaw) : [];
+      if (Array.isArray(localList)) {
+        for (const item of localList) {
+          const id = String(item.orderId || item.id || "");
+          if (id) mergedMap.set(id, { ...item, orderId: id });
+        }
+      }
+    } catch {}
+
+    try {
+      const serverOrders = await fetchRiderOrders();
+      if (Array.isArray(serverOrders)) {
+        for (const ord of serverOrders as any[]) {
+          const st = String(ord.status || ord.canonicalStatus || "").toLowerCase();
+          const id = String(ord.orderId || ord.id || ord._id || "");
+          if (!id) continue;
+          if (WAITING_STATUSES.has(st)) {
+            mergedMap.set(id, {
+              orderId: id,
+              orderCode: String(ord.orderCode || ord.code || id.slice(-6).toUpperCase()),
+              partnerName: ord.partnerName || ord.partner?.name || "QuickPress Partner Store",
+              partnerAddress: ord.partnerAddress || ord.partner?.address || "",
+              customerName: ord.customerName || ord.customer?.name || "Customer",
+              dropAddress: ord.deliveryAddress || ord.dropAddress || "",
+              status: st,
+              pickupPayout: Number(ord.pickupLegPayout || ord.fare || 35),
+              garmentsCount: Array.isArray(ord.items) ? ord.items.length : Number(ord.garmentsCount || 0),
+              processingStartedAt: ord.processingStartedAt || ord.droppedAtStoreAt || ord.updatedAt || new Date().toISOString(),
+              estimatedReadyAt: ord.estimatedReadyAt,
+              processingEstimateMinutes: Number(ord.processingEstimateMinutes || 120),
+              rawOrder: ord,
+            });
+          } else if (["ready_for_delivery", "ready", "out_for_delivery", "delivered", "completed", "cancelled"].includes(st)) {
+            mergedMap.delete(id);
+          }
+        }
+        try {
+          localStorage.setItem(WAITING_ORDERS_STORAGE_KEY, JSON.stringify(Array.from(mergedMap.values())));
+        } catch {}
+      }
+    } catch {}
+
+    setWaitingOrders(Array.from(mergedMap.values()));
+  };
+
+  useEffect(() => {
+    void syncWaitingOrders();
+    const onWaitingUpdate = () => void syncWaitingOrders();
+    const onOpenWaiting = () => {
+      setHeaderTab("waiting");
+      void syncWaitingOrders();
+    };
+    window.addEventListener("qp:waiting_orders_updated", onWaitingUpdate);
+    window.addEventListener("qp:open_waiting_tab", onOpenWaiting);
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      window.removeEventListener("qp:waiting_orders_updated", onWaitingUpdate);
+      window.removeEventListener("qp:open_waiting_tab", onOpenWaiting);
+      clearInterval(timer);
+    };
+  }, []);
 
   const loadOffers = async (isBackground = false) => {
     if (!isBackground) setIsLoading(true);
@@ -325,7 +451,25 @@ export function RiderOrdersScreen() {
 
     const handleSync = () => {
       if (!activeOrder) {
-        loadOffers(true);
+        const stEvt = String(eventData?.status || "").toLowerCase();
+      if (ev === "order.ready" || stEvt === "ready_for_delivery" || stEvt === "ready") {
+        try {
+          unlockAudioContext();
+          playTripAssignedBell();
+          playOrderAlertSound();
+          speakLaundryReadyForDelivery();
+        } catch {}
+        const rId = String(targetOrderId || eventData?.id || eventData?._id || "");
+        if (rId) {
+          setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
+        }
+        toast.success(t("Order Packed & Ready! Accept delivery to view Handover Code."));
+        setHeaderTab("available");
+      } else if (WAITING_STATUSES.has(stEvt) || ev === "order.processing") {
+        void syncWaitingOrders();
+      }
+
+      loadOffers(true);
       }
     };
     window.addEventListener("visibilitychange", handleSync);
@@ -337,7 +481,25 @@ export function RiderOrdersScreen() {
         .then(({ App }) => {
           const handle = App.addListener("appStateChange", ({ isActive }) => {
             if (isActive && !activeOrder) {
-              loadOffers(true);
+              const stEvt = String(eventData?.status || "").toLowerCase();
+      if (ev === "order.ready" || stEvt === "ready_for_delivery" || stEvt === "ready") {
+        try {
+          unlockAudioContext();
+          playTripAssignedBell();
+          playOrderAlertSound();
+          speakLaundryReadyForDelivery();
+        } catch {}
+        const rId = String(targetOrderId || eventData?.id || eventData?._id || "");
+        if (rId) {
+          setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
+        }
+        toast.success(t("Order Packed & Ready! Accept delivery to view Handover Code."));
+        setHeaderTab("available");
+      } else if (WAITING_STATUSES.has(stEvt) || ev === "order.processing") {
+        void syncWaitingOrders();
+      }
+
+      loadOffers(true);
             }
           });
           removeCapacitorListener = () => {
@@ -349,7 +511,25 @@ export function RiderOrdersScreen() {
 
     const timer = setInterval(() => {
       if (!activeOrder) {
-        loadOffers(true);
+        const stEvt = String(eventData?.status || "").toLowerCase();
+      if (ev === "order.ready" || stEvt === "ready_for_delivery" || stEvt === "ready") {
+        try {
+          unlockAudioContext();
+          playTripAssignedBell();
+          playOrderAlertSound();
+          speakLaundryReadyForDelivery();
+        } catch {}
+        const rId = String(targetOrderId || eventData?.id || eventData?._id || "");
+        if (rId) {
+          setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
+        }
+        toast.success(t("Order Packed & Ready! Accept delivery to view Handover Code."));
+        setHeaderTab("available");
+      } else if (WAITING_STATUSES.has(stEvt) || ev === "order.processing") {
+        void syncWaitingOrders();
+      }
+
+      loadOffers(true);
       }
     }, 4000);
 
@@ -481,6 +661,24 @@ export function RiderOrdersScreen() {
           // Assigned to another captain, remove from our queue
           setOffers((prev) => prev.filter((o) => o.orderId !== tId && o.id !== tId));
         }
+      }
+
+      const stEvt = String(eventData?.status || "").toLowerCase();
+      if (ev === "order.ready" || stEvt === "ready_for_delivery" || stEvt === "ready") {
+        try {
+          unlockAudioContext();
+          playTripAssignedBell();
+          playOrderAlertSound();
+          speakLaundryReadyForDelivery();
+        } catch {}
+        const rId = String(targetOrderId || eventData?.id || eventData?._id || "");
+        if (rId) {
+          setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
+        }
+        toast.success(t("Order Packed & Ready! Accept delivery to view Handover Code."));
+        setHeaderTab("available");
+      } else if (WAITING_STATUSES.has(stEvt) || ev === "order.processing") {
+        void syncWaitingOrders();
       }
 
       loadOffers(true);
@@ -789,17 +987,17 @@ export function RiderOrdersScreen() {
 
   return (
     <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] shadow-2xl overflow-y-auto text-zinc-900 select-none pb-24">
-      {/* 1. Clean White Rapido Header */}
+      {/* 1. Clean White Rapido Header + 3-Tab Header Slider (Available / Waiting / Active) */}
       <div
-        className="sticky top-0 z-30 px-4 pb-3 bg-white border-b border-zinc-100"
+        className="sticky top-0 z-30 bg-white border-b border-zinc-100"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 52px)" }}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between px-4 pb-2.5">
           <div className="flex items-center gap-2">
             <h1 className="text-[18px] font-extrabold text-zinc-950 tracking-tight">
               {t("nav.orders", "Orders")}
             </h1>
-            {totalOrders > 0 && (
+            {totalOrders > 0 && headerTab === "available" && (
               <span className="px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 text-[11px] font-bold tabular-nums">
                 {totalOrders} {t("Available")}
               </span>
@@ -808,13 +1006,76 @@ export function RiderOrdersScreen() {
 
           <button
             type="button"
-            onClick={() => loadOffers()}
+            onClick={() => {
+              loadOffers();
+              void syncWaitingOrders();
+            }}
             disabled={isLoading}
             className="flex size-8 items-center justify-center text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 rounded-full active:scale-95 transition-all cursor-pointer"
             title={t("Refresh Orders")}
           >
             <RotateCw className={`size-4 ${isLoading ? "animate-spin text-zinc-900" : ""}`} />
           </button>
+        </div>
+
+        {/* Orders Header Slider: Available | Waiting | Active */}
+        <div className="px-4 pb-2.5">
+          <div className="grid grid-cols-3 bg-[#F4F6F8] p-1 rounded-2xl border border-zinc-200/70 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                setHeaderTab("available");
+              }}
+              className={`py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                headerTab === "available" ? "bg-zinc-950 text-white shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              <span>{t("Available")}</span>
+              {totalOrders > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold tabular-nums ${
+                  headerTab === "available" ? "bg-amber-400 text-zinc-950" : "bg-zinc-200 text-zinc-800"
+                }`}>
+                  {totalOrders}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                setHeaderTab("waiting");
+                void syncWaitingOrders();
+              }}
+              className={`py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                headerTab === "waiting" ? "bg-zinc-950 text-white shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              <span>{t("Waiting")}</span>
+              {waitingOrders.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold tabular-nums">
+                  {waitingOrders.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                setHeaderTab("active");
+              }}
+              className={`py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                headerTab === "active" ? "bg-zinc-950 text-white shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              <span>{t("Active")}</span>
+              {activeOrder && (
+                <span className="size-2 rounded-full bg-emerald-400" />
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -906,8 +1167,122 @@ export function RiderOrdersScreen() {
         </div>
       )}
 
-      {/* 4. Orders List or Clean Empty State */}
-      {totalOrders > 0 ? (
+      {/* 4. Orders List: Available | Waiting | Active */}
+      {headerTab === "waiting" ? (
+        <div className="flex-1 px-3.5 py-3 space-y-3">
+          {waitingOrders.length > 0 ? (
+            waitingOrders.map((w) => {
+              const targetMs = w.estimatedReadyAt
+                ? new Date(w.estimatedReadyAt).getTime()
+                : new Date(w.processingStartedAt || nowMs).getTime() +
+                  (w.processingEstimateMinutes || 120) * 60 * 1000;
+              const remainingSecs = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
+
+              return (
+                <div
+                  key={w.orderId}
+                  className="rounded-[24px] bg-white p-4 text-zinc-900 shadow-xs border border-zinc-200/90 space-y-3.5"
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-extrabold text-zinc-950 tabular-nums">
+                          #{w.orderCode}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-extrabold uppercase tracking-wider">
+                          {t("AT STORE")}
+                        </span>
+                      </div>
+                      <p className="text-xs text-zinc-500 mt-0.5 truncate">
+                        {w.partnerName}
+                        {w.garmentsCount ? ` · ${w.garmentsCount} ${t("garments")}` : ""}
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold tabular-nums">
+                      ₹{Math.round(w.pickupPayout || 35)} {t("Credited")}
+                    </span>
+                  </div>
+
+                  {/* Live Store Processing Countdown Timer */}
+                  <div className="bg-[#E8F0FE]/70 border border-[#D2E3FC] rounded-2xl p-3.5 flex items-center justify-between">
+                    <div>
+                      <p className="text-[11px] font-bold text-blue-900 uppercase tracking-wider">
+                        {t("Store Processing Timer")}
+                      </p>
+                      <p className="text-xs text-blue-800/80 mt-0.5">
+                        {t("Bell will ring automatically when ready")}
+                      </p>
+                    </div>
+                    <span className="font-mono text-2xl font-extrabold text-zinc-950 tabular-nums">
+                      {formatTimerClock(remainingSecs)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs text-zinc-500 pt-1 border-t border-zinc-100">
+                    <span className="truncate pr-2">
+                      {w.customerName ? `${w.customerName}` : t("Customer Drop")}
+                      {w.dropAddress ? ` · ${w.dropAddress}` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void syncWaitingOrders()}
+                      className="font-extrabold text-blue-700 hover:underline shrink-0 cursor-pointer"
+                    >
+                      {t("Check Status")}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="flex flex-col items-center justify-center p-6 text-center min-h-[45vh]">
+              <Clock className="size-8 text-zinc-400 mb-3 stroke-[1.8]" />
+              <p className="text-sm font-bold text-zinc-800">{t("No Orders Waiting at Store")}</p>
+              <p className="text-xs text-zinc-500 mt-1 max-w-xs">
+                {t("After handing over laundry at a Partner Store, your live processing timer appears here until the bell rings.")}
+              </p>
+            </div>
+          )}
+        </div>
+      ) : headerTab === "active" ? (
+        <div className="flex-1 px-3.5 py-3 space-y-3">
+          {activeOrder ? (
+            <div
+              onClick={() => setIsHudMinimized(false)}
+              className="rounded-[24px] bg-white p-4 text-zinc-900 shadow-xs border border-zinc-200/90 space-y-3 cursor-pointer"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                  {t("Active Trip #{code}", {
+                    code: activeOrder.orderCode || activeOrder.orderId?.slice(-6)?.toUpperCase() || "",
+                  })}
+                </span>
+                <span className="text-sm font-extrabold text-zinc-950 tabular-nums">
+                  ₹{Math.round(Number(activeOrder.fare || 45))}
+                </span>
+              </div>
+              <p className="text-xs font-bold text-zinc-800 truncate">
+                {activeOrder.dropTitle || activeOrder.dropAddress}
+              </p>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsHudMinimized(false);
+                }}
+                className="w-full h-11 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 font-extrabold text-sm cursor-pointer"
+              >
+                {t("Open Live Navigation HUD")}
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center p-6 text-center min-h-[45vh]">
+              <Bike className="size-8 text-zinc-400 mb-3 stroke-[1.8]" />
+              <p className="text-sm font-bold text-zinc-800">{t("No Active Delivery Right Now")}</p>
+            </div>
+          )}
+        </div>
+      ) : totalOrders > 0 ? (
         <div className="flex-1 px-3.5 py-3 space-y-3">
           {offers.map((offer) => {
             const expressBonus = offer.isExpress ? Math.max(0, Number(offer.riderExpressBonus || 0)) : 0;

@@ -175,8 +175,8 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
         </span>
       </div>
 
-      {/* 4 Digit Boxes */}
-      <div className="flex justify-center gap-2.5 sm:gap-3.5 py-1.5">
+      {/* 4 Digit Boxes (Fixed 54x60px Centered Squares) */}
+      <div className="flex justify-center items-center gap-3 py-1.5">
         {currentDigits.map((digit, idx) => (
           <input
             key={idx}
@@ -189,10 +189,10 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
             onChange={(e) => handleDigitChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             onPaste={handlePaste}
-            className={`w-14 h-16 sm:w-16 sm:h-18 text-center font-mono text-3xl font-black rounded-2xl border-2 transition-all duration-200 shadow-2xs ${
+            className={`w-[54px] h-[60px] shrink-0 text-center font-mono text-2xl font-extrabold rounded-2xl border-2 transition-all duration-150 tabular-nums ${
               digit
-                ? "border-slate-950 bg-slate-50 text-slate-950 scale-105 shadow-xs"
-                : "border-slate-200 bg-slate-50 text-slate-900 focus:border-slate-950 focus:bg-white focus:outline-none"
+                ? "border-zinc-950 bg-white text-zinc-950 shadow-xs"
+                : "border-zinc-200 bg-zinc-50 text-zinc-900 focus:border-zinc-950 focus:bg-white focus:ring-2 focus:ring-zinc-950/15 focus:outline-none"
             }`}
             placeholder="—"
           />
@@ -305,12 +305,12 @@ export const RiderStoreDispatchDisplay: React.FC<RiderStoreDispatchDisplayProps>
         {t("Speak this code aloud to store staff to release the packed laundry:")}
       </p>
 
-      {/* 4 Digit Display Pills in clean white theme */}
+      {/* 4 Digit Display Pills (Fixed 54x60px Centered Squares) */}
       <div className="flex justify-center items-center gap-3 py-1 relative z-10">
         {cleanCode.split("").map((digit, idx) => (
           <div
             key={idx}
-            className="w-13 h-15 sm:w-15 sm:h-17 flex items-center justify-center rounded-2xl bg-slate-50 text-slate-950 font-mono text-3xl font-black shadow-2xs border-2 border-slate-200"
+            className="w-[54px] h-[60px] shrink-0 flex items-center justify-center rounded-2xl bg-zinc-50 text-zinc-950 font-mono text-2xl font-extrabold shadow-2xs border-2 border-zinc-200 tabular-nums"
           >
             {digit}
           </div>

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useRiderContext } from "../../context/RiderContext";
 import { subscribeRiderOffers, subscribeRiderOrders } from "../../lib/rider-socket";
 import { fetchRiderOffers } from "../../api/rider/rider-orders-api";
-import { stopOrderAlertSound } from "../../lib/captain-audio";
+import { playTripAssignedBell, playOrderAlertSound, speakLaundryReadyForDelivery, stopOrderAlertSound, unlockAudioContext } from "../../lib/captain-audio";
 import { useLanguage } from "../../lib/i18n";
 import { FlashTripOfferModal, type FlashOfferData } from "./FlashTripOfferModal";
 
@@ -29,7 +29,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       const map = JSON.parse(raw) as Record<string, number>;
       const exp = map[id];
       if (exp && Date.now() < exp) return true;
-    } catch {}
+    } catch { }
     return false;
   };
 
@@ -45,7 +45,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       }
       map[id] = now + 2 * 60 * 60 * 1000; // 2 hours suppress
       localStorage.setItem("qp_declined_offers_v1", JSON.stringify(map));
-    } catch {}
+    } catch { }
   };
 
   useEffect(() => {
@@ -62,25 +62,29 @@ export const GlobalOrderDispatchListener: React.FC = () => {
 
       const targetId = String(offer.orderId || offer.id || offer.rideId || "");
       const offerId = String(offer.offerId || targetId || `offer-${Date.now()}`);
+      const legKey = `${targetId}:${offer.rideType || (offer.type === "delivery" ? "delivery" : "pickup")}`;
 
-      // Permanently skip already accepted or declined/expired orders in this session
+      // Permanently skip already accepted (same leg) or recently declined/expired offers
       if (
-        (targetId && (acceptedOrderIdsRef.current.has(targetId) || isRecentlyDeclined(targetId))) ||
+        (targetId && (acceptedOrderIdsRef.current.has(legKey) || isRecentlyDeclined(targetId))) ||
         (offerId && (acceptedOrderIdsRef.current.has(offerId) || isRecentlyDeclined(offerId)))
       ) {
         return;
       }
 
-      // Check if rider already has this trip active in local storage
+      // Check if rider already has THIS SAME leg active in local storage (allow Ride 2 delivery to ring!)
+      const incomingRideType = String(offer.rideType || (offer.type === "delivery" ? "delivery" : "pickup"));
       try {
         const saved = localStorage.getItem("qp_active_rider_order");
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (parsed && (String(parsed.orderId) === targetId || String(parsed.id) === targetId)) {
+          const sameOrder = parsed && (String(parsed.orderId) === targetId || String(parsed.id) === targetId);
+          const sameLeg = (parsed?.rideType || "pickup") === incomingRideType;
+          if (sameOrder && sameLeg) {
             return;
           }
         }
-      } catch {}
+      } catch { }
 
       // If an offer modal is already actively showing on screen, or this order is already dispatched, don't interrupt
       if (activeFlashOfferRef.current !== null || lastDispatchedOrderIdRef.current === targetId) {
@@ -100,7 +104,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
               if (fresh) handleIncomingOffer(fresh);
             }
           })
-          .catch(() => {});
+          .catch(() => { });
         return;
       }
 
@@ -167,16 +171,16 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       activeFlashOfferRef.current = flashData;
       setActiveFlashOffer(flashData);
 
-        if (isExpress && riderBonus > 0) {
-          toast.warning(
-            tRef.current("EXPRESS PICKUP ALERT! +₹{bonus} Captain Bonus Shamil Hai!", {
-              bonus: riderBonus,
-            }),
-            {
-              duration: 5000,
-            }
-          );
-        }
+      if (isExpress && riderBonus > 0) {
+        toast.warning(
+          tRef.current("EXPRESS PICKUP ALERT! +₹{bonus} Captain Bonus Shamil Hai!", {
+            bonus: riderBonus,
+          }),
+          {
+            duration: 5000,
+          }
+        );
+      }
     };
 
     // 1. Listen for new incoming offers via WebSocket
@@ -229,7 +233,39 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         }
       }
 
-      // 2b. Listen for ride / order cancellation (Customer or Partner cancelled)
+      // 2b. Partner completed processing -> Instant Bell Ring + Ready Dispatch Modal
+      const stLower = String(eventData?.status || "").toLowerCase();
+      if (evType === "order.ready" || stLower === "ready_for_delivery" || stLower === "ready") {
+        try {
+          unlockAudioContext();
+          playTripAssignedBell();
+          playOrderAlertSound();
+          speakLaundryReadyForDelivery();
+          // Remove from waiting pool if moved to ready
+          const rId = String(eventData?.orderId || eventData?._id || eventData?.id || "");
+          const rawWait = localStorage.getItem("qp_waiting_orders");
+          if (rawWait && rId) {
+            const list = JSON.parse(rawWait);
+            if (Array.isArray(list)) {
+              localStorage.setItem(
+                "qp_waiting_orders",
+                JSON.stringify(list.filter((w: any) => String(w.orderId || w.id) !== rId))
+              );
+              window.dispatchEvent(new CustomEvent("qp:waiting_orders_updated"));
+            }
+          }
+        } catch { }
+        fetchRiderOffers()
+          .then((offers) => {
+            if (Array.isArray(offers) && offers.length > 0) {
+              const target = offers.find((o) => String(o.orderId || o.id) === String(eventData?.orderId || eventData?._id)) || offers[0];
+              if (target) handleIncomingOffer(target);
+            }
+          })
+          .catch(() => { });
+      }
+
+      // 2c. Listen for ride / order cancellation (Customer or Partner cancelled)
       if (
         evType === "ride.cancelled" ||
         evType === "order.cancelled" ||
@@ -264,7 +300,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
           if (fresh) handleIncomingOffer(fresh);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // 4. Visibility-aware fallback polling (Socket.IO handles instant push)
     const pollInterval = setInterval(async () => {
@@ -302,15 +338,30 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         // 1. Instantly kill siren & sound effects
         stopOrderAlertSound();
 
-        // 2. Permanently remember this order was accepted so it never rings again
-        if (orderId) acceptedOrderIdsRef.current.add(String(orderId));
-        if (acceptedOffer.orderId) acceptedOrderIdsRef.current.add(String(acceptedOffer.orderId));
+        // 2. Remember this specific leg was accepted (allows Ride 2 delivery leg on same orderId to ring later)
+        const legType = acceptedOffer.rideType || (acceptedOffer.type === "delivery" ? "delivery" : "pickup");
+        if (orderId) acceptedOrderIdsRef.current.add(`${orderId}:${legType}`);
+        if (acceptedOffer.orderId) acceptedOrderIdsRef.current.add(`${acceptedOffer.orderId}:${legType}`);
         if (acceptedOffer.rideId) acceptedOrderIdsRef.current.add(String(acceptedOffer.rideId));
         if (acceptedOffer.offerId) acceptedOrderIdsRef.current.add(String(acceptedOffer.offerId));
 
+        try {
+          const rawWait = localStorage.getItem("qp_waiting_orders");
+          if (rawWait && acceptedOffer.orderId) {
+            const wList = JSON.parse(rawWait);
+            if (Array.isArray(wList)) {
+              localStorage.setItem(
+                "qp_waiting_orders",
+                JSON.stringify(wList.filter((w: any) => String(w.orderId || w.id) !== String(acceptedOffer.orderId)))
+              );
+              window.dispatchEvent(new CustomEvent("qp:waiting_orders_updated"));
+            }
+          }
+        } catch { }
+
         const pOtp = (typeof acceptedOffer.otp?.pickup === "object" ? acceptedOffer.otp?.pickup?.code : acceptedOffer.otp?.pickup) || acceptedOffer.pickupOtp || "";
         const dOtp = (typeof acceptedOffer.otp?.delivery === "object" ? acceptedOffer.otp?.delivery?.code : acceptedOffer.otp?.delivery) || acceptedOffer.deliveryOtp || "";
-        const hOtp = (typeof acceptedOffer.otp?.handover === "object" ? acceptedOffer.otp?.handover?.code : acceptedOffer.otp?.handover) || acceptedOffer.dispatchOtp || "";
+        const hOtp = (typeof acceptedOffer.otp?.dispatch === "object" ? acceptedOffer.otp?.dispatch?.code : acceptedOffer.otp?.dispatch) || acceptedOffer.dispatchOtp || (typeof acceptedOffer.otp?.handover === "object" ? acceptedOffer.otp?.handover?.code : acceptedOffer.otp?.handover) || "";
 
         const activeOrderData = {
           orderId: acceptedOffer.orderId,
@@ -346,7 +397,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
           localStorage.setItem("qp_active_rider_order", JSON.stringify(activeOrderData));
           localStorage.setItem("qp_active_delivery_order", JSON.stringify(activeOrderData));
           window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: activeOrderData }));
-        } catch {}
+        } catch { }
 
         activeFlashOfferRef.current = null;
         setActiveFlashOffer(null);

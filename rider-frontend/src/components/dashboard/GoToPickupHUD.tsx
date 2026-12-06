@@ -80,7 +80,6 @@ import { RiderUnableToDeliverModal } from "../orders/RiderUnableToDeliverModal";
 import { RiderHandoverWaitingCard } from "../orders/RiderHandoverWaitingCard";
 import { CaptainReviewModal } from "./CaptainReviewModal";
 import { pushRiderLocation } from "../../api/rider/rider-dashboard-api";
-import { SwipeActionButton } from "../common/SwipeActionButton";
 import { RiderCustomerOtpInput, RiderStoreDispatchDisplay } from "./RiderOtpCard";
 import { useLanguage } from "../../lib/i18n";
 import { RiderTripDetailModal } from "../trips/RiderTripDetailModal";
@@ -431,6 +430,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [showPerfectPickupBanner, setShowPerfectPickupBanner] = useState(false);
   const [showCompleteRideConfirmation, setShowCompleteRideConfirmation] = useState(false);
   const [showPaymentScreen, setShowPaymentScreen] = useState(false);
+  const [isPaymentSuccessStep, setIsPaymentSuccessStep] = useState(false);
   const [isCashCollected, setIsCashCollected] = useState(false);
   const [showOrderCompleteRatingScreen, setShowOrderCompleteRatingScreen] = useState(false);
   const [currentSpeed, setCurrentSpeed] = useState<number>(0);
@@ -1575,7 +1575,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     }
   };
 
-  // Dedicated OTP Verification Handler matching Video Frame 00:54 - 00:55
+  // Dedicated OTP Verification Handler
   const handleVerifyDedicatedOtp = async (code: string) => {
     setIsOtpUpdatingStatus(true);
     triggerHaptic(40);
@@ -1590,10 +1590,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         toast.success(t("Custody verified! Navigating to customer drop."));
         setShowPerfectPickupBanner(true);
       } else {
+        // Delivery leg handles Prepaid -> Direct Order Success vs Unpaid -> Payment Page
         await handleCompleteTrip(code);
-        setShowDedicatedOtpScreen(false);
-        setStage("completed");
-        setShowOrderCompleteRatingScreen(true);
       }
     } catch (e: any) {
       toast.error(e?.message || t("Invalid OTP. Please check and try again."));
@@ -1726,35 +1724,56 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const handleStoreIntakeVerified = async () => {
     unlockAudioContext();
     triggerHaptic();
-    setStage("arrived_store");
-    setIsWaitingPartnerHandoverConfirm(true);
     setIsInAppNavActive(false);
+
+    const nowIso = new Date().toISOString();
+    const estMins = Number(order.processingEstimateMinutes || 120);
+    const estReadyIso =
+      order.estimatedReadyAt || new Date(Date.now() + estMins * 60 * 1000).toISOString();
+
+    // Save into Orders Waiting Tab with Live Turnaround Timer
+    try {
+      const rawWait = localStorage.getItem("qp_waiting_orders");
+      const list = rawWait ? JSON.parse(rawWait) : [];
+      const waitingList = Array.isArray(list) ? list : [];
+      const waitingEntry = {
+        orderId: order.orderId,
+        orderCode: order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : "ORDER"),
+        partnerName: partnerStoreName,
+        partnerAddress: partnerStoreAddress,
+        customerName: order.customerName,
+        dropAddress: order.dropAddress || order.pickupAddress,
+        status: "processing",
+        pickupPayout: order.pickupLegPayout || safeFare / 2 || 35,
+        garmentsCount: doorstepPieces,
+        processingStartedAt: order.processingStartedAt || nowIso,
+        estimatedReadyAt: estReadyIso,
+        processingEstimateMinutes: estMins,
+        rawOrder: order,
+      };
+      const filtered = waitingList.filter((w: any) => String(w.orderId) !== String(order.orderId));
+      localStorage.setItem("qp_waiting_orders", JSON.stringify([waitingEntry, ...filtered]));
+      localStorage.removeItem("qp_active_rider_order");
+      localStorage.removeItem("qp_active_delivery_order");
+      window.dispatchEvent(new CustomEvent("qp:waiting_orders_updated"));
+      window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
+      window.dispatchEvent(new CustomEvent("qp:open_waiting_tab"));
+    } catch { }
+
     toast.success(
-      t("Clothes Handed Over to {storeName}! Waiting for store to confirm & start processing.", {
+      t("Clothes Handed Over to {storeName}! Order moved to Waiting tab with live timer.", {
         storeName: partnerStoreName,
       })
     );
 
-    try {
-      const cur = localStorage.getItem("qp_active_rider_order");
-      const parsed = cur ? JSON.parse(cur) : { ...order };
-      parsed.stage = "arrived_store";
-      parsed.currentLeg = "pickup_to_store";
-      parsed.status = "at_partner";
-      parsed.riderHandoverInitiated = true;
-      parsed.isWaitingPartnerHandoverConfirm = true;
-      parsed.droppedAtStoreAt = new Date().toISOString();
-      localStorage.setItem("qp_active_rider_order", JSON.stringify(parsed));
-      localStorage.setItem("qp_active_delivery_order", JSON.stringify(parsed));
-    } catch { }
-
     if (order.orderId && !order.orderId.startsWith("TEST-")) {
-      try {
-        await confirmDropAtPartner(order.orderId, false);
-      } catch (e) {
+      confirmDropAtPartner(order.orderId, false).catch((e) => {
         console.warn("confirmDropAtPartner error:", e);
-      }
+      });
     }
+
+    onBackToTrips?.();
+    navigate({ to: "/orders", search: { tab: "waiting" } as any });
   };
 
   const handleMarkArrivedAtStore = () => {
@@ -1766,21 +1785,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     unlockAudioContext();
     triggerHaptic(30);
     playArrivalChime();
-    const isAlreadyPaid = Boolean(
-      order.isPaid ||
-      (order as any).paymentStatus === "paid" ||
-      order.paymentMode === "online" ||
-      order.paymentMode === "upi" ||
-      order.paymentMode === "razorpay" ||
-      isPaymentConfirmed
-    );
-    if (!isAlreadyPaid) {
-      setShowPaymentScreen(true);
-    } else {
-      setDedicatedOtpMode("delivery");
-      setDedicatedOtpDigits(["", "", "", ""]);
-      setShowDedicatedOtpScreen(true);
-    }
+    speakCustomerDeliveryOtpPrompt();
+    // Always verify Delivery OTP first at Customer Doorstep
+    setDedicatedOtpMode("delivery");
+    setDedicatedOtpDigits(["", "", "", ""]);
+    setShowDedicatedOtpScreen(true);
   };
 
   const handleCompleteTrip = async (directOtp?: string) => {
@@ -1867,19 +1876,38 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           }
         }
 
-        speakTripComplete(safeFare);
-        setStage("completed");
-        setIsInAppNavActive(false);
-        setCompletedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-        toast.success(
-          t("Delivery Completed! Collected ₹{amount} — Credited to Wallet", {
-            amount: safeFare.toFixed(2),
-          })
+        const alreadyPaid = Boolean(
+          (order as any).isPaid ||
+          (order as any).paymentStatus === "paid" ||
+          ["online", "upi", "razorpay"].includes(String(order.paymentMode || "").toLowerCase()) ||
+          isPaymentConfirmed
         );
 
         try {
           localStorage.removeItem("qp_active_rider_order");
+          localStorage.removeItem("qp_active_delivery_order");
         } catch { }
+
+        setShowDedicatedOtpScreen(false);
+        setIsInAppNavActive(false);
+
+        if (alreadyPaid) {
+          speakTripComplete(safeFare);
+          setStage("completed");
+          setCompletedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+          setShowOrderCompleteRatingScreen(true);
+          toast.success(
+            t("Delivery Completed! Earned ₹{amount} — Credited to Wallet", {
+              amount: safeFare.toFixed(2),
+            })
+          );
+        } else {
+          // Customer has NOT paid yet -> Open Payment Collection Screen first!
+          playSuccessChime();
+          setIsPaymentSuccessStep(false);
+          setShowPaymentScreen(true);
+          toast.info(t("Delivery OTP verified! Collect pending payment from customer."));
+        }
       }
     } finally {
       isActionLockedRef.current = false;
@@ -2422,15 +2450,18 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 <span>{t("Navigate with Google Maps")}</span>
               </button>
 
-              {/* Dark Navy Pill Swipe to Arrive with ArrowRight and only Arrived label */}
-              <SwipeActionButton
-                label={t("Arrived")}
-                color="darkNavy"
-                onConfirm={() => {
+              {/* Primary Tactile CTA: Arrived at Pickup */}
+              <button
+                type="button"
+                onClick={() => {
                   triggerHaptic(30);
                   setShowArrivedConfirmModal(true);
                 }}
-              />
+                className="w-full h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              >
+                <span>{t("Arrived")}</span>
+                <ArrowRight className="size-4" />
+              </button>
             </div>
           )}
 
@@ -2515,12 +2546,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     </span>
                   </div>
 
-                  {/* 5. Slide to Start Customer Delivery */}
-                  <SwipeActionButton
-                    label={t("Slide to Start Customer Delivery")}
-                    hint={t("Enter handover code and slide • Start Delivery")}
-                    color="emerald"
-                    onConfirm={async () => {
+                  {/* 5. Crisp 52px Tactile CTA: Start Customer Delivery */}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      triggerHaptic(30);
                       const enteredCode = handoverVerifyOtpDigits.join("");
                       if (enteredCode.length === 4) {
                         await handleVerifyHandoverTransfer(enteredCode);
@@ -2553,7 +2583,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         toast.error(t("Please enter the 4-digit Handover OTP from store."));
                       }
                     }}
-                  />
+                    className="w-full h-13 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                  >
+                    <span>{t("Dispatch Verified • Start Customer Delivery →")}</span>
+                  </button>
 
                   {/* 6. Emergency Support / Issue Button */}
                   <button
@@ -2607,17 +2640,20 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     <span>{t("Enter OTP Manually")}</span>
                   </button>
 
-                  {/* Solid Emerald Swipe to Start Ride (Video Frame 00:35) */}
-                  <SwipeActionButton
-                    label={t("Start Ride")}
-                    hint={t("Get OTP from customer and slide • Start Ride")}
-                    color="emerald"
-                    onConfirm={() => {
+                  {/* Primary Tactile CTA: Verify Pickup OTP & Start Ride */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(30);
                       setDedicatedOtpMode("pickup");
                       setDedicatedOtpDigits(["", "", "", ""]);
                       setShowDedicatedOtpScreen(true);
                     }}
-                  />
+                    className="w-full h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                  >
+                    <KeyRound className="size-4" />
+                    <span>{t("Start Ride")}</span>
+                  </button>
                 </>
               )}
             </div>
@@ -2686,15 +2722,18 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     <span>{t("Navigate to Store with Google Maps")}</span>
                   </button>
 
-                  {/* Dark Navy Pill Swipe to Handover at Store */}
-                  <SwipeActionButton
-                    label={t("Handover")}
-                    color="darkNavy"
-                    onConfirm={() => {
+                  {/* Crisp 52px Tactile CTA: Handover at Store (Moves to Waiting Tab + Live Timer) */}
+                  <button
+                    type="button"
+                    onClick={() => {
                       triggerHaptic(30);
                       setShowHandoverConfirmModal(true);
                     }}
-                  />
+                    className="w-full h-13 rounded-2xl bg-zinc-950 hover:bg-zinc-800 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                  >
+                    <Package className="size-4 text-amber-400" />
+                    <span>{t("Handover")}</span>
+                  </button>
                 </>
               ) : isCodOrder && !isPaymentConfirmed ? (
                 <div className="space-y-3.5 animate-in fade-in duration-200">
@@ -2896,12 +2935,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     </span>
                   </button>
 
-                  {/* Reached at Customer Action Button */}
-                  <SwipeActionButton
-                    label={t("Reached at Customer")}
-                    color="darkNavy"
-                    onConfirm={handleReachedAtCustomer}
-                  />
+                  {/* Crisp 52px CTA: Reached at Customer -> Opens Delivery OTP */}
+                  <button
+                    type="button"
+                    onClick={handleReachedAtCustomer}
+                    className="w-full h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                  >
+                    <span>{t("Reached at Customer")}</span>
+                    <ArrowRight className="size-4" />
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3.5 animate-in fade-in duration-200">
@@ -3044,12 +3086,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     }}
                   />
 
-                  {/* Reached at Customer Dark Navy Button */}
-                  <SwipeActionButton
-                    label={t("Reached at Customer")}
-                    color="darkNavy"
-                    onConfirm={handleReachedAtCustomer}
-                  />
+                  {/* Crisp 52px CTA: Reached at Customer */}
+                  <button
+                    type="button"
+                    onClick={handleReachedAtCustomer}
+                    className="w-full h-13 rounded-2xl bg-zinc-950 hover:bg-zinc-800 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                  >
+                    <span>{t("Reached at Customer")}</span>
+                    <ArrowRight className="size-4" />
+                  </button>
 
                   {/* 7. Need Help / Emergency */}
                   <button
@@ -3489,20 +3534,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   <span>{t("Navigate to Store with Google Maps")}</span>
                 </button>
 
-                {/* 4. Action Button: Swipe to Start Delivery to Customer */}
-                <SwipeActionButton
-                  label={t("Dispatch Done • Go to Customer")}
-                  color="darkNavy"
-                  onConfirm={handleStartCustomerDelivery}
-                />
-
-                {/* Direct button */}
+                {/* 4. Action Button: Tactile 52px Start Delivery */}
                 <button
                   type="button"
                   onClick={handleStartCustomerDelivery}
-                  className="w-full h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all cursor-pointer border border-slate-300"
+                  className="w-full h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                 >
-                  <CheckCircle2 className="size-4 text-emerald-600" />
+                  <CheckCircle2 className="size-4 text-zinc-950" />
                   <span>{t("Dispatch Verified • Start Customer Delivery →")}</span>
                 </button>
 
@@ -4159,7 +4197,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           prevInput?.focus();
                         }
                       }}
-                      className="w-14 h-16 text-center font-black text-2xl font-mono bg-[#F8F9FA] rounded-2xl border-2 border-slate-300 focus:border-[#FACC15] focus:bg-white focus:outline-none shadow-xs transition-all"
+                      className="w-[54px] h-[60px] shrink-0 text-center font-extrabold text-2xl font-mono tabular-nums bg-[#F8F9FA] rounded-2xl border-2 border-zinc-300 focus:border-zinc-950 focus:bg-white focus:ring-2 focus:ring-zinc-950/15 focus:outline-none shadow-xs transition-all"
                       autoFocus={idx === 0}
                     />
                   ))}
@@ -4280,104 +4318,153 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         </div>
       )}
 
-      {/* 5. Payments Screen (Video Frame 01:18) */}
+      {/* 5. Post-Delivery-OTP Payment Screen -> Payment Success -> Final Order Success */}
       {showPaymentScreen && (
         <div className="fixed inset-0 z-50 flex flex-col bg-white animate-in fade-in duration-200">
           {/* Top Bar */}
-          <div className="flex items-center justify-between p-4 border-b border-slate-200">
+          <div className="flex items-center justify-between p-4 border-b border-zinc-100">
             <div className="w-10" />
-            <h2 className="text-base font-black text-slate-900">{t("Payments")}</h2>
+            <h2 className="text-base font-extrabold text-zinc-950">
+              {isPaymentSuccessStep ? t("Payment Successful") : t("Payments")}
+            </h2>
             <div className="w-10" />
           </div>
 
-          <div className="flex-1 flex flex-col justify-between p-6 overflow-y-auto">
-            <div className="space-y-6 text-center">
-              {/* Big Fare Card */}
-              <div className="p-6 rounded-3xl bg-neutral-50 border border-neutral-200 shadow-sm space-y-2">
-                <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider block">
-                  {t("Total Fare to Collect")}
+          {isPaymentSuccessStep ? (
+            <div className="flex-1 flex flex-col justify-center items-center p-6 text-center space-y-5">
+              <div className="size-20 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <CheckCircle2 className="size-10 stroke-[2.2]" />
+              </div>
+              <div className="space-y-1.5">
+                <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
+                  {paymentMethodUsed === "razorpay_upi" ? t("Razorpay UPI") : t("Cash Collected")}
                 </span>
-                <div className="text-4xl font-black font-mono text-neutral-950">
-                  ₹ {safeFare.toFixed(1)}
-                </div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{t("Double-Entry Ledger Verified")}</span>
-                </div>
+                <h3 className="text-2xl font-extrabold text-zinc-950 pt-2">
+                  {t("Payment Successful!")}
+                </h3>
+                <p className="text-xs text-zinc-500 font-medium tabular-nums">
+                  ₹{codPayableAmount.toFixed(2)} · #{order.orderCode || order.orderId?.slice(-6)?.toUpperCase()}
+                </p>
               </div>
-
-              {/* QR Code Display if Generated */}
-              {isQrGenerated ? (
-                <div className="p-4 bg-white rounded-3xl border-2 border-emerald-400 shadow-lg space-y-3 animate-in zoom-in-95 duration-200">
-                  <span className="text-xs font-black text-slate-900 block">
-                    {t("Scan with any UPI App (GPay, PhonePe, Paytm)")}
-                  </span>
-                  <div className="w-48 h-48 mx-auto bg-white p-2 border border-slate-200 rounded-2xl flex items-center justify-center shadow-inner">
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
-                        `upi://pay?pa=quickpress@icici&pn=QuickPress&am=${safeFare.toFixed(2)}&cu=INR&tn=Order-${order.orderId}`
-                      )}`}
-                      alt={t("Payment UPI QR")}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                  <div className="flex items-center justify-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 py-1.5 px-3 rounded-full">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>{t("Live Dynamic UPI QR Active")}</span>
-                  </div>
-                </div>
-              ) : null}
-
-              {/* Payment Mode Options */}
-              <div className="space-y-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsQrGenerated(!isQrGenerated);
-                    triggerHaptic(30);
-                  }}
-                  className="w-full h-13 rounded-2xl bg-[#00C853] hover:bg-[#00E676] text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer"
-                >
-                  <QrCode className="w-5 h-5" />
-                  <span>{isQrGenerated ? t("Hide QR Code") : t("Generate QR Code")}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCashCollected(true);
-                    toast.success(t("Cash collected successfully!"));
-                    triggerHaptic(30);
-                  }}
-                  className={`w-full h-12 rounded-2xl border-2 font-black text-sm flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer ${isCashCollected
-                      ? "bg-emerald-50 border-emerald-500 text-emerald-900"
-                      : "bg-white border-neutral-300 text-neutral-800 hover:bg-neutral-50"
-                    }`}
-                >
-                  <Check className="w-4 h-4" />
-                  <span>{isCashCollected ? t("✓ Cash Collected") : t("Collect Cash")}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Bottom Proceed Button to Delivery OTP Screen */}
-            <div className="pt-4 pb-2">
               <button
                 type="button"
                 onClick={() => {
-                  setIsPaymentConfirmed(true);
+                  speakTripComplete(safeFare);
                   setShowPaymentScreen(false);
-                  setDedicatedOtpMode("delivery");
-                  setDedicatedOtpDigits(["", "", "", ""]);
-                  setShowDedicatedOtpScreen(true);
+                  setStage("completed");
+                  setCompletedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+                  setShowOrderCompleteRatingScreen(true);
                 }}
-                className="w-full h-13 rounded-full bg-slate-950 hover:bg-slate-800 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xs active:scale-95 transition-all cursor-pointer"
+                className="w-full max-w-sm h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
               >
-                <span>{t("Proceed to Delivery OTP")}</span>
-                <ArrowRight className="size-4 text-white" />
+                <span>{t("Continue to Order Success")}</span>
+                <ArrowRight className="size-4" />
               </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex-1 flex flex-col justify-between p-5 overflow-y-auto">
+              <div className="space-y-5 text-center">
+                {/* Exact Bill Amount Pending Card (codPayableAmount) */}
+                <div className="p-5 rounded-3xl bg-[#F8F9FA] border border-zinc-200/80 space-y-1.5">
+                  <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider block">
+                    {t("Total Fare to Collect")}
+                  </span>
+                  <div className="text-4xl font-extrabold font-mono text-zinc-950 tabular-nums">
+                    ₹{codPayableAmount.toFixed(2)}
+                  </div>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                    <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
+                    <span>{t("COD • PAYMENT PENDING")}</span>
+                  </div>
+                </div>
+
+                {/* Dynamic UPI QR Section */}
+                {isQrGenerated && (
+                  <div className="p-4 bg-white rounded-3xl border-2 border-emerald-400 shadow-sm space-y-3 animate-in zoom-in-95 duration-200">
+                    <span className="text-xs font-extrabold text-zinc-900 block">
+                      {t("Scan with any UPI App (GPay, PhonePe, Paytm)")}
+                    </span>
+                    <div className="w-44 h-44 mx-auto bg-white p-2 border border-zinc-200 rounded-2xl flex items-center justify-center">
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+                          `upi://pay?pa=quickpress@icici&pn=QuickPress&am=${codPayableAmount.toFixed(2)}&cu=INR&tn=Order-${order.orderId}`
+                        )}`}
+                        alt={t("Payment UPI QR")}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsQrGenerated(!isQrGenerated);
+                      triggerHaptic(30);
+                    }}
+                    className="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    <span>{isQrGenerated ? t("Hide QR Code") : t("Generate QR Code")}</span>
+                  </button>
+
+                  {isQrGenerated && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        triggerHaptic(40);
+                        try {
+                          if (order.orderId && !order.orderId.startsWith("TEST-")) {
+                            const liveOrder = await fetchRiderOrder(order.orderId);
+                            const pStatus = String(
+                              liveOrder?.paymentStatus || (liveOrder as any)?.payment?.status || ""
+                            ).toLowerCase();
+                            if (pStatus !== "paid" && pStatus !== "captured") {
+                              toast.warning(t("UPI payment still pending on customer phone."));
+                              return;
+                            }
+                          }
+                        } catch {}
+                        setPaymentMethodUsed("razorpay_upi");
+                        setIsPaymentConfirmed(true);
+                        setIsPaymentSuccessStep(true);
+                        playSuccessChime();
+                      }}
+                      className="w-full h-12 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <span>{t("Verify UPI Paid")}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Collect Cash Primary CTA */}
+              <div className="pt-4 pb-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    triggerHaptic(40);
+                    try {
+                      if (order.orderId && !order.orderId.startsWith("TEST-")) {
+                        await collectCashPayment(order.orderId);
+                      }
+                    } catch {}
+                    setIsCashCollected(true);
+                    setPaymentMethodUsed("cash");
+                    setIsPaymentConfirmed(true);
+                    setIsPaymentSuccessStep(true);
+                    playSuccessChime();
+                    toast.success(t("Cash collected successfully!"));
+                  }}
+                  className="w-full h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{t("Collected Cash (₹{amount})", { amount: codPayableAmount.toFixed(2) })}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
