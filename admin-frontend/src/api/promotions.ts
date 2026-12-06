@@ -630,3 +630,46 @@ export async function deleteAdminCareerJob(id: string): Promise<{ ok: boolean }>
     return { ok: true };
   }
 }
+
+// --------------------------------------------------------------------------
+// Website SEO Pages CMS (Live Googlebot & AI Search Sync)
+// --------------------------------------------------------------------------
+
+export interface AdminSeoPage {
+  slug: string;
+  navLabel: string;
+  schemaType: string;
+  seoTitle: string;
+  metaDescription: string;
+  focusKeywords: string;
+  headline: string;
+  intro: string;
+  extraContent: string;
+  updatedAt?: string;
+  canonicalUrl?: string;
+}
+
+export async function fetchAdminSeoPages(): Promise<AdminSeoPage[]> {
+  try {
+    const remote = await apiGetJson<AdminSeoPage[]>("/api/admin/seo/pages");
+    if (Array.isArray(remote) && remote.length > 0) {
+      writeLocal("qp_admin_seo_pages", remote);
+      return remote;
+    }
+  } catch {
+    // fallback
+  }
+  return readLocal("qp_admin_seo_pages", []);
+}
+
+export async function updateAdminSeoPage(
+  slug: string,
+  payload: Partial<AdminSeoPage>
+): Promise<AdminSeoPage> {
+  const current = readLocal<AdminSeoPage>("qp_admin_seo_pages", []);
+  const updatedList = current.map((p) => (p.slug === slug ? { ...p, ...payload } : p));
+  writeLocal("qp_admin_seo_pages", updatedList);
+
+  const res = await apiPutJson<AdminSeoPage>(`/api/admin/seo/pages/${slug}`, payload);
+  return res;
+}

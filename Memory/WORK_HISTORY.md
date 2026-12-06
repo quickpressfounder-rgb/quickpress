@@ -1,5 +1,24 @@
 # QuickPress — Engineering Work History
 
+## Session: December 6, 2026 (Part 134)
+
+### Live-Updating Full-Site Google & AI Search SEO System (`/about`, `/who-we-are`, `/careers`, `/b2b`, `/contact`, Legal & Sitemap)
+
+1. **Dynamic Crawler & AI Search SSR Engine (`backend-python/app/services/website_seo_renderer.py`, `app/api/promotions.py`):**
+   - Built `website_seo_renderer.py` serving dynamic HTML (`200 OK`) with exact `<link rel="canonical" href="https://withquickpress.com/<slug>" />`, OpenGraph, Twitter Cards, and schema.org JSON-LD (`AboutPage`, `ContactPage`, `JobPosting`, `FAQPage`, `WebPage`, `BreadcrumbList`) for `/about`, `/who-we-are`, `/careers`, `/b2b`, `/contact`, `/investor-relations`, `/privacy`, `/terms`, `/refund-policy`, `/cookie-policy`, and `/faqs`.
+   - Connected SSR content & dynamic `sitemap.xml` `<lastmod>` directly to live database collections (`website_pages_seo`, `website_legal_docs`, `careers_jobs`, `website_faqs`, `website_landing_content`, `website_testimonials`, `website_settings`, and `promotions_blogs`).
+   - Added public `GET /api/seo/page/{page_slug}`, `GET /api/seo/pages`, and admin `GET /api/admin/seo/pages`, `PUT /api/admin/seo/pages/{page_slug}` in `backend-python/app/api/promotions.py`.
+
+2. **Website SPA SEO Sync & Nginx Bot Routing (`website/src/App.tsx`, `website/public/sitemap.xml`, `scripts/quickpress_nginx.conf`):**
+   - Updated `website/src/App.tsx` to fetch `/api/seo/pages` on load and synchronize dynamic `seoTitle`, `metaDescription`, `focusKeywords`, and clean canonical paths.
+   - Updated `website/public/sitemap.xml` fallback and `scripts/quickpress_nginx.conf` so search crawlers and AI bots (`Googlebot`, `Bingbot`, `GPTBot`, `PerplexityBot`, `ClaudeBot`, etc.) hitting any core QuickPress route receive dynamic SSR HTML from `/api/seo/page/$1` while browsers receive the React SPA.
+
+3. **Admin Console Website SEO Editor (`admin-frontend/src/api/promotions.ts`, `admin-frontend/src/routes/promotions.tsx`):**
+   - Added **Website SEO Pages** tab (`activeTab: "seo"`) and Edit Modal with live Google Search Preview so Admins can edit `seoTitle`, `metaDescription`, `focusKeywords`, `headline`, `intro`, and markdown `extraContent` per page with immediate reflection in Googlebot SSR HTML and `sitemap.xml`.
+
+4. **Testing & Verification:**
+   - Added `backend-python/tests/test_website_seo_pages.py` verifying canonical HTML across all public routes, live `JobPosting` injection from `careers_jobs`, `PUT /api/admin/seo/pages/about` instant sync across SSR + `/api/seo/pages` + `sitemap.xml`, and `404 noindex` for invalid slugs.
+
 ## Session: December 5, 2026 (Part 133)
 
 ### Smart Live Auto-Capture KYC Camera, Document AI Verification & FinTech Upload Cards (APK v1.0.8)

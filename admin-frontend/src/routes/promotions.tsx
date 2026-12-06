@@ -50,10 +50,13 @@ import {
   createAdminCareerJob,
   updateAdminCareerJob,
   deleteAdminCareerJob,
+  fetchAdminSeoPages,
+  updateAdminSeoPage,
   type AdminStory,
   type AdminBanner,
   type AdminBlog,
   type AdminCareerJob,
+  type AdminSeoPage,
 } from "../api/promotions";
 import { adminHead } from "../lib/head";
 import { requireAdminSession } from "../lib/require-admin-session";
@@ -69,11 +72,12 @@ export const Route = createFileRoute("/promotions")({
 });
 
 export function PromotionsPage() {
-  const [activeTab, setActiveTab] = useState<"stories" | "banners" | "blogs" | "careers">("stories");
+  const [activeTab, setActiveTab] = useState<"stories" | "banners" | "blogs" | "careers" | "seo">("stories");
   const [stories, setStories] = useState<AdminStory[]>([]);
   const [banners, setBanners] = useState<AdminBanner[]>([]);
   const [blogs, setBlogs] = useState<AdminBlog[]>([]);
   const [careerJobs, setCareerJobs] = useState<AdminCareerJob[]>([]);
+  const [seoPages, setSeoPages] = useState<AdminSeoPage[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -93,6 +97,11 @@ export function PromotionsPage() {
   const [isJobModalOpen, setIsJobModalOpen] = useState(false);
   const [editingJob, setEditingJob] = useState<Partial<AdminCareerJob> | null>(null);
 
+  // Website SEO Page Edit Modal State
+  const [isSeoModalOpen, setIsSeoModalOpen] = useState(false);
+  const [editingSeoPage, setEditingSeoPage] = useState<AdminSeoPage | null>(null);
+  const [savingSeoPage, setSavingSeoPage] = useState(false);
+
   // Preview Story in Mobile Frame
   const [previewStory, setPreviewStory] = useState<AdminStory | null>(null);
 
@@ -102,17 +111,19 @@ export function PromotionsPage() {
   const loadData = async (showToast = false) => {
     try {
       setRefreshing(true);
-      const [sRes, bRes, blRes, cRes] = await Promise.all([
+      const [sRes, bRes, blRes, cRes, seoRes] = await Promise.all([
         fetchAdminStories(),
         fetchAdminBanners(),
         fetchAdminBlogs(),
         fetchAdminCareerJobs(),
+        fetchAdminSeoPages(),
       ]);
       setStories(sRes);
       setBanners(bRes);
       setBlogs(blRes);
       setCareerJobs(cRes);
-      if (showToast) toast.success("Promotions, Stories, Blogs & Careers synced with live DB!");
+      setSeoPages(seoRes);
+      if (showToast) toast.success("Promotions, Stories, Blogs, Careers & SEO synced with live DB!");
     } catch {
       toast.error("Failed to fetch promotions. Please check backend connection.");
     } finally {
@@ -475,6 +486,41 @@ export function PromotionsPage() {
     }
   };
 
+  // --------------------------------------------------------------------------
+  // Website SEO Pages Handlers
+  // --------------------------------------------------------------------------
+  const handleEditSeoPage = (page: AdminSeoPage) => {
+    setEditingSeoPage({ ...page });
+    setIsSeoModalOpen(true);
+  };
+
+  const handleSaveSeoPage = async () => {
+    if (!editingSeoPage?.slug) return;
+    if (!editingSeoPage.seoTitle?.trim() || !editingSeoPage.metaDescription?.trim()) {
+      toast.error("Please fill in both SEO Title and Meta Description.");
+      return;
+    }
+    try {
+      setSavingSeoPage(true);
+      await updateAdminSeoPage(editingSeoPage.slug, {
+        seoTitle: editingSeoPage.seoTitle.trim(),
+        metaDescription: editingSeoPage.metaDescription.trim(),
+        focusKeywords: (editingSeoPage.focusKeywords || "").trim(),
+        headline: (editingSeoPage.headline || "").trim(),
+        intro: (editingSeoPage.intro || "").trim(),
+        extraContent: (editingSeoPage.extraContent || "").trim(),
+      });
+      toast.success(`Updated /${editingSeoPage.slug} — Googlebot SSR & Sitemap synced!`);
+      setIsSeoModalOpen(false);
+      setEditingSeoPage(null);
+      await loadData();
+    } catch {
+      toast.error("Failed to update page SEO settings.");
+    } finally {
+      setSavingSeoPage(false);
+    }
+  };
+
   return (
     <AdminShell>
       <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -797,6 +843,18 @@ export function PromotionsPage() {
           >
             <Briefcase className="size-4" />
             <span>Careers &amp; Open Roles ({careerJobs.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("seo")}
+            className={`pb-3 px-4 font-bold text-sm border-b-2 transition-all flex items-center gap-2 ${
+              activeTab === "seo"
+                ? "border-blue-600 text-zinc-950 font-black"
+                : "border-transparent text-zinc-500 hover:text-zinc-800"
+            }`}
+          >
+            <Globe className="size-4" />
+            <span>Website SEO Pages ({seoPages.length})</span>
           </button>
         </div>
 
@@ -1239,6 +1297,84 @@ export function PromotionsPage() {
                 </button>
               </div>
             )}
+          </div>
+        )}
+
+        {/* TAB 5: WEBSITE SEO PAGES CMS (LIVE GOOGLEBOT & AI SEARCH SYNC) */}
+        {activeTab === "seo" && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200">
+              <div>
+                <h3 className="text-sm font-black text-zinc-950 uppercase tracking-wider flex items-center gap-2">
+                  <span>Live Google Search &amp; AI Crawler SEO Pages</span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    INSTANT SYNC
+                  </span>
+                </h3>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Every edit here updates Googlebot SSR HTML, canonical URLs, JSON-LD schema, website meta tags, and live sitemap timestamps immediately.
+                </p>
+              </div>
+              <a
+                href="https://withquickpress.com/sitemap.xml"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-mono text-xs font-bold transition shadow-xs"
+              >
+                <Globe className="size-3.5 text-emerald-400" />
+                <span>View Live sitemap.xml</span>
+                <ExternalLink className="size-3" />
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {seoPages.map((page) => (
+                <div
+                  key={page.slug}
+                  className="bg-white rounded-3xl border border-zinc-200/90 p-5 shadow-xs hover:shadow-md transition flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
+                        /{page.slug}
+                      </span>
+                      <span className="text-[10px] font-mono font-semibold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-md">
+                        {page.schemaType}
+                      </span>
+                    </div>
+
+                    <h4 className="text-sm font-black text-zinc-950">{page.navLabel}</h4>
+                    <p className="text-xs font-semibold text-[#1a0dab] line-clamp-1">{page.seoTitle}</p>
+                    <p className="text-xs text-zinc-600 line-clamp-3 leading-relaxed">{page.metaDescription}</p>
+                    {page.focusKeywords && (
+                      <p className="text-[10px] font-mono text-zinc-500 truncate">
+                        Keywords: {page.focusKeywords}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-zinc-100 flex items-center justify-between gap-2">
+                    <a
+                      href={`https://withquickpress.com/${page.slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-emerald-700 hover:underline"
+                    >
+                      <span>Open Page</span>
+                      <ExternalLink className="size-3" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => handleEditSeoPage(page)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      <Edit3 className="size-3.5" />
+                      <span>Edit SEO &amp; Story</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
@@ -1935,6 +2071,142 @@ export function PromotionsPage() {
                   className="px-5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer"
                 >
                   {editingJob._id || editingJob.id ? "Save Changes" : "Post Role"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* WEBSITE SEO PAGE EDIT MODAL */}
+        {isSeoModalOpen && editingSeoPage && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+            <div className="w-full max-w-2xl bg-white rounded-3xl p-6 shadow-2xl border border-zinc-200 space-y-4 max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
+                <div className="flex items-center gap-2">
+                  <Globe className="size-5 text-blue-600" />
+                  <div>
+                    <h3 className="text-base font-black text-zinc-950">
+                      Edit Live SEO &amp; Story — {editingSeoPage.navLabel}
+                    </h3>
+                    <p className="text-[11px] font-mono text-zinc-500">
+                      https://withquickpress.com/{editingSeoPage.slug} • Schema: {editingSeoPage.schemaType}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSeoModalOpen(false)}
+                  className="p-1 text-zinc-400 hover:text-zinc-900 rounded-lg cursor-pointer"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+
+              <div className="space-y-3.5 text-xs">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-zinc-800">SEO Title (Google Search Headline)</label>
+                    <span className="text-[10px] font-mono text-zinc-500">
+                      {editingSeoPage.seoTitle.length}/65 chars
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={editingSeoPage.seoTitle}
+                    onChange={(e) => setEditingSeoPage({ ...editingSeoPage, seoTitle: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-900 font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-zinc-800">Meta Description (Google Search Snippet)</label>
+                    <span className="text-[10px] font-mono text-zinc-500">
+                      {editingSeoPage.metaDescription.length}/160 chars
+                    </span>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={editingSeoPage.metaDescription}
+                    onChange={(e) => setEditingSeoPage({ ...editingSeoPage, metaDescription: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-900 font-medium"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-800 block mb-1">Focus Keywords (Comma-separated)</label>
+                  <input
+                    type="text"
+                    value={editingSeoPage.focusKeywords || ""}
+                    onChange={(e) => setEditingSeoPage({ ...editingSeoPage, focusKeywords: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-900 font-mono text-[11px]"
+                  />
+                </div>
+
+                {/* Live Google Search Result Preview */}
+                <div className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-1">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-700 font-bold">
+                    Google Search Preview
+                  </div>
+                  <div className="text-[11px] text-zinc-600 truncate">
+                    https://withquickpress.com › {editingSeoPage.slug}
+                  </div>
+                  <div className="text-sm font-semibold text-[#1a0dab] leading-snug line-clamp-1">
+                    {editingSeoPage.seoTitle || "QuickPress Page Headline"}
+                  </div>
+                  <div className="text-xs text-zinc-600 line-clamp-2 leading-relaxed">
+                    {editingSeoPage.metaDescription || "Meta description appears in Google search results."}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-800 block mb-1">Crawler Page Headline (H1)</label>
+                  <input
+                    type="text"
+                    value={editingSeoPage.headline || ""}
+                    onChange={(e) => setEditingSeoPage({ ...editingSeoPage, headline: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-900 font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-800 block mb-1">Intro Summary Paragraph</label>
+                  <textarea
+                    rows={3}
+                    value={editingSeoPage.intro || ""}
+                    onChange={(e) => setEditingSeoPage({ ...editingSeoPage, intro: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-900 font-medium leading-relaxed"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-800 block mb-1">
+                    Detailed Story / Page Copy for Google &amp; AI Indexing (Markdown ## headings &amp; - bullets supported)
+                  </label>
+                  <textarea
+                    rows={6}
+                    value={editingSeoPage.extraContent || ""}
+                    onChange={(e) => setEditingSeoPage({ ...editingSeoPage, extraContent: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-zinc-900 font-mono text-[11px] leading-relaxed"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setIsSeoModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-zinc-300 text-zinc-700 hover:bg-zinc-100 font-bold text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingSeoPage}
+                  onClick={handleSaveSeoPage}
+                  className="px-5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 disabled:opacity-60 text-white font-bold text-xs uppercase tracking-wider transition shadow-sm cursor-pointer"
+                >
+                  {savingSeoPage ? "Syncing to Googlebot..." : "Save & Update Live SEO"}
                 </button>
               </div>
             </div>

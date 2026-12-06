@@ -11,6 +11,14 @@ import {
 } from "@/components/Modals";
 import { handleGetStartedRedirect } from "@/utils/storeRedirect";
 import { applyHeadSeo } from "@/utils/seo";
+import { apiUrl } from "@/utils/api";
+
+interface LiveSeoPageOverride {
+  slug: string;
+  seoTitle?: string;
+  metaDescription?: string;
+  focusKeywords?: string;
+}
 
 // Pages
 import { HomePage } from "@/pages/HomePage";
@@ -40,6 +48,7 @@ export default function App() {
   const [selectedCityName, setSelectedCityName] = useState<string>("All India");
   const [activeModal, setActiveModal] = useState<ModalType>(null);
   const [selectedService, setSelectedService] = useState<ServiceInfo | null>(null);
+  const [seoOverrides, setSeoOverrides] = useState<Record<string, LiveSeoPageOverride>>({});
   const [toast, setToast] = useState<ToastState>({ show: false, message: "" });
 
   const showToast = (message: string) => {
@@ -195,6 +204,29 @@ export default function App() {
     };
   }, []);
 
+  // Fetch Admin-editable SEO page metadata overrides so SPA head matches crawler SSR HTML
+  useEffect(() => {
+    let cancelled = false;
+    fetch(apiUrl("/api/seo/pages"))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.pages)) return;
+        const map: Record<string, LiveSeoPageOverride> = {};
+        for (const item of data.pages) {
+          if (item?.slug) {
+            map[String(item.slug).toLowerCase()] = item;
+          }
+        }
+        setSeoOverrides(map);
+      })
+      .catch(() => {
+        // Fallback silently to default page SEO config
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Global Zomato-Style Scroll-Driven Reveal Observer across all pages
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -272,15 +304,27 @@ export default function App() {
         path: "/terms",
       },
     };
+    const slugLookup: Partial<Record<PageType, string>> = {
+      about: "about",
+      "who-we-are": "who-we-are",
+      "b2b-partner": "b2b",
+      careers: "careers",
+      contact: "contact",
+      "investor-relations": "investor-relations",
+      privacy: "privacy",
+      terms: "terms",
+    };
     const meta = seoByPage[currentPage];
+    const override = slugLookup[currentPage] ? seoOverrides[slugLookup[currentPage]!] : undefined;
     if (meta) {
       applyHeadSeo({
-        title: meta.title,
-        description: meta.description,
+        title: override?.seoTitle?.trim() || meta.title,
+        description: override?.metaDescription?.trim() || meta.description,
+        keywords: override?.focusKeywords?.trim() || undefined,
         canonicalPath: meta.path,
       });
     }
-  }, [currentPage]);
+  }, [currentPage, seoOverrides]);
 
   const navigateTo = (page: PageType) => {
     setCurrentPage(page);

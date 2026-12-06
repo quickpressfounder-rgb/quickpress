@@ -24,6 +24,12 @@ from pydantic import BaseModel, Field
 from app.core.deps import require_roles
 from app.db.client import database
 from app.models.user import Role, User
+from app.services.website_seo_renderer import (
+    PAGE_DEFAULTS,
+    get_all_pages_seo_config,
+    render_dynamic_sitemap_xml,
+    render_seo_page_html,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -581,65 +587,103 @@ async def admin_delete_blog(blog_id: str, _user: User = Depends(require_roles(Ro
 
 @router.get("/seo/sitemap.xml", response_class=Response)
 async def get_dynamic_sitemap():
-    """Public XML Sitemap combining core QuickPress routes and all live published blog posts."""
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    static_entries = [
-        (f"{SITE_ORIGIN}/", today, "daily", "1.0"),
-        (f"{SITE_ORIGIN}/blog", today, "daily", "0.95"),
-        (f"{SITE_ORIGIN}/b2b", today, "weekly", "0.85"),
-        (f"{SITE_ORIGIN}/about", today, "monthly", "0.75"),
-        (f"{SITE_ORIGIN}/who-we-are", today, "monthly", "0.75"),
-        (f"{SITE_ORIGIN}/careers", today, "weekly", "0.75"),
-        (f"{SITE_ORIGIN}/contact", today, "monthly", "0.7"),
-        (f"{SITE_ORIGIN}/investor-relations", today, "monthly", "0.65"),
-        (f"{SITE_ORIGIN}/privacy", today, "monthly", "0.5"),
-        (f"{SITE_ORIGIN}/terms", today, "monthly", "0.5"),
-    ]
-
-    xml_lines = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
-        '        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
-    ]
-    for loc, lastmod, changefreq, prio in static_entries:
-        xml_lines.extend([
-            "  <url>",
-            f"    <loc>{html.escape(loc)}</loc>",
-            f"    <lastmod>{html.escape(lastmod)}</lastmod>",
-            f"    <changefreq>{changefreq}</changefreq>",
-            f"    <priority>{prio}</priority>",
-            "  </url>",
-        ])
-
+    """Public XML Sitemap combining core QuickPress routes, CMS pages, and published blog posts."""
     blogs = await _list_published_blogs_for_seo()
-    for blog in blogs:
-        slug = _slugify_blog(blog.get("slug"), str(blog.get("title") or "story"))
-        loc = f"{SITE_ORIGIN}/blog/{slug}"
-        lastmod = _iso_date_only(blog.get("updatedAt") or blog.get("createdAt"))
-        cover = str(blog.get("coverImage") or "").strip()
-        title = str(blog.get("title") or "").strip()
-        xml_lines.extend([
-            "  <url>",
-            f"    <loc>{html.escape(loc)}</loc>",
-            f"    <lastmod>{html.escape(lastmod)}</lastmod>",
-            "    <changefreq>weekly</changefreq>",
-            "    <priority>0.85</priority>",
-        ])
-        if cover.startswith("http"):
-            xml_lines.extend([
-                "    <image:image>",
-                f"      <image:loc>{html.escape(cover)}</image:loc>",
-                f"      <image:title>{html.escape(title)}</image:title>",
-                "    </image:image>",
-            ])
-        xml_lines.append("  </url>")
-
-    xml_lines.append("</urlset>")
+    xml_content = await render_dynamic_sitemap_xml(blogs)
     return Response(
-        content="\n".join(xml_lines),
+        content=xml_content,
         media_type="application/xml; charset=utf-8",
         headers={"Cache-Control": "public, max-age=300"},
     )
+
+
+class AdminSeoPagePayload(BaseModel):
+    seoTitle: str = ""
+    metaDescription: str = ""
+    focusKeywords: str = ""
+    headline: str = ""
+    intro: str = ""
+    extraContent: str = ""
+
+
+@router.get("/seo/pages")
+async def get_public_seo_pages():
+    """Public: Return live SEO metadata overrides for Website React SPA head sync."""
+    pages = await get_all_pages_seo_config()
+    return {
+        "pages": [
+            {
+                "slug": p.get("slug"),
+                "seoTitle": p.get("seoTitle"),
+                "metaDescription": p.get("metaDescription"),
+                "focusKeywords": p.get("focusKeywords"),
+                "headline": p.get("headline"),
+                "intro": p.get("intro"),
+                "updatedAt": p.get("updatedAt"),
+            }
+            for p in pages
+        ]
+    }
+
+
+@router.get("/seo/page/{page_slug}", response_class=HTMLResponse)
+async def render_public_seo_page(page_slug: str):
+    """Crawler-friendly dynamic SSR HTML for core QuickPress informational & legal pages."""
+    status_code, html_content = await render_seo_page_html(page_slug)
+    return HTMLResponse(
+        content=html_content,
+        status_code=status_code,
+        headers={"Cache-Control": "public, max-age=120"},
+    )
+
+
+@router.get("/admin/seo/pages")
+async def admin_list_seo_pages(_user: User = Depends(require_roles(Role.admin))):
+    """Admin: List all website SEO page configurations merged with live CMS timestamps."""
+    return await get_all_pages_seo_config()
+
+
+@router.put("/admin/seo/pages/{page_slug}")
+async def admin_update_seo_page(
+    page_slug: str,
+    payload: AdminSeoPagePayload,
+    _user: User = Depends(require_roles(Role.admin)),
+):
+    """Admin: Update SEO title, meta description, keywords, and crawler story copy for a page."""
+    clean_slug = page_slug.strip().lower().strip("/")
+    if clean_slug not in PAGE_DEFAULTS:
+        raise HTTPException(status_code=404, detail=f"Unknown SEO page slug: {clean_slug}")
+
+    ts = now_iso()
+    doc_changes = {
+        "slug": clean_slug,
+        "seoTitle": payload.seoTitle.strip(),
+        "metaDescription": payload.metaDescription.strip(),
+        "focusKeywords": payload.focusKeywords.strip(),
+        "headline": payload.headline.strip(),
+        "intro": payload.intro.strip(),
+        "extraContent": payload.extraContent.strip(),
+        "updatedAt": ts,
+    }
+    updated = await database.update("website_pages_seo", {"_id": clean_slug}, doc_changes)
+    if not updated:
+        updated = await database.update("website_pages_seo", {"slug": clean_slug}, doc_changes)
+    if not updated:
+        await database.insert(
+            "website_pages_seo",
+            {
+                "_id": clean_slug,
+                "id": clean_slug,
+                "createdAt": ts,
+                **doc_changes,
+            },
+        )
+
+    all_pages = await get_all_pages_seo_config()
+    for page in all_pages:
+        if page.get("slug") == clean_slug:
+            return page
+    return doc_changes
 
 
 @router.get("/seo/blog", response_class=HTMLResponse)
