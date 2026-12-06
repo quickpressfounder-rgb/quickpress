@@ -146,8 +146,23 @@ END
 SELECT 'CREATE DATABASE quickpress OWNER quickpress_app'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'quickpress')\gexec
 SQL
-sudo docker exec -i quickpress-postgres psql -U "$SUPER_USER" -d quickpress -v ON_ERROR_STOP=1 \
-  -c "ALTER DATABASE quickpress OWNER TO quickpress_app; GRANT ALL PRIVILEGES ON DATABASE quickpress TO quickpress_app; GRANT ALL ON SCHEMA public TO quickpress_app;" >/dev/null
+sudo docker exec -i quickpress-postgres psql -U "$SUPER_USER" -d quickpress -v ON_ERROR_STOP=1 <<SQL
+ALTER DATABASE quickpress OWNER TO quickpress_app;
+GRANT ALL PRIVILEGES ON DATABASE quickpress TO quickpress_app;
+GRANT ALL ON SCHEMA public TO quickpress_app;
+DO \$\$
+DECLARE
+  r RECORD;
+BEGIN
+  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+    EXECUTE format('ALTER TABLE public.%I OWNER TO quickpress_app', r.tablename);
+  END LOOP;
+END
+\$\$;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO quickpress_app;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO quickpress_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO quickpress_app;
+SQL
 
 # 6. Resolve source Supabase URL before modifying DATABASE_URL
 CURRENT_DB_URL="$(grep -E '^DATABASE_URL=' .env | head -n1 | cut -d'=' -f2- || true)"
