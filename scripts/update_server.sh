@@ -97,9 +97,11 @@ if command -v docker &> /dev/null; then
     # Ensure Docker network exists
     sudo docker network create quickpress-net 2>/dev/null || true
 
-    # Ensure persistent PostgreSQL directory exists
+    # Ensure persistent PostgreSQL directory exists with exact container UID (70 Alpine / 999 Debian)
     sudo mkdir -p /home/ubuntu/quickpress-data/postgres
-    sudo chown -R 999:999 /home/ubuntu/quickpress-data/postgres 2>/dev/null || true
+    PG_UID="$(sudo docker run --rm postgres:16-alpine id -u postgres 2>/dev/null || echo 70)"
+    PG_GID="$(sudo docker run --rm postgres:16-alpine id -g postgres 2>/dev/null || echo 70)"
+    sudo chown -R "${PG_UID}:${PG_GID}" /home/ubuntu/quickpress-data/postgres 2>/dev/null || true
 
     # Delegate container orchestration, safe Postgres startup & persistence checks cleanly
     if [ -f "$REPO_ROOT/scripts/ec2_postgres_deploy.sh" ]; then

@@ -64,9 +64,12 @@ if [ ! -f /swapfile ] && [ "$(swapon --show | wc -l)" -eq 0 ]; then
   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
 fi
 
-# 2. Persistent host storage (never wiped on deploy)
+# 2. Persistent host storage (never wiped on deploy; match postgres container UID dynamically — 70 on Alpine, 999 on Debian)
 sudo mkdir -p /home/ubuntu/quickpress-data/postgres /home/ubuntu/quickpress-data/backups
-sudo chown -R 999:999 /home/ubuntu/quickpress-data/postgres 2>/dev/null || true
+PG_UID="$(sudo docker run --rm postgres:16-alpine id -u postgres 2>/dev/null || echo 70)"
+PG_GID="$(sudo docker run --rm postgres:16-alpine id -g postgres 2>/dev/null || echo 70)"
+sudo chown -R "${PG_UID}:${PG_GID}" /home/ubuntu/quickpress-data/postgres 2>/dev/null || true
+sudo chmod 700 /home/ubuntu/quickpress-data/postgres 2>/dev/null || true
 sudo chown -R "${USER:-ubuntu}":"${USER:-ubuntu}" /home/ubuntu/quickpress-data/backups 2>/dev/null || true
 
 # 3. Resolve strong password for quickpress_app
@@ -95,6 +98,8 @@ if ! sudo docker ps -a --format '{{.Names}}' | grep -qx "quickpress-postgres"; t
 else
   if ! sudo docker ps --format '{{.Names}}' | grep -qx "quickpress-postgres"; then
     sudo docker start quickpress-postgres
+  else
+    sudo docker restart quickpress-postgres
   fi
   sudo docker network connect quickpress-net quickpress-postgres 2>/dev/null || true
 fi
@@ -122,20 +127,13 @@ elif sudo docker exec quickpress-postgres psql -U quickpress_app -d postgres -c 
   SUPER_USER="quickpress_app"
 fi
 
-if [ -n "$SUPER_USER" ]; then
-  sudo docker exec -i -e APP_PW="$EC2_PG_PASS" quickpress-postgres sh -c '
-    psql -U "'"$SUPER_USER"'" -d postgres -v pw="$APP_PW" <<'"'SQL'"'
-DO $$
-DECLARE
-  v_pw text := current_setting('"'"'app.pw'"'"', true);
-BEGIN
-  NULL;
-END $$;
-SQL
-' >/dev/null 2>&1 || true
+if [ -z "$SUPER_USER" ]; then
+  echo "❌ Unable to authenticate with quickpress-postgres (checked postgres & quickpress_app)." >&2
+  sudo docker logs --tail 30 quickpress-postgres || true
+  exit 1
+fi
 
-  # Reliable parameterized psql role & database setup using -v
-  sudo docker exec -i quickpress-postgres psql -U "$SUPER_USER" -d postgres -v ON_ERROR_STOP=1 <<SQL
+sudo docker exec -i quickpress-postgres psql -U "$SUPER_USER" -d postgres -v ON_ERROR_STOP=1 <<SQL
 DO \$\$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'quickpress_app') THEN
@@ -148,9 +146,8 @@ END
 SELECT 'CREATE DATABASE quickpress OWNER quickpress_app'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'quickpress')\gexec
 SQL
-  sudo docker exec quickpress-postgres psql -U "$SUPER_USER" -d quickpress -v ON_ERROR_STOP=1 \
-    -c "ALTER DATABASE quickpress OWNER TO quickpress_app; GRANT ALL PRIVILEGES ON DATABASE quickpress TO quickpress_app; GRANT ALL ON SCHEMA public TO quickpress_app;" >/dev/null
-fi
+sudo docker exec -i quickpress-postgres psql -U "$SUPER_USER" -d quickpress -v ON_ERROR_STOP=1 \
+  -c "ALTER DATABASE quickpress OWNER TO quickpress_app; GRANT ALL PRIVILEGES ON DATABASE quickpress TO quickpress_app; GRANT ALL ON SCHEMA public TO quickpress_app;" >/dev/null
 
 # 6. Resolve source Supabase URL before modifying DATABASE_URL
 CURRENT_DB_URL="$(grep -E '^DATABASE_URL=' .env | head -n1 | cut -d'=' -f2- || true)"
