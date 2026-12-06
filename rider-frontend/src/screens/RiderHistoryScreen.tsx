@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   Bike,
@@ -31,10 +31,9 @@ export function RiderHistoryScreen() {
   const [selectedTrip, setSelectedTrip] = useState<RiderHistoryEntry | null>(null);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
 
-  // Rapido Screenshot 4 Controls
   const [period, setPeriod] = useState<"day" | "week" | "month">("day");
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
+    return new Date().toISOString().split("T")[0] || "";
   });
   const [statusFilter, setStatusFilter] = useState<"completed" | "processing" | "cancelled" | "missed">("completed");
 
@@ -61,35 +60,34 @@ export function RiderHistoryScreen() {
     loadHistory();
   }, []);
 
-  // Generate 7 days for the Date Carousel (matching Screenshot 4)
   const carouselDates = useMemo(() => {
-    const list: { dayName: string; dayNum: number; iso: string }[] = [];
+    const list: Array<{ iso: string; dayName: string; dayNum: number; isToday: boolean }> = [];
     const today = new Date();
     for (let i = 6; i >= 0; i--) {
-      const d = new Date();
+      const d = new Date(today);
       d.setDate(today.getDate() - i);
+      const iso = d.toISOString().split("T")[0] || "";
       const dayName = d.toLocaleDateString("en-IN", { weekday: "short" });
-      const dayNum = d.getDate();
-      const iso = d.toISOString().split("T")[0];
-      list.push({ dayName, dayNum, iso });
+      list.push({
+        iso,
+        dayName: i === 0 ? t("Today") : dayName,
+        dayNum: d.getDate(),
+        isToday: i === 0,
+      });
     }
     return list;
-  }, []);
+  }, [t]);
 
-  // Filter orders according to selected period, date, and status
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
-      // 1. Status matching
       if (statusFilter === "completed" && o.outcome !== "completed") return false;
-      if (statusFilter === "processing" && o.outcome !== "processing") return false;
       if (statusFilter === "cancelled" && o.outcome !== "cancelled") return false;
-      if (statusFilter === "missed" && o.outcome !== "missed" && o.outcome !== "rejected") return false;
+      if (statusFilter === "missed" && o.outcome !== "missed") return false;
+      if (statusFilter === "processing" && o.outcome !== "processing") return false;
 
-      // 2. Date / Period matching
       if (period === "day") {
         if (!o.date) return true;
-        const oIso = o.date.split("T")[0];
-        return oIso === selectedDate;
+        return o.date.split("T")[0] === selectedDate;
       }
       if (period === "week") {
         if (!o.date) return true;
@@ -108,7 +106,6 @@ export function RiderHistoryScreen() {
     });
   }, [orders, period, selectedDate, statusFilter]);
 
-  // Aggregate metrics for 2-column card (Screenshot 4)
   const completedOrdersCount = useMemo(() => {
     return orders.filter((o) => {
       if (o.outcome !== "completed") return false;
@@ -147,99 +144,9 @@ export function RiderHistoryScreen() {
     }
   };
 
-  return (
-    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] shadow-xl overflow-hidden text-zinc-900 select-none font-sans">
-      {/* ========================================================================= */}
-      {/* 1. TOP HEADER (Matches Rapido Screenshot 4: [ ← All Orders ]  [  Help ] )  */}
-      {/* ========================================================================= */}
-      <header
-        className="sticky top-0 z-30 bg-white border-b border-zinc-200/70 shadow-2xs shrink-0 select-none"
-        style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
-      >
-        <div className="flex items-center justify-between px-4 pb-2.5">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedTrip) {
-                  triggerHaptic(20);
-                  setSelectedTrip(null);
-                } else {
-                  navigate({ to: "/wallet" });
-                }
-              }}
-              className="p-1.5 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
-              aria-label={t("Back")}
-            >
-              <ArrowLeft className="size-6 text-zinc-950 stroke-[2.2]" />
-            </button>
-            <h1 className="text-xl font-black tracking-tight text-zinc-950">
-              {selectedTrip ? t("Trip Receipt") : t("All Orders")}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(20);
-                setIsHelpOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 active:scale-95 transition-all text-xs font-bold text-zinc-900 shadow-2xs cursor-pointer"
-            >
-              <Headphones className="size-3.5 text-zinc-700" />
-              <span>{t("Help")}</span>
-            </button>
-
-            {!selectedTrip && (
-              <button
-                type="button"
-                onClick={() => loadHistory(true)}
-                disabled={refreshing || loading}
-                className="p-2 text-zinc-800 hover:bg-zinc-100 rounded-xl active:scale-90 transition-all cursor-pointer"
-                title={t("Refresh")}
-              >
-                <RotateCw
-                  className={`size-4 ${refreshing || loading ? "animate-spin text-emerald-600" : ""}`}
-                />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Granularity Sub-Tabs: Day, Week, Month (Screenshot 4) */}
-        {!selectedTrip && (
-          <div className="grid grid-cols-3 text-center text-sm font-bold border-t border-zinc-100">
-            {(["day", "week", "month"] as const).map((p) => {
-              const active = period === p;
-              const label = p === "day" ? t("Day") : p === "week" ? t("Week") : t("Month");
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(15);
-                    setPeriod(p);
-                  }}
-                  className={`py-3 relative cursor-pointer transition-colors capitalize ${
-                    active ? "text-zinc-950 font-black" : "text-zinc-500 hover:text-zinc-800"
-                  }`}
-                >
-                  <span>{label}</span>
-                  {active && (
-                    <span className="absolute bottom-0 left-0 right-0 h-1 bg-[#FFC700] rounded-full" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </header>
-
-      {/* ========================================================================= */}
-      {/* 2. MAIN BODY                                                              */}
-      {/* ========================================================================= */}
-      {selectedTrip ? (
+  if (selectedTrip) {
+    return (
+      <>
         <CaptainTripDetailView
           trip={selectedTrip}
           onBack={() => {
@@ -247,246 +154,269 @@ export function RiderHistoryScreen() {
             setSelectedTrip(null);
           }}
         />
-      ) : (
-        <div
-          className="flex-1 overflow-y-auto space-y-4 p-4 bg-[#F8F9FA]"
-          style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 84px, 100px)" }}
-        >
-          {/* 2.1 Date Carousel Strip (Screenshot 4) */}
-          {period === "day" && (
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-              {carouselDates.map((item) => {
-                const isSelected = item.iso === selectedDate;
-                return (
-                  <button
-                    key={item.iso}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(20);
-                      setSelectedDate(item.iso);
-                    }}
-                    className={`flex items-center justify-center shrink-0 transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-[#104423] text-white px-3.5 py-1.5 rounded-full font-black text-xs shadow-xs"
-                        : "text-zinc-600 hover:text-zinc-950 font-bold text-xs px-2.5 py-1.5"
-                    }`}
-                  >
-                    <span>{item.dayName} {item.dayNum}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+        <RiderBottomNav active="orders" />
+      </>
+    );
+  }
 
-          {/* 2.2 2-Column Summary Card (Screenshot 4: Completed Orders | Order Earnings) */}
-          <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs p-4 grid grid-cols-2 divide-x divide-zinc-100 text-center">
-            <div className="px-2 space-y-1">
-              <h3 className="text-3xl font-black text-zinc-950 tracking-tight">
-                {completedOrdersCount}
-              </h3>
-              <p className="text-xs font-semibold text-zinc-500">{t("Completed Orders")}</p>
-            </div>
-            <div className="px-2 space-y-1">
-              <h3 className="text-3xl font-black text-zinc-950 tracking-tight">
-                ₹{orderEarnings.toFixed(0)}
-              </h3>
-              <p className="text-xs font-semibold text-zinc-500">{t("Order Earnings")}</p>
-            </div>
+  return (
+    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] shadow-xl overflow-hidden text-zinc-900 select-none font-sans">
+      {/* Header */}
+      <header
+        className="sticky top-0 z-30 bg-white border-b border-zinc-200/70 shadow-2xs shrink-0 select-none"
+        style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
+      >
+        <div className="flex items-center justify-between px-4 pb-2.5">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => navigate({ to: "/wallet" })}
+              className="w-8 h-8 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-xl flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+              aria-label={t("Back")}
+            >
+              <ArrowLeft className="size-5 text-zinc-950 stroke-[2.2]" />
+            </button>
+            <h1 className="text-lg font-extrabold tracking-tight text-zinc-950">
+              {t("Trip History")}
+            </h1>
           </div>
 
-          {/* 2.3 Status Filter Chips (Screenshot 4: Completed, Cancelled, Missed) */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-            {[
-              { id: "completed", label: t("Completed") },
-              { id: "processing", label: t("In Process") },
-              { id: "cancelled", label: t("Cancelled") },
-              { id: "missed", label: t("Missed") },
-            ].map((chip) => {
-              const active = statusFilter === chip.id;
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full tabular-nums">
+              {completedOrdersCount} {t("Trips")} · ₹{orderEarnings.toFixed(0)}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                setIsHelpOpen(true);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-bold text-zinc-800 cursor-pointer"
+            >
+              <Headphones className="size-3.5 text-zinc-700" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => loadHistory(true)}
+              disabled={refreshing || loading}
+              className="p-2 text-zinc-800 hover:bg-zinc-100 rounded-xl active:scale-90 transition-all cursor-pointer"
+              title={t("Refresh")}
+            >
+              <RotateCw className={`size-4 ${refreshing || loading ? "animate-spin text-emerald-600" : ""}`} />
+            </button>
+          </div>
+        </div>
+
+        {/* Period Pills */}
+        <div className="px-4 pb-2.5 flex items-center gap-1.5 text-xs font-bold">
+          {(["day", "week", "month"] as const).map((p) => {
+            const active = period === p;
+            const label = p === "day" ? t("Day") : p === "week" ? t("Week") : t("Month");
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(15);
+                  setPeriod(p);
+                }}
+                className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
+                  active
+                    ? "bg-zinc-950 text-white font-extrabold"
+                    : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Body */}
+      <div
+        className="flex-1 overflow-y-auto space-y-3 p-4 bg-[#F8F9FA]"
+        style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 84px, 100px)" }}
+      >
+        {/* 7-Day Date Carousel */}
+        {period === "day" && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            {carouselDates.map((item) => {
+              const isSelected = item.iso === selectedDate;
               return (
                 <button
-                  key={chip.id}
+                  key={item.iso}
                   type="button"
                   onClick={() => {
                     triggerHaptic(20);
-                    setStatusFilter(chip.id as any);
+                    setSelectedDate(item.iso);
                   }}
-                  className={`px-4 py-1.5 rounded-full text-xs transition-all cursor-pointer font-bold ${
-                    active
-                      ? "bg-zinc-950 text-white font-black shadow-xs"
-                      : "bg-white text-zinc-700 border border-zinc-200 hover:bg-zinc-50"
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs transition-all cursor-pointer ${
+                    isSelected
+                      ? "bg-[#104423] text-white font-extrabold"
+                      : "bg-white border border-zinc-200 text-zinc-600 font-bold"
                   }`}
                 >
-                  {chip.label}
+                  {item.dayName} {item.dayNum}
                 </button>
               );
             })}
           </div>
+        )}
 
-          {/* 2.4 List of Orders or Empty State */}
-          {filteredOrders.length === 0 ? (
-            <div className="p-8 bg-white rounded-2xl border border-zinc-200/90 text-center space-y-3 shadow-2xs my-4">
-              <div className="size-16 rounded-full bg-zinc-100 flex items-center justify-center mx-auto text-zinc-500">
-                <Bike className="size-8 text-zinc-700" />
-              </div>
-              <div className="space-y-1">
-                <p className="text-sm font-black text-zinc-900">
-                  {t("No {status} orders on this day", {
-                    status:
-                      statusFilter === "completed"
-                        ? t("Completed")
-                        : statusFilter === "processing"
-                        ? t("In Process")
-                        : statusFilter === "cancelled"
-                        ? t("Cancelled")
-                        : t("Missed"),
-                  })}
-                </p>
-                <p className="text-xs text-zinc-500 font-medium max-w-xs mx-auto leading-relaxed">
-                  {t("Orders completed in your Kasganj service zone will appear here with fare receipts.")}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {filteredOrders.map((order) => {
-                const isCompleted = order.outcome === "completed";
-
-                return (
-                  <div
-                    key={order.id}
-                    onClick={() => {
-                      triggerHaptic(30);
-                      setSelectedTrip(order);
-                    }}
-                    className="p-3.5 rounded-2xl border border-zinc-200/90 bg-white shadow-2xs hover:border-emerald-400 active:scale-98 transition-all cursor-pointer space-y-2.5"
-                  >
-                    {/* Header: Code + Status + Amount */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-xs font-black bg-zinc-100 text-zinc-800 px-2 py-0.5 rounded-lg border border-zinc-200 tracking-wide">
-                          #{order.code || order.id.slice(-6).toUpperCase()}
-                        </span>
-                        <span
-                          className={`text-[10px] font-black px-2 py-0.5 rounded-md border flex items-center gap-1 ${
-                            order.outcome === "completed"
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : order.outcome === "processing"
-                              ? "bg-blue-50 text-blue-700 border-blue-200 animate-pulse"
-                              : order.outcome === "missed"
-                              ? "bg-amber-50 text-amber-700 border-amber-200"
-                              : "bg-rose-50 text-rose-700 border-rose-200"
-                          }`}
-                        >
-                          {order.outcome === "completed" ? (
-                            <>
-                              <CheckCircle2 className="size-3 text-emerald-600" />
-                              <span>{t("Completed")}</span>
-                            </>
-                          ) : order.outcome === "processing" ? (
-                            <>
-                              <RotateCw className="size-3 text-blue-600 animate-spin" />
-                              <span>{t("In Process")}</span>
-                            </>
-                          ) : order.outcome === "missed" ? (
-                            <>
-                              <Clock className="size-3 text-amber-600" />
-                              <span>{t("Missed")}</span>
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="size-3 text-rose-600" />
-                              <span>{t("Cancelled")}</span>
-                            </>
-                          )}
-                        </span>
-                      </div>
-
-                      <span className="text-sm font-black text-emerald-700 tracking-tight">
-                        +₹{Number(order.amount || 0).toFixed(0)}
-                      </span>
-                    </div>
-
-                    {/* Timeline Path (Pickup -> Drop) */}
-                    <div className="rounded-xl bg-zinc-50 border border-zinc-100 p-2.5 space-y-2 text-xs">
-                      {/* Pickup Hub */}
-                      <div className="flex items-start gap-2">
-                        <span className="flex size-3.5 rounded-full bg-emerald-500 text-white font-bold text-[8px] items-center justify-center shrink-0 mt-0.5">
-                          P
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-black text-zinc-900 truncate text-[11px]">
-                            {order.partnerName || "Kasganj Hub"}
-                          </p>
-                          <p className="text-[10px] text-zinc-500 truncate">
-                            {order.pickupAddress || "Kasganj Main Store"}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Distance connector */}
-                      <div className="ml-1.5 pl-3 border-l-2 border-dashed border-zinc-200 text-[10px] text-zinc-400 font-semibold py-0.5">
-                        {t("{distance} km ride", { distance: order.distanceKm || 2.5 })}
-                      </div>
-
-                      {/* Drop Destination */}
-                      <div className="flex items-start gap-2">
-                        <span className="flex size-3.5 rounded-full bg-rose-500 text-white font-bold text-[8px] items-center justify-center shrink-0 mt-0.5">
-                          D
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-black text-zinc-900 truncate text-[11px]">
-                            {order.customerName || "Customer"}
-                          </p>
-                          <p className="text-[10px] text-zinc-500 truncate">
-                            {order.dropAddress || "Customer Address"}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Footer Row */}
-                    <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-1 border-t border-zinc-100 font-medium">
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="size-3 text-zinc-400" />
-                        <span>{formatDate(order.date)}</span>
-                        <span>•</span>
-                        <span className="font-bold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
-                          {order.paymentType ? t(order.paymentType) : t("Online")}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1 text-[11px] font-black text-emerald-700">
-                        <span>{t("Receipt")}</span>
-                        <ChevronRight className="size-3.5 text-emerald-700" />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+        {/* 2-Column Summary Strip */}
+        <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-2xs p-4 grid grid-cols-2 divide-x divide-zinc-100 text-center">
+          <div className="px-2 space-y-0.5">
+            <h3 className="font-mono tabular-nums text-2xl font-extrabold text-zinc-950">
+              {completedOrdersCount}
+            </h3>
+            <p className="text-[11px] font-semibold text-zinc-500">{t("Completed Orders")}</p>
+          </div>
+          <div className="px-2 space-y-0.5">
+            <h3 className="font-mono tabular-nums text-2xl font-extrabold text-emerald-700">
+              ₹{orderEarnings.toFixed(0)}
+            </h3>
+            <p className="text-[11px] font-semibold text-zinc-500">{t("Order Earnings")}</p>
+          </div>
         </div>
-      )}
 
-      {/* ========================================================================= */}
-      {/* 3. BOTTOM NAVIGATION                                                      */}
-      {/* ========================================================================= */}
+        {/* Status Filter Chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {[
+            { id: "completed", label: t("Completed") },
+            { id: "processing", label: t("In Process") },
+            { id: "cancelled", label: t("Cancelled") },
+            { id: "missed", label: t("Missed") },
+          ].map((chip) => {
+            const active = statusFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(20);
+                  setStatusFilter(chip.id as any);
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs shrink-0 transition-all cursor-pointer font-bold ${
+                  active
+                    ? "bg-[#E8F0FE] text-blue-900 border border-[#D2E3FC] font-extrabold"
+                    : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Trip Cards */}
+        {filteredOrders.length === 0 ? (
+          <div className="p-8 bg-white rounded-2xl border border-zinc-200/80 text-center space-y-2.5 shadow-2xs my-2">
+            <div className="size-12 rounded-full bg-zinc-100 flex items-center justify-center mx-auto text-zinc-500">
+              <Bike className="size-6 text-zinc-700" />
+            </div>
+            <p className="text-sm font-extrabold text-zinc-900">
+              {t("No {status} orders on this day", {
+                status:
+                  statusFilter === "completed"
+                    ? t("Completed")
+                    : statusFilter === "processing"
+                    ? t("In Process")
+                    : statusFilter === "cancelled"
+                    ? t("Cancelled")
+                    : t("Missed"),
+              })}
+            </p>
+            <p className="text-xs text-zinc-500 font-medium max-w-xs mx-auto">
+              {t("Orders completed in your Kasganj service zone will appear here with fare receipts.")}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {filteredOrders.map((order) => (
+              <button
+                key={order.id}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(25);
+                  setSelectedTrip(order);
+                }}
+                className="w-full text-left p-3.5 rounded-2xl border border-zinc-200/80 bg-white shadow-2xs hover:bg-zinc-50 active:scale-99 transition-all cursor-pointer space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-xs font-extrabold text-zinc-950">
+                      #{order.code || order.id.slice(-6).toUpperCase()}
+                    </span>
+                    <span
+                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1 ${
+                        order.outcome === "completed"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : order.outcome === "processing"
+                          ? "bg-blue-50 text-blue-700"
+                          : order.outcome === "missed"
+                          ? "bg-amber-50 text-amber-700"
+                          : "bg-rose-50 text-rose-700"
+                      }`}
+                    >
+                      {order.outcome === "completed" ? (
+                        <CheckCircle2 className="size-3" />
+                      ) : order.outcome === "processing" ? (
+                        <RotateCw className="size-3 animate-spin" />
+                      ) : order.outcome === "missed" ? (
+                        <Clock className="size-3" />
+                      ) : (
+                        <XCircle className="size-3" />
+                      )}
+                      <span>
+                        {order.outcome === "completed"
+                          ? t("Completed")
+                          : order.outcome === "processing"
+                          ? t("In Process")
+                          : order.outcome === "missed"
+                          ? t("Missed")
+                          : t("Cancelled")}
+                      </span>
+                    </span>
+                  </div>
+
+                  <span className="font-mono tabular-nums text-sm font-extrabold text-zinc-950 shrink-0">
+                    +₹{Number(order.amount || 0).toFixed(0)}
+                  </span>
+                </div>
+
+                <p className="text-xs font-semibold text-zinc-600 truncate">
+                  <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1.5" />
+                  {order.partnerName || t("Partner Store")} → {order.customerName || t("Customer")}
+                </p>
+
+                <div className="flex items-center justify-between text-[11px] text-zinc-400 font-semibold pt-2 border-t border-zinc-100">
+                  <span className="tabular-nums truncate pr-2">
+                    {formatDate(order.date)} · {order.distanceKm || 0} {t("km")} ·{" "}
+                    {order.paymentType ? t(order.paymentType) : t("Online")}
+                  </span>
+                  <span className="text-blue-700 font-extrabold shrink-0">{t("Full Detail →")}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       <RiderBottomNav active="orders" />
 
-      {/* ========================================================================= */}
-      {/* 4. HELP & SUPPORT MODAL (Screenshot 4)                                     */}
-      {/* ========================================================================= */}
       {isHelpOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-zinc-200 space-y-4 animate-in slide-in-from-bottom-4 duration-200">
+          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-zinc-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
               <div className="flex items-center gap-2">
-                <div className="size-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200 font-bold">
+                <div className="size-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200">
                   <Headphones className="size-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-zinc-950">{t("Captain Support Desk")}</h3>
+                  <h3 className="text-base font-extrabold text-zinc-950">{t("Captain Support Desk")}</h3>
                   <p className="text-[11px] text-zinc-500 font-medium">{t("Order History & Fare Discrepancy Assistance")}</p>
                 </div>
               </div>
@@ -508,7 +438,7 @@ export function RiderHistoryScreen() {
                 <div className="flex items-center gap-3">
                   <PhoneCall className="size-5 text-emerald-600" />
                   <div>
-                    <p className="text-xs font-black text-zinc-900">{t("Call Toll-Free Helpline")}</p>
+                    <p className="text-xs font-extrabold text-zinc-900">{t("Call Toll-Free Helpline")}</p>
                     <p className="text-[10px] text-zinc-500 font-medium">{t("Direct line to Fleet Support Executive")}</p>
                   </div>
                 </div>
@@ -526,7 +456,7 @@ export function RiderHistoryScreen() {
                     <MessageSquare className="size-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-black text-zinc-900">{t("WhatsApp Captain Desk")}</p>
+                    <p className="text-xs font-extrabold text-zinc-900">{t("WhatsApp Captain Desk")}</p>
                     <p className="text-[10px] text-zinc-500 font-medium">{t("Chat instantly with dispatch team")}</p>
                   </div>
                 </div>
@@ -537,7 +467,7 @@ export function RiderHistoryScreen() {
             <button
               type="button"
               onClick={() => setIsHelpOpen(false)}
-              className="w-full py-3 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs active:scale-95 transition-all cursor-pointer"
+              className="w-full h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold text-xs active:scale-95 transition-all cursor-pointer"
             >
               {t("Close")}
             </button>

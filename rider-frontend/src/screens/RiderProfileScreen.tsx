@@ -55,7 +55,7 @@ import { triggerHaptic } from "../lib/captain-audio";
 import { CaptainGuidelinesModal } from "../components/support/CaptainGuidelinesModal";
 import { CaptainKycDocModal, type KycDocType } from "../components/kyc/CaptainKycDocModal";
 import { CaptainTripDetailView } from "../components/history/CaptainTripDetailView";
-import { RiderLanguageSettingsCard } from "../components/profile/RiderLanguageSettingsCard";
+import { SUPPORTED_LANGUAGES } from "../lib/i18n";
 import { CaptainGuidelinesScreen } from "./CaptainGuidelinesScreen";
 import { CaptainHelpScreen } from "./CaptainHelpScreen";
 import { fetchRiderHistory } from "../api/rider/rider-orders-api";
@@ -85,7 +85,7 @@ function getInitialRiderCache(): Partial<RiderProfileDetail> | null {
 export function RiderProfileScreen() {
   const navigate = useNavigate();
   const { session, signOut } = useRiderContext();
-  const { t } = useLanguage();
+  const { t, selectedLanguageObj } = useLanguage();
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -672,7 +672,7 @@ export function RiderProfileScreen() {
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="flex size-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                <Bike className="size-4.5" />
+                <Bike className="size-4" />
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-black text-zinc-900 truncate">
@@ -765,7 +765,7 @@ export function RiderProfileScreen() {
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="flex size-9 items-center justify-center rounded-full bg-amber-100 text-amber-800 shrink-0">
-                <Wallet className="size-4.5" />
+                <Wallet className="size-4" />
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-black text-zinc-900 truncate">
@@ -854,7 +854,7 @@ export function RiderProfileScreen() {
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="flex size-9 items-center justify-center rounded-full bg-blue-100 text-blue-800 shrink-0">
-                <HistoryIcon className="size-4.5" />
+                <HistoryIcon className="size-4" />
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-black text-zinc-900 truncate">
@@ -953,8 +953,39 @@ export function RiderProfileScreen() {
           )}
         </div>
 
-        {/* SECTION: LANGUAGE SWITCHER */}
-        <RiderLanguageSettingsCard id="app-language-settings" highlighted={highlightLang} />
+        {/* SECTION: DEDICATED APP LANGUAGE ENTRY CARD (Opens /language page) */}
+        <button
+          id="app-language-settings"
+          type="button"
+          onClick={() => {
+            triggerHaptic(20);
+            navigate({ to: "/language" });
+          }}
+          className={`w-full rounded-3xl border bg-white p-4 shadow-sm flex items-center justify-between text-left hover:bg-zinc-50 active:scale-99 transition-all cursor-pointer ${
+            highlightLang ? "border-[#FFC107] ring-2 ring-[#FFC107]" : "border-zinc-200/80"
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#E8F0FE] border border-[#D2E3FC] text-blue-700 font-extrabold text-sm flex items-center justify-center shrink-0">
+              <span data-no-i18n>{selectedLanguageObj.scriptBadge || "Aa"}</span>
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-zinc-950 truncate">
+                {t("App Language")}
+              </p>
+              <p className="text-[11px] font-semibold text-emerald-700 truncate mt-0.5">
+                <span data-no-i18n>{selectedLanguageObj.nativeName} ({selectedLanguageObj.englishName})</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[11px] font-bold text-zinc-500 bg-zinc-100 px-2.5 py-1 rounded-full">
+              {SUPPORTED_LANGUAGES.length} {t("lang.languagesBadge", "Languages")}
+            </span>
+            <ChevronRight className="size-4 text-zinc-400" />
+          </div>
+        </button>
 
 
         {/* LOGOUT & DELETE ACCOUNT BUTTONS (Exact Screenshot 1 Style) */}
