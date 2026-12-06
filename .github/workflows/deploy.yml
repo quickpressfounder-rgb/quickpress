@@ -27,6 +27,7 @@ jobs:
             set -e
             echo "🚀 [1/6] Pulling latest changes from GitHub..."
             cd ~/quickpress
+            git checkout -- scripts/ 2>/dev/null || true
             git pull origin main
 
             echo "🔨 [2/6] Building Website & updating /var/www/quickpress/website (preserving APKs)..."
@@ -82,7 +83,6 @@ jobs:
 
             echo "🐳 [6/6] Ensuring Persistent EC2 Docker PostgreSQL, Migrating Data & Restarting FastAPI Backend..."
             cd ~/quickpress
-            chmod +x scripts/ec2_postgres_deploy.sh scripts/backup_postgres.sh scripts/db_watchdog.sh
             REPO_ROOT=/home/ubuntu/quickpress bash scripts/ec2_postgres_deploy.sh
 
             echo "🌐 Syncing Nginx configuration..."

@@ -223,7 +223,6 @@ if [ "$HEALTH_OK" -ne 1 ]; then
 fi
 
 # 9. Verify daily backup script & archive integrity
-chmod +x scripts/backup_postgres.sh scripts/db_watchdog.sh
 PG_USER=quickpress_app PG_DB=quickpress bash scripts/backup_postgres.sh
 
 # 10. Live Container Restart Persistence Test (proves 0 data loss across restarts)
