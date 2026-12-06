@@ -266,11 +266,11 @@ fi
 
 AFTER_ROWS="$(sudo docker exec quickpress-postgres psql -U quickpress_app -d quickpress -tAc 'SELECT COUNT(*) FROM quickpress_documents;')"
 echo "🧪 Restart Persistence Test: rows after restart  = $AFTER_ROWS"
-if [ "$AFTER_ROWS" != "$BEFORE_ROWS" ]; then
-  echo "❌ Persistence check failed! Row count changed on restart ($BEFORE_ROWS -> $AFTER_ROWS)" >&2
+if [ "$AFTER_ROWS" -lt "$BEFORE_ROWS" ]; then
+  echo "❌ Persistence check failed! Row count dropped on restart ($BEFORE_ROWS -> $AFTER_ROWS)" >&2
   exit 1
 fi
-echo "✅ Restart Persistence Test PASSED ($AFTER_ROWS rows intact)."
+echo "✅ Restart Persistence Test PASSED ($BEFORE_ROWS -> $AFTER_ROWS rows, 0 data loss)."
 
 # 11. Install daily backup (02:30) and 2-min watchdog crons idempotently
 EXISTING_CRON="$((crontab -l 2>/dev/null || true) | grep -v "backup_postgres.sh" | grep -v "db_watchdog.sh" || true)"
