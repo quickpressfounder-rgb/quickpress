@@ -167,7 +167,7 @@ export function RiderBottomNav({ active = "dashboard", ordersBadgeCount }: Rider
 
             {/* Orders Pending Count Badge */}
             {liveOrdersCount > 0 && (
-              <span className="absolute -top-2 -right-2.5 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9px] font-black text-white bg-red-600 rounded-full border border-white shadow-xs animate-pulse">
+              <span className="absolute -top-2 -right-2.5 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9px] font-extrabold text-white bg-red-600 rounded-full border border-white shadow-xs tabular-nums">
                 {liveOrdersCount}
               </span>
             )}

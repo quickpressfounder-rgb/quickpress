@@ -49,10 +49,10 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
   };
 
   return (
-    <div className="sticky top-0 z-40 w-full select-none shadow-xs">
+    <div className="sticky top-0 z-40 w-full select-none shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
       {/* 1. Main White Header Bar */}
       <header
-        className="flex items-center justify-between px-3.5 pb-2.5 bg-white border-b border-zinc-200/70"
+        className="flex items-center justify-between px-3.5 pb-2.5 bg-white border-b border-zinc-100"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 52px)" }}
       >
         {/* Left: Hamburger Menu */}
@@ -118,29 +118,33 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
             aria-label={t("Notifications")}
             className="relative flex items-center justify-center size-9 text-zinc-900 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
           >
-            <Bell className="size-5.5 text-zinc-900 stroke-[2.2]" />
-            <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9px] font-bold text-white bg-red-600 rounded-full border border-white shadow-xs">
-              {notificationCount > 0 ? notificationCount : 8}
-            </span>
+            <Bell className="size-5.5 text-zinc-900 stroke-[2.1]" />
+            {notificationCount > 0 ? (
+              <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9px] font-extrabold text-white bg-rose-600 rounded-full border border-white shadow-xs tabular-nums">
+                {notificationCount}
+              </span>
+            ) : (
+              <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-rose-600 ring-2 ring-white" />
+            )}
           </button>
         </div>
       </header>
 
-      {/* 2. Attached Sky-Blue Strip: Today's Earnings ₹0 ⌄ - Exact Screenshot Match */}
-      <div className="w-full bg-[#E3EBFC] border-b border-[#D2E3FC]">
+      {/* 2. Attached Sky-Blue Strip: Today's Earnings */}
+      <div className="w-full bg-[#E8F0FE] border-b border-[#D6E4FD]">
         <button
           type="button"
           onClick={() => {
             triggerHaptic(20);
             setIsEarningsExpanded((prev) => !prev);
           }}
-          className="w-full flex items-center justify-between px-4 py-2 text-[#1E293B] active:bg-[#DBEAFE] transition-colors cursor-pointer"
+          className="w-full flex items-center justify-between px-4 py-2 text-[#1E293B] active:bg-[#DCE8FD] transition-colors cursor-pointer"
         >
-          <span className="text-[13px] font-normal text-zinc-800 tracking-tight">
+          <span className="text-[13px] font-semibold text-zinc-800 tracking-tight">
             {t("earnings.todayEarnings", "Today's Earnings")}
           </span>
           <div className="flex items-center gap-1">
-            <span className="text-[15px] font-bold text-zinc-950">
+            <span className="text-[15px] font-extrabold text-zinc-950 tabular-nums">
               ₹{todayEarnings.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
             </span>
             {isEarningsExpanded ? (
@@ -167,7 +171,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
                   <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Balance")}</span>
                   <Wallet className="size-3 text-emerald-600" />
                 </div>
-                <span className="text-sm font-black text-zinc-950 truncate">
+                <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
                   ₹{walletBalance.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                 </span>
               </div>
@@ -184,7 +188,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
                   <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Today's")}</span>
                   <span className="text-[10px] font-black text-blue-600">₹</span>
                 </div>
-                <span className="text-sm font-black text-zinc-950 truncate">
+                <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
                   ₹{todayEarnings.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                 </span>
               </div>
@@ -201,7 +205,7 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
                   <span className="text-[10px] font-bold text-zinc-600 truncate">{t("Last Order")}</span>
                   <History className="size-3 text-amber-500" />
                 </div>
-                <span className="text-sm font-black text-zinc-950 truncate">
+                <span className="text-sm font-extrabold text-zinc-950 truncate tabular-nums">
                   ₹{lastOrderEarnings.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                 </span>
               </div>

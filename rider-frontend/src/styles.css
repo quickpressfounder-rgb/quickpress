@@ -1,3 +1,6 @@
+@import "@fontsource-variable/manrope/index.css";
+@import "@fontsource/jetbrains-mono/600.css";
+@import "@fontsource/jetbrains-mono/700.css";
 @import "tailwindcss" source(none);
 @import "tw-animate-css";
 @import "./shared/styles/theme.css";
@@ -599,6 +602,13 @@ button, a, [role="button"] {
 
 .radar-ring {
   animation: pulse-radar-ring 2.4s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+}
+
+body {
+  font-family: var(--font-sans);
+  letter-spacing: -0.012em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 

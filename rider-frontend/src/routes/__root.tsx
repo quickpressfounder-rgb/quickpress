@@ -131,7 +131,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800;900&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap",
       },
       {
         rel: "stylesheet",
@@ -246,7 +246,7 @@ class RiderRootErrorBoundary extends Component<
                   try {
                     window.localStorage.removeItem("qp_active_rider_order");
                     window.localStorage.removeItem("qp_cached_rider_orders_v1");
-                  } catch {}
+                  } catch { }
                   window.location.href = "/dashboard";
                 }}
                 className="w-full rounded-xl bg-slate-200 hover:bg-slate-300 px-4 py-2.5 text-xs font-bold text-slate-800 cursor-pointer"
