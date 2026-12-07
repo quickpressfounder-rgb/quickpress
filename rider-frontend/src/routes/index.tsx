@@ -83,7 +83,7 @@ function RiderSplashScreen() {
   }, [navigate, router]);
 
   return (
-    <main className="fixed inset-0 flex flex-col items-center justify-center bg-white select-none overflow-hidden z-50">
+    <main className="fixed inset-0 flex flex-col items-center justify-center bg-white select-none overflow-hidden z-50 pointer-events-none">
       <div
         className="flex items-center justify-center transition-all duration-300 ease-out"
         style={{

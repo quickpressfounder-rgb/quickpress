@@ -1,5 +1,26 @@
 # QuickPress — Engineering Work History
 
+## Session: December 7, 2026 (Part 146)
+
+### Captain App Android WebView Touch Freeze Fix & Signed Release APK (`QuickPress-Captain v1.0.13`, `versionCode 12`)
+
+1. **Android WebView Touch & Focus Fix (`rider-frontend/android/app/src/main/java/com/quickpress/rider/MainActivity.java`):**
+   - Removed View-level `webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)` and `setOffscreenPreRaster(true)` reflection so Chromium's native hardware compositor (`View.LAYER_TYPE_NONE`) stays active without freezing OEM Android touch hit-testing.
+   - Configured WebView settings and JS bridges (`QuickPressNativeBridge`, `QuickPressRiderBridge`) once via `configureWebViewOnce()` instead of re-attaching on every `onStart()` / `onResume()`, and ensured touch focus (`setClickable(true)`, `setFocusable(true)`, `setFocusableInTouchMode(true)`, `requestFocus()`) via `ensureWebViewTouchFocus()` on `onResume()`.
+   - Moved `FloatingBubbleService` overlay launch out of `onPause()` strictly to `onStop()` so system runtime permission dialogs never collide with a `SYSTEM_ALERT_WINDOW` overlay during foreground resume transitions.
+
+2. **Global Touch CSS, Offline Font & Non-Blocking Splash (`styles.css`, `__root.tsx`, `routes/index.tsx`, `capacitor.config.ts`):**
+   - Scoped `touch-action: manipulation` and `user-select` cleanly onto interactive controls (`button, a, [role="button"], input, textarea, select`) in `rider-frontend/src/styles.css` instead of locking `html, body`.
+   - Removed external blocking `fonts.googleapis.com` stylesheet & preconnect tags from `rider-frontend/src/routes/__root.tsx` (relying on locally bundled `@fontsource-variable/manrope`).
+   - Added `pointer-events-none` on `RiderSplashScreen` (`rider-frontend/src/routes/index.tsx`) and removed unused `SplashScreen` immersive flags from `capacitor.config.ts` and `android/app/src/main/assets/capacitor.config.json`.
+
+3. **Verification, Build & Distribution (`v1.0.13`, `versionCode 12`):**
+   - Bumped `rider-frontend/package.json` and `rider-frontend/android/app/build.gradle` to `versionName "1.0.13"` (`versionCode 12`).
+   - Built via `python3 build_all_apks.py rider` (`NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com`), uploaded `QuickPress-Captain.apk` (`18,790,828` bytes) directly to EC2 (`/var/www/quickpress/website/apks/QuickPress-Captain.apk`), and synced Android & iOS Capacitor assets (`npx cap sync ios`).
+   - Verified `aapt dump badging` (`com.quickpress.rider`, `versionCode='12'`, `versionName='1.0.13'`), `apksigner verify` (v2/v3 verified), `0` external `fonts.googleapis.com` links in `index.html`, and headless Chromium CDP touch E2E (`/` -> `/language` tap Proceed -> `/auth`; `/dashboard` online `17` buttons, `blocked: []`).
+
+---
+
 ## Session: December 7, 2026 (Part 145)
 
 ### Complete Rider Screen-by-Screen Logic & End-to-End Wiring (Commit `cb4e7dc9`)

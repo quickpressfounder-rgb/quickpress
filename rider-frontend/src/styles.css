@@ -490,10 +490,7 @@ body {
 /* ---------- Android Native Mobile Ergonomics & Insets ---------- */
 html, body {
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
   overscroll-behavior-y: contain;
-  -webkit-user-select: none;
-  user-select: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -502,6 +499,7 @@ html, body {
 input, textarea, select {
   -webkit-user-select: auto;
   user-select: auto;
+  touch-action: manipulation;
 }
 
 button, a, [role="button"] {

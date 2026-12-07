@@ -35,6 +35,9 @@ import java.util.List;
 public class MainActivity extends BridgeActivity {
     private long lastBackPressTime = 0;
     public static boolean isCaptainOnline = false;
+    private boolean isWebViewConfigured = false;
+    private boolean apiFixScheduled = false;
+    private final QuickPressRiderBridge riderBridge = new QuickPressRiderBridge();
 
     private static final int NOTIFICATION_ID_URGENT_ORDER = 9001;
     private static MediaPlayer backgroundAlarmPlayer = null;
@@ -123,10 +126,13 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
-        // 4. API Reachability Auto-Fix for Live Railway Production
+        // 4. API Reachability Auto-Fix for Live Production
         startPeriodicApiFix();
 
-        // 5. Check if launched from Floating Bubble with route
+        // 5. Configure WebView once (without View-level LAYER_TYPE_HARDWARE or reflection)
+        configureWebViewOnce();
+
+        // 6. Check if launched from Floating Bubble with route
         handleIncomingRoute(getIntent());
     }
 
@@ -159,34 +165,29 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStart() {
         super.onStart();
-        optimizeWebView();
-        startPeriodicApiFix();
+        configureWebViewOnce();
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        // User requested: "aager quickpress rider app open kare to buble open na ho"
-        // Hide bubble whenever app is in the foreground
+        // Hide floating bubble whenever app is in the foreground
         stopFloatingBubbleInternal();
-        unlockHighRefreshRate();
-        optimizeWebView();
-        startPeriodicApiFix();
+        configureWebViewOnce();
+        ensureWebViewTouchFocus();
+        injectApiUrlFix();
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        // User requested: "jisa hi app minimze kare to buble show hone lage"
-        // When app is minimized to background, show floating bubble if captain is online
-        if (isCaptainOnline) {
-            startFloatingBubbleInternal();
-        }
+        // Do not spawn overlay bubble in onPause while system permission dialogs may still be on screen.
     }
 
     @Override
     public void onStop() {
         super.onStop();
+        // Show floating bubble only when app actually moves to the background and Captain is online
         if (isCaptainOnline) {
             startFloatingBubbleInternal();
         }
@@ -399,8 +400,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void startPeriodicApiFix() {
+        if (apiFixScheduled) return;
+        apiFixScheduled = true;
         android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
-        int[] delays = new int[]{50, 150, 300, 600, 1000, 1500, 2500, 4000, 6000, 9000, 15000};
+        int[] delays = new int[]{100, 500, 1500, 4000};
         for (int delay : delays) {
             handler.postDelayed(this::injectApiUrlFix, delay);
         }
@@ -437,20 +440,24 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Configures Android WebView for 120 FPS compositor pipeline, pre-rasterization,
-     * and zero touch jitter.
+     * Configures Android WebView cleanly using Chromium's native compositor (LAYER_TYPE_NONE)
+     * so View-level hardware FBO caching never freezes WebView touch hit-testing on OEM devices.
      */
-    private void optimizeWebView() {
+    private void configureWebViewOnce() {
+        if (isWebViewConfigured) return;
         try {
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
             if (webView != null) {
-                // Hardware layer composition
-                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-                // Disable bounce rubber-banding to keep 120 FPS steady
+                isWebViewConfigured = true;
+                // Keep Chromium WebView's own GPU compositor active without wrapping in a View hardware layer
+                webView.setLayerType(View.LAYER_TYPE_NONE, null);
                 webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                webView.setClickable(true);
+                webView.setFocusable(true);
+                webView.setFocusableInTouchMode(true);
 
                 WebSettings settings = webView.getSettings();
-                settings.setRenderPriority(WebSettings.RenderPriority.HIGH);
+                settings.setJavaScriptEnabled(true);
                 settings.setCacheMode(WebSettings.LOAD_DEFAULT);
                 settings.setDomStorageEnabled(true);
                 settings.setDatabaseEnabled(true);
@@ -458,20 +465,30 @@ public class MainActivity extends BridgeActivity {
                 settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
                 settings.setMediaPlaybackRequiresUserGesture(false);
 
-                // Register Native Captain Bridge for Floating Bubble, Background GPS, and Screen Wakeup
-                QuickPressRiderBridge riderBridge = new QuickPressRiderBridge();
+                // Register Native Captain Bridge once
                 webView.addJavascriptInterface(riderBridge, "QuickPressNativeBridge");
                 webView.addJavascriptInterface(riderBridge, "QuickPressRiderBridge");
 
-                // Safely enable offscreen pre-rasterization via reflection if supported by Chromium engine
-                try {
-                    java.lang.reflect.Method m = webView.getClass().getMethod("setOffscreenPreRaster", boolean.class);
-                    m.invoke(webView, true);
-                } catch (Throwable ignored) {}
+                webView.requestFocus();
             }
         } catch (Exception ignored) {
             // Best effort webview tuning
         }
+    }
+
+    private void ensureWebViewTouchFocus() {
+        try {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView != null) {
+                webView.setLayerType(View.LAYER_TYPE_NONE, null);
+                webView.setClickable(true);
+                webView.setFocusable(true);
+                webView.setFocusableInTouchMode(true);
+                if (!webView.hasFocus()) {
+                    webView.requestFocus();
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     private void requestDevicePermissions() {

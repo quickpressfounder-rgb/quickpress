@@ -6,20 +6,11 @@ const config: CapacitorConfig = {
   webDir: ".output/public",
   android: {
     allowMixedContent: true,
+    backgroundColor: "#ffffff",
   },
   plugins: {
     PushNotifications: {
       presentationOptions: ["badge", "sound", "alert"],
-    },
-    SplashScreen: {
-      launchShowDuration: 400,
-      launchAutoHide: true,
-      backgroundColor: "#ffffff",
-      androidSplashResourceName: "splash",
-      androidScaleType: "CENTER_CROP",
-      showSpinner: false,
-      splashFullScreen: true,
-      splashImmersive: true,
     },
   },
 };

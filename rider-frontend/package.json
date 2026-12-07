@@ -1,6 +1,6 @@
 {
   "name": "quickpress-rider-frontend",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "private": true,
   "type": "module",
   "sideEffects": false,
