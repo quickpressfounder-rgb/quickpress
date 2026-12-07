@@ -55,28 +55,41 @@ export function RiderProvider({ children }: { children: ReactNode }) {
         const cleanId =
           rawId && rawId !== "CP-9821" && rawId !== "CAP-100101"
             ? rawId
-            : (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") || "" : "");
-        const isOnboardedVal = Boolean(
-          acc.isOnboarded === true ||
-          acc.is_onboarded === true ||
-          (stored as any).isOnboarded === true ||
-          (cleanId && cleanId.length > 3)
-        );
+            : "";
+        const rawStatus = String((stored as any).status || acc.status || "").trim().toLowerCase();
+        const kycStatus = String((stored as any).kycStatus || acc.kycStatus || "").trim().toLowerCase();
+        const isSuspended = rawStatus === "suspended" || rawStatus === "blocked" || Boolean((stored as any).isSuspended);
+        const isRejected = rawStatus === "rejected" || kycStatus === "rejected";
         const isVerifiedVal = Boolean(
-          acc.isVerified === true ||
-          acc.is_verified === true ||
-          (stored as any).isVerified === true ||
-          acc.status === "active" ||
-          acc.status === "approved"
+          !isSuspended &&
+            !isRejected &&
+            (acc.isVerified === true ||
+              acc.is_verified === true ||
+              (stored as any).isVerified === true ||
+              rawStatus === "approved" ||
+              (rawStatus === "active" && (kycStatus === "verified" || kycStatus === "approved")))
+        );
+        const explicitNotRegistered = rawStatus === "not_registered" || acc.isOnboarded === false || (stored as any).isOnboarded === false;
+        const isOnboardedVal = Boolean(
+          !explicitNotRegistered &&
+            (acc.isOnboarded === true ||
+              acc.is_onboarded === true ||
+              (stored as any).isOnboarded === true ||
+              isVerifiedVal ||
+              Boolean(acc.linkedId && acc.linkedId !== acc.id))
         );
 
         return {
-          riderId: cleanId,
+          riderId: acc.linkedId && acc.linkedId !== acc.id ? String(acc.linkedId) : cleanId,
+          userId: String(acc.id || (stored as any).userId || ""),
           phone: acc.phone ?? (stored as any).phone ?? (typeof window !== "undefined" ? localStorage.getItem("qp_rider_phone") || "" : ""),
           fullName: cleanName,
           isVerified: isVerifiedVal,
           isOnboarded: isOnboardedVal,
           isNewRider: !isOnboardedVal,
+          status: rawStatus || (isVerifiedVal ? "active" : isOnboardedVal ? "pending_verification" : "not_registered"),
+          kycStatus: kycStatus || (isVerifiedVal ? "verified" : isRejected ? "rejected" : isOnboardedVal ? "pending" : "not_submitted"),
+          isSuspended,
           token: stored.token,
           refreshToken: stored.refreshToken,
         };
@@ -123,10 +136,24 @@ export function RiderProvider({ children }: { children: ReactNode }) {
       .then((restored) => {
         if (!active) return;
         if (restored) {
+          if (restored.isSuspended || restored.status === "suspended" || restored.status === "blocked") {
+            setCaptainOnlineStatus(false);
+            stopFloatingBubble();
+            setSession(null);
+            clearSession("rider");
+            clearSession();
+            return;
+          }
           setSession(restored);
           if (restored.phone) setPhone(restored.phone);
           if (restored.riderId) {
             void onesignalLogin(restored.riderId);
+          }
+        } else {
+          // If backend session restore returned null (token expired/invalidated), clear stale React state
+          const localSess = readSession("rider") || readSession();
+          if (!localSess || !localSess.token) {
+            setSession(null);
           }
         }
       })
@@ -139,9 +166,11 @@ export function RiderProvider({ children }: { children: ReactNode }) {
     };
   }, [setPhone]);
 
-  // Sync real online state from backend on session change
+  // Sync real online state from backend ONLY when registered and approved
   useEffect(() => {
-    if (!session) return;
+    if (!session?.token || !session.isOnboarded || !session.isVerified || session.isSuspended) {
+      return;
+    }
     let active = true;
     void apiGetJson<{ isOnline?: boolean; ok?: boolean }>("/api/rider/status")
       .then((res) => {
@@ -160,11 +189,14 @@ export function RiderProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [session]);
+  }, [session?.token, session?.isOnboarded, session?.isVerified, session?.isSuspended]);
 
-  // Real-time Socket.IO status event listener
+  // Real-time Socket.IO status event listener (ONLY after onboarding + admin approval)
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (!session?.token || !session.isOnboarded || !session.isVerified || session.isSuspended) {
+      return;
+    }
     initRiderSocket();
     const unsub = subscribeRiderStatus((data) => {
       if (data && typeof data.isOnline === "boolean") {
@@ -181,7 +213,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
       }
     });
     return unsub;
-  }, []);
+  }, [session?.token, session?.isOnboarded, session?.isVerified, session?.isSuspended]);
 
   // Token refresh: keeps the access token valid while the app stays open.
   useEffect(() => startRiderAutoRefresh(), []);
@@ -220,25 +252,43 @@ export function RiderProvider({ children }: { children: ReactNode }) {
         void onesignalLogin(next.riderId);
       }
       if (typeof window !== "undefined" && next.token) {
+        const existing = readSession("rider") as any;
+        const resolvedStatus =
+          next.status ||
+          (next.isSuspended
+            ? "suspended"
+            : next.isVerified
+            ? "active"
+            : next.isOnboarded
+            ? "pending_verification"
+            : "not_registered");
+        const resolvedKyc =
+          next.kycStatus ||
+          (next.isVerified ? "verified" : next.isOnboarded ? "pending" : "not_submitted");
         writeSession(
           {
+            ...(existing || {}),
             token: next.token,
-            refreshToken: next.refreshToken,
+            refreshToken: next.refreshToken ?? existing?.refreshToken ?? "",
+            expiresAt: existing?.expiresAt || new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
             isVerified: next.isVerified,
             isOnboarded: next.isOnboarded,
-            status: next.isVerified ? "active" : "pending",
-            kycStatus: next.isVerified ? "verified" : "pending",
+            isSuspended: next.isSuspended,
+            status: resolvedStatus,
+            kycStatus: resolvedKyc,
             riderId: next.riderId,
             phone: next.phone,
             account: {
-              id: next.riderId,
-              linkedId: next.riderId,
+              ...(existing?.account || {}),
+              id: next.userId || existing?.account?.id || next.riderId,
+              linkedId: next.riderId || undefined,
+              role: "rider",
               phone: next.phone,
               name: next.fullName,
               isVerified: next.isVerified,
               isOnboarded: next.isOnboarded,
-              status: next.isVerified ? "active" : "pending",
-              kycStatus: next.isVerified ? "verified" : "pending",
+              status: resolvedStatus,
+              kycStatus: resolvedKyc,
             },
           },
           "rider"

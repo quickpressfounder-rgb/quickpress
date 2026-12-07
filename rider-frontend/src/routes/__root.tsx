@@ -3,7 +3,9 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useNavigate,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
@@ -19,6 +21,10 @@ import appCss from "../styles.css?url";
 import { RiderProvider } from "../context/RiderContext";
 import { LanguageProvider } from "../lib/i18n";
 import { safeStorage } from "../lib/safe-storage";
+import { configureSessionRole, readSession } from "../api/core/session-store";
+import { getRouteGateRedirect } from "../lib/auth-guard";
+
+configureSessionRole("rider");
 
 function NotFoundComponent() {
   return (
@@ -201,6 +207,59 @@ import { CapacitorBackHandler } from "@/components/common/CapacitorBackHandler";
 import { CaptainLanguageModal } from "@/components/common/CaptainLanguageModal";
 import { Toaster } from "@/shared/ui/sonner";
 import { installGlobalAudioUnlocker } from "@/lib/captain-audio";
+import { useRiderContext } from "@/context/RiderContext";
+
+const PUBLIC_SSR_PATHS = ["/", "/auth", "/otp", "/language", "/onboarding", "/agreement/sign", "/support", "/help"];
+
+function isPublicSsrRoute(pathname: string): boolean {
+  const path = (pathname || "/").replace(/\/+$/, "") || "/";
+  return PUBLIC_SSR_PATHS.some((p) => path === p || (p !== "/" && path.startsWith(p + "/")));
+}
+
+function RiderRouteGate({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const routerPathname = useRouterState({ select: (s) => s.location.pathname });
+  const isLoading = useRouterState({ select: (s) => s.status === "pending" });
+  const { session } = useRiderContext();
+  const [hydrated, setHydrated] = useState(false);
+  const redirectedRef = useState<{ path: string; target: string } | null>(null);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
+
+  const currentPath =
+    hydrated && typeof window !== "undefined" ? window.location.pathname || routerPathname : routerPathname;
+  const effectiveSession =
+    hydrated && typeof window !== "undefined" ? readSession("rider") || readSession() || session : null;
+  const redirectTarget = hydrated ? getRouteGateRedirect(currentPath, effectiveSession) : null;
+  const awaitingClientGate = !hydrated && !isPublicSsrRoute(routerPathname);
+
+  useEffect(() => {
+    if (!hydrated || !redirectTarget || isLoading) return;
+    if (redirectTarget === currentPath) return;
+    const prev = redirectedRef[0];
+    if (prev && prev.path === currentPath && prev.target === redirectTarget) return;
+    redirectedRef[1]({ path: currentPath, target: redirectTarget });
+
+    const id = window.setTimeout(() => {
+      Promise.resolve(navigate({ to: redirectTarget, replace: true })).catch(() => {
+        window.location.replace(redirectTarget);
+      });
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [hydrated, redirectTarget, isLoading, currentPath, navigate, redirectedRef]);
+
+  if (awaitingClientGate || redirectTarget) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-white">
+        <div className="size-7 animate-spin rounded-full border-2 border-[#00C853] border-t-transparent" />
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}
 
 class RiderRootErrorBoundary extends Component<
   { children: ReactNode },
@@ -241,11 +300,11 @@ class RiderRootErrorBoundary extends Component<
                     window.localStorage.removeItem("qp_active_rider_order");
                     window.localStorage.removeItem("qp_cached_rider_orders_v1");
                   } catch { }
-                  window.location.href = "/dashboard";
+                  window.location.href = "/";
                 }}
                 className="w-full rounded-xl bg-slate-200 hover:bg-slate-300 px-4 py-2.5 text-xs font-bold text-slate-800 cursor-pointer"
               >
-                Go to Dashboard
+                Return to Start
               </button>
             </div>
           </div>
@@ -277,7 +336,9 @@ function RootComponent() {
             <CapacitorBackHandler />
             <CaptainLanguageModal />
             <GlobalOrderDispatchListener />
-            <Outlet />
+            <RiderRouteGate>
+              <Outlet />
+            </RiderRouteGate>
             <Toaster />
           </RiderProvider>
         </LanguageProvider>

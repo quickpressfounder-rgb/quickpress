@@ -116,13 +116,13 @@ export function RiderProfileScreen() {
   const [riderId, setRiderId] = useState(() => (initialRiderId ? formatCaptainId(initialRiderId) : ""));
   const [phone, setPhone] = useState(() => initialCache?.phone || initialSavedPhone || session?.phone || "");
   const [email, setEmail] = useState(() => initialCache?.email || "");
-  const [city, setCity] = useState(() => initialCache?.city || "Kasganj");
-  const [rating, setRating] = useState(() => (typeof initialCache?.rating === "number" ? initialCache.rating : 5.0));
+  const [city, setCity] = useState(() => initialCache?.city || "");
+  const [rating, setRating] = useState(() => (typeof initialCache?.rating === "number" ? initialCache.rating : 0));
   const [totalTrips, setTotalTrips] = useState(() => (typeof initialCache?.totalTrips === "number" ? initialCache.totalTrips : 0));
   const [profilePhoto, setProfilePhoto] = useState<string>(() => initialCache?.photoUrl || initialCache?.selfieUrl || initialSavedPhoto || "");
 
   // Vehicle Details
-  const [vehicleType, setVehicleType] = useState(() => initialCache?.vehicleType || "Motorcycle / Two-Wheeler");
+  const [vehicleType, setVehicleType] = useState(() => initialCache?.vehicleType || "");
   const [vehicleNumber, setVehicleNumber] = useState(() => initialCache?.vehicleNumber || "");
   const [dlNumber, setDlNumber] = useState(() => initialCache?.dlNumber || "");
   const [rcNumber, setRcNumber] = useState(() => initialCache?.rcNumber || "");

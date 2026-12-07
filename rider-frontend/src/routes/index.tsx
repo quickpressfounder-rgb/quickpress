@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { readSession } from "../api/core/session-store";
-import { isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
+import { resolvePostAuthDestination } from "../lib/auth-guard";
 import captainLogo from "../assets/quickpress-captain-hd-logo.png";
 
 export const Route = createFileRoute("/")({
@@ -40,13 +40,7 @@ function RiderSplashScreen() {
 
     let targetRoute = "/auth";
     if (sess && sess.token) {
-      if (isRiderApproved(sess)) {
-        targetRoute = "/dashboard";
-      } else if (isRiderOnboarded(sess)) {
-        targetRoute = "/verification";
-      } else {
-        targetRoute = "/registration";
-      }
+      targetRoute = resolvePostAuthDestination(sess);
     } else {
       const hasSelectedLanguage =
         typeof window !== "undefined" && window.localStorage.getItem("qp_has_selected_language");

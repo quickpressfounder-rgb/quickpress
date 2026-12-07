@@ -706,7 +706,7 @@ export function RiderVerificationScreen() {
           </div>
           <div className="flex justify-between text-slate-600">
             <span>{t("City & Operating Zone")}</span>
-            <span className="font-bold text-slate-900">{data?.city || t("Kasganj Main Hub")}</span>
+            <span className="font-bold text-slate-900">{data?.city || t("Service Zone")}</span>
           </div>
           <div className="flex justify-between text-slate-600">
             <span>{t("Vehicle Type & Number")}</span>
@@ -729,17 +729,34 @@ export function RiderVerificationScreen() {
           </p>
 
           <div className="grid grid-cols-2 gap-2 pt-1">
+            {data?.support?.helpline ? (
+              <a
+                href={`tel:${data.support.helpline.replace(/\s+/g, "")}`}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 text-slate-900 text-xs font-bold transition-all active:scale-95"
+              >
+                <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{data.support.helpline}</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate({ to: "/help" })}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 text-slate-900 text-xs font-bold transition-all active:scale-95 cursor-pointer"
+              >
+                <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{t("Help Desk")}</span>
+              </button>
+            )}
             <a
-              href="tel:18001237729"
-              className="flex items-center justify-center gap-1.5 py-2 px-3 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 text-slate-900 text-xs font-bold transition-all active:scale-95"
-            >
-              <Phone className="w-3.5 h-3.5 text-emerald-600" />
-              <span>1800-123-QPAY</span>
-            </a>
-            <a
-              href="https://wa.me/918006000000"
-              target="_blank"
-              rel="noreferrer"
+              href={
+                data?.support?.whatsapp
+                  ? data.support.whatsapp.startsWith("http")
+                    ? data.support.whatsapp
+                    : `https://wa.me/${data.support.whatsapp.replace(/\D/g, "")}`
+                  : "/help"
+              }
+              target={data?.support?.whatsapp ? "_blank" : undefined}
+              rel={data?.support?.whatsapp ? "noreferrer" : undefined}
               className="flex items-center justify-center gap-1.5 py-2 px-3 bg-emerald-50 hover:bg-emerald-100 rounded-xl border border-emerald-200 text-emerald-800 text-xs font-bold transition-all active:scale-95"
             >
               <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />

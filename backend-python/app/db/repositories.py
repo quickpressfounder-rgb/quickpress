@@ -12,6 +12,127 @@ from app.db.client import database
 from app.models.user import ROLE_COLLECTIONS, Role, RoleProfile, User, UserStatus, utcnow
 
 
+def build_phone_candidates(phone: Optional[str]) -> list[str]:
+    raw = str(phone or "").strip()
+    if not raw:
+        return []
+    digits = "".join(c for c in raw if c.isdigit())
+    last10 = digits[-10:] if len(digits) >= 10 else digits
+    candidates = [
+        raw,
+        digits,
+        last10,
+        f"+91{last10}" if last10 else "",
+        f"91{last10}" if last10 else "",
+        f"+91 {last10}" if last10 else "",
+    ]
+    seen: list[str] = []
+    for item in candidates:
+        if item and item not in seen:
+            seen.append(item)
+    return seen
+
+
+async def find_rider_profile_for_user(
+    user_id: Optional[str] = None,
+    linked_id: Optional[str] = None,
+    phone: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Find authoritative rider KYC/profile record across rider_profiles and admin_riders."""
+    or_clauses: list[Dict[str, Any]] = []
+    if user_id:
+        or_clauses.extend([{"userId": user_id}, {"user_id": user_id}, {"_id": user_id}])
+    if linked_id:
+        or_clauses.extend([{"_id": linked_id}, {"id": linked_id}, {"riderId": linked_id}, {"rider_id": linked_id}])
+    phone_candidates = build_phone_candidates(phone)
+    if phone_candidates:
+        or_clauses.extend([
+            {"phone": {"$in": phone_candidates}},
+            {"mobile": {"$in": phone_candidates}},
+        ])
+    if not or_clauses:
+        return None
+    query = {"$or": or_clauses}
+    profile = await database.collection("rider_profiles").find_one(query)
+    if not profile:
+        profile = await database.collection("admin_riders").find_one(query)
+    return profile
+
+
+def compute_rider_auth_state(profile: Optional[Dict[str, Any]], user: Optional[User] = None) -> Dict[str, Any]:
+    """Compute canonical onboarding, KYC verification, and status flags for a rider."""
+    raw_user_status = getattr(user, "status", None) if user else None
+    user_status_str = str(getattr(raw_user_status, "value", raw_user_status) or "").strip().lower()
+
+    if not profile:
+        if user_status_str in ("suspended", "blocked"):
+            return {
+                "rider_id": None,
+                "is_onboarded": bool(getattr(user, "is_onboarded", False)),
+                "is_verified": False,
+                "account_status": user_status_str,
+                "user_status": UserStatus.suspended if user_status_str == "suspended" else UserStatus.blocked,
+                "kyc_status": "suspended",
+                "rejection_reason": None,
+                "full_name": getattr(user, "display_name", "") or "",
+                "city": getattr(user, "city", "") or "",
+            }
+        return {
+            "rider_id": None,
+            "is_onboarded": False,
+            "is_verified": False,
+            "account_status": "not_registered",
+            "user_status": UserStatus.pending,
+            "kyc_status": "not_submitted",
+            "rejection_reason": None,
+            "full_name": getattr(user, "display_name", "") or "",
+            "city": getattr(user, "city", "") or "",
+        }
+
+    rider_id = str(profile.get("riderId") or profile.get("_id") or profile.get("id") or "")
+    profile_status = str(profile.get("status") or "").strip().lower()
+    kyc_status = str(profile.get("kycStatus") or "").strip().lower()
+    is_suspended = profile_status in ("suspended", "blocked") or user_status_str in ("suspended", "blocked")
+    is_rejected = (not is_suspended) and (profile_status == "rejected" or kyc_status == "rejected")
+    is_verified = (not is_suspended) and (not is_rejected) and bool(
+        profile.get("isVerified") is True
+        or profile.get("isApproved") is True
+        or kyc_status == "verified"
+        or profile_status in ("active", "approved")
+    )
+    is_onboarded = profile_status != "not_registered" and profile.get("isOnboarded") is not False
+    if is_verified:
+        is_onboarded = True
+
+    if is_suspended:
+        account_status = "blocked" if (profile_status == "blocked" or user_status_str == "blocked") else "suspended"
+        user_status = UserStatus.blocked if account_status == "blocked" else UserStatus.suspended
+    elif is_rejected:
+        account_status = "rejected"
+        user_status = UserStatus.rejected
+    elif is_verified:
+        account_status = "active"
+        user_status = UserStatus.active
+    elif is_onboarded:
+        account_status = "pending_verification"
+        user_status = UserStatus.pending
+    else:
+        account_status = "not_registered"
+        user_status = UserStatus.pending
+
+    return {
+        "rider_id": rider_id or None,
+        "is_onboarded": is_onboarded,
+        "is_verified": is_verified,
+        "account_status": account_status,
+        "user_status": user_status,
+        "kyc_status": kyc_status or ("verified" if is_verified else ("rejected" if is_rejected else "pending")),
+        "rejection_reason": profile.get("rejectionReason") or profile.get("kycReason"),
+        "full_name": profile.get("fullName") or profile.get("name") or (getattr(user, "display_name", "") or ""),
+        "city": profile.get("city") or (getattr(user, "city", "") or "Kasganj"),
+    }
+
+
 class UserRepository:
     collection_name = "users"
 
@@ -102,62 +223,65 @@ class UserRepository:
         phone_candidates = [user.phone, clean_phone, f"+91{clean_phone}", f"+91 {clean_phone}"]
 
         if user.role == Role.rider:
-            # Look for existing rider profile by userId or phone
-            profile = await database.collection("rider_profiles").find_one({
-                "$or": [
-                    {"userId": user.id},
-                    {"phone": {"$in": phone_candidates}},
-                    {"mobile": {"$in": phone_candidates}},
-                ]
-            })
-            if profile:
-                rider_id = profile.get("riderId") or profile.get("_id")
-                profile_status = str(profile.get("status") or "").lower()
-                kyc_status = str(profile.get("kycStatus") or "").lower()
-                is_verified = bool(
-                    profile.get("isVerified", False)
-                    or profile_status == "approved"
-                    or (profile_status == "active" and kyc_status == "verified")
-                )
-                full_name = profile.get("fullName") or profile.get("name") or user.display_name
-                city = profile.get("city") or user.city or "Kasganj"
+            profile = await find_rider_profile_for_user(
+                user_id=user.id,
+                linked_id=user.linked_id,
+                phone=user.phone,
+            )
+            state = compute_rider_auth_state(profile, user)
+            rider_id = state["rider_id"]
+            if profile and rider_id:
+                full_name = state["full_name"] or user.display_name
+                city = state["city"] or user.city or "Kasganj"
+                is_verified = state["is_verified"]
+                is_onboarded = state["is_onboarded"]
 
                 await database.collection("rider_profiles").update_one(
                     {"_id": profile["_id"]},
-                    {"$set": {"userId": user.id, "riderId": str(rider_id)}}
+                    {"$set": {"userId": user.id, "riderId": rider_id}},
                 )
                 await database.collection("riders").update_one(
                     {"user_id": user.id},
-                    {"$set": {"rider_id": str(rider_id), "user_id": user.id, "status": "active" if is_verified else "pending", "is_verified": is_verified}},
-                    upsert=True
+                    {
+                        "$set": {
+                            "rider_id": rider_id,
+                            "user_id": user.id,
+                            "status": state["account_status"],
+                            "is_verified": is_verified,
+                            "isOnboarded": is_onboarded,
+                            "is_onboarded": is_onboarded,
+                        }
+                    },
+                    upsert=True,
                 )
                 await self.update(user.id, {
-                    "linked_id": str(rider_id),
-                    "is_onboarded": True,
+                    "linked_id": rider_id,
+                    "is_onboarded": is_onboarded,
                     "is_verified": is_verified,
-                    "status": "active" if is_verified else "pending",
+                    "status": state["user_status"].value,
                     "display_name": full_name,
                     "city": city,
                 })
-                user.linked_id = str(rider_id)
-                user.is_onboarded = True
+                user.linked_id = rider_id
+                user.is_onboarded = is_onboarded
                 user.is_verified = is_verified
-                user.status = UserStatus.active if is_verified else UserStatus.pending
+                user.status = state["user_status"]
                 user.display_name = full_name
                 user.city = city
                 return
             else:
-                # NO rider profile found in rider_profiles (not registered in admin system)
-                await self.update(user.id, {
-                    "linked_id": None,
-                    "is_onboarded": False,
-                    "is_verified": False,
-                    "status": "pending",
-                })
+                # NO rider profile found in rider_profiles / admin_riders
+                if user.status not in (UserStatus.suspended, UserStatus.blocked):
+                    await self.update(user.id, {
+                        "linked_id": None,
+                        "is_onboarded": False,
+                        "is_verified": False,
+                        "status": "pending",
+                    })
+                    user.status = UserStatus.pending
                 user.linked_id = None
                 user.is_onboarded = False
                 user.is_verified = False
-                user.status = UserStatus.pending
                 return
 
         elif user.role == Role.partner:

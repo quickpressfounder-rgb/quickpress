@@ -1,5 +1,13 @@
 import { redirect } from "@tanstack/react-router";
-import { readSession } from "../api/core/session-store";
+import { clearSession, readSession } from "../api/core/session-store";
+import { hasCompletedCaptainPermissions } from "./captain-device-opt";
+
+function isSessionBlockedOrSuspended(sess: any): boolean {
+  if (!sess) return false;
+  const acc = sess.account || sess;
+  const status = String(sess.status || acc.status || "").trim().toLowerCase();
+  return status === "suspended" || status === "blocked" || Boolean(sess.isSuspended);
+}
 
 /**
  * Checks if rider has submitted registration documents / profile (Step 1-6 KYC completed).
@@ -8,6 +16,8 @@ export function isRiderOnboarded(sess: any): boolean {
   if (!sess || !sess.token) return false;
 
   const acc = sess.account || sess;
+  const status = String(sess.status || acc.status || "").trim().toLowerCase();
+  if (status === "not_registered") return false;
 
   // Explicit false flags always mean not onboarded
   if (acc.isOnboarded === false || acc.is_onboarded === false || sess.isOnboarded === false) {
@@ -39,14 +49,15 @@ export function isRiderApproved(sess: any): boolean {
   if (!isRiderOnboarded(sess)) return false;
 
   const acc = sess.account || sess;
-  const status = String(sess.status || acc.status || "").toLowerCase();
+  const status = String(sess.status || acc.status || "").trim().toLowerCase();
   const kycStatus = String(
     sess.kycStatus || acc.kycStatus || sess.kyc_status || acc.kyc_status || ""
-  ).toLowerCase();
+  ).trim().toLowerCase();
 
-  // Suspension or rejection blocks access
+  // Suspension, blocking, or rejection blocks operational access
   if (
     status === "suspended" ||
+    status === "blocked" ||
     sess.isSuspended ||
     status === "rejected" ||
     kycStatus === "rejected" ||
@@ -72,11 +83,83 @@ export function isRiderApproved(sess: any): boolean {
 }
 
 /**
- * Strict Route Guard for all Rider / Captain operational screens (/dashboard, /orders, /wallet, etc.).
+ * Resolves the canonical destination route for an authenticated Captain session.
+ * Clears suspended/blocked sessions and returns "/auth" to break redirect loops.
+ */
+export function resolvePostAuthDestination(sess: any): "/auth" | "/registration" | "/verification" | "/permissions" | "/dashboard" {
+  if (!sess || !sess.token) return "/auth";
+  if (isSessionBlockedOrSuspended(sess)) {
+    clearSession("rider");
+    clearSession();
+    return "/auth";
+  }
+  if (!isRiderOnboarded(sess)) return "/registration";
+  if (!isRiderApproved(sess)) return "/verification";
+  return hasCompletedCaptainPermissions() ? "/dashboard" : "/permissions";
+}
+
+const PUBLIC_UNAUTH_PREFIXES = ["/auth", "/otp", "/language", "/onboarding", "/agreement/sign", "/support", "/help"];
+const SESSION_ONLY_PREFIXES = ["/registration", "/verification"];
+
+/**
+ * Evaluates a target pathname against the current Captain session state for SSR hydration
+ * and reactive route protection. Returns a redirect target if access is not allowed, or null if allowed.
+ */
+export function getRouteGateRedirect(
+  pathname: string,
+  sess: any,
+): "/auth" | "/registration" | "/verification" | "/permissions" | "/dashboard" | null {
+  const path = (pathname || "/").replace(/\/+$/, "") || "/";
+  if (path === "/") return null;
+
+  if (path === "/auth" || path === "/otp") {
+    if (sess && sess.token) {
+      const dest = resolvePostAuthDestination(sess);
+      return dest !== "/auth" ? dest : null;
+    }
+    return null;
+  }
+
+  if (PUBLIC_UNAUTH_PREFIXES.some((p) => path === p || path.startsWith(p + "/"))) {
+    return null;
+  }
+
+  // Must have a valid non-suspended session for /registration, /verification, and all operational routes
+  if (!sess || !sess.token) {
+    return "/auth";
+  }
+  if (isSessionBlockedOrSuspended(sess)) {
+    clearSession("rider");
+    clearSession();
+    return "/auth";
+  }
+
+  if (SESSION_ONLY_PREFIXES.some((p) => path === p || path.startsWith(p + "/"))) {
+    if (path.startsWith("/registration")) {
+      if (isRiderApproved(sess)) return "/dashboard";
+      // Allow /registration if not yet onboarded or when editing/resubmitting
+      return null;
+    }
+    if (path.startsWith("/verification")) {
+      if (!isRiderOnboarded(sess)) return "/registration";
+      if (isRiderApproved(sess)) return resolvePostAuthDestination(sess);
+      return null;
+    }
+    return null;
+  }
+
+  // All remaining routes are operational (/dashboard, /orders, /wallet, /menu, /profile, etc.)
+  if (!isRiderOnboarded(sess)) return "/registration";
+  if (!isRiderApproved(sess)) return "/verification";
+  return null;
+}
+
+/**
+ * Strict Route Guard for all Rider / Captain operational screens (/dashboard, /orders, /wallet, /menu, /profile, etc.).
  * 1. Blocks unauthenticated access and immediately redirects to /auth.
- * 2. If rider is NOT registered/onboarded, redirects to /registration.
- * 3. If rider is registered but NOT yet approved by admin, redirects to /verification.
- * 4. Blocks suspended/rejected riders and redirects to /auth.
+ * 2. Clears suspended/blocked sessions and redirects to /auth.
+ * 3. If rider is NOT registered/onboarded, redirects to /registration.
+ * 4. If rider is registered (including rejected) and NOT yet approved by admin, redirects to /verification.
  */
 export function requireRiderAuth() {
   if (typeof window === "undefined") return;
@@ -86,9 +169,9 @@ export function requireRiderAuth() {
     throw redirect({ to: "/auth" });
   }
 
-  const acc = (sess as any).account || sess;
-  const status = String((sess as any).status || acc.status || "").toLowerCase();
-  if (status === "suspended" || (sess as any)?.isSuspended || status === "rejected") {
+  if (isSessionBlockedOrSuspended(sess)) {
+    clearSession("rider");
+    clearSession();
     throw redirect({ to: "/auth" });
   }
 
@@ -97,7 +180,7 @@ export function requireRiderAuth() {
     throw redirect({ to: "/registration" });
   }
 
-  // Unapproved rider must wait on verification screen
+  // Rejected or pending rider must wait on verification screen (never reach operational dashboard/menu)
   if (!isRiderApproved(sess)) {
     throw redirect({ to: "/verification" });
   }
@@ -105,7 +188,7 @@ export function requireRiderAuth() {
 
 /**
  * Guard for registration & verification waiting screens.
- * Ensures the rider has an active authenticated session.
+ * Ensures the rider has an active authenticated non-suspended session.
  */
 export function requireRiderSession() {
   if (typeof window === "undefined") return;
@@ -115,9 +198,9 @@ export function requireRiderSession() {
     throw redirect({ to: "/auth" });
   }
 
-  const acc = (sess as any).account || sess;
-  const status = String((sess as any).status || acc.status || "").toLowerCase();
-  if (status === "suspended" || (sess as any)?.isSuspended) {
+  if (isSessionBlockedOrSuspended(sess)) {
+    clearSession("rider");
+    clearSession();
     throw redirect({ to: "/auth" });
   }
 }

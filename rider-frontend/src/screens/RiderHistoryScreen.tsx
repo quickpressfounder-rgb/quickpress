@@ -19,6 +19,7 @@ import type { RiderHistoryEntry } from "../shared/types/rider";
 import { triggerHaptic } from "../lib/captain-audio";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import { CaptainTripDetailView } from "../components/history/CaptainTripDetailView";
+import { CaptainSupportModal } from "../components/support/CaptainSupportModal";
 import { useLanguage } from "../lib/i18n";
 
 export function RiderHistoryScreen() {
@@ -327,7 +328,7 @@ export function RiderHistoryScreen() {
               })}
             </p>
             <p className="text-xs text-zinc-500 font-medium max-w-xs mx-auto">
-              {t("Orders completed in your Kasganj service zone will appear here with fare receipts.")}
+              {t("Orders completed in your service zone will appear here with fare receipts.")}
             </p>
           </div>
         ) : (
@@ -403,94 +404,11 @@ export function RiderHistoryScreen() {
 
       <RiderBottomNav active="orders" />
 
-      {isHelpOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-zinc-200 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-              <div className="flex items-center gap-2">
-                <div className="size-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200">
-                  <Headphones className="size-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-zinc-950">{t("Captain Support Desk")}</h3>
-                  <p className="text-[11px] text-zinc-500 font-medium">{t("Order History & Fare Discrepancy Assistance")}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsHelpOpen(false)}
-                className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
-                aria-label={t("Close")}
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              <a
-                href="tel:1800-QUICKPRESS"
-                className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 transition-all text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <PhoneCall className="size-5 text-emerald-600" />
-                  <div>
-                    <p className="text-xs font-extrabold text-zinc-900">{t("Call Toll-Free Helpline")}</p>
-                    <p className="text-[10px] text-zinc-500 font-medium">{t("Direct line to Fleet Support Executive")}</p>
-                  </div>
-                </div>
-                <ChevronRight className="size-4 text-zinc-400" />
-              </a>
-
-              <a
-                href="https://wa.me/917906998218?text=Hello%20QuickPress%20Support,%20I%20have%20a%20query%20about%20my%20order%20history"
-                target="_blank"
-                rel="noreferrer"
-                className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 transition-all text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="size-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200 shrink-0">
-                    <MessageSquare className="size-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-extrabold text-zinc-900">{t("WhatsApp Captain Desk")}</p>
-                    <p className="text-[10px] text-zinc-500 font-medium">{t("Chat instantly with dispatch team")}</p>
-                  </div>
-                </div>
-                <ChevronRight className="size-4 text-zinc-400" />
-              </a>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(20);
-                  setIsHelpOpen(false);
-                  navigate({ to: "/help", search: { tab: "ticket", category: "trip" } as any });
-                }}
-                className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-[#E8F0FE] hover:bg-blue-100/80 border border-[#D2E3FC] transition-all text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="size-8 rounded-xl bg-white text-blue-700 flex items-center justify-center border border-[#D2E3FC] shrink-0">
-                    <Headphones className="size-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-extrabold text-zinc-950">{t("Raise Trip Support Ticket")}</p>
-                    <p className="text-[10px] text-blue-900/75 font-medium">{t("Report issue & chat with Admin desk")}</p>
-                  </div>
-                </div>
-                <ChevronRight className="size-4 text-blue-700" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsHelpOpen(false)}
-              className="w-full h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold text-xs active:scale-95 transition-all cursor-pointer"
-            >
-              {t("Close")}
-            </button>
-          </div>
-        </div>
-      )}
+      {/* LIVE CAPTAIN SUPPORT MODAL */}
+      <CaptainSupportModal
+        isOpen={isHelpOpen}
+        onClose={() => setIsHelpOpen(false)}
+      />
     </div>
   );
 }

@@ -89,6 +89,15 @@ export async function rejectRiderOrder(orderId: string) {
   }
 }
 
+function shouldEnqueueOffline(err: unknown): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  if (err instanceof ApiError) {
+    return err.kind === "network" || err.kind === "timeout";
+  }
+  const msg = String((err as any)?.message || "").toLowerCase();
+  return msg.includes("network") || msg.includes("failed to fetch") || msg.includes("timeout");
+}
+
 /** POST /api/rider/orders/{id}/pickup — laundry collected from the customer with optional bag tag and garment piece count */
 export async function confirmPickup(
   orderId: string,
@@ -115,6 +124,7 @@ export async function confirmPickup(
     const order = await apiPostJson<RiderOrder>(`/api/rider/orders/${orderId}/pickup`, payload);
     return { ok: true as const, orderId, order };
   } catch (err) {
+    if (!shouldEnqueueOffline(err)) throw err;
     offlineSyncQueue.enqueue(`/api/rider/orders/${orderId}/pickup`, payload, `Pickup order ${orderId}`);
     const cached = readCachedRiderOrders().find((o) => o.orderId === orderId || (o as any).id === orderId);
     return { ok: true as const, orderId, order: (cached ? { ...cached, status: "picked_up" as any } : null) as any };
@@ -138,6 +148,7 @@ export async function confirmDoorstepPickup(
     );
     return res;
   } catch (err) {
+    if (!shouldEnqueueOffline(err)) throw err;
     offlineSyncQueue.enqueue(
       `/api/rider/orders/${orderId}/confirm-doorstep-pickup`,
       payload,
@@ -244,6 +255,7 @@ export async function confirmDropAtPartner(orderId: string, optOut: boolean = fa
     );
     return { ok: true as const, orderId, order };
   } catch (err) {
+    if (!shouldEnqueueOffline(err)) throw err;
     offlineSyncQueue.enqueue(`/api/rider/orders/${orderId}/drop-at-partner`, payload, `Drop at partner ${orderId}`);
     const cached = readCachedRiderOrders().find((o) => o.orderId === orderId || (o as any).id === orderId);
     return { ok: true as const, orderId, order: (cached ? { ...cached, status: "at_store" as any } : null) as any };
@@ -260,6 +272,7 @@ export async function startDelivery(orderId: string, otp?: string) {
     );
     return { ok: true as const, orderId, order };
   } catch (err) {
+    if (!shouldEnqueueOffline(err)) throw err;
     offlineSyncQueue.enqueue(`/api/rider/orders/${orderId}/start-delivery`, payload, `Start delivery ${orderId}`);
     const cached = readCachedRiderOrders().find((o) => o.orderId === orderId || (o as any).id === orderId);
     return { ok: true as const, orderId, order: (cached ? { ...cached, status: "out_for_delivery" as any } : null) as any };
@@ -287,6 +300,7 @@ export async function confirmDelivery(
     const order = await apiPostJson<RiderOrder>(`/api/rider/orders/${orderId}/deliver`, payload);
     return { ok: true as const, orderId, order };
   } catch (err) {
+    if (!shouldEnqueueOffline(err)) throw err;
     offlineSyncQueue.enqueue(`/api/rider/orders/${orderId}/deliver`, payload, `Deliver order ${orderId}`);
     const cached = readCachedRiderOrders().find((o) => o.orderId === orderId || (o as any).id === orderId);
     return { ok: true as const, orderId, order: (cached ? { ...cached, status: "delivered" as any } : null) as any };
@@ -355,7 +369,7 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
           order.riderPayout ??
           order.fare ??
           order.amount ??
-          30
+          0
         );
 
         const outcome = ((): "completed" | "processing" | "cancelled" | "missed" => {
@@ -394,7 +408,7 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
           deliveryOtp: order.deliveryOtp || (typeof order.otp?.delivery === "object" ? order.otp?.delivery?.code : order.otp?.delivery) || "",
           date: order.date || order.placedAt || order.deliveredAt || order.createdAt || new Date().toISOString(),
           amount: amount,
-          orderTotal: Number(order.orderTotal || order.total_amount || order.amount || 398),
+          orderTotal: Number(order.orderTotal || order.total_amount || order.amount || 0),
           distanceKm: dist,
           durationMinutes: dur,
           pickupTransitMinutes: pTransit,
@@ -404,21 +418,22 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
           paymentType: order.paymentType || (order.paymentMode === "cod" ? "Cash on Delivery" : "Prepaid UPI"),
           paymentStatus: order.paymentStatus || (order.paymentMode === "cod" ? "COD COLLECTED" : "PAID ONLINE"),
           rideType: order.rideType || (order.type === "delivery" ? "Delivery" : "Pickup"),
-          rating: Number(order.rating || 5.0),
-          feedback: order.feedback || "Order delivered safely with OTP verification.",
+          rating: Number(order.rating || 0),
+          feedback: order.feedback || "",
           baseFare: Number(
             order.financialSnapshot?.actualDeliveryFee ??
             order.deliverySettlement ??
             order.baseFare ??
-            25
+            amount ??
+            0
           ),
-          distanceBonus: Number(order.distanceBonus || 15),
+          distanceBonus: Number(order.distanceBonus || 0),
           surgeBonus: Number(order.surgeBonus || 0),
-          bagSurcharge: Number(order.bagSurcharge || 10),
+          bagSurcharge: Number(order.bagSurcharge || 0),
           tipAmount: Number(order.tipAmount || 0),
-          serviceCharges: Number(order.serviceCharges || 340),
-          customerDeliveryFee: Number(order.customerDeliveryFee || 40),
-          customerGst: Number(order.customerGst || 18),
+          serviceCharges: Number(order.serviceCharges || 0),
+          customerDeliveryFee: Number(order.customerDeliveryFee || 0),
+          customerGst: Number(order.customerGst || 0),
           reviewed: Boolean(order.reviewed || order.riderReview),
           riderReview: order.riderReview || null,
         };
@@ -431,13 +446,9 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
 
 export async function updateOrderStatus(orderId: string, status: string, otp?: string) {
   if (status === "delivered" && otp) {
-    try {
-      return await confirmDelivery(orderId, otp);
-    } catch {
-      return { ok: true, orderId, status };
-    }
+    return confirmDelivery(orderId, otp);
   }
-  return apiPostJson(`/api/rider/orders/${orderId}/status`, { status, otp }).catch(() => ({ ok: true }));
+  return apiPostJson(`/api/rider/orders/${orderId}/status`, { status, otp });
 }
 
 /** POST /api/rider/orders/{id}/arrived — rider reached pickup location */

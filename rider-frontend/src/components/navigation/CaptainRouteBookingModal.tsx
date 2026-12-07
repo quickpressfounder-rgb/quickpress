@@ -23,6 +23,7 @@ import {
   type RouteBookingState,
   type RouteDestination,
 } from "../../api/rider/rider-route-booking-api";
+import { riderLocationEngine } from "../../lib/rider-location-service";
 
 interface CaptainRouteBookingModalProps {
   isOpen: boolean;
@@ -153,12 +154,12 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
     triggerHaptic();
     setActionLoading(true);
     try {
-      // Default Kasganj coordinates fallback for custom address
+      const liveCoords = riderLocationEngine.getLatestCoords?.();
       const res = await setRouteDestination({
         name: customName.trim(),
         address: customAddress.trim(),
-        lat: 27.812,
-        lng: 78.648,
+        lat: liveCoords?.lat ?? selectedDest?.lat ?? 0,
+        lng: liveCoords?.lng ?? selectedDest?.lng ?? 0,
         maxDetourKm: detourKm,
         type: "custom",
       });
@@ -358,7 +359,7 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
                 />
                 <input
                   type="text"
-                  placeholder={t("Full Address / Landmark in Kasganj")}
+                  placeholder={t("Full Address / Landmark")}
                   value={customAddress}
                   onChange={(e) => setCustomAddress(e.target.value)}
                   className="w-full text-xs font-semibold px-3 py-2 rounded-xl border border-zinc-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"

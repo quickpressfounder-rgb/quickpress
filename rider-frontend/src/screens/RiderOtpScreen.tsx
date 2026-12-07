@@ -5,12 +5,11 @@ import { toast } from "sonner";
 
 import { useRiderContext } from "../context/RiderContext";
 import { sendOtp, verifyOtp } from "../api/rider/rider-auth-api";
-import { readSession } from "../api/core/session-store";
-import { isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
+import { clearSession, readSession } from "../api/core/session-store";
+import { resolvePostAuthDestination } from "../lib/auth-guard";
 import { QuickPressLogo } from "../components/common/QuickPressLogo";
 import { useLanguage } from "../lib/i18n";
 import { triggerHaptic } from "../lib/captain-audio";
-import { hasCompletedCaptainPermissions } from "../lib/captain-device-opt";
 
 export function RiderOtpScreen() {
   const navigate = useNavigate();
@@ -56,17 +55,12 @@ export function RiderOtpScreen() {
     }
   }, [phone, targetPhone, setPhone]);
 
-  // Fast session check: redirect immediately if already authenticated
+  // Fast session check: redirect immediately only if valid non-suspended session
   useEffect(() => {
     const sess = readSession("rider") || readSession();
     if (sess && sess.token) {
-      if (!isRiderOnboarded(sess)) {
-        navigate({ to: "/registration", replace: true });
-      } else if (!isRiderApproved(sess)) {
-        navigate({ to: "/verification", replace: true });
-      } else {
-        navigate({ to: "/dashboard", replace: true });
-      }
+      const dest = resolvePostAuthDestination(sess);
+      navigate({ to: dest, replace: true });
     }
   }, [navigate]);
 
@@ -122,16 +116,18 @@ export function RiderOtpScreen() {
       // 2. Strict Onboarding & Verification Navigation
       setIsInvalid(false);
       setInvalidMsg(null);
-      if (!sessionResult.isOnboarded) {
-        navigate({ to: "/registration", replace: true });
-      } else if (!sessionResult.isVerified) {
-        navigate({ to: "/verification", replace: true });
-      } else {
-        navigate({
-          to: hasCompletedCaptainPermissions() ? "/dashboard" : "/permissions",
-          replace: true,
-        });
+      if (sessionResult.isSuspended || sessionResult.status === "suspended" || sessionResult.status === "blocked") {
+        clearSession("rider");
+        clearSession();
+        const suspendedMsg = t("auth.accountSuspended", "Your Captain account is suspended. Please contact QuickPress Support.");
+        setIsInvalid(true);
+        setInvalidMsg(suspendedMsg);
+        toast.error(suspendedMsg);
+        navigate({ to: "/auth", replace: true });
+        return;
       }
+      const dest = resolvePostAuthDestination(sessionResult);
+      navigate({ to: dest, replace: true });
     } catch (err: any) {
       setIsInvalid(true);
       const msg = err?.message || t("Invalid OTP code. Please enter a valid 6-digit OTP.");

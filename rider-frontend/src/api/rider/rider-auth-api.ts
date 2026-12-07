@@ -19,25 +19,45 @@ const ROLE: AccountRole = "rider";
 
 function toRiderSession(session: AuthSession): RiderSession {
   const acc = session.account;
+  const rawStatus = String(acc?.status || (session as any).status || "").trim().toLowerCase();
+  const kycStatus = String((acc as any)?.kycStatus || (session as any).kycStatus || "").trim().toLowerCase();
   const hasRealRiderId = Boolean(acc?.linkedId && acc?.linkedId !== acc?.id);
+  const isSuspended = rawStatus === "suspended" || rawStatus === "blocked";
+  const isRejected = rawStatus === "rejected" || kycStatus === "rejected";
   const isVerified = Boolean(
-    acc?.isVerified === true &&
-    (acc?.status === "active" || (session as any).status === "active" || acc?.status === "approved" || (session as any).status === "approved")
+    !isSuspended &&
+      !isRejected &&
+      acc?.isVerified === true &&
+      (rawStatus === "active" || rawStatus === "approved" || kycStatus === "verified")
   );
+  const explicitNotRegistered = rawStatus === "not_registered" || acc?.isOnboarded === false;
   const isOnboarded = Boolean(
-    acc?.isOnboarded === true ||
-    (session as any).isOnboarded === true ||
-    isVerified ||
-    (hasRealRiderId && acc?.status !== "not_registered")
+    !explicitNotRegistered &&
+      (acc?.isOnboarded === true || (session as any).isOnboarded === true || isVerified || hasRealRiderId)
   );
+  const canonicalStatus =
+    rawStatus ||
+    (isSuspended
+      ? "suspended"
+      : isRejected
+      ? "rejected"
+      : isVerified
+      ? "active"
+      : isOnboarded
+      ? "pending_verification"
+      : "not_registered");
 
   return {
-    riderId: hasRealRiderId ? acc.linkedId! : "",
+    riderId: hasRealRiderId ? acc!.linkedId! : "",
+    userId: acc?.id || "",
     phone: acc?.phone || "",
     fullName: acc?.name || "",
     isVerified,
     isOnboarded,
     isNewRider: !isOnboarded,
+    status: canonicalStatus,
+    kycStatus: kycStatus || (isVerified ? "verified" : isRejected ? "rejected" : isOnboarded ? "pending" : "not_submitted"),
+    isSuspended,
     token: session.token,
     refreshToken: session.refreshToken,
   };
@@ -83,6 +103,7 @@ export async function logout(): Promise<void> {
 import { readSession, writeSession } from "../core/session-store";
 
 export async function submitRiderRegistration(payload: unknown): Promise<RiderSession> {
+  const currentSession = readSession(ROLE);
   let res: {
     ok: boolean;
     riderId: string;
@@ -91,31 +112,34 @@ export async function submitRiderRegistration(payload: unknown): Promise<RiderSe
     isVerified: boolean;
     isOnboarded: boolean;
   };
-  try {
-    res = await apiPostJson<{
-      ok: true;
-      riderId: string;
-      phone: string;
-      fullName: string;
-      isVerified: boolean;
-      isOnboarded: boolean;
-    }>("/api/rider/auth/registration", { payload }, { timeoutMs: 15_000, anonymous: true });
-  } catch (err: any) {
-    res = await apiPostJson<{
-      ok: true;
-      riderId: string;
-      phone: string;
-      fullName: string;
-      isVerified: boolean;
-      isOnboarded: boolean;
-    }>("/api/rider/onboarding", { payload }, { timeoutMs: 15_000 });
+  if (currentSession?.token) {
+    try {
+      res = await apiPostJson<{
+        ok: true;
+        riderId: string;
+        phone: string;
+        fullName: string;
+        isVerified: boolean;
+        isOnboarded: boolean;
+      }>("/api/rider/onboarding", { payload }, { timeoutMs: 15_000 });
+    } catch {
+      res = await apiPostJson<{
+        ok: true;
+        riderId: string;
+        phone: string;
+        fullName: string;
+        isVerified: boolean;
+        isOnboarded: boolean;
+      }>("/api/rider/auth/registration", { payload }, { timeoutMs: 15_000, anonymous: true });
+    }
+  } else {
+    throw new Error("Please verify your mobile OTP before submitting registration.");
   }
 
-  const currentSession = readSession(ROLE);
   const updatedSession = {
     ...(currentSession || {}),
-    token: currentSession?.token || `qp_token_${Date.now()}`,
-    status: "pending_approval",
+    token: currentSession.token,
+    status: "pending_verification",
     kycStatus: "pending",
     isVerified: false,
     is_verified: false,
@@ -123,7 +147,7 @@ export async function submitRiderRegistration(payload: unknown): Promise<RiderSe
     is_onboarded: true,
     account: {
       ...(currentSession?.account || {}),
-      id: res.riderId,
+      id: currentSession?.account?.id || res.riderId,
       linkedId: res.riderId,
       phone: res.phone,
       name: res.fullName,
@@ -132,7 +156,7 @@ export async function submitRiderRegistration(payload: unknown): Promise<RiderSe
       is_onboarded: true,
       isVerified: false,
       is_verified: false,
-      status: "pending_approval",
+      status: "pending_verification",
       kycStatus: "pending",
     },
   };
@@ -140,16 +164,19 @@ export async function submitRiderRegistration(payload: unknown): Promise<RiderSe
 
   return toRiderSession({
     token: updatedSession.token,
-    refreshToken: currentSession?.refreshToken || `qp_refresh_${Date.now()}`,
-    expiresAt: currentSession?.expiresAt || new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
+    refreshToken: currentSession.refreshToken || "",
+    expiresAt: currentSession.expiresAt || new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
     account: {
-      id: res.riderId,
+      id: updatedSession.account.id,
       phone: res.phone,
+      email: currentSession?.account?.email || "",
+      city: currentSession?.account?.city || "",
+      avatarInitials: (res.fullName || "QC").slice(0, 2).toUpperCase(),
       name: res.fullName,
       role: ROLE,
       isVerified: false,
       isOnboarded: true,
-      status: "pending_approval",
+      status: "pending_verification",
       kycStatus: "pending",
       linkedId: res.riderId,
     },
@@ -464,7 +491,12 @@ export async function checkRiderRegistered(phone: string): Promise<{
   isRegistered: boolean;
   isOnboarded: boolean;
   isVerified: boolean;
+  isApproved?: boolean;
+  status?: string;
+  kycStatus?: string;
+  rejectionReason?: string | null;
   name: string;
+  error?: string;
 }> {
   try {
     const res = await apiGetJson<{
@@ -473,21 +505,28 @@ export async function checkRiderRegistered(phone: string): Promise<{
       isRegistered: boolean;
       isOnboarded: boolean;
       isVerified: boolean;
+      isApproved?: boolean;
+      status?: string;
+      kycStatus?: string;
+      rejectionReason?: string | null;
       name: string;
     }>(`/api/rider/auth/check-registered?phone=${encodeURIComponent(phone)}`, {
       anonymous: true,
       timeoutMs: 8000,
     });
     return res;
-  } catch {
-    // If network or server error, return safe fallback
+  } catch (err: any) {
+    // Fail CLOSED: never claim an unchecked number is registered
     return {
-      ok: true,
+      ok: false,
       phone,
-      isRegistered: true,
-      isOnboarded: true,
-      isVerified: true,
+      isRegistered: false,
+      isOnboarded: false,
+      isVerified: false,
+      isApproved: false,
+      status: "unknown",
       name: "",
+      error: err?.message || "Unable to verify registration status. Please check your connection.",
     };
   }
 }

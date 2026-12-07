@@ -32,6 +32,7 @@ import { useRiderContext } from "../context/RiderContext";
 import { fetchRiderProfile, type RiderProfileDetail } from "../api/rider/rider-profile-api";
 import { fetchRiderWallet, type RiderWalletDetail } from "../api/rider/rider-wallet-api";
 import { fetchRiderOffers } from "../api/rider/rider-orders-api";
+import { fetchRiderReferralHub } from "../api/rider/rider-referral-api";
 import { useLanguage } from "../lib/i18n";
 import { triggerHaptic, playOrderAlertSound, stopOrderAlertSound } from "../lib/captain-audio";
 import { startBackgroundOrderRing, stopBackgroundOrderRing, hasCompletedCaptainPermissions } from "../lib/captain-device-opt";
@@ -51,6 +52,7 @@ export function RiderMenuScreen() {
   const [profile, setProfile] = useState<Partial<RiderProfileDetail> | null>(null);
   const [wallet, setWallet] = useState<Partial<RiderWalletDetail> | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState<number>(0);
+  const [referralReward, setReferralReward] = useState<number | null>(null);
   const [isTestingSound, setIsTestingSound] = useState(false);
   const [permissionsGranted, setPermissionsGranted] = useState(true);
 
@@ -92,37 +94,49 @@ export function RiderMenuScreen() {
     } catch {}
   }, []);
 
-  const loadData = async () => {
+  const loadData = async (showToast = false) => {
     setLoading(true);
     triggerHaptic(20);
     try {
-      const [profData, wallData, offers] = await Promise.allSettled([
+      const [profData, wallData, offers, refHub] = await Promise.allSettled([
         fetchRiderProfile(),
         fetchRiderWallet(),
         fetchRiderOffers(),
+        fetchRiderReferralHub(),
       ]);
 
+      let anyFailed = false;
       if (profData.status === "fulfilled" && profData.value) {
         setProfile(profData.value);
         localStorage.setItem("qp_rider_profile_cache", JSON.stringify(profData.value));
+      } else {
+        anyFailed = true;
       }
       if (wallData.status === "fulfilled" && wallData.value) {
         setWallet(wallData.value);
+      } else {
+        anyFailed = true;
       }
       if (offers.status === "fulfilled" && Array.isArray(offers.value)) {
         setPendingOrdersCount(offers.value.length);
       }
+      if (refHub.status === "fulfilled" && refHub.value?.activeRule?.referrerReward) {
+        setReferralReward(Number(refHub.value.activeRule.referrerReward));
+      }
       setPermissionsGranted(hasCompletedCaptainPermissions());
-      toast.success(t("Menu updated with live data"));
+      if (showToast) {
+        if (anyFailed) toast.error(t("Some live metrics could not refresh"));
+        else toast.success(t("Menu updated with live data"));
+      }
     } catch {
-      toast.error(t("Network sync error, showing offline cache"));
+      if (showToast) toast.error(t("Network sync error, showing offline cache"));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
+    void loadData(false);
   }, []);
 
   // Clean up test sound on unmount
@@ -142,7 +156,8 @@ export function RiderMenuScreen() {
     } else {
       triggerHaptic([100, 50, 100]);
       playOrderAlertSound();
-      startBackgroundOrderRing("TEST-001", "₹75", "Kasganj Customer", "Kasganj Market Hub");
+      const hubCity = profile?.city || t("Service Hub");
+      startBackgroundOrderRing("SIREN-TEST", t("Live Alert"), t("Dispatch Sound Check"), hubCity);
       setIsTestingSound(true);
       toast.success(t("Playing High-Priority Order Alarm Ringtone & Vibration"), {
         description: t("Checking emergency sound channels & lockscreen alert"),
@@ -218,7 +233,7 @@ export function RiderMenuScreen() {
 
             <button
               type="button"
-              onClick={loadData}
+              onClick={() => void loadData(true)}
               disabled={loading}
               className={`flex size-8 items-center justify-center rounded-full hover:bg-zinc-100 text-zinc-700 active:scale-95 transition cursor-pointer ${
                 loading ? "animate-spin text-amber-600" : ""
@@ -457,7 +472,9 @@ export function RiderMenuScreen() {
 
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800">
-                {t("₹300 Bonus")}
+                {referralReward && referralReward > 0
+                  ? t("₹{amount} Bonus", { amount: referralReward })
+                  : t("Invite & Earn")}
               </span>
               <ChevronRight className="size-4 text-slate-400" />
             </div>
@@ -576,7 +593,9 @@ export function RiderMenuScreen() {
         {/* APP VERSION FOOTER */}
         <div className="text-center pt-2 pb-4">
           <p className="text-xs font-semibold text-slate-400">
-            {t("QuickPress Captain v2.4.0 • Kasganj Service Hub")}
+            {profile?.city
+              ? t("QuickPress Captain • {city} Service Hub", { city: profile.city })
+              : t("QuickPress Captain Partner Fleet")}
           </p>
         </div>
       </main>

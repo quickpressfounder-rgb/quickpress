@@ -22,7 +22,6 @@ import { triggerHaptic } from "../../lib/captain-audio";
 import { useLanguage } from "../../lib/i18n";
 import {
   type RiderStoryItem,
-  FALLBACK_RIDER_STORIES,
   fetchRiderStories,
 } from "../../api/rider/promotions-api";
 
@@ -55,7 +54,7 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
   const [progress, setProgress] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [stories, setStories] = useState<RiderStoryItem[]>(
-    propStories && propStories.length > 0 ? propStories : FALLBACK_RIDER_STORIES
+    propStories && propStories.length > 0 ? propStories : []
   );
   const progressIntervalRef = useRef<any>(null);
 
@@ -112,7 +111,7 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
     };
   }, [isOpen, onClose]);
 
-  const currentStory = stories[currentIndex] || stories[0] || FALLBACK_RIDER_STORIES[0];
+  const currentStory = stories[currentIndex] || stories[0] || null;
 
   // Auto-advance progress
   useEffect(() => {
@@ -191,7 +190,7 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
     onClose();
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || !currentStory) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 select-none animate-in fade-in duration-200">

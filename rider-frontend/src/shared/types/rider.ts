@@ -3,11 +3,15 @@
 
 export type RiderSession = {
   riderId: string;
+  userId?: string;
   phone: string;
   fullName: string;
   isVerified: boolean;
   isOnboarded: boolean;
   isNewRider: boolean;
+  status?: string;
+  kycStatus?: string;
+  isSuspended?: boolean;
   token?: string;
   refreshToken?: string;
 };

@@ -43,3 +43,23 @@ export async function pushRiderLocation(
     ...extra,
   });
 }
+
+export interface RiderRateCard {
+  ok: boolean;
+  city: string;
+  currency: string;
+  commissionPct: number;
+  baseFare: number;
+  baseDistanceKm: number;
+  perKmRate: number;
+  waitingFreeMinutes: number;
+  waitingPerMinRate: number;
+  maxSurgeMultiplier: number;
+  nightBonus: number;
+  nightHoursLabel: string;
+  reimbursementsNote: string;
+}
+
+export async function fetchRiderRateCard(): Promise<RiderRateCard> {
+  return apiGetJson<RiderRateCard>("/api/rider/rate-card");
+}

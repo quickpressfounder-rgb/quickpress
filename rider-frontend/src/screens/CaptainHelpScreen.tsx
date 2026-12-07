@@ -83,13 +83,12 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
   // Support Contacts State
   const [supportData, setSupportData] = useState<CaptainSupportResponse>({
     ok: true,
-    helplinePhone: CAPTAIN_HELPLINE_PHONE,
-    supportEmail: CAPTAIN_SUPPORT_EMAIL,
-    whatsappUrl:
-      "https://wa.me/919258730561?text=Hello%20QuickPress%20Support,%20I%20am%20a%20Captain%20and%20need%20help",
+    helplinePhone: "",
+    supportEmail: "",
+    whatsappUrl: "",
     emergencySosNumber: CAPTAIN_EMERGENCY_SOS,
     workingHours: "24 Hours · 7 Days a Week (24/7)",
-    hubAddress: "Ground Floor, Nagla Baini, Kasganj, Uttar Pradesh 207123",
+    hubAddress: "",
   });
 
   const [recentOrders, setRecentOrders] = useState<Array<{ orderId: string; displayId: string; label: string }>>([]);
@@ -421,47 +420,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
       // Jump straight into Dedicated Ticket Chat Thread!
       setActiveTab("my-tickets");
       setActiveChatTicketId(created.id);
-    } catch {
-      const fallbackId = `tkt-${Date.now()}`;
-      const fallbackTicket: SupportTicket = {
-        id: fallbackId,
-        ticketNumber: `TKT-${Math.floor(10000 + Math.random() * 90000)}`,
-        category: ticketCategory,
-        categoryLabel: ticketCategory.toUpperCase(),
-        subject: ticketSubject.trim(),
-        description: ticketDescription.trim(),
-        priority: ticketPriority,
-        status: "open",
-        orderId: ticketOrderId || null,
-        attachmentName: ticketImageName || null,
-        attachmentUrl: ticketImageUrl || null,
-        createdAt: new Date().toISOString(),
-        messages: [
-          {
-            id: `msg-${Date.now()}`,
-            ticketId: fallbackId,
-            author: "rider",
-            authorName: "Captain",
-            body: ticketDescription.trim(),
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      };
-
-      setTicketsList((prev) => {
-        const next = [fallbackTicket, ...prev];
-        try {
-          localStorage.setItem("qp_captain_tickets", JSON.stringify(next));
-        } catch { }
-        return next;
-      });
-
-      playSuccessChime();
-      toast.success(t("Ticket #{number} Logged (Offline Mode)", { number: fallbackTicket.ticketNumber }));
-      setTicketSubject("");
-      setTicketDescription("");
-      setActiveTab("my-tickets");
-      setActiveChatTicketId(fallbackTicket.id);
+    } catch (err: any) {
+      toast.error(err?.message || t("Failed to submit support ticket. Please check your connection and try again."));
     } finally {
       setSubmittingTicket(false);
     }

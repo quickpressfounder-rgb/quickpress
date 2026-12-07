@@ -37,6 +37,8 @@ import {
 import { fetchRiderHistory } from "../api/rider/rider-orders-api";
 import { fetchRiderProfile, type RiderProfile } from "../api/rider/rider-profile-api";
 import { CaptainTripDetailView } from "../components/history/CaptainTripDetailView";
+import { CaptainRateCardModal } from "../components/home/CaptainRateCardModal";
+import { CaptainSupportModal } from "../components/support/CaptainSupportModal";
 import { RiderFundAddModal } from "../components/wallet/RiderFundAddModal";
 import { RiderWithdrawModal } from "../components/wallet/RiderWithdrawModal";
 import { apiGetJson } from "../api/core/transport";
@@ -1027,132 +1029,17 @@ export function RiderWalletScreen() {
         </div>
       )}
 
-      {/* VIEW RATE CARD MODAL */}
-      {isRateCardOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-zinc-200 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-              <div className="flex items-center gap-2.5">
-                <div className="size-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center border border-amber-200">
-                  <IndianRupee className="size-4" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-zinc-950">{t("Captain Rate Card")}</h3>
-                  <p className="text-[11px] text-zinc-500 font-medium">{t("Kasganj Service Zone · Zero Commission")}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsRateCardOpen(false)}
-                className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
-                aria-label={t("Close")}
-              >
-                <X className="size-5" />
-              </button>
-            </div>
+      {/* VIEW RATE CARD MODAL (Live City Rate Card) */}
+      <CaptainRateCardModal
+        isOpen={isRateCardOpen}
+        onClose={() => setIsRateCardOpen(false)}
+      />
 
-            <div className="bg-zinc-50 rounded-2xl p-4 space-y-3 text-xs border border-zinc-200/80 divide-y divide-zinc-200/60">
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-zinc-600 font-medium">{t("Base Fare (First 1.5 km)")}</span>
-                <span className="font-mono font-extrabold text-zinc-950 text-sm">₹35.00</span>
-              </div>
-              <div className="flex items-center justify-between pt-2.5">
-                <span className="text-zinc-600 font-medium">{t("Per Kilometer Rate")}</span>
-                <span className="font-mono font-extrabold text-zinc-950 text-sm">{t("₹12.00 / km")}</span>
-              </div>
-              <div className="flex items-center justify-between pt-2.5">
-                <span className="text-zinc-600 font-medium">{t("Night Surge (10 PM - 6 AM)")}</span>
-                <span className="font-extrabold text-amber-700 text-sm">{t("1.25x Multiplier")}</span>
-              </div>
-              <div className="flex items-center justify-between pt-2.5">
-                <span className="text-zinc-600 font-medium">{t("Rain / High Demand Surge")}</span>
-                <span className="font-extrabold text-emerald-700 text-sm">{t("+₹20 Bonus")}</span>
-              </div>
-              <div className="flex items-center justify-between pt-2.5">
-                <span className="text-zinc-600 font-medium">{t("QuickPress Commission")}</span>
-                <span className="font-extrabold text-emerald-600 text-sm">{t("0% (100% Rider Share)")}</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsRateCardOpen(false)}
-              className="w-full h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold text-xs active:scale-95 transition-all cursor-pointer"
-            >
-              {t("Got it")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* HELP & SUPPORT MODAL */}
-      {isHelpOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-zinc-200 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-              <div className="flex items-center gap-2">
-                <div className="size-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200">
-                  <Headphones className="size-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-zinc-950">{t("Captain Support Desk")}</h3>
-                  <p className="text-[11px] text-zinc-500 font-medium">{t("24x7 Priority Assistance for QuickPress Captains")}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsHelpOpen(false)}
-                className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
-                aria-label={t("Close")}
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              <a
-                href="tel:1800-QUICKPRESS"
-                className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 transition-all text-left"
-              >
-                <div className="flex items-center gap-3">
-                  <PhoneCall className="size-5 text-emerald-600" />
-                  <div>
-                    <p className="text-xs font-extrabold text-zinc-900">{t("Call Toll-Free Helpline")}</p>
-                    <p className="text-[10px] text-zinc-500 font-medium">{t("Direct line to Fleet Support Executive")}</p>
-                  </div>
-                </div>
-                <ChevronRight className="size-4 text-zinc-400" />
-              </a>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsHelpOpen(false);
-                  navigate({ to: "/help", search: { tab: "ticket", category: "payment" } as any });
-                }}
-                className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 transition-all text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <ShieldCheck className="size-5 text-blue-600" />
-                  <div>
-                    <p className="text-xs font-extrabold text-zinc-900">{t("Raise Payout Support Ticket")}</p>
-                    <p className="text-[10px] text-zinc-500 font-medium">{t("Chat live with finance desk")}</p>
-                  </div>
-                </div>
-                <ChevronRight className="size-4 text-zinc-400" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsHelpOpen(false)}
-              className="w-full h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold text-xs active:scale-95 transition-all cursor-pointer"
-            >
-              {t("Close Help")}
-            </button>
-          </div>
-        </div>
-      )}
+      {/* LIVE HELP & SUPPORT MODAL */}
+      <CaptainSupportModal
+        isOpen={isHelpOpen}
+        onClose={() => setIsHelpOpen(false)}
+      />
 
       {/* BOTTOM NAVIGATION */}
       <RiderBottomNav active="wallet" />

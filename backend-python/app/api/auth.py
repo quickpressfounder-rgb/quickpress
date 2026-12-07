@@ -17,7 +17,13 @@ from app.core.firebase import revoke_refresh_tokens, verify_id_token, verify_id_
 from app.core.anti_fraud import extract_device_id
 from app.core.security import create_access_token, create_refresh_token, decode_token
 from app.db.client import database
-from app.db.repositories import otp_attempts, refresh_tokens, users
+from app.db.repositories import (
+    compute_rider_auth_state,
+    find_rider_profile_for_user,
+    otp_attempts,
+    refresh_tokens,
+    users,
+)
 from app.models.auth import (
     AccountResponse,
     AuthSessionResponse,
@@ -229,6 +235,26 @@ async def _enrich_account(account: AccountResponse, user: User) -> AccountRespon
                     account.city = str(cust.get("city"))
         except Exception as exc:
             _log.warning("Customer account enrichment error: %s", exc)
+
+    # Attach Rider / Captain Real Identity, Onboarding & KYC Verification Status
+    if user.role == Role.rider:
+        try:
+            prof = await find_rider_profile_for_user(
+                user_id=user.id,
+                linked_id=user.linked_id,
+                phone=user.phone,
+            )
+            state = compute_rider_auth_state(prof, user)
+            if state["full_name"] and str(state["full_name"]).strip():
+                account.name = str(state["full_name"]).strip()
+            if state["city"]:
+                account.city = str(state["city"])
+            account.linkedId = state["rider_id"]
+            account.isOnboarded = state["is_onboarded"]
+            account.isVerified = state["is_verified"]
+            account.status = state["account_status"]
+        except Exception as r_exc:
+            _log.warning("Rider account enrichment error: %s", r_exc)
 
     return account
 
@@ -548,6 +574,10 @@ async def apple_login(payload: SocialLoginRequest, request: Request) -> AuthSess
 async def get_me(user: User = Depends(current_user)) -> AccountResponse:
     latest_user = await users.by_id(user.id)
     u = latest_user or user
+    try:
+        await users._ensure_role_profile(u)
+    except Exception as exc:
+        _log.warning("get_me role profile sync warning: %s", exc)
     account = AccountResponse.from_user(u)
     return await _enrich_account(account, u)
 
@@ -599,6 +629,11 @@ async def refresh(payload: RefreshRequest) -> AuthSessionResponse:
 
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account not found")
+
+    try:
+        await users._ensure_role_profile(user)
+    except Exception as exc:
+        _log.warning("refresh role profile sync warning: %s", exc)
 
     if user.status in (UserStatus.suspended, UserStatus.blocked):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account has been suspended or blocked")

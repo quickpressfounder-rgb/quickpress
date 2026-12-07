@@ -92,7 +92,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
     offer?.baseFare !== undefined && offer?.baseFare !== null && Number(offer.baseFare) > 0
       ? Number(offer.baseFare)
       : null;
-  const rawFare = Number(offer?.fare || 45);
+  const rawFare = Number(offer?.fare || 0);
   // Backend `fare` often equals `baseFare + bonus`; avoid adding `bonus` twice
   const baseFare =
     explicitBase !== null
@@ -101,16 +101,16 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
       ? rawFare - bonus
       : rawFare;
   const totalEarning = baseFare + bonus;
-  const pickupDist = offer?.pickupDistanceKm || 1.2;
-  const dropDist = offer?.dropDistanceKm || 1.0;
+  const pickupDist = Number(offer?.pickupDistanceKm || 0);
+  const dropDist = Number(offer?.dropDistanceKm || 0);
 
-  const pickupLocationTitle = offer?.pickupTitle || offer?.customerName || "Kasganj Bus Stand";
-  const pickupLocationAddress = offer?.pickupAddress || "RJ4R+P2H, Kasganj, Uttar Pradesh 207123, India";
+  const pickupLocationTitle = offer?.pickupTitle || offer?.customerName || t("Customer Pickup");
+  const pickupLocationAddress = offer?.pickupAddress || "";
 
-  const dropLocationTitle = offer?.dropTitle || offer?.partnerName || "Kasganj Junction";
-  const dropLocationAddress = offer?.dropAddress || "Kasganj, Uttar Pradesh 207123, India";
+  const dropLocationTitle = offer?.dropTitle || offer?.partnerName || t("Partner Store");
+  const dropLocationAddress = offer?.dropAddress || "";
 
-  // Play continuous bell, vibration, and exact voice speech from video: "₹63. Kasganj Junction."
+  // Play continuous bell, vibration, and voice prompt from live offer
   useEffect(() => {
     if (!offer) {
       stopOrderAlertSound();
@@ -129,9 +129,8 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
         triggerHaptic([350, 150, 350, 150, 600, 300]);
         playTripAssignedBell();
 
-        // Exact speech from video: "{fare} Rupees. {dropTitle}."
         setTimeout(() => {
-          const destSpeech = dropLocationTitle || "Kasganj Junction";
+          const destSpeech = dropLocationTitle || t("Partner Store");
           speakText(`${totalEarning} Rupees. ${destSpeech}.`);
         }, 350);
       } catch (err) {

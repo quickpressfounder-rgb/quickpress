@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Gift, Headphones, Sparkles } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
@@ -6,9 +6,10 @@ import { useLanguage } from "../../lib/i18n";
 import { CaptainStoryModal } from "./CaptainStoryModal";
 import { CaptainStoryStrip } from "./CaptainStoryStrip";
 import {
-  FALLBACK_RIDER_STORIES,
+  fetchRiderStories,
   type RiderStoryItem,
 } from "../../api/rider/promotions-api";
+import { fetchRiderReferralHub } from "../../api/rider/rider-referral-api";
 
 interface CaptainHomeOfflineScreenProps {
   todayEarnings: number;
@@ -21,6 +22,8 @@ interface CaptainHomeOfflineScreenProps {
 }
 
 export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> = ({
+  todayEarnings = 0,
+  todayDeliveries = 0,
   captainName = "Captain",
   onGoOnline,
   onOpenReferralModal,
@@ -31,6 +34,27 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
   const [isDrawerExpanded, setIsDrawerExpanded] = useState(false);
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
   const [storyModalIndex, setStoryModalIndex] = useState(0);
+  const [stories, setStories] = useState<RiderStoryItem[]>([]);
+  const [referralReward, setReferralReward] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchRiderStories()
+      .then((res) => {
+        if (active && Array.isArray(res)) setStories(res);
+      })
+      .catch(() => {});
+    fetchRiderReferralHub()
+      .then((hub) => {
+        if (active && hub?.activeRule?.enabled !== false && hub?.activeRule?.referrerReward) {
+          setReferralReward(Number(hub.activeRule.referrerReward));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const hour = new Date().getHours();
   const greeting =
@@ -38,8 +62,6 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
 
   const rawFirstName = captainName.split(" ")[0] || "Captain";
   const firstName = rawFirstName === "Captain" ? t("Captain") : rawFirstName;
-
-  const stories: RiderStoryItem[] = FALLBACK_RIDER_STORIES;
 
   // Swipe / Scroll gesture support for bottom sheet drawer
   const drawerTouchStartYRef = React.useRef<number | null>(null);
@@ -174,18 +196,40 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
           )}
         </div>
 
-        {/* Dynamic Story / Highlight Bubbles Row (Horizontal Scroll) */}
-        <CaptainStoryStrip
-          stories={stories}
-          onSelectStory={(sIdx) => {
-            triggerHaptic(25);
-            setStoryModalIndex(sIdx);
-            setIsStoryModalOpen(true);
-          }}
-        />
+        {/* Dynamic Story / Highlight Bubbles Row (only rendered when live promotions exist) */}
+        {stories.length > 0 && (
+          <>
+            <CaptainStoryStrip
+              stories={stories}
+              onSelectStory={(sIdx) => {
+                triggerHaptic(25);
+                setStoryModalIndex(sIdx);
+                setIsStoryModalOpen(true);
+              }}
+            />
+            <div className="w-full h-px bg-zinc-100 my-2" />
+          </>
+        )}
 
-        {/* Thin Divider Line Below Stories */}
-        <div className="w-full h-px bg-zinc-100 my-2" />
+        {/* Real Today Activity Pill */}
+        <div className="px-4 pt-1 pb-2 flex items-center justify-between text-[11px] font-bold text-zinc-600">
+          <span>
+            {t("Today: {trips} trips • ₹{earned}", {
+              trips: todayDeliveries,
+              earned: Number(todayEarnings || 0).toFixed(0),
+            })}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(20);
+              onGoOnline();
+            }}
+            className="text-emerald-700 font-black cursor-pointer hover:underline"
+          >
+            {t("Go ON DUTY")} →
+          </button>
+        </div>
 
         {/* Quick Actions Header & Card */}
         <div className="px-4 pb-2">
@@ -220,7 +264,11 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
               </div>
               <div className="text-left min-w-0">
                 <p className="text-xs font-extrabold text-zinc-900 truncate">{t("Refer & Earn")}</p>
-                <p className="text-[10px] text-zinc-500 font-medium truncate tabular-nums">{t("Earn ₹300 per Captain")}</p>
+                <p className="text-[10px] text-zinc-500 font-medium truncate tabular-nums">
+                  {referralReward && referralReward > 0
+                    ? t("Earn ₹{amount} per Captain", { amount: referralReward })
+                    : t("Invite Captains & Earn Rewards")}
+                </p>
               </div>
             </button>
           </div>

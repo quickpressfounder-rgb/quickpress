@@ -39,6 +39,7 @@ export function RiderAnalyticsScreen() {
 
   const [chartMetric, setChartMetric] = useState<"earnings" | "orders">("earnings");
   const [selectedTrendIdx, setSelectedTrendIdx] = useState<number>(0);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [dailyGoal, setDailyGoal] = useState<number>(() => {
     if (typeof window === "undefined") return 800;
     const saved = Number(localStorage.getItem(GOAL_STORAGE_KEY) || 800);
@@ -50,6 +51,7 @@ export function RiderAnalyticsScreen() {
     try {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
+      setErrorMsg(null);
 
       const res = await fetchRiderAnalyticsSummary(targetPeriod);
       if (res) {
@@ -68,42 +70,8 @@ export function RiderAnalyticsScreen() {
         triggerHaptic(30);
         toast.success(t("Captain Analytics Updated!"));
       }
-    } catch {
-      try {
-        const rawWallet =
-          typeof window !== "undefined" ? localStorage.getItem("qp_cached_rider_wallet_v2") : null;
-        const parsedWallet = rawWallet ? JSON.parse(rawWallet) : null;
-        const totalEarned = Number(
-          targetPeriod === "today"
-            ? parsedWallet?.todayEarned ?? 0
-            : targetPeriod === "week"
-            ? parsedWallet?.thisWeekEarned ?? 0
-            : parsedWallet?.lifetimeEarnings ?? 0
-        );
-
-        setSummary({
-          period: targetPeriod,
-          totalEarnings: totalEarned,
-          tripsCompleted: totalEarned > 0 ? Math.max(1, Math.round(totalEarned / 45)) : 0,
-          tripsCancelled: 0,
-          completionRate: 100,
-          acceptanceRate: 98.4,
-          totalDistanceKm: totalEarned > 0 ? Number((totalEarned * 0.18).toFixed(1)) : 0,
-          avgDeliveryMinutes: 18,
-          customerRating: 4.9,
-          totalReviews: totalEarned > 0 ? Math.max(1, Math.round(totalEarned / 50)) : 0,
-          breakdown: {
-            baseFare: Number((totalEarned * 0.7).toFixed(2)),
-            distancePay: Number((totalEarned * 0.2).toFixed(2)),
-            surgeBonus: Number((totalEarned * 0.1).toFixed(2)),
-            questBonus: 0,
-            tipAmount: 0,
-          },
-          trends: [],
-        });
-      } catch {
-        /* ignore */
-      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || t("Could not load live analytics. Please retry."));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -139,11 +107,11 @@ export function RiderAnalyticsScreen() {
   const totalEarnings = summary?.totalEarnings ?? 0;
   const tripsCompleted = summary?.tripsCompleted ?? 0;
   const tripsCancelled = summary?.tripsCancelled ?? 0;
-  const completionRate = summary?.completionRate ?? 100;
-  const acceptanceRate = summary?.acceptanceRate ?? 96.8;
+  const completionRate = summary?.completionRate ?? 0;
+  const acceptanceRate = summary?.acceptanceRate ?? 0;
   const totalDistanceKm = summary?.totalDistanceKm ?? 0;
-  const avgDeliveryMinutes = summary?.avgDeliveryMinutes ?? 18;
-  const customerRating = summary?.customerRating ?? 4.9;
+  const avgDeliveryMinutes = summary?.avgDeliveryMinutes ?? 0;
+  const customerRating = summary?.customerRating ?? 0;
   const totalReviews = summary?.totalReviews ?? 0;
   const breakdown = summary?.breakdown ?? {
     baseFare: 0,
@@ -492,7 +460,7 @@ export function RiderAnalyticsScreen() {
             <p className="text-xl font-extrabold text-zinc-950 tabular-nums">
               {totalDistanceKm.toFixed(1)} <span className="text-xs font-semibold text-zinc-500">{t("km")}</span>
             </p>
-            <p className="text-[10px] text-zinc-500 font-medium">{t("Kasganj service radius")}</p>
+            <p className="text-[10px] text-zinc-500 font-medium">{errorMsg ? errorMsg : t("Active delivery distance")}</p>
           </div>
 
           <div className="p-3.5 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs space-y-1">

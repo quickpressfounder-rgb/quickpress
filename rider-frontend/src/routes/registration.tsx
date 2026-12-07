@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { RiderRegistrationScreen } from "../screens/RiderRegistrationScreen";
 import { readSession } from "../api/core/session-store";
-import { isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
+import { isRiderApproved, isRiderOnboarded, requireRiderSession } from "../lib/auth-guard";
 
 export const Route = createFileRoute("/registration")({
   validateSearch: (search: Record<string, unknown>): { resubmit?: boolean; edit?: boolean; ref?: string } => ({
@@ -10,13 +10,9 @@ export const Route = createFileRoute("/registration")({
     ref: typeof search?.ref === "string" ? search.ref : undefined,
   }),
   beforeLoad: ({ search }: { search: { resubmit?: boolean; edit?: boolean; ref?: string } }) => {
+    requireRiderSession();
     if (typeof window === "undefined") return;
     const sess = readSession("rider") || readSession();
-
-    // If no session, redirect to auth
-    if (!sess || !sess.token) {
-      throw redirect({ to: "/auth" });
-    }
 
     // If already approved, DO NOT open registration form -> go to dashboard!
     if (isRiderApproved(sess)) {

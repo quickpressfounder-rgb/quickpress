@@ -114,7 +114,7 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
           }}
         />
 
-        {/* Kasganj Map Road Simulation */}
+        {/* City Map Road Decoration */}
         <svg className="absolute inset-0 size-full pointer-events-none" xmlns="http://www.w3.org/2000/svg">
           <path d="M-50 120 Q 150 180 320 160 T 500 240" stroke="#FFFFFF" strokeWidth="8" fill="none" opacity="0.9" />
           <path d="M120 -50 Q 160 200 220 400 T 260 700" stroke="#FFFFFF" strokeWidth="10" fill="none" opacity="0.9" />
@@ -186,7 +186,7 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-black text-zinc-900">{t("Surge Fare Area")}</h3>
-              <p className="text-xs text-zinc-500">{t("Live peak multiplier zones in Kasganj")}</p>
+              <p className="text-xs text-zinc-500">{t("Live peak multiplier zones near you")}</p>
             </div>
           </div>
 
@@ -227,9 +227,9 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
               <Zap className="size-4 shrink-0 text-amber-600 fill-amber-500" />
               <span>
                 {t("Nearest: {zone} (+₹{bonus}) is {distance} km away.", {
-                  zone: surgeData?.nearestZone?.name || t("Kasganj Hub"),
-                  bonus: surgeData?.nearestZone?.bonus || 20,
-                  distance: surgeData?.nearestZone?.distanceKm || 1.2,
+                  zone: surgeData?.nearestZone?.name || t("Service Zone"),
+                  bonus: surgeData?.nearestZone?.bonus || 0,
+                  distance: surgeData?.nearestZone?.distanceKm || 0,
                 })}
               </span>
             </div>
@@ -237,7 +237,7 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
         ) : (
           <div className="flex items-center gap-2.5 p-3.5 bg-rose-50 border border-rose-200/90 rounded-2xl text-rose-800 text-xs font-bold shrink-0">
             <AlertCircle className="size-4 shrink-0 text-rose-600 stroke-[2.4]" />
-            <span>{t("No surge nearby! Standard base rates active across Kasganj.")}</span>
+            <span>{t("No surge nearby! Standard base rates active in your zone.")}</span>
           </div>
         )}
 
@@ -245,7 +245,7 @@ export const CaptainSurgeAreaModal: React.FC<CaptainSurgeAreaModalProps> = ({
         {hasActiveSurge && zones.length > 0 && (
           <div className="overflow-y-auto space-y-2 pt-1 flex-1">
             <p className="text-[11px] font-black uppercase text-zinc-500 tracking-wider">
-              {t("Active Kasganj Hotspots ({count})", { count: zones.length })}
+              {t("Active Hotspots ({count})", { count: zones.length })}
             </p>
             {zones.map((zone) => (
               <div

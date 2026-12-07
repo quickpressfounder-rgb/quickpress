@@ -49,11 +49,12 @@ export const GlobalOrderDispatchListener: React.FC = () => {
   };
 
   useEffect(() => {
-    // Only listen for incoming orders if rider is authenticated and online
+    // Only listen for incoming orders if rider is registered, approved, authenticated, and online
     const hasAuth = Boolean(
-      session?.token ||
-      session?.riderId ||
-      (typeof window !== "undefined" && (localStorage.getItem("quickpress.session.rider") || localStorage.getItem("qp_rider_id") || localStorage.getItem("qp_rider_phone")))
+      session?.token &&
+        session.isOnboarded &&
+        session.isVerified &&
+        !session.isSuspended
     );
     if (!hasAuth || !isOnline) return;
 

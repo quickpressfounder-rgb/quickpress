@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RiderMenuScreen } from "../screens/RiderMenuScreen";
-import { requireRiderSession } from "../lib/auth-guard";
+import { requireRiderAuth } from "../lib/auth-guard";
 import { ScreenErrorBoundary } from "../components/common/ScreenErrorBoundary";
 
 export const Route = createFileRoute("/menu")({
   beforeLoad: () => {
-    requireRiderSession();
+    requireRiderAuth();
   },
   head: () => ({
     meta: [

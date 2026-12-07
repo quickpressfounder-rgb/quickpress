@@ -21,57 +21,12 @@ import {
   claimRiderIncentive,
   type RiderIncentivesResponse,
 } from "../api/rider/rider-incentives-api";
+import { fetchRiderRateCard, type RiderRateCard } from "../api/rider/rider-dashboard-api";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import { triggerHaptic, playSuccessChime, speakText } from "../lib/captain-audio";
 import { useLanguage } from "../lib/i18n";
 
 type TabKey = "milestones" | "quests" | "streak" | "calculator";
-
-interface MilestoneLevel {
-  level: number;
-  title: string;
-  target: number;
-  reward: number;
-  description: string;
-}
-
-const DEFAULT_MILESTONE_LEVELS: MilestoneLevel[] = [
-  {
-    level: 1,
-    title: "Level 1: Starter Target",
-    target: 1,
-    reward: 25.0,
-    description: "Complete 1st delivery today to activate daily bonus streak",
-  },
-  {
-    level: 2,
-    title: "Level 2: City Cruiser",
-    target: 3,
-    reward: 60.0,
-    description: "3 completed deliveries across Kasganj market hub",
-  },
-  {
-    level: 3,
-    title: "Level 3: Speedster Milestone",
-    target: 5,
-    reward: 120.0,
-    description: "5 deliveries! Qualifies for speed and fuel cash bonus",
-  },
-  {
-    level: 4,
-    title: "Level 4: Express Milestone",
-    target: 8,
-    reward: 200.0,
-    description: "8 deliveries completed with on-time delivery guarantee",
-  },
-  {
-    level: 5,
-    title: "Level 5: Master Champion",
-    target: 12,
-    reward: 350.0,
-    description: "12 deliveries! Elite captain jackpot with weekly bonus multiplier",
-  },
-];
 
 export function RiderIncentivesScreen() {
   const navigate = useNavigate();
@@ -79,6 +34,7 @@ export function RiderIncentivesScreen() {
 
   const [activeTab, setActiveTab] = useState<TabKey>("milestones");
   const [data, setData] = useState<RiderIncentivesResponse | null>(null);
+  const [rateCard, setRateCard] = useState<RiderRateCard | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [claimingLevel, setClaimingLevel] = useState<number | null>(null);
@@ -113,18 +69,18 @@ export function RiderIncentivesScreen() {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
 
-      const res = await fetchRiderIncentives();
+      const [res, rc] = await Promise.all([
+        fetchRiderIncentives(),
+        fetchRiderRateCard().catch(() => null),
+      ]);
       if (res) {
         setData(res);
-        try {
-          localStorage.setItem("qp_cached_incentives", JSON.stringify(res));
-        } catch {}
       }
-    } catch {
-      try {
-        const raw = localStorage.getItem("qp_cached_incentives");
-        if (raw) setData(JSON.parse(raw));
-      } catch {}
+      if (rc) {
+        setRateCard(rc);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || t("Could not load incentives. Please retry."));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -156,37 +112,6 @@ export function RiderIncentivesScreen() {
     }
   };
 
-  const calculatedEarnings = useMemo(() => {
-    const trips = Math.max(0, calcTrips);
-    const avgFarePerTrip = 45;
-    const baseFare = trips * avgFarePerTrip;
-
-    let milestoneBonus = 0;
-    if (trips >= 15) milestoneBonus = 450;
-    else if (trips >= 12) milestoneBonus = 350;
-    else if (trips >= 8) milestoneBonus = 200;
-    else if (trips >= 5) milestoneBonus = 120;
-    else if (trips >= 3) milestoneBonus = 60;
-    else if (trips >= 1) milestoneBonus = 25;
-
-    const surgeAndQuests = includeSurge ? Math.round(baseFare * 0.2) : 0;
-    const dailyTotal = baseFare + milestoneBonus + surgeAndQuests;
-    const weeklyTotal = Math.round(dailyTotal * calcDaysPerWeek);
-    const monthlyTotal = Math.round(weeklyTotal * 4.33);
-    const effectivePerTrip = trips > 0 ? Math.round(dailyTotal / trips) : 0;
-
-    return {
-      trips,
-      baseFare,
-      milestoneBonus,
-      surgeAndQuests,
-      total: dailyTotal,
-      weeklyTotal,
-      monthlyTotal,
-      effectivePerTrip,
-    };
-  }, [calcTrips, calcDaysPerWeek, includeSurge]);
-
   const completedToday = Number(data?.completedToday ?? 0);
   const totalIncentives = Number(data?.totalIncentivesEarnedToday ?? 0);
   const quests = data?.specialQuests ?? [];
@@ -207,18 +132,49 @@ export function RiderIncentivesScreen() {
         progressPercent: lvl.progressPercent,
       }));
     }
-    return DEFAULT_MILESTONE_LEVELS.map((lvl) => {
-      const progress = Math.min(completedToday, lvl.target);
-      const progressPercent = Math.min(100, Math.round((progress / lvl.target) * 100));
-      return {
-        ...lvl,
+    if (data?.milestones && data.milestones.length > 0) {
+      return data.milestones.map((m, idx) => ({
+        level: idx + 1,
+        title: m.title,
+        target: m.target,
+        reward: m.reward,
+        description: "",
         isClaimed: false,
-        isClaimable: completedToday >= lvl.target,
-        progress,
-        progressPercent,
-      };
-    });
-  }, [data?.candyCrushLevels, completedToday]);
+        isClaimable: m.status === "completed",
+        progress: m.completed,
+        progressPercent: m.progressPercent ?? Math.min(100, Math.round((m.completed / Math.max(1, m.target)) * 100)),
+      }));
+    }
+    return [];
+  }, [data?.candyCrushLevels, data?.milestones]);
+
+  const calculatedEarnings = useMemo(() => {
+    const trips = Math.max(0, calcTrips);
+    const avgFarePerTrip = rateCard ? Math.round(rateCard.baseFare + rateCard.perKmRate * 2) : 25;
+    const baseFare = trips * avgFarePerTrip;
+
+    const sortedLevels = [...activeMilestones].sort((a, b) => b.target - a.target);
+    const matched = sortedLevels.find((lvl) => trips >= lvl.target);
+    const milestoneBonus = matched ? Number(matched.reward || 0) : 0;
+
+    const surgeMult = rateCard?.maxSurgeMultiplier ? Math.max(0, rateCard.maxSurgeMultiplier - 1) * 0.4 : 0.2;
+    const surgeAndQuests = includeSurge ? Math.round(baseFare * surgeMult) : 0;
+    const dailyTotal = baseFare + milestoneBonus + surgeAndQuests;
+    const weeklyTotal = Math.round(dailyTotal * calcDaysPerWeek);
+    const monthlyTotal = Math.round(weeklyTotal * 4.33);
+    const effectivePerTrip = trips > 0 ? Math.round(dailyTotal / trips) : 0;
+
+    return {
+      trips,
+      baseFare,
+      milestoneBonus,
+      surgeAndQuests,
+      total: dailyTotal,
+      weeklyTotal,
+      monthlyTotal,
+      effectivePerTrip,
+    };
+  }, [calcTrips, calcDaysPerWeek, includeSurge, rateCard, activeMilestones]);
 
   const maxTarget = activeMilestones[activeMilestones.length - 1]?.target || 12;
   const masterPercent = Math.min(100, Math.round((completedToday / maxTarget) * 100));
@@ -299,11 +255,10 @@ export function RiderIncentivesScreen() {
                   triggerHaptic(15);
                   setActiveTab(tab.id as TabKey);
                 }}
-                className={`py-1.5 px-1 rounded-xl truncate transition-all cursor-pointer ${
-                  active
-                    ? "bg-zinc-950 text-white"
-                    : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
-                }`}
+                className={`py-1.5 px-1 rounded-xl truncate transition-all cursor-pointer ${active
+                  ? "bg-zinc-950 text-white"
+                  : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
+                  }`}
               >
                 {tab.label}
               </button>
@@ -400,20 +355,18 @@ export function RiderIncentivesScreen() {
               return (
                 <div
                   key={m.level}
-                  className={`p-4 bg-white rounded-2xl shadow-2xs space-y-2.5 ${
-                    isReached && !m.isClaimed
-                      ? "border-2 border-[#FFC107]"
-                      : "border border-zinc-200/80"
-                  }`}
+                  className={`p-4 bg-white rounded-2xl shadow-2xs space-y-2.5 ${isReached && !m.isClaimed
+                    ? "border-2 border-[#FFC107]"
+                    : "border border-zinc-200/80"
+                    }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-3">
                       <div
-                        className={`flex size-9 items-center justify-center rounded-xl shrink-0 font-extrabold text-xs ${
-                          isReached
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-[#F8F9FA] text-zinc-700 border border-zinc-200"
-                        }`}
+                        className={`flex size-9 items-center justify-center rounded-xl shrink-0 font-extrabold text-xs ${isReached
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          : "bg-[#F8F9FA] text-zinc-700 border border-zinc-200"
+                          }`}
                       >
                         {isReached ? <CheckCircle2 className="size-4 text-emerald-600" /> : m.level}
                       </div>
@@ -445,9 +398,8 @@ export function RiderIncentivesScreen() {
                     </div>
                     <div className="w-full h-2 bg-zinc-100 rounded-full overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          isReached ? "bg-emerald-500" : "bg-zinc-950"
-                        }`}
+                        className={`h-full rounded-full transition-all duration-500 ${isReached ? "bg-emerald-500" : "bg-zinc-950"
+                          }`}
                         style={{ width: `${percent}%` }}
                       />
                     </div>
@@ -550,7 +502,7 @@ export function RiderIncentivesScreen() {
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between px-1">
                   <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
-                    {t("Kasganj Surge Zones")}
+                    {t("Live Surge Zones")}
                   </h3>
                   <span className="text-[10px] font-extrabold text-emerald-700">{t("LIVE DEMAND")}</span>
                 </div>
@@ -608,13 +560,12 @@ export function RiderIncentivesScreen() {
                 {(weeklyStreak?.days ?? []).map((d, i) => (
                   <div
                     key={i}
-                    className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-center border ${
-                      d.met
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                        : d.isToday
+                    className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-center border ${d.met
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : d.isToday
                         ? "bg-zinc-950 text-white border-zinc-950"
                         : "bg-[#F8F9FA] text-zinc-400 border-zinc-200/70"
-                    }`}
+                      }`}
                   >
                     <span className="text-[10px] font-extrabold uppercase">{d.day}</span>
                     <div className="mt-1">

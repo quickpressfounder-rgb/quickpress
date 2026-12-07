@@ -63,47 +63,28 @@ class RiderProfileRepository:
     async def get(self, rider_id: str) -> Optional[Dict[str, Any]]:
         return await database.find_one(PROFILES, {"_id": rider_id})
 
-    async def resolve_rider_id(self, user) -> str:
-        """The rider id for the signed-in account — no demo fallback.
-
-        Deliveries are attached to this id on the canonical order, so an
-        account that is not a linked rider gets a 403 instead of someone
-        else's work queue.
-        """
+    async def resolve_rider_id(self, user, *, require_profile: bool = False) -> str:
+        """The rider id for the signed-in account — enforces profile existence when require_profile=True."""
         role = getattr(user, "role", None)
         role_value = str(getattr(role, "value", role) or "")
         if role_value != "rider":
             raise RiderAccessError("This account is not a rider account")
+
+        from app.db.repositories import find_rider_profile_for_user
+
+        profile = await find_rider_profile_for_user(
+            user_id=getattr(user, "id", None),
+            linked_id=getattr(user, "linked_id", None),
+            phone=getattr(user, "phone", None),
+        )
+        if profile:
+            return str(profile.get("_id") or profile.get("riderId") or profile.get("id"))
+
+        if require_profile:
+            raise RiderAccessError("RIDER_NOT_REGISTERED: Captain profile does not exist. Please complete registration.")
+
         account = await database.find_one("riders", {"user_id": getattr(user, "id", "")}) or {}
-        rider_id = account.get("rider_id") or account.get("riderId")
-        if not rider_id:
-            # A rider profile may already exist under the account id itself.
-            candidate = getattr(user, "id", "")
-            if candidate and await self.get(candidate) is not None:
-                rider_id = candidate
-        if not rider_id:
-            profile = await database.find_one(PROFILES, {"userId": getattr(user, "id", "")})
-            if profile:
-                rider_id = profile.get("_id")
-        if not rider_id:
-            phone = getattr(user, "phone", "")
-            if phone:
-                clean_phone = phone.replace("+91", "").strip()
-                profile = await database.find_one(
-                    PROFILES,
-                    {"$or": [{"phone": phone}, {"phone": clean_phone}, {"mobile": phone}, {"mobile": clean_phone}]},
-                )
-                if profile:
-                    rider_id = profile.get("_id")
-        if not rider_id:
-            linked = getattr(user, "linked_id", None)
-            if linked:
-                rider_id = linked
-        if not rider_id:
-            rider_id = getattr(user, "id", "")
-        existing_prof = await database.find_one(PROFILES, {"$or": [{"_id": str(rider_id)}, {"riderId": str(rider_id)}]})
-        if existing_prof:
-            return str(existing_prof.get("_id") or existing_prof.get("riderId") or rider_id)
+        rider_id = account.get("rider_id") or account.get("riderId") or getattr(user, "linked_id", None) or getattr(user, "id", "")
         from app.core.identifiers import format_captain_id
         return format_captain_id(str(rider_id))
 
@@ -115,47 +96,61 @@ class RiderProfileRepository:
 
     async def set_online(self, rider_id: str, is_online: Optional[bool]) -> Dict[str, Any]:
         from datetime import datetime, timezone
+        from app.db.repositories import compute_rider_auth_state
         from app.services.socket_service import broadcast_rider_status
 
-        profile = await self.get(rider_id) or {}
+        profile = await database.find_one(PROFILES, {"$or": [{"_id": rider_id}, {"riderId": rider_id}]})
+        if not profile:
+            raise RiderAccessError("RIDER_NOT_REGISTERED: Complete Captain registration before going online.")
+
+        state = compute_rider_auth_state(profile, None)
+        if state["account_status"] in ("suspended", "blocked"):
+            raise RiderAccessError("RIDER_SUSPENDED: Account is suspended.")
+        if state["account_status"] == "rejected":
+            raise RiderAccessError("RIDER_REJECTED: KYC application requires correction.")
+        if not state["is_onboarded"] or not state["is_verified"]:
+            raise RiderAccessError("RIDER_PENDING_APPROVAL: Admin approval is required before going online.")
+
+        target_id = str(profile.get("_id") or rider_id)
         current = bool(profile.get("isOnline", False))
         next_value = bool(is_online) if is_online is not None else (not current)
         now_iso = datetime.now(timezone.utc).isoformat()
 
-        # 1. Update rider_profiles (Primary DB document)
+        # 1. Update rider_profiles (preserve KYC/approval status = active; store duty state in isOnline / liveState)
         profile_patch: Dict[str, Any] = {
             "isOnline": next_value,
-            "status": "active" if next_value else "offline",
+            "liveState": "online" if next_value else "offline",
+            "status": "active",
             "lastActiveAt": now_iso,
             "updatedAt": now_iso,
         }
         if next_value:
             profile_patch["lastOnlineAt"] = now_iso
-        await database.update(PROFILES, {"_id": rider_id}, profile_patch, upsert=True)
+        await database.update(PROFILES, {"_id": target_id}, profile_patch)
 
-        # 2. Update riders collection (Legacy / multi-query sync)
+        # 2. Update riders collection (preserve approval status, toggle availability)
         await database.update(
             "riders",
-            {"$or": [{"_id": rider_id}, {"id": rider_id}, {"rider_id": rider_id}]},
+            {"$or": [{"_id": target_id}, {"id": target_id}, {"rider_id": target_id}]},
             {
                 "is_available": next_value,
                 "isOnline": next_value,
-                "status": "active" if next_value else "offline",
+                "liveState": "online" if next_value else "offline",
+                "status": "active",
                 "updated_at": now_iso,
             },
-            upsert=True,
         )
 
         # 3. Update rider_settings
-        await database.update(SETTINGS, {"_id": rider_id}, {"isOnline": next_value, "updatedAt": now_iso}, upsert=True)
+        await database.update(SETTINGS, {"_id": target_id}, {"isOnline": next_value, "updatedAt": now_iso}, upsert=True)
 
         # 4. Update live_locations (For Admin Live Map Telemetry)
-        r_name = profile.get("fullName") or profile.get("name") or rider_id
+        r_name = profile.get("fullName") or profile.get("name") or target_id
         r_lat = profile.get("lat") or profile.get("latitude")
         r_lng = profile.get("lng") or profile.get("longitude")
         await database.update(
             "live_locations",
-            {"_id": f"rider:{rider_id}"},
+            {"_id": f"rider:{target_id}"},
             {
                 "kind": "rider",
                 "label": r_name,
@@ -1121,23 +1116,29 @@ class RiderAnalyticsRepository:
 
         total_earnings = sum(float(t.get("amount") or 0) for t in credits)
         if total_earnings == 0.0 and completed_orders:
-            total_earnings = sum(float(o.get("estimatedEarning") or o.get("fare") or 45.0) for o in completed_orders)
+            total_earnings = sum(float(o.get("estimatedEarning") or o.get("fare") or 0.0) for o in completed_orders)
 
-        total_distance_km = sum(float(o.get("distanceKm") or 2.8) for o in completed_orders)
+        total_distance_km = sum(float(o.get("distanceKm") or 0.0) for o in completed_orders)
 
-        durations = [float(o.get("durationMinutes") or 18) for o in completed_orders]
-        avg_delivery_minutes = round(sum(durations) / len(durations), 1) if durations else 18.0
+        durations = [float(o.get("durationMinutes") or 0.0) for o in completed_orders if o.get("durationMinutes")]
+        avg_delivery_minutes = round(sum(durations) / len(durations), 1) if durations else 0.0
 
         total_attempted = len(completed_orders) + len(cancelled_orders)
-        completion_rate = round((len(completed_orders) / total_attempted) * 100, 1) if total_attempted > 0 else 100.0
-        acceptance_rate = 96.8
+        completion_rate = round((len(completed_orders) / total_attempted) * 100, 1) if total_attempted > 0 else 0.0
+
+        rejected_offers = [
+            o for o in all_orders
+            if str(o.get("status") or "").lower() in ("rejected", "declined", "missed")
+        ]
+        offers_total = total_attempted + len(rejected_offers)
+        acceptance_rate = round((total_attempted / offers_total) * 100, 1) if offers_total > 0 else 0.0
 
         revs = await database.find_many("order_reviews", {"$or": [{"riderId": rider_id}, {"assignedRiderId": rider_id}]}) or []
-        ratings = [float(r.get("customerRating") or r.get("rating") or 5.0) for r in revs if (r.get("customerRating") or r.get("rating"))]
-        avg_rating = round(sum(ratings) / len(ratings), 1) if ratings else 4.9
+        ratings = [float(r.get("customerRating") or r.get("rating") or 0.0) for r in revs if (r.get("customerRating") or r.get("rating"))]
+        avg_rating = round(sum(ratings) / len(ratings), 1) if ratings else 0.0
 
-        base_fares = sum(float(o.get("baseFare") or 35.0) for o in completed_orders)
-        distance_pay = sum(float(o.get("distanceBonus") or 10.0) for o in completed_orders)
+        base_fares = sum(float(o.get("baseFare") or o.get("estimatedEarning") or o.get("fare") or 0.0) for o in completed_orders)
+        distance_pay = sum(float(o.get("distanceBonus") or 0.0) for o in completed_orders)
         surge_bonus = sum(float(t.get("amount") or 0) for t in credits if "surge" in (t.get("title") or "").lower() or t.get("kind") == "surge")
         quest_bonus = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "incentive")
         tips = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "tip")
@@ -1155,13 +1156,13 @@ class RiderAnalyticsRepository:
                 and str(o.get("deliveredAt") or o.get("updatedAt") or o.get("createdAt") or "")[:10] == d_str
             ]
             if d_amt == 0 and d_orders:
-                d_amt = sum(float(o.get("estimatedEarning") or 45.0) for o in d_orders)
+                d_amt = sum(float(o.get("estimatedEarning") or o.get("fare") or 0.0) for o in d_orders)
             trends.append({
                 "date": d_str,
                 "label": d_label,
                 "earnings": round(d_amt, 2),
                 "orders": len(d_orders),
-                "distanceKm": round(sum(float(o.get("distanceKm") or 2.5) for o in d_orders), 1),
+                "distanceKm": round(sum(float(o.get("distanceKm") or 0.0) for o in d_orders), 1),
             })
 
         return {
@@ -1174,10 +1175,10 @@ class RiderAnalyticsRepository:
             "totalDistanceKm": round(total_distance_km, 1),
             "avgDeliveryMinutes": avg_delivery_minutes,
             "customerRating": avg_rating,
-            "totalReviews": len(ratings) or len(completed_orders),
+            "totalReviews": len(ratings),
             "breakdown": {
-                "baseFare": round(base_fares or (total_earnings * 0.7), 2),
-                "distancePay": round(distance_pay or (total_earnings * 0.2), 2),
+                "baseFare": round(base_fares, 2),
+                "distancePay": round(distance_pay, 2),
                 "surgeBonus": round(surge_bonus, 2),
                 "questBonus": round(quest_bonus, 2),
                 "tipAmount": round(tips, 2),

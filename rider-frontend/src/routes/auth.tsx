@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { RiderAuthScreen } from "../screens/RiderAuthScreen";
 import { readSession } from "../api/core/session-store";
-import { isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
+import { resolvePostAuthDestination } from "../lib/auth-guard";
 
 export const Route = createFileRoute("/auth")({
   beforeLoad: () => {
@@ -18,13 +18,10 @@ export const Route = createFileRoute("/auth")({
         }
       }
       if (sess && sess.token) {
-        if (isRiderApproved(sess)) {
-          throw redirect({ to: "/dashboard" });
+        const dest = resolvePostAuthDestination(sess);
+        if (dest !== "/auth") {
+          throw redirect({ to: dest });
         }
-        if (isRiderOnboarded(sess)) {
-          throw redirect({ to: "/verification" });
-        }
-        throw redirect({ to: "/registration" });
       }
     }
   },

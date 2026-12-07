@@ -18,10 +18,10 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, sta
 
 logger = logging.getLogger(__name__)
 
-from app.core.deps import current_user, optional_user, require_roles
+from app.core.deps import ADMIN_ROLES, current_user, optional_user, require_approved_rider, require_roles
 from app.core.identifiers import generate_rider_id, format_captain_id, format_partner_id
 from app.db.client import database
-from app.db.repositories import users
+from app.db.repositories import compute_rider_auth_state, find_rider_profile_for_user, users
 from app.db.rider_repositories import (
     RiderAccessError,
     rider_analytics_repository,
@@ -37,14 +37,56 @@ from app.services import order_lifecycle as lifecycle
 from app.services.surge_engine import surge_engine
 from app.core.privacy import mask_phone
 
-# P0: every authenticated /api/rider/* endpoint is rider-only. The guard lives
-# on the router (same pattern as the admin router) so a new handler cannot ship
-# with authentication but no authorization. Admin is deliberately NOT allowed
-# here — admin oversight lives under /api/admin/*.
+_PRE_APPROVAL_EXACT_PATHS = {
+    "/onboarding",
+    "/verification-status",
+    "/appeal",
+    "/delete-account",
+    "/account",
+    "/guidelines",
+    "/support",
+    "/tickets",
+    "/rate-card",
+    "/notifications",
+    "/notifications/unread-count",
+    "/notifications/read-all",
+}
+_PRE_APPROVAL_PREFIXES = (
+    "/onboarding/",
+    "/verify/",
+    "/agreement/",
+    "/tickets/",
+)
+
+
+async def _rider_operational_guard(request: Request, user: User = Depends(current_user)) -> User:
+    """Block un-registered or un-approved Captains from all operational /api/rider/* endpoints."""
+    raw_path = request.url.path.rstrip("/") or "/"
+    subpath = raw_path
+    for prefix in ("/api/rider", "/rider"):
+        if raw_path == prefix:
+            subpath = "/"
+            break
+        if raw_path.startswith(prefix + "/"):
+            subpath = raw_path[len(prefix):]
+            break
+
+    if subpath in _PRE_APPROVAL_EXACT_PATHS or subpath.startswith(_PRE_APPROVAL_PREFIXES):
+        return user
+    if subpath == "/profile" and request.method.upper() == "GET":
+        return user
+    if subpath.startswith("/notifications/") and subpath.endswith("/read"):
+        return user
+
+    return await require_approved_rider(user)
+
+
+# P0: every authenticated /api/rider/* endpoint is rider-only, and operational
+# endpoints additionally require completed registration + Admin verification.
 router = APIRouter(
     prefix="/rider",
     tags=["rider"],
-    dependencies=[Depends(require_roles(Role.rider))],
+    dependencies=[Depends(require_roles(Role.rider)), Depends(_rider_operational_guard)],
 )
 
 # Pre-account rider onboarding endpoints: these are hit before a rider user
@@ -52,9 +94,9 @@ router = APIRouter(
 public_router = APIRouter(prefix="/rider", tags=["rider"])
 
 
-async def _rider_id(user: User) -> str:
+async def _rider_id(user: User, *, require_profile: bool = False) -> str:
     try:
-        return await rider_profile_repository.resolve_rider_id(user)
+        return await rider_profile_repository.resolve_rider_id(user, require_profile=require_profile)
     except RiderAccessError as error:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
 
@@ -1441,6 +1483,7 @@ async def rider_onboarding(body: dict, user: User = Depends(current_user)) -> di
         {
             "is_onboarded": True,
             "is_verified": False,
+            "status": "pending",
             "display_name": full_name,
             "city": city,
             "linked_id": rider_id_str,
@@ -1784,10 +1827,16 @@ async def submit_registration(body: dict) -> dict:
     await database.update("admin_riders", {"_id": rider_id}, admin_rider_doc, upsert=True)
     await database.update("riders", {"rider_id": rider_id}, {"_id": rider_id, "rider_id": rider_id, "name": full_name, "phone": phone, "status": "pending", "is_verified": False, "isOnboarded": True, "is_onboarded": True, "resubmitted": is_resubmission, "updated_at": now_iso}, upsert=True)
 
-    # Sync with users collection if exists
+    # Sync with users collection ONLY for role="rider" (never overwrite customer/partner row on shared phone)
     if phone:
         clean_phone = phone.replace("+91", "").replace(" ", "").replace("-", "").strip()[-10:]
-        u = await database.find_one("users", {"$or": [{"phone": phone}, {"phone": clean_phone}, {"phone": f"+91{clean_phone}"}]})
+        u = await database.find_one(
+            "users",
+            {
+                "role": "rider",
+                "$or": [{"phone": phone}, {"phone": clean_phone}, {"phone": f"+91{clean_phone}"}],
+            },
+        )
         if u:
             await database.update(
                 "users",
@@ -1928,12 +1977,15 @@ async def rider_heartbeat(user: User = Depends(current_user)) -> dict:
 
 @router.post("/online")
 async def set_online(body: dict | None = None, user: User = Depends(current_user)) -> dict:
-    rider_id = await _rider_id(user)
+    rider_id = await _rider_id(user, require_profile=True)
     b = body or {}
     is_online = b.get("isOnline") if b.get("isOnline") is not None else b.get("online")
     if is_online is None and "status" in b:
         is_online = b["status"] in ("online", "active")
-    return await rider_profile_repository.set_online(rider_id, is_online)
+    try:
+        return await rider_profile_repository.set_online(rider_id, is_online)
+    except RiderAccessError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
 
 
 @router.post("/location")
@@ -2494,7 +2546,12 @@ async def get_rider_support() -> dict:
         "whatsappUrl": "",
         "emergencySosNumber": "112",
         "workingHours": "24 Hours · 7 Days a Week (24/7)",
-        "hubAddress": settings.get("business", {}).get("address") or "QuickPress Express Hub, Kasganj, Uttar Pradesh 207123",
+        "hubAddress": (
+            settings.get("business", {}).get("address")
+            or platform_info.get("officeAddress")
+            or platform_info.get("supportAddress")
+            or ""
+        ),
     }
 
 
@@ -2878,9 +2935,12 @@ async def get_rider_verification_status(
     }
 
 
-@public_router.post("/verification/simulate-admin-approve")
 @router.post("/verification/simulate-admin-approve")
-async def simulate_admin_approve(body: dict = None, user: Optional[User] = Depends(optional_user)) -> dict:
+async def simulate_admin_approve(body: dict = None, user: User = Depends(current_user)) -> dict:
+    from app.config import get_settings
+    is_prod = (getattr(get_settings(), "app_env", "") or "development").strip().lower() == "production"
+    if is_prod and user.role not in ADMIN_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required in production")
     rider_id = (body or {}).get("riderId")
     if user and not rider_id:
         try:
@@ -2928,9 +2988,12 @@ async def simulate_admin_approve(body: dict = None, user: Optional[User] = Depen
     return {"ok": True, "status": "active", "kycStatus": "verified", "isVerified": True}
 
 
-@public_router.post("/verification/simulate-admin-reject")
 @router.post("/verification/simulate-admin-reject")
-async def simulate_admin_reject(body: dict = None, user: Optional[User] = Depends(optional_user)) -> dict:
+async def simulate_admin_reject(body: dict = None, user: User = Depends(current_user)) -> dict:
+    from app.config import get_settings
+    is_prod = (getattr(get_settings(), "app_env", "") or "development").strip().lower() == "production"
+    if is_prod and user.role not in ADMIN_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required in production")
     rider_id = (body or {}).get("riderId")
     if user and not rider_id:
         try:
@@ -5655,17 +5718,17 @@ async def analytics_summary(
     except Exception as exc:
         _log.warning("Could not fetch analytics from repository: %s", exc)
 
-    # Return safe real-data structure so client never crashes
+    # Return honest empty-state structure when rider has no activity yet
     return {
         "period": period,
         "totalEarnings": 0.0,
         "tripsCompleted": 0,
         "tripsCancelled": 0,
-        "completionRate": 100.0,
-        "acceptanceRate": 96.8,
+        "completionRate": 0.0,
+        "acceptanceRate": 0.0,
         "totalDistanceKm": 0.0,
-        "avgDeliveryMinutes": 18,
-        "customerRating": 4.9,
+        "avgDeliveryMinutes": 0,
+        "customerRating": 0.0,
         "totalReviews": 0,
         "breakdown": {
             "baseFare": 0.0,
@@ -5678,40 +5741,83 @@ async def analytics_summary(
     }
 
 
+@router.get("/rate-card")
+async def get_rider_rate_card(user: User = Depends(current_user)) -> dict:
+    """Returns real city-scoped Captain delivery payout rules from DB configuration."""
+    profile = await find_rider_profile_for_user(
+        user_id=user.id,
+        linked_id=user.linked_id,
+        phone=user.phone,
+    ) or {}
+    city = str(profile.get("city") or profile.get("preferredCity") or user.city or "").strip()
+
+    from app.db.admin_repositories import admin_settings_repository
+    settings = await admin_settings_repository.get(scope="global") or {}
+    finance_rules = await database.find_one("finance_rules", {"_id": "global"}) or await database.find_one("finance_rules", {}) or {}
+    city_doc = None
+    if city:
+        city_doc = await database.find_one(
+            "admin_cities",
+            {"$or": [{"city": {"$regex": f"^{city}$", "$options": "i"}}, {"name": {"$regex": f"^{city}$", "$options": "i"}}]},
+        )
+
+    rider_cfg = (city_doc or {}).get("riderRates") or settings.get("riderRates") or finance_rules.get("riderRates") or {}
+    base_fare = float(rider_cfg.get("baseFare") or finance_rules.get("riderBaseFare") or 25.0)
+    base_distance_km = float(rider_cfg.get("baseDistanceKm") or finance_rules.get("riderBaseDistanceKm") or 1.5)
+    per_km_rate = float(rider_cfg.get("perKmRate") or finance_rules.get("riderPerKmRate") or 8.0)
+    waiting_free_mins = int(rider_cfg.get("waitingFreeMinutes") or 3)
+    waiting_per_min = float(rider_cfg.get("waitingPerMinRate") or 1.0)
+    max_surge_mult = float(rider_cfg.get("maxSurgeMultiplier") or 1.5)
+    night_bonus = float(rider_cfg.get("nightBonus") or 15.0)
+    commission_pct = float(rider_cfg.get("commissionPct") if rider_cfg.get("commissionPct") is not None else 0.0)
+
+    return {
+        "ok": True,
+        "city": city or str(settings.get("platform", {}).get("defaultCity") or ""),
+        "currency": "INR",
+        "commissionPct": commission_pct,
+        "baseFare": base_fare,
+        "baseDistanceKm": base_distance_km,
+        "perKmRate": per_km_rate,
+        "waitingFreeMinutes": waiting_free_mins,
+        "waitingPerMinRate": waiting_per_min,
+        "maxSurgeMultiplier": max_surge_mult,
+        "nightBonus": night_bonus,
+        "nightHoursLabel": str(rider_cfg.get("nightHoursLabel") or "11:00 PM to 06:00 AM"),
+        "reimbursementsNote": str(
+            rider_cfg.get("reimbursementsNote")
+            or "Tolls and local parking charges (if applicable) are reimbursed 100% on producing valid digital receipts."
+        ),
+    }
+
+
 @public_router.get("/auth/check-registered")
 async def check_rider_registered(phone: str = Query(...)) -> dict:
-    """Verifies whether a captain account is registered before allowing login."""
+    """Verifies whether a captain account is registered and returns current KYC/approval status."""
     from app.api.auth import _normalize_phone
     norm_phone = _normalize_phone(phone)
-    raw_10 = norm_phone[-10:]
 
     user = await users.by_phone(norm_phone, Role.rider)
-    profile = await database.find_one("rider_profiles", {
-        "$or": [
-            {"phone": norm_phone},
-            {"phone": {"$regex": f"{raw_10}$"}},
-            {"mobile": norm_phone},
-            {"mobile": {"$regex": f"{raw_10}$"}},
-        ]
-    })
-    rider_row = await database.find_one("riders", {
-        "$or": [
-            {"phone": norm_phone},
-            {"phone": {"$regex": f"{raw_10}$"}},
-        ]
-    })
+    profile = await find_rider_profile_for_user(
+        user_id=user.id if user else None,
+        linked_id=user.linked_id if user else None,
+        phone=norm_phone,
+    )
+    state = compute_rider_auth_state(profile, user)
 
-    is_registered = bool(profile or rider_row or (user and user.is_onboarded))
-    is_onboarded = bool((profile and profile.get("isOnboarded")) or (user and user.is_onboarded))
-    is_verified = bool((profile and profile.get("isVerified")) or (user and user.is_verified))
-    captain_name = (profile and (profile.get("fullName") or profile.get("name"))) or (user and user.display_name) or ""
+    is_registered = bool(profile and state["is_onboarded"])
+    captain_name = state["full_name"] or ""
 
     return {
         "ok": True,
         "phone": norm_phone,
         "isRegistered": is_registered,
-        "isOnboarded": is_onboarded,
-        "isVerified": is_verified,
+        "isOnboarded": state["is_onboarded"],
+        "isVerified": state["is_verified"],
+        "isApproved": state["is_verified"],
+        "status": state["account_status"],
+        "kycStatus": state["kyc_status"],
+        "rejectionReason": state["rejection_reason"],
         "name": captain_name,
     }
 
@@ -5932,9 +6038,9 @@ async def get_city_leaderboard(
     if rider_id:
         my_profile = await database.find_one("rider_profiles", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}) or {}
     
-    target_city = city or my_profile.get("city") or my_profile.get("preferredCity") or "Kasganj"
+    target_city = city or my_profile.get("city") or my_profile.get("preferredCity") or ""
     my_name = my_profile.get("fullName") or my_profile.get("name") or "Delivery Captain"
-    my_rating = float(my_profile.get("rating", 4.9))
+    my_rating = float(my_profile.get("rating", 0.0))
 
     # Real completed orders lookup from customer_orders collection
     now = datetime.now(timezone.utc)
@@ -5954,12 +6060,13 @@ async def get_city_leaderboard(
     # Fetch all registered riders from DB
     db_riders = await database.find_many("rider_profiles") or []
     
-    # Filter DB riders by city or include all if matching
-    city_riders = [
-        r for r in db_riders 
-        if (str(r.get("city", "")).lower() == target_city.lower() or not r.get("city"))
-    ]
-    if not city_riders:
+    # Filter DB riders by city only when a specific city is resolved
+    if target_city:
+        city_riders = [
+            r for r in db_riders
+            if (str(r.get("city", "")).lower() == target_city.lower() or not r.get("city"))
+        ] or db_riders
+    else:
         city_riders = db_riders
 
     # Map of rider ID -> real stats

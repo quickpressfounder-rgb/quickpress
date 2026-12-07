@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { RiderVerificationScreen } from "../screens/RiderVerificationScreen";
-import { requireRiderSession, isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
+import { requireRiderSession, isRiderApproved, isRiderOnboarded, resolvePostAuthDestination } from "../lib/auth-guard";
 import { readSession } from "../api/core/session-store";
 
 export const Route = createFileRoute("/verification")({
@@ -12,9 +12,9 @@ export const Route = createFileRoute("/verification")({
       if (!isRiderOnboarded(sess)) {
         throw redirect({ to: "/registration" });
       }
-      // 2. If already approved by admin, redirect to operational dashboard
+      // 2. If already approved by admin, redirect to permissions/dashboard
       if (isRiderApproved(sess)) {
-        throw redirect({ to: "/dashboard" });
+        throw redirect({ to: resolvePostAuthDestination(sess) });
       }
       // 3. Otherwise, stay on /verification screen showing real-time review status
     }

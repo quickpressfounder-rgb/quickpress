@@ -222,7 +222,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
                 {
                   icon: Gift,
                   iconBg: "bg-zinc-100 text-zinc-900 border-zinc-200",
-                  title: t("Refer & Earn (₹300)"),
+                  title: t("Refer & Earn"),
                   sub: t("Invite delivery captains & earn on completed trips"),
                   onClick: () => {
                     triggerHaptic(15);

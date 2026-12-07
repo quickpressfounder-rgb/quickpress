@@ -11,7 +11,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.config import get_settings
 from app.core.security import decode_token
 from app.db.client import database
-from app.db.repositories import users
+from app.db.repositories import (
+    compute_rider_auth_state,
+    find_rider_profile_for_user,
+    users,
+)
 from app.models.user import PartnerStatus, Role, User, UserStatus
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -271,4 +275,45 @@ async def require_active_partner(user: User = Depends(current_user)) -> User:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Your store application is pending Admin verification.",
             )
+    return user
+
+
+async def require_approved_rider(user: User = Depends(current_user)) -> User:
+    """Guarantees that the authenticated Captain has completed registration and is Admin-verified."""
+    if user.role != Role.rider and user.role not in ADMIN_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Captain access required",
+        )
+    if user.role in ADMIN_ROLES:
+        return user
+
+    profile = await find_rider_profile_for_user(
+        user_id=user.id,
+        linked_id=user.linked_id,
+        phone=user.phone,
+    )
+    state = compute_rider_auth_state(profile, user)
+
+    if state["account_status"] in ("suspended", "blocked"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="RIDER_SUSPENDED: Your Captain account has been suspended. Please contact QuickPress Support.",
+        )
+    if not profile or state["account_status"] == "not_registered" or not state["is_onboarded"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="RIDER_NOT_REGISTERED: Please complete Captain registration before accessing this feature.",
+        )
+    if state["account_status"] == "rejected":
+        reason = state.get("rejection_reason") or "KYC verification failed"
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"RIDER_REJECTED: Your Captain application requires corrections ({reason}).",
+        )
+    if not state["is_verified"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="RIDER_PENDING_APPROVAL: Your Captain application is pending Admin verification.",
+        )
     return user

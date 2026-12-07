@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { RiderOtpScreen } from "../screens/RiderOtpScreen";
 import { readSession } from "../api/core/session-store";
-import { isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
+import { resolvePostAuthDestination } from "../lib/auth-guard";
 
 export const Route = createFileRoute("/otp")({
   beforeLoad: () => {
@@ -9,18 +9,15 @@ export const Route = createFileRoute("/otp")({
       let sess: any = readSession("rider") || readSession();
       if (!sess) {
         try {
-          const raw = window.localStorage.getItem("quickpress.session.rider");
+          const raw =
+            window.localStorage.getItem("quickpress.session.rider") ||
+            window.sessionStorage.getItem("quickpress.session.rider");
           if (raw) sess = JSON.parse(raw);
         } catch {}
       }
       if (sess && sess.token) {
-        if (!isRiderOnboarded(sess)) {
-          throw redirect({ to: "/registration" });
-        } else if (!isRiderApproved(sess)) {
-          throw redirect({ to: "/verification" });
-        } else {
-          throw redirect({ to: "/dashboard" });
-        }
+        const dest = resolvePostAuthDestination(sess);
+        throw redirect({ to: dest });
       }
     }
   },

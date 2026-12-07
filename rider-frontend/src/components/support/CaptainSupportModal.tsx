@@ -16,11 +16,11 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
   const [data, setData] = useState<CaptainSupportResponse>({
     ok: true,
     helplinePhone: "",
-    supportEmail: "official.quickpress@gmail.com",
+    supportEmail: "",
     whatsappUrl: "",
     emergencySosNumber: "112",
     workingHours: "24 Hours · 7 Days a Week (24/7)",
-    hubAddress: "QuickPress Express Hub, Kasganj, Uttar Pradesh 207123",
+    hubAddress: "",
   });
   const [loading, setLoading] = useState(false);
 
@@ -31,7 +31,7 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
       .then((res) => {
         if (res && res.helplinePhone) setData(res);
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoading(false));
   }, [isOpen]);
 
@@ -101,7 +101,7 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
         >
           <div className="flex items-center gap-2.5">
             <div className="size-8 rounded-xl bg-[#FFC700] text-zinc-950 flex items-center justify-center font-black text-sm">
-              
+
             </div>
             <div className="text-left">
               <p className="text-xs font-black">{t("Open Full Help & Ticket Desk")}</p>

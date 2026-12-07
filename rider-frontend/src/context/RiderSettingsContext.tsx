@@ -14,18 +14,88 @@ import {
   fetchWorkSettings,
   updateWorkSettings,
 } from "@/api/rider/rider-profile-api";
+import { apiGetJson, apiPatchJson } from "@/api/core/transport";
 
-import {
-  DEFAULT_NOTIFICATION_SETTINGS,
-  DEFAULT_SECURITY_SETTINGS,
-  DEFAULT_WORK_SETTINGS,
-  type NotificationSettings,
-  type RiderAccountProfile,
-  type RiderVehicleInfo,
-  type SecuritySettings,
-  type ThemeMode,
-  type WorkSettings,
-} from "../data/rider-settings-mock";
+export type RiderAccountProfile = {
+  fullName: string;
+  riderId: string;
+  phone: string;
+  email: string;
+  city: string;
+  address: string;
+  emergencyContact: string;
+  joinedOn: string;
+  rating: number;
+  totalTrips: number;
+  photoUrl: string | null;
+  kycStatus: "verified" | "pending" | "rejected";
+};
+
+export type RiderVehicleInfo = {
+  vehicleType: string;
+  vehicleNumber: string;
+  model: string;
+  insuranceExpiry: string;
+  pucExpiry: string;
+};
+
+export type WorkSettings = {
+  online: boolean;
+  autoAccept: boolean;
+  autoAcceptRadiusKm: number;
+  preferredArea: string;
+  preferredShift: string;
+  language: string;
+};
+
+export type NotificationSettings = {
+  deliveryAlerts: boolean;
+  customerMessages: boolean;
+  partnerMessages: boolean;
+  promotions: boolean;
+  earnings: boolean;
+  wallet: boolean;
+  sound: boolean;
+  vibration: boolean;
+};
+
+export type ThemeMode = "light" | "dark" | "system";
+
+export type SecuritySettings = {
+  twoFactor: boolean;
+  biometricUnlock: boolean;
+  shareLiveLocation: boolean;
+  shareAnalytics: boolean;
+  personalisedOffers: boolean;
+};
+
+const DEFAULT_WORK_SETTINGS: WorkSettings = {
+  online: false,
+  autoAccept: false,
+  autoAcceptRadiusKm: 3,
+  preferredArea: "",
+  preferredShift: "full-day",
+  language: "en",
+};
+
+const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  deliveryAlerts: true,
+  customerMessages: true,
+  partnerMessages: true,
+  promotions: false,
+  earnings: true,
+  wallet: true,
+  sound: true,
+  vibration: true,
+};
+
+const DEFAULT_SECURITY_SETTINGS: SecuritySettings = {
+  twoFactor: false,
+  biometricUnlock: false,
+  shareLiveLocation: true,
+  shareAnalytics: true,
+  personalisedOffers: true,
+};
 
 type RiderSettingsState = {
   profile: RiderAccountProfile;
@@ -154,6 +224,27 @@ export function RiderSettingsProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         /* leave the honest empty state in place */
       });
+
+    void Promise.allSettled([
+      fetchWorkSettings(),
+      apiGetJson<Record<string, any>>("/api/rider/settings"),
+    ]).then(([workRes, settingsRes]) => {
+      if (!active) return;
+      setState((prev) => {
+        const nextWork =
+          workRes.status === "fulfilled" && workRes.value
+            ? { ...prev.work, ...workRes.value }
+            : prev.work;
+        const srv = settingsRes.status === "fulfilled" && settingsRes.value ? settingsRes.value : null;
+        return {
+          ...prev,
+          work: nextWork,
+          notifications: srv?.notifications ? { ...prev.notifications, ...srv.notifications } : prev.notifications,
+          security: srv?.security ? { ...prev.security, ...srv.security } : prev.security,
+        };
+      });
+    });
+
     return () => {
       active = false;
     };
@@ -195,11 +286,19 @@ export function RiderSettingsProvider({ children }: { children: ReactNode }) {
   );
 
   const updateNotification = useCallback((key: keyof NotificationSettings, value: boolean) => {
-    setState((prev) => ({ ...prev, notifications: { ...prev.notifications, [key]: value } }));
+    setState((prev) => {
+      const next = { ...prev.notifications, [key]: value };
+      void apiPatchJson("/api/rider/settings", { notifications: next }).catch(() => undefined);
+      return { ...prev, notifications: next };
+    });
   }, []);
 
   const updateSecurity = useCallback((key: keyof SecuritySettings, value: boolean) => {
-    setState((prev) => ({ ...prev, security: { ...prev.security, [key]: value } }));
+    setState((prev) => {
+      const next = { ...prev.security, [key]: value };
+      void apiPatchJson("/api/rider/settings", { security: next }).catch(() => undefined);
+      return { ...prev, security: next };
+    });
   }, []);
 
   const setTheme = useCallback((mode: ThemeMode) => {
@@ -207,7 +306,10 @@ export function RiderSettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetNotifications = useCallback(() => {
-    setState((prev) => ({ ...prev, notifications: DEFAULT_NOTIFICATION_SETTINGS }));
+    setState((prev) => {
+      void apiPatchJson("/api/rider/settings", { notifications: DEFAULT_NOTIFICATION_SETTINGS }).catch(() => undefined);
+      return { ...prev, notifications: DEFAULT_NOTIFICATION_SETTINGS };
+    });
   }, []);
 
   const value = useMemo<RiderSettingsValue>(

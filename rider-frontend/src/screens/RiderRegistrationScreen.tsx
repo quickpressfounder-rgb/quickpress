@@ -23,6 +23,7 @@ import {
   Mail,
   MapPin,
   Navigation,
+  LogOut,
   Package,
   PenTool,
   RefreshCw,
@@ -396,7 +397,7 @@ function MissingFieldsAlert({ missingList }: { missingList: string[] }) {
 
 export function RiderRegistrationScreen() {
   const navigate = useNavigate();
-  const { phone, session, signIn } = useRiderContext();
+  const { phone, session, signIn, signOut } = useRiderContext();
   const { t } = useLanguage();
 
   const targetPhone =
@@ -2019,9 +2020,24 @@ export function RiderRegistrationScreen() {
             </div>
           </div>
 
-          <span className="text-[11px] font-bold px-2.5 py-1 bg-neutral-100 border border-neutral-200 text-neutral-700 rounded-md">
-            {t("Step {step} of 6", { step: currentStep })}
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[11px] font-bold px-2.5 py-1 bg-neutral-100 border border-neutral-200 text-neutral-700 rounded-md">
+              {t("Step {step} of 6", { step: currentStep })}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                signOut();
+                navigate({ to: "/auth", replace: true });
+              }}
+              aria-label={t("Change Phone or Sign Out")}
+              className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-md border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 cursor-pointer active:scale-95 transition-transform"
+            >
+              <LogOut className="w-3 h-3" />
+              <span>{t("Switch")}</span>
+            </button>
+          </div>
         </header>
 
         {/* Sleek Step Progress Line */}

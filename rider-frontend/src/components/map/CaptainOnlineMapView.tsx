@@ -40,8 +40,6 @@ import {
 import {
   fetchRiderStories,
   fetchRiderBanners,
-  FALLBACK_RIDER_STORIES,
-  FALLBACK_RIDER_BANNER,
   type RiderStoryItem,
   type RiderBannerItem,
 } from "../../api/rider/promotions-api";
@@ -136,8 +134,8 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  const [stories, setStories] = useState<RiderStoryItem[]>(FALLBACK_RIDER_STORIES);
-  const [banners, setBanners] = useState<RiderBannerItem[]>([FALLBACK_RIDER_BANNER]);
+  const [stories, setStories] = useState<RiderStoryItem[]>([]);
+  const [banners, setBanners] = useState<RiderBannerItem[]>([]);
 
   // Last completed trip & detail modal state (Real orders only)
   const [lastTrip, setLastTrip] = useState<RiderHistoryEntry | null>(null);
@@ -198,7 +196,10 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
           if (res && Array.isArray(res.zones) && res.zones.length > 0) {
             setSurgeHotspots(res.zones);
             const highest = Math.max(...res.zones.map((z) => z.bonus || 0));
-            setMaxSurgeBonus(highest > 0 ? highest : 25);
+            setMaxSurgeBonus(highest > 0 ? highest : 0);
+          } else {
+            setSurgeHotspots([]);
+            setMaxSurgeBonus(0);
           }
         })
         .catch(() => {});
@@ -399,17 +400,19 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
         </div>
 
         {/* Dynamic Story / Highlight Bubbles Row (Horizontal Scroll) */}
-        <CaptainStoryStrip
-          stories={stories}
-          onSelectStory={(sIdx) => {
-            triggerHaptic(25);
-            setStoryModalIndex(sIdx);
-            setIsStoryModalOpen(true);
-          }}
-        />
-
-        {/* Thin Divider Line Below Stories */}
-        <div className="w-full h-px bg-zinc-100 my-2" />
+        {stories.length > 0 && (
+          <>
+            <CaptainStoryStrip
+              stories={stories}
+              onSelectStory={(sIdx) => {
+                triggerHaptic(25);
+                setStoryModalIndex(sIdx);
+                setIsStoryModalOpen(true);
+              }}
+            />
+            <div className="w-full h-px bg-zinc-100 my-2" />
+          </>
+        )}
 
         {/* Quick Actions Header & Card */}
         <div className="px-4 pb-2">

@@ -37,7 +37,7 @@ export function RiderLeaderboardScreen() {
   const [isPrizeModalOpen, setIsPrizeModalOpen] = useState(false);
   const [compareTarget, setCompareTarget] = useState<LeaderboardCaptain | null>(null);
 
-  const captainCity = (session as any)?.city || "Kasganj";
+  const captainCity = (session as any)?.city || "";
 
   const loadData = useCallback(
     async (isRefresh = false) => {
@@ -104,7 +104,11 @@ export function RiderLeaderboardScreen() {
               </h1>
               <p className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1">
                 <MapPin className="size-3 text-amber-500" />
-                <span>{t("{city} Hub · Real Captains", { city: data?.city || captainCity })}</span>
+                <span>
+                  {data?.city || captainCity
+                    ? t("{city} Hub · Real Captains", { city: data?.city || captainCity })
+                    : t("Active City Fleet · Real Captains")}
+                </span>
               </p>
             </div>
           </div>
@@ -271,7 +275,9 @@ export function RiderLeaderboardScreen() {
                   </span>
                   <div className="w-full h-14 bg-zinc-100 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-zinc-300 p-1">
                     <span className="text-xs font-extrabold tabular-nums">#2</span>
-                    <span className="text-[10px] font-bold text-zinc-700">{t("₹300 Prize")}</span>
+                    <span className="text-[10px] font-bold text-zinc-700 truncate max-w-full px-1">
+                      {rank2.reward || prizes[1]?.reward || t("Silver Podium")}
+                    </span>
                   </div>
                 </button>
               ) : (
@@ -306,7 +312,9 @@ export function RiderLeaderboardScreen() {
                   </span>
                   <div className="w-full h-20 bg-amber-50 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-amber-400 p-1">
                     <span className="text-xs font-extrabold text-zinc-950 tabular-nums">#1</span>
-                    <span className="text-[10px] font-extrabold text-amber-900">{t("₹500 Prize")}</span>
+                    <span className="text-[10px] font-extrabold text-amber-900 truncate max-w-full px-1">
+                      {rank1.reward || prizes[0]?.reward || t("Gold Podium")}
+                    </span>
                   </div>
                 </button>
               ) : (
@@ -340,7 +348,9 @@ export function RiderLeaderboardScreen() {
                   </span>
                   <div className="w-full h-12 bg-orange-50/70 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-orange-300 p-1">
                     <span className="text-xs font-extrabold tabular-nums">#3</span>
-                    <span className="text-[10px] font-bold text-orange-900">{t("₹150 Prize")}</span>
+                    <span className="text-[10px] font-bold text-orange-900 truncate max-w-full px-1">
+                      {rank3.reward || prizes[2]?.reward || t("Bronze Podium")}
+                    </span>
                   </div>
                 </button>
               ) : (
@@ -357,7 +367,7 @@ export function RiderLeaderboardScreen() {
               {t("No delivery records yet for this period")}
             </p>
             <p className="text-[11px] text-zinc-500 max-w-xs mx-auto">
-              {t("Complete trips today to claim your position on the Kasganj city podium!")}
+              {t("Complete trips today to claim your position on your city podium!")}
             </p>
           </div>
         )}
@@ -557,21 +567,20 @@ export function RiderLeaderboardScreen() {
             </div>
 
             <div className="bg-[#F8F9FA] rounded-2xl p-3.5 border border-zinc-200/80 space-y-2 text-xs">
-              {(prizes.length > 0
-                ? prizes
-                : [
-                    { place: "1st Place", reward: "₹500 Cash" },
-                    { place: "2nd Place", reward: "₹300 Cash" },
-                    { place: "3rd Place", reward: "₹150 Cash" },
-                  ]
-              ).map((p, idx) => (
-                <div key={idx} className="flex items-center justify-between py-1">
-                  <span className="font-bold text-zinc-800">{p.place}</span>
-                  <span className="font-extrabold text-emerald-700">{p.reward}</span>
-                </div>
-              ))}
+              {prizes.length > 0 ? (
+                prizes.map((p, idx) => (
+                  <div key={idx} className="flex items-center justify-between py-1">
+                    <span className="font-bold text-zinc-800">{p.place}</span>
+                    <span className="font-extrabold text-emerald-700">{p.reward}</span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-center text-zinc-500 py-2 font-medium">
+                  {t("Live prize slabs will appear here when city contests are active.")}
+                </p>
+              )}
               <p className="text-[11px] text-zinc-500 pt-2 border-t border-zinc-200">
-                {t("Top 3 Captains win cash prizes directly into wallet every Sunday")}
+                {t("Top ranked Captains win cash prizes directly into wallet")}
               </p>
             </div>
 

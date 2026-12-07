@@ -191,11 +191,12 @@ export function RiderDashboardScreen() {
         if (pId && pId !== "CAP-100101" && pId !== "CP-9821") {
           setCaptainId(formatCaptainId(pId));
         }
-        const localDuty = typeof window !== "undefined" ? localStorage.getItem("qp.rider.isOnline") : null;
-        if (localDuty !== null) {
-          setOnline(localDuty === "1");
-        } else if (profileRes.isOnline !== undefined) {
-          setOnline(Boolean(profileRes.isOnline));
+        if (profileRes.isOnline !== undefined) {
+          const serverOnline = Boolean(profileRes.isOnline);
+          setOnline(serverOnline);
+          try {
+            localStorage.setItem("qp.rider.isOnline", serverOnline ? "1" : "0");
+          } catch {}
         }
       }
 
@@ -336,30 +337,41 @@ export function RiderDashboardScreen() {
     }
   }, [navigate]);
 
-  // Handle Duty Toggle: Instant and direct transition without any modals or delays
+  // Handle Duty Toggle: updates backend first/with rollback on rejection
   const handleToggleDuty = async (overrideState?: boolean | any) => {
+    if (dutyLoading) return;
     unlockAudioContext();
-    const nextState = typeof overrideState === "boolean" ? overrideState : !isOnline;
+    const prevState = Boolean(isOnline);
+    const nextState = typeof overrideState === "boolean" ? overrideState : !prevState;
     triggerHaptic(45);
 
+    setDutyLoading(true);
     playDutyToggleSound(nextState);
     speakDutyStatus(nextState);
-    setOnline(nextState);
-
-    // CRITICAL: Immediately update native Android floating bubble overlay
-    if (!nextState) {
-      setCaptainOnlineStatus(false);
-      stopFloatingBubble();
-    } else {
-      setCaptainOnlineStatus(true);
-      if (canDrawOverlays()) {
-        startFloatingBubble();
-      }
-    }
 
     try {
+      await setOnline(nextState);
+      if (!nextState) {
+        setCaptainOnlineStatus(false);
+        stopFloatingBubble();
+      } else {
+        setCaptainOnlineStatus(true);
+        if (canDrawOverlays()) {
+          startFloatingBubble();
+        }
+      }
       await updateRiderStatus(nextState);
-    } catch {}
+    } catch (err: any) {
+      // Revert UI state cleanly if backend rejects duty switch (e.g. unverified / network)
+      void setOnline(prevState);
+      setCaptainOnlineStatus(prevState);
+      if (!prevState) {
+        stopFloatingBubble();
+      }
+      toast.error(err?.message || t("Could not update duty status. Please try again."));
+    } finally {
+      setDutyLoading(false);
+    }
   };
 
   return (

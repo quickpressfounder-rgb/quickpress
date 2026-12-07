@@ -362,9 +362,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const lastRouteDestKeyRef = useRef<string>("");
   const googleCaptainMarkerRef = useRef<any>(null);
 
-  const [chatMessages, setChatMessages] = useState<Array<{ sender: "rider" | "customer"; text: string; time: string }>>(() => [
-    { sender: "customer", text: t("Please come to the main gate near medical shop."), time: t("Just now") },
-  ]);
+  const [chatMessages, setChatMessages] = useState<Array<{ sender: "rider" | "customer"; text: string; time: string }>>([]);
   const [inputMsg, setInputMsg] = useState("");
   const [sliderProgress, setSliderProgress] = useState(0);
 
@@ -373,7 +371,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   );
   const [partnerStoreName, setPartnerStoreName] = useState(order.partnerName || t("QuickPress Partner Store"));
   const [partnerStoreAddress, setPartnerStoreAddress] = useState(
-    order.partnerAddress || order.pickupAddress || t("Kasganj Partner Store")
+    order.partnerAddress || order.pickupAddress || t("Partner Store")
   );
   const [showManualHandoverInput, setShowManualHandoverInput] = useState(false);
   const [showCaptainReviewModal, setShowCaptainReviewModal] = useState(false);
@@ -785,7 +783,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             toast.success(t("Order Packed & Ready! Go to Partner Store to collect package."));
           } else {
             speakStoreProcessingStarted(res?.processingEstimateMinutes || 120);
-            toast.success(t("Partner Confirmed Handover! ₹25 Pickup Payout Credited."));
+            toast.success(t("Partner Confirmed Handover! Pickup Payout Credited."));
           }
         }
       } catch { }
@@ -879,7 +877,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             unlockAudioContext();
             playSuccessChime();
             speakStoreProcessingStarted(data.processingEstimateMinutes || 120);
-            toast.success(t("Partner Confirmed Handover! ₹25 Pickup Payout Credited."));
+            toast.success(t("Partner Confirmed Handover! Pickup Payout Credited."));
           } else if (stage !== "store_processing") {
             setStage("store_processing");
             setCurrentLeg("store_to_customer");
@@ -1059,10 +1057,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const activeDestAddress =
     currentLeg === "pickup_to_store"
       ? stage === "in_trip" || stage === "arrived_store"
-        ? (partnerStoreAddress || t("Partner Store Kasganj"))
+        ? (partnerStoreAddress || t("Partner Store"))
         : (order.pickupAddress || t("Customer Pickup Address"))
       : stage === "ready_pickup_store" || (stage === "arrived_pickup" && isStorePickupForDelivery)
-        ? (partnerStoreAddress || t("Partner Store Kasganj"))
+        ? (partnerStoreAddress || t("Partner Store"))
         : (order.dropAddress || order.pickupAddress || t("Customer Delivery Address"));
 
   const activeDestPhone =
@@ -3150,7 +3148,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       {t("Waiting for {storeName} to start processing...", { storeName: partnerStoreName })}
                     </h4>
                     <p className="text-[11px] text-slate-600 font-medium max-w-xs mx-auto leading-relaxed">
-                      {t('You have dropped the clothes at the store. Once the partner clicks "Start Washing & Processing" in their console, ₹25 payout will be credited and the live turnaround timer will begin.')}
+                      {t('You have dropped the clothes at the store. Once the partner clicks "Start Washing & Processing" in their console, your pickup payout will be credited and the live turnaround timer will begin.')}
                     </p>
                   </div>
 
@@ -3185,7 +3183,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                               setCurrentLeg("store_to_customer");
                               unlockAudioContext();
                               playSuccessChime();
-                              toast.success(t("Partner Confirmed Handover! ₹25 Pickup Payout Credited."));
+                              toast.success(t("Partner Confirmed Handover! Pickup Payout Credited."));
                             } else {
                               toast(t("Partner store hasn't clicked 'Start Processing' yet. Refreshing..."), {});
                             }
@@ -3210,7 +3208,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       {t("Hand over clothes bag to {storeName}", { storeName: partnerStoreName })}
                     </h4>
                     <p className="text-[11px] text-slate-600 font-medium max-w-xs mx-auto leading-relaxed">
-                      {t('Hand over sealed bag to store staff and tap below. Once partner clicks "Start Processing", handover completes & ₹25 payout is credited.')}
+                      {t('Hand over sealed bag to store staff and tap below. Once partner clicks "Start Processing", handover completes & your pickup payout is credited.')}
                     </p>
                   </div>
 
