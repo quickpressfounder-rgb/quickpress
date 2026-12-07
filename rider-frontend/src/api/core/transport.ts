@@ -47,6 +47,50 @@ function withQuery(path: string, params?: QueryParams): string {
   return `${path}?${search.toString()}`;
 }
 
+const PRODUCTION_FALLBACK_URL = "https://api.withquickpress.com";
+
+async function executeFetchWithFallback(
+  targetBase: string,
+  method: HttpMethod,
+  fullPath: string,
+  options: RequestOptions,
+  token: string | null,
+  signal: AbortSignal,
+): Promise<Response> {
+  const cleanBase = targetBase
+    .replace(/-3292\.up\.railway\.app/g, ".up.railway.app")
+    .replace(/^http:\/\/api\.withquickpress\.com/i, PRODUCTION_FALLBACK_URL)
+    .replace(/\/+$/, "");
+
+  const fetchOpts: RequestInit = {
+    method,
+    headers: {
+      Accept: "application/json",
+      ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    signal,
+  };
+
+  try {
+    return await fetch(`${cleanBase}${fullPath}`, fetchOpts);
+  } catch (err) {
+    const isAbort =
+      (err instanceof DOMException && err.name === "AbortError") ||
+      (err as any)?.name === "AbortError";
+    if (isAbort) throw err;
+
+    // If local dev target (http://localhost:8000) is unreachable, fall back to live production gateway
+    const isLocalTarget = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanBase);
+    if (isLocalTarget) {
+      return await fetch(`${PRODUCTION_FALLBACK_URL}${fullPath}`, fetchOpts);
+    }
+    throw err;
+  }
+}
+
 async function httpRequest<T>(
   method: HttpMethod,
   path: string,
@@ -61,23 +105,17 @@ async function httpRequest<T>(
   external?.addEventListener("abort", forward);
 
   const token = options.anonymous ? null : readToken();
+  const fullPath = withQuery(path, options.params);
 
   try {
-    let targetBase = apiBaseUrl();
-    if (targetBase.includes("-3292.up.railway.app")) {
-      targetBase = targetBase.replace(/-3292\.up\.railway\.app/g, ".up.railway.app");
-    }
-    const response = await fetch(`${targetBase}${withQuery(path, options.params)}`, {
+    const response = await executeFetchWithFallback(
+      apiBaseUrl(),
       method,
-      headers: {
-        Accept: "application/json",
-        ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...options.headers,
-      },
-      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-      signal: controller.signal,
-    });
+      fullPath,
+      options,
+      token,
+      controller.signal,
+    );
 
     if (response.status === 401) throw new ApiError("unauthorized", "Session expired", 401);
     if (response.status === 404) throw new ApiError("not-found", `${path} not found`, 404);
@@ -150,17 +188,27 @@ export async function apiRequest<T>(
         path.includes("/auth/phone") ||
         path.includes("/auth/google");
 
-      // Token expired → rotate the JWT once with the refresh token, then retry.
-      const retryable =
-        !options.anonymous &&
+      const isTransientRetryable =
         error instanceof ApiError &&
-        error.kind === "unauthorized" &&
-        !isNonRetryableAuth;
-      if (!retryable) throw error;
-      const { refreshSession } = await import("./auth-service");
-      const refreshed = await refreshSession();
-      if (!refreshed) throw error;
-      result = await runOnce();
+        (error.kind === "network" || error.kind === "timeout") &&
+        (method === "GET" || path.includes("/auth/phone/send-otp") || path.includes("/auth/check-registered"));
+
+      if (isTransientRetryable) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        result = await runOnce();
+      } else {
+        // Token expired → rotate the JWT once with the refresh token, then retry.
+        const retryable =
+          !options.anonymous &&
+          error instanceof ApiError &&
+          error.kind === "unauthorized" &&
+          !isNonRetryableAuth;
+        if (!retryable) throw error;
+        const { refreshSession } = await import("./auth-service");
+        const refreshed = await refreshSession();
+        if (!refreshed) throw error;
+        result = await runOnce();
+      }
     }
     recordApiCall({
       method,
