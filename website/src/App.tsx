@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { PageType, ModalType, ServiceInfo } from "@/types";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -12,6 +12,7 @@ import {
 import { handleGetStartedRedirect } from "@/utils/storeRedirect";
 import { applyHeadSeo } from "@/utils/seo";
 import { apiUrl } from "@/utils/api";
+import { trackPageView, trackEvent } from "@/utils/analytics";
 
 interface LiveSeoPageOverride {
   slug: string;
@@ -51,6 +52,7 @@ export default function App() {
   const [selectedService, setSelectedService] = useState<ServiceInfo | null>(null);
   const [seoOverrides, setSeoOverrides] = useState<Record<string, LiveSeoPageOverride>>({});
   const [toast, setToast] = useState<ToastState>({ show: false, message: "" });
+  const lastTrackedRouteRef = useRef<string>("");
 
   const showToast = (message: string) => {
     setToast({ show: true, message });
@@ -63,6 +65,9 @@ export default function App() {
     if (modal === "booking") {
       handleGetStartedRedirect();
       return;
+    }
+    if (modal) {
+      trackEvent("open_modal", { modal_name: modal });
     }
     setActiveModal(modal);
   };
@@ -264,6 +269,17 @@ export default function App() {
       observer.disconnect();
     };
   }, [currentPage]);
+
+  // Track SPA page views cleanly after route sync and document.title updates settle
+  useEffect(() => {
+    const routeKey = `${currentPage}|${blogSlug}|${careerJobSlug}|${partnerStoreId}`;
+    const timer = setTimeout(() => {
+      if (lastTrackedRouteRef.current === routeKey) return;
+      lastTrackedRouteRef.current = routeKey;
+      trackPageView(currentPage);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [currentPage, blogSlug, careerJobSlug, partnerStoreId]);
 
   useEffect(() => {
     if (currentPage === "blog" || (currentPage === "careers" && careerJobSlug)) return;

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { apiUrl } from "@/utils/api";
+import { trackEvent } from "@/utils/analytics";
 import { ServiceInfo, JobPosition } from "@/types";
 import { IconClose, IconCheck, IconApple, IconGooglePlay } from "./Icons";
 import { triggerInstantAppLaunch, isAndroidDevice } from "@/utils/mobileAppRedirect";
@@ -331,6 +332,11 @@ export function PartnerModal({
       // Ignored
     }
     setIsSubmitted(true);
+    trackEvent("generate_lead", {
+      lead_type: "partner_modal",
+      category,
+      city: city || "unspecified",
+    });
     onShowToast("Partner application submitted! Our team will contact you in 24h.");
   };
 
@@ -543,6 +549,10 @@ export function ContactModal({
       // Ignored
     }
     setSubmitted(true);
+    trackEvent("generate_lead", {
+      lead_type: "contact_modal",
+      inquiry_type: inquiryType,
+    });
     if (onSuccess) {
       onSuccess(`Thank you ${name}! Your inquiry for ${inquiryType.toUpperCase()} has been submitted.`);
     }
@@ -1026,6 +1036,7 @@ export function DownloadAppModal({
   const handleSendLink = (e: React.FormEvent) => {
     e.preventDefault();
     if (!phoneNumber) return;
+    trackEvent("download_app_click", { app_type: "customer", channel: "sms_link" });
     setLinkSent(true);
     onShowToast(`App download link sent to ${phoneNumber}!`);
     setTimeout(() => {
@@ -1060,7 +1071,10 @@ export function DownloadAppModal({
             href="https://apps.apple.com"
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => onShowToast("Redirecting to Apple App Store...")}
+            onClick={() => {
+              trackEvent("download_app_click", { app_type: "customer", store: "app_store" });
+              onShowToast("Redirecting to Apple App Store...");
+            }}
             className="flex items-center gap-3.5 p-4 rounded-2xl bg-white text-gray-950 border-2 border-zinc-200 hover:border-black transition-all shadow-sm hover:shadow-md hover:scale-[1.02] cursor-pointer group"
           >
             <IconApple className="w-8 h-8 text-gray-950 shrink-0 group-hover:scale-110 transition-transform" />
@@ -1080,6 +1094,7 @@ export function DownloadAppModal({
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => {
+              trackEvent("download_app_click", { app_type: "customer", store: "play_store" });
               if (isAndroidDevice()) {
                 e.preventDefault();
                 triggerInstantAppLaunch();

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { apiUrl } from "@/utils/api";
+import { trackEvent } from "@/utils/analytics";
 import { PageType, ModalType, B2BPartnerLead } from "@/types";
 
 // Clean, sharp vector outline icons (Strictly NO 3D, NO cartoon graphics)
@@ -257,6 +258,10 @@ export function B2BPartnerPage({
 
       setIsSubmitting(false);
       setSubmissionSuccess(true);
+      trackEvent("generate_lead", {
+        lead_type: "b2b_partner_registration",
+        city: formData.city || "unspecified",
+      });
       window.scrollTo({ top: 150, behavior: "smooth" });
     }
   };

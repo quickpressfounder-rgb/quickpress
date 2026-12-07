@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
+import { trackEvent } from "@/utils/analytics";
 import logoLight from "@/assets/quickpress-logo.png";
 
 // Clean, sharp vector outline icons (Strictly NO 3D icons, NO cartoon graphics, NO emojis)
@@ -233,6 +234,10 @@ export function ContactPage({
       }
 
       setSubmittedTicket(generatedTicket);
+      trackEvent("generate_lead", {
+        lead_type: "contact_page",
+        inquiry_type: payload.inquiryType || "general",
+      });
       setIsSubmitting(false);
     }
   };

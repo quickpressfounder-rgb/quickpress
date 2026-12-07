@@ -319,6 +319,34 @@
       }
     }
     </script>
+
+    <!-- Google tag (gtag.js) - QuickPress GA4 -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      (function () {
+        var analyticsDenied = false;
+        try {
+          var rawConsent = localStorage.getItem("quickpress_cookie_consent");
+          if (rawConsent) {
+            var parsedConsent = JSON.parse(rawConsent);
+            if (parsedConsent && parsedConsent.analytics === false) {
+              analyticsDenied = true;
+            }
+          }
+        } catch (e) {}
+        if (analyticsDenied) {
+          window["ga-disable-G-BJKRK9YGKP"] = true;
+        }
+        gtag("consent", "default", {
+          analytics_storage: analyticsDenied ? "denied" : "granted",
+          ad_storage: "denied"
+        });
+      })();
+      gtag("js", new Date());
+      gtag("config", "G-BJKRK9YGKP", { send_page_view: false });
+    </script>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-BJKRK9YGKP"></script>
   </head>
   <body>
     <div id="root"></div>

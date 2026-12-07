@@ -21,6 +21,7 @@ import {
 import { IPhone15OrderTracking } from "@/components/IPhone15OrderTracking";
 import { AreaUnavailableModal } from "@/components/AreaUnavailableModal";
 import { handleGetStartedRedirect } from "@/utils/storeRedirect";
+import { trackEvent } from "@/utils/analytics";
 import { triggerInstantAppLaunch, isAndroidDevice } from "@/utils/mobileAppRedirect";
 import customerLogo from "@/assets/quickpress-customer-logo.jpg";
 import partnerLogo from "@/assets/quickpress-partner-blue.png";
@@ -569,6 +570,7 @@ export function HomePage({
                   href="/apks/QuickPress-Customer.apk"
                   download="QuickPress-Customer.apk"
                   onClick={(e) => {
+                    trackEvent("download_app_click", { app_type: "customer", source: "hero_strip" });
                     if (isAndroidDevice()) {
                       e.preventDefault();
                       triggerInstantAppLaunch();
@@ -693,6 +695,7 @@ export function HomePage({
             {/* Card 3: captain fleet (Delivery Rider App) - Real Captain Logo */}
             <div
               onClick={() => {
+                trackEvent("download_app_click", { app_type: "captain", source: "home_ecosystem_card" });
                 const a = document.createElement("a");
                 a.href = "/apks/QuickPress-Captain.apk";
                 a.download = "QuickPress-Captain.apk";
@@ -998,7 +1001,10 @@ export function HomePage({
                 <a
                   href="/apks/QuickPress-Customer.apk"
                   download="QuickPress-Customer.apk"
-                  onClick={() => onShowToast("Downloading QuickPress Customer APK...")}
+                  onClick={() => {
+                    trackEvent("download_app_click", { app_type: "customer", source: "bottom_banner" });
+                    onShowToast("Downloading QuickPress Customer APK...");
+                  }}
                   className="px-5 py-2.5 rounded-2xl bg-black hover:bg-gray-900 text-white flex items-center gap-2.5 shadow-md hover:scale-105 transition-all cursor-pointer"
                 >
                   <IconApple className="w-5 h-5 text-white" />

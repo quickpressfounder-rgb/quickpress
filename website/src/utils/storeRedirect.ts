@@ -14,6 +14,7 @@ import {
   APP_STORE_CUSTOMER_URL,
   APK_CUSTOMER_DOWNLOAD_URL,
 } from "./mobileAppRedirect";
+import { trackEvent } from "./analytics";
 
 export const PLAY_STORE_URL = PLAY_STORE_CUSTOMER_URL;
 export const PLAY_STORE_PACKAGE_URL = PLAY_STORE_CUSTOMER_URL;
@@ -41,6 +42,10 @@ export function handleGetStartedRedirect(e?: React.SyntheticEvent | Event, subpa
 
   const isApple = isAppleDevice();
   const isAndroid = isAndroidDevice();
+  trackEvent("get_started_click", {
+    platform: isApple ? "ios" : isAndroid ? "android" : "desktop",
+    subpath: subpath || "home",
+  });
 
   if (isApple || isAndroid) {
     // Instant Native App Launch (0.0002 ms) - never sends to Google Play if APK is installed!

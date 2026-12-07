@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { PageType } from "@/types";
 import { IconCookie, IconClose } from "@/components/Icons";
+import { syncAnalyticsConsent } from "@/utils/analytics";
 
 export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => void }) {
   const [isVisible, setIsVisible] = useState(false);
@@ -23,6 +24,7 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
       "quickpress_cookie_consent",
       JSON.stringify({ essential: true, functional: true, analytics: true, timestamp: new Date().toISOString() })
     );
+    syncAnalyticsConsent(true);
     setIsVisible(false);
   };
 
@@ -31,6 +33,7 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
       "quickpress_cookie_consent",
       JSON.stringify({ essential: true, functional: false, analytics: false, timestamp: new Date().toISOString() })
     );
+    syncAnalyticsConsent(false);
     setIsVisible(false);
   };
 
@@ -39,6 +42,7 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
       "quickpress_cookie_consent",
       JSON.stringify({ ...preferences, essential: true, timestamp: new Date().toISOString() })
     );
+    syncAnalyticsConsent(preferences.analytics);
     setIsVisible(false);
   };
 
