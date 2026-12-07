@@ -56,6 +56,11 @@
         </service>
 
         <service
+            android:name=".CaptainLocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <service
             android:name=".QuickPressFirebaseService"
             android:exported="false">
             <intent-filter>

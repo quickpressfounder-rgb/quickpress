@@ -412,7 +412,13 @@ async def push_rider_location(
 
     rider_id = body.riderId or await rider_profile_repository.resolve_rider_id(user)
     effective_order_id = body.orderId
-    if not effective_order_id:
+    active_order: Optional[Dict[str, Any]] = None
+    if effective_order_id:
+        active_order = await database.find_one(
+            "customer_orders",
+            {"$or": [{"_id": effective_order_id}, {"id": effective_order_id}, {"code": effective_order_id}]},
+        )
+    else:
         active_order = await database.find_one(
             "customer_orders",
             {
@@ -435,6 +441,21 @@ async def push_rider_location(
         if active_order:
             effective_order_id = str(active_order.get("_id") or active_order.get("id"))
 
+    live_eta = None
+    if active_order is not None:
+        live_eta = await maps.compute_order_live_eta(
+            active_order,
+            body.latitude,
+            body.longitude,
+            supplied_eta_mins=body.etaMinutes,
+            supplied_distance_km=body.remainingDistanceKm,
+        )
+
+    eta_mins_val = live_eta["etaMinutes"] if live_eta else body.etaMinutes
+    rem_dist_val = live_eta["remainingDistanceKm"] if live_eta else body.remainingDistanceKm
+    eta_source_val = live_eta.get("etaSource") if live_eta else None
+    now_iso = _now()
+
     document = {
         "_id": f"rider:{rider_id}",
         "kind": "rider",
@@ -444,10 +465,28 @@ async def push_rider_location(
         "orderId": effective_order_id,
         "heading": body.heading,
         "speedKmph": body.speedKmph,
+        "etaMinutes": eta_mins_val,
+        "remainingDistanceKm": rem_dist_val,
+        "etaSource": eta_source_val,
         "status": "on-trip" if effective_order_id else "online",
-        "updatedAt": _now(),
+        "updatedAt": now_iso,
     }
     await database.update(LIVE_LOCATIONS, {"_id": document["_id"]}, document, upsert=True)
+
+    # Persist live ETA on active order so Customer/Partner REST polling sees it too
+    if active_order is not None and live_eta is not None:
+        try:
+            await database.update(
+                "customer_orders",
+                {"_id": active_order["_id"]},
+                {
+                    "etaMinutes": eta_mins_val,
+                    "remainingDistanceKm": rem_dist_val,
+                    "etaUpdatedAt": now_iso,
+                },
+            )
+        except Exception:
+            pass
 
     # Sync into rider_profiles
     try:
@@ -461,14 +500,14 @@ async def push_rider_location(
                 "longitude": body.longitude,
                 "heading": body.heading,
                 "speedKmph": body.speedKmph,
-                "lastLocationAt": _now(),
+                "lastLocationAt": now_iso,
             },
         )
     except Exception:
         pass
 
     try:
-        from app.services.socket_service import broadcast_rider_location
+        from app.services.socket_service import broadcast_rider_location, sio
         await broadcast_rider_location(
             rider_id=str(rider_id),
             latitude=body.latitude,
@@ -476,7 +515,24 @@ async def push_rider_location(
             heading=body.heading,
             speed_kmph=body.speedKmph,
             order_id=effective_order_id,
+            eta_mins=eta_mins_val,
         )
+        if effective_order_id and eta_mins_val is not None:
+            eta_evt = {
+                "orderId": effective_order_id,
+                "riderId": str(rider_id),
+                "etaMinutes": eta_mins_val,
+                "remainingDistanceKm": rem_dist_val,
+                "updatedAt": now_iso,
+            }
+            await sio.emit("order:eta_updated", eta_evt, room=f"order:{effective_order_id}")
+            if active_order:
+                u_id = str(active_order.get("userId") or "")
+                p_id = str(active_order.get("partnerId") or (active_order.get("partner") or {}).get("id") or "")
+                if u_id:
+                    await sio.emit("order:eta_updated", eta_evt, room=f"customer:{u_id}")
+                if p_id:
+                    await sio.emit("order:eta_updated", eta_evt, room=f"partner:{p_id}")
     except Exception:
         pass
     return LiveLocation(
@@ -488,8 +544,11 @@ async def push_rider_location(
         heading=body.heading,
         speedKmph=body.speedKmph,
         orderId=effective_order_id,
+        etaMinutes=eta_mins_val,
+        remainingDistanceKm=rem_dist_val,
+        etaSource=eta_source_val,
         status=document.get("status"),
-        updatedAt=document.get("updatedAt"),
+        updatedAt=now_iso,
     )
 
 
@@ -532,6 +591,9 @@ async def read_rider_location(rider_id: str):
         heading=float(document["heading"]) if document.get("heading") is not None else None,
         speedKmph=float(document["speedKmph"]) if document.get("speedKmph") is not None else None,
         orderId=document.get("orderId"),
+        etaMinutes=int(document["etaMinutes"]) if document.get("etaMinutes") is not None else None,
+        remainingDistanceKm=float(document["remainingDistanceKm"]) if document.get("remainingDistanceKm") is not None else None,
+        etaSource=document.get("etaSource"),
         status=document.get("status"),
         updatedAt=document.get("updatedAt"),
     )

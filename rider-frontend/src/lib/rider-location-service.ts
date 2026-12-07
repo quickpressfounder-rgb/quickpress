@@ -10,6 +10,7 @@
  */
 
 import { pushRiderLocation } from "@/api/rider/rider-dashboard-api";
+import { pushLiveRiderLocation } from "@/api/core/maps-api";
 import { emitRiderLocation } from "@/lib/rider-socket";
 
 export interface RiderLocationData {
@@ -63,6 +64,9 @@ class RiderLocationEngine {
   private lastUiNotifyTime = 0;
   private pendingRaf: number | null = null;
 
+  private nativeLocationHandler: ((ev: Event) => void) | null = null;
+  private liveEtaOverride: { etaMinutes: number; remainingDistanceKm: number; updatedAtMs: number } | null = null;
+
   public static getInstance(): RiderLocationEngine {
     if (!RiderLocationEngine.instance) {
       RiderLocationEngine.instance = new RiderLocationEngine();
@@ -72,12 +76,27 @@ class RiderLocationEngine {
 
   public setOnline(online: boolean) {
     this.isOnline = online;
+    const bridge = typeof window !== "undefined" ? (window as any).QuickPressRiderBridge : null;
     if (online) {
       this.startWatching();
+      try {
+        bridge?.startBackgroundLocation?.();
+      } catch {}
     } else {
       this.currentData.isTracking = false;
       this.scheduleUiNotify();
+      try {
+        bridge?.stopBackgroundLocation?.();
+      } catch {}
     }
+  }
+
+  public reportNavEta(etaMinutes: number, remainingDistanceKm: number) {
+    this.liveEtaOverride = {
+      etaMinutes: Math.max(0, Math.round(etaMinutes)),
+      remainingDistanceKm: Number(Math.max(0, remainingDistanceKm).toFixed(2)),
+      updatedAtMs: Date.now(),
+    };
   }
 
   public setActiveOrder(orderId: string | null, orderCode?: string | null) {
@@ -90,14 +109,24 @@ class RiderLocationEngine {
 
   public forceEmitLocation(orderId?: string, orderCode?: string) {
     if (this.currentData.lat && this.currentData.lng) {
-      emitRiderLocation({
+      const payload: {
+        lat: number;
+        lng: number;
+        orderId?: string;
+        orderCode?: string;
+        heading?: number;
+        speed?: number;
+      } = {
         lat: this.currentData.lat,
         lng: this.currentData.lng,
-        orderId: orderId || this.activeOrderId || undefined,
-        orderCode: orderCode || this.activeOrderCode || undefined,
-        heading: this.currentData.heading ?? undefined,
-        speed: this.currentData.speed ?? undefined,
-      });
+      };
+      const effId = orderId || this.activeOrderId;
+      const effCode = orderCode || this.activeOrderCode;
+      if (effId) payload.orderId = effId;
+      if (effCode) payload.orderCode = effCode;
+      if (this.currentData.heading !== null) payload.heading = this.currentData.heading;
+      if (this.currentData.speed !== null) payload.speed = this.currentData.speed;
+      emitRiderLocation(payload);
     }
   }
 
@@ -123,7 +152,28 @@ class RiderLocationEngine {
   }
 
   private startWatching() {
-    if (typeof window === "undefined" || !("geolocation" in navigator)) return;
+    if (typeof window === "undefined") return;
+
+    // 0. Attach Native Android Foreground GPS listener if inside APK
+    if (!this.nativeLocationHandler) {
+      this.nativeLocationHandler = (ev: Event) => {
+        const detail = (ev as CustomEvent)?.detail;
+        if (!detail || typeof detail.lat !== "number" || typeof detail.lng !== "number") return;
+        this.handleRawPosition({
+          coords: {
+            latitude: detail.lat,
+            longitude: detail.lng,
+            speed: typeof detail.speed === "number" ? detail.speed : null,
+            heading: typeof detail.heading === "number" ? detail.heading : null,
+            accuracy: typeof detail.accuracy === "number" ? detail.accuracy : 12,
+            isFromMockProvider: Boolean(detail.isMock),
+          },
+        } as unknown as GeolocationPosition);
+      };
+      window.addEventListener("qp:native-location", this.nativeLocationHandler);
+    }
+
+    if (!("geolocation" in navigator)) return;
     if (this.watchId !== null) return;
 
     try {
@@ -150,6 +200,10 @@ class RiderLocationEngine {
   }
 
   private stopWatching() {
+    if (typeof window !== "undefined" && this.nativeLocationHandler) {
+      window.removeEventListener("qp:native-location", this.nativeLocationHandler);
+      this.nativeLocationHandler = null;
+    }
     if (this.watchId !== null && typeof navigator !== "undefined" && navigator.geolocation) {
       navigator.geolocation.clearWatch(this.watchId);
       this.watchId = null;
@@ -197,14 +251,22 @@ class RiderLocationEngine {
     // 2. Throttled Socket.IO broadcast during active delivery (max once per 3000ms)
     if (this.activeOrderId && now - this.lastSocketEmitTime >= 3000) {
       this.lastSocketEmitTime = now;
-      emitRiderLocation({
+      const sockPayload: {
+        lat: number;
+        lng: number;
+        orderId?: string;
+        orderCode?: string;
+        heading?: number;
+        speed?: number;
+      } = {
         lat: latitude,
         lng: longitude,
         orderId: this.activeOrderId,
-        orderCode: this.activeOrderCode || undefined,
-        heading: heading ?? undefined,
-        speed: speed ?? undefined,
-      });
+      };
+      if (this.activeOrderCode) sockPayload.orderCode = this.activeOrderCode;
+      if (heading !== null) sockPayload.heading = heading;
+      if (speed !== null) sockPayload.speed = speed;
+      emitRiderLocation(sockPayload);
     }
 
     // 3. Throttled HTTP backend ping (max once per 12s, or when moved > 25m)
@@ -225,10 +287,26 @@ class RiderLocationEngine {
 
       void pushRiderLocation(latitude, longitude, {
         isMock,
-        heading: heading ?? undefined,
-        speed: speed ?? undefined,
-        accuracy: accuracy ?? undefined,
+        heading,
+        speed,
+        accuracy,
       }).catch(() => undefined);
+
+      if (!isMock && this.activeOrderId) {
+        const freshNav =
+          this.liveEtaOverride && now - this.liveEtaOverride.updatedAtMs < 25000
+            ? this.liveEtaOverride
+            : null;
+        void pushLiveRiderLocation({
+          latitude,
+          longitude,
+          orderId: this.activeOrderId,
+          heading: heading ?? undefined,
+          speedKmph: speed !== null && speed >= 0 ? Number((speed * 3.6).toFixed(1)) : undefined,
+          etaMinutes: freshNav ? freshNav.etaMinutes : undefined,
+          remainingDistanceKm: freshNav ? freshNav.remainingDistanceKm : undefined,
+        }).catch(() => undefined);
+      }
     }
   }
 

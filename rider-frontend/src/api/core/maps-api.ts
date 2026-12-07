@@ -97,6 +97,9 @@ export type LiveLocation = {
   latitude: number;
   longitude: number;
   orderId?: string | null;
+  etaMinutes?: number | null;
+  remainingDistanceKm?: number | null;
+  etaSource?: string | null;
   status?: string | null;
   updatedAt?: string | null;
 };
@@ -172,13 +175,15 @@ export const checkDeliveryArea = (input: {
   partnerId?: string | undefined;
 }) => apiPostJson<DeliveryAreaResult>(MAPS_API_ENDPOINTS.deliveryArea, input);
 
-/** POST /api/maps/live/rider — push the rider's current GPS fix. */
+/** POST /api/maps/live/rider — push the rider's current GPS fix + optional live ETA. */
 export const pushLiveRiderLocation = (update: {
   latitude: number;
   longitude: number;
   orderId?: string | undefined;
   heading?: number | undefined;
   speedKmph?: number | undefined;
+  etaMinutes?: number | undefined;
+  remainingDistanceKm?: number | undefined;
 }) => apiPostJson<LiveLocation>(MAPS_API_ENDPOINTS.liveRider, update);
 
 /** GET /api/maps/live/rider/{riderId} */

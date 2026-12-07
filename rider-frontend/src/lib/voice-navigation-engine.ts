@@ -33,11 +33,12 @@ export type NavigationStep = {
 export type VoiceLanguage = "hi-IN" | "en-IN" | "en-US";
 
 export interface RouteNavigationResult {
-  coordinates: [number, number][]; // [lat, lng][] for Leaflet
+  coordinates: [number, number][]; // [lat, lng][] for Leaflet / Google Maps
   steps: NavigationStep[];
   totalDistanceKm: number;
   totalDistanceMeters: number;
   totalDurationMins: number;
+  trafficDelayMinutes?: number;
   source: "google" | "osrm" | "synthesized";
 }
 
@@ -90,8 +91,13 @@ class VoiceNavigationEngine {
 
   public setMuted(muted: boolean) {
     this.isMuted = muted;
-    if (muted && this.synth) {
-      this.synth.cancel();
+    if (muted) {
+      try {
+        (window as any)?.QuickPressRiderBridge?.stopNavigationSpeech?.();
+      } catch {}
+      if (this.synth) {
+        this.synth.cancel();
+      }
     }
   }
 
@@ -105,10 +111,11 @@ class VoiceNavigationEngine {
   }
 
   /**
-   * Speak instruction with debounce to avoid spamming the rider
+   * Speak instruction prioritizing Android Native TextToSpeech (clean Hindi/English)
+   * with Web SpeechSynthesis fallback for browsers.
    */
   public speak(text: string, force: boolean = false) {
-    if (this.isMuted || !this.synth) return;
+    if (this.isMuted || !text) return;
 
     const now = Date.now();
     // Do not repeat the exact same sentence within 7 seconds unless forced
@@ -119,6 +126,15 @@ class VoiceNavigationEngine {
     this.lastSpokenText = text;
     this.lastSpokenTime = now;
 
+    try {
+      const bridge = typeof window !== "undefined" ? (window as any).QuickPressRiderBridge : null;
+      if (bridge && typeof bridge.speakNavigation === "function") {
+        bridge.speakNavigation(text, this.currentLanguage);
+        return;
+      }
+    } catch {}
+
+    if (!this.synth) return;
     try {
       this.synth.cancel(); // Stop any previous speech immediately for timely turn guidance
 
@@ -153,17 +169,21 @@ class VoiceNavigationEngine {
     instruction: string;
     instructionHi: string;
     instructionEn: string;
+    nextTurnText?: string | undefined;
+    nextTurnManeuver?: ManeuverType | undefined;
     isArrived: boolean;
-    streetName?: string;
+    streetName?: string | undefined;
   } {
     const distKm = getDistanceKm(riderPos.lat, riderPos.lng, destPos.lat, destPos.lng);
     const distMeters = Math.round(distKm * 1000);
-    const etaMins = Math.max(1, Math.round((distKm / 24) * 60)); // 24 km/h bike speed
+    const etaMins = distMeters <= 35 ? 0 : Math.max(1, Math.round((distKm / 24) * 60)); // 24 km/h bike speed
 
     const isHi = this.currentLanguage.startsWith("hi");
     let maneuver: ManeuverType = "straight";
     let instructionHi = "Seedhe chalein";
     let instructionEn = "Continue straight";
+    let nextTurnText: string | undefined = undefined;
+    let nextTurnManeuver: ManeuverType | undefined = undefined;
     let streetName: string | undefined = undefined;
     let isArrived = false;
 
@@ -177,44 +197,48 @@ class VoiceNavigationEngine {
     }
     // 2. Check closest upcoming step maneuver if steps are available
     else if (steps && steps.length > 0) {
-      // Find the first step that is ahead of the rider (> 20 meters away)
-      let nextStep: NavigationStep | null = null;
+      let nextStepIdx = -1;
       let nextStepDist = Infinity;
 
-      for (const step of steps) {
+      for (let i = 0; i < steps.length; i++) {
+        const step = steps[i];
+        if (!step) continue;
         const d = Math.round(getDistanceKm(riderPos.lat, riderPos.lng, step.coordinate.lat, step.coordinate.lng) * 1000);
         if (d > 20 && d < nextStepDist) {
           nextStepDist = d;
-          nextStep = step;
+          nextStepIdx = i;
         }
       }
 
-      if (nextStep && nextStepDist <= 350) {
+      const nextStep = nextStepIdx >= 0 ? steps[nextStepIdx] : null;
+      const followingStep = nextStepIdx >= 0 && nextStepIdx + 1 < steps.length ? steps[nextStepIdx + 1] : null;
+      if (followingStep) {
+        nextTurnManeuver = followingStep.maneuver;
+        nextTurnText = isHi ? followingStep.instructionHi : followingStep.instructionEn;
+      }
+
+      if (nextStep && nextStepDist <= 400) {
         maneuver = nextStep.maneuver;
         streetName = nextStep.streetName;
 
         if (nextStepDist <= 60) {
-          // Immediate turn cue
           const turnWord = getTurnWord(maneuver, true);
           instructionHi = `${turnWord} karein`;
           instructionEn = `${getTurnWord(maneuver, false)}`;
           this.speak(isHi ? instructionHi : instructionEn);
         } else {
-          // Upcoming turn cue (e.g. In 200m turn left)
           instructionHi = `${nextStepDist} meter aage ${getTurnWord(maneuver, true)}`;
           instructionEn = `In ${nextStepDist} meters, ${getTurnWord(maneuver, false)}`;
-          if (nextStepDist === 150 || nextStepDist === 200 || nextStepDist === 300) {
+          if (nextStepDist <= 220 && nextStepDist >= 180) {
             this.speak(isHi ? instructionHi : instructionEn);
           }
         }
       } else {
-        // Continue along route
         maneuver = "straight";
         instructionHi = `${distMeters > 1000 ? `${distKm} km` : `${distMeters} m`} seedhe chalein`;
         instructionEn = `Continue straight for ${distMeters > 1000 ? `${distKm} km` : `${distMeters} m`}`;
       }
     } else {
-      // Fallback heuristics based on raw distance
       if (distMeters <= 150) {
         maneuver = "slight-right";
         instructionHi = `150 meter me ${targetName} aapke samne hoga`;
@@ -239,6 +263,8 @@ class VoiceNavigationEngine {
       instruction: isHi ? instructionHi : instructionEn,
       instructionHi,
       instructionEn,
+      nextTurnText,
+      nextTurnManeuver,
       isArrived,
       streetName,
     };
@@ -297,7 +323,7 @@ export async function fetchStreetRoute(
         const coords: [number, number][] = decoded.map((p) => [p.latitude, p.longitude]);
         const steps: NavigationStep[] = (googleRes.steps || []).map((st, idx) => {
           const maneuver = parseManeuver(st.maneuver);
-          const pt = coords[Math.min(coords.length - 1, Math.round((idx / Math.max(1, googleRes.steps.length)) * coords.length))];
+          const pt = coords[Math.min(coords.length - 1, Math.round((idx / Math.max(1, googleRes.steps.length)) * coords.length))] ?? [origin.lat, origin.lng];
           return {
             id: `google_step_${idx}`,
             maneuver,
@@ -314,6 +340,7 @@ export async function fetchStreetRoute(
           totalDistanceKm: googleRes.distanceKm || straightDistKm,
           totalDistanceMeters: googleRes.distanceMeters || straightDistM,
           totalDurationMins: googleRes.etaMinutes || Math.max(1, Math.round((straightDistKm / 24) * 60)),
+          trafficDelayMinutes: googleRes.trafficDelayMinutes || 0,
           source: "google",
         };
       }
@@ -346,6 +373,7 @@ export async function fetchStreetRoute(
             const mType = parseOsrmManeuver(st.maneuver?.type, st.maneuver?.modifier);
             const street = st.name || "Street";
             const stepLoc = st.maneuver?.location;
+            const fallbackCoord = coords[0] ?? [origin.lat, origin.lng];
             steps.push({
               id: `osrm_step_${idx}`,
               maneuver: mType,
@@ -353,7 +381,7 @@ export async function fetchStreetRoute(
               instructionHi: buildHindiStep(mType, street, Math.round(st.distance)),
               distanceMeters: Math.round(st.distance),
               streetName: street,
-              coordinate: stepLoc ? { lat: stepLoc[1], lng: stepLoc[0] } : { lat: coords[0][0], lng: coords[0][1] },
+              coordinate: stepLoc ? { lat: stepLoc[1], lng: stepLoc[0] } : { lat: fallbackCoord[0], lng: fallbackCoord[1] },
             });
           });
         }
@@ -565,6 +593,43 @@ export function calculateBearing(
     Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
   const brng = toDeg(Math.atan2(y, x));
   return Math.round((brng + 360) % 360);
+}
+
+// Calculate minimum perpendicular distance in meters from point to polyline for Off-Route detection
+export function distancePointToPolylineMeters(
+  point: { lat: number; lng: number },
+  polyline: [number, number][]
+): number {
+  if (!polyline || polyline.length === 0) return 0;
+  const firstPt = polyline[0];
+  if (!firstPt) return 0;
+  if (polyline.length === 1) {
+    return Math.round(getDistanceKm(point.lat, point.lng, firstPt[0], firstPt[1]) * 1000);
+  }
+  const cosLat = Math.cos((point.lat * Math.PI) / 180);
+  const toXY = (lat: number, lng: number) => ({
+    x: lng * 111320 * cosLat,
+    y: lat * 110540,
+  });
+  const p = toXY(point.lat, point.lng);
+  let minMeters = Infinity;
+
+  for (let i = 0; i < polyline.length - 1; i++) {
+    const pA = polyline[i];
+    const pB = polyline[i + 1];
+    if (!pA || !pB) continue;
+    const a = toXY(pA[0], pA[1]);
+    const b = toXY(pB[0], pB[1]);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+    const projX = a.x + t * dx;
+    const projY = a.y + t * dy;
+    const dist = Math.hypot(p.x - projX, p.y - projY);
+    if (dist < minMeters) minMeters = dist;
+  }
+  return Math.round(minMeters);
 }
 
 // Global Singleton Instance

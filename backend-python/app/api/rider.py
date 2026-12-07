@@ -2126,29 +2126,45 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
             o_code = str(ord_doc.get("orderCode") or ord_doc.get("code") or "")
             u_id = str(ord_doc.get("userId") or (ord_doc.get("customer") or {}).get("id") or "")
             p_id = str((ord_doc.get("partner") or {}).get("id") or ord_doc.get("partnerId") or "")
-            
-            # Persist latest live GPS to the order document
+
+            from app.core.maps import compute_order_live_eta
+            live_eta = await compute_order_live_eta(ord_doc, lat_f, lng_f)
+            eta_mins_val = live_eta["etaMinutes"] if live_eta else None
+            rem_dist_val = live_eta["remainingDistanceKm"] if live_eta else None
+
+            # Persist latest live GPS & ETA to the order document
             try:
-                await database.update(
-                    lifecycle.ORDERS,
-                    {"_id": ord_doc["_id"]},
-                    {
-                        "riderLocation": {
-                            "lat": lat_f,
-                            "lng": lng_f,
-                            "latitude": lat_f,
-                            "longitude": lng_f,
-                            "heading": heading,
-                            "speed": speed,
-                            "updatedAt": now_iso,
-                        },
-                        "rider.latitude": lat_f,
-                        "rider.longitude": lng_f,
-                        "rider.location": {"latitude": lat_f, "longitude": lng_f},
+                order_upd: Dict[str, Any] = {
+                    "riderLocation": {
+                        "lat": lat_f,
+                        "lng": lng_f,
+                        "latitude": lat_f,
+                        "longitude": lng_f,
+                        "heading": heading,
+                        "speed": speed,
+                        "updatedAt": now_iso,
                     },
-                )
+                    "rider.latitude": lat_f,
+                    "rider.longitude": lng_f,
+                    "rider.location": {"latitude": lat_f, "longitude": lng_f},
+                }
+                if eta_mins_val is not None:
+                    order_upd["etaMinutes"] = eta_mins_val
+                    order_upd["remainingDistanceKm"] = rem_dist_val
+                    order_upd["etaUpdatedAt"] = now_iso
+                await database.update(lifecycle.ORDERS, {"_id": ord_doc["_id"]}, order_upd)
             except Exception:
                 pass
+
+            if eta_mins_val is not None:
+                try:
+                    await database.update(
+                        "live_locations",
+                        {"_id": f"rider:{rider_id}"},
+                        {"orderId": o_id or o_code, "etaMinutes": eta_mins_val, "remainingDistanceKm": rem_dist_val, "status": "on-trip"},
+                    )
+                except Exception:
+                    pass
 
             loc_payload = {
                 "riderId": rider_id,
@@ -2163,6 +2179,8 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
                 "heading": heading,
                 "speed": speed,
                 "accuracy": accuracy,
+                "etaMinutes": eta_mins_val,
+                "remainingDistanceKm": rem_dist_val,
                 "at": now_iso,
                 "updatedAt": now_iso,
             }
@@ -2181,6 +2199,15 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
                 await sio.emit(EVENT_LOCATION_UPDATED, loc_payload, room=r_name)
                 await sio.emit("captain_location_update", loc_payload, room=r_name)
                 await sio.emit("rider.location", loc_payload, room=r_name)
+                if eta_mins_val is not None:
+                    await sio.emit("order:eta_updated", {
+                        "orderId": o_id or o_code,
+                        "orderCode": o_code or o_id,
+                        "riderId": rider_id,
+                        "etaMinutes": eta_mins_val,
+                        "remainingDistanceKm": rem_dist_val,
+                        "updatedAt": now_iso,
+                    }, room=r_name)
         
         telemetry_payload = {
             "riderId": rider_id,

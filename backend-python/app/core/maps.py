@@ -645,3 +645,113 @@ def haversine_km(a: Tuple[float, float], b: Tuple[float, float]) -> float:
     d_lat, d_lon = lat2 - lat1, lon2 - lon1
     h = math.sin(d_lat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(d_lon / 2) ** 2
     return round(2 * 6371.0088 * math.asin(math.sqrt(h)), 3)
+
+
+_ORDER_ETA_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
+def _extract_order_target_coords(order_doc: Dict[str, Any]) -> Optional[Tuple[float, float]]:
+    """Resolve current leg target coordinates (customer address vs partner store) from order state."""
+    st = str(order_doc.get("status") or "").lower()
+    is_to_store = st in {"picked_up", "in_transit_store", "arriving_store", "at_partner"}
+    if is_to_store:
+        p = order_doc.get("partner") or {}
+        lat = p.get("latitude") or p.get("lat") or order_doc.get("partnerLat")
+        lng = p.get("longitude") or p.get("lng") or order_doc.get("partnerLng")
+        if lat is not None and lng is not None:
+            return (float(lat), float(lng))
+
+    addr = order_doc.get("deliveryAddress") if st in {"delivery_rider_assigned", "delivery_rider_accepted", "out_for_delivery"} else None
+    if not isinstance(addr, dict) or (addr.get("latitude") is None and addr.get("lat") is None):
+        addr = order_doc.get("address") or order_doc.get("pickupAddress") or {}
+    if isinstance(addr, dict):
+        lat = addr.get("latitude") or addr.get("lat")
+        lng = addr.get("longitude") or addr.get("lng")
+        if lat is not None and lng is not None:
+            return (float(lat), float(lng))
+    lat = order_doc.get("customerLat") or order_doc.get("pickupLat")
+    lng = order_doc.get("customerLng") or order_doc.get("pickupLng")
+    if lat is not None and lng is not None:
+        return (float(lat), float(lng))
+    return None
+
+
+async def compute_order_live_eta(
+    order_doc: Dict[str, Any],
+    rider_lat: float,
+    rider_lng: float,
+    *,
+    supplied_eta_mins: Optional[int] = None,
+    supplied_distance_km: Optional[float] = None,
+) -> Optional[Dict[str, Any]]:
+    """Compute throttled traffic-aware TWO_WHEELER ETA and distance for an active rider leg."""
+    import time
+
+    target = _extract_order_target_coords(order_doc)
+    if target is None:
+        if supplied_eta_mins is not None:
+            return {
+                "etaMinutes": max(0, int(supplied_eta_mins)),
+                "remainingDistanceKm": round(float(supplied_distance_km or 0.0), 2),
+                "trafficDelayMinutes": 0,
+                "etaSource": "rider_nav",
+            }
+        return None
+
+    t_lat, t_lng = target
+    order_key = str(order_doc.get("_id") or order_doc.get("id") or "ord")
+    cache_key = f"{order_key}:{t_lat:.4f},{t_lng:.4f}"
+    now_ts = time.monotonic()
+
+    if supplied_eta_mins is not None and supplied_distance_km is not None:
+        eta_val = max(0, int(supplied_eta_mins))
+        dist_val = round(max(0.0, float(supplied_distance_km)), 2)
+        _ORDER_ETA_CACHE[cache_key] = {
+            "ts": now_ts,
+            "origin": (rider_lat, rider_lng),
+            "etaMinutes": eta_val,
+            "remainingDistanceKm": dist_val,
+            "trafficDelayMinutes": 0,
+            "etaSource": "rider_nav",
+        }
+        return _ORDER_ETA_CACHE[cache_key]
+
+    cached = _ORDER_ETA_CACHE.get(cache_key)
+    if cached:
+        moved_km = haversine_km(cached["origin"], (rider_lat, rider_lng))
+        age_sec = now_ts - float(cached.get("ts") or 0)
+        if age_sec < 20.0 and moved_km < 0.15:
+            direct_km = haversine_km((rider_lat, rider_lng), target)
+            return {
+                "etaMinutes": max(1, min(int(cached["etaMinutes"]), max(1, round((direct_km / 24.0) * 60)))) if direct_km < float(cached["remainingDistanceKm"]) else int(cached["etaMinutes"]),
+                "remainingDistanceKm": round(min(float(cached["remainingDistanceKm"]), max(direct_km, 0.05)), 2),
+                "trafficDelayMinutes": int(cached.get("trafficDelayMinutes") or 0),
+                "etaSource": str(cached.get("etaSource") or "google_routes"),
+            }
+
+    try:
+        route_res = await compute_route((rider_lat, rider_lng), (t_lat, t_lng), travel_mode="TWO_WHEELER")
+        dist_km = round(float(route_res.get("distanceKm") or haversine_km((rider_lat, rider_lng), target)), 2)
+        eta_mins = 0 if dist_km <= 0.04 else max(1, int(route_res.get("etaMinutes") or 1))
+        entry = {
+            "ts": now_ts,
+            "origin": (rider_lat, rider_lng),
+            "etaMinutes": eta_mins,
+            "remainingDistanceKm": dist_km,
+            "trafficDelayMinutes": int(route_res.get("trafficDelayMinutes") or 0),
+            "etaSource": "google_routes",
+        }
+    except Exception:
+        dist_km = round(haversine_km((rider_lat, rider_lng), target), 2)
+        eta_mins = 0 if dist_km <= 0.04 else max(1, round((dist_km / 24.0) * 60))
+        entry = {
+            "ts": now_ts,
+            "origin": (rider_lat, rider_lng),
+            "etaMinutes": eta_mins,
+            "remainingDistanceKm": dist_km,
+            "trafficDelayMinutes": 0,
+            "etaSource": "haversine",
+        }
+
+    _ORDER_ETA_CACHE[cache_key] = entry
+    return entry

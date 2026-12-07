@@ -1,8 +1,35 @@
 # QuickPress — Engineering Work History
 
+## Session: December 7, 2026 (Part 148)
+
+### In-App Map Navigation System, Android Native Background GPS & TTS, and Real-Time Traffic ETA Sync
+
+1. **Backend Traffic-Aware Live ETA Engine (`backend-python/app/core/maps.py`, `api/maps.py`, `api/rider.py`, `models/maps.py`):**
+   - Added `compute_order_live_eta()` using throttled Google Routes v2 (`TWO_WHEELER`, `TRAFFIC_AWARE`) per active order leg (customer pickup, store drop, customer delivery) with Haversine displacement smoothing and rider-supplied nav ETA override.
+   - Updated both `POST /api/maps/live/rider` (`maps.py`) and `POST /api/rider/location` (`rider.py`) to persist `etaMinutes` & `remainingDistanceKm` on `live_locations` and `customer_orders`, pass `eta_mins` into `broadcast_rider_location()`, and broadcast `order:eta_updated` over Socket.IO to `order:{id}`, `customer:{id}`, `partner:{id}`, and `admins`.
+   - Exposed `etaMinutes`, `remainingDistanceKm`, and `etaSource` on `GET /api/maps/live/rider/{rider_id}`.
+
+2. **Android Native Background GPS Service & Hindi/English Voice TTS (`rider-frontend/android/`):**
+   - Added `CaptainLocationService.java` (`foregroundServiceType="location"` declared in `AndroidManifest.xml`) streaming real GPS updates (`GPS_PROVIDER` + `NETWORK_PROVIDER`, mock-location flag, bearing, speed) into the WebView via `qp:native-location` even when minimized or screen-locked.
+   - Added native Android `TextToSpeech` (`speakNavigation`, `stopNavigationSpeech`) and `startBackgroundLocation()` / `stopBackgroundLocation()` methods to `QuickPressRiderBridge` in `MainActivity.java`.
+
+3. **Rider Navigation HUD, Off-Route Re-Routing & Real Road ETA (`rider-frontend/src/`):**
+   - Updated `rider-location-service.ts` to auto-start/stop Android background GPS when going online/offline, listen to `qp:native-location`, and sync live nav ETA via `/api/maps/live/rider`.
+   - Updated `voice-navigation-engine.ts` with native Android TTS priority (`speakNavigation`) + Web Speech fallback, `distancePointToPolylineMeters()` off-route detection (`>40m`), and `"Then ..."` next turn instructions.
+   - Upgraded `LiveDeliveryMap.tsx` to use real road distance & duration returned by `fetchStreetRoute()` and upgraded `InAppVoiceNavigationModal.tsx` with Google Maps JS SDK + `TrafficLayer` priority (Leaflet fallback), clean top turn banner (`HI | EN`, mute, traffic toggle, `Re-routing` badge), live speedometer, arrival clock, and smooth heading arrow.
+
+4. **Customer Real-Time ETA Sync (`customer-frontend/src/`):**
+   - Updated `use-customer-realtime.ts` and `routes/track.$orderId.tsx` to update `eta` live from both `order:eta_updated` / `location` Socket.IO pushes and the 5-second `/api/maps/live/rider/{riderId}` polling fallback.
+
+5. **Verification:**
+   - Added & passed `backend-python/tests/test_live_eta_navigation.py` alongside support pytests (`4 passed in 4.34s`).
+   - Verified Android Java compilation (`./gradlew compileDebugJavaWithJavac` OK), zero TypeScript errors across modified nav/ETA files, and clean Vite + Nitro production builds for both `rider-frontend` and `customer-frontend`.
+
+---
+
 ## Session: December 7, 2026 (Part 147)
 
-### Rider Help Center, Issue Categories, Live Ticket Chat & Admin-Only Resolve Upgrade
+### Rider Help Center, Issue Categories, Live Ticket Chat & Admin-Only Resolve Upgrade (`f1e5bb33`)
 
 1. **Upgraded Clean Rider Help Center UI (`rider-frontend/src/screens/CaptainHelpScreen.tsx`, `CaptainSupportModal.tsx`, `rider-support-api.ts`):**
    - Removed the fake keyword-matching AI bot tab, AI icons (`Bot`), and clutter descriptions/badges; standardized to 3 fast tabs: `Quick Help`, `My Tickets`, and `FAQs`.

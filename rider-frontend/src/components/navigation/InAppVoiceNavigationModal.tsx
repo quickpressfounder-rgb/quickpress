@@ -5,29 +5,30 @@ import {
   CornerDownRight,
   CornerUpLeft,
   CornerUpRight,
+  ExternalLink,
   Locate,
   MapPin,
   Navigation,
-  Phone,
+  PhoneCall,
   RotateCcw,
+  Sun,
+  Moon,
   Volume2,
   VolumeX,
   X,
-  ZoomIn,
-  ZoomOut,
-  List,
-  Sun,
-  Moon,
-  ExternalLink,
 } from "lucide-react";
 import {
   voiceNavEngine,
   fetchStreetRoute,
   calculateBearing,
-  ManeuverType,
-  NavigationStep,
-  VoiceLanguage,
+  distancePointToPolylineMeters,
+  getDistanceKm,
+  type ManeuverType,
+  type NavigationStep,
+  type VoiceLanguage,
 } from "../../lib/voice-navigation-engine";
+import { riderLocationEngine } from "../../lib/rider-location-service";
+import { isGoogleMapsConfigured, loadGoogleMaps } from "../../shared/lib/google-maps-loader";
 import { triggerHaptic } from "../../lib/captain-audio";
 import { useLanguage } from "../../lib/i18n";
 
@@ -44,6 +45,12 @@ export type InAppVoiceNavProps = {
   onArrived?: () => void;
 };
 
+function formatArrivalClock(etaMinutes: number): string {
+  if (etaMinutes <= 0) return "Now";
+  const dt = new Date(Date.now() + etaMinutes * 60000);
+  return dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
 export function InAppVoiceNavigationModal({
   isOpen,
   onClose,
@@ -58,614 +65,761 @@ export function InAppVoiceNavigationModal({
 }: InAppVoiceNavProps) {
   const { t } = useLanguage();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapInstanceRef = useRef<any>(null);
-  const riderMarkerRef = useRef<any>(null);
-  const destMarkerRef = useRef<any>(null);
-  const casingPolylineRef = useRef<any>(null);
-  const routePolylineRef = useRef<any>(null);
-  const tileLayerRef = useRef<any>(null);
+  const mapBackendRef = useRef<"google" | "leaflet" | null>(null);
+  const googleMapRef = useRef<any>(null);
+  const googleRiderMarkerRef = useRef<any>(null);
+  const googleDestMarkerRef = useRef<any>(null);
+  const googleRoutePolylineRef = useRef<any>(null);
+  const googleTrafficLayerRef = useRef<any>(null);
+
+  const leafletMapRef = useRef<any>(null);
+  const leafletRiderMarkerRef = useRef<any>(null);
+  const leafletDestMarkerRef = useRef<any>(null);
+  const leafletCasingRef = useRef<any>(null);
+  const leafletPolylineRef = useRef<any>(null);
+  const leafletTileRef = useRef<any>(null);
 
   const prevRiderPosRef = useRef<{ lat: number; lng: number } | null>(null);
+  const lastRerouteAtRef = useRef<number>(0);
+  const routeStatsRef = useRef<{
+    totalDistanceKm: number;
+    totalDurationMins: number;
+    trafficDelayMinutes: number;
+  } | null>(null);
+
   const [bearing, setBearing] = useState<number>(0);
-  const [mapTheme, setMapTheme] = useState<"dark" | "light">("dark");
+  const [mapTheme, setMapTheme] = useState<"light" | "dark">("light");
+  const [trafficOn, setTrafficOn] = useState<boolean>(true);
+  const [isRerouting, setIsRerouting] = useState<boolean>(false);
 
   const [isMuted, setIsMuted] = useState(voiceNavEngine.getMuted());
   const [language, setLanguage] = useState<VoiceLanguage>(voiceNavEngine.getLanguage());
   const [currentManeuver, setCurrentManeuver] = useState<ManeuverType>("straight");
   const [currentInstruction, setCurrentInstruction] = useState<string>("");
+  const [nextTurnText, setNextTurnText] = useState<string>("");
   const [currentStreet, setCurrentStreet] = useState<string>("");
   const [distanceKm, setDistanceKm] = useState<number>(0);
   const [distanceMeters, setDistanceMeters] = useState<number>(0);
   const [etaMinutes, setEtaMinutes] = useState<number>(2);
+  const [trafficDelayMins, setTrafficDelayMins] = useState<number>(0);
   const [isArrived, setIsArrived] = useState<boolean>(false);
-  const [userSpeedKmh, setUserSpeedKmh] = useState<number>(32);
+  const [speedKmh, setSpeedKmh] = useState<number>(0);
 
   const [routeSteps, setRouteSteps] = useState<NavigationStep[]>([]);
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][]>([]);
 
-  const currentRiderPos = riderCoords || { lat: 28.6139, lng: 77.2090 };
+  const currentRiderPos = riderCoords || { lat: targetCoords.lat, lng: targetCoords.lng };
 
-  // Smooth 60FPS marker position & heading interpolation
+  // Smooth marker interpolation state
   const animatedPosRef = useRef<{ lat: number; lng: number }>(currentRiderPos);
   const animatedHeadingRef = useRef<number>(0);
-  const animFrameIdRef = useRef<number | null>(null);
+  const animFrameRef = useRef<number | null>(null);
+
+  const updateCameraAndMarker = useCallback(
+    (pos: { lat: number; lng: number }, heading: number) => {
+      if (mapBackendRef.current === "google" && googleMapRef.current) {
+        if (googleRiderMarkerRef.current) {
+          googleRiderMarkerRef.current.setPosition({ lat: pos.lat, lng: pos.lng });
+          const icon = googleRiderMarkerRef.current.getIcon?.();
+          if (icon && typeof icon === "object") {
+            googleRiderMarkerRef.current.setIcon({ ...icon, rotation: heading });
+          }
+        }
+        return;
+      }
+
+      if (leafletRiderMarkerRef.current) {
+        leafletRiderMarkerRef.current.setLatLng([pos.lat, pos.lng]);
+        const iconEl = leafletRiderMarkerRef.current.getElement?.();
+        if (iconEl) {
+          const bikeInner = iconEl.querySelector(".nav-captain-bike-inner");
+          if (bikeInner) {
+            bikeInner.style.transform = `rotate(${heading}deg)`;
+          }
+        }
+      }
+    },
+    []
+  );
 
   const smoothlyMoveMarker = useCallback(
-    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 850) => {
-      if (!riderMarkerRef.current) return;
-      if (animFrameIdRef.current) {
-        cancelAnimationFrame(animFrameIdRef.current);
-      }
+    (targetPos: { lat: number; lng: number }, targetHeading: number, durationMs = 700) => {
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       const startPos = { ...animatedPosRef.current };
       const startHeading = animatedHeadingRef.current;
       const startTime = performance.now();
 
-      // Shortest angular difference
       let diffAngle = (targetHeading - startHeading) % 360;
       if (diffAngle > 180) diffAngle -= 360;
       if (diffAngle < -180) diffAngle += 360;
 
       const step = (now: number) => {
-        const elapsed = now - startTime;
-        const progress = Math.min(1, elapsed / durationMs);
-        const ease = 1 - Math.pow(1 - progress, 3); // Ease out cubic
-
+        const progress = Math.min(1, (now - startTime) / durationMs);
+        const ease = 1 - Math.pow(1 - progress, 3);
         const lat = startPos.lat + (targetPos.lat - startPos.lat) * ease;
         const lng = startPos.lng + (targetPos.lng - startPos.lng) * ease;
         const heading = startHeading + diffAngle * ease;
 
         animatedPosRef.current = { lat, lng };
         animatedHeadingRef.current = heading;
-
-        if (riderMarkerRef.current) {
-          riderMarkerRef.current.setLatLng([lat, lng]);
-          const iconEl = riderMarkerRef.current.getElement();
-          if (iconEl) {
-            const bikeInner = iconEl.querySelector(".nav-captain-bike-inner");
-            if (bikeInner) {
-              bikeInner.style.transform = `rotate(${heading}deg)`;
-            }
-          }
-        }
+        updateCameraAndMarker({ lat, lng }, heading);
 
         if (progress < 1) {
-          animFrameIdRef.current = requestAnimationFrame(step);
+          animFrameRef.current = requestAnimationFrame(step);
         } else {
-          animFrameIdRef.current = null;
+          animFrameRef.current = null;
         }
       };
-      animFrameIdRef.current = requestAnimationFrame(step);
+      animFrameRef.current = requestAnimationFrame(step);
     },
-    []
+    [updateCameraAndMarker]
   );
 
-  // Calculate bearing whenever rider moves
+  // Sync live speed & heading from RiderLocationEngine
   useEffect(() => {
-    if (prevRiderPosRef.current && riderCoords) {
-      const b = calculateBearing(
-        prevRiderPosRef.current.lat,
-        prevRiderPosRef.current.lng,
-        riderCoords.lat,
-        riderCoords.lng
-      );
-      if (b !== 0) {
-        setBearing(b);
-        smoothlyMoveMarker(riderCoords, b);
+    if (!isOpen) return;
+    return riderLocationEngine.subscribe((loc) => {
+      if (typeof loc.speed === "number" && loc.speed >= 0) {
+        setSpeedKmh(Math.round(loc.speed * 3.6));
       } else {
-        smoothlyMoveMarker(riderCoords, bearing);
+        setSpeedKmh(0);
       }
-    }
-    prevRiderPosRef.current = riderCoords || currentRiderPos;
-  }, [riderCoords, smoothlyMoveMarker, bearing, currentRiderPos]);
-
-  // Fetch real street-following route when modal opens or coordinates change
-  useEffect(() => {
-    if (!isOpen) return;
-    let isCancelled = false;
-
-    async function loadRoute() {
-      try {
-        const routeData = await fetchStreetRoute(currentRiderPos, targetCoords, targetName);
-        if (isCancelled) return;
-
-        setRouteCoordinates(routeData.coordinates);
-        setRouteSteps(routeData.steps);
-        setDistanceKm(routeData.totalDistanceKm);
-        setDistanceMeters(routeData.totalDistanceMeters);
-        setEtaMinutes(routeData.totalDurationMins);
-
-        // Initial voice prompt
-        const isHi = language.startsWith("hi");
-        const startPrompt = isHi
-          ? `नेविगेशन शुरू हुआ। ${targetName} की तरफ चलें। कुल दूरी ${routeData.totalDistanceKm} किलोमीटर।`
-          : `Navigation started to ${targetName}. Total distance ${routeData.totalDistanceKm} kilometers. Follow route.`;
-        voiceNavEngine.speak(startPrompt, true);
-
-        // Evaluate initial maneuver
-        const progress = voiceNavEngine.evaluateProgress(
-          currentRiderPos,
-          targetCoords,
-          targetName,
-          routeData.steps
-        );
-        setCurrentManeuver(progress.currentManeuver);
-        setCurrentInstruction(progress.instruction);
-        setCurrentStreet(progress.streetName || targetAddress);
-        setIsArrived(progress.isArrived);
-
-        // Update / Draw route on map
-        drawRouteOnMap(routeData.coordinates);
-      } catch (e) {
-        console.warn("Failed to load street route:", e);
+      if (typeof loc.heading === "number" && loc.heading > 0) {
+        setBearing(Math.round(loc.heading));
       }
-    }
+    });
+  }, [isOpen]);
 
-    void loadRoute();
+  const drawRouteOnMap = useCallback((coords: [number, number][]) => {
+    if (coords.length < 2) return;
 
-    return () => {
-      isCancelled = true;
-    };
-  }, [isOpen, targetCoords.lat, targetCoords.lng]);
-
-  // Track rider coordinate changes and update real-time progress
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const progress = voiceNavEngine.evaluateProgress(
-      currentRiderPos,
-      targetCoords,
-      targetName,
-      routeSteps
-    );
-    setDistanceKm(progress.distanceKm);
-    setDistanceMeters(progress.distanceMeters);
-    setEtaMinutes(progress.etaMinutes);
-    setCurrentManeuver(progress.currentManeuver);
-    setCurrentInstruction(progress.instruction);
-    setCurrentStreet(progress.streetName || targetAddress);
-    setIsArrived(progress.isArrived);
-  }, [riderCoords, isOpen, routeSteps, currentRiderPos, targetCoords, targetName, targetAddress]);
-
-  // Draw or update dual-layer street route on Leaflet Map
-  const drawRouteOnMap = async (coords: [number, number][]) => {
-    if (!mapInstanceRef.current || coords.length < 2) return;
-    try {
-      const L = (await import("leaflet")).default;
-
-      // Remove previous lines
-      if (casingPolylineRef.current) {
-        mapInstanceRef.current.removeLayer(casingPolylineRef.current);
+    if (mapBackendRef.current === "google" && googleMapRef.current) {
+      const g = (window as any).google;
+      if (!g?.maps) return;
+      if (googleRoutePolylineRef.current) {
+        googleRoutePolylineRef.current.setMap(null);
       }
-      if (routePolylineRef.current) {
-        mapInstanceRef.current.removeLayer(routePolylineRef.current);
-      }
-
-      // 1. Route Casing (Deep Midnight for maximum contrast)
-      const casing = L.polyline(coords, {
-        color: "#031e24",
-        weight: 9,
-        opacity: 0.95,
-        lineCap: "round",
-        lineJoin: "round",
-      }).addTo(mapInstanceRef.current);
-      casingPolylineRef.current = casing;
-
-      // 2. Core Route Polyline (Rapido Neon Cyan line with high visibility)
-      const routeLine = L.polyline(coords, {
-        color: "#00e5ff",
-        weight: 5.5,
-        opacity: 1,
-        lineCap: "round",
-        lineJoin: "round",
-      }).addTo(mapInstanceRef.current);
-      routePolylineRef.current = routeLine;
-
-      // Auto fit bounds with comfortable top and bottom padding
-      const bounds = L.latLngBounds(coords);
-      mapInstanceRef.current.fitBounds(bounds, {
-        paddingTopLeft: [30, 160],
-        paddingBottomRight: [30, 220],
-        maxZoom: 18,
+      const path = coords.map(([lat, lng]) => ({ lat, lng }));
+      googleRoutePolylineRef.current = new g.maps.Polyline({
+        path,
+        geodesic: true,
+        strokeColor: "#10B981",
+        strokeOpacity: 1.0,
+        strokeWeight: 6,
+        map: googleMapRef.current,
       });
-    } catch (err) {
-      console.warn("Error drawing route line:", err);
+      const bounds = new g.maps.LatLngBounds();
+      path.forEach((pt) => bounds.extend(pt));
+      googleMapRef.current.fitBounds(bounds, { top: 140, bottom: 190, left: 32, right: 32 });
+      return;
     }
-  };
 
-  // Toggle Map Theme (Dark / Clean Light)
-  const toggleMapTheme = async () => {
-    triggerHaptic(30);
-    const nextTheme = mapTheme === "dark" ? "light" : "dark";
-    setMapTheme(nextTheme);
+    if (leafletMapRef.current) {
+      import("leaflet").then(({ default: L }) => {
+        if (!leafletMapRef.current) return;
+        if (leafletCasingRef.current) leafletMapRef.current.removeLayer(leafletCasingRef.current);
+        if (leafletPolylineRef.current) leafletMapRef.current.removeLayer(leafletPolylineRef.current);
 
-    if (mapInstanceRef.current && tileLayerRef.current) {
-      mapInstanceRef.current.removeLayer(tileLayerRef.current);
-      const L = (await import("leaflet")).default;
-      const url =
-        nextTheme === "dark"
-          ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+        leafletCasingRef.current = L.polyline(coords, {
+          color: "#0F172A",
+          weight: 9,
+          opacity: 0.9,
+          lineCap: "round",
+          lineJoin: "round",
+        }).addTo(leafletMapRef.current);
 
-      const newTile = L.tileLayer(url, {
-        maxZoom: 20,
-        subdomains: "abcd",
-      }).addTo(mapInstanceRef.current);
-      newTile.bringToBack();
-      tileLayerRef.current = newTile;
+        leafletPolylineRef.current = L.polyline(coords, {
+          color: "#10B981",
+          weight: 5.5,
+          opacity: 1,
+          lineCap: "round",
+          lineJoin: "round",
+        }).addTo(leafletMapRef.current);
+
+        const bounds = L.latLngBounds(coords);
+        leafletMapRef.current.fitBounds(bounds, {
+          paddingTopLeft: [30, 150],
+          paddingBottomRight: [30, 190],
+          maxZoom: 18,
+        });
+      });
     }
-  };
+  }, []);
 
-  // Leaflet Map Initialization
+  const loadStreetRoute = useCallback(
+    async (origin: { lat: number; lng: number }, announceStart: boolean) => {
+      const routeData = await fetchStreetRoute(origin, targetCoords, targetName);
+      setRouteCoordinates(routeData.coordinates);
+      setRouteSteps(routeData.steps);
+      setDistanceKm(routeData.totalDistanceKm);
+      setDistanceMeters(routeData.totalDistanceMeters);
+      setEtaMinutes(routeData.totalDurationMins);
+      setTrafficDelayMins(routeData.trafficDelayMinutes || 0);
+      routeStatsRef.current = {
+        totalDistanceKm: routeData.totalDistanceKm,
+        totalDurationMins: routeData.totalDurationMins,
+        trafficDelayMinutes: routeData.trafficDelayMinutes || 0,
+      };
+      riderLocationEngine.reportNavEta(routeData.totalDurationMins, routeData.totalDistanceKm);
+
+      const isHi = language.startsWith("hi");
+      if (announceStart) {
+        const startPrompt = isHi
+          ? `नेविगेशन शुरू हुआ। ${targetName} की तरफ चलें। ${routeData.totalDurationMins} मिनट।`
+          : `Navigation started to ${targetName}. ${routeData.totalDurationMins} minutes via fastest route.`;
+        voiceNavEngine.speak(startPrompt, true);
+      }
+
+      const progress = voiceNavEngine.evaluateProgress(
+        origin,
+        targetCoords,
+        targetName,
+        routeData.steps
+      );
+      setCurrentManeuver(progress.currentManeuver);
+      setCurrentInstruction(progress.instruction);
+      setNextTurnText(progress.nextTurnText || "");
+      setCurrentStreet(progress.streetName || targetAddress);
+      setIsArrived(progress.isArrived);
+      drawRouteOnMap(routeData.coordinates);
+    },
+    [targetCoords, targetName, targetAddress, language, drawRouteOnMap]
+  );
+
+  // Initialize Map (Google Maps JS SDK + TrafficLayer priority -> Leaflet fallback)
   useEffect(() => {
     if (!isOpen) return;
     let isMounted = true;
 
-    async function initNavigationMap() {
+    async function initMap() {
       if (typeof window === "undefined" || !mapContainerRef.current) return;
+
+      if (isGoogleMapsConfigured()) {
+        try {
+          const loaded = await loadGoogleMaps();
+          const g = (window as any).google;
+          if (isMounted && loaded && g?.maps?.Map && mapContainerRef.current) {
+            const gMap = new g.maps.Map(mapContainerRef.current, {
+              center: { lat: currentRiderPos.lat, lng: currentRiderPos.lng },
+              zoom: 17,
+              disableDefaultUI: true,
+              gestureHandling: "greedy",
+              clickableIcons: false,
+            });
+            googleMapRef.current = gMap;
+            mapBackendRef.current = "google";
+
+            if (trafficOn) {
+              googleTrafficLayerRef.current = new g.maps.TrafficLayer();
+              googleTrafficLayerRef.current.setMap(gMap);
+            }
+
+            googleRiderMarkerRef.current = new g.maps.Marker({
+              map: gMap,
+              position: { lat: currentRiderPos.lat, lng: currentRiderPos.lng },
+              zIndex: 1000,
+              icon: {
+                path: g.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                scale: 6.5,
+                fillColor: "#10B981",
+                fillOpacity: 1,
+                strokeColor: "#09090B",
+                strokeWeight: 2,
+                rotation: bearing,
+              },
+            });
+
+            googleDestMarkerRef.current = new g.maps.Marker({
+              map: gMap,
+              position: { lat: targetCoords.lat, lng: targetCoords.lng },
+              title: targetName,
+              zIndex: 900,
+            });
+
+            await loadStreetRoute(currentRiderPos, true);
+            return;
+          }
+        } catch {
+          // Fallback to Leaflet below
+        }
+      }
 
       const L = (await import("leaflet")).default;
       await import("leaflet/dist/leaflet.css");
-
       if (!isMounted || !mapContainerRef.current) return;
 
-      if (!mapInstanceRef.current) {
+      if (!leafletMapRef.current) {
         const map = L.map(mapContainerRef.current, {
           center: [currentRiderPos.lat, currentRiderPos.lng],
           zoom: 17,
           zoomControl: false,
           attributionControl: false,
         });
-
-        // Clean Rapido Dark/Light Map Tiles (CartoDB zero clutter)
         const tileUrl =
           mapTheme === "dark"
             ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+            : trafficOn
+              ? "https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}"
+              : "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
 
-        const tiles = L.tileLayer(tileUrl, {
-          maxZoom: 20,
-          subdomains: "abcd",
-        }).addTo(map);
-        tileLayerRef.current = tiles;
+        const tileOpts: any = tileUrl.includes("mt1.google.com")
+          ? { maxZoom: 20, subdomains: ["mt0", "mt1", "mt2", "mt3"] }
+          : { maxZoom: 20, subdomains: "abcd" };
 
-        // Custom Rapido Scooter Marker (Directional Beam + Yellow/Emerald Navigation Pod)
+        leafletTileRef.current = L.tileLayer(tileUrl, tileOpts).addTo(map);
+        leafletMapRef.current = map;
+        mapBackendRef.current = "leaflet";
+
         const riderIcon = L.divIcon({
-          className: "custom-rapido-captain-marker",
+          className: "custom-qp-nav-rider",
           html: `
-            <div class="relative flex items-center justify-center w-14 h-14">
-              <!-- Radar Pulse Wave -->
-              <div class="absolute w-14 h-14 rounded-full bg-cyan-400/20 animate-ping"></div>
-              <div class="absolute w-10 h-10 rounded-full bg-cyan-400/30"></div>
-              
-              <!-- Directional Scooter Pod with Heading Rotation -->
-              <div class="nav-captain-bike-inner relative w-10 h-10 rounded-full bg-zinc-950 border-2 border-cyan-400 shadow-2xl flex items-center justify-center transition-transform duration-75" style="transform: rotate(${bearing}deg)">
-                <!-- Forward Direction Pip -->
-                <div class="absolute -top-1 w-2.5 h-2.5 bg-cyan-400 rotate-45 border border-zinc-950 shadow-xs"></div>
-                <span class="text-base"></span>
+            <div style="position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;">
+              <div class="nav-captain-bike-inner" style="width:32px;height:32px;border-radius:9999px;background:#09090B;border:2.5px solid #FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.35);transform:rotate(${bearing}deg)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="#34D399"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
               </div>
             </div>
           `,
-          iconSize: [56, 56],
-          iconAnchor: [28, 28],
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
         });
 
-        // Destination Marker (Clean Floating Pin)
         const destIcon = L.divIcon({
-          className: "custom-nav-dest-marker",
+          className: "custom-qp-nav-dest",
           html: `
-            <div class="relative flex flex-col items-center justify-center">
-              <div class="px-2.5 py-1 rounded-xl bg-zinc-900 text-white font-black text-[11px] shadow-2xl border border-zinc-700 whitespace-nowrap mb-1 flex items-center gap-1.5">
-                 ${targetName}
-              </div>
-              <div class="relative flex items-center justify-center w-10 h-10">
-                <div class="absolute w-10 h-10 rounded-full bg-rose-500/30 animate-pulse"></div>
-                <div class="w-8 h-8 rounded-full bg-rose-600 border-2 border-white shadow-xl flex items-center justify-center text-white text-xs font-black">
-                 
-                </div>
-              </div>
+            <div style="display:flex;flex-direction:column;align-items:center;">
+              <div style="width:28px;height:28px;border-radius:9999px;background:#2563EB;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(37,99,235,0.45);"></div>
             </div>
           `,
-          iconSize: [140, 64],
-          iconAnchor: [70, 60],
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
         });
 
-        const rMarker = L.marker([currentRiderPos.lat, currentRiderPos.lng], { icon: riderIcon }).addTo(map);
-        riderMarkerRef.current = rMarker;
+        leafletRiderMarkerRef.current = L.marker([currentRiderPos.lat, currentRiderPos.lng], {
+          icon: riderIcon,
+          zIndexOffset: 1000,
+        }).addTo(map);
+        leafletDestMarkerRef.current = L.marker([targetCoords.lat, targetCoords.lng], {
+          icon: destIcon,
+          zIndexOffset: 900,
+        }).addTo(map);
 
-        const dMarker = L.marker([targetCoords.lat, targetCoords.lng], { icon: destIcon }).addTo(map);
-        destMarkerRef.current = dMarker;
-
-        mapInstanceRef.current = map;
-
-        if (routeCoordinates.length >= 2) {
-          drawRouteOnMap(routeCoordinates);
-        }
-
-        setTimeout(() => {
-          if (isMounted && map) {
-            map.invalidateSize();
-          }
-        }, 150);
-        setTimeout(() => {
-          if (isMounted && map) {
-            map.invalidateSize();
-          }
-        }, 500);
+        await loadStreetRoute(currentRiderPos, true);
       }
     }
 
-    void initNavigationMap();
+    void initMap();
 
     return () => {
       isMounted = false;
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      if (leafletMapRef.current) {
+        leafletMapRef.current.remove();
+        leafletMapRef.current = null;
       }
+      googleMapRef.current = null;
+      mapBackendRef.current = null;
     };
-  }, [isOpen]);
+  }, [isOpen, targetCoords.lat, targetCoords.lng]);
 
-  if (!isOpen) return null;
+  // Move marker, evaluate turns, keep traffic-scaled ETA synced, and auto re-route if >40m off polyline
+  useEffect(() => {
+    if (!isOpen || !riderCoords) return;
 
-  // Toggle Mute / Unmute
-  const handleToggleMute = () => {
-    triggerHaptic(50);
-    const nextMute = voiceNavEngine.toggleMute();
-    setIsMuted(nextMute);
+    const prevPos = prevRiderPosRef.current;
+    let nextHeading = bearing;
+    if (prevPos && (prevPos.lat !== riderCoords.lat || prevPos.lng !== riderCoords.lng)) {
+      const movedMeters = getDistanceKm(prevPos.lat, prevPos.lng, riderCoords.lat, riderCoords.lng) * 1000;
+      if (movedMeters >= 3) {
+        const calcB = calculateBearing(prevPos.lat, prevPos.lng, riderCoords.lat, riderCoords.lng);
+        if (calcB !== 0) {
+          nextHeading = calcB;
+          setBearing(calcB);
+        }
+      }
+    }
+    prevRiderPosRef.current = riderCoords;
+    smoothlyMoveMarker(riderCoords, nextHeading);
+
+    const progress = voiceNavEngine.evaluateProgress(
+      riderCoords,
+      targetCoords,
+      targetName,
+      routeSteps
+    );
+
+    // Compute traffic-adjusted ETA using real Google Route ratio when available
+    let effectiveEta = progress.etaMinutes;
+    let effectiveDistKm = progress.distanceKm;
+    const stats = routeStatsRef.current;
+    if (stats && stats.totalDistanceKm > 0 && progress.distanceMeters > 35) {
+      const directInitial = Math.max(0.1, stats.totalDistanceKm);
+      const ratio = Math.min(1.15, progress.distanceKm / directInitial);
+      effectiveEta = Math.max(1, Math.round(stats.totalDurationMins * ratio));
+      effectiveDistKm = Number(Math.max(progress.distanceKm, stats.totalDistanceKm * ratio).toFixed(1));
+    }
+
+    setDistanceKm(effectiveDistKm);
+    setDistanceMeters(progress.distanceMeters);
+    setEtaMinutes(effectiveEta);
+    setCurrentManeuver(progress.currentManeuver);
+    setCurrentInstruction(progress.instruction);
+    setNextTurnText(progress.nextTurnText || "");
+    setCurrentStreet(progress.streetName || targetAddress);
+    setIsArrived(progress.isArrived);
+    riderLocationEngine.reportNavEta(effectiveEta, effectiveDistKm);
+
+    // Off-Route Detection (> 40 meters from active route polyline, throttled to every 10s)
+    if (routeCoordinates.length >= 2 && !progress.isArrived) {
+      const offRouteMeters = distancePointToPolylineMeters(riderCoords, routeCoordinates);
+      const now = Date.now();
+      if (offRouteMeters > 40 && now - lastRerouteAtRef.current > 10000) {
+        lastRerouteAtRef.current = now;
+        setIsRerouting(true);
+        const rerouteMsg = language.startsWith("hi")
+          ? "Naya route nikala ja raha hai"
+          : "Re-calculating fastest route";
+        voiceNavEngine.speak(rerouteMsg, true);
+        void loadStreetRoute(riderCoords, false).finally(() => {
+          setTimeout(() => setIsRerouting(false), 1800);
+        });
+      }
+    }
+  }, [
+    riderCoords,
+    isOpen,
+    targetCoords,
+    targetName,
+    targetAddress,
+    routeSteps,
+    routeCoordinates,
+    bearing,
+    language,
+    smoothlyMoveMarker,
+    loadStreetRoute,
+  ]);
+
+  const handleToggleTraffic = async () => {
+    triggerHaptic(30);
+    const nextTraffic = !trafficOn;
+    setTrafficOn(nextTraffic);
+
+    if (mapBackendRef.current === "google" && googleMapRef.current) {
+      const g = (window as any).google;
+      if (nextTraffic) {
+        if (!googleTrafficLayerRef.current && g?.maps) {
+          googleTrafficLayerRef.current = new g.maps.TrafficLayer();
+        }
+        googleTrafficLayerRef.current?.setMap(googleMapRef.current);
+      } else {
+        googleTrafficLayerRef.current?.setMap(null);
+      }
+      return;
+    }
+
+    if (leafletMapRef.current && leafletTileRef.current) {
+      const L = (await import("leaflet")).default;
+      leafletMapRef.current.removeLayer(leafletTileRef.current);
+      const tileUrl =
+        mapTheme === "dark"
+          ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          : nextTraffic
+            ? "https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}"
+            : "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
+      const opts: any = tileUrl.includes("mt1.google.com")
+        ? { maxZoom: 20, subdomains: ["mt0", "mt1", "mt2", "mt3"] }
+        : { maxZoom: 20, subdomains: "abcd" };
+      leafletTileRef.current = L.tileLayer(tileUrl, opts).addTo(leafletMapRef.current);
+      leafletTileRef.current.bringToBack();
+    }
   };
 
-  // Toggle Language (Hindi <-> English)
+  const handleToggleTheme = async () => {
+    triggerHaptic(30);
+    const nextTheme = mapTheme === "dark" ? "light" : "dark";
+    setMapTheme(nextTheme);
+    if (mapBackendRef.current === "leaflet" && leafletMapRef.current && leafletTileRef.current) {
+      const L = (await import("leaflet")).default;
+      leafletMapRef.current.removeLayer(leafletTileRef.current);
+      const tileUrl =
+        nextTheme === "dark"
+          ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          : trafficOn
+            ? "https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}"
+            : "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
+      const opts: any = tileUrl.includes("mt1.google.com")
+        ? { maxZoom: 20, subdomains: ["mt0", "mt1", "mt2", "mt3"] }
+        : { maxZoom: 20, subdomains: "abcd" };
+      leafletTileRef.current = L.tileLayer(tileUrl, opts).addTo(leafletMapRef.current);
+      leafletTileRef.current.bringToBack();
+    }
+  };
+
+  const handleRecenter = () => {
+    triggerHaptic(35);
+    if (mapBackendRef.current === "google" && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat: currentRiderPos.lat, lng: currentRiderPos.lng });
+      googleMapRef.current.setZoom(17);
+      return;
+    }
+    leafletMapRef.current?.setView([currentRiderPos.lat, currentRiderPos.lng], 18, { animate: true });
+  };
+
+  const handleFitOverview = () => {
+    triggerHaptic(30);
+    if (routeCoordinates.length >= 2) {
+      drawRouteOnMap(routeCoordinates);
+    }
+  };
+
+  const handleToggleMute = () => {
+    triggerHaptic(25);
+    setIsMuted(voiceNavEngine.toggleMute());
+  };
+
   const handleToggleLanguage = () => {
-    triggerHaptic(50);
+    triggerHaptic(25);
     const nextLang: VoiceLanguage = language.startsWith("hi") ? "en-IN" : "hi-IN";
     setLanguage(nextLang);
     voiceNavEngine.setLanguage(nextLang);
   };
 
-  // Re-center Map on Rider GPS
-  const handleRecenter = () => {
-    triggerHaptic(40);
-    if (mapInstanceRef.current) {
-      mapInstanceRef.current.setView([currentRiderPos.lat, currentRiderPos.lng], 18, {
-        animate: true,
-      });
-    }
+  const handleOpenExternalGoogleMaps = () => {
+    triggerHaptic(35);
+    const origin = `${currentRiderPos.lat},${currentRiderPos.lng}`;
+    const dest = `${targetCoords.lat},${targetCoords.lng}`;
+    window.open(
+      `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}&travelmode=two_wheeler`,
+      "_blank"
+    );
   };
 
-  // Zoom to fit entire route overview
-  const handleFitRouteOverview = () => {
-    triggerHaptic(30);
-    if (mapInstanceRef.current && routeCoordinates.length >= 2) {
-      import("leaflet").then(({ default: L }) => {
-        const bounds = L.latLngBounds(routeCoordinates);
-        mapInstanceRef.current.fitBounds(bounds, {
-          padding: [50, 50],
-          maxZoom: 17,
-        });
-      });
-    }
-  };
-
-  // Launch external Google Maps as optional fallback
-  const handleLaunchExternalGoogleMaps = () => {
-    triggerHaptic(40);
-    const origin = currentRiderPos ? `${currentRiderPos.lat},${currentRiderPos.lng}` : "";
-    const destination = `${targetCoords.lat},${targetCoords.lng}`;
-    const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=two-wheeler`;
-    window.open(url, "_blank");
-  };
-
-  // Direct Phone Call
-  const handleCall = () => {
-    triggerHaptic(50);
-    if (targetPhone) {
-      const cleanPhone = targetPhone.replace(/\D/g, "");
-      window.location.href = `tel:${cleanPhone}`;
-    }
-  };
-
-  // Render Maneuver Icon
-  const renderManeuverIcon = (
-    maneuver: ManeuverType = currentManeuver,
-    className = "size-7 text-cyan-400"
-  ) => {
+  const renderManeuverIcon = (maneuver: ManeuverType = currentManeuver) => {
+    const cls = "size-6 text-zinc-950 stroke-[2.6]";
     switch (maneuver) {
       case "turn-right":
-        return <CornerUpRight className={`${className} animate-pulse stroke-[3]`} />;
+        return <CornerUpRight className={cls} />;
       case "turn-left":
-        return <CornerUpLeft className={`${className} animate-pulse stroke-[3]`} />;
+        return <CornerUpLeft className={cls} />;
       case "slight-right":
-        return <CornerDownRight className={`${className} stroke-[2.75]`} />;
+        return <CornerDownRight className={cls} />;
       case "slight-left":
-        return <CornerDownLeft className={`${className} stroke-[2.75]`} />;
+        return <CornerDownLeft className={cls} />;
       case "u-turn":
-        return <RotateCcw className={`${className} text-amber-400 stroke-[2.75]`} />;
+        return <RotateCcw className={cls} />;
       case "arrived":
-        return <MapPin className={`${className} text-rose-500 animate-bounce stroke-[3]`} />;
-      case "depart":
-      case "straight":
+        return <MapPin className={cls} />;
       default:
-        return <Navigation className={`${className} -rotate-45 stroke-[3]`} />;
+        return <Navigation className={`${cls} -rotate-45`} />;
     }
   };
 
+  if (!isOpen) return null;
+
   return (
-    <div className="fixed inset-0 z-[9999] bg-black flex flex-col overflow-hidden text-white font-sans select-none animate-in fade-in duration-200">
-      {/* ========================================================================= */}
-      {/* 1. FULL BLEED MAP CANVAS (Zero Border Clutter)                             */}
-      {/* ========================================================================= */}
-      <div className="absolute inset-0 z-0">
-        <div ref={mapContainerRef} className="w-full h-full" />
-      </div>
-
-      {/* ========================================================================= */}
-      {/* 2. FLOATING TOP RAPIDO-STYLE MANEUVER HUD CAPSULE                         */}
-      {/* ========================================================================= */}
-      <div className="relative z-30 pt-3 px-3 pointer-events-none">
-        <div className="pointer-events-auto rounded-3xl bg-zinc-950/92 backdrop-blur-xl border border-zinc-800 shadow-2xl p-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-3 min-w-0">
-            {/* Glowing Maneuver Icon Container */}
-            <div className="flex size-12 items-center justify-center rounded-2xl bg-cyan-950/80 border border-cyan-800/80 text-cyan-400 shrink-0 shadow-inner">
-              {renderManeuverIcon(currentManeuver, "size-6.5 text-cyan-400 stroke-[3]")}
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-black text-cyan-400 uppercase tracking-wider flex items-center gap-1.5 font-mono">
-                <span>{distanceMeters > 1000 ? `${distanceKm} km` : `${distanceMeters} m`}</span>
-                <span className="text-[10px] text-zinc-500 font-normal">•</span>
-                <span className="text-[10px] text-zinc-400 font-semibold truncate">{phaseLabel}</span>
-              </div>
-              <h2 className="text-sm sm:text-base font-black text-white leading-tight truncate">
-                {currentInstruction || t("Head towards {target}", { target: currentStreet || targetName })}
-              </h2>
-            </div>
+    <div className="fixed inset-0 z-[9999] bg-[#EEF2F6] flex flex-col overflow-hidden select-none font-sans">
+      {/* 1. TOP TURN-BY-TURN BANNER */}
+      <header
+        className="bg-zinc-950 text-white px-4 pb-3 space-y-2 z-30 shadow-xl shrink-0"
+        style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 10px), 44px)" }}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-500 text-zinc-950 flex items-center justify-center shrink-0">
+            {renderManeuverIcon(currentManeuver)}
           </div>
 
-          {/* Quick HUD Controls */}
-          <div className="flex items-center gap-1.5 shrink-0 ml-2">
-            {/* Audio Toggle */}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="text-xl font-extrabold tabular-nums">
+                {distanceMeters > 1000 ? `${distanceKm} km` : `${distanceMeters} m`}
+              </span>
+              {isRerouting && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold uppercase">
+                  {t("Re-routing")}
+                </span>
+              )}
+            </div>
+            <p className="text-sm font-bold text-zinc-200 truncate">
+              {currentInstruction || t("Head towards {target}", { target: currentStreet || targetName })}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
+              type="button"
               onClick={handleToggleMute}
-              className="size-9 rounded-full bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 active:scale-90 transition-all flex items-center justify-center text-white cursor-pointer"
-              title={isMuted ? t("Unmute Voice") : t("Mute Voice")}
+              aria-label={isMuted ? t("Unmute Voice") : t("Mute Voice")}
+              className="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center cursor-pointer"
             >
-              {isMuted ? <VolumeX className="size-4 text-rose-400" /> : <Volume2 className="size-4 text-cyan-400 animate-pulse" />}
+              {isMuted ? (
+                <VolumeX className="size-4 text-rose-400" />
+              ) : (
+                <Volume2 className="size-4 text-emerald-400" />
+              )}
             </button>
 
-            {/* Language Switcher */}
             <button
-              onClick={handleToggleLanguage}
-              className="px-2.5 h-9 rounded-full bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 active:scale-90 transition-all text-[11px] font-black text-white flex items-center justify-center cursor-pointer"
-              title={t("Toggle Voice Language")}
-            >
-              {language.startsWith("hi") ? "हिन्दी" : "EN"}
-            </button>
-
-            {/* Map Theme Toggle */}
-            <button
-              onClick={toggleMapTheme}
-              className="size-9 rounded-full bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 active:scale-90 transition-all flex items-center justify-center text-amber-300 cursor-pointer"
-              title={t("Toggle Dark/Light Map")}
-            >
-              {mapTheme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4 text-cyan-400" />}
-            </button>
-
-            {/* Close */}
-            <button
+              type="button"
               onClick={onClose}
-              className="size-9 rounded-full bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 active:scale-90 transition-all flex items-center justify-center text-zinc-300 hover:text-white cursor-pointer"
-              title={t("Exit Navigation")}
+              aria-label={t("Close")}
+              className="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 cursor-pointer"
             >
-              <X className="size-4.5 stroke-[2.5]" />
+              <X className="size-4.5" />
             </button>
           </div>
         </div>
-      </div>
 
-      {/* ========================================================================= */}
-      {/* 3. FLOATING SPEEDOMETER (Left) & MAP CONTROLS (Right)                      */}
-      {/* ========================================================================= */}
-      <div className="relative flex-1 pointer-events-none">
-        {/* Speedometer Badge (Bottom-Left) */}
-        <div className="absolute left-3.5 bottom-6 pointer-events-auto z-20">
-          <div className="size-14 rounded-full bg-zinc-950/90 backdrop-blur-md border-2 border-amber-400 shadow-2xl flex flex-col items-center justify-center text-amber-400 font-black">
-            <span className="text-base leading-none tracking-tight">{userSpeedKmh}</span>
-            <span className="text-[8px] tracking-tight uppercase leading-none mt-0.5 text-zinc-400">{t("km/h")}</span>
+        {/* Next Turn Strip + Language + Theme */}
+        <div className="flex items-center justify-between pt-1.5 border-t border-zinc-800/90 text-[11px]">
+          <div className="flex items-center gap-1.5 text-zinc-400 font-bold truncate pr-2">
+            <span>{t("Then")}</span>
+            <span className="text-zinc-200 truncate">
+              {nextTurnText || targetAddress}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleLanguage}
+              className="px-2 py-0.5 rounded-lg bg-zinc-800 text-emerald-400 font-extrabold cursor-pointer"
+            >
+              {language.startsWith("hi") ? "HI" : "EN"}
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              aria-label={t("Toggle Map Theme")}
+              className="w-7 h-6 rounded-lg bg-zinc-800 text-amber-300 flex items-center justify-center cursor-pointer"
+            >
+              {mapTheme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* 2. LIVE MAP CANVAS */}
+      <div className="flex-1 relative overflow-hidden">
+        <div ref={mapContainerRef} className="w-full h-full z-0" />
+
+        {/* Top-Left Live Phase + Speed */}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10 pointer-events-none">
+          <div className="px-2.5 py-1.5 rounded-2xl bg-white/95 shadow-md border border-zinc-200/80 flex items-center gap-1.5 text-zinc-950">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="text-[11px] font-extrabold truncate max-w-[170px]">
+              {orderNumber ? `${phaseLabel} · #${orderNumber}` : phaseLabel}
+            </span>
+          </div>
+          <div className="px-2.5 py-1.5 rounded-2xl bg-zinc-950/90 text-white text-[11px] font-extrabold tabular-nums">
+            {speedKmh} {t("km/h")}
           </div>
         </div>
 
-        {/* Floating Right Controls (Overview & Recenter) */}
-        <div className="absolute right-3.5 bottom-6 pointer-events-auto z-20 flex flex-col gap-2.5">
-          {/* Fit Route Overview */}
+        {/* Right Floating Map Controls */}
+        <div className="absolute right-3 bottom-4 flex flex-col gap-2 z-10">
           <button
-            onClick={handleFitRouteOverview}
-            className="size-11 rounded-2xl bg-zinc-950/90 backdrop-blur-md border border-zinc-800 text-white shadow-xl flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
-            title={t("Overview Entire Route")}
+            type="button"
+            onClick={handleFitOverview}
+            aria-label={t("Overview Route")}
+            className="w-10 h-10 rounded-full bg-white shadow-lg border border-zinc-200 flex items-center justify-center text-zinc-900 cursor-pointer"
           >
-            <Compass className="size-5 text-zinc-300" />
+            <Compass className="size-4.5" />
           </button>
-
-          {/* Recenter on Rider GPS */}
           <button
+            type="button"
             onClick={handleRecenter}
-            className="size-12 rounded-2xl bg-zinc-950 border-2 border-cyan-400 text-cyan-400 shadow-2xl flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
-            title={t("Recenter Camera on Rider")}
+            aria-label={t("Recenter")}
+            className="w-10 h-10 rounded-full bg-white shadow-lg border border-zinc-200 flex items-center justify-center text-zinc-900 cursor-pointer"
           >
-            <Locate className="size-5.5 animate-pulse" />
+            <Locate className="size-4.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleTraffic}
+            className={`px-2.5 py-1.5 rounded-full shadow-lg text-[10px] font-extrabold cursor-pointer ${
+              trafficOn
+                ? "bg-zinc-950 text-white"
+                : "bg-white text-zinc-700 border border-zinc-200"
+            }`}
+          >
+            {t("Traffic")}
           </button>
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* 4. FLOATING BOTTOM RAPIDO-STYLE DESTINATION & ARRIVAL CARD                */}
-      {/* ========================================================================= */}
-      <div className="relative z-30 pb-4 px-3 pointer-events-none">
-        <div className="pointer-events-auto rounded-3xl bg-zinc-950/95 backdrop-blur-xl border border-zinc-800 shadow-2xl p-4 flex flex-col gap-3">
-          {/* Top Row: Destination, ETA, and Call Button */}
-          <div className="flex items-center justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xl font-black text-white tracking-tight">
-                  {t("{mins} min", { mins: etaMinutes })}
+      {/* 3. BOTTOM REAL-TIME ETA & TRIP ACTION BAR */}
+      <div
+        className="bg-white border-t border-zinc-200/80 p-4 space-y-3 shrink-0 z-20 text-zinc-900"
+        style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 14px, 18px)" }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <span className="text-2xl font-extrabold text-emerald-600 tabular-nums">
+                {isArrived ? t("Arrived") : `${etaMinutes} min`}
+              </span>
+              <span className="text-zinc-300 font-bold">·</span>
+              <span className="text-base font-extrabold text-zinc-950 tabular-nums">
+                {distanceKm} km
+              </span>
+              <span className="text-zinc-300 font-bold">·</span>
+              <span className="text-xs font-extrabold text-zinc-500 tabular-nums">
+                {formatArrivalClock(etaMinutes)}
+              </span>
+              {trafficDelayMins > 0 && (
+                <span className="text-[11px] font-extrabold text-amber-700 tabular-nums">
+                  (+{trafficDelayMins}m {t("traffic")})
                 </span>
-                <span className="text-xs font-bold text-zinc-400">
-                  ({distanceKm} km)
-                </span>
-                <span className="size-1.5 rounded-full bg-cyan-400"></span>
-                <span className="text-xs font-semibold text-emerald-400">
-                  {t("Fastest Route")}
-                </span>
-              </div>
-              <p className="text-xs font-bold text-zinc-300 truncate mt-0.5">
-                {targetName} — {targetAddress}
-              </p>
+              )}
             </div>
-
-            {/* Direct Phone Call Button */}
-            {targetPhone && (
-              <button
-                onClick={handleCall}
-                className="ml-3 size-11 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white flex items-center justify-center shadow-lg transition-transform cursor-pointer shrink-0"
-                title={t("Call Customer/Store")}
-              >
-                <Phone className="size-5" />
-              </button>
-            )}
+            <p className="text-xs font-bold text-zinc-700 truncate mt-0.5">
+              {targetName} · {targetAddress}
+            </p>
           </div>
 
-          {/* Action Button: I Have Arrived (Rapido Style) */}
-          <div className="flex items-center gap-2">
-            {onArrived ? (
+          {targetPhone && (
+            <a
+              href={`tel:${targetPhone.replace(/\D/g, "")}`}
+              onClick={() => triggerHaptic(35)}
+              aria-label={t("Call")}
+              className="w-10 h-10 rounded-full bg-[#E8F0FE] text-blue-700 flex items-center justify-center shrink-0"
+            >
+              <PhoneCall className="size-4.5" />
+            </a>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          {onArrived ? (
+            <>
               <button
+                type="button"
+                onClick={handleOpenExternalGoogleMaps}
+                className="h-11 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span>{t("Google Maps")}</span>
+                <ExternalLink className="size-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={() => {
-                  triggerHaptic([100, 50, 100]);
+                  triggerHaptic([80, 40, 80]);
                   onArrived();
                   onClose();
                 }}
-                className="flex-1 h-12 rounded-2xl bg-cyan-400 hover:bg-cyan-300 active:scale-98 text-zinc-950 font-black text-sm tracking-wide shadow-xl flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
               >
-                <MapPin className="size-4.5 text-zinc-950 stroke-[3]" />
-                <span>{t("I HAVE ARRIVED AT LOCATION")}</span>
+                {t("Reached Location")}
               </button>
-            ) : (
-              <button
-                onClick={onClose}
-                className="flex-1 h-12 rounded-2xl bg-zinc-800 hover:bg-zinc-700 active:scale-98 text-white font-bold text-sm tracking-wide shadow-md flex items-center justify-center transition-all cursor-pointer"
-              >
-                {t("CLOSE NAVIGATION")}
-              </button>
-            )}
-          </div>
-
-          {/* Secondary fallback link to external Google Maps */}
-          <div className="flex items-center justify-center pt-1 border-t border-zinc-900">
+            </>
+          ) : (
             <button
-              onClick={handleLaunchExternalGoogleMaps}
-              className="text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+              type="button"
+              onClick={onClose}
+              className="col-span-2 h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-extrabold cursor-pointer"
             >
-              <span>{t("Need satellite preview? Open in Google Maps")}</span>
-              <ExternalLink className="size-3 text-zinc-400" />
+              {t("Close Navigation")}
             </button>
-          </div>
+          )}
         </div>
       </div>
     </div>

@@ -3,8 +3,10 @@ package com.quickpress.rider;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
@@ -18,6 +20,7 @@ import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
 import android.view.Display;
 import android.view.View;
 import android.view.WindowManager;
@@ -27,10 +30,12 @@ import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 import com.google.firebase.messaging.FirebaseMessaging;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
     private long lastBackPressTime = 0;
@@ -43,6 +48,83 @@ public class MainActivity extends BridgeActivity {
     private static MediaPlayer backgroundAlarmPlayer = null;
     private static PowerManager.WakeLock orderAlarmWakeLock = null;
     private static boolean isAlarmRinging = false;
+    private TextToSpeech navTts = null;
+    private volatile boolean navTtsReady = false;
+    private BroadcastReceiver locationUpdateReceiver = null;
+
+    public void startCaptainLocationServiceInternal() {
+        try {
+            boolean hasFine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            boolean hasCoarse = checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            if (!hasFine && !hasCoarse) return;
+            Intent intent = new Intent(this, CaptainLocationService.class);
+            intent.setAction(CaptainLocationService.ACTION_START);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent);
+            } else {
+                startService(intent);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public void stopCaptainLocationServiceInternal() {
+        try {
+            Intent intent = new Intent(this, CaptainLocationService.class);
+            intent.setAction(CaptainLocationService.ACTION_STOP);
+            stopService(intent);
+        } catch (Throwable ignored) {}
+    }
+
+    private void initNavigationTts() {
+        if (navTts != null) return;
+        try {
+            navTts = new TextToSpeech(this, status -> {
+                navTtsReady = (status == TextToSpeech.SUCCESS);
+                if (navTtsReady && navTts != null) {
+                    try {
+                        navTts.setLanguage(new Locale("hi", "IN"));
+                        navTts.setSpeechRate(1.04f);
+                    } catch (Exception ignored) {}
+                }
+            });
+        } catch (Exception ignored) {}
+    }
+
+    private void registerNativeLocationReceiver() {
+        if (locationUpdateReceiver != null) return;
+        locationUpdateReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null) return;
+                double lat = intent.getDoubleExtra("lat", 0.0);
+                double lng = intent.getDoubleExtra("lng", 0.0);
+                double speed = intent.getDoubleExtra("speed", -1.0);
+                double heading = intent.getDoubleExtra("heading", -1.0);
+                double accuracy = intent.getDoubleExtra("accuracy", -1.0);
+                boolean isMock = intent.getBooleanExtra("isMock", false);
+                if (lat == 0.0 && lng == 0.0) return;
+
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView != null) {
+                    final String js = "(function(){window.dispatchEvent(new CustomEvent('qp:native-location',{detail:{"
+                        + "lat:" + lat + ",lng:" + lng
+                        + ",speed:" + (speed >= 0 ? speed : "null")
+                        + ",heading:" + (heading >= 0 ? heading : "null")
+                        + ",accuracy:" + (accuracy >= 0 ? accuracy : "null")
+                        + ",isMock:" + isMock + "}}));})();";
+                    webView.post(() -> webView.evaluateJavascript(js, null));
+                }
+            }
+        };
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                locationUpdateReceiver,
+                new IntentFilter(CaptainLocationService.ACTION_LOCATION_BROADCAST),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            );
+        } catch (Exception ignored) {}
+    }
 
     public void startFloatingBubbleInternal() {
         try {
@@ -134,6 +216,8 @@ public class MainActivity extends BridgeActivity {
 
         // 6. Check if launched from Floating Bubble with route
         handleIncomingRoute(getIntent());
+        initNavigationTts();
+        registerNativeLocationReceiver();
     }
 
     @Override
@@ -204,6 +288,21 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         stopBackgroundOrderRingDirectly(this);
+        stopCaptainLocationServiceInternal();
+        if (locationUpdateReceiver != null) {
+            try {
+                unregisterReceiver(locationUpdateReceiver);
+            } catch (Exception ignored) {}
+            locationUpdateReceiver = null;
+        }
+        if (navTts != null) {
+            try {
+                navTts.stop();
+                navTts.shutdown();
+            } catch (Exception ignored) {}
+            navTts = null;
+            navTtsReady = false;
+        }
         super.onDestroy();
     }
 
@@ -560,9 +659,50 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setCaptainOnlineStatus(boolean online) {
             isCaptainOnline = online;
-            if (!online) {
-                runOnUiThread(MainActivity.this::stopFloatingBubbleInternal);
-            }
+            runOnUiThread(() -> {
+                if (online) {
+                    startCaptainLocationServiceInternal();
+                } else {
+                    stopFloatingBubbleInternal();
+                    stopCaptainLocationServiceInternal();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void startBackgroundLocation() {
+            runOnUiThread(MainActivity.this::startCaptainLocationServiceInternal);
+        }
+
+        @JavascriptInterface
+        public void stopBackgroundLocation() {
+            runOnUiThread(MainActivity.this::stopCaptainLocationServiceInternal);
+        }
+
+        @JavascriptInterface
+        public void speakNavigation(final String text, final String langCode) {
+            if (text == null || text.trim().isEmpty()) return;
+            runOnUiThread(() -> {
+                try {
+                    if (navTts == null) initNavigationTts();
+                    if (navTts != null && navTtsReady) {
+                        Locale targetLocale = (langCode != null && langCode.startsWith("hi"))
+                            ? new Locale("hi", "IN")
+                            : new Locale("en", "IN");
+                        navTts.setLanguage(targetLocale);
+                        navTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "qp_nav_cue");
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void stopNavigationSpeech() {
+            runOnUiThread(() -> {
+                try {
+                    if (navTts != null) navTts.stop();
+                } catch (Exception ignored) {}
+            });
         }
 
         @JavascriptInterface

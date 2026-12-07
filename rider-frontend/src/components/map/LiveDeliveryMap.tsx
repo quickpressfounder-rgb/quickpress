@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Crosshair, ExternalLink, Flame, Layers, Moon, Navigation, Sun, Zap, ZoomIn, ZoomOut } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
+import { riderLocationEngine } from "../../lib/rider-location-service";
 import { useLanguage } from "../../lib/i18n";
 import { fetchStreetRoute } from "../../lib/voice-navigation-engine";
 
@@ -113,6 +114,7 @@ export function LiveDeliveryMap({
   const polylineRef = useRef<any>(null);
   const lastRouteCoordsRef = useRef<{ rLat: number; rLng: number; tLat: number; tLng: number } | null>(null);
   const lastFittedPhaseRef = useRef<string | null>(null);
+  const hasRealRouteEtaRef = useRef<boolean>(false);
 
   const [mapReady, setMapReady] = useState(false);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
@@ -124,20 +126,23 @@ export function LiveDeliveryMap({
   // Default coordinate if no coordinates available
   const defaultCenter = { lat: 28.6139, lng: 77.2090 };
 
-  // Calculate distance & ETA whenever positions update
+  // Fallback straight-line ETA only until street route ETA arrives
   useEffect(() => {
     const dest = destinationLocation || storeLocation;
     if (riderLocation && dest) {
-      const dist = getDistanceKm(
-        riderLocation.lat,
-        riderLocation.lng,
-        dest.lat,
-        dest.lng
-      );
-      setDistanceKm(dist);
-      const eta = Math.max(1, Math.round((dist / 22) * 60));
-      setEtaMins(eta);
+      if (!hasRealRouteEtaRef.current) {
+        const dist = getDistanceKm(
+          riderLocation.lat,
+          riderLocation.lng,
+          dest.lat,
+          dest.lng
+        );
+        setDistanceKm(dist);
+        const eta = dist <= 0.05 ? 0 : Math.max(1, Math.round((dist / 24) * 60));
+        setEtaMins(eta);
+      }
     } else {
+      hasRealRouteEtaRef.current = false;
       setDistanceKm(null);
       setEtaMins(null);
     }
@@ -452,6 +457,10 @@ export function LiveDeliveryMap({
               { lat: targetPoint.lat, lng: targetPoint.lng },
               targetAddressName || "Target"
             );
+            hasRealRouteEtaRef.current = true;
+            setDistanceKm(Number(routeData.totalDistanceKm.toFixed(1)));
+            setEtaMins(routeData.totalDurationMins);
+            riderLocationEngine.reportNavEta(routeData.totalDurationMins, routeData.totalDistanceKm);
             const polylineCoords: [number, number][] =
               routeData.coordinates.length >= 2
                 ? routeData.coordinates
@@ -507,7 +516,7 @@ export function LiveDeliveryMap({
     triggerHaptic(40);
     const order: GoogleMapLayerType[] = ["roadmap", "night", "satellite", "traffic"];
     const currIdx = order.indexOf(activeLayer);
-    const nextLayer = order[(currIdx + 1) % order.length];
+    const nextLayer = order[(currIdx + 1) % order.length] ?? "roadmap";
     setInternalLayer(nextLayer);
     if (onLayerChange) onLayerChange(nextLayer);
   };

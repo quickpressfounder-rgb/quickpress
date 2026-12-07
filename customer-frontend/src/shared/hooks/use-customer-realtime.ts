@@ -88,13 +88,17 @@ export function useCustomerOrderRealtime(
 
   useRealtimeEvent(ORDER_LIFECYCLE_EVENTS as string[], onOrderEvent);
 
-  useRealtimeEvent([SOCKET_EVENTS.locationUpdated, "captain_location_update", "rider.location"], (payload) => {
+  useRealtimeEvent([SOCKET_EVENTS.locationUpdated, "captain_location_update", "rider.location", "order:eta_updated"], (payload) => {
     const location = payload as any;
     if (!location) return;
     const targetOrderId = location.orderId || location.id || location.orderCode || location.code;
     if (orderId && targetOrderId) {
       const matches = targetOrderId === orderId || (orderCode && targetOrderId === orderCode);
       if (!matches) return;
+    }
+    if (location.etaMinutes !== undefined && location.etaMinutes !== null && !Number.isNaN(Number(location.etaMinutes))) {
+      const nextEta = Math.max(0, Math.round(Number(location.etaMinutes)));
+      setStatusState((prev) => (prev.etaMinutes === nextEta ? prev : { ...prev, etaMinutes: nextEta }));
     }
     const lat = Number(location.lat ?? location.latitude ?? location.coords?.lat);
     const lng = Number(location.lng ?? location.longitude ?? location.coords?.lng);

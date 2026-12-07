@@ -293,6 +293,9 @@ function TrackOrderScreen() {
             ...(data.heading !== undefined ? { heading: Number(data.heading) } : {}),
             ...(data.speedKmph !== undefined ? { speed: Number(data.speedKmph) } : {}),
           });
+          if (data.etaMinutes !== undefined && data.etaMinutes !== null && !Number.isNaN(Number(data.etaMinutes))) {
+            setEta(Math.max(0, Math.round(Number(data.etaMinutes))));
+          }
         }
       } catch {
         // Silently ignore background poll errors
@@ -366,6 +369,10 @@ function TrackOrderScreen() {
   const orderCode = (detail as any)?.code || (detail as any)?.orderCode || "";
   const customerId = (detail as any)?.customer?.id || (detail as any)?.customerId || "";
   const live = useCustomerOrderRealtime(orderId, customerId, orderCode);
+  useEffect(() => {
+    if (live.etaMinutes !== null) setEta(live.etaMinutes);
+  }, [live.etaMinutes]);
+
   useEffect(() => {
     if (!live.lastEvent) return;
     if (live.etaMinutes !== null) setEta(live.etaMinutes);

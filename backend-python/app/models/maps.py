@@ -141,6 +141,8 @@ class LiveLocationUpdate(BaseModel):
     riderId: Optional[str] = None
     heading: Optional[float] = None
     speedKmph: Optional[float] = None
+    etaMinutes: Optional[int] = None
+    remainingDistanceKm: Optional[float] = None
 
 
 class LiveLocation(BaseModel):
@@ -152,6 +154,9 @@ class LiveLocation(BaseModel):
     heading: Optional[float] = None
     speedKmph: Optional[float] = None
     orderId: Optional[str] = None
+    etaMinutes: Optional[int] = None
+    remainingDistanceKm: Optional[float] = None
+    etaSource: Optional[str] = None
     status: Optional[str] = None
     updatedAt: Optional[str] = None
 
