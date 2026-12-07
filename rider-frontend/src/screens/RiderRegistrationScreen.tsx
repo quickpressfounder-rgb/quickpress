@@ -431,10 +431,15 @@ export function RiderRegistrationScreen() {
   const [liveCities, setLiveCities] = useState<LiveCity[]>([]);
   const [loadingCities, setLoadingCities] = useState<boolean>(false);
 
-  // STEP 1: Personal Data
+  // STEP 1: Personal Data + Father's Name + Profile Photo Crop & Live Address
   const [firstName, setFirstName] = useState<string>("");
   const [lastName, setLastName] = useState<string>("");
+  const [fatherName, setFatherName] = useState<string>("");
   const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
+  const [cropModalOpen, setCropModalOpen] = useState<boolean>(false);
+  const [cropSourceUrl, setCropSourceUrl] = useState<string>("");
+  const [cropZoom, setCropZoom] = useState<number>(1.2);
+  const profileCropInputRef = useRef<HTMLInputElement>(null);
 
   const isGenericRiderName = (val: string): boolean => {
     const lower = (val || "").trim().toLowerCase();
@@ -467,6 +472,8 @@ export function RiderRegistrationScreen() {
   const [emailOtpCountdown, setEmailOtpCountdown] = useState<number>(0);
   const [gender, setGender] = useState<string>("");
   const [dob, setDob] = useState<string>("");
+  const [homeAddress, setHomeAddress] = useState<string>("");
+  const [homeState, setHomeState] = useState<string>("");
   const [selectedCity, setSelectedCity] = useState<string>("");
   const [pincode, setPincode] = useState<string>("");
   const [customPincodeMode, setCustomPincodeMode] = useState<boolean>(false);
@@ -496,6 +503,7 @@ export function RiderRegistrationScreen() {
   const [verifyingPan, setVerifyingPan] = useState<boolean>(false);
   const [panVerified, setPanVerified] = useState<boolean>(false);
   const [panVerifiedName, setPanVerifiedName] = useState<string>("");
+  const [panFatherName, setPanFatherName] = useState<string>("");
   const [panCardUrl, setPanCardUrl] = useState<string>("");
 
   // Candidate Photo / Selfie state (Direct Live Camera Click or Gallery Upload)
@@ -517,8 +525,9 @@ export function RiderRegistrationScreen() {
   const [modelInputMode, setModelInputMode] = useState<"select" | "custom">("select");
   const [selectedModel, setSelectedModel] = useState<string>("");
   const [customModel, setCustomModel] = useState<string>("");
-  // Vehicle / Bike Photo
+  // Vehicle / Bike Photos (Front Number Plate + Side Full Body)
   const [bikePhotoUrl, setBikePhotoUrl] = useState<string>("");
+  const [vehicleSidePhotoUrl, setVehicleSidePhotoUrl] = useState<string>("");
   // Engine & Chassis numbers (Optional / Deprecated)
   const [engineNumber, setEngineNumber] = useState<string>("");
   const [chassisNumber, setChassisNumber] = useState<string>("");
@@ -674,7 +683,7 @@ export function RiderRegistrationScreen() {
         setHasScrolledToBottom(true);
         clearFieldError("hasScrolledToBottom");
         triggerHaptic();
-        toast.success(t("✓ You have read the entire agreement. Agreement consent is now unlocked."));
+        toast.success(t("You have read the entire agreement. Agreement consent is now unlocked."));
       }
     }
   };
@@ -689,7 +698,7 @@ export function RiderRegistrationScreen() {
         setHasScrolledToBottom(true);
         clearFieldError("hasScrolledToBottom");
         triggerHaptic();
-        toast.success(t("✓ You have read the entire agreement. Agreement consent is now unlocked."));
+        toast.success(t("You have read the entire agreement. Agreement consent is now unlocked."));
       }, 300);
     }
   };
@@ -743,7 +752,7 @@ export function RiderRegistrationScreen() {
         setEmailOtp("");
         setEmailOtpInvalid(false);
         clearFieldError("email");
-        toast.success(t("Verification OTP sent to {email} ✓", { email: cleanEmail }));
+        toast.success(t("Verification OTP sent to {email}", { email: cleanEmail }));
       } else {
         toast.error(res.message || t("Failed to send email verification code"));
       }
@@ -769,7 +778,7 @@ export function RiderRegistrationScreen() {
         setShowEmailOtpBox(false);
         setEmailOtpInvalid(false);
         clearFieldError("email");
-        toast.success(t("Email verified successfully! ✓"));
+        toast.success(t("Email verified successfully"));
       } else {
         setEmailOtpInvalid(true);
         toast.error(res.message || t("Invalid OTP code"));
@@ -796,7 +805,7 @@ export function RiderRegistrationScreen() {
         setShowAgreementOtpBox(true);
         setAgreementOtpCountdown(60);
         clearFieldError("agreementOtp");
-        toast.success(t("Agreement authorization code sent to {email} ✓", { email: cleanEmail }));
+        toast.success(t("Agreement authorization code sent to {email}", { email: cleanEmail }));
       } else {
         toast.error(res.message || t("Failed to send Agreement OTP"));
       }
@@ -821,7 +830,7 @@ export function RiderRegistrationScreen() {
         setIsAgreementOtpVerified(true);
         setShowAgreementOtpBox(false);
         clearFieldError("agreementOtp");
-        toast.success(t("Agreement legally authorized and confirmed via Email OTP! ✓"));
+        toast.success(t("Agreement legally authorized and confirmed via Email OTP"));
       } else {
         toast.error(res.message || t("Invalid Agreement OTP code"));
       }
@@ -837,8 +846,8 @@ export function RiderRegistrationScreen() {
     setUploadingDocs((prev) => ({ ...prev, [docKey]: isUp }));
   };
 
-  // Gold Standard Name: priority to PAN official verified name, otherwise typed fullName
-  const officialApplicantName = panVerifiedName || fullName.trim();
+  // Account Holder Name: Auto-fetched from Step 1 Full Name (with PAN verified fallback)
+  const officialApplicantName = fullName.trim() || panVerifiedName || "";
 
   // Hardware / Browser Back button interceptor: prevents exiting to /auth or /otp
   useEffect(() => {
@@ -876,6 +885,9 @@ export function RiderRegistrationScreen() {
         }
         if (d.firstName && !isGenericRiderName(d.firstName)) setFirstName(d.firstName);
         if (d.lastName && !isGenericRiderName(d.lastName)) setLastName(d.lastName);
+        if (d.fatherName) setFatherName(d.fatherName);
+        if (d.homeAddress) setHomeAddress(d.homeAddress);
+        if (d.homeState) setHomeState(d.homeState);
         if (d.email) {
           setEmail(d.email);
           if (d.isEmailVerified) setIsEmailVerified(true);
@@ -904,6 +916,7 @@ export function RiderRegistrationScreen() {
         if (d.selectedBrand) setSelectedBrand(d.selectedBrand);
         if (d.selectedModel) setSelectedModel(d.selectedModel);
         if (d.bikePhotoUrl) setBikePhotoUrl(d.bikePhotoUrl);
+        if (d.vehicleSidePhotoUrl) setVehicleSidePhotoUrl(d.vehicleSidePhotoUrl);
         if (d.rcFrontUrl) setRcFrontUrl(d.rcFrontUrl);
         if (d.rcBackUrl) setRcBackUrl(d.rcBackUrl);
         if (d.drivingLicense) {
@@ -951,6 +964,9 @@ export function RiderRegistrationScreen() {
             const d = statusRes.draftData;
             if (d.firstName && !isGenericRiderName(d.firstName)) setFirstName((prev) => prev || d.firstName);
             if (d.lastName && !isGenericRiderName(d.lastName)) setLastName((prev) => prev || d.lastName);
+            if (d.fatherName) setFatherName((prev) => prev || d.fatherName);
+            if (d.address) setHomeAddress((prev) => prev || d.address);
+            if (d.state) setHomeState((prev) => prev || d.state);
             if (d.fullName && !d.firstName) setRiderFullName(d.fullName);
             if (d.email) {
               setEmail((prev) => prev || d.email);
@@ -981,6 +997,7 @@ export function RiderRegistrationScreen() {
             if (d.vehicleBrand) setSelectedBrand((prev) => prev || d.vehicleBrand);
             if (d.vehicleModel) setSelectedModel((prev) => prev || d.vehicleModel);
             if (d.bikePhoto) setBikePhotoUrl((prev) => prev || d.bikePhoto);
+            if (d.vehicleSidePhoto) setVehicleSidePhotoUrl((prev) => prev || d.vehicleSidePhoto);
             if (d.rcFront) setRcFrontUrl((prev) => prev || d.rcFront);
             if (d.rcBack) setRcBackUrl((prev) => prev || d.rcBack);
             if (d.license) {
@@ -1046,6 +1063,9 @@ export function RiderRegistrationScreen() {
         currentStep,
         firstName,
         lastName,
+        fatherName,
+        homeAddress,
+        homeState,
         email,
         isEmailVerified,
         gender,
@@ -1067,6 +1087,7 @@ export function RiderRegistrationScreen() {
         selectedBrand,
         selectedModel,
         bikePhotoUrl,
+        vehicleSidePhotoUrl,
         rcFrontUrl,
         rcBackUrl,
         drivingLicense,
@@ -1089,6 +1110,9 @@ export function RiderRegistrationScreen() {
     currentStep,
     firstName,
     lastName,
+    fatherName,
+    homeAddress,
+    homeState,
     email,
     isEmailVerified,
     gender,
@@ -1110,6 +1134,7 @@ export function RiderRegistrationScreen() {
     selectedBrand,
     selectedModel,
     bikePhotoUrl,
+    vehicleSidePhotoUrl,
     rcFrontUrl,
     rcBackUrl,
     drivingLicense,
@@ -1139,6 +1164,12 @@ export function RiderRegistrationScreen() {
           if (res) {
             const detectedCity = (res.city || res.area || "").trim();
             const detectedPin = res.pincode || "";
+            if (res.formattedAddress || res.area) {
+              setHomeAddress((prev) => prev || res.formattedAddress || res.area || "");
+            }
+            if (res.state) {
+              setHomeState(res.state);
+            }
             if (detectedCity) {
               const matchedAdminCity = liveCities.find(
                 (c) =>
@@ -1239,10 +1270,10 @@ export function RiderRegistrationScreen() {
         const res = await uploadRiderDocument(compressed, "profile_photo", targetPhone);
         if (res && res.url) {
           setSelfieUrl(res.url);
-          toast.success(t("Selfie photo uploaded successfully ✓"));
+          toast.success(t("Selfie photo uploaded successfully"));
         }
       } catch {
-        toast.success(t("Selfie photo attached ✓"));
+        toast.success(t("Selfie photo attached"));
       }
     } catch (err: any) {
       toast.error(t("Could not read photo: {error}", { error: err?.message || t("Error") }));
@@ -1252,13 +1283,75 @@ export function RiderRegistrationScreen() {
     }
   };
 
+  // Profile Photo File Picker & Interactive Crop & Set Handler
+  const handleProfileCropFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImage(file, 960, 0.85);
+      setCropSourceUrl(compressed);
+      setCropZoom(1.15);
+      setCropModalOpen(true);
+    } catch (err: any) {
+      toast.error(t("Could not read photo: {error}", { error: err?.message || t("Error") }));
+    } finally {
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  const applyCroppedProfilePhoto = async () => {
+    if (!cropSourceUrl) return;
+    setIsUploadingSelfie(true);
+    try {
+      const croppedUrl = await new Promise<string>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const size = 480;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(cropSourceUrl);
+            return;
+          }
+          const minSide = Math.min(img.width, img.height);
+          const cropSide = minSide / Math.max(1, cropZoom);
+          const sx = (img.width - cropSide) / 2;
+          const sy = (img.height - cropSide) / 2;
+          ctx.drawImage(img, sx, sy, cropSide, cropSide, 0, 0, size, size);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        };
+        img.onerror = () => resolve(cropSourceUrl);
+        img.src = cropSourceUrl;
+      });
+
+      setSelfieUrl(croppedUrl);
+      setSelfieVerified(true);
+      clearFieldError("selfieUrl");
+      setCropModalOpen(false);
+      triggerHaptic();
+      try {
+        const res = await uploadRiderDocument(croppedUrl, "profile_photo", targetPhone);
+        if (res && res.url) {
+          setSelfieUrl(res.url);
+        }
+      } catch {
+        // Local cropped preview stays attached smoothly
+      }
+      toast.success(t("Profile photo cropped & saved"));
+    } finally {
+      setIsUploadingSelfie(false);
+    }
+  };
+
   // Live camera selfie capture handler
   const handleLiveSelfieCaptured = async (dataUrl: string) => {
     setSelfieUrl(dataUrl);
     setSelfieVerified(true);
     clearFieldError("selfieUrl");
     triggerHaptic();
-    toast.success(t("Live photo captured successfully ✓"));
+    toast.success(t("Live photo captured successfully"));
     try {
       const res = await uploadRiderDocument(dataUrl, "profile_photo", targetPhone);
       if (res && res.url) {
@@ -1275,7 +1368,7 @@ export function RiderRegistrationScreen() {
     if (!panToVerify || panToVerify.length !== 10) return;
     setVerifyingPan(true);
     try {
-      const res = await apiPostJson<{ ok: boolean; valid: boolean; fullName?: string; registeredName?: string; message?: string }>("/api/rider/verify/pan", {
+      const res = await apiPostJson<{ ok: boolean; valid: boolean; fullName?: string; registeredName?: string; fatherName?: string; fathersName?: string; message?: string }>("/api/rider/verify/pan", {
         panNumber: panToVerify,
         fullName: fullName.trim(),
       });
@@ -1283,11 +1376,14 @@ export function RiderRegistrationScreen() {
         setPanVerified(true);
         const officialName = res.fullName || res.registeredName || fullName;
         setPanVerifiedName(officialName);
+        if (res.fatherName || res.fathersName) {
+          setPanFatherName(res.fatherName || res.fathersName || "");
+        }
         if (officialName && (!fullName.trim() || fullName === "Delivery Captain")) {
-          setFullName(officialName);
+          setRiderFullName(officialName);
         }
         triggerHaptic();
-        toast.success(t("PAN Verified with NSDL: {name} ✓", { name: officialName }));
+        toast.success(t("PAN Verified with NSDL: {name}", { name: officialName }));
       } else {
         setPanVerified(false);
         toast.error(res?.message || t("PAN verification failed. Check number."));
@@ -1340,7 +1436,7 @@ export function RiderRegistrationScreen() {
         }
         clearFieldError("vehicleNumber");
         triggerHaptic();
-        toast.success(t("Vahan Parivahan Verified. Owner: {owner} ✓", { owner }));
+        toast.success(t("Vahan Parivahan Verified. Owner: {owner}", { owner }));
       } else {
         setRcVerified(false);
         toast.error(res?.message || t("RC verification failed. Check vehicle number."));
@@ -1380,7 +1476,7 @@ export function RiderRegistrationScreen() {
         }
         clearFieldError("drivingLicense");
         triggerHaptic();
-        toast.success(t("MoRTH Sarathi Verified. Holder: {holder} ✓", { holder }));
+        toast.success(t("MoRTH Sarathi Verified. Holder: {holder}", { holder }));
       } else {
         setDlVerified(false);
         toast.error(res?.message || t("DL verification failed. Check licence number."));
@@ -1393,11 +1489,11 @@ export function RiderRegistrationScreen() {
     }
   };
 
-  // Step 5: Verify / Find IFSC
-  const handleFindIfsc = async () => {
-    const cleanIfsc = ifsc.trim().toUpperCase();
+  // Step 5: Verify / Auto-Fetch IFSC
+  const handleFindIfsc = async (overrideIfsc?: string) => {
+    const cleanIfsc = (overrideIfsc || ifsc).trim().toUpperCase();
     if (cleanIfsc.length !== 11) {
-      toast.error(t("Please enter a valid 11-digit IFSC code"));
+      if (!overrideIfsc) toast.error(t("Please enter a valid 11-digit IFSC code"));
       return;
     }
     setFindingIfsc(true);
@@ -1414,7 +1510,7 @@ export function RiderRegistrationScreen() {
         setIfscVerifiedData({
           bank: res.bankName || "",
           branch: res.branch || "",
-          city: res.city || "",
+          city: [res.city, res.state].filter(Boolean).join(", "),
         });
         if (!selectedBankDropdown || selectedBankDropdown === "Other Bank") {
           const match = INDIAN_BANKS.find((b) => b.toLowerCase().includes(res.bankName!.toLowerCase().slice(0, 5)));
@@ -1424,62 +1520,22 @@ export function RiderRegistrationScreen() {
             setSelectedBankDropdown("Other Bank");
             setCustomBankName(res.bankName);
           }
+          clearFieldError("bankName");
         }
         triggerHaptic();
         toast.success(
-          t("IFSC Found: {bank} ({location}) ✓", {
+          t("IFSC Auto-Fetched: {bank} ({location})", {
             bank: res.bankName,
             location: res.branch || res.city || "",
           })
         );
       }
-    } catch (err: any) {
-      toast.error(t("IFSC lookup failed. Please double check code."));
+    } catch {
+      if (!overrideIfsc) {
+        toast.error(t("IFSC lookup failed. Please double check code."));
+      }
     } finally {
       setFindingIfsc(false);
-    }
-  };
-
-  // Step 5: Verify Bank Account (₹1 Penny Drop)
-  const verifyBankAccount = async () => {
-    const cleanAcc = accountNumber.trim();
-    const cleanIfsc = ifsc.trim().toUpperCase();
-    if (!cleanAcc || cleanAcc.length < 9) {
-      toast.error(t("Please enter a valid 9 to 18-digit Account Number"));
-      return;
-    }
-    if (!cleanIfsc || cleanIfsc.length !== 11) {
-      toast.error(t("Please enter a valid 11-digit IFSC code"));
-      return;
-    }
-    setVerifyingBank(true);
-    try {
-      const res = await apiPostJson<{
-        ok: boolean;
-        valid: boolean;
-        registeredName?: string;
-        message?: string;
-      }>("/api/rider/verify/bank-account", {
-        accountNumber: cleanAcc,
-        ifsc: cleanIfsc,
-        accountHolder: officialApplicantName,
-      });
-
-      if (res && res.valid) {
-        setBankVerified(true);
-        const holder = res.registeredName || officialApplicantName;
-        setBankVerifiedHolder(holder);
-        triggerHaptic();
-        toast.success(t("NPCI Verified. Account Holder: {holder} ✓", { holder }));
-      } else {
-        setBankVerified(false);
-        toast.error(res?.message || t("Bank account verification failed. Please check IFSC and Account Number."));
-      }
-    } catch (err: any) {
-      setBankVerified(false);
-      toast.error(err?.message || t("Bank account verification service unavailable."));
-    } finally {
-      setVerifyingBank(false);
     }
   };
 
@@ -1689,8 +1745,8 @@ export function RiderRegistrationScreen() {
         missing.push(t("11-Character IFSC Code"));
       }
       if (!passbookUrl && !cancelledChequeUrl) {
-        newErrors["passbookUrl"] = t("Please upload your bank passbook or cancelled cheque.");
-        missing.push(t("Bank Proof Document"));
+        newErrors["cancelledChequeUrl"] = t("Please upload your cancelled cheque or bank passbook photo.");
+        missing.push(t("Cancelled Cheque / Bank Proof"));
       }
 
       if (missing.length > 0) {
@@ -1741,12 +1797,16 @@ export function RiderRegistrationScreen() {
         name: officialApplicantName,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
+        fatherName: fatherName.trim() || undefined,
+        fathers_name: fatherName.trim() || undefined,
         phone: targetPhone.startsWith("+91") ? targetPhone : `+91${targetPhone.replace(/\D/g, "")}`,
         mobile: targetPhone.startsWith("+91") ? targetPhone : `+91${targetPhone.replace(/\D/g, "")}`,
         email: email.trim().toLowerCase(),
         isEmailVerified: true,
         gender: gender || "male",
         dob,
+        address: homeAddress.trim() || undefined,
+        state: homeState.trim() || "Uttar Pradesh",
         city: selectedCity.trim(),
         pincode: pincode.trim(),
         emergencyContact: emergencyPhone.trim(),
@@ -1778,6 +1838,7 @@ export function RiderRegistrationScreen() {
         vehiclePhoto: bikePhotoUrl,
         bikePhoto: bikePhotoUrl,
         bikePhotoUrl: bikePhotoUrl,
+        vehicleSidePhoto: vehicleSidePhotoUrl || undefined,
         engineNumber: engineNumber.trim().toUpperCase() || undefined,
         chassisNumber: chassisNumber.trim().toUpperCase() || undefined,
 
@@ -1877,6 +1938,71 @@ export function RiderRegistrationScreen() {
         onCapture={handleLiveSelfieCaptured}
       />
 
+      {/* Profile Photo Crop & Set Modal */}
+      <input
+        type="file"
+        ref={profileCropInputRef}
+        accept="image/*"
+        className="hidden"
+        onChange={handleProfileCropFileSelected}
+      />
+      {cropModalOpen && cropSourceUrl && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+          <div className="w-full max-w-xs bg-white rounded-3xl p-4 space-y-3.5 shadow-2xl border border-neutral-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-neutral-900">{t("Crop & Set Profile Photo")}</h3>
+              <button
+                type="button"
+                onClick={() => setCropModalOpen(false)}
+                className="text-xs font-bold text-neutral-500 hover:text-neutral-900 cursor-pointer"
+              >
+                {t("Close")}
+              </button>
+            </div>
+            <div className="mx-auto w-44 h-44 rounded-full overflow-hidden border-2 border-[#00C853] bg-neutral-100 flex items-center justify-center">
+              <img
+                src={cropSourceUrl}
+                alt={t("Crop Preview")}
+                className="w-full h-full object-cover transition-transform"
+                style={{ transform: `scale(${cropZoom})` }}
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-bold text-neutral-600">
+                <span>{t("Zoom & Align")}</span>
+                <span className="tabular-nums font-extrabold text-neutral-950">{cropZoom.toFixed(1)}x</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={2.4}
+                step={0.05}
+                value={cropZoom}
+                onChange={(e) => setCropZoom(Number(e.target.value))}
+                className="w-full accent-neutral-950"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => profileCropInputRef.current?.click()}
+                className="h-10 rounded-xl border border-neutral-200 bg-white text-xs font-bold text-neutral-800 cursor-pointer"
+              >
+                {t("Change Photo")}
+              </button>
+              <button
+                type="button"
+                disabled={isUploadingSelfie}
+                onClick={applyCroppedProfilePhoto}
+                className="h-10 rounded-xl bg-neutral-950 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                {isUploadingSelfie ? t("Saving...") : t("Crop & Set")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 1. Sticky Header & Clean Stepper Container */}
       <div className="sticky top-0 z-40 bg-white border-b border-neutral-200 shadow-xs">
         <header
@@ -1950,6 +2076,34 @@ export function RiderRegistrationScreen() {
                 <h3 className="text-sm font-bold text-neutral-900">{t("Step 1: Personal Details")}</h3>
               </div>
 
+              {/* Captain Profile Photo + Crop & Set */}
+              <div className="p-3 rounded-2xl bg-[#E8F0FE] border border-[#D2E3FC] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-14 h-14 rounded-full bg-white border-2 border-neutral-900 overflow-hidden flex items-center justify-center shrink-0">
+                    {selfieUrl ? (
+                      <img src={selfieUrl} alt={t("Captain Photo")} className="w-full h-full object-cover" />
+                    ) : (
+                      <User className="w-6 h-6 text-neutral-400" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-neutral-950 truncate">{t("Captain Profile Photo")}</p>
+                    <p className="text-[11px] font-medium text-blue-950/75 truncate">
+                      {selfieUrl ? t("Photo cropped & ready") : t("Upload & crop headshot")}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => profileCropInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-xl bg-neutral-950 text-white text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform"
+                  >
+                    {selfieUrl ? t("Change / Crop") : t("Upload / Crop")}
+                  </button>
+                </div>
+              </div>
+
               {/* First Name & Last Name */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -2008,6 +2162,20 @@ export function RiderRegistrationScreen() {
                     </p>
                   )}
                 </div>
+              </div>
+
+              {/* Father's Name */}
+              <div>
+                <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                  {t("Father's Name")}
+                </label>
+                <input
+                  type="text"
+                  placeholder={t("Enter Father's Full Name")}
+                  value={fatherName}
+                  onChange={(e) => setFatherName(e.target.value)}
+                  className="w-full h-11 px-3.5 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:border-[#00C853] focus:outline-none transition-all"
+                />
               </div>
 
               {/* Official Email Address & Live OTP Verification */}
@@ -2258,76 +2426,104 @@ export function RiderRegistrationScreen() {
                 )}
               </div>
 
-              {/* Operating City */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
+              {/* Live Home Address, City, State & PIN */}
+              <div className="pt-2 border-t border-neutral-100 space-y-2.5">
+                <div className="flex items-center justify-between">
                   <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide">
-                    {t("Operating City")} <span className="text-red-500 font-black">*</span>
+                    {t("Home Address & Territory")} <span className="text-red-500 font-black">*</span>
                   </label>
                   <button
                     type="button"
                     onClick={detectLiveLocation}
                     disabled={isDetectingLocation}
-                    className="text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                    className="text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-md flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
                   >
                     <Navigation className={`w-3 h-3 text-[#00C853] ${isDetectingLocation ? "animate-spin" : ""}`} />
-                    <span>{isDetectingLocation ? t("Detecting...") : t("Detect Live City")}</span>
+                    <span>{isDetectingLocation ? t("Detecting...") : t("Detect Live GPS")}</span>
                   </button>
                 </div>
-                <select
-                  value={selectedCity}
-                  onChange={(e) => {
-                    setSelectedCity(e.target.value);
-                    setPincode("");
-                    clearFieldError("selectedCity");
-                  }}
-                  className={`w-full h-11 px-3 bg-white border rounded-xl text-xs font-bold text-neutral-900 transition-all ${
-                    fieldErrors["selectedCity"]
-                      ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
-                      : "border-neutral-200 focus:border-[#00C853] focus:ring-2 focus:ring-[#00C853]/15"
-                  }`}
-                >
-                  <option value="">{t("-- Select Operating City --")}</option>
-                  {liveCities.map((c) => (
-                    <option key={c.city || c.name} value={c.city || c.name}>
-                      {c.city || c.name} ({c.state || t("Uttar Pradesh")})
-                    </option>
-                  ))}
-                </select>
-                {fieldErrors["selectedCity"] && (
-                  <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                    <span>{fieldErrors["selectedCity"]}</span>
-                  </p>
-                )}
-              </div>
 
-              {/* Operating Pincode */}
-              <div>
-                <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  {t("Operating Pincode")} <span className="text-red-500 font-black">*</span>
-                </label>
                 <input
-                  type="tel"
-                  maxLength={6}
-                  placeholder={t("Enter 6-digit pin code")}
-                  value={pincode}
-                  onChange={(e) => {
-                    setPincode(e.target.value.replace(/\D/g, ""));
-                    clearFieldError("pincode");
-                  }}
-                  className={`w-full h-11 px-3.5 bg-white border rounded-xl text-xs font-bold text-neutral-900 transition-all ${
-                    fieldErrors["pincode"]
-                      ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
-                      : "border-neutral-200 focus:border-[#00C853] focus:ring-2 focus:ring-[#00C853]/15"
-                  }`}
+                  type="text"
+                  placeholder={t("House No., Street, Locality")}
+                  value={homeAddress}
+                  onChange={(e) => setHomeAddress(e.target.value)}
+                  className="w-full h-11 px-3.5 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:border-[#00C853] focus:outline-none transition-all"
                 />
-                {fieldErrors["pincode"] && (
-                  <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                    <span>{fieldErrors["pincode"]}</span>
-                  </p>
-                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold text-neutral-500 uppercase mb-1">
+                      {t("Operating City")} <span className="text-red-500 font-black">*</span>
+                    </label>
+                    <select
+                      value={selectedCity}
+                      onChange={(e) => {
+                        setSelectedCity(e.target.value);
+                        setPincode("");
+                        clearFieldError("selectedCity");
+                      }}
+                      className={`w-full h-11 px-3 bg-white border rounded-xl text-xs font-bold text-neutral-900 transition-all ${
+                        fieldErrors["selectedCity"]
+                          ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
+                          : "border-neutral-200 focus:border-[#00C853] focus:ring-2 focus:ring-[#00C853]/15"
+                      }`}
+                    >
+                      <option value="">{t("-- Select Operating City --")}</option>
+                      {liveCities.map((c) => (
+                        <option key={c.city || c.name} value={c.city || c.name}>
+                          {c.city || c.name} ({c.state || t("Uttar Pradesh")})
+                        </option>
+                      ))}
+                    </select>
+                    {fieldErrors["selectedCity"] && (
+                      <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                        <span>{fieldErrors["selectedCity"]}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-neutral-500 uppercase mb-1">
+                      {t("State")}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={t("e.g. Uttar Pradesh")}
+                      value={homeState}
+                      onChange={(e) => setHomeState(e.target.value)}
+                      className="w-full h-11 px-3.5 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:border-[#00C853] focus:outline-none transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-neutral-500 uppercase mb-1">
+                    {t("Operating Pincode")} <span className="text-red-500 font-black">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={6}
+                    placeholder={t("Enter 6-digit pin code")}
+                    value={pincode}
+                    onChange={(e) => {
+                      setPincode(e.target.value.replace(/\D/g, ""));
+                      clearFieldError("pincode");
+                    }}
+                    className={`w-full h-11 px-3.5 bg-white border rounded-xl text-xs font-bold tabular-nums text-neutral-900 transition-all ${
+                      fieldErrors["pincode"]
+                        ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
+                        : "border-neutral-200 focus:border-[#00C853] focus:ring-2 focus:ring-[#00C853]/15"
+                    }`}
+                  />
+                  {fieldErrors["pincode"] && (
+                    <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                      <span>{fieldErrors["pincode"]}</span>
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Emergency Contact */}
@@ -2524,8 +2720,12 @@ export function RiderRegistrationScreen() {
                         placeholder={t("ABCDE1234F")}
                         value={panNumber}
                         onChange={(e) => {
-                          setPanNumber(e.target.value.toUpperCase());
+                          const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+                          setPanNumber(val);
                           clearFieldError("panNumber");
+                          if (/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(val)) {
+                            verifyPanCard(val);
+                          }
                         }}
                         className={`w-full h-11 px-3.5 pr-24 bg-white border rounded-xl text-xs font-bold tracking-wider uppercase text-neutral-900 focus:outline-none transition-all ${
                           fieldErrors["panNumber"]
@@ -2552,10 +2752,36 @@ export function RiderRegistrationScreen() {
                     )}
                   </div>
 
-                  {panVerified && panVerifiedName && (
-                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs flex items-center justify-between text-emerald-900">
-                      <span className="font-medium">{t("NSDL Registered Name:")}</span>
-                      <span className="font-bold">{panVerifiedName}</span>
+                  {(panVerified || /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNumber.trim())) && (
+                    <div className="p-3 bg-[#E8F0FE] border border-[#D2E3FC] rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-900/75">
+                          {t("Extracted PAN Details")}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          panVerified ? "bg-emerald-50 text-emerald-700" : "bg-white text-blue-900"
+                        }`}>
+                          {panVerified ? t("NSDL Verified") : t("Format Valid")}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div>
+                          <p className="text-zinc-500 font-semibold">{t("PAN Holder Name")}</p>
+                          <p className="font-extrabold text-neutral-950 uppercase">{panVerifiedName || fullName || "—"}</p>
+                        </div>
+                        <div>
+                          <p className="text-zinc-500 font-semibold">{t("Father's Name")}</p>
+                          <p className="font-extrabold text-neutral-950 uppercase">{panFatherName || fatherName || "—"}</p>
+                        </div>
+                        <div>
+                          <p className="text-zinc-500 font-semibold">{t("Date of Birth")}</p>
+                          <p className="font-extrabold text-neutral-950 tabular-nums">{dob || "—"}</p>
+                        </div>
+                        <div>
+                          <p className="text-zinc-500 font-semibold">{t("PAN Category")}</p>
+                          <p className="font-extrabold text-neutral-950">{t("Individual · Active")}</p>
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -2613,7 +2839,7 @@ export function RiderRegistrationScreen() {
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-neutral-900">{t("Rider Profile Photo")}</p>
                       <p className="text-[10px] text-emerald-600 font-semibold mt-0.5">
-                        {t("✓ Photo ready for onboarding verification")}
+                        {t("Photo ready for onboarding verification")}
                       </p>
                     </div>
                     <div className="flex flex-col gap-1.5 shrink-0">
@@ -2880,10 +3106,10 @@ export function RiderRegistrationScreen() {
                 )}
               </div>
 
-              {/* Vehicle / Bike Photo (Showing Number Plate) */}
+              {/* Vehicle / Bike Photos (Front Number Plate + Side View) */}
               <DocumentUploadSlot
-                label={t("Vehicle / Bike Photo (With Number Plate)")}
-                sublabel={t("Clear photo of your bike showing number plate clearly")}
+                label={t("Vehicle Front Photo (With Number Plate)")}
+                sublabel={t("Clear front photo of your bike showing number plate clearly")}
                 docType="bike_photo"
                 value={bikePhotoUrl}
                 onChange={(url) => {
@@ -2896,6 +3122,18 @@ export function RiderRegistrationScreen() {
                 icon={Bike}
                 required
                 error={fieldErrors["bikePhotoUrl"]}
+              />
+
+              <DocumentUploadSlot
+                label={t("Vehicle Side Photo (Full Bike View)")}
+                sublabel={t("Clear side view photo of your bike or scooter")}
+                docType="vehicle_side_photo"
+                value={vehicleSidePhotoUrl}
+                onChange={setVehicleSidePhotoUrl}
+                isUploading={Boolean(uploadingDocs["vehicle_side_photo"])}
+                setIsUploading={setDocUploading("vehicle_side_photo")}
+                targetPhone={targetPhone}
+                icon={Bike}
               />
 
               {/* RC Document Photos */}
@@ -3142,25 +3380,37 @@ export function RiderRegistrationScreen() {
                 )}
               </div>
 
-              {/* Account Holder Name: READ-ONLY (Clean minimal styling, no lock icons or verbose descriptions) */}
+              {/* Account Holder Name: Auto-Fetched Directly from Step 1 Personal Name */}
               <div>
-                <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  {t("Account Holder Name")} <span className="text-red-500 font-black">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide">
+                    {t("Account Holder Name")} <span className="text-red-500 font-black">*</span>
+                  </label>
+                  <span className="px-2 py-0.5 rounded-full bg-[#E8F0FE] text-blue-900 text-[10px] font-extrabold">
+                    {t("Auto-Fetched from Name")}
+                  </span>
+                </div>
                 <input
                   type="text"
                   readOnly
                   disabled
-                  value={officialApplicantName}
-                  className="w-full h-11 px-3.5 bg-neutral-100 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 cursor-not-allowed select-none"
+                  value={officialApplicantName || t("Enter Name in Step 1")}
+                  className="w-full h-11 px-3.5 bg-neutral-100 border border-neutral-200 rounded-xl text-xs font-extrabold text-neutral-900 cursor-not-allowed select-none"
                 />
               </div>
 
-              {/* IFSC Code & "Find / Verify IFSC" */}
+              {/* IFSC Code & Live Auto-Fetching */}
               <div>
-                <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  {t("Bank IFSC Code")} <span className="text-red-500 font-black">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide">
+                    {t("Bank IFSC Code")} <span className="text-red-500 font-black">*</span>
+                  </label>
+                  {ifscVerifiedData && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-extrabold">
+                      {t("IFSC Auto-Fetched")}
+                    </span>
+                  )}
+                </div>
                 <div className="relative">
                   <input
                     type="text"
@@ -3169,10 +3419,14 @@ export function RiderRegistrationScreen() {
                     placeholder={t("e.g. SBIN0001234")}
                     value={ifsc}
                     onChange={(e) => {
-                      setIfsc(e.target.value.toUpperCase());
+                      const cleanVal = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11);
+                      setIfsc(cleanVal);
                       clearFieldError("ifsc");
+                      if (/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanVal)) {
+                        handleFindIfsc(cleanVal);
+                      }
                     }}
-                    className={`w-full h-11 px-3.5 pr-28 bg-white border rounded-xl text-xs font-bold tracking-wider uppercase text-neutral-900 focus:outline-none transition-all ${
+                    className={`w-full h-11 px-3.5 pr-28 bg-white border rounded-xl text-xs font-bold tracking-wider uppercase tabular-nums text-neutral-900 focus:outline-none transition-all ${
                       fieldErrors["ifsc"]
                         ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
                         : "border-neutral-200 focus:border-[#00C853]"
@@ -3180,16 +3434,16 @@ export function RiderRegistrationScreen() {
                   />
                   <button
                     type="button"
-                    onClick={handleFindIfsc}
+                    onClick={() => handleFindIfsc()}
                     disabled={findingIfsc || ifsc.trim().length !== 11}
-                    className="absolute right-1.5 top-1.5 bottom-1.5 px-3 rounded-lg text-xs font-bold bg-neutral-900 text-white disabled:bg-neutral-200 disabled:text-neutral-400 transition-all flex items-center gap-1"
+                    className="absolute right-1.5 top-1.5 bottom-1.5 px-3 rounded-lg text-xs font-bold bg-neutral-900 text-white disabled:bg-neutral-200 disabled:text-neutral-400 transition-all flex items-center gap-1 cursor-pointer"
                   >
                     {findingIfsc ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <>
                         <Search className="w-3 h-3" />
-                        <span>{t("Find IFSC")}</span>
+                        <span>{t("Fetch IFSC")}</span>
                       </>
                     )}
                   </button>
@@ -3203,15 +3457,15 @@ export function RiderRegistrationScreen() {
 
                 {/* IFSC Branch Preview */}
                 {ifscVerifiedData && (
-                  <div className="mt-1.5 p-2 bg-neutral-50 border border-neutral-200 rounded-lg text-xs text-neutral-700 flex items-center justify-between">
-                    <div>
-                      <p className="font-bold text-neutral-900">{ifscVerifiedData.bank}</p>
-                      <p className="text-[10px] text-neutral-500">
-                        {ifscVerifiedData.branch}, {ifscVerifiedData.city}
+                  <div className="mt-2 p-2.5 bg-[#E8F0FE] border border-[#D2E3FC] rounded-xl text-xs text-neutral-800 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-extrabold text-neutral-950 truncate">{ifscVerifiedData.bank}</p>
+                      <p className="text-[11px] text-blue-950/75 truncate">
+                        {[ifscVerifiedData.branch, ifscVerifiedData.city].filter(Boolean).join(" · ")}
                       </p>
                     </div>
-                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
-                      {t("Valid IFSC")}
+                    <span className="text-[10px] font-extrabold text-emerald-800 bg-white border border-[#D2E3FC] px-2 py-0.5 rounded-full shrink-0">
+                      {t("Verified")}
                     </span>
                   </div>
                 )}
@@ -3248,23 +3502,36 @@ export function RiderRegistrationScreen() {
 
                 <div>
                   <label className="block text-[11px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                    {t("Re-Enter Bank Account Number")} <span className="text-red-500 font-black">*</span>
+                    {t("Confirm Bank Account Number")} <span className="text-red-500 font-black">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder={t("Re-enter to confirm")}
+                    placeholder={t("Re-enter account number")}
                     value={confirmAccountNumber}
                     onChange={(e) => {
                       setConfirmAccountNumber(e.target.value.replace(/\D/g, ""));
                       clearFieldError("confirmAccountNumber");
                     }}
-                    className={`w-full h-11 px-3.5 bg-white border rounded-xl text-xs font-bold text-neutral-900 font-mono transition-all ${
+                    className={`w-full h-11 px-3.5 bg-white border rounded-xl text-xs font-bold text-neutral-900 tabular-nums transition-all ${
                       fieldErrors["confirmAccountNumber"]
                         ? "border-red-500 ring-2 ring-red-400/20 bg-red-50/10 focus:border-red-500"
                         : "border-neutral-200 focus:border-[#00C853]"
                     }`}
                   />
+                  {confirmAccountNumber.length > 0 && accountNumber.length > 0 && (
+                    <p
+                      className={`mt-1 text-[11px] font-bold ${
+                        confirmAccountNumber.trim() === accountNumber.trim()
+                          ? "text-emerald-700"
+                          : "text-red-600"
+                      }`}
+                    >
+                      {confirmAccountNumber.trim() === accountNumber.trim()
+                        ? t("Account numbers match")
+                        : t("Account numbers do not match")}
+                    </p>
+                  )}
                   {fieldErrors["confirmAccountNumber"] && (
                     <p className="mt-1 text-[11px] font-bold text-red-600 flex items-center gap-1">
                       <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
@@ -3274,11 +3541,29 @@ export function RiderRegistrationScreen() {
                 </div>
               </div>
 
-              {/* Bank Document Photos: Passbook & Cancelled Cheque */}
+              {/* Bank Document Photos: Cancelled Cheque & Bank Passbook */}
               <div className="space-y-3 pt-1">
                 <DocumentUploadSlot
-                  label={t("Bank Passbook Photo (Front Page)")}
-                  sublabel={t("Clear photo of passbook front page showing Account No, Name & IFSC")}
+                  label={t("Cancelled Cheque Photo")}
+                  sublabel={t("Clear photo of cancelled cheque showing Account No, Name & IFSC")}
+                  docType="cancelled_cheque"
+                  value={cancelledChequeUrl}
+                  onChange={(url) => {
+                    setCancelledChequeUrl(url);
+                    clearFieldError("passbookUrl");
+                    clearFieldError("cancelledChequeUrl");
+                  }}
+                  isUploading={Boolean(uploadingDocs["cancelled_cheque"])}
+                  setIsUploading={setDocUploading("cancelled_cheque")}
+                  targetPhone={targetPhone}
+                  icon={FileText}
+                  required
+                  error={fieldErrors["cancelledChequeUrl"]}
+                />
+
+                <DocumentUploadSlot
+                  label={t("Bank Passbook Photo (Front Page / Optional)")}
+                  sublabel={t("Clear photo of passbook front page if cancelled cheque not attached")}
                   docType="bank_passbook"
                   value={passbookUrl}
                   onChange={(url) => {
@@ -3289,25 +3574,8 @@ export function RiderRegistrationScreen() {
                   setIsUploading={setDocUploading("bank_passbook")}
                   targetPhone={targetPhone}
                   icon={Building2}
-                  required
-                  error={fieldErrors["passbookUrl"]}
-                />
-
-                <DocumentUploadSlot
-                  label={t("Cancelled Cheque Photo (Optional)")}
-                  sublabel={t("Photo of cancelled cheque showing Account No & IFSC (Optional if passbook attached)")}
-                  docType="cancelled_cheque"
-                  value={cancelledChequeUrl}
-                  onChange={(url) => {
-                    setCancelledChequeUrl(url);
-                    clearFieldError("cancelledChequeUrl");
-                  }}
-                  isUploading={Boolean(uploadingDocs["cancelled_cheque"])}
-                  setIsUploading={setDocUploading("cancelled_cheque")}
-                  targetPhone={targetPhone}
-                  icon={FileText}
                   required={false}
-                  error={fieldErrors["cancelledChequeUrl"]}
+                  error={fieldErrors["passbookUrl"]}
                 />
               </div>
             </div>
@@ -3339,12 +3607,12 @@ export function RiderRegistrationScreen() {
                   <p className="font-bold text-neutral-900">{drivingLicense || "—"}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-neutral-500 font-medium">{t("Bike Photo")}</p>
-                  <p className="font-bold text-neutral-900">{bikePhotoUrl ? t("Attached ✓") : "—"}</p>
+                  <p className="text-[10px] text-neutral-500 font-medium">{t("Vehicle Photos")}</p>
+                  <p className="font-bold text-neutral-900">{bikePhotoUrl ? (vehicleSidePhotoUrl ? t("Front & Side Attached") : t("Front Attached")) : "—"}</p>
                 </div>
                 <div>
                   <p className="text-[10px] text-neutral-500 font-medium">{t("Bank Proof")}</p>
-                  <p className="font-bold text-neutral-900">{passbookUrl ? t("Passbook ✓") : (cancelledChequeUrl ? t("Cheque ✓") : "—")}</p>
+                  <p className="font-bold text-neutral-900">{cancelledChequeUrl ? t("Cancelled Cheque") : (passbookUrl ? t("Passbook") : "—")}</p>
                 </div>
               </div>
 
@@ -3385,9 +3653,10 @@ export function RiderRegistrationScreen() {
               riderName={officialApplicantName || fullName}
               city={selectedCity}
               shippingAddress={{
+                addressLine: homeAddress,
                 city: selectedCity,
                 pincode: pincode,
-                state: "Uttar Pradesh",
+                state: homeState || "Uttar Pradesh",
               }}
               onBack={handlePrevStep}
               isAlreadyPaid={kitPaid}

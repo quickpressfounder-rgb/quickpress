@@ -50,6 +50,7 @@ export function RiderAgreementSigningScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [showFullClauses, setShowFullClauses] = useState(false);
+  const [openClauseIdx, setOpenClauseIdx] = useState<number>(0);
   const [resendingEmail, setResendingEmail] = useState(false);
 
   // Canvas ref for signature
@@ -172,7 +173,7 @@ export function RiderAgreementSigningScreen() {
 
       triggerHaptic();
       setIsSuccess(true);
-      toast.success(t("Partner Agreement Digitally Approved! ✓ Copy emailed to you."));
+      toast.success(t("Partner Agreement Digitally Approved. Copy emailed to you."));
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err: any) {
       toast.error(err?.message || t("Failed to submit agreement. Please retry."));
@@ -270,8 +271,8 @@ export function RiderAgreementSigningScreen() {
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <div>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                {t("Agreement Executed ✓")}
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                {t("Agreement Executed")}
               </span>
               <h2 className="text-lg font-black text-neutral-900 mt-2">{t("Partner Agreement Confirmed & Approved")}</h2>
               <p className="text-xs text-neutral-600 mt-1 leading-relaxed">
@@ -284,7 +285,7 @@ export function RiderAgreementSigningScreen() {
             <div className="p-3 bg-neutral-50 rounded-2xl border border-neutral-200 text-left text-xs space-y-1.5 font-medium">
               <div className="flex justify-between">
                 <span className="text-neutral-500">{t("Contract Ref:")}</span>
-                <span className="font-mono font-bold text-neutral-900">{agreementData?.agreementRef}</span>
+                <span className="font-bold tabular-nums text-neutral-900">{agreementData?.agreementRef}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-neutral-500">{t("Signed For:")}</span>
@@ -312,41 +313,41 @@ export function RiderAgreementSigningScreen() {
           </div>
         ) : (
           <>
-            {/* Agreement Notice Banner */}
-            <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-2xl flex items-start gap-3 text-xs text-emerald-950 shadow-2xs">
-              <Scale className="w-4.5 h-4.5 text-emerald-700 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold">{t("Digital Service Partner Agreement")}</p>
-                <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
-                  {t("Please review the contract details, delivery kit gear terms, and draw your signature below to approve your onboarding application.")}
-                </p>
+            {/* Contract Certificate Hero Summary */}
+            <section className="p-4 bg-[#E8F0FE] border border-[#D2E3FC] rounded-3xl space-y-3 shadow-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-900/75 block">
+                    {t("Contract Certificate")} · {agreementData?.agreementRef || "QP-AGR-2026"}
+                  </span>
+                  <h2 className="text-sm font-extrabold text-zinc-950 mt-0.5 truncate">
+                    {agreementData?.fullName || t("Candidate")}
+                    {agreementData?.vehicleNumber ? ` · ${agreementData.vehicleNumber}` : ""}
+                  </h2>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-white border border-[#D2E3FC] text-[10px] font-extrabold text-blue-900 shrink-0">
+                  {agreementData?.city || t("Active Zone")}
+                </span>
               </div>
-            </div>
 
-            {/* Contracting Parties Card */}
-            <section className="p-4 bg-white border border-neutral-200 rounded-2xl space-y-3 shadow-xs">
-              <h3 className="text-xs font-black uppercase tracking-wider text-neutral-600 flex items-center gap-1.5 pb-2 border-b border-neutral-100">
-                <User className="w-3.5 h-3.5 text-neutral-500" />
-                <span>{t("Contracting Parties")}</span>
-              </h3>
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+                <div className="bg-white rounded-xl p-2 border border-[#D2E3FC]">
+                  <p className="text-[10px] font-bold text-zinc-500">{t("Commission")}</p>
+                  <p className="font-extrabold text-emerald-700 mt-0.5">{t("0% Fee")}</p>
+                </div>
+                <div className="bg-white rounded-xl p-2 border border-[#D2E3FC]">
+                  <p className="text-[10px] font-bold text-zinc-500">{t("Payout Cycle")}</p>
+                  <p className="font-extrabold text-zinc-950 mt-0.5">{t("Daily / IMPS")}</p>
+                </div>
+                <div className="bg-white rounded-xl p-2 border border-[#D2E3FC]">
+                  <p className="text-[10px] font-bold text-zinc-500">{t("Cover")}</p>
+                  <p className="font-extrabold text-zinc-950 mt-0.5">{t("₹5L Accident")}</p>
+                </div>
+              </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 bg-neutral-50 rounded-xl border border-neutral-200/80">
-                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">{t("Platform Company")}</span>
-                  <span className="font-bold text-neutral-900 mt-0.5 block leading-tight">QuickPress Logistics Technologies Pvt Ltd</span>
-                </div>
-                <div className="p-2.5 bg-neutral-50 rounded-xl border border-neutral-200/80">
-                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">{t("Delivery Captain")}</span>
-                  <span className="font-bold text-neutral-900 mt-0.5 block leading-tight">{agreementData?.fullName || t("Candidate")}</span>
-                </div>
-                <div className="p-2.5 bg-neutral-50 rounded-xl border border-neutral-200/80">
-                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">{t("Operating Territory")}</span>
-                  <span className="font-bold text-neutral-900 mt-0.5 block">{agreementData?.city || "—"}</span>
-                </div>
-                <div className="p-2.5 bg-neutral-50 rounded-xl border border-neutral-200/80">
-                  <span className="text-[10px] font-bold text-neutral-500 block uppercase">{t("Vehicle Number")}</span>
-                  <span className="font-mono font-bold text-neutral-900 mt-0.5 block">{agreementData?.vehicleNumber || "—"}</span>
-                </div>
+              <div className="pt-2 border-t border-[#D2E3FC] flex items-center justify-between text-[11px] text-blue-950/80">
+                <span className="font-semibold truncate">{t("Partner:")} QuickPress Logistics Pvt Ltd</span>
+                <span className="font-extrabold tabular-nums shrink-0">{agreementData?.vehicleNumber || "—"}</span>
               </div>
             </section>
 
@@ -395,64 +396,88 @@ export function RiderAgreementSigningScreen() {
               </div>
             </section>
 
-            {/* SLA Clauses Scroll Container */}
-            <section className="p-4 bg-white border border-neutral-200 rounded-2xl space-y-3 shadow-xs">
+            {/* Interactive Accordion Key Clauses (SLA) */}
+            <section className="p-4 bg-white border border-neutral-200 rounded-2xl space-y-2.5 shadow-xs">
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-                <h3 className="text-xs font-black uppercase tracking-wider text-neutral-600 flex items-center gap-1.5">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 text-neutral-500" />
                   <span>{t("Key Agreement Clauses (SLA)")}</span>
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setShowFullClauses(!showFullClauses)}
-                  className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
+                  onClick={() => {
+                    setShowFullClauses(!showFullClauses);
+                    setHasScrolledTerms(true);
+                  }}
+                  className="text-[11px] font-extrabold text-blue-700 hover:text-blue-900 flex items-center gap-1 cursor-pointer"
                 >
-                  <span>{showFullClauses ? t("Collapse Clauses") : t("View Full Clauses")}</span>
+                  <span>{showFullClauses ? t("Collapse All") : t("Expand All")}</span>
                   {showFullClauses ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 </button>
               </div>
 
-              <div
-                onScroll={(e) => {
-                  const target = e.currentTarget;
-                  if (target.scrollHeight - target.scrollTop <= target.clientHeight + 40) {
-                    setHasScrolledTerms(true);
-                  }
-                }}
-                className={`text-xs text-neutral-700 space-y-3 bg-neutral-50/70 p-3 rounded-xl border border-neutral-200 overflow-y-auto ${
-                  showFullClauses ? "max-h-96" : "max-h-48"
-                }`}
-              >
-                <div>
-                  <h4 className="font-bold text-neutral-900">{t("1. Independent Service Contractor Status")}</h4>
-                  <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    {t("The Delivery Captain acts as an independent service provider. Nothing in this agreement shall be construed to create an employer-employee, partnership, or agency relationship between QuickPress and the Captain.")}
-                  </p>
-                </div>
-                <div>
-                  <h4 className="font-bold text-neutral-900">{t("2. Service Standards & Mandatory Gear")}</h4>
-                  <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    {t("Captain agrees to wear the official QuickPress T-shirt, carry the insulated delivery bag, display the ID card, and wear a safety helmet during all active deliveries.")}
-                  </p>
-                </div>
-                <div>
-                  <h4 className="font-bold text-neutral-900">{t("3. Zero-Tolerance Safety Policy")}</h4>
-                  <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    {t("Zero tolerance towards alcohol, narcotics, traffic violations, customer harassment, or tampering with laundry orders. Violations result in immediate permanent deactivation.")}
-                  </p>
-                </div>
-                <div>
-                  <h4 className="font-bold text-neutral-900">{t("4. Payouts & Settlements")}</h4>
-                  <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    {t("Earnings are credited directly to Captain's verified bank account via UPI / IMPS according to the standard weekly settlement schedule.")}
-                  </p>
-                </div>
-                <div>
-                  <h4 className="font-bold text-neutral-900">{t("5. Digital Execution under IT Act, 2000")}</h4>
-                  <p className="text-[11px] text-neutral-600 mt-0.5 leading-relaxed">
-                    {t("This digital agreement is executed under Section 10A of the Information Technology Act, 2000 and is legally enforceable upon digital signing and confirmation.")}
-                  </p>
-                </div>
+              <div className="space-y-1.5">
+                {[
+                  {
+                    tag: t("Role"),
+                    title: t("1. Independent Service Contractor Status"),
+                    body: t("The Delivery Captain acts as an independent service provider. Nothing in this agreement shall be construed to create an employer-employee, partnership, or agency relationship between QuickPress and the Captain."),
+                  },
+                  {
+                    tag: t("Gear"),
+                    title: t("2. Service Standards & Mandatory Gear"),
+                    body: t("Captain agrees to wear the official QuickPress T-shirt, carry the insulated delivery bag, display the ID card, and wear a safety helmet during all active deliveries."),
+                  },
+                  {
+                    tag: t("Safety"),
+                    title: t("3. Zero-Tolerance Safety Policy"),
+                    body: t("Zero tolerance towards alcohol, narcotics, traffic violations, customer harassment, or tampering with laundry orders. Violations result in immediate permanent deactivation."),
+                  },
+                  {
+                    tag: t("Payouts"),
+                    title: t("4. Payouts & Settlements"),
+                    body: t("Earnings are credited directly to Captain's verified bank account via UPI / IMPS according to the standard weekly settlement schedule."),
+                  },
+                  {
+                    tag: t("Legal"),
+                    title: t("5. Digital Execution under IT Act, 2000"),
+                    body: t("This digital agreement is executed under Section 10A of the Information Technology Act, 2000 and is legally enforceable upon digital signing and confirmation."),
+                  },
+                ].map((clause, idx) => {
+                  const isOpen = showFullClauses || openClauseIdx === idx;
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-neutral-200/80 bg-[#F8F9FA] overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenClauseIdx(openClauseIdx === idx ? -1 : idx);
+                          setHasScrolledTerms(true);
+                        }}
+                        className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-1.5 py-0.5 rounded-md bg-white border border-neutral-200 text-[9px] font-extrabold text-neutral-700 shrink-0 uppercase">
+                            {clause.tag}
+                          </span>
+                          <span className="text-xs font-extrabold text-neutral-950 truncate">
+                            {clause.title}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-extrabold text-neutral-500 shrink-0">
+                          {isOpen ? t("Hide") : t("Read")}
+                        </span>
+                      </button>
+                      {isOpen && (
+                        <p className="px-3 pb-2.5 pt-2 text-[11px] text-neutral-600 leading-relaxed border-t border-neutral-200/70 bg-white">
+                          {clause.body}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </section>
 
@@ -460,22 +485,24 @@ export function RiderAgreementSigningScreen() {
             <section className="p-4 bg-white border border-neutral-200 rounded-2xl space-y-3 shadow-xs">
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
                 <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-neutral-700">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-800">
                     {t("Candidate Digital Signature Pad")} <span className="text-red-500">*</span>
                   </h3>
-                  <p className="text-[10px] text-neutral-500 mt-0.5">{t("Please draw your signature using finger or stylus")}</p>
+                  <p className={`text-[10px] font-bold mt-0.5 ${hasSignature ? "text-emerald-700" : "text-neutral-500"}`}>
+                    {hasSignature ? t("Signature Captured cleanly") : t("Draw your signature using finger or stylus")}
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={clearCanvas}
-                  className="text-[11px] font-bold text-neutral-600 hover:text-neutral-900 flex items-center gap-1 px-2 py-1 bg-neutral-100 rounded-lg active:scale-95 transition-all cursor-pointer"
+                  className="text-[11px] font-extrabold text-rose-700 hover:text-rose-800 flex items-center gap-1 px-2.5 py-1 bg-rose-50 rounded-lg active:scale-95 transition-all cursor-pointer"
                 >
                   <Eraser className="w-3.5 h-3.5" />
                   <span>{t("Clear")}</span>
                 </button>
               </div>
 
-              <div className="border-2 border-dashed border-neutral-300 rounded-xl overflow-hidden bg-white touch-none">
+              <div className="relative border-2 border-dashed border-neutral-300 rounded-xl overflow-hidden bg-[#F8F9FA] touch-none">
                 <canvas
                   ref={canvasRef}
                   width={380}
@@ -489,14 +516,11 @@ export function RiderAgreementSigningScreen() {
                   onTouchEnd={stopDrawing}
                   className="w-full h-36 cursor-crosshair block"
                 />
+                <div className="pointer-events-none absolute left-4 right-4 bottom-6 border-b border-neutral-300/80" />
+                <span className="pointer-events-none absolute left-4 bottom-1.5 text-[9px] font-bold text-neutral-400 uppercase tracking-wider">
+                  {t("Sign above line")}
+                </span>
               </div>
-
-              {hasSignature && (
-                <p className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{t("Signature captured successfully")}</span>
-                </p>
-              )}
             </section>
 
             {/* Consent Checkbox */}

@@ -130,7 +130,7 @@ export function RiderOtpScreen() {
       }
     } catch (err: any) {
       setIsInvalid(true);
-      const msg = err?.message || t("Invalid OTP code. Please enter valid 6-digit OTP.");
+      const msg = err?.message || t("Invalid OTP code. Please enter a valid 6-digit OTP.");
       setInvalidMsg(msg);
       toast.error(msg);
     } finally {
@@ -326,7 +326,7 @@ export function RiderOtpScreen() {
                 onChange={(e) => handleDigitChange(idx, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(idx, e)}
                 onPaste={handlePaste}
-                className={`w-11 sm:w-12 h-13 sm:h-14 text-center text-xl sm:text-2xl font-black rounded-2xl border-2 transition-all outline-none ${
+                className={`w-11 sm:w-12 h-13 sm:h-14 text-center text-xl sm:text-2xl font-extrabold tabular-nums rounded-2xl border-2 transition-all outline-none ${
                   isInvalid
                     ? "border-red-500 bg-red-50 text-red-600 scale-100"
                     : digit
@@ -343,7 +343,7 @@ export function RiderOtpScreen() {
             <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-left animate-in fade-in slide-in-from-top-1">
               <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
               <p className="text-xs font-bold text-red-700 leading-tight">
-                {invalidMsg || t("Invalid OTP code ✕ Please check and re-enter.")}
+                {invalidMsg || t("Invalid OTP code. Please check and re-enter.")}
               </p>
             </div>
           )}
@@ -354,7 +354,7 @@ export function RiderOtpScreen() {
               {t("otp.didntReceive", "Didn't receive code?")}
             </span>
             {timer > 0 ? (
-              <span className="font-bold text-neutral-700">
+              <span className="font-bold text-neutral-700 tabular-nums">
                 {t("otp.resendIn", "Resend in")} {timer}s
               </span>
             ) : (

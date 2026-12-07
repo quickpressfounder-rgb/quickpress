@@ -339,7 +339,7 @@ export function RiderVerificationScreen() {
               </p>
               <div className="p-2.5 bg-emerald-50 rounded-2xl border border-emerald-200/80 text-[11px] text-emerald-900 font-bold flex items-center justify-center gap-1.5 shadow-2xs">
                 <FileCheck2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>{t("Official Signed SLA Agreement dispatched to your verified email ✓")}</span>
+                <span>{t("Official Signed SLA Agreement dispatched to your verified email")}</span>
               </div>
             </div>
 
@@ -432,7 +432,7 @@ export function RiderVerificationScreen() {
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4.5 h-4.5 text-emerald-600 shrink-0" />
               <div>
-                <p className="font-bold leading-tight">{t("Partner Agreement Digitally Approved ✓")}</p>
+                <p className="font-bold leading-tight">{t("Partner Agreement Digitally Approved")}</p>
                 <p className="text-[10px] text-emerald-700 font-medium">{t("Signed copy delivered to {email}", { email: data?.email || t("registered email") })}</p>
               </div>
             </div>
@@ -476,7 +476,7 @@ export function RiderVerificationScreen() {
                 title: t("Delivery Partner Agreement Digital Execution"),
                 status: isAgreementApproved ? ("completed" as const) : ("in_progress" as const),
                 desc: isAgreementApproved
-                  ? t("Agreement digitally signed and approved by applicant ✓")
+                  ? t("Agreement digitally signed and approved by applicant")
                   : t("Awaiting signature via link sent to {email}", { email: data?.email || t("registered email") }),
               },
               {
@@ -484,7 +484,7 @@ export function RiderVerificationScreen() {
                 title: t("Admin Account Activation & Dispatch Ready"),
                 status: isApproved ? ("completed" as const) : isRejected ? ("rejected" as const) : ("pending" as const),
                 desc: isApproved
-                  ? t("Live order dispatch and daily earnings unlocked ✓")
+                  ? t("Live order dispatch and daily earnings unlocked")
                   : isRejected
                   ? t("Verification rejected by Admin Desk")
                   : isAgreementApproved
@@ -698,11 +698,11 @@ export function RiderVerificationScreen() {
           </div>
           <div className="flex justify-between text-slate-600">
             <span>{t("Captain ID")}</span>
-            <span className="font-mono font-bold text-slate-900">{data?.riderId || "—"}</span>
+            <span className="font-bold tabular-nums text-slate-900">{data?.riderId || "—"}</span>
           </div>
           <div className="flex justify-between text-slate-600">
             <span>{t("Registered Mobile")}</span>
-            <span className="font-mono font-bold text-slate-900">{data?.phone || "—"}</span>
+            <span className="font-bold tabular-nums text-slate-900">{data?.phone || "—"}</span>
           </div>
           <div className="flex justify-between text-slate-600">
             <span>{t("City & Operating Zone")}</span>

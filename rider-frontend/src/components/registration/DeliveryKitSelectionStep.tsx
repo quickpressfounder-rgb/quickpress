@@ -68,6 +68,7 @@ export function DeliveryKitSelectionStep({
   const [landmark, setLandmark] = useState<string>(shippingAddress?.landmark || "");
   const [pincode, setPincode] = useState<string>(shippingAddress?.pincode || "");
   const [deliveryCity, setDeliveryCity] = useState<string>(city || shippingAddress?.city || "");
+  const [deliveryState, setDeliveryState] = useState<string>(shippingAddress?.state || "Uttar Pradesh");
 
   // Payment process state
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
@@ -125,6 +126,7 @@ export function DeliveryKitSelectionStep({
     if (riderName && !receiverName) setReceiverName(riderName);
     if (riderPhone && !receiverPhone) setReceiverPhone(riderPhone);
     if (city && !deliveryCity) setDeliveryCity(city);
+    if (shippingAddress?.state && !deliveryState) setDeliveryState(shippingAddress.state);
     if (shippingAddress?.pincode && !pincode) setPincode(shippingAddress.pincode);
     if (shippingAddress?.addressLine && !addressLine) setAddressLine(shippingAddress.addressLine);
   }, [riderName, riderPhone, city, shippingAddress]);
@@ -176,7 +178,7 @@ export function DeliveryKitSelectionStep({
   const emiCalc = getEmiDetails();
   const chargeAmount = selectedPlan === "PART_PAYMENT" ? emiCalc.upfront : standardKit.totalPrice;
 
-  const sizes = ["M", "L", "XL", "XXL"];
+  const sizes = ["S", "M", "L", "XL", "XXL"];
 
   const kitContentsList = [
     { title: t("2x QuickPress Premium Dry-Fit Captain T-Shirts"), subtitle: t("Comfortable breathable branded uniforms") },
@@ -223,7 +225,7 @@ export function DeliveryKitSelectionStep({
       addressLine: addressLine.trim(),
       landmark: landmark.trim(),
       city: deliveryCity.trim() || city,
-      state: "Uttar Pradesh",
+      state: deliveryState.trim() || "Uttar Pradesh",
       pincode: pincode.trim(),
       deliveryPreference: "home_delivery",
       emiWeeks: selectedPlan === "PART_PAYMENT" ? emiCalc.weeks : 0,
@@ -328,7 +330,7 @@ export function DeliveryKitSelectionStep({
         addressLine: addressLine.trim() || "Delivery Hub Address",
         landmark: landmark.trim(),
         city: deliveryCity.trim() || city || "Kasganj",
-        state: "Uttar Pradesh",
+        state: deliveryState.trim() || "Uttar Pradesh",
         pincode: pincode.trim() || "207123",
         deliveryPreference: "home_delivery",
       };
@@ -412,41 +414,53 @@ export function DeliveryKitSelectionStep({
         </div>
       )}
 
-      {/* 2. Official Kit Contents Card */}
-      <div className="bg-white border border-neutral-200 rounded-2xl p-4 shadow-xs">
+      {/* 2. Official Captain Starter Kit Bundle Showcase */}
+      <div className="bg-[#E8F0FE] border border-[#D2E3FC] rounded-3xl p-4 space-y-3 shadow-xs">
         <div
           onClick={() => setShowKitDetails(!showKitDetails)}
-          className="flex items-center justify-between cursor-pointer select-none"
+          className="flex items-start justify-between gap-2 cursor-pointer select-none"
         >
-          <div className="flex items-center gap-2">
-            <Package className="w-4 h-4 text-[#00C853]" />
-            <h3 className="text-xs font-bold text-neutral-900">{t("Official Captain Delivery Kit")}</h3>
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-900/75 block">
+              {t("Official Onboarding Gear")}
+            </span>
+            <h3 className="text-sm font-extrabold text-zinc-950 mt-0.5 flex items-center gap-1.5">
+              <Package className="w-4 h-4 text-blue-700" />
+              <span>{t("QuickPress Captain Starter Kit")}</span>
+            </h3>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-              {t("5 Items Included")}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[11px] font-extrabold text-zinc-950 bg-white px-2.5 py-1 rounded-full border border-[#D2E3FC] tabular-nums">
+              ₹{standardKit.totalPrice.toFixed(0)} {t("Value")}
             </span>
             {showKitDetails ? (
-              <ChevronUp className="w-4 h-4 text-neutral-400" />
+              <ChevronUp className="w-4 h-4 text-blue-900/70" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-neutral-400" />
+              <ChevronDown className="w-4 h-4 text-blue-900/70" />
             )}
           </div>
         </div>
 
+        <div className="grid grid-cols-3 gap-1.5 text-center text-[11px] font-bold text-zinc-800">
+          <div className="bg-white rounded-xl p-2 border border-[#D2E3FC]">{t("Thermal Garment Bag")}</div>
+          <div className="bg-white rounded-xl p-2 border border-[#D2E3FC]">{t("2 QuickPress Tees")}</div>
+          <div className="bg-white rounded-xl p-2 border border-[#D2E3FC]">{t("Rain Jacket & QR ID")}</div>
+        </div>
+
         {showKitDetails && (
-          <div className="mt-3 pt-3 border-t border-neutral-100 space-y-2">
+          <div className="pt-2.5 border-t border-[#D2E3FC] space-y-1.5">
             {kitContentsList.map((item, idx) => (
               <div
                 key={idx}
-                className="flex items-start gap-2.5 p-2 rounded-xl bg-neutral-50/80 border border-neutral-100"
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/95 border border-[#D2E3FC]"
               >
-                <div className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0 mt-0.5">
-                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-zinc-900 leading-snug truncate">{item.title}</p>
+                  <p className="text-[10px] font-medium text-zinc-500 truncate">{item.subtitle}</p>
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-neutral-800 leading-snug">{item.title}</p>
-                </div>
+                <span className="text-[10px] font-extrabold text-blue-900 bg-[#E8F0FE] px-2 py-0.5 rounded-full shrink-0 tabular-nums">
+                  {String(idx + 1).padStart(2, "0")}
+                </span>
               </div>
             ))}
           </div>
@@ -458,12 +472,12 @@ export function DeliveryKitSelectionStep({
         <div className="p-4 bg-white border border-neutral-200 rounded-2xl space-y-3 shadow-xs">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Shirt className="w-4 h-4 text-[#00C853]" />
-              <label className="text-xs font-bold text-neutral-900">{t("T-Shirt Size *")}</label>
+              <Shirt className="w-4 h-4 text-zinc-900" />
+              <label className="text-xs font-extrabold text-neutral-950">{t("Select Uniform T-Shirt Size")} *</label>
             </div>
-            <span className="text-[10px] text-neutral-500 font-medium">{t("Standard Fit")}</span>
+            <span className="text-[11px] font-extrabold text-blue-700">{t("Size {size}", { size: selectedSize })}</span>
           </div>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-5 gap-1.5">
             {sizes.map((s) => {
               const isSelected = selectedSize === s;
               return (
@@ -474,10 +488,10 @@ export function DeliveryKitSelectionStep({
                     triggerHaptic();
                     setSelectedSize(s);
                   }}
-                  className={`py-2 text-xs font-bold rounded-xl border transition-all text-center cursor-pointer ${
+                  className={`py-2 text-xs font-extrabold rounded-xl border transition-all text-center cursor-pointer ${
                     isSelected
-                      ? "bg-neutral-900 text-white border-neutral-900 shadow-xs"
-                      : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
+                      ? "bg-zinc-950 text-white border-zinc-950 shadow-xs"
+                      : "bg-[#F8F9FA] text-neutral-700 border-neutral-200 hover:border-neutral-400"
                   }`}
                 >
                   {s}
@@ -548,22 +562,7 @@ export function DeliveryKitSelectionStep({
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
-                  {t("PIN Code *")}
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={6}
-                  value={pincode}
-                  onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
-                  placeholder={t("PIN Code")}
-                  className="w-full h-10 px-3 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:border-[#00C853]"
-                />
-              </div>
-
+            <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
                   {t("City *")}
@@ -575,6 +574,35 @@ export function DeliveryKitSelectionStep({
                   onChange={(e) => setDeliveryCity(e.target.value)}
                   placeholder={t("Delivery City")}
                   className="w-full h-10 px-3 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:border-[#00C853]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                  {t("State *")}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={deliveryState}
+                  onChange={(e) => setDeliveryState(e.target.value)}
+                  placeholder={t("State")}
+                  className="w-full h-10 px-3 bg-white border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 focus:outline-none focus:border-[#00C853]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-neutral-700 uppercase tracking-wide mb-1">
+                  {t("PIN Code *")}
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  value={pincode}
+                  onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
+                  placeholder={t("PIN Code")}
+                  className="w-full h-10 px-3 bg-white border border-neutral-200 rounded-xl text-xs font-bold tabular-nums text-neutral-900 focus:outline-none focus:border-[#00C853]"
                 />
               </div>
 

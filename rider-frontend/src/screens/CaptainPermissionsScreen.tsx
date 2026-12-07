@@ -1,21 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
-  ArrowRight,
   BatteryCharging,
   BellRing,
   Camera,
   Check,
-  ChevronDown,
-  ChevronUp,
   Layers,
   Navigation,
-  Play,
   Settings,
-  ShieldCheck,
-  Smartphone,
-  Square,
-  Volume2,
   Zap,
 } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
@@ -28,7 +20,6 @@ import {
   isBatteryOptimizationIgnored,
   isCameraGranted,
   isLocationGranted,
-  isNativeAndroidApp,
   openAppSettings,
   openNotificationSettings,
   requestAllCaptainPermissions,
@@ -37,64 +28,13 @@ import {
   requestIgnoreBatteryOptimization,
   requestOverlayPermission,
   setCaptainPermissionsCompleted,
-  startBackgroundOrderRing,
-  stopBackgroundOrderRing,
 } from "../lib/captain-device-opt";
-import {
-  playOrderAlertSound,
-  stopOrderAlertSound,
-  triggerHaptic,
-} from "../lib/captain-audio";
+import { triggerHaptic } from "../lib/captain-audio";
 import { useLanguage } from "../lib/i18n";
-
-const BRAND_GUIDES = [
-  {
-    id: "xiaomi",
-    name: "Xiaomi / Redmi / POCO",
-    badge: "MIUI / HyperOS",
-    steps: [
-      "Open Settings → Apps → Manage Apps → QuickPress Captain",
-      "Turn ON 'Autostart' & 'Autostart in background'",
-      "Go to Battery Saver → Select 'No Restrictions'",
-      "Enable 'Display pop-up windows while running in background'",
-    ],
-  },
-  {
-    id: "samsung",
-    name: "Samsung Galaxy",
-    badge: "One UI",
-    steps: [
-      "Open Settings → Battery and Device Care → Battery",
-      "Tap 'Background usage limits' → 'Never sleeping apps'",
-      "Tap '+' and add 'QuickPress Captain'",
-      "Turn OFF 'Put unused apps to sleep'",
-    ],
-  },
-  {
-    id: "vivo",
-    name: "Vivo / iQOO",
-    badge: "Funtouch OS",
-    steps: [
-      "Open Settings → Battery → High background power consumption → Turn ON",
-      "Go to App Manager → Permissions → Autostart → Allow",
-    ],
-  },
-  {
-    id: "oppo",
-    name: "Oppo / Realme / OnePlus",
-    badge: "ColorOS / OxygenOS",
-    steps: [
-      "Open Settings → Apps → App Management → QuickPress Captain",
-      "Tap 'Battery usage' → Allow background activity & Auto-launch",
-      "Tap 'Display over other apps' → Allow",
-    ],
-  },
-];
 
 export function CaptainPermissionsScreen() {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const isNative = isNativeAndroidApp();
 
   const [bgLocationGranted, setBgLocationGranted] = useState(false);
   const [batteryIgnored, setBatteryIgnored] = useState(false);
@@ -102,8 +42,6 @@ export function CaptainPermissionsScreen() {
   const [notificationsAllowed, setNotificationsAllowed] = useState(false);
   const [cameraAllowed, setCameraAllowed] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [isTestingSound, setIsTestingSound] = useState(false);
-  const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
 
   const refreshPermissions = useCallback(() => {
     // 1. Native bridge / Sync checks
@@ -182,23 +120,6 @@ export function CaptainPermissionsScreen() {
   const allGranted = grantedCount === totalSteps;
   const progressPercent = Math.round((grantedCount / totalSteps) * 100);
 
-  const toggleSoundTest = () => {
-    if (isTestingSound) {
-      stopOrderAlertSound();
-      stopBackgroundOrderRing();
-      setIsTestingSound(false);
-      toast.info(t("Order siren stopped"));
-    } else {
-      triggerHaptic([100, 50, 100]);
-      playOrderAlertSound();
-      startBackgroundOrderRing("TEST-001", "₹75", "Kasganj Customer", "Kasganj Market Hub");
-      setIsTestingSound(true);
-      toast.success(t("Playing High-Priority Order Alarm Ringtone & Vibration"), {
-        description: t("Testing emergency sound channels & lockscreen alert"),
-      });
-    }
-  };
-
   const handleGrantAll = () => {
     triggerHaptic(40);
     requestAllCaptainPermissions();
@@ -209,19 +130,11 @@ export function CaptainPermissionsScreen() {
     setTimeout(refreshPermissions, 1000);
   };
 
-  // Clean up any test siren on unmount
-  useEffect(() => {
-    return () => {
-      stopOrderAlertSound();
-      stopBackgroundOrderRing();
-    };
-  }, []);
-
   const handleContinue = () => {
-    stopOrderAlertSound();
-    stopBackgroundOrderRing();
-    setIsTestingSound(false);
-
+    if (!allGranted) {
+      toast.info(t("Duty shuru karne ke liye sabhi 5 permissions allow karein"));
+      return;
+    }
     triggerHaptic([50, 50, 100]);
     setCaptainPermissionsCompleted();
 
@@ -264,105 +177,54 @@ export function CaptainPermissionsScreen() {
             </div>
           </div>
 
-          {/* Direct System App Settings Shortcut */}
-          <button
-            type="button"
-            onClick={openAppSettings}
-            className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
-            title={t("Open Phone Settings")}
-          >
-            <Settings className="size-3.5 text-slate-600" />
-            <span>{t("Settings")}</span>
-          </button>
+          {/* Direct Allow All + Settings */}
+          <div className="flex items-center gap-1.5">
+            {!allGranted && (
+              <button
+                type="button"
+                onClick={handleGrantAll}
+                className="flex items-center gap-1 rounded-full bg-slate-950 px-3 py-1.5 text-xs font-extrabold text-white active:scale-95 transition cursor-pointer"
+              >
+                <Zap className="size-3.5" />
+                <span>{t("Allow All")}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={openAppSettings}
+              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
+              title={t("Open Phone Settings")}
+            >
+              <Settings className="size-3.5 text-slate-600" />
+              <span>{t("Settings")}</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main Content Area */}
       <main className="mx-auto max-w-lg px-4 pt-4 space-y-3">
-        {/* 2. Duty Readiness Card */}
-        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-2.5">
+        {/* 2. Phone Readiness Score Card */}
+        <div className="bg-[#E8F0FE] rounded-3xl p-4 border border-[#D2E3FC] space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-600">{t("Duty Readiness:")}</span>
-              <span className="font-black text-slate-950 font-mono">
-                {t("{granted} of {total} Allowed", { granted: grantedCount, total: totalSteps })}
-              </span>
-            </div>
-            {allGranted ? (
-              <span className="flex items-center gap-1 font-bold text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
-                <Check className="size-3 stroke-[3]" />
-                <span>{t("Road Ready")}</span>
-              </span>
-            ) : (
-              <span className="font-mono font-bold text-slate-700 text-xs">
-                {progressPercent}%
-              </span>
-            )}
+            <span className="font-extrabold text-blue-950">{t("Phone Readiness Score")}</span>
+            <span className="font-extrabold text-slate-950 tabular-nums">
+              {t("{granted} / {total} Granted ({pct}%)", {
+                granted: grantedCount,
+                total: totalSteps,
+                pct: progressPercent,
+              })}
+            </span>
           </div>
-          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div className="w-full h-2.5 bg-white border border-[#D2E3FC] rounded-full overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                allGranted ? "bg-emerald-500" : "bg-slate-950"
-              }`}
+              className="h-full rounded-full transition-all duration-500 bg-emerald-600"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-          <p className="text-[11px] text-slate-500 font-medium">
-            {t("Sari permissions zaruri hain taaki new order notification screen band hone par bhi instantly aaye.")}
+          <p className="text-[11px] text-blue-950/75 font-medium">
+            {t("Allow all 5 permissions to complete device setup and go online cleanly.")}
           </p>
-        </div>
-
-        {/* 3. Urgent Dispatch Sound & Vibration Test Banner (Clean White Card) */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className={`flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors ${
-                  isTestingSound
-                    ? "bg-rose-500 text-white animate-pulse"
-                    : "bg-slate-100 text-slate-900"
-                }`}
-              >
-                {isTestingSound ? (
-                  <Volume2 className="size-5.5 animate-bounce" />
-                ) : (
-                  <BellRing className="size-5 stroke-[2.2]" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-xs font-black text-slate-950">
-                  {t("Order Siren & Vibration Test")}
-                </h3>
-                <p className="text-[11px] text-slate-500 font-medium mt-0.5 leading-snug">
-                  {isTestingSound
-                    ? t("Loud siren & vibration active. Tap stop to finish.")
-                    : t("Test loud order alarm sound & background vibration")}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={toggleSoundTest}
-              className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer ${
-                isTestingSound
-                  ? "bg-rose-600 hover:bg-rose-500 text-white"
-                  : "bg-slate-950 hover:bg-slate-800 text-white"
-              }`}
-            >
-              {isTestingSound ? (
-                <>
-                  <Square className="size-3 fill-current" />
-                  <span>{t("Stop Alarm")}</span>
-                </>
-              ) : (
-                <>
-                  <Play className="size-3 fill-current" />
-                  <span>{t("Test Sound")}</span>
-                </>
-              )}
-            </button>
-          </div>
         </div>
 
         {/* 4. Permissions List (Clean White Cards with 1-Tap Allow) */}
@@ -391,8 +253,7 @@ export function CaptainPermissionsScreen() {
 
             <div className="shrink-0">
               {batteryIgnored ? (
-                <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
-                  <Check className="size-3.5 stroke-[3]" />
+                <div className="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-extrabold">
                   <span>{t("Allowed")}</span>
                 </div>
               ) : (
@@ -435,8 +296,7 @@ export function CaptainPermissionsScreen() {
 
             <div className="shrink-0">
               {overlaysAllowed ? (
-                <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
-                  <Check className="size-3.5 stroke-[3]" />
+                <div className="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-extrabold">
                   <span>{t("Allowed")}</span>
                 </div>
               ) : (
@@ -479,8 +339,7 @@ export function CaptainPermissionsScreen() {
 
             <div className="shrink-0">
               {bgLocationGranted ? (
-                <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
-                  <Check className="size-3.5 stroke-[3]" />
+                <div className="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-extrabold">
                   <span>{t("Allowed")}</span>
                 </div>
               ) : (
@@ -523,8 +382,7 @@ export function CaptainPermissionsScreen() {
 
             <div className="shrink-0">
               {notificationsAllowed ? (
-                <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
-                  <Check className="size-3.5 stroke-[3]" />
+                <div className="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-extrabold">
                   <span>{t("Allowed")}</span>
                 </div>
               ) : (
@@ -567,8 +425,7 @@ export function CaptainPermissionsScreen() {
 
             <div className="shrink-0">
               {cameraAllowed ? (
-                <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-bold">
-                  <Check className="size-3.5 stroke-[3]" />
+                <div className="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-extrabold">
                   <span>{t("Allowed")}</span>
                 </div>
               ) : (
@@ -587,102 +444,26 @@ export function CaptainPermissionsScreen() {
             </div>
           </div>
         </div>
-
-        {/* 5. 1-Click Grant All Critical Permissions */}
-        <button
-          type="button"
-          onClick={handleGrantAll}
-          className="w-full flex items-center justify-center gap-2 rounded-full bg-slate-950 hover:bg-slate-800 text-white font-black text-xs py-3.5 shadow-xs active:scale-98 transition cursor-pointer"
-        >
-          <Zap className="size-4 stroke-[2.5]" />
-          <span>{t("Grant All Critical Permissions in 1 Click")}</span>
-        </button>
-
-        {/* 6. Manufacturer Phone Battery Guides (MIUI, Samsung, Vivo, Oppo) */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs space-y-3">
-          <div className="flex items-center gap-2">
-            <Smartphone className="size-4 text-slate-700" />
-            <h4 className="text-xs font-black text-slate-950">
-              {t("Phone Battery Optimization Setup")}
-            </h4>
-          </div>
-          <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-            {t("Xiaomi, Vivo, Oppo, Realme jaise devices background apps ko band kar dete hain. Apne phone model par tap karke settings set karein:")}
-          </p>
-
-          <div className="space-y-1.5">
-            {BRAND_GUIDES.map((brand) => {
-              const isOpen = selectedBrand === brand.id;
-              return (
-                <div
-                  key={brand.id}
-                  className="rounded-xl border border-slate-100 bg-[#F8F9FA] overflow-hidden transition"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBrand(isOpen ? null : brand.id)}
-                    className="w-full flex items-center justify-between p-3 text-left text-xs font-bold text-slate-800 hover:bg-slate-100 transition cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span>{t(brand.name)}</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">
-                        {t(brand.badge)}
-                      </span>
-                    </div>
-                    {isOpen ? (
-                      <ChevronUp className="size-4 text-slate-500" />
-                    ) : (
-                      <ChevronDown className="size-4 text-slate-500" />
-                    )}
-                  </button>
-
-                  {isOpen && (
-                    <div className="px-3 pb-3 pt-1 text-[11px] text-slate-600 space-y-2 border-t border-slate-100 bg-white">
-                      {brand.steps.map((step, idx) => (
-                        <div key={idx} className="flex items-start gap-2">
-                          <span className="font-bold text-slate-900">{t("Step {num}:", { num: idx + 1 })}</span>
-                          <span>{t(step)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
       </main>
 
-      {/* 7. Sticky Bottom Action Bar (Strict Permission Gate) */}
+      {/* 7. Sticky Bottom Action Bar: Shows ONLY "Finish" once all 5 granted */}
       <div
         className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-4 pt-3 shadow-lg"
         style={{ paddingBottom: "max(calc(env(safe-area-inset-bottom, 0px) + 12px), 16px)" }}
       >
-        <div className="mx-auto max-w-lg flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-black text-slate-950 truncate">
-              {allGranted
-                ? t("Sabhi 5 permissions allowed hain")
-                : t("{granted} of {total} permissions allowed", { granted: grantedCount, total: totalSteps })}
-            </p>
-            <p className="text-[11px] text-slate-500 font-medium">
-              {allGranted
-                ? t("Phone duty ke liye ready hai")
-                : t("Bina allow kiye aage nahi badh sakte")}
-            </p>
-          </div>
-
+        <div className="mx-auto max-w-lg">
           <button
             type="button"
-            onClick={handleContinue}
-            className={`flex items-center gap-1.5 rounded-full px-5 py-3 text-xs font-black transition-all active:scale-95 cursor-pointer shadow-xs ${
+            onClick={allGranted ? handleContinue : handleGrantAll}
+            className={`w-full h-12 flex items-center justify-center rounded-2xl text-sm font-extrabold transition-all active:scale-98 cursor-pointer shadow-xs ${
               allGranted
-                ? "bg-slate-950 hover:bg-slate-800 text-white"
-                : "bg-slate-200 text-slate-600 hover:bg-slate-300"
+                ? "bg-[#FFC107] hover:bg-[#FBBF24] text-slate-950"
+                : "bg-slate-200 text-slate-700 hover:bg-slate-300"
             }`}
           >
-            <span>{allGranted ? t("Continue to Duty") : t("Allow All ({granted}/5)", { granted: grantedCount })}</span>
-            <ArrowRight className="size-4 stroke-[2.5]" />
+            {allGranted
+              ? t("Finish")
+              : t("Allow all 5 permissions ({granted}/5)", { granted: grantedCount })}
           </button>
         </div>
       </div>
