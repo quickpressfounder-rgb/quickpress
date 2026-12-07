@@ -1549,6 +1549,7 @@ export function SupportPage() {
                         }
 
                         const isMe = msg.me || msg.role === "Admin";
+                        const imgUrl = msg.attachmentUrl || msg.photos?.[0];
                         return (
                           <div
                             key={msg.id}
@@ -1559,12 +1560,29 @@ export function SupportPage() {
                               <span className="text-[9px] text-zinc-400">{msg.at}</span>
                             </div>
                             <div
-                              className={`rounded-2xl px-3.5 py-2 max-w-[80%] text-xs font-medium leading-relaxed ${isMe
+                              className={`rounded-2xl px-3.5 py-2 max-w-[80%] text-xs font-medium leading-relaxed space-y-1.5 ${isMe
                                   ? "bg-zinc-900 text-white rounded-tr-xs shadow-xs"
                                   : "bg-white text-zinc-900 border border-zinc-200 rounded-tl-xs shadow-2xs"
                                 }`}
                             >
-                              <p>{msg.body}</p>
+                              {imgUrl && (
+                                <a href={imgUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-zinc-200">
+                                  <img src={imgUrl} alt={msg.attachmentName || "Ticket attachment"} className="max-w-[220px] max-h-44 object-cover" />
+                                </a>
+                              )}
+                              {msg.location && (
+                                <a
+                                  href={`https://www.google.com/maps?q=${msg.location.lat},${msg.location.lng}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="block rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-2 text-[11px] text-blue-900 space-y-0.5"
+                                >
+                                  <p className="font-bold">Live GPS Location</p>
+                                  <p className="text-[10px]">{msg.location.address || `${msg.location.lat}, ${msg.location.lng}`}</p>
+                                  <p className="text-[10px] underline font-bold text-blue-700">Open in Maps</p>
+                                </a>
+                              )}
+                              {msg.body && <p>{msg.body}</p>}
                             </div>
                           </div>
                         );

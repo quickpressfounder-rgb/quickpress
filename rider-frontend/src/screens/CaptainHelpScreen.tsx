@@ -1,71 +1,174 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
-  Bot,
   Camera,
   ChevronDown,
   ChevronRight,
-  Clock,
   FileText,
-  Headphones,
+  Image as ImageIcon,
   Mail,
   MapPin,
   MessageSquare,
-  PackageCheck,
-  Phone,
+  Package,
   PhoneCall,
+  Plus,
   RefreshCw,
   Search,
-  Send,
-  ShieldAlert,
-  ShieldCheck,
+  Shield,
+  ShoppingBag,
   Trash2,
   Wallet,
-  Zap,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   CAPTAIN_EMERGENCY_SOS,
-  CAPTAIN_HELPLINE_PHONE,
-  CAPTAIN_SUPPORT_EMAIL,
   createCaptainSupportTicket,
   fetchCaptainSupport,
+  fetchCaptainSupportTicket,
   fetchCaptainSupportTickets,
   replyCaptainSupportTicket,
   uploadSupportPhoto,
   type CaptainSupportResponse,
   type CreateTicketPayload,
   type SupportTicket,
-  type SupportTicketMessage,
+  type TicketLocation,
 } from "../api/rider/rider-support-api";
-import { fetchRiderHistory } from "../api/rider/rider-orders-api";
+import { fetchRiderHistory, fetchRiderOrders } from "../api/rider/rider-orders-api";
 import { playSuccessChime, triggerHaptic } from "../lib/captain-audio";
 import { useLanguage } from "../lib/i18n";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 
+export type HelpSubTab = "quick" | "my-tickets" | "faq" | "ticket" | "chat";
+
 interface CaptainHelpScreenProps {
-  onBack?: () => void;
-  onOpenGuidelines?: () => void;
-  initialCategory?: string;
-  initialOrderId?: string;
-  initialTab?: HelpSubTab;
+  onBack?: (() => void) | undefined;
+  onOpenGuidelines?: (() => void) | undefined;
+  initialCategory?: string | undefined;
+  initialOrderId?: string | undefined;
+  initialTab?: HelpSubTab | undefined;
 }
 
-interface ChatMessage {
+interface IssueCategoryConfig {
   id: string;
-  sender: "captain" | "support";
-  text: string;
-  time: string;
-  quickAction?: {
-    label: string;
-    actionType: "prefill_ticket" | "call_helpline" | "open_faq";
-    category?: string;
-    payloadText?: string;
-  };
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+  topics: string[];
 }
 
-type HelpSubTab = "my-tickets" | "ticket" | "chat" | "faq";
+const ISSUE_CATEGORIES: IssueCategoryConfig[] = [
+  {
+    id: "payment",
+    title: "Payout & Wallet",
+    icon: Wallet,
+    topics: [
+      "Payout Not Credited",
+      "Bank Transfer Failed",
+      "COD Balance Mismatch",
+      "Wrong Penalty / Deduction",
+      "Tip Not Added",
+    ],
+  },
+  {
+    id: "trip",
+    title: "Order & Trip",
+    icon: Package,
+    topics: [
+      "Order Reassign / Cancel",
+      "Pickup Delay at Store",
+      "Wrong Drop Location",
+      "Order Damaged / Missing",
+    ],
+  },
+  {
+    id: "vehicle-kyc",
+    title: "Bank & KYC Update",
+    icon: Shield,
+    topics: [
+      "Update Bank Account",
+      "KYC Document Pending",
+      "Change Vehicle / RC",
+      "Driving License Update",
+    ],
+  },
+  {
+    id: "general",
+    title: "Delivery Kit",
+    icon: ShoppingBag,
+    topics: ["Order T-Shirt / Bag", "ID Card Missing", "Zone / Shift Change"],
+  },
+  {
+    id: "app-glitch",
+    title: "App & GPS Issue",
+    icon: MapPin,
+    topics: ["Live GPS Stuck", "Order Ring Not Coming", "App Crash / Freezing"],
+  },
+];
+
+const ACTIVE_TRIP_SHORTCUTS = [
+  { label: "Customer Unreachable", category: "customer-issue", urgent: false },
+  { label: "Store Closed / Delay", category: "store-partner", urgent: false },
+  { label: "Wrong Address", category: "trip", urgent: false },
+  { label: "Vehicle Breakdown", category: "trip", urgent: true },
+] as const;
+
+const ACTIVE_ORDER_STATUSES = new Set([
+  "assigned",
+  "accepted",
+  "arriving",
+  "at-partner",
+  "picked",
+  "picked_up",
+  "ready-for-delivery",
+  "out_for_delivery",
+  "reached_store",
+]);
+
+function isTicketResolvedStatus(status?: string): boolean {
+  const s = (status || "").toLowerCase();
+  return s === "resolved" || s === "closed";
+}
+
+function formatMsgTime(iso?: string): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function captureCurrentLocation(): Promise<TicketLocation> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      reject(new Error("Location is not supported on this device"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        resolve({
+          lat,
+          lng,
+          address: `GPS ${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+        });
+      },
+      (err) => {
+        reject(new Error(err?.message || "Please enable GPS location permission"));
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+    );
+  });
+}
 
 export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
   onBack,
@@ -76,68 +179,57 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
 }) => {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const [activeTab, setActiveTab] = useState<HelpSubTab>(
-    initialTab || (initialOrderId ? "ticket" : "my-tickets")
-  );
 
-  // Support Contacts State
+  const resolvedInitialTab: "quick" | "my-tickets" | "faq" =
+    initialTab === "my-tickets" || initialTab === "chat"
+      ? "my-tickets"
+      : initialTab === "faq"
+        ? "faq"
+        : "quick";
+
+  const [activeTab, setActiveTab] = useState<"quick" | "my-tickets" | "faq">(resolvedInitialTab);
   const [supportData, setSupportData] = useState<CaptainSupportResponse>({
     ok: true,
-    helplinePhone: "",
-    supportEmail: "",
-    whatsappUrl: "",
+    helplinePhone: "+91 9258730561",
+    supportEmail: "official.quickpress@gmail.com",
+    whatsappUrl: "https://wa.me/919258730561",
     emergencySosNumber: CAPTAIN_EMERGENCY_SOS,
     workingHours: "24 Hours · 7 Days a Week (24/7)",
     hubAddress: "",
   });
 
-  const [recentOrders, setRecentOrders] = useState<Array<{ orderId: string; displayId: string; label: string }>>([]);
+  const [activeTripOrder, setActiveTripOrder] = useState<{
+    orderId: string;
+    orderCode: string;
+  } | null>(
+    initialOrderId ? { orderId: initialOrderId, orderCode: initialOrderId } : null
+  );
+  const [recentOrders, setRecentOrders] = useState<
+    Array<{ orderId: string; displayId: string; label: string }>
+  >([]);
 
-  // ==========================================
-  // LIVE DISPATCH ASSISTANT CHAT STATE
-  // ==========================================
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
-    try {
-      if (typeof window !== "undefined") {
-        const saved = localStorage.getItem("qp_captain_chat_history");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) return parsed;
-        }
-      }
-    } catch { }
-    return [
-      {
-        id: "msg-welcome",
-        sender: "support",
-        text: t(
-          "Hello Captain! Welcome to QuickPress 24/7 Live Fleet Support. Tap a quick button below or type a message for any order, store delay, payout, or safety issue."
-        ),
-        time: t("Just now"),
-      },
-    ];
+  // Category drill-down screen state
+  const [activeCategory, setActiveCategory] = useState<IssueCategoryConfig | null>(() => {
+    if (!initialCategory) return null;
+    return ISSUE_CATEGORIES.find((c) => c.id === initialCategory) || null;
   });
-  const [inputText, setInputText] = useState("");
-  const [isTyping, setIsTyping] = useState(false);
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
-  // ==========================================
-  // RAISE TICKET STATE
-  // ==========================================
-  const [ticketCategory, setTicketCategory] = useState(initialCategory || "trip");
-  const [ticketSubject, setTicketSubject] = useState("");
-  const [ticketOrderId, setTicketOrderId] = useState(initialOrderId || "");
-  const [ticketDescription, setTicketDescription] = useState("");
-  const [ticketPriority, setTicketPriority] = useState<"normal" | "urgent" | "emergency">("urgent");
-  const [ticketImageName, setTicketImageName] = useState<string | null>(null);
-  const [ticketImagePreview, setTicketImagePreview] = useState<string | null>(null);
-  const [ticketImageUrl, setTicketImageUrl] = useState<string | null>(null);
+  // Quick Issue Sheet state
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetTitle, setSheetTitle] = useState("");
+  const [sheetCategory, setSheetCategory] = useState("general");
+  const [sheetOrderId, setSheetOrderId] = useState(initialOrderId || "");
+  const [sheetNote, setSheetNote] = useState("");
+  const [sheetPhotoUrl, setSheetPhotoUrl] = useState<string | null>(null);
+  const [sheetPhotoName, setSheetPhotoName] = useState<string | null>(null);
+  const [sheetLocation, setSheetLocation] = useState<TicketLocation | null>(null);
+  const [sheetCallback, setSheetCallback] = useState(false);
+  const [sheetUploadingPhoto, setSheetUploadingPhoto] = useState(false);
+  const [sheetCapturingLoc, setSheetCapturingLoc] = useState(false);
   const [submittingTicket, setSubmittingTicket] = useState(false);
-  const ticketFileInputRef = useRef<HTMLInputElement | null>(null);
+  const sheetFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // ==========================================
-  // MY TICKETS + DEDICATED IN-TICKET CHAT STATE
-  // ==========================================
+  // My Tickets & Live Ticket Chat state
   const [ticketsList, setTicketsList] = useState<SupportTicket[]>(() => {
     try {
       if (typeof window !== "undefined") {
@@ -145,25 +237,31 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) return parsed;
-          if (parsed && Array.isArray(parsed.items)) return parsed.items;
         }
       }
     } catch { }
     return [];
   });
   const [loadingTickets, setLoadingTickets] = useState(false);
-  const [activeChatTicketId, setActiveChatTicketId] = useState<string | null>(null);
   const [ticketFilter, setTicketFilter] = useState<"all" | "open" | "resolved">("all");
-  const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
+  const [activeChatTicketId, setActiveChatTicketId] = useState<string | null>(null);
+  const [replyDraftMap, setReplyDraftMap] = useState<Record<string, string>>({});
   const [sendingReply, setSendingReply] = useState(false);
-  const ticketChatEndRef = useRef<HTMLDivElement | null>(null);
+  const [sendingChatPhoto, setSendingChatPhoto] = useState(false);
+  const [sendingChatLoc, setSendingChatLoc] = useState(false);
+  const chatPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
-  // ==========================================
-  // FAQS STATE
-  // ==========================================
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  // FAQs state
   const [faqSearchQuery, setFaqSearchQuery] = useState("");
-  const [faqCategoryFilter, setFaqCategoryFilter] = useState<string>("all");
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
+  const persistTickets = useCallback((items: SupportTicket[]) => {
+    setTicketsList(items);
+    try {
+      localStorage.setItem("qp_captain_tickets", JSON.stringify(items));
+    } catch { }
+  }, []);
 
   const loadInitialData = useCallback(async () => {
     fetchCaptainSupport()
@@ -176,360 +274,360 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
     fetchCaptainSupportTickets()
       .then((res) => {
         if (res && Array.isArray(res.items)) {
-          setTicketsList(res.items);
-          try {
-            localStorage.setItem("qp_captain_tickets", JSON.stringify(res.items));
-          } catch { }
+          persistTickets(res.items);
         } else if (Array.isArray(res)) {
-          setTicketsList(res);
+          persistTickets(res);
         }
       })
       .catch(() => { })
       .finally(() => setLoadingTickets(false));
 
+    fetchRiderOrders()
+      .then((orders) => {
+        const live = (orders || []).find((o: any) =>
+          ACTIVE_ORDER_STATUSES.has(String(o?.status || "").toLowerCase())
+        );
+        if (live) {
+          const liveAny = live as any;
+          const oid = String(liveAny.orderId || liveAny.id || "");
+          const code = String(liveAny.code || liveAny.orderNumber || oid || "");
+          setActiveTripOrder({ orderId: oid || code, orderCode: code });
+        }
+      })
+      .catch(() => { });
+
     fetchRiderHistory()
       .then((history) => {
         if (Array.isArray(history)) {
           const mapped = history.slice(0, 12).map((h: any) => ({
-            orderId: h.id || h.orderId || "",
-            displayId: h.code || h.displayId || h.orderNumber || (h.id ? h.id.slice(-6).toUpperCase() : "ORD"),
+            orderId: String(h.id || h.orderId || ""),
+            displayId: String(
+              h.code || h.displayId || h.orderNumber || (h.id ? String(h.id).slice(-6).toUpperCase() : "ORD")
+            ),
             label: `#${h.code || h.displayId || "ORD"} · ₹${Number(h.amount || h.captainEarnings || 0).toFixed(0)}`,
           }));
           setRecentOrders(mapped);
         }
       })
       .catch(() => { });
-  }, []);
+  }, [persistTickets]);
 
   useEffect(() => {
     loadInitialData();
   }, [loadInitialData]);
 
-  useEffect(() => {
-    if (initialOrderId) setTicketOrderId(initialOrderId);
-    if (initialCategory) setTicketCategory(initialCategory);
-    if (initialTab) setActiveTab(initialTab);
-  }, [initialOrderId, initialCategory, initialTab]);
+  // Open single ticket full thread on select + poll live every 5s while in chat
+  const refreshActiveTicket = useCallback(
+    async (ticketId: string) => {
+      try {
+        const fresh = await fetchCaptainSupportTicket(ticketId);
+        if (fresh?.id) {
+          setTicketsList((prev) => {
+            const exists = prev.some((tkt) => tkt.id === fresh.id);
+            const next = exists
+              ? prev.map((tkt) => (tkt.id === fresh.id ? fresh : tkt))
+              : [fresh, ...prev];
+            try {
+              localStorage.setItem("qp_captain_tickets", JSON.stringify(next));
+            } catch { }
+            return next;
+          });
+        }
+      } catch { }
+    },
+    []
+  );
 
   useEffect(() => {
-    try {
-      localStorage.setItem("qp_captain_chat_history", JSON.stringify(chatMessages));
-    } catch { }
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [chatMessages, isTyping]);
+    if (!activeChatTicketId) return;
+    refreshActiveTicket(activeChatTicketId);
+    const timer = window.setInterval(() => {
+      refreshActiveTicket(activeChatTicketId);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeChatTicketId, refreshActiveTicket]);
 
-  const activeChatTicket = ticketsList.find((tkt) => tkt && tkt.id === activeChatTicketId) || null;
+  const activeChatTicket = useMemo(
+    () => ticketsList.find((tkt) => tkt && tkt.id === activeChatTicketId) || null,
+    [ticketsList, activeChatTicketId]
+  );
 
   useEffect(() => {
     if (activeChatTicket) {
-      ticketChatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [activeChatTicket?.messages?.length, activeChatTicketId]);
 
-  const handleSendMessage = (textToSend?: string) => {
-    const content = (textToSend || inputText).trim();
-    if (!content) return;
-    triggerHaptic(20);
-
-    const newMsg: ChatMessage = {
-      id: `cap-${Date.now()}`,
-      sender: "captain",
-      text: content,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    };
-
-    setChatMessages((prev) => [...prev, newMsg]);
-    setInputText("");
-    setIsTyping(true);
-
-    setTimeout(() => {
-      setIsTyping(false);
-      triggerHaptic(30);
-
-      let replyText = t(
-        "Your enquiry has been forwarded to the Dispatch Desk. For an immediate resolution, raise an official ticket using the button below."
-      );
-      let quickAction: ChatMessage["quickAction"] = {
-        label: t("Raise Support Ticket"),
-        actionType: "prefill_ticket",
-        category: "trip",
-        payloadText: content,
-      };
-
-      const lower = content.toLowerCase();
-      if (
-        lower.includes("customer") &&
-        (lower.includes("phone") ||
-          lower.includes("call") ||
-          lower.includes("reach") ||
-          lower.includes("pick") ||
-          lower.includes("door"))
-      ) {
-        replyText = t(
-          "Call the customer 2-3 times from the app. If unreachable for 10 minutes, raise a Customer Unreachable ticket with zero penalty. Your rating stays safe."
-        );
-        quickAction = {
-          label: t("Report Unreachable Customer Ticket"),
-          actionType: "prefill_ticket",
-          category: "customer-issue",
-          payloadText: t("Customer is not answering phone at doorstep. Waiting for 10 minutes."),
-        };
-      } else if (
-        lower.includes("store") ||
-        lower.includes("closed") ||
-        lower.includes("delay") ||
-        lower.includes("dukan") ||
-        lower.includes("partner")
-      ) {
-        replyText = t(
-          "If garments are not ready or the store is closed, note the store manager's response and raise a ticket for instant dispatch approval."
-        );
-        quickAction = {
-          label: t("Report Store Delay / Issue"),
-          actionType: "prefill_ticket",
-          category: "store-partner",
-          payloadText: t("Store partner is delayed or closed."),
-        };
-      } else if (
-        lower.includes("payout") ||
-        lower.includes("rupaye") ||
-        lower.includes("wallet") ||
-        lower.includes("bank") ||
-        lower.includes("payment") ||
-        lower.includes("commission")
-      ) {
-        replyText = t(
-          "QuickPress operates on a 0% Commission policy. 100% of trip earnings are credited directly to your wallet and settled daily to your bank."
-        );
-        quickAction = {
-          label: t("Raise Payout & Wallet Ticket"),
-          actionType: "prefill_ticket",
-          category: "payment",
-          payloadText: t("Need to check the status of my trip earnings or daily bank transfer."),
-        };
-      } else if (
-        lower.includes("cancel") ||
-        lower.includes("penalty") ||
-        lower.includes("cancellation") ||
-        lower.includes("emergency")
-      ) {
-        replyText = t(
-          "Cancellation penalty is ZERO for genuine vehicle breakdowns or medical emergencies. Lodge a ticket with emergency priority immediately."
-        );
-        quickAction = {
-          label: t("Emergency Trip Cancellation"),
-          actionType: "prefill_ticket",
-          category: "trip",
-          payloadText: t("Emergency cancellation request due to urgent issue."),
-        };
-      }
-
-      const botReply: ChatMessage = {
-        id: `bot-${Date.now()}`,
-        sender: "support",
-        text: replyText,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        quickAction,
-      };
-
-      setChatMessages((prev) => [...prev, botReply]);
-    }, 600);
+  const openIssueSheet = (
+    title: string,
+    category: string,
+    orderCode?: string,
+    withCallback = false
+  ) => {
+    triggerHaptic(15);
+    setSheetTitle(title);
+    setSheetCategory(category || "general");
+    setSheetOrderId(orderCode || activeTripOrder?.orderId || initialOrderId || "");
+    setSheetNote("");
+    setSheetPhotoUrl(null);
+    setSheetPhotoName(null);
+    setSheetLocation(null);
+    setSheetCallback(withCallback);
+    setSheetOpen(true);
   };
 
-  const quickProblems = [
-    { label: t("Customer not answering"), query: t("Customer is not answering the phone, what should I do?") },
-    { label: t("Store partner delay"), query: t("Clothes are not ready at partner store and there is a delay.") },
-    { label: t("Payout / Bank query"), query: t("I need an update on my trip earnings and bank settlement.") },
-    { label: t("Wrong delivery location"), query: t("Customer delivery location appears wrong on the map.") },
-    { label: t("Urgent cancellation"), query: t("It is an emergency, I need help cancelling this trip without penalty.") },
-    { label: t("Damaged / Wrong item"), query: t("There is a garment count mismatch or damaged package.") },
-  ];
+  const closeIssueSheet = () => {
+    setSheetOpen(false);
+  };
 
-  const handleTicketPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSheetPhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error(t("Photo size must be less than 5MB"));
+    if (file.size > 6 * 1024 * 1024) {
+      toast.error(t("Photo size must be less than 6MB"));
       return;
     }
 
-    setTicketImageName(file.name);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64 = reader.result as string;
-      setTicketImagePreview(base64);
-
-      try {
-        const uploadRes = await uploadSupportPhoto(base64);
-        if (uploadRes?.url) {
-          setTicketImageUrl(uploadRes.url);
-          toast.success(t("Photo attached successfully ✓"));
-        }
-      } catch {
-        setTicketImageUrl(base64);
+    setSheetUploadingPhoto(true);
+    setSheetPhotoName(file.name);
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setSheetPhotoUrl(dataUrl);
+      const uploaded = await uploadSupportPhoto(dataUrl);
+      if (uploaded?.url) {
+        setSheetPhotoUrl(uploaded.url);
       }
-    };
-    reader.readAsDataURL(file);
+      toast.success(t("Photo attached"));
+    } catch {
+      toast.success(t("Photo ready"));
+    } finally {
+      setSheetUploadingPhoto(false);
+    }
   };
 
-  const handleSubmitTicket = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ticketSubject.trim()) {
-      toast.error(t("Please enter a short subject"));
+  const handleSheetCaptureLocation = async () => {
+    if (sheetLocation) {
+      setSheetLocation(null);
       return;
     }
-    if (!ticketDescription.trim()) {
-      toast.error(t("Please enter detailed issue description"));
-      return;
+    setSheetCapturingLoc(true);
+    try {
+      const loc = await captureCurrentLocation();
+      setSheetLocation(loc);
+      toast.success(t("GPS location attached"));
+    } catch (err: any) {
+      toast.error(err?.message || t("Could not capture GPS location"));
+    } finally {
+      setSheetCapturingLoc(false);
     }
+  };
 
+  const createTicketAndRoute = async (
+    payload: CreateTicketPayload,
+    openChatAfter: boolean
+  ) => {
     setSubmittingTicket(true);
-    triggerHaptic(30);
-
-    const payload: CreateTicketPayload = {
-      category: ticketCategory,
-      subject: ticketSubject.trim(),
-      description: ticketDescription.trim(),
-      priority: ticketPriority,
-      orderId: ticketOrderId || null,
-      attachmentName: ticketImageName || null,
-    };
-
+    triggerHaptic(25);
     try {
       const created = await createCaptainSupportTicket(payload);
       playSuccessChime();
-      triggerHaptic(50);
-      toast.success(t("Ticket #{number} Created Successfully!", { number: created.ticketNumber || "NEW" }));
+      triggerHaptic(40);
 
       setTicketsList((prev) => {
-        const next = [created, ...prev];
+        const next = [created, ...prev.filter((tkt) => tkt.id !== created.id)];
         try {
           localStorage.setItem("qp_captain_tickets", JSON.stringify(next));
         } catch { }
         return next;
       });
 
-      setTicketSubject("");
-      setTicketDescription("");
-      setTicketOrderId("");
-      setTicketImageName(null);
-      setTicketImagePreview(null);
-      setTicketImageUrl(null);
-
-      // Jump straight into Dedicated Ticket Chat Thread!
+      setSheetOpen(false);
+      setActiveCategory(null);
       setActiveTab("my-tickets");
-      setActiveChatTicketId(created.id);
+      if (openChatAfter) {
+        setActiveChatTicketId(created.id);
+        toast.success(t("Live chat opened"));
+      } else {
+        setActiveChatTicketId(null);
+        toast.success(
+          t("Ticket {number} raised", { number: created.ticketNumber || "" })
+        );
+      }
     } catch (err: any) {
-      toast.error(err?.message || t("Failed to submit support ticket. Please check your connection and try again."));
+      toast.error(err?.message || t("Could not create support ticket"));
     } finally {
       setSubmittingTicket(false);
     }
   };
 
-  const handleSendTicketReply = async (ticketId: string, overrideText?: string) => {
-    const text = (overrideText ?? replyTextMap[ticketId] ?? "").trim();
-    if (!text) return;
+  const handleSheetSubmit = async (openLiveChat: boolean) => {
+    const cleanNote = sheetNote.trim();
+    const payload: CreateTicketPayload = {
+      category: sheetCategory,
+      subject: sheetTitle || t("Captain Support"),
+      description: cleanNote || sheetTitle,
+      orderId: sheetOrderId || null,
+      attachmentName: sheetPhotoName,
+      attachmentUrl: sheetPhotoUrl,
+      photos: sheetPhotoUrl ? [sheetPhotoUrl] : [],
+      location: sheetLocation,
+      callbackRequested: sheetCallback,
+      priority: sheetCategory === "trip" || sheetCategory === "customer-issue" ? "urgent" : "medium",
+    };
+    await createTicketAndRoute(payload, openLiveChat);
+  };
 
+  const handleStartCategoryChat = async (topic?: string) => {
+    if (!activeCategory) return;
+    const subject = topic ? `${activeCategory.title} · ${topic}` : activeCategory.title;
+    await createTicketAndRoute(
+      {
+        category: activeCategory.id,
+        subject,
+        description: topic || activeCategory.title,
+        orderId: activeTripOrder?.orderId || null,
+        priority: activeCategory.id === "trip" ? "urgent" : "medium",
+      },
+      true
+    );
+  };
+
+  const sendTicketMessage = async (
+    ticketId: string,
+    payload: {
+      body?: string;
+      attachmentName?: string | null;
+      attachmentUrl?: string | null;
+      photos?: string[];
+      location?: TicketLocation | null;
+    },
+    clearDraft = false
+  ) => {
     setSendingReply(true);
-    triggerHaptic(25);
-
+    triggerHaptic(20);
     try {
-      const updated = await replyCaptainSupportTicket(ticketId, { body: text });
-      toast.success(t("Reply sent to Fleet Support ✓"));
-
-      setTicketsList((prev) => prev.map((tkt) => (tkt.id === ticketId ? updated : tkt)));
-      setReplyTextMap((prev) => ({ ...prev, [ticketId]: "" }));
-    } catch {
-      const newMsg: SupportTicketMessage = {
-        id: `msg-${Date.now()}`,
-        ticketId,
-        author: "rider",
-        authorName: "Captain",
-        body: text,
-        createdAt: new Date().toISOString(),
-      };
-
-      setTicketsList((prev) =>
-        prev.map((tkt) =>
-          tkt.id === ticketId
-            ? { ...tkt, status: "open", messages: [...(tkt.messages || []), newMsg] }
-            : tkt
-        )
-      );
-      setReplyTextMap((prev) => ({ ...prev, [ticketId]: "" }));
-      toast.success(t("Reply logged ✓"));
+      const updated = await replyCaptainSupportTicket(ticketId, payload);
+      setTicketsList((prev) => {
+        const next = prev.map((tkt) => (tkt.id === ticketId ? updated : tkt));
+        try {
+          localStorage.setItem("qp_captain_tickets", JSON.stringify(next));
+        } catch { }
+        return next;
+      });
+      if (clearDraft) {
+        setReplyDraftMap((prev) => ({ ...prev, [ticketId]: "" }));
+      }
+    } catch (err: any) {
+      if (err?.status === 409) {
+        toast.error(t("This ticket has been resolved by Admin."));
+        refreshActiveTicket(ticketId);
+      } else {
+        toast.error(err?.message || t("Failed to send message"));
+      }
     } finally {
       setSendingReply(false);
     }
   };
 
+  const handleChatPhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !activeChatTicket) return;
+    if (isTicketResolvedStatus(activeChatTicket.status)) {
+      toast.error(t("Resolved by Admin"));
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      toast.error(t("Photo size must be less than 6MB"));
+      return;
+    }
+
+    setSendingChatPhoto(true);
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      let finalUrl = dataUrl;
+      try {
+        const uploaded = await uploadSupportPhoto(dataUrl);
+        if (uploaded?.url) finalUrl = uploaded.url;
+      } catch { }
+      await sendTicketMessage(activeChatTicket.id, {
+        body: "",
+        attachmentName: file.name,
+        attachmentUrl: finalUrl,
+        photos: [finalUrl],
+      });
+      toast.success(t("Photo sent"));
+    } finally {
+      setSendingChatPhoto(false);
+    }
+  };
+
+  const handleChatShareLocation = async () => {
+    if (!activeChatTicket) return;
+    if (isTicketResolvedStatus(activeChatTicket.status)) {
+      toast.error(t("Resolved by Admin"));
+      return;
+    }
+    setSendingChatLoc(true);
+    try {
+      const loc = await captureCurrentLocation();
+      await sendTicketMessage(activeChatTicket.id, {
+        body: loc.address || `GPS ${loc.lat}, ${loc.lng}`,
+        location: loc,
+      });
+      toast.success(t("Live location shared"));
+    } catch (err: any) {
+      toast.error(err?.message || t("Could not capture GPS location"));
+    } finally {
+      setSendingChatLoc(false);
+    }
+  };
+
   const captainFaqs = [
     {
-      category: "orders",
       q: t("What should I do if the customer is not answering the call?"),
-      a: t("Call the customer 2 to 3 times from the app. If there is no response for 10 minutes, mark 'Customer Unreachable' in the app and inform the Dispatch team via Live Chat or Ticket. You will receive full fee for return orders and your rating stays safe."),
+      a: t("Call 2-3 times from the app. If there is no answer, submit Customer Unreachable from Quick Help so Dispatch assists without penalty."),
     },
     {
-      category: "payout",
+      q: t("When does a support ticket close?"),
+      a: t("Tickets stay open until an Admin resolves them. You can continue chatting, sharing photos, and sending your live GPS location while open."),
+    },
+    {
       q: t("How does the Zero Commission policy work?"),
-      a: t("The QuickPress Captain network operates at 0% Commission. 100% of delivery fares and every tip given by customers go straight to your wallet without any deductions."),
+      a: t("100% of your delivery fares and customer tips go directly to your wallet without commission deductions."),
     },
     {
-      category: "store",
-      q: t("When do I get the 75% payout after dropping clothes at the store?"),
-      a: t("When you pick up from the customer and safely hand over the clothes at the store, you can choose 'Leave Trip at Store'. The 75% net pickup payout is immediately added to your wallet."),
+      q: t("How do I update my bank account or KYC?"),
+      a: t("Open Bank & KYC Update from Quick Help to start live support chat or raise a ticket with document photos."),
     },
     {
-      category: "payout",
-      q: t("When does bank account settlement happen?"),
-      a: t("Your wallet balance is automatically transferred daily to your verified bank account. Minimum balance limit is zero and transfers are instant."),
-    },
-    {
-      category: "orders",
-      q: t("What is the role of Customer Pickup OTP and Delivery OTP?"),
-      a: t("Take the 6-digit Pickup OTP from the customer at pickup to verify clothes collection. Entering the Delivery OTP at doorstep delivery completes the order and unlocks instant payout."),
-    },
-    {
-      category: "safety",
-      q: t("How do I get Emergency SOS and Roadside Help?"),
-      a: t("In case of any emergency or accident, press the top SOS button to call 112 National Emergency directly. Also alert the Dispatch desk to request ambulance or towing assistance."),
-    },
-    {
-      category: "store",
-      q: t("What if the Partner Store refuses to hand over clothes?"),
-      a: t("Wait at the store and immediately raise a Ticket under the 'Store Partner' category. A Dispatch Executive will speak to the store manager and get the order released within 5 minutes."),
+      q: t("What if the Partner Store refuses or delays handover?"),
+      a: t("Tap Store Closed / Delay under Active Trip Issue or raise an Order & Trip ticket so Dispatch can coordinate immediately."),
     },
   ];
 
-  const filteredFaqs = captainFaqs.filter((faq) => {
-    const matchesCat = faqCategoryFilter === "all" || faq.category === faqCategoryFilter;
-    const matchesQuery =
+  const filteredFaqs = captainFaqs.filter(
+    (item) =>
       !faqSearchQuery ||
-      faq.q.toLowerCase().includes(faqSearchQuery.toLowerCase()) ||
-      faq.a.toLowerCase().includes(faqSearchQuery.toLowerCase());
-    return matchesCat && matchesQuery;
-  });
+      item.q.toLowerCase().includes(faqSearchQuery.toLowerCase()) ||
+      item.a.toLowerCase().includes(faqSearchQuery.toLowerCase())
+  );
 
-  const safeTicketsList = Array.isArray(ticketsList) ? ticketsList : [];
-
-  const filteredTickets = safeTicketsList.filter((tkt) => {
+  const filteredTickets = ticketsList.filter((tkt) => {
     if (!tkt) return false;
-    if (ticketFilter === "open") {
-      return tkt.status === "open" || tkt.status === "in-progress" || tkt.status === "awaiting-customer";
-    }
-    if (ticketFilter === "resolved") {
-      return tkt.status === "resolved" || tkt.status === "closed";
-    }
+    const resolved = isTicketResolvedStatus(tkt.status);
+    if (ticketFilter === "open") return !resolved;
+    if (ticketFilter === "resolved") return resolved;
     return true;
   });
 
   // =========================================================================
-  // DEDICATED FULL-SCREEN IN-TICKET LIVE SUPPORT CHAT VIEW
+  // VIEW A: FULL-SCREEN LIVE TICKET CHAT (TEXT + PHOTO + LOCATION + ADMIN LOCK)
   // =========================================================================
   if (activeChatTicket) {
-    const isResolved = activeChatTicket.status === "resolved" || activeChatTicket.status === "closed";
-    const draft = replyTextMap[activeChatTicket.id] || "";
+    const isResolved = isTicketResolvedStatus(activeChatTicket.status);
+    const draft = replyDraftMap[activeChatTicket.id] || "";
     const msgs = activeChatTicket.messages || [];
 
     return (
@@ -545,7 +643,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                 triggerHaptic(15);
                 setActiveChatTicketId(null);
               }}
-              className="w-8 h-8 -ml-1 rounded-xl hover:bg-zinc-100 text-zinc-900 flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
+              className="w-8 h-8 -ml-1 rounded-xl hover:bg-zinc-100 text-zinc-900 flex items-center justify-center active:scale-95 transition cursor-pointer shrink-0"
               aria-label={t("Back")}
             >
               <ArrowLeft className="size-5 stroke-[2.2]" />
@@ -555,9 +653,9 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                 <h2 className="font-mono text-sm font-extrabold text-zinc-950 truncate">
                   {activeChatTicket.ticketNumber}
                 </h2>
-                {activeChatTicket.orderId && (
+                {(activeChatTicket.orderNumber || activeChatTicket.orderId) && (
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#E8F0FE] text-blue-900 shrink-0">
-                    {activeChatTicket.orderId}
+                    #{activeChatTicket.orderNumber || activeChatTicket.orderId}
                   </span>
                 )}
               </div>
@@ -568,122 +666,194 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
           </div>
 
           <span
-            className={`px-2.5 py-1 rounded-full border text-[10px] font-extrabold uppercase shrink-0 ${isResolved
-              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-              : "bg-amber-50 text-amber-800 border-amber-200"
-              }`}
+            className={`px-2.5 py-1 rounded-full border text-[10px] font-extrabold uppercase shrink-0 ${
+              isResolved
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-amber-50 text-amber-800 border-amber-200"
+            }`}
           >
-            {t(activeChatTicket.status)}
+            {isResolved ? t("Resolved") : t("Open")}
           </span>
         </header>
 
-        {/* Conversation Thread Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {/* Issue Statement Summary Card */}
-          <div className="bg-white rounded-2xl border border-zinc-200/80 p-3.5 space-y-1.5 shadow-2xs">
-            <div className="flex items-center justify-between text-[10px] font-extrabold text-zinc-400 uppercase tracking-wider">
-              <span>{t("Issue Statement")}</span>
-              <span>
-                {activeChatTicket.createdAt
-                  ? new Date(activeChatTicket.createdAt).toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                  })
-                  : ""}
-              </span>
-            </div>
-            <p className="text-xs font-medium text-zinc-800 leading-relaxed break-words">
-              {activeChatTicket.description}
-            </p>
-            {activeChatTicket.attachmentUrl && (
-              <div className="pt-2">
-                <img
-                  src={activeChatTicket.attachmentUrl}
-                  alt={t("Attachment")}
-                  className="size-20 rounded-xl object-cover border border-zinc-200"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Real 2-Way Messages */}
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
           {msgs.map((m) => {
-            const isCaptainMsg = m.author === "rider" || m.author === "customer";
-            if (isCaptainMsg) {
+            if (m.author === "system") {
               return (
-                <div key={m.id} className="flex justify-end">
-                  <div className="max-w-[82%] bg-zinc-950 text-white rounded-2xl rounded-br-xs px-3.5 py-2.5 space-y-1 shadow-2xs">
-                    <p className="text-xs leading-relaxed break-words">{m.body}</p>
-                    <p className="font-mono text-[10px] text-zinc-400 text-right tabular-nums">
-                      {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </p>
-                  </div>
+                <div
+                  key={m.id}
+                  className="bg-white border border-zinc-200/80 rounded-xl px-3 py-2 text-center text-[11px] font-medium text-zinc-600"
+                >
+                  <p>{m.body}</p>
                 </div>
               );
             }
+
+            const isCap = m.author === "rider" || m.author === "customer";
+            const imgUrl = m.attachmentUrl || (m.photos && m.photos[0]) || null;
+            const loc = m.location || null;
+
             return (
-              <div key={m.id} className="flex justify-start items-end gap-2">
-                <div className="size-6 rounded-full bg-[#FFC107] text-zinc-950 text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                  QP
-                </div>
-                <div className="max-w-[82%] bg-white border border-zinc-200/80 text-zinc-900 rounded-2xl rounded-bl-xs px-3.5 py-2.5 space-y-1 shadow-2xs">
-                  <p className="text-[10px] font-extrabold text-blue-700">
-                    {m.authorName || t("Fleet Support")}
-                  </p>
-                  <p className="text-xs leading-relaxed break-words">{m.body}</p>
-                  <p className="font-mono text-[10px] text-zinc-400 tabular-nums">
-                    {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              <div key={m.id} className={`flex ${isCap ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs space-y-1.5 ${
+                    isCap
+                      ? "bg-zinc-950 text-white rounded-br-xs"
+                      : "bg-white border border-zinc-200/80 text-zinc-900 rounded-bl-xs"
+                  }`}
+                >
+                  {!isCap && (
+                    <p className="text-[10px] font-extrabold text-blue-700">
+                      {m.authorName || t("Support Team")}
+                    </p>
+                  )}
+
+                  {imgUrl && (
+                    <a
+                      href={imgUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block overflow-hidden rounded-xl border border-zinc-700/30"
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={m.attachmentName || t("Photo")}
+                        className="w-48 max-h-40 object-cover"
+                      />
+                    </a>
+                  )}
+
+                  {loc && (
+                    <a
+                      href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`block rounded-xl p-2.5 space-y-1 ${
+                        isCap
+                          ? "bg-zinc-900 border border-zinc-800"
+                          : "bg-[#F8F9FA] border border-zinc-200"
+                      }`}
+                    >
+                      <p className="text-[11px] font-extrabold">{t("Live Location Shared")}</p>
+                      <p className="text-[10px] opacity-80">
+                        {loc.address || `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`}
+                      </p>
+                      <p
+                        className={`text-[10px] font-bold underline ${
+                          isCap ? "text-emerald-400" : "text-blue-700"
+                        }`}
+                      >
+                        {t("Open in Maps")}
+                      </p>
+                    </a>
+                  )}
+
+                  {m.body && !loc && <p className="leading-relaxed break-words">{m.body}</p>}
+
+                  <p
+                    className={`font-mono text-[10px] tabular-nums ${
+                      isCap ? "text-zinc-400 text-right" : "text-zinc-400"
+                    }`}
+                  >
+                    {formatMsgTime(m.createdAt)}
                   </p>
                 </div>
               </div>
             );
           })}
-          <div ref={ticketChatEndRef} />
+          <div ref={chatEndRef} />
         </div>
 
-        {/* Bottom Reply Composer */}
-        {!isResolved && (
+        <input
+          ref={chatPhotoInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleChatPhotoPick}
+          className="hidden"
+        />
+
+        {isResolved ? (
+          <div
+            className="bg-emerald-50 border-t border-emerald-200 px-4 py-3 text-center shrink-0"
+            style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 12px, 16px)" }}
+          >
+            <p className="text-xs font-extrabold text-emerald-800">{t("Resolved by Admin")}</p>
+          </div>
+        ) : (
           <div
             className="bg-white border-t border-zinc-200/80 p-3 space-y-2 shrink-0"
             style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 12px, 16px)" }}
           >
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px] font-bold">
+            <div className="flex items-center justify-between text-[10px] font-bold text-zinc-400 px-0.5">
+              <span>{t("Ticket open until Admin resolves")}</span>
               <button
                 type="button"
-                onClick={() => handleSendTicketReply(activeChatTicket.id, t("Please check status and update."))}
-                className="px-2.5 py-1 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-800 shrink-0 cursor-pointer"
+                disabled={sendingReply}
+                onClick={() =>
+                  sendTicketMessage(activeChatTicket.id, {
+                    body: t("Please call me back regarding this ticket."),
+                  })
+                }
+                className="text-blue-700 font-extrabold cursor-pointer"
               >
-                {t("Check status update")}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSendTicketReply(activeChatTicket.id, t("Please call me back regarding this ticket."))}
-                className="px-2.5 py-1 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-800 shrink-0 cursor-pointer"
-              >
-                {t("Call me back")}
+                {t("Request Callback")}
               </button>
             </div>
 
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleSendTicketReply(activeChatTicket.id);
+                const text = draft.trim();
+                if (!text || sendingReply) return;
+                sendTicketMessage(activeChatTicket.id, { body: text }, true);
               }}
               className="flex items-center gap-2"
             >
+              <button
+                type="button"
+                disabled={sendingChatPhoto || sendingReply}
+                onClick={() => chatPhotoInputRef.current?.click()}
+                aria-label={t("Attach Photo")}
+                className="w-10 h-10 rounded-xl border border-zinc-200 bg-[#F8F9FA] hover:bg-zinc-100 flex items-center justify-center text-zinc-700 cursor-pointer shrink-0"
+              >
+                {sendingChatPhoto ? (
+                  <RefreshCw className="size-4 animate-spin" />
+                ) : (
+                  <ImageIcon className="size-4" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={sendingChatLoc || sendingReply}
+                onClick={handleChatShareLocation}
+                aria-label={t("Share Location")}
+                className="w-10 h-10 rounded-xl border border-zinc-200 bg-[#F8F9FA] hover:bg-zinc-100 flex items-center justify-center text-zinc-700 cursor-pointer shrink-0"
+              >
+                {sendingChatLoc ? (
+                  <RefreshCw className="size-4 animate-spin" />
+                ) : (
+                  <MapPin className="size-4" />
+                )}
+              </button>
+
               <input
                 type="text"
                 value={draft}
                 onChange={(e) =>
-                  setReplyTextMap((prev) => ({ ...prev, [activeChatTicket.id]: e.target.value }))
+                  setReplyDraftMap((prev) => ({
+                    ...prev,
+                    [activeChatTicket.id]: e.target.value,
+                  }))
                 }
-                placeholder={t("Type a response to support...")}
-                className="flex-1 h-10 px-3.5 rounded-xl bg-[#F8F9FA] border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 font-medium"
+                placeholder={t("Type message...")}
+                className="flex-1 h-10 px-3 rounded-xl bg-[#F8F9FA] border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 font-medium min-w-0"
               />
+
               <button
                 type="submit"
                 disabled={sendingReply || !draft.trim()}
-                className="h-10 px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800 disabled:opacity-40 text-white font-extrabold text-xs active:scale-95 transition-all cursor-pointer shrink-0"
+                className="h-10 px-3.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 disabled:opacity-40 text-white font-extrabold text-xs cursor-pointer shrink-0"
               >
                 {t("Send")}
               </button>
@@ -694,88 +864,346 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
     );
   }
 
+  // =========================================================================
+  // ISSUE SHEET MODAL RENDERER (Shared across Quick Help, Category & My Tickets)
+  // =========================================================================
+  const issueSheetModal = sheetOpen ? (
+    <div
+      onClick={closeIssueSheet}
+      className="fixed inset-0 z-50 bg-black/45 flex items-end justify-center"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-white rounded-t-[28px] p-5 space-y-3.5 shadow-2xl"
+        style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 18px, 24px)" }}
+      >
+        <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
+          <h2 className="text-base font-extrabold text-zinc-950 truncate pr-2">
+            {t(sheetTitle)}
+          </h2>
+          <button
+            type="button"
+            onClick={closeIssueSheet}
+            aria-label={t("Close")}
+            className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-zinc-600 cursor-pointer shrink-0"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <div className="space-y-2.5">
+          {(activeTripOrder || recentOrders.length > 0) && (
+            <select
+              value={sheetOrderId}
+              onChange={(e) => setSheetOrderId(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl bg-[#F8F9FA] border border-zinc-200 text-xs font-bold text-zinc-900 focus:outline-none focus:border-zinc-950"
+            >
+              <option value="">{t("No Order Selected (General)")}</option>
+              {activeTripOrder && (
+                <option value={activeTripOrder.orderId}>
+                  #{activeTripOrder.orderCode} ({t("Active Trip")})
+                </option>
+              )}
+              {recentOrders.map((ord) => (
+                <option key={ord.orderId} value={ord.displayId}>
+                  {ord.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <textarea
+            rows={3}
+            value={sheetNote}
+            onChange={(e) => setSheetNote(e.target.value)}
+            placeholder={t("Add short note (optional)...")}
+            className="w-full rounded-xl border border-zinc-200 bg-[#F8F9FA] p-3 text-xs font-medium text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 resize-none"
+          />
+
+          <input
+            ref={sheetFileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleSheetPhotoPick}
+            className="hidden"
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => sheetFileInputRef.current?.click()}
+              disabled={sheetUploadingPhoto}
+              className={`h-10 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                sheetPhotoUrl
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                  : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700"
+              }`}
+            >
+              {sheetUploadingPhoto ? (
+                <RefreshCw className="size-3.5 animate-spin" />
+              ) : (
+                <Camera className="size-3.5" />
+              )}
+              <span className="truncate">
+                {sheetPhotoUrl ? t("Photo Attached") : t("Attach Photo")}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSheetCaptureLocation}
+              disabled={sheetCapturingLoc}
+              className={`h-10 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                sheetLocation
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                  : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700"
+              }`}
+            >
+              {sheetCapturingLoc ? (
+                <RefreshCw className="size-3.5 animate-spin" />
+              ) : (
+                <MapPin className="size-3.5" />
+              )}
+              <span className="truncate">
+                {sheetLocation ? t("Location Ready") : t("Share Location")}
+              </span>
+            </button>
+          </div>
+
+          {sheetPhotoUrl && (
+            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#F8F9FA] border border-zinc-200">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={sheetPhotoUrl}
+                  alt={t("Attachment")}
+                  className="size-9 rounded-lg object-cover border border-zinc-200 shrink-0"
+                />
+                <span className="text-[11px] font-bold text-zinc-800 truncate">
+                  {sheetPhotoName || "photo.jpg"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetPhotoUrl(null);
+                  setSheetPhotoName(null);
+                }}
+                aria-label={t("Remove")}
+                className="p-1 text-zinc-500 hover:text-rose-600 cursor-pointer"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <button
+            type="button"
+            disabled={submittingTicket}
+            onClick={() => handleSheetSubmit(false)}
+            className="h-12 rounded-2xl bg-zinc-950 hover:bg-zinc-800 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+          >
+            {submittingTicket ? t("Please wait...") : t("Raise Ticket")}
+          </button>
+          <button
+            type="button"
+            disabled={submittingTicket}
+            onClick={() => handleSheetSubmit(true)}
+            className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+          >
+            {t("Open Live Chat")}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  // =========================================================================
+  // VIEW B: UPGRADED ISSUE CATEGORY SCREEN (TOPICS + OPEN CHAT + RAISE TICKET)
+  // =========================================================================
+  if (activeCategory) {
+    return (
+      <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] text-zinc-900 select-none overflow-hidden font-sans">
+        <header
+          className="sticky top-0 z-30 bg-white border-b border-zinc-200/70 px-4 pb-3 flex items-center justify-between shrink-0"
+          style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                setActiveCategory(null);
+              }}
+              className="w-8 h-8 -ml-1 rounded-xl hover:bg-zinc-100 text-zinc-900 flex items-center justify-center cursor-pointer shrink-0"
+              aria-label={t("Back")}
+            >
+              <ArrowLeft className="size-5 stroke-[2.2]" />
+            </button>
+            <h2 className="text-[16px] font-extrabold text-zinc-950 truncate">
+              {t(activeCategory.title)}
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            disabled={submittingTicket}
+            onClick={() => handleStartCategoryChat()}
+            className="px-3 py-1.5 rounded-full bg-zinc-950 text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+          >
+            {t("Live Chat")}
+          </button>
+        </header>
+
+        <div
+          className="flex-1 overflow-y-auto p-4 space-y-3.5"
+          style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 84px, 100px)" }}
+        >
+          <div className="bg-[#E8F0FE] border border-[#D2E3FC] rounded-2xl p-3 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={submittingTicket}
+              onClick={() => handleStartCategoryChat()}
+              className="h-12 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <MessageSquare className="size-4" />
+              <span>{t("Open Chat")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openIssueSheet(activeCategory.title, activeCategory.id)}
+              className="h-12 rounded-xl bg-white hover:bg-zinc-50 border border-[#D2E3FC] text-zinc-950 text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Plus className="size-4" />
+              <span>{t("Raise Ticket")}</span>
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 px-0.5">
+              {t("Select Issue")}
+            </p>
+            <div className="bg-white rounded-2xl border border-zinc-200/80 divide-y divide-zinc-100 overflow-hidden">
+              {activeCategory.topics.map((topic) => (
+                <div
+                  key={topic}
+                  className="p-3.5 flex items-center justify-between gap-2"
+                >
+                  <span className="text-xs font-extrabold text-zinc-900 min-w-0 truncate">
+                    {t(topic)}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={submittingTicket}
+                      onClick={() => handleStartCategoryChat(topic)}
+                      className="px-2.5 py-1.5 rounded-lg bg-zinc-950 text-white text-[11px] font-extrabold cursor-pointer"
+                    >
+                      {t("Chat")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openIssueSheet(topic, activeCategory.id)}
+                      className="px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-[#F8F9FA] text-zinc-800 text-[11px] font-extrabold cursor-pointer"
+                    >
+                      {t("Ticket")}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <RiderBottomNav active="profile" />
+        {issueSheetModal}
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // VIEW C: MAIN HELP CENTER (QUICK HELP | MY TICKETS | FAQS)
+  // =========================================================================
   return (
-    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] shadow-xl overflow-hidden text-zinc-900 select-none font-sans">
-      {/* 1. CLEAN HEADER WITH ALWAYS-VISIBLE SOS PILL */}
+    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] text-zinc-900 select-none overflow-hidden font-sans">
       <header
-        className="sticky top-0 z-30 bg-white border-b border-zinc-200/70 shadow-2xs shrink-0 select-none"
+        className="sticky top-0 z-30 bg-white border-b border-zinc-200/70 shrink-0"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
       >
-        <div className="flex items-center justify-between px-4 pb-2.5">
+        <div className="px-4 pb-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => {
-                triggerHaptic(20);
+                triggerHaptic(15);
                 if (onBack) onBack();
                 else if (window.history.length > 1) window.history.back();
                 else navigate({ to: "/dashboard" });
               }}
-              className="w-8 h-8 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-xl flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-              aria-label={t("common.back", "Back")}
+              className="w-8 h-8 -ml-1 rounded-xl hover:bg-zinc-100 text-zinc-900 flex items-center justify-center cursor-pointer"
+              aria-label={t("Back")}
             >
-              <ArrowLeft className="size-5 text-zinc-950 stroke-[2.2]" />
+              <ArrowLeft className="size-5 stroke-[2.2]" />
             </button>
-            <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-zinc-950">
-                {t("Help & Tickets")}
-              </h1>
-              <p className="text-[11px] font-semibold text-zinc-500">
-                {t("Captain Dispatch Helpdesk · Instant SLA")}
-              </p>
-            </div>
+            <h1 className="text-[18px] font-extrabold tracking-tight text-zinc-950">
+              {t("Help Center")}
+            </h1>
           </div>
 
           <div className="flex items-center gap-1.5">
             <a
-              href={`tel:${supportData.emergencySosNumber}`}
+              href={`tel:${supportData.emergencySosNumber || "112"}`}
               onClick={(e) => {
-                triggerHaptic(40);
-                if (!window.confirm(t("Call 112 National Police & Medical Emergency SOS?"))) {
+                triggerHaptic(35);
+                if (!window.confirm(t("Call 112 Emergency SOS?"))) {
                   e.preventDefault();
                 }
               }}
-              className="px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold active:scale-95 transition-all"
+              className="px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold"
             >
-              {t("SOS Helpline")}
+              {t("SOS 112")}
             </a>
 
             <button
               type="button"
               onClick={() => {
-                triggerHaptic(20);
+                triggerHaptic(15);
                 loadInitialData();
-                toast.success(t("Support desk synced ✓"));
+                toast.success(t("Synced"));
               }}
               disabled={loadingTickets}
-              className="p-2 text-zinc-900 hover:bg-zinc-100 rounded-xl active:scale-95 transition-all cursor-pointer"
-              title={t("Refresh Tickets")}
-              aria-label={t("Refresh Tickets")}
+              aria-label={t("Refresh")}
+              className="p-2 rounded-xl hover:bg-zinc-100 text-zinc-900 cursor-pointer"
             >
-              <RefreshCw className={`size-4 ${loadingTickets ? "animate-spin text-emerald-600" : ""}`} />
+              <RefreshCw
+                className={`size-4 ${loadingTickets ? "animate-spin text-emerald-600" : ""}`}
+              />
             </button>
           </div>
         </div>
 
-        {/* 4 Crisp Pill Sub-Tabs */}
-        <div className="px-4 pb-2.5 grid grid-cols-4 gap-1 text-[11px] font-extrabold">
+        <div className="px-4 pb-2.5 grid grid-cols-3 gap-1.5 text-xs font-extrabold">
           {[
-            { id: "my-tickets", label: `${t("My Tickets")} (${safeTicketsList.length})` },
-            { id: "ticket", label: t("Raise Ticket") },
-            { id: "chat", label: t("Live Chat") },
+            { id: "quick", label: t("Quick Help") },
+            { id: "my-tickets", label: `${t("My Tickets")} (${ticketsList.length})` },
             { id: "faq", label: t("FAQs") },
           ].map((tab) => {
-            const active = activeTab === tab.id;
+            const selected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => {
                   triggerHaptic(15);
-                  setActiveTab(tab.id as HelpSubTab);
+                  setActiveTab(tab.id as "quick" | "my-tickets" | "faq");
                 }}
-                className={`py-2 px-1 rounded-xl truncate transition-all cursor-pointer ${active ? "bg-zinc-950 text-white" : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
-                  }`}
+                className={`py-2 rounded-xl truncate transition cursor-pointer ${
+                  selected
+                    ? "bg-zinc-950 text-white"
+                    : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
+                }`}
               >
                 {tab.label}
               </button>
@@ -784,58 +1212,124 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         </div>
       </header>
 
-      {/* 2. SCROLLABLE BODY */}
       <div
-        className="flex-1 overflow-y-auto space-y-3.5 p-4 bg-[#F8F9FA]"
+        className="flex-1 overflow-y-auto p-4 space-y-3.5"
         style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 84px, 100px)" }}
       >
-        {/* COMPACT 24/7 CALL & WHATSAPP HELPLINE CARD */}
-        <div className="bg-white rounded-2xl border border-zinc-200/80 p-3.5 space-y-3 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                {t("Official Captain Helpline")}
-              </span>
-              <p className="font-mono text-base font-extrabold text-zinc-950 mt-0.5 tabular-nums">
-                {supportData.helplinePhone}
+        {activeTab === "quick" && (
+          <>
+            {/* Instant Support Card */}
+            <div className="bg-[#E8F0FE] border border-[#D2E3FC] rounded-3xl p-3.5 space-y-2.5">
+              <p className="text-[11px] font-extrabold text-blue-900/75 uppercase tracking-wider px-0.5">
+                {t("Instant Support")}
               </p>
+              <div className="grid grid-cols-3 gap-2">
+                <a
+                  href={`tel:${(supportData.helplinePhone || "+919258730561").replace(/\s+/g, "")}`}
+                  onClick={() => triggerHaptic(25)}
+                  className="h-16 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white flex flex-col items-center justify-center gap-1"
+                >
+                  <PhoneCall className="size-4" />
+                  <span className="text-xs font-extrabold">{t("Call")}</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    openIssueSheet("Priority Support Callback", "general", activeTripOrder?.orderCode, true)
+                  }
+                  className="h-16 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white flex flex-col items-center justify-center gap-1 cursor-pointer"
+                >
+                  <PhoneCall className="size-4" />
+                  <span className="text-xs font-extrabold">{t("Callback")}</span>
+                </button>
+
+                <a
+                  href={supportData.whatsappUrl || "https://wa.me/919258730561"}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="h-16 rounded-2xl bg-white hover:bg-zinc-50 border border-[#D2E3FC] text-zinc-950 flex flex-col items-center justify-center gap-1"
+                >
+                  <MessageSquare className="size-4" />
+                  <span className="text-xs font-extrabold">{t("WhatsApp")}</span>
+                </a>
+              </div>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
-              {t("24/7 Live")}
-            </span>
-          </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <a
-              href={`tel:${supportData.helplinePhone.replace(/\s+/g, "")}`}
-              onClick={() => triggerHaptic(30)}
-              className="h-10 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
-            >
-              <PhoneCall className="size-3.5" />
-              <span>{t("Call Helpline")}</span>
-            </a>
+            {/* Active Trip Issue Card (shown cleanly when active order exists) */}
+            {activeTripOrder && (
+              <div className="bg-white rounded-2xl border border-zinc-200/80 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
+                    {t("Active Trip Issue")}
+                  </p>
+                  <span className="text-xs font-extrabold text-zinc-950 tabular-nums">
+                    #{activeTripOrder.orderCode}
+                  </span>
+                </div>
 
-            <a
-              href={supportData.whatsappUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="h-10 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-900 text-xs font-extrabold flex items-center justify-center gap-1.5"
-            >
-              <MessageSquare className="size-3.5 text-emerald-600" />
-              <span>{t("WhatsApp Chat")}</span>
-            </a>
-          </div>
-        </div>
+                <div className="grid grid-cols-2 gap-2 text-xs font-extrabold">
+                  {ACTIVE_TRIP_SHORTCUTS.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() =>
+                        openIssueSheet(item.label, item.category, activeTripOrder.orderId)
+                      }
+                      className={`p-2.5 rounded-xl border text-left cursor-pointer ${
+                        item.urgent
+                          ? "bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700"
+                          : "bg-[#F8F9FA] hover:bg-zinc-100 border-zinc-200/80 text-zinc-900"
+                      }`}
+                    >
+                      {t(item.label)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
-        {/* ========================================================
-            TAB 1: MY TICKETS LIST (Opens full Ticket Chat)
-        ======================================================== */}
+            {/* Clean Issue Categories */}
+            <div className="space-y-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 px-0.5">
+                {t("Select Issue Category")}
+              </p>
+              <div className="bg-white rounded-2xl border border-zinc-200/80 divide-y divide-zinc-100 overflow-hidden">
+                {ISSUE_CATEGORIES.map((cat) => {
+                  const Icon = cat.icon;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(15);
+                        setActiveCategory(cat);
+                      }}
+                      className="w-full px-3.5 py-3 flex items-center justify-between hover:bg-zinc-50 cursor-pointer text-left"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-zinc-100 flex items-center justify-center text-zinc-800">
+                          <Icon className="size-4" />
+                        </div>
+                        <span className="text-xs font-extrabold text-zinc-950">
+                          {t(cat.title)}
+                        </span>
+                      </div>
+                      <ChevronRight className="size-4 text-zinc-400" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+
         {activeTab === "my-tickets" && (
           <div className="space-y-3">
-            <div className="flex items-center gap-1.5 bg-white p-1 rounded-2xl border border-zinc-200/80 shadow-2xs">
+            <div className="flex items-center gap-1.5 text-[11px] font-extrabold">
               {[
-                { id: "all", label: t("All Tickets") },
-                { id: "open", label: t("Active / Open") },
+                { id: "all", label: t("All") },
+                { id: "open", label: t("Open") },
                 { id: "resolved", label: t("Resolved") },
               ].map((f) => (
                 <button
@@ -843,10 +1337,13 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic(15);
-                    setTicketFilter(f.id as any);
+                    setTicketFilter(f.id as "all" | "open" | "resolved");
                   }}
-                  className={`flex-1 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${ticketFilter === f.id ? "bg-zinc-950 text-white" : "text-zinc-600 hover:text-zinc-900"
-                    }`}
+                  className={`px-3 py-1.5 rounded-full cursor-pointer transition ${
+                    ticketFilter === f.id
+                      ? "bg-zinc-950 text-white"
+                      : "bg-white border border-zinc-200 text-zinc-600"
+                  }`}
                 >
                   {f.label}
                 </button>
@@ -854,24 +1351,13 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
             </div>
 
             {filteredTickets.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-2xs p-8 flex flex-col items-center text-center space-y-2.5">
-                <div className="size-12 rounded-2xl bg-zinc-100 text-zinc-400 flex items-center justify-center">
-                  <FileText className="size-6" />
-                </div>
-                <p className="text-sm font-extrabold text-zinc-900">{t("No Tickets Found")}</p>
-                <p className="text-xs text-zinc-500 max-w-xs">
-                  {t("You haven't raised any support tickets yet. Report any issue from the Raise Ticket tab.")}
-                </p>
+              <div className="bg-white rounded-2xl border border-zinc-200/80 p-8 text-center space-y-2">
+                <p className="text-xs font-extrabold text-zinc-900">{t("No Tickets")}</p>
               </div>
             ) : (
               <div className="space-y-2.5">
                 {filteredTickets.map((tkt) => {
-                  const isResolved = tkt.status === "resolved" || tkt.status === "closed";
-                  const lastMsg =
-                    tkt.messages && tkt.messages.length > 0
-                      ? tkt.messages[tkt.messages.length - 1].body
-                      : tkt.description;
-
+                  const resolved = isTicketResolvedStatus(tkt.status);
                   return (
                     <button
                       key={tkt.id}
@@ -880,37 +1366,33 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                         triggerHaptic(15);
                         setActiveChatTicketId(tkt.id);
                       }}
-                      className="w-full text-left bg-white rounded-2xl border border-zinc-200/80 shadow-2xs p-3.5 space-y-2 hover:bg-zinc-50 active:scale-99 transition-all cursor-pointer"
+                      className="w-full bg-white rounded-2xl border border-zinc-200/80 p-3.5 flex items-center justify-between text-left hover:bg-zinc-50 cursor-pointer"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-mono text-xs font-extrabold text-zinc-950">
+                      <div className="min-w-0 pr-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-extrabold text-zinc-950 tabular-nums">
                             {tkt.ticketNumber}
                           </span>
-                          {tkt.orderId && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#E8F0FE] text-blue-900 truncate">
-                              {tkt.orderId}
+                          {(tkt.orderNumber || tkt.orderId) && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#E8F0FE] text-blue-800 tabular-nums">
+                              #{tkt.orderNumber || tkt.orderId}
                             </span>
                           )}
                         </div>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border shrink-0 ${isResolved
+                        <p className="text-xs font-bold text-zinc-700 truncate mt-0.5">
+                          {tkt.subject}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase shrink-0 border ${
+                          resolved
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : tkt.priority === "emergency"
-                              ? "bg-rose-50 text-rose-700 border-rose-200"
-                              : "bg-amber-50 text-amber-800 border-amber-200"
-                            }`}
-                        >
-                          {t(tkt.status)}
-                        </span>
-                      </div>
-
-                      <h4 className="text-xs font-extrabold text-zinc-950 leading-snug">{tkt.subject}</h4>
-
-                      <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-1.5 border-t border-zinc-100">
-                        <span className="truncate pr-2">{lastMsg}</span>
-                        <span className="text-blue-700 font-extrabold shrink-0">{t("Open Chat →")}</span>
-                      </div>
+                            : "bg-amber-50 text-amber-800 border-amber-200"
+                        }`}
+                      >
+                        {resolved ? t("Resolved") : t("Open")}
+                      </span>
                     </button>
                   );
                 })}
@@ -919,420 +1401,65 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                triggerHaptic(15);
-                setActiveTab("ticket");
-              }}
-              className="w-full h-11 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 font-extrabold text-xs active:scale-98 transition-all cursor-pointer"
+              onClick={() => openIssueSheet("General Support", "general")}
+              className="w-full h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-extrabold cursor-pointer"
             >
-              {t("+ Raise New Support Ticket")}
+              {t("+ New Ticket")}
             </button>
           </div>
         )}
 
-        {/* ========================================================
-            TAB 2: RAISE TICKET ENGINE
-        ======================================================== */}
-        {activeTab === "ticket" && (
-          <form onSubmit={handleSubmitTicket} className="space-y-3">
-            <div className="bg-white rounded-2xl border border-zinc-200/80 p-3.5 space-y-2.5 shadow-2xs">
-              <label className="text-xs font-extrabold text-zinc-950 block">
-                {t("Select Issue Category")}
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { id: "trip", label: t("Live Order Issue"), icon: PackageCheck },
-                  { id: "store-partner", label: t("Store Partner Delay"), icon: Clock },
-                  { id: "payment", label: t("Payout / Wallet"), icon: Wallet },
-                  { id: "customer-issue", label: t("Customer Unreachable"), icon: Phone },
-                  { id: "vehicle-kyc", label: t("Vehicle / Documents"), icon: ShieldCheck },
-                  { id: "app-glitch", label: t("App Glitch / GPS"), icon: Zap },
-                ].map((cat) => {
-                  const Icon = cat.icon;
-                  const selected = ticketCategory === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(15);
-                        setTicketCategory(cat.id);
-                      }}
-                      className={`flex items-center gap-2 p-2.5 rounded-xl border text-left cursor-pointer transition-all ${selected
-                        ? "bg-zinc-950 border-zinc-950 text-white font-extrabold"
-                        : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50 font-bold"
-                        }`}
-                    >
-                      <Icon className={`size-3.5 shrink-0 ${selected ? "text-[#FFC107]" : "text-zinc-400"}`} />
-                      <span className="text-[11px] truncate">{cat.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-zinc-200/80 p-3.5 space-y-3 shadow-2xs text-xs">
-              <div className="space-y-1.5">
-                <label className="font-extrabold text-zinc-950 block">{t("Priority Level")}</label>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  {[
-                    { id: "normal", label: t("Normal") },
-                    { id: "urgent", label: t("Urgent") },
-                    { id: "emergency", label: t("Emergency") },
-                  ].map((pri) => {
-                    const isSelected = ticketPriority === pri.id;
-                    return (
-                      <button
-                        key={pri.id}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(15);
-                          setTicketPriority(pri.id as any);
-                        }}
-                        className={`py-2 rounded-xl border text-[11px] font-extrabold cursor-pointer transition-all ${isSelected
-                          ? pri.id === "emergency"
-                            ? "bg-rose-600 border-rose-600 text-white"
-                            : "bg-zinc-950 border-zinc-950 text-white"
-                          : "bg-[#F8F9FA] border-zinc-200 text-zinc-600"
-                          }`}
-                      >
-                        {pri.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-extrabold text-zinc-950 block">{t("Related Order (Optional)")}</label>
-                <select
-                  value={ticketOrderId}
-                  onChange={(e) => setTicketOrderId(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl bg-[#F8F9FA] border border-zinc-200 text-xs text-zinc-900 font-bold focus:outline-none"
-                >
-                  <option value="">{t("General Issue (Not Order Specific)")}</option>
-                  {initialOrderId &&
-                    !recentOrders.some((o) => o.displayId === initialOrderId) && (
-                      <option value={initialOrderId}>#{initialOrderId}</option>
-                    )}
-                  {recentOrders.map((ord) => (
-                    <option key={ord.orderId} value={ord.displayId}>
-                      {ord.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="font-extrabold text-zinc-950">{t("Subject")}</label>
-                  <span className="text-[10px] text-zinc-400">{ticketSubject.length}/120</span>
-                </div>
-                <input
-                  type="text"
-                  maxLength={120}
-                  value={ticketSubject}
-                  onChange={(e) => setTicketSubject(e.target.value)}
-                  placeholder={t("e.g. Store manager not ready with clothes")}
-                  className="w-full h-10 px-3 rounded-xl bg-[#F8F9FA] border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 font-medium"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="font-extrabold text-zinc-950">{t("Detailed Description")}</label>
-                  <span className="text-[10px] text-zinc-400">{ticketDescription.length}/2000</span>
-                </div>
-                <textarea
-                  rows={3}
-                  maxLength={2000}
-                  value={ticketDescription}
-                  onChange={(e) => setTicketDescription(e.target.value)}
-                  placeholder={t("Explain exactly what happened, location, time, customer/store response...")}
-                  className="w-full p-3 rounded-xl bg-[#F8F9FA] border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 font-medium resize-none"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-extrabold text-zinc-950 block">{t("Attach Photo Proof (Optional)")}</label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  ref={ticketFileInputRef}
-                  onChange={handleTicketPhotoUpload}
-                  className="hidden"
-                />
-
-                {ticketImagePreview ? (
-                  <div className="rounded-xl border border-zinc-200 bg-[#F8F9FA] p-2 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <img
-                        src={ticketImagePreview}
-                        alt={t("Preview")}
-                        className="size-11 rounded-lg object-cover border border-zinc-200"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-extrabold text-zinc-950 truncate max-w-[170px]">
-                          {ticketImageName}
-                        </p>
-                        <span className="text-[10px] text-emerald-700 font-bold">{t("Ready to upload ✓")}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTicketImagePreview(null);
-                        setTicketImageName(null);
-                        setTicketImageUrl(null);
-                      }}
-                      aria-label={t("Remove attachment")}
-                      className="p-1.5 text-zinc-500 hover:text-rose-600 rounded-lg cursor-pointer"
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => ticketFileInputRef.current?.click()}
-                    className="w-full h-11 px-4 border border-dashed border-zinc-300 hover:border-zinc-400 rounded-xl bg-[#F8F9FA] flex items-center justify-center gap-2 text-zinc-600 cursor-pointer"
-                  >
-                    <Camera className="size-4 text-zinc-500" />
-                    <span className="text-xs font-bold">{t("Take Photo or Upload Image")}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submittingTicket || !ticketSubject.trim() || !ticketDescription.trim()}
-              className="w-full h-12 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] disabled:opacity-40 text-zinc-950 font-extrabold text-sm active:scale-98 transition-all cursor-pointer flex items-center justify-center gap-2"
-            >
-              {submittingTicket ? (
-                <RefreshCw className="size-4 animate-spin" />
-              ) : (
-                <Send className="size-4" />
-              )}
-              <span>{submittingTicket ? t("Submitting Ticket...") : t("Submit Support Ticket")}</span>
-            </button>
-          </form>
-        )}
-
-        {/* ========================================================
-            TAB 3: LIVE FLEET ASSISTANT CHAT
-        ======================================================== */}
-        {activeTab === "chat" && (
-          <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-2xs overflow-hidden flex flex-col h-[500px]">
-            <div className="p-3.5 bg-[#F8F9FA] border-b border-zinc-100 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="size-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
-                  <Bot className="size-4" />
-                </div>
-                <div>
-                  <h3 className="text-xs font-extrabold text-zinc-950">{t("Fleet AI & Dispatch Assistant")}</h3>
-                  <p className="text-[10px] text-emerald-700 font-bold">{t("Online · Instant Answers")}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(15);
-                  setChatMessages([
-                    {
-                      id: "msg-welcome-new",
-                      sender: "support",
-                      text: t("Chat cleared. Feel free to ask a new question!"),
-                      time: t("Just now"),
-                    },
-                  ]);
-                  toast.info(t("Chat history cleared"));
-                }}
-                className="text-[10px] font-bold text-zinc-500 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-zinc-100 cursor-pointer"
-              >
-                {t("Clear Chat")}
-              </button>
-            </div>
-
-            <div className="p-2.5 bg-[#F8F9FA] border-b border-zinc-100 overflow-x-auto no-scrollbar flex items-center gap-1.5 shrink-0">
-              {quickProblems.map((prob, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => handleSendMessage(prob.query)}
-                  className="px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-zinc-100 border border-zinc-200 rounded-full text-zinc-800 shrink-0 cursor-pointer"
-                >
-                  {prob.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#F8F9FA]/50">
-              {chatMessages.map((msg) => {
-                const isCaptain = msg.sender === "captain";
-                return (
-                  <div key={msg.id} className={`flex flex-col ${isCaptain ? "items-end" : "items-start"}`}>
-                    <div
-                      className={`max-w-[85%] p-3 rounded-2xl text-xs font-medium leading-relaxed ${isCaptain
-                        ? "bg-zinc-950 text-white rounded-tr-xs"
-                        : "bg-white text-zinc-900 border border-zinc-200 rounded-tl-xs"
-                        }`}
-                    >
-                      <p className="break-words">{msg.text}</p>
-
-                      {msg.quickAction && (
-                        <div className="mt-2.5 pt-2 border-t border-zinc-100">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic(20);
-                              if (msg.quickAction?.actionType === "prefill_ticket") {
-                                setTicketCategory(msg.quickAction.category || "trip");
-                                setTicketSubject(msg.quickAction.label);
-                                setTicketDescription(msg.quickAction.payloadText || "");
-                                setActiveTab("ticket");
-                              }
-                            }}
-                            className="w-full py-1.5 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-extrabold text-[11px] flex items-center justify-between cursor-pointer"
-                          >
-                            <span>{msg.quickAction.label}</span>
-                            <ChevronRight className="size-3 text-amber-700" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    <span className="text-[9px] text-zinc-400 font-bold mt-1 px-1">{msg.time}</span>
-                  </div>
-                );
-              })}
-
-              {isTyping && (
-                <div className="flex items-center gap-1.5 bg-white border border-zinc-200 px-3 py-2 rounded-2xl rounded-tl-xs w-20">
-                  <span className="size-1.5 rounded-full bg-zinc-400 animate-bounce" />
-                  <span className="size-1.5 rounded-full bg-zinc-400 animate-bounce [animation-delay:0.2s]" />
-                  <span className="size-1.5 rounded-full bg-zinc-400 animate-bounce [animation-delay:0.4s]" />
-                </div>
-              )}
-              <div ref={chatEndRef} />
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSendMessage();
-              }}
-              className="p-3 bg-white border-t border-zinc-100 flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder={t("Type your question or issue...")}
-                aria-label={t("Type your question or issue...")}
-                className="flex-1 h-10 px-3.5 rounded-xl bg-[#F8F9FA] border border-zinc-200 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 font-medium"
-              />
-              <button
-                type="submit"
-                disabled={!inputText.trim()}
-                aria-label={t("Send")}
-                className="size-10 rounded-xl bg-[#FFC107] hover:bg-[#FBBF24] disabled:opacity-40 text-zinc-950 flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
-              >
-                <Send className="size-4" />
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* ========================================================
-            TAB 4: FAQS & SOP KNOWLEDGE BASE
-        ======================================================== */}
         {activeTab === "faq" && (
           <div className="space-y-3">
             <div className="relative">
-              <Search className="size-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="size-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={faqSearchQuery}
                 onChange={(e) => setFaqSearchQuery(e.target.value)}
-                placeholder={t("Search captain FAQs, policies, OTP rules...")}
-                aria-label={t("Search captain FAQs, policies, OTP rules...")}
-                className="w-full pl-9 pr-3.5 h-10 rounded-2xl bg-white border border-zinc-200/80 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 font-medium"
+                placeholder={t("Search help topics...")}
+                className="w-full h-10 rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-xs font-semibold focus:outline-none focus:border-zinc-950"
               />
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-              {[
-                { id: "all", label: t("All Topics") },
-                { id: "orders", label: t("Orders & OTP") },
-                { id: "payout", label: t("Earnings & Payout") },
-                { id: "store", label: t("Store Rules") },
-                { id: "safety", label: t("Safety & SOS") },
-              ].map((fc) => (
-                <button
-                  key={fc.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(15);
-                    setFaqCategoryFilter(fc.id);
-                  }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 cursor-pointer ${faqCategoryFilter === fc.id
-                    ? "bg-zinc-950 text-white"
-                    : "bg-white border border-zinc-200 text-zinc-600"
-                    }`}
-                >
-                  {fc.label}
-                </button>
-              ))}
+            <div className="bg-white rounded-2xl border border-zinc-200/80 divide-y divide-zinc-100 overflow-hidden">
+              {filteredFaqs.map((item, idx) => {
+                const isOpen = openFaqIndex === idx;
+                return (
+                  <div key={item.q} className="p-3.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(15);
+                        setOpenFaqIndex(isOpen ? null : idx);
+                      }}
+                      className="w-full flex items-center justify-between text-left gap-3 cursor-pointer"
+                    >
+                      <span className="text-xs font-extrabold text-zinc-950">{item.q}</span>
+                      <ChevronDown
+                        className={`size-4 text-zinc-400 shrink-0 transition-transform ${
+                          isOpen ? "rotate-180 text-zinc-950" : ""
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <p className="text-xs text-zinc-600 mt-2 leading-relaxed">{item.a}</p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-2xs divide-y divide-zinc-100 overflow-hidden">
-              {filteredFaqs.length === 0 ? (
-                <div className="p-8 text-center text-zinc-400 text-xs font-bold">
-                  {t('No matching answers found for "{query}"', { query: faqSearchQuery })}
-                </div>
-              ) : (
-                filteredFaqs.map((item, idx) => {
-                  const isOpen = openFaqIndex === idx;
-                  return (
-                    <div key={idx}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(15);
-                          setOpenFaqIndex(isOpen ? null : idx);
-                        }}
-                        className="w-full p-4 flex items-center justify-between text-left gap-3 hover:bg-zinc-50 cursor-pointer"
-                      >
-                        <h4 className="text-xs font-extrabold text-zinc-900 leading-snug">{item.q}</h4>
-                        <ChevronDown
-                          className={`size-4 text-zinc-400 shrink-0 transition-transform ${isOpen ? "rotate-180 text-zinc-950" : ""
-                            }`}
-                        />
-                      </button>
-
-                      {isOpen && (
-                        <div className="px-4 pb-4 pt-1 text-xs text-zinc-600 leading-relaxed font-medium bg-[#F8F9FA]">
-                          {item.a}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Email Desk & Guidelines Quick Row */}
             <div className="bg-white rounded-2xl border border-zinc-200/80 divide-y divide-zinc-100 overflow-hidden">
               <a
-                href={`mailto:${supportData.supportEmail}?subject=Captain%20Support%20Request`}
+                href={`mailto:${supportData.supportEmail || "official.quickpress@gmail.com"}?subject=Captain%20Support%20Request`}
                 className="p-3.5 flex items-center justify-between hover:bg-zinc-50"
               >
                 <div className="flex items-center gap-2.5">
-                  <Mail className="size-4 text-blue-600" />
-                  <div>
-                    <p className="text-xs font-extrabold text-zinc-950">{t("Email Desk")}</p>
-                    <p className="text-[11px] text-zinc-500">{supportData.supportEmail}</p>
-                  </div>
+                  <Mail className="size-4 text-zinc-700" />
+                  <span className="text-xs font-extrabold text-zinc-950">
+                    {supportData.supportEmail || "official.quickpress@gmail.com"}
+                  </span>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400" />
               </a>
@@ -1341,32 +1468,27 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    triggerHaptic(20);
+                    triggerHaptic(15);
                     onOpenGuidelines();
                   }}
                   className="w-full p-3.5 flex items-center justify-between hover:bg-zinc-50 text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5">
-                    <FileText className="size-4 text-amber-600" />
-                    <div>
-                      <p className="text-xs font-extrabold text-zinc-950">{t("View Full Captain SOP & Guidelines")}</p>
-                      <p className="text-[11px] text-zinc-500">{t("Standard operating rules, incentives & bonuses")}</p>
-                    </div>
+                    <FileText className="size-4 text-zinc-700" />
+                    <span className="text-xs font-extrabold text-zinc-950">
+                      {t("Captain Guidelines")}
+                    </span>
                   </div>
                   <ChevronRight className="size-4 text-zinc-400" />
                 </button>
               )}
-
-              <div className="px-3.5 py-2.5 flex items-center gap-2 text-[11px] text-zinc-500">
-                <MapPin className="size-3.5 text-zinc-400 shrink-0" />
-                <span className="truncate">{supportData.hubAddress}</span>
-              </div>
             </div>
           </div>
         )}
       </div>
 
       <RiderBottomNav active="profile" />
+      {issueSheetModal}
     </div>
   );
 };

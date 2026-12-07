@@ -6635,6 +6635,10 @@ class SupportRepository:
                         "author": m.get("author_name") or m.get("author") or "User",
                         "role": "Admin" if m.get("author") in ("admin", "support") else ticket_role,
                         "body": m.get("body") or "",
+                        "attachmentName": m.get("attachment_name"),
+                        "attachmentUrl": m.get("attachment_url") or (m.get("photos", [None])[0] if m.get("photos") else None),
+                        "photos": list(m.get("photos") or ([m["attachment_url"]] if m.get("attachment_url") else [])),
+                        "location": m.get("location"),
                         "isInternal": bool(m.get("is_internal", False)),
                         "at": m.get("created_at") or now_iso(),
                     })
@@ -6889,8 +6893,12 @@ class SupportRepository:
                     "_id": str(m.get("_id")),
                     "id": str(m.get("_id")),
                     "author": m.get("author_name") or m.get("author") or "User",
-                    "role": "Admin" if author_val in ("admin", "support") else "Customer",
+                    "role": "Admin" if author_val in ("admin", "support") else ("Rider" if author_val == "rider" else "Customer"),
                     "body": m.get("body") or "",
+                    "attachmentName": m.get("attachment_name"),
+                    "attachmentUrl": m.get("attachment_url") or (m.get("photos", [None])[0] if m.get("photos") else None),
+                    "photos": list(m.get("photos") or ([m["attachment_url"]] if m.get("attachment_url") else [])),
+                    "location": m.get("location"),
                     "isInternal": bool(m.get("is_internal", False)),
                     "at": m.get("created_at") or now_iso(),
                     "me": author_val in ("admin", "support"),
@@ -6905,6 +6913,10 @@ class SupportRepository:
                     "author": author,
                     "role": role,
                     "body": r.get("body") or "",
+                    "attachmentName": r.get("attachmentName") or r.get("attachment_name"),
+                    "attachmentUrl": r.get("attachmentUrl") or r.get("attachment_url") or (r.get("photos", [None])[0] if r.get("photos") else None),
+                    "photos": list(r.get("photos") or ([r["attachmentUrl"]] if r.get("attachmentUrl") else [])),
+                    "location": r.get("location"),
                     "isInternal": bool(r.get("isInternal", False)),
                     "at": r.get("at") or now_iso(),
                     "me": role.lower() == "admin",
@@ -7136,10 +7148,12 @@ class SupportRepository:
         target_uid = None
         target_ticket_num = None
         target_role = "customer"
+        matched_any = False
 
-        # 1. Check self.collection
+        # 1. Update admin_support_tickets if present
         doc = await database.find_one(self.collection, {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
         if doc is not None:
+            matched_any = True
             actual_id = doc["_id"]
             replies = list(doc.get("replies") or [])
             replies.append(new_msg)
@@ -7154,39 +7168,64 @@ class SupportRepository:
             target_uid = str(doc.get("userId") or doc.get("user_id") or "")
             target_ticket_num = str(doc.get("ticketNumber") or doc.get("ticket_number") or f"TCK-{str(actual_id)[:4].upper()}")
             target_role = str(doc.get("role") or "customer").lower()
-        else:
-            # 2. Check support_tickets
-            doc = await database.find_one("support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
+
+        # 2. Always sync support_tickets + support_messages (mirrored or direct)
+        st_doc = await database.find_one("support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
+        if st_doc is not None:
+            matched_any = True
+            actual_id = st_doc["_id"]
+            msg = {
+                "_id": f"msg-{uuid.uuid4().hex[:12]}",
+                "ticket_id": str(actual_id),
+                "user_id": admin_user.id if admin_user else "admin",
+                "author": "support",
+                "author_name": admin_name,
+                "body": body,
+                "is_internal": is_internal,
+                "created_at": now,
+            }
+            await database.insert("support_messages", msg)
+            await database.update(
+                "support_tickets",
+                {"_id": actual_id},
+                {"status": "in-progress", "last_message_at": now, "updated_at": now},
+            )
+            target_uid = target_uid or str(st_doc.get("user_id") or st_doc.get("userId") or "")
+            target_ticket_num = target_ticket_num or str(st_doc.get("ticket_number") or st_doc.get("ticketNumber") or f"TCK-{str(actual_id)[:4].upper()}")
+            if "rider" in str(st_doc.get("role") or "").lower():
+                target_role = "rider"
+        elif not matched_any:
+            # 3. Check partner_support_tickets
+            doc = await database.find_one("partner_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
             if doc is not None:
+                matched_any = True
                 actual_id = doc["_id"]
-                msg = {
-                    "_id": f"msg-{uuid.uuid4().hex[:12]}",
-                    "ticket_id": str(actual_id),
-                    "user_id": admin_user.id if admin_user else "admin",
-                    "author": "support",
-                    "author_name": admin_name,
-                    "body": body,
-                    "is_internal": is_internal,
-                    "created_at": now,
-                }
-                await database.insert("support_messages", msg)
+                replies = list(doc.get("replies") or [])
+                replies.append(new_msg)
                 await database.update(
-                    "support_tickets",
+                    "partner_support_tickets",
                     {"_id": actual_id},
-                    {"status": "in-progress", "last_message_at": now, "updated_at": now},
+                    {
+                        "replies": replies,
+                        "supportReply": body if not is_internal else doc.get("supportReply"),
+                        "supportRepliedAt": now if not is_internal else doc.get("supportRepliedAt"),
+                        "status": "in-progress",
+                        "updatedAt": now,
+                    },
                 )
-                target_uid = str(doc.get("user_id") or doc.get("userId") or "")
-                target_ticket_num = str(doc.get("ticket_number") or doc.get("ticketNumber") or f"TCK-{str(actual_id)[:4].upper()}")
-                target_role = "customer"
+                target_uid = str(doc.get("partnerId") or doc.get("partner_id") or "")
+                target_ticket_num = str(doc.get("ticketNumber") or doc.get("id") or f"TCK-{str(actual_id)[:4].upper()}")
+                target_role = "partner"
             else:
-                # 3. Check partner_support_tickets
-                doc = await database.find_one("partner_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
+                # 4. Check rider_support_tickets
+                doc = await database.find_one("rider_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
                 if doc is not None:
+                    matched_any = True
                     actual_id = doc["_id"]
                     replies = list(doc.get("replies") or [])
                     replies.append(new_msg)
                     await database.update(
-                        "partner_support_tickets",
+                        "rider_support_tickets",
                         {"_id": actual_id},
                         {
                             "replies": replies,
@@ -7196,32 +7235,12 @@ class SupportRepository:
                             "updatedAt": now,
                         },
                     )
-                    target_uid = str(doc.get("partnerId") or doc.get("partner_id") or "")
+                    target_uid = str(doc.get("riderId") or doc.get("rider_id") or "")
                     target_ticket_num = str(doc.get("ticketNumber") or doc.get("id") or f"TCK-{str(actual_id)[:4].upper()}")
-                    target_role = "partner"
-                else:
-                    # 4. Check rider_support_tickets
-                    doc = await database.find_one("rider_support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
-                    if doc is not None:
-                        actual_id = doc["_id"]
-                        replies = list(doc.get("replies") or [])
-                        replies.append(new_msg)
-                        await database.update(
-                            "rider_support_tickets",
-                            {"_id": actual_id},
-                            {
-                                "replies": replies,
-                                "supportReply": body if not is_internal else doc.get("supportReply"),
-                                "supportRepliedAt": now if not is_internal else doc.get("supportRepliedAt"),
-                                "status": "in-progress",
-                                "updatedAt": now,
-                            },
-                        )
-                        target_uid = str(doc.get("riderId") or doc.get("rider_id") or "")
-                        target_ticket_num = str(doc.get("ticketNumber") or doc.get("id") or f"TCK-{str(actual_id)[:4].upper()}")
-                        target_role = "rider"
-                    else:
-                        return None
+                    target_role = "rider"
+
+        if not matched_any:
+            return None
 
         # Real-time Multi-Channel Dispatch to User (Push Notification + In-App + Socket.IO)
         if not is_internal and target_uid:
@@ -7365,35 +7384,38 @@ class SupportRepository:
                 update_fields["resolutionNotes"] = resolution_notes
 
         updated_record = None
-        # 1. Check self.collection
+        target_uid = None
+        # 1. Check self.collection (admin_support_tickets)
         doc = await database.find_one(self.collection, {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
         if doc is not None:
             actual_id = doc["_id"]
             replies = list(doc.get("replies") or [])
             replies.append(sys_msg)
-            update_fields["replies"] = replies
-            await database.update(self.collection, {"_id": actual_id}, update_fields)
-            updated_record = {"ok": True, "status": fmt_status, **update_fields}
+            admin_update = dict(update_fields)
+            admin_update["replies"] = replies
+            await database.update(self.collection, {"_id": actual_id}, admin_update)
+            target_uid = str(doc.get("userId") or doc.get("user_id") or "")
+            updated_record = {"ok": True, "status": fmt_status, **admin_update}
 
-        # 2. Check support_tickets
-        if not updated_record:
-            doc = await database.find_one("support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
-            if doc is not None:
-                actual_id = doc["_id"]
-                st_low = "resolved" if fmt_status.lower() == "resolved" else ("closed" if fmt_status.lower() == "closed" else "in-progress")
-                st_update = dict(update_fields)
-                st_update["status"] = st_low
-                await database.update("support_tickets", {"_id": actual_id}, st_update)
-                await database.insert("support_messages", {
-                    "_id": f"msg-{uuid.uuid4().hex[:12]}",
-                    "ticket_id": str(actual_id),
-                    "user_id": "system",
-                    "author": "system",
-                    "author_name": "QuickPress Resolution Bot",
-                    "body": sys_msg_body,
-                    "created_at": now,
-                })
-                updated_record = {"ok": True, "status": fmt_status, **update_fields}
+        # 2. Always sync support_tickets (even if mirrored in admin_support_tickets)
+        st_doc = await database.find_one("support_tickets", {"$or": [{"_id": ticket_id}, {"id": ticket_id}]})
+        if st_doc is not None:
+            actual_id = st_doc["_id"]
+            st_low = "resolved" if fmt_status.lower() == "resolved" else ("closed" if fmt_status.lower() == "closed" else "in-progress")
+            st_update = dict(update_fields)
+            st_update["status"] = st_low
+            await database.update("support_tickets", {"_id": actual_id}, st_update)
+            await database.insert("support_messages", {
+                "_id": f"msg-{uuid.uuid4().hex[:12]}",
+                "ticket_id": str(actual_id),
+                "user_id": "system",
+                "author": "system",
+                "author_name": "QuickPress Support",
+                "body": sys_msg_body,
+                "created_at": now,
+            })
+            target_uid = target_uid or str(st_doc.get("user_id") or st_doc.get("userId") or "")
+            updated_record = updated_record or {"ok": True, "status": fmt_status, **update_fields}
 
         # 3. Check partner_support_tickets
         if not updated_record:
@@ -7402,9 +7424,11 @@ class SupportRepository:
                 actual_id = doc["_id"]
                 replies = list(doc.get("replies") or [])
                 replies.append(sys_msg)
-                update_fields["replies"] = replies
-                await database.update("partner_support_tickets", {"_id": actual_id}, update_fields)
-                updated_record = {"ok": True, "status": fmt_status, **update_fields}
+                p_update = dict(update_fields)
+                p_update["replies"] = replies
+                await database.update("partner_support_tickets", {"_id": actual_id}, p_update)
+                target_uid = str(doc.get("partnerId") or doc.get("partner_id") or "")
+                updated_record = {"ok": True, "status": fmt_status, **p_update}
 
         # 4. Check rider_support_tickets
         if not updated_record:
@@ -7413,14 +7437,22 @@ class SupportRepository:
                 actual_id = doc["_id"]
                 replies = list(doc.get("replies") or [])
                 replies.append(sys_msg)
-                update_fields["replies"] = replies
-                await database.update("rider_support_tickets", {"_id": actual_id}, update_fields)
-                updated_record = {"ok": True, "status": fmt_status, **update_fields}
+                r_update = dict(update_fields)
+                r_update["replies"] = replies
+                await database.update("rider_support_tickets", {"_id": actual_id}, r_update)
+                target_uid = str(doc.get("riderId") or doc.get("rider_id") or "")
+                updated_record = {"ok": True, "status": fmt_status, **r_update}
 
         if updated_record:
             try:
                 from app.services.socket_service import sio
                 await sio.emit("admin:support_ticket_updated", {"ticketId": ticket_id, "status": fmt_status}, room="admins")
+                if target_uid:
+                    await sio.emit(
+                        "support:ticket_updated",
+                        {"ticketId": ticket_id, "status": fmt_status.lower()},
+                        room=f"user:{target_uid}",
+                    )
             except Exception:
                 pass
             return updated_record

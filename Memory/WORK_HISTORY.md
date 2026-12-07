@@ -1,5 +1,28 @@
 # QuickPress — Engineering Work History
 
+## Session: December 7, 2026 (Part 147)
+
+### Rider Help Center, Issue Categories, Live Ticket Chat & Admin-Only Resolve Upgrade
+
+1. **Upgraded Clean Rider Help Center UI (`rider-frontend/src/screens/CaptainHelpScreen.tsx`, `CaptainSupportModal.tsx`, `rider-support-api.ts`):**
+   - Removed the fake keyword-matching AI bot tab, AI icons (`Bot`), and clutter descriptions/badges; standardized to 3 fast tabs: `Quick Help`, `My Tickets`, and `FAQs`.
+   - **Quick Help + Upgraded Issue Categories:** Added `#E8F0FE` Instant Support strip (`Call`, `Callback`, `WhatsApp`), live `Active Trip Issue` 1-tap shortcuts when Captain has an active order (`Customer Unreachable`, `Store Closed / Delay`, `Wrong Address`, `Vehicle Breakdown`), and a dedicated **Category Issue View** (`Payout & Wallet`, `Order & Trip`, `Bank & KYC Update`, `Delivery Kit`, `App & GPS Issue`) with specific sub-topics where Captain can directly trigger **`Open Chat`** or **`Raise Ticket`**.
+   - **Upgraded 1-Tap Issue Sheet & Live Ticket Chat:** Added real photo attachment upload (`uploadSupportPhoto` -> `/api/help/upload`), real live GPS capture (`navigator.geolocation` -> `{ lat, lng, address }` rendered with clickable Google Maps link), 5-second live ticket thread polling (`fetchCaptainSupportTicket`), `Request Callback`, and **Admin-Only Resolve Lock** (tickets stay open until Admin resolves them, locking the composer to `Resolved by Admin`).
+   - Fixed the empty yellow icon box and removed `"Live AI Assistant"` label from `CaptainSupportModal.tsx`.
+
+2. **Backend Support Ticket Media, GPS & Admin CRM Two-Way Sync (`backend-python/app/models/support.py`, `support_repositories.py`, `admin_repositories.py`):**
+   - Added `TicketLocation`, optional `callbackRequested`, `rider` message author handling, and photo/location-only replies in `support.py` and `support_repositories.py`.
+   - Enforced Admin-only resolution on `support_repositories.reply()` (returns `409` if Admin already marked ticket `resolved`/`closed`), and fixed `admin_repositories.reply()` and `admin_repositories.update_status()` so mirrored `admin_support_tickets` updates always sync back to `support_tickets`, `support_messages`, and real-time `Socket.IO` user rooms (`support:ticket_updated`).
+
+3. **Admin Support Desk Photo & GPS Rendering (`admin-frontend/src/api/support.ts`, `admin-frontend/src/routes/support.tsx`):**
+   - Exposed `attachmentUrl`, `photos`, and `location` on `ChatMessage` and rendered clickable photo thumbnails and `Live GPS Location` (`Open in Maps`) cards inside Admin ticket conversation threads.
+
+4. **Verification:**
+   - Added & passed `backend-python/tests/test_rider_help_upgrade.py` alongside `test_broadcast_and_support_push.py` (`3 passed in 4.46s`).
+   - Verified zero TypeScript errors across modified Help Center files (`tsc --noEmit`) and clean Vite production builds for both `rider-frontend` and `admin-frontend`.
+
+---
+
 ## Session: December 7, 2026 (Part 146)
 
 ### Captain App Android WebView Touch Freeze Fix & Signed Release APK (`QuickPress-Captain v1.0.13`, `versionCode 12`)

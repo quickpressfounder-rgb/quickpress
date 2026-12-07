@@ -100,12 +100,12 @@ export const CaptainSupportModal: React.FC<CaptainSupportModalProps> = ({ isOpen
           className="w-full flex items-center justify-between p-3.5 bg-zinc-950 hover:bg-zinc-800 text-white rounded-2xl active:scale-98 transition-all cursor-pointer shadow-xs"
         >
           <div className="flex items-center gap-2.5">
-            <div className="size-8 rounded-xl bg-[#FFC700] text-zinc-950 flex items-center justify-center font-black text-sm">
-
+            <div className="size-8 rounded-xl bg-[#FFC700] text-zinc-950 flex items-center justify-center">
+              <Headphones className="size-4" />
             </div>
             <div className="text-left">
               <p className="text-xs font-black">{t("Open Full Help & Ticket Desk")}</p>
-              <p className="text-[10px] text-zinc-400">{t("Live AI Assistant, Raise Ticket & SOP")}</p>
+              <p className="text-[10px] text-zinc-400">{t("Live Support Chat, Tickets & FAQs")}</p>
             </div>
           </div>
           <ChevronRight className="size-4 text-zinc-400" />

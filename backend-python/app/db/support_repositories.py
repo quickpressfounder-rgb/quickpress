@@ -59,6 +59,7 @@ from app.models.support import (
     FaqListResponse,
     SupportTicket,
     TicketListResponse,
+    TicketLocation,
     TicketMessage,
     TicketReplyPayload,
 )
@@ -74,6 +75,7 @@ MESSAGES = "support_messages"
 CATEGORY_LABELS: Dict[str, str] = {
     "order": "Order Related",
     "payment": "Payment & Payout",
+    "wallet": "Wallet & Payout",
     "refund": "Refund Related",
     "partner-complaint": "Partner Complaint",
     "general": "General Issue",
@@ -239,6 +241,21 @@ class SupportRepository:
         )
         return f"TKT-{value}"
 
+    @staticmethod
+    def _parse_location(raw: Any) -> Optional[TicketLocation]:
+        if isinstance(raw, TicketLocation):
+            return raw
+        if isinstance(raw, dict) and raw.get("lat") is not None and raw.get("lng") is not None:
+            try:
+                return TicketLocation(
+                    lat=float(raw["lat"]),
+                    lng=float(raw["lng"]),
+                    address=raw.get("address"),
+                )
+            except (TypeError, ValueError):
+                return None
+        return None
+
     async def _messages(self, ticket_id: str) -> List[TicketMessage]:
         documents = await database.find_many(MESSAGES, {"ticket_id": ticket_id})
         documents.sort(key=lambda doc: str(doc.get("created_at") or ""))
@@ -252,6 +269,7 @@ class SupportRepository:
                 attachmentName=document.get("attachment_name"),
                 attachmentUrl=document.get("attachment_url") or (document.get("photos", [None])[0] if document.get("photos") else None),
                 photos=list(document.get("photos") or ([document["attachment_url"]] if document.get("attachment_url") else [])),
+                location=self._parse_location(document.get("location")),
                 createdAt=_iso(document.get("created_at")) or "",
             )
             for document in documents
@@ -279,6 +297,7 @@ class SupportRepository:
             attachmentName=document.get("attachment_name"),
             attachmentUrl=document.get("attachment_url") or (document.get("photos", [None])[0] if document.get("photos") else None),
             photos=list(document.get("photos") or ([document["attachment_url"]] if document.get("attachment_url") else [])),
+            location=self._parse_location(document.get("location")),
             messageCount=int(message_count or 0),
             unreadCount=int(document.get("unread_count") or 0),
             lastMessageAt=_iso(document.get("last_message_at")),
@@ -298,10 +317,12 @@ class SupportRepository:
         attachment_name: Optional[str] = None,
         attachment_url: Optional[str] = None,
         photos: Optional[List[str]] = None,
+        location: Optional[Dict[str, Any]] = None,
     ) -> TicketMessage:
         """Single seam a real-time transport will hook into later."""
         now = _iso(utcnow())
         photo_list = list(photos or ([attachment_url] if attachment_url else []))
+        loc_dict = dict(location) if isinstance(location, dict) and location.get("lat") is not None and location.get("lng") is not None else None
         document = {
             "_id": f"msg-{uuid.uuid4().hex[:12]}",
             "ticket_id": ticket_id,
@@ -312,6 +333,7 @@ class SupportRepository:
             "attachment_name": attachment_name,
             "attachment_url": attachment_url or (photo_list[0] if photo_list else None),
             "photos": photo_list,
+            "location": loc_dict,
             "created_at": now,
         }
         await database.collection(MESSAGES).insert_one(document)
@@ -329,6 +351,7 @@ class SupportRepository:
             "body": body,
             "photos": photo_list,
             "attachmentUrl": document.get("attachment_url"),
+            "location": loc_dict,
             "createdAt": now,
             "url": deep_link,
         }
@@ -370,8 +393,8 @@ class SupportRepository:
             except Exception:
                 pass
 
-        # 2. If message from Customer -> Stream to Admin console & mirror in admin_support_tickets
-        elif author == "customer":
+        # 2. If message from Customer / Rider -> Stream to Admin console & mirror in admin_support_tickets
+        elif author in ("customer", "rider"):
             try:
                 from app.services.socket_service import sio
                 await sio.emit("admin:support_message", chat_msg_payload, room="admins")
@@ -385,11 +408,14 @@ class SupportRepository:
                     existing_replies = list(admin_tkt.get("replies") or [])
                     existing_replies.append({
                         "_id": str(document["_id"]),
-                        "author": author_name or "Customer",
-                        "role": "Customer",
+                        "author": author_name or ("Captain" if author == "rider" else "Customer"),
+                        "role": "Rider" if author == "rider" else "Customer",
                         "body": body,
                         "at": now,
+                        "attachmentName": attachment_name,
+                        "attachmentUrl": document.get("attachment_url"),
                         "photos": photo_list,
+                        "location": loc_dict,
                     })
                     await database.collection("admin_support_tickets").update_one(
                         {"_id": ticket_id},
@@ -407,6 +433,7 @@ class SupportRepository:
             attachmentName=attachment_name,
             attachmentUrl=document.get("attachment_url"),
             photos=photo_list,
+            location=self._parse_location(loc_dict),
             createdAt=now or "",
         )
 
@@ -429,14 +456,22 @@ class SupportRepository:
 
         photo_list = list(payload.photos or ([payload.attachmentUrl] if payload.attachmentUrl else []))
         primary_photo = payload.attachmentUrl or (photo_list[0] if photo_list else None)
+        loc_dict = payload.location.model_dump() if payload.location else None
+        is_rider = "rider" in str(getattr(user, "role", "") or "").lower()
+        msg_author = "rider" if is_rider else "customer"
+        role_label = "Rider" if is_rider else "Customer"
+        desc_text = payload.description.strip() or payload.subject.strip()
+        if payload.callbackRequested and "callback" not in desc_text.lower():
+            desc_text = f"{desc_text} (Callback requested)"
 
         document = {
             "_id": ticket_id,
             "user_id": user.id,
+            "role": role_label,
             "ticket_number": await self._next_ticket_number(),
             "category": payload.category,
             "subject": payload.subject.strip(),
-            "description": payload.description.strip(),
+            "description": desc_text,
             "priority": payload.priority,
             "status": "open",
             "order_id": payload.orderId,
@@ -444,22 +479,30 @@ class SupportRepository:
             "attachment_name": payload.attachmentName,
             "attachment_url": primary_photo,
             "photos": photo_list,
+            "location": loc_dict,
             "unread_count": 0,
             "created_at": now,
             "updated_at": now,
             "last_message_at": now,
         }
         await database.collection(TICKETS).insert_one(document)
-        cust_name = getattr(user, "full_name", None) or getattr(user, "fullName", None) or getattr(user, "name", None) or "You"
+        cust_name = (
+            getattr(user, "display_name", None)
+            or getattr(user, "full_name", None)
+            or getattr(user, "fullName", None)
+            or getattr(user, "name", None)
+            or ("Captain" if is_rider else "You")
+        )
         await self.add_message(
             ticket_id,
             user_id=user.id,
-            author="customer",
+            author=msg_author,
             author_name=cust_name,
-            body=payload.description.strip(),
+            body=desc_text,
             attachment_name=payload.attachmentName,
             attachment_url=primary_photo,
             photos=photo_list,
+            location=loc_dict,
         )
         await self.add_message(
             ticket_id,
@@ -474,8 +517,8 @@ class SupportRepository:
             await database.collection("admin_notifications").insert_one({
                 "_id": f"notif-{uuid.uuid4().hex[:12]}",
                 "type": "support_ticket",
-                "title": f"New Support Ticket: {payload.subject.strip()[:60]}",
-                "message": f"Customer {user.name or user.phone or 'Customer'} raised #{document['ticket_number']}: {payload.description.strip()[:90]}",
+                "title": f"New {role_label} Support Ticket: {payload.subject.strip()[:60]}",
+                "message": f"{role_label} {cust_name or user.phone or role_label} raised #{document['ticket_number']}: {desc_text[:90]}",
                 "category": "support",
                 "priority": (payload.priority or "medium").capitalize(),
                 "ticketId": ticket_id,
@@ -493,28 +536,35 @@ class SupportRepository:
                 "id": ticket_id,
                 "ticketNumber": document["ticket_number"],
                 "subject": payload.subject.strip(),
-                "description": payload.description.strip(),
-                "raisedBy": user.name or "Customer",
+                "description": desc_text,
+                "raisedBy": cust_name or ("Captain" if is_rider else "Customer"),
                 "phone": user.phone or "",
                 "email": user.email or "",
                 "userId": user.id,
-                "role": "Customer",
-                "source": "Customer",
+                "role": role_label,
+                "source": role_label,
                 "priority": (payload.priority or "Medium").capitalize(),
                 "status": "Open",
                 "category": payload.category or "General Issue",
-                "refOrder": payload.orderId or "—",
+                "refOrder": order_number or payload.orderId or "—",
                 "city": getattr(user, "city", None) or "",
                 "assignee": "Lead Admin",
                 "compensationAmount": 0.0,
+                "attachmentUrl": primary_photo,
+                "photos": photo_list,
+                "location": loc_dict,
                 "createdAt": now,
                 "updatedAt": now,
                 "replies": [
                     {
                         "_id": f"msg-{uuid.uuid4().hex[:8]}",
-                        "author": user.name or "Customer",
-                        "role": "Customer",
-                        "body": payload.description.strip(),
+                        "author": cust_name or role_label,
+                        "role": role_label,
+                        "body": desc_text,
+                        "attachmentName": payload.attachmentName,
+                        "attachmentUrl": primary_photo,
+                        "photos": photo_list,
+                        "location": loc_dict,
                         "at": now,
                     }
                 ],
@@ -551,24 +601,40 @@ class SupportRepository:
 
     async def reply(self, user: User, ticket_id: str, payload: TicketReplyPayload) -> SupportTicket:
         ticket = await self.get_ticket(user, ticket_id)
-        if ticket.status == "closed":
-            # A closed ticket reopens on a customer reply rather than rejecting it.
-            await database.collection(TICKETS).update_one(
-                {"_id": ticket.id}, {"$set": {"status": "open"}}
-            )
-        elif ticket.status in ("resolved", "awaiting-customer"):
+        if ticket.status in ("resolved", "closed"):
+            raise SupportError("This ticket has been resolved by Admin.", 409)
+        if ticket.status == "awaiting-customer":
             await database.collection(TICKETS).update_one(
                 {"_id": ticket.id}, {"$set": {"status": "in-progress"}}
             )
+        msg_body = payload.body.strip()
+        loc_dict = payload.location.model_dump() if payload.location else None
+        has_photo = bool(payload.attachmentUrl or payload.photos)
+        if not msg_body and not has_photo and not loc_dict:
+            raise SupportError("Please enter a message or attach a photo or location.", 400)
+        if not msg_body and loc_dict:
+            msg_body = loc_dict.get("address") or f"Shared live location ({loc_dict['lat']:.5f}, {loc_dict['lng']:.5f})"
+        elif not msg_body and has_photo:
+            msg_body = "Shared a photo attachment"
+
+        is_rider = "rider" in str(getattr(user, "role", "") or "").lower()
+        msg_author = "rider" if is_rider else "customer"
+        author_name = (
+            getattr(user, "display_name", None)
+            or getattr(user, "full_name", None)
+            or getattr(user, "name", None)
+            or ("Captain" if is_rider else "You")
+        )
         await self.add_message(
             ticket.id,
             user_id=user.id,
-            author="customer",
-            author_name=user.name or "You",
-            body=payload.body.strip(),
+            author=msg_author,
+            author_name=author_name,
+            body=msg_body,
             attachment_name=payload.attachmentName,
             attachment_url=payload.attachmentUrl,
             photos=payload.photos,
+            location=loc_dict,
         )
         return await self.get_ticket(user, ticket.id)
 

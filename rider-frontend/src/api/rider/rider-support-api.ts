@@ -58,6 +58,12 @@ export type TicketCategory =
   | "app-glitch"
   | "general";
 
+export interface TicketLocation {
+  lat: number;
+  lng: number;
+  address?: string | null;
+}
+
 export interface SupportTicketMessage {
   id: string;
   ticketId: string;
@@ -65,6 +71,9 @@ export interface SupportTicketMessage {
   authorName: string;
   body: string;
   attachmentName?: string | null;
+  attachmentUrl?: string | null;
+  photos?: string[];
+  location?: TicketLocation | null;
   createdAt: string;
 }
 
@@ -81,6 +90,8 @@ export interface SupportTicket {
   orderNumber?: string | null;
   attachmentName?: string | null;
   attachmentUrl?: string | null;
+  photos?: string[];
+  location?: TicketLocation | null;
   messageCount?: number;
   createdAt: string;
   updatedAt?: string | null;
@@ -90,9 +101,13 @@ export interface SupportTicket {
 export interface CreateTicketPayload {
   category: string;
   subject: string;
-  description: string;
+  description?: string;
   orderId?: string | null;
   attachmentName?: string | null;
+  attachmentUrl?: string | null;
+  photos?: string[];
+  location?: TicketLocation | null;
+  callbackRequested?: boolean;
   priority?: string;
 }
 
@@ -200,10 +215,21 @@ export async function fetchCaptainSupportTickets(): Promise<{
   );
 }
 
+/** GET /api/help/tickets/{ticket_id} — Fetch single ticket with full messages */
+export async function fetchCaptainSupportTicket(ticketId: string): Promise<SupportTicket> {
+  return await apiGetJson<SupportTicket>(`/api/help/tickets/${ticketId}`);
+}
+
 /** POST /api/help/tickets/{ticket_id}/reply — Reply to an existing ticket */
 export async function replyCaptainSupportTicket(
   ticketId: string,
-  payload: { body: string; attachmentName?: string | null; attachmentUrl?: string | null }
+  payload: {
+    body?: string;
+    attachmentName?: string | null;
+    attachmentUrl?: string | null;
+    photos?: string[];
+    location?: TicketLocation | null;
+  }
 ): Promise<SupportTicket> {
   return await apiPostJson<SupportTicket>(`/api/help/tickets/${ticketId}/reply`, payload);
 }

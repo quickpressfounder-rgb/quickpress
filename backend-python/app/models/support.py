@@ -32,7 +32,13 @@ TicketPriority = Literal["low", "medium", "high", "urgent"]
 
 TicketStatus = Literal["open", "in-progress", "awaiting-customer", "resolved", "closed"]
 
-MessageAuthor = Literal["customer", "support", "system"]
+MessageAuthor = Literal["customer", "support", "system", "rider"]
+
+
+class TicketLocation(BaseModel):
+    lat: float
+    lng: float
+    address: Optional[str] = None
 
 
 class FaqCategory(BaseModel):
@@ -75,6 +81,7 @@ class TicketMessage(BaseModel):
     attachmentName: Optional[str] = None
     attachmentUrl: Optional[str] = None
     photos: List[str] = Field(default_factory=list)
+    location: Optional[TicketLocation] = None
     createdAt: str
 
 
@@ -92,6 +99,7 @@ class SupportTicket(BaseModel):
     attachmentName: Optional[str] = None
     attachmentUrl: Optional[str] = None
     photos: List[str] = Field(default_factory=list)
+    location: Optional[TicketLocation] = None
     messageCount: int = 0
     unreadCount: int = 0
     lastMessageAt: Optional[str] = None
@@ -109,20 +117,23 @@ class TicketListResponse(BaseModel):
 
 class CreateTicketPayload(BaseModel):
     category: TicketCategory = "general"
-    subject: str = Field(min_length=3, max_length=120)
-    description: str = Field(min_length=5, max_length=2000)
+    subject: str = Field(min_length=2, max_length=120)
+    description: str = Field(default="", max_length=2000)
     priority: TicketPriority = "medium"
     orderId: Optional[str] = Field(default=None, max_length=64)
     attachmentName: Optional[str] = Field(default=None, max_length=160)
     attachmentUrl: Optional[str] = Field(default=None, max_length=1000)
     photos: List[str] = Field(default_factory=list)
+    location: Optional[TicketLocation] = None
+    callbackRequested: bool = False
 
 
 class TicketReplyPayload(BaseModel):
-    body: str = Field(min_length=1, max_length=2000)
+    body: str = Field(default="", max_length=2000)
     attachmentName: Optional[str] = Field(default=None, max_length=160)
     attachmentUrl: Optional[str] = Field(default=None, max_length=1000)
     photos: List[str] = Field(default_factory=list)
+    location: Optional[TicketLocation] = None
 
 
 class TicketResponse(BaseModel):

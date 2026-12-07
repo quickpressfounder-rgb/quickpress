@@ -104,11 +104,21 @@ export type Ticket = {
   dynamicMacros?: DynamicMacro[] | undefined;
 };
 
+export type TicketLocation = {
+  lat: number;
+  lng: number;
+  address?: string | undefined;
+};
+
 export type ChatMessage = {
   id: string;
   author: string;
   role?: string | undefined;
   body: string;
+  attachmentName?: string | undefined;
+  attachmentUrl?: string | undefined;
+  photos?: string[] | undefined;
+  location?: TicketLocation | undefined;
   at: string;
   me: boolean;
   isInternal?: boolean | undefined;
@@ -187,6 +197,10 @@ type BackendTicket = {
     author: string;
     role?: string | undefined;
     body: string;
+    attachmentName?: string | undefined;
+    attachmentUrl?: string | undefined;
+    photos?: string[] | undefined;
+    location?: TicketLocation | undefined;
     at?: string | undefined;
     isInternal?: boolean | undefined;
     me?: boolean | undefined;
@@ -312,6 +326,10 @@ export async function fetchChat(ticketId: string): Promise<ChatMessage[]> {
       author: reply.author || "User",
       role: reply.role || undefined,
       body: reply.body || "",
+      attachmentName: reply.attachmentName || undefined,
+      attachmentUrl: reply.attachmentUrl || reply.photos?.[0] || undefined,
+      photos: reply.photos || undefined,
+      location: reply.location || undefined,
       at: (reply.at || "").slice(0, 16).replace("T", " "),
       me: Boolean(
         reply.me ||
@@ -334,6 +352,10 @@ export async function fetchTicketDetail(ticketId: string): Promise<TicketDetail 
       author: reply.author || "User",
       role: reply.role || undefined,
       body: reply.body || "",
+      attachmentName: reply.attachmentName || undefined,
+      attachmentUrl: reply.attachmentUrl || reply.photos?.[0] || undefined,
+      photos: reply.photos || undefined,
+      location: reply.location || undefined,
       at: (reply.at || "").slice(0, 16).replace("T", " "),
       me: Boolean(
         reply.me ||
