@@ -7652,3 +7652,14 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `zipalign -c -v 4` OK; `apksigner verify --verbose` verified v2+v3 (`Number of signers: 1`).
   - Release binaries mirrored to `apks/QuickPress-Captain.apk`, `apks/QuickPress-Captain.aab`, and `website/public/apks/QuickPress-Captain.apk` (`18M` each).
 - **Commit Hash:** `6959a58d`
+
+### 2026-12-07 — Unified Captain Login/Registration Flow & `send-otp` Transport Hardening (APK/AAB v1.0.15)
+- **Modified Files (`2939a447`):**
+  - `rider-frontend/src/screens/RiderAuthScreen.tsx`: Removed split `Captain Login` / `New Registration` toggle tabs and separate registration error CTA; unified into a single phone-OTP entry flow that checks suspension, sends OTP immediately, and relies on post-OTP `resolvePostAuthDestination()` to route registered approved Captains to `/dashboard`, pending/rejected Captains to `/verification`, and unregistered numbers straight to `/registration`.
+  - `rider-frontend/src/api/core/transport.ts`: Added `executeFetchWithFallback()` upgrading accidental HTTP production URLs to HTTPS, automatically falling back to `https://api.withquickpress.com` when `http://localhost:*` / `127.0.0.1:*` dev endpoints are unreachable, and adding an automatic 600ms transient network/timeout retry on `/api/auth/phone/send-otp`, `/api/rider/auth/check-registered`, and `GET` calls.
+  - `rider-frontend/package.json`, `rider-frontend/android/app/build.gradle`: Bumped release to `versionName "1.0.15"`, `versionCode 14`.
+- **Verification:**
+  - `pytest tests/test_rider_registration_gate.py -v` (`backend-python`): `10 passed in 55.03s`.
+  - `NITRO_PRESET=node-server npm run build` (`rider-frontend`): `✓ 2118 modules transformed`, static `.output/public/index.html` synced via `npx cap sync android`.
+  - `./gradlew clean assembleRelease bundleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 53s`; `zipalign -c -v 4` OK; `apksigner verify --verbose` verified v2+v3 (`Number of signers: 1`); mirrored to `apks/QuickPress-Captain.apk`, `apks/QuickPress-Captain.aab`, and `website/public/apks/QuickPress-Captain.apk`.
+- **Commit Hash:** `2939a447`
