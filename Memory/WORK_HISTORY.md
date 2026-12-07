@@ -7663,3 +7663,15 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `NITRO_PRESET=node-server npm run build` (`rider-frontend`): `✓ 2118 modules transformed`, static `.output/public/index.html` synced via `npx cap sync android`.
   - `./gradlew clean assembleRelease bundleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 53s`; `zipalign -c -v 4` OK; `apksigner verify --verbose` verified v2+v3 (`Number of signers: 1`); mirrored to `apks/QuickPress-Captain.apk`, `apks/QuickPress-Captain.aab`, and `website/public/apks/QuickPress-Captain.apk`.
 - **Commit Hash:** `2939a447`
+
+### 2026-12-07 — Remove Map Surge/Go-To/3-Dot Controls & Wire Real Bank Details in Wallet (APK/AAB v1.0.16)
+- **Modified Files (`3fa8c188`):**
+  - `rider-frontend/src/components/map/CaptainOnlineMapView.tsx`: Removed `Surge`, `Go to`, and `•••` floating pills plus surge polling/modals from the live map canvas (preserving Recenter & SOS controls and non-map routes).
+  - `backend-python/app/db/rider_repositories.py`: Updated `RiderWalletRepository.get()` to enrich `bankName`, `accountNumber`, `accountLast4`, `bankAccountLast4`, `ifsc`, `accountHolder`, and `upiId` from live `rider_bank_accounts`, `rider_profiles`, and `admin_riders` records.
+  - `rider-frontend/src/screens/RiderWalletScreen.tsx`, `rider-frontend/src/components/wallet/RiderWithdrawModal.tsx`, `rider-frontend/src/data/rider-wallet-adapter.ts`: Removed hardcoded `"HDFC Bank"`, `"4821"`, `"HDFC0001234"`, and `"State Bank of India"` defaults; wired `/api/rider/bank` alongside profile/wallet endpoints so real linked bank details (or an explicit unlinked state) render under Wallet Balance, Registered Bank Details, Statement, and Withdraw modal.
+  - `rider-frontend/package.json`, `rider-frontend/android/app/build.gradle`: Bumped release to `versionName "1.0.16"`, `versionCode 15`.
+- **Verification:**
+  - `RiderWalletRepository.get()` unit check (`backend-python`): `WALLET_REAL_BANK_VERIFIED: State Bank of India 1098 SBIN0001122`.
+  - `NITRO_PRESET=node-server npm run build` (`✓ 2116 modules transformed`), native shell synced via `npx cap sync android`.
+  - `./gradlew clean assembleRelease bundleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 58s`; `zipalign -c -v 4` OK; `apksigner verify --verbose` verified v2+v3 (`Number of signers: 1`); mirrored to `apks/QuickPress-Captain.apk`, `apks/QuickPress-Captain.aab`, and `website/public/apks/QuickPress-Captain.apk`.
+- **Commit Hash:** `3fa8c188`
