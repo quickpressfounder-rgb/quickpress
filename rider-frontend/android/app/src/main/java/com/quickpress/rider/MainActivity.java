@@ -51,6 +51,7 @@ public class MainActivity extends BridgeActivity {
     private TextToSpeech navTts = null;
     private volatile boolean navTtsReady = false;
     private BroadcastReceiver locationUpdateReceiver = null;
+    private BroadcastReceiver navResultReceiver = null;
 
     public void startCaptainLocationServiceInternal() {
         try {
@@ -124,6 +125,30 @@ public class MainActivity extends BridgeActivity {
                 ContextCompat.RECEIVER_NOT_EXPORTED
             );
         } catch (Exception ignored) {}
+
+        if (navResultReceiver == null) {
+            navResultReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null || !intent.getBooleanExtra(BlinkitNavigationActivity.EXTRA_ARRIVED, false)) return;
+                    String ordNum = intent.getStringExtra(BlinkitNavigationActivity.EXTRA_ORDER_NUMBER);
+                    WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                    if (webView != null) {
+                        final String safeOrd = ordNum != null ? ordNum.replace("'", "") : "";
+                        final String js = "(function(){window.dispatchEvent(new CustomEvent('qp:native-nav-arrived',{detail:{arrived:true,orderNumber:'" + safeOrd + "'}}));})();";
+                        webView.post(() -> webView.evaluateJavascript(js, null));
+                    }
+                }
+            };
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    navResultReceiver,
+                    new IntentFilter(BlinkitNavigationActivity.ACTION_NATIVE_NAV_RESULT),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                );
+            } catch (Exception ignored) {}
+        }
     }
 
     public void startFloatingBubbleInternal() {
@@ -294,6 +319,12 @@ public class MainActivity extends BridgeActivity {
                 unregisterReceiver(locationUpdateReceiver);
             } catch (Exception ignored) {}
             locationUpdateReceiver = null;
+        }
+        if (navResultReceiver != null) {
+            try {
+                unregisterReceiver(navResultReceiver);
+            } catch (Exception ignored) {}
+            navResultReceiver = null;
         }
         if (navTts != null) {
             try {
@@ -944,6 +975,39 @@ public class MainActivity extends BridgeActivity {
                 });
             } catch (Exception ignored) {}
             return "";
+        }
+
+        @JavascriptInterface
+        public void openNativeBlinkitNavigation(
+            final double originLat,
+            final double originLng,
+            final double destLat,
+            final double destLng,
+            final String targetName,
+            final String targetAddress,
+            final String targetPhone,
+            final String orderNumber,
+            final String phaseLabel
+        ) {
+            runOnUiThread(() -> {
+                try {
+                    startCaptainLocationServiceInternal();
+                    Intent navIntent = new Intent(MainActivity.this, BlinkitNavigationActivity.class);
+                    navIntent.putExtra("originLat", originLat);
+                    navIntent.putExtra("originLng", originLng);
+                    navIntent.putExtra("destLat", destLat);
+                    navIntent.putExtra("destLng", destLng);
+                    navIntent.putExtra("targetName", targetName != null ? targetName : "Destination");
+                    navIntent.putExtra("targetAddress", targetAddress != null ? targetAddress : "");
+                    navIntent.putExtra("targetPhone", targetPhone != null ? targetPhone : "");
+                    navIntent.putExtra("orderNumber", orderNumber != null ? orderNumber : "");
+                    navIntent.putExtra("phaseLabel", phaseLabel != null ? phaseLabel : "Trip");
+                    navIntent.putExtra("apiBaseUrl", getString(R.string.api_base_url));
+                    startActivity(navIntent);
+                } catch (Exception e) {
+                    android.util.Log.e("MainActivity", "Failed to launch BlinkitNavigationActivity: " + e.getMessage(), e);
+                }
+            });
         }
     }
 }

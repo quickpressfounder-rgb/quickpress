@@ -35,14 +35,14 @@ import { useLanguage } from "../../lib/i18n";
 export type InAppVoiceNavProps = {
   isOpen: boolean;
   onClose: () => void;
-  riderCoords?: { lat: number; lng: number } | null;
+  riderCoords?: { lat: number; lng: number } | null | undefined;
   targetCoords: { lat: number; lng: number };
   targetName: string;
   targetAddress: string;
-  targetPhone?: string;
-  orderNumber?: string;
+  targetPhone?: string | undefined;
+  orderNumber?: string | undefined;
   phaseLabel: string;
-  onArrived?: () => void;
+  onArrived?: (() => void) | undefined;
 };
 
 function formatArrivalClock(etaMinutes: number): string {
@@ -203,9 +203,9 @@ export function InAppVoiceNavigationModal({
       googleRoutePolylineRef.current = new g.maps.Polyline({
         path,
         geodesic: true,
-        strokeColor: "#10B981",
+        strokeColor: "#3B82F6",
         strokeOpacity: 1.0,
-        strokeWeight: 6,
+        strokeWeight: 7,
         map: googleMapRef.current,
       });
       const bounds = new g.maps.LatLngBounds();
@@ -221,16 +221,16 @@ export function InAppVoiceNavigationModal({
         if (leafletPolylineRef.current) leafletMapRef.current.removeLayer(leafletPolylineRef.current);
 
         leafletCasingRef.current = L.polyline(coords, {
-          color: "#0F172A",
-          weight: 9,
-          opacity: 0.9,
+          color: "#1E40AF",
+          weight: 10,
+          opacity: 0.95,
           lineCap: "round",
           lineJoin: "round",
         }).addTo(leafletMapRef.current);
 
         leafletPolylineRef.current = L.polyline(coords, {
-          color: "#10B981",
-          weight: 5.5,
+          color: "#3B82F6",
+          weight: 6,
           opacity: 1,
           lineCap: "round",
           lineJoin: "round",
@@ -301,7 +301,9 @@ export function InAppVoiceNavigationModal({
           if (isMounted && loaded && g?.maps?.Map && mapContainerRef.current) {
             const gMap = new g.maps.Map(mapContainerRef.current, {
               center: { lat: currentRiderPos.lat, lng: currentRiderPos.lng },
-              zoom: 17,
+              zoom: 17.5,
+              tilt: 48,
+              heading: bearing,
               disableDefaultUI: true,
               gestureHandling: "greedy",
               clickableIcons: false,
@@ -594,7 +596,7 @@ export function InAppVoiceNavigationModal({
   };
 
   const renderManeuverIcon = (maneuver: ManeuverType = currentManeuver) => {
-    const cls = "size-6 text-zinc-950 stroke-[2.6]";
+    const cls = "size-6 text-white stroke-[2.6]";
     switch (maneuver) {
       case "turn-right":
         return <CornerUpRight className={cls} />;
@@ -616,163 +618,142 @@ export function InAppVoiceNavigationModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#EEF2F6] flex flex-col overflow-hidden select-none font-sans">
-      {/* 1. TOP TURN-BY-TURN BANNER */}
-      <header
-        className="bg-zinc-950 text-white px-4 pb-3 space-y-2 z-30 shadow-xl shrink-0"
-        style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 10px), 44px)" }}
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500 text-zinc-950 flex items-center justify-center shrink-0">
-            {renderManeuverIcon(currentManeuver)}
-          </div>
+    <div className="fixed inset-0 z-[9999] bg-[#F3F5F8] flex flex-col overflow-hidden select-none font-sans">
+      {/* 1. BLINKIT FULL-BLEED MAP CANVAS WITH FLOATING DEEP GREEN TURN BANNER */}
+      <div className="flex-1 relative overflow-hidden">
+        <div ref={mapContainerRef} className="w-full h-full z-0" />
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-extrabold tabular-nums">
-                {distanceMeters > 1000 ? `${distanceKm} km` : `${distanceMeters} m`}
-              </span>
-              {isRerouting && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold uppercase">
-                  {t("Re-routing")}
-                </span>
-              )}
+        {/* BLINKIT FLOATING DEEP GREEN (#0C831F) TURN CARD */}
+        <div
+          className="absolute top-0 inset-x-3 z-20 space-y-1.5 pointer-events-none"
+          style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 10px), 40px)" }}
+        >
+          <div className="pointer-events-auto rounded-2xl bg-[#0C831F] text-white shadow-xl p-3.5 flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              {renderManeuverIcon(currentManeuver)}
             </div>
-            <p className="text-sm font-bold text-zinc-200 truncate">
-              {currentInstruction || t("Head towards {target}", { target: currentStreet || targetName })}
-            </p>
-          </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={isMuted ? t("Unmute Voice") : t("Mute Voice")}
-              className="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center cursor-pointer"
-            >
-              {isMuted ? (
-                <VolumeX className="size-4 text-rose-400" />
-              ) : (
-                <Volume2 className="size-4 text-emerald-400" />
-              )}
-            </button>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xl font-extrabold tabular-nums">
+                  {distanceMeters > 1000 ? `${distanceKm} km` : `${distanceMeters} m`}
+                </span>
+                {isRerouting && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#F8CB46] text-zinc-950 text-[10px] font-extrabold uppercase">
+                    {t("Re-routing")}
+                  </span>
+                )}
+              </div>
+              <p className="text-[13px] font-bold text-emerald-50 truncate">
+                {currentInstruction || t("Head towards {target}", { target: currentStreet || targetName })}
+              </p>
+            </div>
 
             <button
               type="button"
               onClick={onClose}
               aria-label={t("Close")}
-              className="w-9 h-9 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 cursor-pointer"
+              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer shrink-0"
             >
               <X className="size-4.5" />
             </button>
           </div>
-        </div>
 
-        {/* Next Turn Strip + Language + Theme */}
-        <div className="flex items-center justify-between pt-1.5 border-t border-zinc-800/90 text-[11px]">
-          <div className="flex items-center gap-1.5 text-zinc-400 font-bold truncate pr-2">
-            <span>{t("Then")}</span>
-            <span className="text-zinc-200 truncate">
-              {nextTurnText || targetAddress}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleLanguage}
-              className="px-2 py-0.5 rounded-lg bg-zinc-800 text-emerald-400 font-extrabold cursor-pointer"
-            >
-              {language.startsWith("hi") ? "HI" : "EN"}
-            </button>
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              aria-label={t("Toggle Map Theme")}
-              className="w-7 h-6 rounded-lg bg-zinc-800 text-amber-300 flex items-center justify-center cursor-pointer"
-            >
-              {mapTheme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-            </button>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#086217] text-white text-[11px] font-extrabold shadow-md max-w-full">
+            <span className="opacity-80 shrink-0">{t("Then")}</span>
+            <span className="truncate">{nextTurnText || targetAddress}</span>
           </div>
         </div>
-      </header>
 
-      {/* 2. LIVE MAP CANVAS */}
-      <div className="flex-1 relative overflow-hidden">
-        <div ref={mapContainerRef} className="w-full h-full z-0" />
-
-        {/* Top-Left Live Phase + Speed */}
-        <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10 pointer-events-none">
-          <div className="px-2.5 py-1.5 rounded-2xl bg-white/95 shadow-md border border-zinc-200/80 flex items-center gap-1.5 text-zinc-950">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="text-[11px] font-extrabold truncate max-w-[170px]">
-              {orderNumber ? `${phaseLabel} · #${orderNumber}` : phaseLabel}
-            </span>
-          </div>
-          <div className="px-2.5 py-1.5 rounded-2xl bg-zinc-950/90 text-white text-[11px] font-extrabold tabular-nums">
-            {speedKmh} {t("km/h")}
-          </div>
+        {/* Left Bottom Speedometer Circle */}
+        <div className="absolute left-3.5 bottom-4 z-10 w-14 h-14 rounded-full bg-white border-[3px] border-zinc-900 shadow-lg flex flex-col items-center justify-center pointer-events-none">
+          <span className="text-base font-extrabold text-zinc-950 leading-none tabular-nums">
+            {speedKmh}
+          </span>
+          <span className="text-[9px] font-extrabold text-zinc-500 uppercase mt-0.5">
+            {t("km/h")}
+          </span>
         </div>
 
         {/* Right Floating Map Controls */}
-        <div className="absolute right-3 bottom-4 flex flex-col gap-2 z-10">
+        <div className="absolute right-3.5 bottom-4 flex flex-col gap-2 z-10">
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            aria-label={isMuted ? t("Unmute Voice") : t("Mute Voice")}
+            className="w-11 h-11 rounded-full bg-white shadow-lg border border-zinc-200 flex items-center justify-center text-zinc-900 cursor-pointer"
+          >
+            {isMuted ? (
+              <VolumeX className="size-4.5 text-rose-600" />
+            ) : (
+              <Volume2 className="size-4.5 text-[#0C831F]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleLanguage}
+            className="w-11 h-11 rounded-full bg-white shadow-lg border border-zinc-200 text-xs font-extrabold text-[#0C831F] flex items-center justify-center cursor-pointer"
+          >
+            {language.startsWith("hi") ? "EN" : "HI"}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleTheme}
+            aria-label={t("Toggle Map Theme")}
+            className="w-11 h-11 rounded-full bg-white shadow-lg border border-zinc-200 flex items-center justify-center text-zinc-800 cursor-pointer"
+          >
+            {mapTheme === "dark" ? <Sun className="size-4.5" /> : <Moon className="size-4.5" />}
+          </button>
+
           <button
             type="button"
             onClick={handleFitOverview}
             aria-label={t("Overview Route")}
-            className="w-10 h-10 rounded-full bg-white shadow-lg border border-zinc-200 flex items-center justify-center text-zinc-900 cursor-pointer"
+            className="w-11 h-11 rounded-full bg-white shadow-lg border border-zinc-200 flex items-center justify-center text-zinc-900 cursor-pointer"
           >
             <Compass className="size-4.5" />
           </button>
+
           <button
             type="button"
             onClick={handleRecenter}
             aria-label={t("Recenter")}
-            className="w-10 h-10 rounded-full bg-white shadow-lg border border-zinc-200 flex items-center justify-center text-zinc-900 cursor-pointer"
+            className="w-11 h-11 rounded-full bg-white shadow-lg border border-zinc-200 flex items-center justify-center text-blue-600 cursor-pointer"
           >
             <Locate className="size-4.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleToggleTraffic}
-            className={`px-2.5 py-1.5 rounded-full shadow-lg text-[10px] font-extrabold cursor-pointer ${
-              trafficOn
-                ? "bg-zinc-950 text-white"
-                : "bg-white text-zinc-700 border border-zinc-200"
-            }`}
-          >
-            {t("Traffic")}
           </button>
         </div>
       </div>
 
-      {/* 3. BOTTOM REAL-TIME ETA & TRIP ACTION BAR */}
+      {/* 2. BLINKIT WHITE BOTTOM ETA & ACTION SHEET */}
       <div
-        className="bg-white border-t border-zinc-200/80 p-4 space-y-3 shrink-0 z-20 text-zinc-900"
+        className="bg-white rounded-t-[26px] shadow-[0_-6px_28px_rgba(0,0,0,0.08)] p-4 space-y-3 shrink-0 z-30 text-zinc-900"
         style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 14px, 18px)" }}
       >
+        <div className="w-10 h-1 rounded-full bg-zinc-200 mx-auto" />
+
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2 flex-wrap">
-              <span className="text-2xl font-extrabold text-emerald-600 tabular-nums">
+              <span className="text-2xl font-extrabold text-[#0C831F] tabular-nums">
                 {isArrived ? t("Arrived") : `${etaMinutes} min`}
               </span>
-              <span className="text-zinc-300 font-bold">·</span>
-              <span className="text-base font-extrabold text-zinc-950 tabular-nums">
-                {distanceKm} km
-              </span>
-              <span className="text-zinc-300 font-bold">·</span>
-              <span className="text-xs font-extrabold text-zinc-500 tabular-nums">
-                {formatArrivalClock(etaMinutes)}
+              <span className="text-sm font-extrabold text-zinc-500 tabular-nums">
+                ({distanceKm} km) · {formatArrivalClock(etaMinutes)}
               </span>
               {trafficDelayMins > 0 && (
                 <span className="text-[11px] font-extrabold text-amber-700 tabular-nums">
-                  (+{trafficDelayMins}m {t("traffic")})
+                  +{trafficDelayMins}m {t("traffic")}
                 </span>
               )}
             </div>
-            <p className="text-xs font-bold text-zinc-700 truncate mt-0.5">
-              {targetName} · {targetAddress}
+            <p className="text-xs font-extrabold text-zinc-950 truncate mt-0.5">
+              {orderNumber ? `${phaseLabel} · ${targetName} (#${orderNumber})` : `${phaseLabel} · ${targetName}`}
+            </p>
+            <p className="text-[11px] font-semibold text-zinc-500 truncate">
+              {targetAddress}
             </p>
           </div>
 
@@ -781,45 +762,43 @@ export function InAppVoiceNavigationModal({
               href={`tel:${targetPhone.replace(/\D/g, "")}`}
               onClick={() => triggerHaptic(35)}
               aria-label={t("Call")}
-              className="w-10 h-10 rounded-full bg-[#E8F0FE] text-blue-700 flex items-center justify-center shrink-0"
+              className="w-11 h-11 rounded-full bg-[#E8F0FE] text-blue-700 flex items-center justify-center shrink-0"
             >
               <PhoneCall className="size-4.5" />
             </a>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 gap-2">
           {onArrived ? (
-            <>
-              <button
-                type="button"
-                onClick={handleOpenExternalGoogleMaps}
-                className="h-11 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>{t("Google Maps")}</span>
-                <ExternalLink className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic([80, 40, 80]);
-                  onArrived();
-                  onClose();
-                }}
-                className="h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
-              >
-                {t("Reached Location")}
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic([80, 40, 80]);
+                onArrived();
+                onClose();
+              }}
+              className="w-full h-12 rounded-2xl bg-[#0C831F] hover:bg-[#096918] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-600/20"
+            >
+              <span>{t("Reached Location")}</span>
+            </button>
           ) : (
             <button
               type="button"
               onClick={onClose}
-              className="col-span-2 h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-extrabold cursor-pointer"
+              className="w-full h-12 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white text-sm font-extrabold cursor-pointer"
             >
               {t("Close Navigation")}
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleOpenExternalGoogleMaps}
+            className="text-[11px] font-bold text-zinc-400 hover:text-zinc-600 flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <span>{t("Open in Google Maps")}</span>
+            <ExternalLink className="size-3" />
+          </button>
         </div>
       </div>
     </div>

@@ -1,8 +1,31 @@
 # QuickPress — Engineering Work History
 
+## Session: December 7, 2026 (Part 149)
+
+### Blinkit-Style Native Android Google Maps Navigation (`BlinkitNavigationActivity`) & Web Fallback Parity
+
+1. **Google Maps Android SDK Integration (`rider-frontend/android/app/build.gradle`, `AndroidManifest.xml`):**
+   - Added `com.google.android.gms:play-services-maps:19.0.0` dependency and injected `MAPS_API_KEY` manifest placeholder (`com.google.android.geo.API_KEY`) for native Android map rendering.
+   - Registered portrait `BlinkitNavigationActivity` in `AndroidManifest.xml`.
+
+2. **Native Android Blinkit Navigation Screen (`BlinkitNavigationActivity.java`, `activity_blinkit_navigation.xml`, `bg_blinkit_*.xml`):**
+   - Built full-screen 60FPS `SupportMapFragment` native navigation featuring **3D 48° tilt**, **Heading-Up auto-rotation (`bearing`)**, live Google Traffic layer, Blinkit blue route polyline (`#3B82F6` / `#1E40AF`), and custom 3D vector navigation arrow puck.
+   - Styled the Blinkit HUD with floating **Deep Green (`#0C831F`) Top Turn Banner** + **`Then` (`#086217`)** secondary instruction pill, circular speedometer (`km/h`), Mute/HI-EN voice/recenter pills, and **White Bottom ETA & Action Sheet** (`Reached Location` button + Call button).
+   - Wired live GPS (`CaptainLocationService` broadcast + `LocationManager`), Android `TextToSpeech` (HI/EN), and automatic off-route (`>40m`) route recalculation against `/api/maps/route` (with OSRM fallback).
+
+3. **MainActivity Native Bridge & HUD Integration (`MainActivity.java`, `GoToPickupHUD.tsx`, `InAppVoiceNavigationModal.tsx`):**
+   - Added `QuickPressRiderBridge.openNativeBlinkitNavigation(...)` and `NATIVE_NAV_RESULT` -> `qp:native-nav-arrived` WebView dispatch so `Reached Location` returns directly to the OTP workflow.
+   - Wired `GoToPickupHUD.tsx` to launch native `BlinkitNavigationActivity` inside the Android APK and updated `InAppVoiceNavigationModal.tsx` to match the exact Blinkit Deep Green HUD & blue route fallback in browsers/web.
+
+4. **Verification:**
+   - Verified Android native compilation (`./gradlew compileDebugJavaWithJavac` -> `Android Blinkit build verified`).
+   - Verified zero TypeScript errors on `InAppVoiceNavigationModal.tsx` / `InAppVoiceNavProps` and clean `rider-frontend` Vite + Nitro production build.
+
+---
+
 ## Session: December 7, 2026 (Part 148)
 
-### In-App Map Navigation System, Android Native Background GPS & TTS, and Real-Time Traffic ETA Sync
+### In-App Map Navigation System, Android Native Background GPS & TTS, and Real-Time Traffic ETA Sync (`503a1fca`)
 
 1. **Backend Traffic-Aware Live ETA Engine (`backend-python/app/core/maps.py`, `api/maps.py`, `api/rider.py`, `models/maps.py`):**
    - Added `compute_order_live_eta()` using throttled Google Routes v2 (`TWO_WHEELER`, `TRAFFIC_AWARE`) per active order leg (customer pickup, store drop, customer delivery) with Haversine displacement smoothing and rider-supplied nav ETA override.

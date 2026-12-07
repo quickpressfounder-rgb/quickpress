@@ -1544,12 +1544,61 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     launchExternalGoogleMapsApp(dest, captainCoords, activeDestTitle);
   };
 
-  // In-App GPS Navigation Mode (No External Google Maps Redirect)
+  const handleNavigationArrived = useCallback(() => {
+    setShowVoiceNavModal(false);
+    if (isDeliveryRide) {
+      if (stage === "en_route_pickup") {
+        handleMarkArrivedAtStore();
+      } else {
+        handleReachedAtCustomer();
+      }
+    } else {
+      if (stage === "en_route_pickup") {
+        handleMarkArrived();
+      } else if (stage === "in_trip") {
+        handleCompleteTrip();
+      }
+    }
+  }, [isDeliveryRide, stage]);
+
+  useEffect(() => {
+    const onNativeArrived = () => {
+      handleNavigationArrived();
+    };
+    window.addEventListener("qp:native-nav-arrived", onNativeArrived);
+    return () => window.removeEventListener("qp:native-nav-arrived", onNativeArrived);
+  }, [handleNavigationArrived]);
+
+  // In-App / Native Blinkit-Style GPS Navigation Mode
   const handleStartInAppNavigation = () => {
     stopOrderAlertSound();
     unlockAudioContext();
     triggerHaptic();
     setIsInAppNavActive(true);
+
+    const bridge = typeof window !== "undefined" ? (window as any).QuickPressRiderBridge : null;
+    if (bridge && typeof bridge.openNativeBlinkitNavigation === "function" && activeDestCoords?.lat && activeDestCoords?.lng) {
+      const origin = captainCoords || activeDestCoords;
+      const phase =
+        currentLeg === "pickup_to_store"
+          ? stage === "in_trip"
+            ? t("To Partner Store")
+            : t("To Customer Pickup")
+          : t("To Customer Delivery");
+      bridge.openNativeBlinkitNavigation(
+        origin.lat,
+        origin.lng,
+        activeDestCoords.lat,
+        activeDestCoords.lng,
+        activeDestTitle || "Destination",
+        activeDestAddress || "",
+        order.customerPhone || "",
+        order.orderCode || order.orderId || "",
+        phase
+      );
+      return;
+    }
+
     setShowVoiceNavModal(true);
     const text = `नेविगेशन शुरू हुआ। ${activeDestTitle} की तरफ चलें।`;
     speakText(text);
@@ -3866,22 +3915,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               : t("To Customer Pickup")
             : t("To Customer Delivery")
         }
-        onArrived={() => {
-          setShowVoiceNavModal(false);
-          if (isDeliveryRide) {
-            if (stage === "en_route_pickup") {
-              handleMarkArrivedAtStore();
-            } else {
-              handleReachedAtCustomer();
-            }
-          } else {
-            if (stage === "en_route_pickup") {
-              handleMarkArrived();
-            } else if (stage === "in_trip") {
-              handleCompleteTrip();
-            }
-          }
-        }}
+        onArrived={handleNavigationArrived}
       />
 
       {/* Unable to Complete Delivery Emergency Handover Modal */}
