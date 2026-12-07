@@ -1,5 +1,29 @@
 # QuickPress — Engineering Work History
 
+## Session: December 7, 2026 (Part 144)
+
+### Rider Onboarding, KYC, Agreement, Permissions & Guidelines Upgrade (Commit `f759929f`)
+
+1. **6-Step Captain Registration & KYC (`rider-frontend/src/screens/RiderRegistrationScreen.tsx`):**
+   - **Step 1 (Personal + Crop & Live Address):** Added **Captain Profile Photo Upload + Interactive Canvas Crop & Set Modal** (`1.0x–2.4x` zoom slider syncing to `selfieUrl`), **Father's Name** (`fatherName`), and **Live GPS Home Address + State + City + PIN Code** populated via `reverseGeocodeCoords`.
+   - **Step 2 (Identity & PAN Details):** Kept `Aadhaar Card | PAN Card` tabs interactive, added auto-lookup at 10 valid PAN characters, and added **Extracted PAN Details** summary (`PAN Holder Name`, `Father's Name`, `Date of Birth`, `PAN Category`).
+   - **Step 3 (Vehicle & RC):** Added **Vehicle Side Photo (Full Bike View)** (`vehicleSidePhotoUrl`) alongside **Vehicle Front Photo (With Number Plate)** (`bikePhotoUrl`).
+   - **Step 5 (Bank & Auto IFSC):** Auto-fetched **Account Holder Name** directly from Step 1 `First Name + Last Name`, added live **11-char IFSC Code Auto-Fetch** (`/api/rider/verify/ifsc`) showing Bank, Branch & City/State, added real-time **Confirm Bank Account Number** match check, highlighted **Cancelled Cheque Photo** slot, removed `₹1 Penny Drop` flow, and removed all `✓` tick glyphs.
+
+2. **Upgraded Delivery Kit Selection (`rider-frontend/src/components/registration/DeliveryKitSelectionStep.tsx`):**
+   - Redesigned into `#E8F0FE` **QuickPress Captain Starter Kit** showcase with `S–XXL` T-shirt size selector and Step 1 synced Courier Shipping Address (`addressLine`, `city`, `state`, `pincode`), preserving Razorpay checkout & `2/3/4 Weeks` Easy Split vs Full Payment plans.
+
+3. **OTP, Verification, Agreement, Permissions & Guidelines (`RiderOtpScreen.tsx`, `RiderVerificationScreen.tsx`, `RiderAgreementSigningScreen.tsx`, `CaptainPermissionsScreen.tsx`, `CaptainGuidelinesScreen.tsx`):**
+   - Unified single-font `Manrope` + `tabular-nums` typography and removed `✓` checkmarks across all onboarding screens (preserving original `RiderAuthScreen.tsx` as requested).
+   - **Agreement Signing (`RiderAgreementSigningScreen.tsx`):** Upgraded with `#E8F0FE` **Contract Certificate Hero Card**, interactive **Expandable Accordion Clauses (1–5)**, and `"Sign above line"` signature pad guide.
+   - **Device Permissions (`CaptainPermissionsScreen.tsx`):** Removed sound test & OEM battery guide cards per UX review, upgraded Phone Readiness Score (`#E8F0FE`), and simplified the footer CTA to **`Finish`** once all 5 permissions are granted.
+   - **Guidelines & SOP (`CaptainGuidelinesScreen.tsx`):** Added real-time keyword search bar, **Captain Gold Standards** banner, and searchable accordion SOP/Conduct cards.
+
+4. **Verification:**
+   - Verified zero `✓` ticks across all 8 onboarding/permissions/guidelines files (`ZERO_TICKS_OK`) and `npm run build` (`vite build` + Nitro SSR, `228` modules) succeeded (`built in 2.11s`) with zero TypeScript errors introduced in modified components.
+
+---
+
 ## Session: December 6, 2026 (Part 143)
 
 ### Admin `/customers` Crash Fix & Senior UI/UX Upgrade (`admin-frontend/src/routes/customers.tsx`)
