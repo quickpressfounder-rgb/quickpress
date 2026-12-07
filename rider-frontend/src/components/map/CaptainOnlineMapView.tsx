@@ -1,42 +1,19 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  Bike,
-  ChevronDown,
-  ChevronUp,
   Crosshair,
-  Flame,
   Headphones,
-  Layers,
-  MapPin,
-  Moon,
-  Navigation,
-  Radio,
-  ShieldAlert,
   Sparkles,
-  Sun,
-  Target,
-  TrendingUp,
   Wallet,
-  X,
-  CheckCircle2,
-  ChevronRight,
 } from "lucide-react";
-import { LiveDeliveryMap, type GoogleMapLayerType, type SurgeHotspot } from "./LiveDeliveryMap";
+import { LiveDeliveryMap, type GoogleMapLayerType } from "./LiveDeliveryMap";
 import { fetchRiderHistory } from "../../api/rider/rider-orders-api";
 import { CaptainTripDetailView } from "../history/CaptainTripDetailView";
 import type { RiderHistoryEntry } from "../../shared/types/rider";
 import { useLanguage } from "../../lib/i18n";
 import { triggerHaptic } from "../../lib/captain-audio";
-import { toast } from "sonner";
 import { CaptainStoryModal } from "../home/CaptainStoryModal";
 import { CaptainStoryStrip } from "../home/CaptainStoryStrip";
-import { CaptainSurgeAreaModal } from "./CaptainSurgeAreaModal";
-import { CaptainRouteBookingModal } from "../navigation/CaptainRouteBookingModal";
-import {
-  fetchSurgeZones,
-  type SurgeHotspotData,
-} from "../../api/rider/rider-surge-api";
 import {
   fetchRiderStories,
   fetchRiderBanners,
@@ -75,14 +52,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
   const [storyModalIndex, setStoryModalIndex] = useState(0);
   const [showRewardModal, setShowRewardModal] = useState(false);
   const [rewardScratched, setRewardScratched] = useState(false);
-
-  // Real Dynamic Surge & Go to Modals
-  const [isSurgeModalOpen, setIsSurgeModalOpen] = useState(false);
-  const [isGoToModalOpen, setIsGoToModalOpen] = useState(false);
-  const [isGoToActive, setIsGoToActive] = useState(false);
   const [onlineMinutesElapsed, setOnlineMinutesElapsed] = useState(1);
-  const [surgeHotspots, setSurgeHotspots] = useState<SurgeHotspot[]>([]);
-  const [maxSurgeBonus, setMaxSurgeBonus] = useState<number>(0);
 
   // Swipe / Scroll gesture support for bottom sheet drawer (scroll up to open, scroll down to close)
   const drawerTouchStartYRef = useRef<number | null>(null);
@@ -186,33 +156,6 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
 
 
 
-  // Periodic & location-based real-time surge updates
-  useEffect(() => {
-    let active = true;
-    const loadSurge = () => {
-      fetchSurgeZones(currentCoords?.lat, currentCoords?.lng)
-        .then((res) => {
-          if (!active) return;
-          if (res && Array.isArray(res.zones) && res.zones.length > 0) {
-            setSurgeHotspots(res.zones);
-            const highest = Math.max(...res.zones.map((z) => z.bonus || 0));
-            setMaxSurgeBonus(highest > 0 ? highest : 0);
-          } else {
-            setSurgeHotspots([]);
-            setMaxSurgeBonus(0);
-          }
-        })
-        .catch(() => {});
-    };
-
-    loadSurge();
-    const interval = setInterval(loadSurge, 25000);
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, [currentCoords?.lat, currentCoords?.lng]);
-
   // Toggle map layer (Day Roadmap -> Night Dark -> Satellite)
   const handleToggleLayer = () => {
     triggerHaptic(40);
@@ -230,7 +173,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
 
   return (
     <div className="relative flex flex-col flex-1 w-full h-full bg-white text-zinc-900 select-none overflow-hidden font-sans">
-      {/* 1. FULL-BLEED WHITE & EMERALD GREEN MAP CANVAS WITH LIVE SURGE */}
+      {/* 1. FULL-BLEED MAP CANVAS */}
       <div className="absolute inset-0 size-full z-0">
         <LiveDeliveryMap
           riderLocation={memoizedRiderLocation}
@@ -238,14 +181,9 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
           heightClassName="h-full w-full"
           showControls={false}
           showSurgePins={false}
-          surgeHotspots={surgeHotspots}
           isRapidoTheme={true}
           activeLayerOverride={mapLayer}
           onLayerChange={setMapLayer}
-          onSurgeClick={() => {
-            triggerHaptic(30);
-            setIsSurgeModalOpen(true);
-          }}
         />
       </div>
 
@@ -272,63 +210,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
         </div>
       )}
 
-      {/* 3. FLOATING MAP CONTROLS (Exact Screenshot Match: Left Surge/Go To/..., Right Recenter & SOS) */}
-      {/* Positioned cleanly above the 268px collapsed drawer so taps are never intercepted */}
-      {/* Left Edge: Surge, Go to, ... Pills */}
-      <div
-        className={`absolute bottom-[280px] left-3.5 z-30 flex items-center gap-2 pointer-events-auto select-none transition-all duration-300 ${
-          isDrawerExpanded ? "opacity-0 pointer-events-none translate-y-3" : "opacity-100 pointer-events-auto translate-y-0"
-        }`}
-      >
-        {/* Surge Pill with Red Upward Icon */}
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic(20);
-            setIsSurgeModalOpen(true);
-          }}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-white rounded-full border border-zinc-200/80 shadow-md text-xs font-semibold text-zinc-900 active:scale-95 transition-transform cursor-pointer"
-        >
-          <div className="flex items-center justify-center size-5 rounded-full bg-red-600 text-white shadow-2xs">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="19" x2="12" y2="5" />
-              <polyline points="5 12 12 5 19 12" />
-            </svg>
-          </div>
-          <span>{t("Surge")}</span>
-        </button>
-
-        {/* Go to Pill */}
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic(20);
-            setIsGoToModalOpen(true);
-          }}
-          className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full border shadow-md text-xs font-semibold active:scale-95 transition-all cursor-pointer ${
-            isGoToActive
-              ? "bg-[#1E40AF] text-white border-blue-700 shadow-blue-500/30"
-              : "bg-white text-zinc-900 border-zinc-200/80"
-          }`}
-        >
-          <div className="flex items-center justify-center size-5 rounded-full bg-rose-50 text-rose-600">
-            <MapPin className="size-3.5 text-rose-500 fill-rose-500" />
-          </div>
-          <span>{t("Go to")}</span>
-        </button>
-
-        {/* More Actions (...) Pill */}
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic(20);
-            navigate({ to: "/help" });
-          }}
-          className="flex items-center justify-center size-9 bg-white rounded-full border border-zinc-200/80 shadow-md text-zinc-800 font-black text-sm active:scale-95 transition-transform cursor-pointer"
-        >
-          <span>•••</span>
-        </button>
-      </div>
+      {/* 3. FLOATING MAP CONTROLS (Right Edge: Recenter & SOS) */}
 
       {/* Right Edge: Recenter & SOS Siren Buttons */}
       <div
@@ -660,21 +542,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
         </div>
       )}
 
-      {/* 7. SURGE FARE AREA MODAL (Video 00:26 Match) */}
-      <CaptainSurgeAreaModal
-        isOpen={isSurgeModalOpen}
-        onClose={() => setIsSurgeModalOpen(false)}
-        currentCoords={currentCoords}
-      />
-
-      {/* 8. ROUTE BOOKING ("GO TO") MODAL */}
-      <CaptainRouteBookingModal
-        isOpen={isGoToModalOpen}
-        onClose={() => setIsGoToModalOpen(false)}
-        onStateChange={(st) => setIsGoToActive(Boolean(st?.isActive))}
-      />
-
-      {/* 9. FULL ORDER / TRIP DETAIL VIEW MODAL */}
+      {/* 7. FULL ORDER / TRIP DETAIL VIEW MODAL */}
       {selectedTripForDetail && (
         <div className="fixed inset-0 z-50 bg-white overflow-y-auto">
           <CaptainTripDetailView

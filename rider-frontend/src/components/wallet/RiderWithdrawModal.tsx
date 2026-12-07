@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { withdrawRiderEarnings } from "../../api/rider/rider-wallet-api";
 import { fetchRiderProfile, type RiderProfile } from "../../api/rider/rider-profile-api";
+import { apiGetJson } from "../../api/core/transport";
 import { triggerHaptic, playSuccessChime } from "../../lib/captain-audio";
 import { useLanguage } from "../../lib/i18n";
 
@@ -37,15 +38,25 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
   const [profile, setProfile] = useState<RiderProfile | null>(null);
+  const [bankInfo, setBankInfo] = useState<{
+    bankName?: string;
+    accountNumber?: string;
+    ifsc?: string;
+    accountHolder?: string;
+  } | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
 
   useEffect(() => {
     let mounted = true;
-    fetchRiderProfile()
-      .then((p) => {
-        if (mounted) setProfile(p);
+    Promise.all([
+      fetchRiderProfile().catch(() => null),
+      apiGetJson<any>("/api/rider/bank").catch(() => null),
+    ])
+      .then(([p, b]) => {
+        if (!mounted) return;
+        if (p) setProfile(p);
+        if (b) setBankInfo(b);
       })
-      .catch(() => { })
       .finally(() => {
         if (mounted) setLoadingProfile(false);
       });
@@ -54,14 +65,23 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
     };
   }, []);
 
-  const registeredBankName = profile?.bankName || t("Registered Bank Account");
-  const rawAccountNumber = profile?.accountNumber || "";
-  const registeredLast4 = profile?.accountLast4 || (rawAccountNumber ? rawAccountNumber.slice(-4) : "4821");
-  const registeredIfsc = profile?.ifsc || "HDFC0001234";
-  const registeredHolder = profile?.accountHolder || profile?.fullName || t("Captain");
+  const registeredBankName = String(bankInfo?.bankName || profile?.bankName || "").trim();
+  const rawAccountNumber = String(bankInfo?.accountNumber || profile?.accountNumber || "").trim();
+  const accDigits = rawAccountNumber.replace(/\D/g, "");
+  const registeredLast4 =
+    profile?.accountLast4 || (accDigits.length >= 4 ? accDigits.slice(-4) : "");
+  const registeredIfsc = String(bankInfo?.ifsc || profile?.ifsc || "").trim();
+  const registeredHolder = String(
+    bankInfo?.accountHolder || profile?.accountHolder || profile?.fullName || ""
+  ).trim();
+  const hasLinkedBank = Boolean(registeredBankName || accDigits.length >= 4);
 
   const handleWithdraw = async () => {
     if (isSubmittingRef.current || isSubmitting) return;
+    if (!hasLinkedBank) {
+      toast.error(t("Please link your bank account in Profile first"));
+      return;
+    }
     if (amount < 10) {
       toast.error(t("Minimum withdrawal amount is ₹10"));
       return;
@@ -88,7 +108,10 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
         playSuccessChime();
         toast.success(
           res.message ||
-            t("Withdrawal request for ₹{amount} to {bank} submitted!", { amount, bank: registeredBankName })
+            t("Withdrawal request for ₹{amount} to {bank} submitted!", {
+              amount,
+              bank: registeredBankName || t("Registered Bank Account"),
+            })
         );
         onSuccess();
         onClose();
@@ -222,21 +245,23 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
                     <Landmark className="size-4 text-emerald-700" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-black text-zinc-900">{registeredBankName}</h4>
+                    <h4 className="text-xs font-black text-zinc-900">
+                      {registeredBankName || t("No Bank Account Linked")}
+                    </h4>
                     <p className="text-[11px] font-mono text-zinc-500">
-                      {t("A/C:")} •••• •••• {registeredLast4}
+                      {registeredLast4 ? `${t("A/C:")} •••• •••• ${registeredLast4}` : t("Link bank in Profile")}
                     </p>
                   </div>
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">{t("IFSC Code")}</span>
-                  <span className="text-xs font-mono font-bold text-zinc-800">{registeredIfsc}</span>
+                  <span className="text-xs font-mono font-bold text-zinc-800">{registeredIfsc || "—"}</span>
                 </div>
               </div>
 
               <div className="pt-2.5 border-t border-zinc-100 flex items-center justify-between text-[11px] text-zinc-500">
                 <span>{t("Account Holder:")}</span>
-                <span className="font-bold text-zinc-800">{registeredHolder}</span>
+                <span className="font-bold text-zinc-800">{registeredHolder || "—"}</span>
               </div>
             </div>
 
@@ -257,7 +282,7 @@ export const RiderWithdrawModal: React.FC<RiderWithdrawModalProps> = ({
           <button
             type="button"
             onClick={handleWithdraw}
-            disabled={isSubmitting || amount <= 0 || availableBalance < 10}
+            disabled={isSubmitting || loadingProfile || !hasLinkedBank || amount <= 0 || availableBalance < 10}
             className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed"
           >
             {isSubmitting ? (

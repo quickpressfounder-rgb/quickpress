@@ -697,7 +697,58 @@ class RiderWalletRepository:
         if total_lifetime == 0.0:
             total_lifetime = float(document.get("lifetimeEarnings") or document.get("balance") or 0.0)
 
+        # Always enrich wallet payload with live bank details from bank accounts/profile/admin records
+        bank_doc = await database.find_one("rider_bank_accounts", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}) or {}
+        prof_doc = await database.find_one(PROFILES, {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}) or {}
+        admin_doc = await database.find_one("admin_riders", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}) or {}
+
+        real_bank_name = str(
+            bank_doc.get("bankName")
+            or prof_doc.get("bankName")
+            or admin_doc.get("bankName")
+            or document.get("bankName")
+            or ""
+        ).strip()
+        real_account = str(
+            bank_doc.get("accountNumber")
+            or prof_doc.get("accountNumber")
+            or admin_doc.get("accountNumber")
+            or document.get("accountNumber")
+            or ""
+        ).strip()
+        real_ifsc = str(
+            bank_doc.get("ifsc")
+            or prof_doc.get("ifsc")
+            or admin_doc.get("ifsc")
+            or document.get("ifsc")
+            or ""
+        ).strip()
+        real_holder = str(
+            bank_doc.get("accountHolder")
+            or prof_doc.get("accountHolder")
+            or admin_doc.get("accountHolder")
+            or prof_doc.get("fullName")
+            or document.get("accountHolder")
+            or ""
+        ).strip()
+        real_upi = str(
+            bank_doc.get("upiId")
+            or prof_doc.get("upiId")
+            or admin_doc.get("upiId")
+            or document.get("upiId")
+            or ""
+        ).strip()
+        acc_digits = "".join(ch for ch in real_account if ch.isdigit())
+        real_last4 = acc_digits[-4:] if len(acc_digits) >= 4 else ""
+
         pub = _public(document)
+        pub["bankName"] = real_bank_name
+        pub["accountNumber"] = real_account
+        pub["accountLast4"] = real_last4
+        pub["bankAccountLast4"] = real_last4
+        pub["ifsc"] = real_ifsc
+        pub["accountHolder"] = real_holder
+        pub["upiId"] = real_upi
         pub["todayEarned"] = today_earned
         pub["thisWeekEarned"] = this_week_earned
         pub["lifetimeEarnings"] = max(total_lifetime, float(document.get("balance") or 0.0))

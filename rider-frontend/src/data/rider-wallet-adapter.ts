@@ -111,12 +111,13 @@ export async function loadWalletData(): Promise<WalletData> {
     settlementWindow: "Not available",
   };
 
+  const realLast4 = profile?.accountLast4 || wallet?.accountLast4 || "";
   const bank: BankAccount = {
-    bankName: profile?.bankName || "State Bank of India",
-    accountHolder: profile?.fullName || "Delivery Partner",
-    accountNumber: profile?.accountLast4 ? `XXXXXXXX${profile.accountLast4}` : "XXXXXXXX4821",
-    ifsc: profile?.ifsc || "SBIN0001234",
-    branch: "Main Branch",
+    bankName: profile?.bankName || wallet?.bankName || "",
+    accountHolder: profile?.accountHolder || profile?.fullName || wallet?.accountHolder || "",
+    accountNumber: realLast4 ? `XXXXXXXX${realLast4}` : "",
+    ifsc: profile?.ifsc || wallet?.ifsc || "",
+    branch: "",
     verified: profile?.kycStatus === "verified",
   };
 

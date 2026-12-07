@@ -105,6 +105,13 @@ export function RiderWalletScreen() {
 
   // Profile & Destination Bank Details
   const [profile, setProfile] = useState<RiderProfile | null>(null);
+  const [bankInfo, setBankInfo] = useState<{
+    bankName?: string;
+    accountNumber?: string;
+    ifsc?: string;
+    accountHolder?: string;
+    upiId?: string;
+  } | null>(null);
   const [filterTxn, setFilterTxn] = useState<"all" | "credits" | "debits" | "cod_deposits" | "incentives">("all");
   const [dateFilter, setDateFilter] = useState<"all" | "today" | "yesterday" | "this_week" | "this_month" | "custom">("all");
   const [customDate, setCustomDate] = useState<string>("");
@@ -113,12 +120,13 @@ export function RiderWalletScreen() {
     if (isRefresh) setRefreshing(true);
 
     try {
-      const [walletRes, txnsRes, historyRes, floatRes, profileRes] = await Promise.all([
+      const [walletRes, txnsRes, historyRes, floatRes, profileRes, bankRes] = await Promise.all([
         fetchRiderWallet().catch(() => null),
         fetchRiderTransactions().catch(() => []),
         fetchRiderHistory().catch(() => []),
         apiGetJson<any>("/api/rider/floating-cash").catch(() => null),
         fetchRiderProfile().catch(() => null),
+        apiGetJson<any>("/api/rider/bank").catch(() => null),
       ]);
 
       if (walletRes) {
@@ -150,6 +158,9 @@ export function RiderWalletScreen() {
       }
       if (profileRes) {
         setProfile(profileRes);
+      }
+      if (bankRes) {
+        setBankInfo(bankRes);
       }
 
       setLoading(false);
@@ -325,11 +336,22 @@ export function RiderWalletScreen() {
   const lifetimeEarned = Number(wallet?.lifetimeEarnings ?? 0);
   const totalWithdrawn = Number(wallet?.totalWithdrawn ?? 0);
 
-  const bankName = profile?.bankName || wallet?.bankName || "HDFC Bank";
+  const bankName = String(bankInfo?.bankName || profile?.bankName || wallet?.bankName || "").trim();
+  const rawAccountNumber = String(bankInfo?.accountNumber || profile?.accountNumber || wallet?.accountNumber || "").trim();
+  const accountDigits = rawAccountNumber.replace(/\D/g, "");
   const bankLast4 =
     profile?.accountLast4 ||
-    (profile?.accountNumber ? profile.accountNumber.slice(-4) : wallet?.accountLast4 || "4821");
-  const bankIfsc = profile?.ifsc || wallet?.ifsc || "";
+    wallet?.accountLast4 ||
+    wallet?.bankAccountLast4 ||
+    (accountDigits.length >= 4 ? accountDigits.slice(-4) : "");
+  const bankIfsc = String(bankInfo?.ifsc || profile?.ifsc || wallet?.ifsc || "").trim();
+  const bankSummaryLabel = bankName
+    ? bankLast4
+      ? `${bankName} · •••• ${bankLast4}`
+      : bankName
+    : bankLast4
+    ? `${t("Bank Account")} · •••• ${bankLast4}`
+    : t("No Bank Account Linked");
 
   const codLimitPercent = Math.min(
     100,
@@ -470,7 +492,7 @@ export function RiderWalletScreen() {
                   ₹{availableBalance.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
                 <p className="text-[11px] font-semibold text-blue-900/75 mt-0.5">
-                  {bankName} · •••• {bankLast4}
+                  {bankSummaryLabel}
                 </p>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-white/95 border border-[#D2E3FC] text-[11px] font-extrabold text-emerald-700 shrink-0">
@@ -758,7 +780,7 @@ export function RiderWalletScreen() {
               <div>
                 <span className="text-xs font-extrabold text-zinc-950 block">{t("Registered Bank Details")}</span>
                 <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
-                  {bankName} •••• {bankLast4} · {t("Tap to view or update")}
+                  {bankSummaryLabel} · {t("Tap to view or update")}
                 </span>
               </div>
               <ChevronRight className="size-4 text-zinc-400" />
@@ -972,7 +994,7 @@ export function RiderWalletScreen() {
               <div>
                 <h3 className="text-base font-extrabold text-zinc-950">{t("Payout Statement")}</h3>
                 <p className="text-[11px] text-zinc-500 font-medium">
-                  {filteredTransactions.length} {t("Transactions")} · {bankName} •••• {bankLast4}
+                  {filteredTransactions.length} {t("Transactions")} · {bankSummaryLabel}
                 </p>
               </div>
               <button
