@@ -7642,3 +7642,13 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `npm run build` (`partner-frontend`): exited 0 (`✓ 2157 modules transformed`).
   - `npm run build` (`customer-frontend`): exited 0 (`✓ 2170 modules transformed`).
 - **Commit Hash:** `a2bf6aba`
+
+### 2026-12-07 — QuickPress Captain Release APK & AAB v1.0.14 (`versionCode 13`)
+- **Modified Files (`6959a58d`):**
+  - `rider-frontend/package.json`, `rider-frontend/android/app/build.gradle`: Bumped release version to `versionName "1.0.14"`, `versionCode 13`.
+- **Build & Verification:**
+  - `NITRO_PRESET=node-server npm run build` (`rider-frontend`): `✓ 2118 modules transformed`, static native shell `.output/public/index.html` generated (`7190` bytes) and synced via `npx cap sync android`.
+  - `./gradlew clean assembleRelease bundleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 1m 39s`.
+  - `zipalign -c -v 4` OK; `apksigner verify --verbose` verified v2+v3 (`Number of signers: 1`).
+  - Release binaries mirrored to `apks/QuickPress-Captain.apk`, `apks/QuickPress-Captain.aab`, and `website/public/apks/QuickPress-Captain.apk` (`18M` each).
+- **Commit Hash:** `6959a58d`
