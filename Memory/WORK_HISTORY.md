@@ -1,5 +1,33 @@
 # QuickPress — Engineering Work History
 
+## Session: December 7, 2026 (Part 145)
+
+### Complete Rider Screen-by-Screen Logic & End-to-End Wiring (Commit `cb4e7dc9`)
+
+1. **Auth, OTP, Dashboard Hub & Online Map Fixes:**
+   - Wired `RiderOtpScreen.tsx` verified post-login routing via `hasCompletedCaptainPermissions()` (`-> /dashboard` when already granted).
+   - Passed `onOpenRateCard={() => setIsRateCardOpen(true)}` from `RiderDashboardScreen.tsx` to both `CaptainHomeOfflineScreen.tsx` and `CaptainOnlineMapView.tsx`, eliminating all broken `/rate-card` 404 routes.
+   - Wired `CaptainTopBar` Location Pin (`onOpenLocation`) in `RiderDashboardScreen.tsx` (recenter live map when online, GPS readiness check when offline) and standardized all Language entry points (`RiderDashboardScreen`, `CaptainHomeOfflineScreen`, `CaptainOnlineMapView`, `RiderMenuScreen`) to `/language`.
+   - Replaced client-only `"₹10 bonus added"` fake scratch card toast in `CaptainOnlineMapView.tsx` with real `/incentives` navigation.
+
+2. **Orders `"Go To"`, Menu Real State, Wallet, Notifications & History Wiring:**
+   - Switched `CaptainOnlineMapView.tsx` and `RiderOrdersScreen.tsx` `"Go To"` pill to real `<CaptainRouteBookingModal />` backed by `/api/rider/route-booking`.
+   - Removed fake fallback seeds (`CAP-7821`, `₹150`/`₹235`/`₹735`) from `RiderMenuScreen.tsx`.
+   - Wired `RiderWalletScreen.tsx` `"Registered Bank Details"` row -> `/profile` and completed `RiderNotificationsScreen.tsx` deep-linking (`orders`, `payment`, `incentives`, `help?tab=my-tickets`, `guidelines`, `verification`).
+   - Added `"Raise Trip Support Ticket"` action (`-> /help?tab=ticket&category=trip`) in `RiderHistoryScreen.tsx` and eliminated remaining `✓` ticks in `RiderWalletScreen.tsx`, `RiderProfileScreen.tsx`, and `CaptainTripDetailView.tsx`.
+
+3. **Backend Onboarding Persistence & Web/Native Permissions (`backend-python/app/api/rider.py`, `captain-device-opt.ts`, `routes/guidelines.tsx`):**
+   - Persisted `firstName`, `lastName`, `fatherName`, and `vehicleSidePhoto` in `rider_onboarding()` and returned them alongside `address` and `state` in `/rider/verification-status` `draftData`.
+   - Added web acknowledgement fallback (`qp_rider_overlay_web_ack`, `qp_rider_battery_web_ack`) in `captain-device-opt.ts` while preserving native Android bridge checks, and aligned `routes/guidelines.tsx` support CTA -> `/help`.
+
+4. **Verification:**
+   - Static route & hash check: `BROKEN_ROUTES_OR_HASH: NONE_ALL_CLEAN`.
+   - Tick scan across all wired files: `ZERO_TICKS_CLEAN`.
+   - Backend syntax (`python3 -m py_compile backend-python/app/api/rider.py`): `RIDER_PY_SYNTAX_OK`.
+   - `rider-frontend` `npm run build` (`vite build` + Nitro SSR, `2,118` modules): succeeded (`built in 1.61s`).
+
+---
+
 ## Session: December 7, 2026 (Part 144)
 
 ### Rider Onboarding, KYC, Agreement, Permissions & Guidelines Upgrade (Commit `f759929f`)
