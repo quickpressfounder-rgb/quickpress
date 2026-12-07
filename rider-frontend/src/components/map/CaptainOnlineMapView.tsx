@@ -32,7 +32,7 @@ import { toast } from "sonner";
 import { CaptainStoryModal } from "../home/CaptainStoryModal";
 import { CaptainStoryStrip } from "../home/CaptainStoryStrip";
 import { CaptainSurgeAreaModal } from "./CaptainSurgeAreaModal";
-import { CaptainGoToAreaModal } from "./CaptainGoToAreaModal";
+import { CaptainRouteBookingModal } from "../navigation/CaptainRouteBookingModal";
 import {
   fetchSurgeZones,
   type SurgeHotspotData,
@@ -55,6 +55,7 @@ interface CaptainOnlineMapViewProps {
   onRecenter?: () => void;
   onOpenWorkZoneInfo?: () => void;
   onOpenOrders?: () => void;
+  onOpenRateCard?: () => void;
 }
 
 export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
@@ -66,6 +67,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
   onRecenter,
   onOpenWorkZoneInfo,
   onOpenOrders,
+  onOpenRateCard,
 }) => {
   const navigate = useNavigate();
   const { t } = useLanguage();
@@ -418,7 +420,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               type="button"
               onClick={() => {
                 triggerHaptic(20);
-                navigate({ to: "/profile", hash: "language" });
+                navigate({ to: "/language" });
               }}
               className="flex items-center justify-center w-[86px] h-[52px] rounded-[18px] bg-[#F4F6F8] hover:bg-zinc-200/70 active:scale-95 transition-all cursor-pointer border border-zinc-200/60 shrink-0"
               aria-label={t("Change Language")}
@@ -431,7 +433,11 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               type="button"
               onClick={() => {
                 triggerHaptic(20);
-                navigate({ to: "/rate-card" as any });
+                if (onOpenRateCard) {
+                  onOpenRateCard();
+                } else {
+                  navigate({ to: "/wallet" });
+                }
               }}
               className="flex items-center gap-3 px-3.5 h-[52px] rounded-[18px] bg-[#F4F6F8] hover:bg-zinc-200/70 active:scale-95 transition-all cursor-pointer border border-zinc-200/60 flex-1 min-w-0"
               aria-label={t("Rate Card")}
@@ -507,7 +513,11 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic(20);
-                    navigate({ to: "/rate-card" as any });
+                    if (onOpenRateCard) {
+                      onOpenRateCard();
+                    } else {
+                      navigate({ to: "/wallet" });
+                    }
                   }}
                   className="flex items-center gap-3 p-3 rounded-2xl border border-zinc-200/80 bg-zinc-50 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer text-left"
                 >
@@ -601,7 +611,6 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               onClick={() => {
                 triggerHaptic([40, 80, 120]);
                 setRewardScratched(true);
-                toast.success(t("₹10 Captain Bonus added to your wallet!"));
               }}
               className={`p-6 rounded-2xl cursor-pointer transition-all border-2 ${
                 rewardScratched
@@ -613,19 +622,21 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                 <div className="space-y-2">
                   <div className="size-12 rounded-xl bg-amber-100 flex items-center justify-center text-amber-600 font-black text-lg mx-auto">QP</div>
                   <p className="text-sm font-black text-amber-300 uppercase">
-                    {t("Tap to Scratch & Reveal")}
+                    {t("Tap to Reveal Offer")}
                   </p>
                   <p className="text-[10px] text-white/70">
-                    {t("Guaranteed instant cash reward for active duty!")}
+                    {t("Check live daily milestone rewards & quest bonuses")}
                   </p>
                 </div>
               ) : (
                 <div className="space-y-1 animate-in zoom-in-75 duration-200">
                   <div className="size-12 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 font-black text-lg mx-auto">₹</div>
-                  <p className="text-xs font-bold text-amber-800">{t("You Won!")}</p>
-                  <p className="text-3xl font-black text-zinc-950">{t("₹10 Cash")}</p>
+                  <p className="text-xs font-bold text-amber-800">{t("Milestone Quest Bonus")}</p>
+                  <p className="text-2xl font-black text-zinc-950">
+                    ₹{banners[0]?.rewardAmount || 10}+ {t("Per Goal")}
+                  </p>
                   <p className="text-[10px] text-emerald-700 font-bold">
-                    {t("✓ Credited to QuickPress Wallet")}
+                    {t("Complete active quests to claim directly to wallet")}
                   </p>
                 </div>
               )}
@@ -636,11 +647,11 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
               onClick={() => {
                 setShowRewardModal(false);
                 setRewardScratched(false);
-                navigate({ to: "/wallet" });
+                navigate({ to: "/incentives" });
               }}
               className="w-full py-3 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs transition-all cursor-pointer shadow-md"
             >
-              {t("Go to Wallet ➔")}
+              {t("View Live Quests & Claim")}
             </button>
           </div>
         </div>
@@ -653,12 +664,11 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
         currentCoords={currentCoords}
       />
 
-      {/* 8. GO TO AREA MODAL (Video 00:31 Match) */}
-      <CaptainGoToAreaModal
+      {/* 8. ROUTE BOOKING ("GO TO") MODAL */}
+      <CaptainRouteBookingModal
         isOpen={isGoToModalOpen}
         onClose={() => setIsGoToModalOpen(false)}
-        isActive={isGoToActive}
-        onToggleActive={setIsGoToActive}
+        onStateChange={(st) => setIsGoToActive(Boolean(st?.isActive))}
       />
 
       {/* 9. FULL ORDER / TRIP DETAIL VIEW MODAL */}

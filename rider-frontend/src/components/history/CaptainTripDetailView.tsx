@@ -215,7 +215,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
             <ArrowLeft className="size-5 stroke-[2.2]" />
           </button>
           <div className="min-w-0">
-            <h1 className="font-mono text-base font-extrabold tracking-tight text-zinc-950 truncate">
+            <h1 className="text-base font-extrabold tracking-tight text-zinc-950 tabular-nums truncate">
               #{orderIdDisplay}
             </h1>
             <p className="text-[11px] font-semibold text-zinc-500 truncate">
@@ -496,7 +496,7 @@ export const CaptainTripDetailView: React.FC<CaptainTripDetailViewProps> = ({
                   : "bg-amber-50 text-amber-700 border-amber-200"
               }`}
             >
-              {hasReviewed ? t("Review Submitted ✓") : t("Feedback Pending")}
+              {hasReviewed ? t("Review Submitted") : t("Feedback Pending")}
             </span>
           </div>
 

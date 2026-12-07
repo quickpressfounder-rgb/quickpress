@@ -82,9 +82,9 @@ export function RiderMenuScreen() {
       const cachedBalance = localStorage.getItem("qp_wallet_balance");
       if (cachedEarnings || cachedBalance) {
         setWallet({
-          todayEarned: cachedEarnings ? parseFloat(cachedEarnings) : 150,
-          balance: cachedBalance ? parseFloat(cachedBalance) : 235,
-          lifetimeEarnings: 735,
+          todayEarned: cachedEarnings ? parseFloat(cachedEarnings) || 0 : 0,
+          balance: cachedBalance ? parseFloat(cachedBalance) || 0 : 0,
+          lifetimeEarnings: 0,
         });
       }
 
@@ -163,15 +163,20 @@ export function RiderMenuScreen() {
     profile?.name ||
     session?.name ||
     (typeof window !== "undefined" ? localStorage.getItem("qp_rider_name") : null) ||
-    "Kasganj Captain";
+    t("Captain");
 
-  const captainId = profile?.id || session?.userId || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : null) || "CAP-7821";
-  const captainPhone = profile?.phone || session?.phone || "+91 98765 43210";
+  const captainId =
+    profile?.id ||
+    (session as any)?.riderId ||
+    session?.userId ||
+    (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : null) ||
+    "";
+  const captainPhone = profile?.phone || session?.phone || "";
   const photoUrl = profile?.profilePhoto || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_profile_photo") : null);
 
-  const todayEarned = Number(wallet?.todayEarned ?? 150).toFixed(0);
-  const walletBalance = Number(wallet?.balance ?? 235).toFixed(2);
-  const lifetimeTotal = Number(wallet?.lifetimeEarnings ?? 735).toFixed(2);
+  const todayEarned = Number(wallet?.todayEarned ?? 0).toFixed(0);
+  const walletBalance = Number(wallet?.balance ?? 0).toFixed(2);
+  const lifetimeTotal = Number(wallet?.lifetimeEarnings ?? 0).toFixed(2);
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-zinc-900 select-none font-sans pb-32">
@@ -260,8 +265,8 @@ export function RiderMenuScreen() {
                 <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
               </div>
 
-              <p className="text-[11px] font-semibold text-zinc-500 mt-0.5 font-mono tabular-nums truncate">
-                {formatCaptainId(captainId)} · {captainPhone}
+              <p className="text-[11px] font-semibold text-zinc-500 mt-0.5 tabular-nums truncate">
+                {captainId ? `${formatCaptainId(captainId)}${captainPhone ? ` · ${captainPhone}` : ""}` : captainPhone}
               </p>
             </div>
           </div>
@@ -528,14 +533,13 @@ export function RiderMenuScreen() {
 
         {/* CARD GROUP 4: SUPPORT & LOGOUT */}
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          {/* Row 1: Language (Inline Expandable Switcher) */}
+          {/* Row 1: Language (Opens dedicated /language page) */}
           <button
             type="button"
             onClick={() => {
               triggerHaptic(20);
-              setIsLanguageOpen((prev) => !prev);
+              navigate({ to: "/language" });
             }}
-            aria-expanded={isLanguageOpen}
             className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -552,15 +556,9 @@ export function RiderMenuScreen() {
               </span>
             </div>
             <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 shrink-0">
-              {isLanguageOpen ? t("Close") : t("common.change", "Change")}
+              {t("common.change", "Change")}
             </span>
           </button>
-
-          {isLanguageOpen && (
-            <div className="px-3 pb-3 pt-1 border-t border-slate-100 animate-in fade-in slide-in-from-top-1 duration-200">
-              <RiderLanguageSettingsCard id="menu-language-settings" compact />
-            </div>
-          )}
 
           <div className="border-t border-slate-100 mx-4" />
 

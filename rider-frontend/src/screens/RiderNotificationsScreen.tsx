@@ -86,10 +86,19 @@ export const RiderNotificationsScreen: React.FC = () => {
       markRiderNotificationRead(item.id).catch(() => {});
     }
 
-    if (item.orderId) {
+    const txt = `${item.title || ""} ${item.message || ""}`.toLowerCase();
+    if (item.orderId || item.kind === "new-order" || item.kind === "pickup-reminder" || item.kind === "delivery-reminder") {
       navigate({ to: "/orders" });
-    } else if (item.kind === "payment") {
+    } else if (item.kind === "payment" || txt.includes("payout") || txt.includes("wallet") || txt.includes("cod")) {
       navigate({ to: "/wallet" });
+    } else if (txt.includes("incentive") || txt.includes("bonus") || txt.includes("quest") || txt.includes("leaderboard")) {
+      navigate({ to: "/incentives" });
+    } else if (txt.includes("ticket") || txt.includes("support") || txt.includes("help")) {
+      navigate({ to: "/help", search: { tab: "my-tickets" } as any });
+    } else if (txt.includes("guideline") || txt.includes("sop") || txt.includes("policy")) {
+      navigate({ to: "/guidelines" });
+    } else if (txt.includes("kyc") || txt.includes("verification") || txt.includes("agreement")) {
+      navigate({ to: "/verification" });
     }
   };
 

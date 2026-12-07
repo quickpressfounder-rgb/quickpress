@@ -41,6 +41,7 @@ import { riderLocationEngine } from "../lib/rider-location-service";
 import {
   bringAppToFront,
   canDrawOverlays,
+  hasCompletedCaptainPermissions,
   isBackgroundLocationGranted,
   isBatteryOptimizationIgnored,
   isNativeAndroidApp,
@@ -317,11 +318,9 @@ export function RiderDashboardScreen() {
   }, [isOnline]);
 
   // Permissions Gate: After login/registration, captain is guided to permissions page once.
-  // Once allowed, do not re-open permissions page repeatedly from inside the app.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const alreadyAllowed = localStorage.getItem("qp_captain_permissions_allowed") === "1";
-    if (alreadyAllowed) return;
+    if (hasCompletedCaptainPermissions()) return;
 
     if (isNativeAndroidApp()) {
       const bgOk = isBackgroundLocationGranted();
@@ -378,7 +377,7 @@ export function RiderDashboardScreen() {
         }}
         onOpenLanguage={() => {
           setIsDrawerOpen(false);
-          navigate({ to: "/profile", hash: "language" });
+          navigate({ to: "/language" });
         }}
         onOpenOnboarding={() => {
           setIsDrawerOpen(false);
@@ -396,6 +395,23 @@ export function RiderDashboardScreen() {
         }}
         onOpenNotifications={() => navigate({ to: "/notifications" })}
         onOpenEarnings={() => navigate({ to: "/wallet" })}
+        onOpenLocation={() => {
+          triggerHaptic(20);
+          if (isOnline) {
+            window.dispatchEvent(new CustomEvent("qp:recenter_rider_map"));
+            toast.success(t("Map centered on your live GPS location"));
+          } else {
+            riderLocationEngine.start?.();
+            toast.info(
+              currentCoords
+                ? t("GPS Ready ({lat}, {lng})", {
+                    lat: currentCoords.lat.toFixed(3),
+                    lng: currentCoords.lng.toFixed(3),
+                  })
+                : t("Go ON DUTY to start live zone radar")
+            );
+          }
+        }}
         onOpenRateCard={() => setIsRateCardOpen(true)}
         todayEarnings={todayEarnings}
         walletBalance={walletBalance}
@@ -413,6 +429,7 @@ export function RiderDashboardScreen() {
           captainName={captainName}
           onGoOnline={() => handleToggleDuty(true)}
           onOpenReferralModal={() => setIsReferralModalOpen(true)}
+          onOpenRateCard={() => setIsRateCardOpen(true)}
         />
       ) : (
         // Online Rapido Captain Full-Bleed Map View
@@ -423,6 +440,7 @@ export function RiderDashboardScreen() {
           captainName={captainName}
           pendingOrdersCount={pendingOrdersCount}
           onOpenOrders={() => navigate({ to: "/orders" })}
+          onOpenRateCard={() => setIsRateCardOpen(true)}
           onRecenter={() => {
             window.dispatchEvent(new CustomEvent("qp:recenter_rider_map"));
           }}

@@ -640,7 +640,7 @@ export function RiderProfileScreen() {
             </div>
             <div className="p-1">
               <p className="text-[10px] font-bold text-zinc-400">{t("profile.kycStatus", "KYC Status")}</p>
-              <p className="text-xs font-black text-emerald-600 mt-1">{t("profile.verified", "Verified ✓")}</p>
+              <p className="text-xs font-black text-emerald-600 mt-1">{t("profile.verified", "Verified")}</p>
             </div>
           </div>
         </div>
@@ -916,7 +916,7 @@ export function RiderProfileScreen() {
                                   : "bg-rose-100 text-rose-800"
                                 }`}
                             >
-                              {trip.outcome === "completed" ? t("Completed ✓") : t("Cancelled")}
+                              {trip.outcome === "completed" ? t("Completed") : t("Cancelled")}
                             </span>
                           </div>
                           <p className="text-[10px] text-zinc-500 font-semibold truncate mt-0.5">
@@ -1183,7 +1183,7 @@ export function RiderProfileScreen() {
                 <h3 className="text-lg font-black text-zinc-950">{fullName}</h3>
                 <p className="text-xs font-mono font-bold text-zinc-600 mt-0.5">{t("ID")}: {formatCaptainId(riderId)}</p>
                 <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 inline-block px-3 py-0.5 rounded-full mt-1.5 shadow-2xs">
-                  {t("✓ Verified QuickPress Captain")}
+                  {t("Verified QuickPress Captain")}
                 </p>
               </div>
 
@@ -1202,7 +1202,7 @@ export function RiderProfileScreen() {
                   <span className="text-zinc-500 font-medium">{t("Duty Status:")}</span>
                   <span className="font-bold text-emerald-600 flex items-center gap-1">
                     <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>{t("Active Duty Captain ✓")}</span>
+                    <span>{t("Active Duty Captain")}</span>
                   </span>
                 </div>
               </div>

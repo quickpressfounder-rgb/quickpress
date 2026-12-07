@@ -23,7 +23,7 @@ function CaptainGuidelinesRoute() {
   return (
     <CaptainGuidelinesScreen
       onBack={() => navigate({ to: "/profile" })}
-      onOpenSupport={() => navigate({ to: "/support" })}
+      onOpenSupport={() => navigate({ to: "/help" })}
     />
   );
 }

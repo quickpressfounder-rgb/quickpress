@@ -182,7 +182,7 @@ export function RiderHistoryScreen() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="font-mono text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full tabular-nums">
+            <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full tabular-nums">
               {completedOrdersCount} {t("Trips")} · ₹{orderEarnings.toFixed(0)}
             </span>
 
@@ -458,6 +458,27 @@ export function RiderHistoryScreen() {
                 </div>
                 <ChevronRight className="size-4 text-zinc-400" />
               </a>
+
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(20);
+                  setIsHelpOpen(false);
+                  navigate({ to: "/help", search: { tab: "ticket", category: "trip" } as any });
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-[#E8F0FE] hover:bg-blue-100/80 border border-[#D2E3FC] transition-all text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="size-8 rounded-xl bg-white text-blue-700 flex items-center justify-center border border-[#D2E3FC] shrink-0">
+                    <Headphones className="size-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-zinc-950">{t("Raise Trip Support Ticket")}</p>
+                    <p className="text-[10px] text-blue-900/75 font-medium">{t("Report issue & chat with Admin desk")}</p>
+                  </div>
+                </div>
+                <ChevronRight className="size-4 text-blue-700" />
+              </button>
             </div>
 
             <button

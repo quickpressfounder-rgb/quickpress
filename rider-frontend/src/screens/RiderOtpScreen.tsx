@@ -10,6 +10,7 @@ import { isRiderApproved, isRiderOnboarded } from "../lib/auth-guard";
 import { QuickPressLogo } from "../components/common/QuickPressLogo";
 import { useLanguage } from "../lib/i18n";
 import { triggerHaptic } from "../lib/captain-audio";
+import { hasCompletedCaptainPermissions } from "../lib/captain-device-opt";
 
 export function RiderOtpScreen() {
   const navigate = useNavigate();
@@ -126,7 +127,10 @@ export function RiderOtpScreen() {
       } else if (!sessionResult.isVerified) {
         navigate({ to: "/verification", replace: true });
       } else {
-        navigate({ to: "/permissions", replace: true });
+        navigate({
+          to: hasCompletedCaptainPermissions() ? "/dashboard" : "/permissions",
+          replace: true,
+        });
       }
     } catch (err: any) {
       setIsInvalid(true);

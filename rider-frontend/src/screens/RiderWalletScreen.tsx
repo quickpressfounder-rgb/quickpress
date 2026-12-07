@@ -355,7 +355,7 @@ export function RiderWalletScreen() {
     a.download = `quickpress-captain-statement-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success(t("Statement exported as CSV ✓"));
+    toast.success(t("Statement exported as CSV"));
   };
 
   return (
@@ -749,20 +749,14 @@ export function RiderWalletScreen() {
               type="button"
               onClick={() => {
                 triggerHaptic(20);
-                toast.info(
-                  t("Linked Bank: {bank} •••• {last4} ({ifsc})", {
-                    bank: bankName,
-                    last4: bankLast4,
-                    ifsc: bankIfsc || "Verified",
-                  })
-                );
+                navigate({ to: "/profile" });
               }}
               className="w-full flex items-center justify-between p-3.5 hover:bg-zinc-50 text-left cursor-pointer"
             >
               <div>
                 <span className="text-xs font-extrabold text-zinc-950 block">{t("Registered Bank Details")}</span>
-                <span className="font-mono text-[11px] text-zinc-500">
-                  {bankName} •••• {bankLast4}
+                <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
+                  {bankName} •••• {bankLast4} · {t("Tap to view or update")}
                 </span>
               </div>
               <ChevronRight className="size-4 text-zinc-400" />
@@ -1228,7 +1222,7 @@ export function RiderWalletScreen() {
                     : "bg-emerald-50 text-emerald-800 border-emerald-200"
                 }`}
               >
-                {selectedReceipt.status === "pending" ? t("Processing") : t("Settled & Reconciled ✓")}
+                {selectedReceipt.status === "pending" ? t("Processing") : t("Settled & Reconciled")}
               </span>
             </div>
 

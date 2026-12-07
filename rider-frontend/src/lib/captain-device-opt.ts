@@ -130,7 +130,7 @@ export function canDrawOverlays(): boolean {
       return false;
     }
   }
-  return false;
+  return window.localStorage.getItem("qp_rider_overlay_web_ack") === "true";
 }
 
 export function requestOverlayPermission(): void {
@@ -139,10 +139,14 @@ export function requestOverlayPermission(): void {
   if (bridge && typeof bridge.requestOverlayPermission === "function") {
     try {
       bridge.requestOverlayPermission();
+      return;
     } catch (err) {
       console.warn("[CaptainOpt] requestOverlayPermission error:", err);
     }
   }
+  try {
+    window.localStorage.setItem("qp_rider_overlay_web_ack", "true");
+  } catch {}
 }
 
 export function isBatteryOptimizationIgnored(): boolean {
@@ -155,7 +159,7 @@ export function isBatteryOptimizationIgnored(): boolean {
       return false;
     }
   }
-  return false;
+  return window.localStorage.getItem("qp_rider_battery_web_ack") === "true";
 }
 
 export function requestIgnoreBatteryOptimization(): void {
@@ -164,10 +168,14 @@ export function requestIgnoreBatteryOptimization(): void {
   if (bridge && typeof bridge.requestIgnoreBatteryOptimization === "function") {
     try {
       bridge.requestIgnoreBatteryOptimization();
+      return;
     } catch (err) {
       console.warn("[CaptainOpt] Battery opt request error:", err);
     }
   }
+  try {
+    window.localStorage.setItem("qp_rider_battery_web_ack", "true");
+  } catch {}
 }
 
 export function areNotificationsEnabled(): boolean {

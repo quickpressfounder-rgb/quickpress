@@ -20,6 +20,7 @@ import {
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import { RiderTripDetailModal } from "../components/trips/RiderTripDetailModal";
 import { SmartRouteBatchModal } from "../components/trips/SmartRouteBatchModal";
+import { CaptainRouteBookingModal } from "../components/navigation/CaptainRouteBookingModal";
 import {
   acceptRiderOrder,
   fetchRiderOffers,
@@ -149,6 +150,8 @@ export function RiderOrdersScreen() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedOfferForDetail, setSelectedOfferForDetail] = useState<OrderOfferItem | null>(null);
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+  const [isGoToModalOpen, setIsGoToModalOpen] = useState(false);
+  const [isGoToActive, setIsGoToActive] = useState(false);
   const [headerTab, setHeaderTab] = useState<OrdersHeaderTab>(() => {
     if (typeof window !== "undefined" && window.location.search.includes("tab=waiting")) {
       return "waiting";
@@ -1085,12 +1088,16 @@ export function RiderOrdersScreen() {
           type="button"
           onClick={() => {
             triggerHaptic(20);
-            toast.info(t("Set Preferred Destination: Receive rides on your route home"));
+            setIsGoToModalOpen(true);
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-zinc-50 border border-zinc-200/90 text-xs font-bold text-zinc-800 active:scale-95 transition-all cursor-pointer shrink-0"
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold active:scale-95 transition-all cursor-pointer shrink-0 ${
+            isGoToActive
+              ? "bg-blue-700 border-blue-700 text-white"
+              : "bg-white hover:bg-zinc-50 border-zinc-200/90 text-zinc-800"
+          }`}
         >
-          <MapPin className="size-3.5 fill-zinc-900 text-zinc-900" />
-          <span>{t("Go To")}</span>
+          <MapPin className={`size-3.5 ${isGoToActive ? "fill-white text-white" : "fill-zinc-900 text-zinc-900"}`} />
+          <span>{isGoToActive ? t("Go To Active") : t("Go To")}</span>
         </button>
 
         <button
@@ -1477,6 +1484,13 @@ export function RiderOrdersScreen() {
       <SmartRouteBatchModal
         isOpen={isBatchModalOpen}
         onClose={() => setIsBatchModalOpen(false)}
+      />
+
+      {/* Route Booking ("Go To" Preferred Destination) Modal */}
+      <CaptainRouteBookingModal
+        isOpen={isGoToModalOpen}
+        onClose={() => setIsGoToModalOpen(false)}
+        onStateChange={(st) => setIsGoToActive(Boolean(st?.isActive))}
       />
     </div>
   );

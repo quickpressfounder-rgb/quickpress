@@ -17,12 +17,14 @@ interface CaptainHomeOfflineScreenProps {
   onGoOnline: () => void;
   onOpenWorkZoneInfo?: () => void;
   onOpenReferralModal?: () => void;
+  onOpenRateCard?: () => void;
 }
 
 export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> = ({
   captainName = "Captain",
   onGoOnline,
   onOpenReferralModal,
+  onOpenRateCard,
 }) => {
   const navigate = useNavigate();
   const { t } = useLanguage();
@@ -195,7 +197,7 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
               type="button"
               onClick={() => {
                 triggerHaptic(20);
-                navigate({ to: "/profile", hash: "language" });
+                navigate({ to: "/language" });
               }}
               className="flex items-center justify-center w-[86px] h-[52px] rounded-[18px] bg-[#F4F6F8] hover:bg-zinc-200/70 active:scale-95 transition-all cursor-pointer border border-zinc-200/60 shrink-0"
               aria-label={t("Change Language")}
@@ -231,7 +233,11 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
                   type="button"
                   onClick={() => {
                     triggerHaptic(20);
-                    navigate({ to: "/rate-card" as any });
+                    if (onOpenRateCard) {
+                      onOpenRateCard();
+                    } else {
+                      navigate({ to: "/wallet" });
+                    }
                   }}
                   className="flex items-center gap-3 p-3 rounded-2xl border border-zinc-200/80 bg-zinc-50 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer text-left"
                 >
@@ -248,7 +254,7 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
                   type="button"
                   onClick={() => {
                     triggerHaptic(20);
-                    navigate({ to: "/support" as any });
+                    navigate({ to: "/help" });
                   }}
                   className="flex items-center gap-3 p-3 rounded-2xl border border-zinc-200/80 bg-zinc-50 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer text-left"
                 >
