@@ -7501,3 +7501,16 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `node scripts/verify-i18n.mjs`: `ALL 10 LOCALES VERIFIED SUCCESSFULLY` (`2523` keys/locale, `2318` used, `missingInEn=0`).
   - `NITRO_PRESET=node-server npm run build` + `npx cap sync android` + `./gradlew clean assembleRelease`: `zipalign -c -v 4` OK, `apksigner verify` v2+v3 verified (`versionCode 9`, `versionName 1.0.10`), mirrored to `apks/QuickPress-Captain.apk` and `website/public/apks/QuickPress-Captain.apk`.
 - **Commit Hash:** `fef2a4b1`
+
+### 2026-12-07 — Rider App-Wide Single Font (`Manrope`) & Earnings/Growth Pro Upgrade: Analytics Pro, Incentives Pro & City Leaderboard Pro (APK v1.0.11)
+- **Modified Files:**
+  - `rider-frontend/src/styles.css`, `rider-frontend/src/shared/styles/theme.css`, `rider-frontend/src/routes/__root.tsx` (removed `JetBrains Mono` CSS imports and Google Font stylesheet link; unified `--font-mono` cleanly onto `--font-sans` so the entire Rider app uses strictly ONE `Manrope` typography with `tabular-nums` alignment)
+  - `rider-frontend/src/screens/RiderAnalyticsScreen.tsx` (sky-blue `#E8F0FE` hero with SVG circular Captain Efficiency Score ring, Avg/Trip & Per-KM Yield metrics, Daily Goal progress & modal persisted via `qp_captain_daily_goal`, dual-metric interactive trend bar chart with `₹ Pay | Trips` toggle & tap-to-inspect point detail, segmented Gross Payout Mix ratio bar, and Performance Badges; removed purple promo box)
+  - `rider-frontend/src/screens/RiderIncentivesScreen.tsx` (sky-blue master target stepper hero across dynamic milestone slabs, fixed `claimRiderIncentive` response handling (`res.ok` + `res.reward`), Flash Quests & Live Surge Zones view, Weekly Duty Streak check-in grid, and Pro Income Simulator with Daily Rides + Working Days/Week + Peak Surge toggle)
+  - `rider-frontend/src/screens/RiderLeaderboardScreen.tsx` (sky-blue rank & podium-gap progress hero, cleaned Top-3 Olympic Podium with Crown SVG, fixed missing rank label in All Ranked Captains rows, clickable `You vs Captain` Head-to-Head Comparison modal, and Weekly Prize Pool rules modal; removed purple promo banner)
+  - `rider-frontend/src/routes/help.tsx` (made optional `validateSearch` params properly optional for parameterless `/help` navigation), `rider-frontend/src/lib/i18n/locales/*.ts` (20 new keys translated across all 10 locales), `rider-frontend/package.json`, `rider-frontend/android/app/build.gradle` (bumped to `versionCode 10`, `versionName "1.0.11"`)
+- **Verification & Build:**
+  - `npx tsc --noEmit -p tsconfig.typecheck.json`: 0 errors across `RiderAnalyticsScreen.tsx`, `RiderIncentivesScreen.tsx`, and `RiderLeaderboardScreen.tsx`.
+  - `node scripts/verify-i18n.mjs`: `ALL 10 LOCALES VERIFIED SUCCESSFULLY` (`2543` keys/locale, `2308` used, `missingInEn=0`).
+  - `NITRO_PRESET=node-server npm run build` + `npx cap sync android` + `./gradlew clean assembleRelease`: `zipalign -c -v 4` OK, `apksigner verify` v2+v3 verified (`versionCode 10`, `versionName 1.0.11`), mirrored to `apks/QuickPress-Captain.apk` and `website/public/apks/QuickPress-Captain.apk`.
+- **Commit Hash:** `4c9a5f80`
