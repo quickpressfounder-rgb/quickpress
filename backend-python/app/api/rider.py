@@ -3337,8 +3337,10 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
         rider_id = user.id or ""
     if not rider_id:
         return []
-    from app.services.smart_2ride_engine import RIDE_ASSIGNMENTS_COLLECTION, RIDES_COLLECTION
+    from app.services.smart_2ride_engine import smart_2ride_engine, RIDE_ASSIGNMENTS_COLLECTION, RIDES_COLLECTION
     from app.services.rider_dispatch import OFFERS_COLLECTION
+    from app.services.zomato_dispatch_engine import zomato_dispatch_engine
+    import asyncio
     now_iso = datetime.now(timezone.utc).isoformat()
 
     possible_rider_ids = {rider_id, getattr(user, "id", ""), str(getattr(user, "id", ""))}
@@ -3346,9 +3348,13 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
     from app.services.smart_2ride_engine import normalize_city_name, is_city_match, extract_clean_city
     rider_city_norm = "kasganj"
     rider_pincodes = set()
+    rider_is_online = False
     try:
         profile = await rider_profile_repository.get(rider_id)
         if profile:
+            rider_is_online = bool(profile.get("isOnline") or profile.get("is_available"))
+            if profile.get("isSuspended") or profile.get("isBlocked") or str(profile.get("status") or "").lower() in ("suspended", "blocked", "banned", "inactive"):
+                return []
             for k in ("_id", "riderId", "userId", "phone", "mobile"):
                 val = profile.get(k)
                 if val:
@@ -3363,7 +3369,7 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
     except Exception:
         pass
     possible_rider_ids.discard("")
-    
+
     offers = await database.find_many(
         RIDE_ASSIGNMENTS_COLLECTION,
         {"riderId": {"$in": list(possible_rider_ids)}, "status": "pending"},
@@ -3374,121 +3380,76 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
     )
     all_raw = list(offers) + list(alt_offers)
 
-    # Check active rides in SEARCHING_RIDER or OFFER_SENT state in Captain's operational area
-    open_rides = await database.find_many(
-        RIDES_COLLECTION,
-        {"status": {"$in": ["SEARCHING_RIDER", "OFFER_SENT", "NO_RIDER_FOUND"]}}
+    # Track offers explicitly declined/rejected by this captain so they never re-ring on poll
+    rejected_docs = await database.find_many(
+        RIDE_ASSIGNMENTS_COLLECTION,
+        {"riderId": {"$in": list(possible_rider_ids)}, "status": {"$in": ["rejected", "declined"]}},
     )
-    for r in open_rides:
-        attempted = list(r.get("attemptedRiderIds") or [])
-        not_attempted = not any(pid in attempted for pid in possible_rider_ids)
-        if not_attempted:
+    rejected_order_ids = {str(d.get("orderId")) for d in rejected_docs if d.get("orderId")}
+    rejected_ride_ids = {str(d.get("rideId")) for d in rejected_docs if d.get("rideId")}
+
+    # Active pending offers across all rides (enforces Zomato Wave exclusivity on polling!)
+    active_pending_all = await database.find_many(RIDE_ASSIGNMENTS_COLLECTION, {"status": "pending"})
+    rides_with_active_wave = {str(d.get("rideId")) for d in active_pending_all if d.get("rideId")}
+    orders_with_active_wave = {str(d.get("orderId")) for d in active_pending_all if d.get("orderId")}
+
+    # Collect known rides to avoid bypassing Zomato wave windows during fallback recovery
+    all_open_or_recent_rides = await database.find_many(
+        RIDES_COLLECTION,
+        {"status": {"$in": ["SEARCHING_RIDER", "OFFER_SENT", "NO_RIDER_FOUND"]}},
+    )
+    known_ride_order_ids = {str(r.get("orderId")) for r in all_open_or_recent_rides if r.get("orderId")}
+
+    if rider_is_online:
+        for r in all_open_or_recent_rides:
+            rid_str = str(r.get("_id") or "")
+            ord_str = str(r.get("orderId") or "")
+            if rid_str in rejected_ride_ids or ord_str in rejected_order_ids:
+                continue
+            # Do NOT leak offers to outer riders while an active Zomato concentric wave is running for this ride
+            if zomato_dispatch_engine.is_dispatch_active(rid_str) or rid_str in rides_with_active_wave or ord_str in orders_with_active_wave:
+                continue
+            attempted = [str(a) for a in (r.get("attemptedRiderIds") or [])]
+            if any(pid in attempted for pid in possible_rider_ids):
+                continue
             r_city_raw = str(r.get("city") or (r.get("pickupLocation") or {}).get("city") or "").strip()
-            if not r_city_raw:
-                ord_for_r = await database.find_one("customer_orders", {"_id": r.get("orderId")})
+            if not r_city_raw and ord_str:
+                ord_for_r = await database.find_one("customer_orders", {"_id": ord_str})
                 if ord_for_r:
                     r_city_raw = str((ord_for_r.get("address") or {}).get("city") or ord_for_r.get("city") or "")
             norm_r_city = extract_clean_city(r_city_raw) or normalize_city_name(r_city_raw or "Kasganj")
             if not is_city_match(rider_city_norm, norm_r_city, r_city_raw):
                 continue
+            # Kick off wave dispatch rather than fabricating raw offers outside wave order
+            asyncio.create_task(smart_2ride_engine.dispatch_next_offer(rid_str))
 
-            p_loc = r.get("pickupLocation") or {}
-            d_loc = r.get("dropLocation") or {}
-            created_at = r.get("createdAt") or now_iso
-            exp_iso = (now_dt + timedelta(minutes=15)).isoformat()
-
-            all_raw.append({
-                "_id": f"off-{r.get('_id')}-{rider_id}",
-                "offerId": f"off-{r.get('_id')}-{rider_id}",
-                "rideId": r.get("_id"),
-                "orderId": r.get("orderId"),
-                "orderCode": r.get("orderCode"),
-                "rideType": r.get("rideType", "pickup"),
-                "riderId": rider_id,
-                "status": "pending",
-                "city": norm_r_city.title(),
-                "distanceKm": r.get("distanceKm", 2.0),
-                "estimatedEarning": r.get("estimatedEarning", 45),
-                "baseFare": r.get("baseFare"),
-                "isExpress": bool(r.get("isExpress")),
-                "riderExpressBonus": float(r.get("riderExpressBonus") or 0.0),
-                "pickupAddress": p_loc.get("address") or "",
-                "dropAddress": d_loc.get("address") or "",
-                "customerName": p_loc.get("contactName") or "",
-                "customerPhone": mask_phone(p_loc.get("contactPhone") or ""),
-                "customerPhoneMasked": mask_phone(p_loc.get("contactPhone") or ""),
-                "isNumberMasked": True,
-                "partnerName": d_loc.get("contactName") or "",
-                "partnerPhone": d_loc.get("contactPhone") or "",
-                "createdAt": created_at,
-                "expiresAt": exp_iso,
-            })
-
-    # Scan active unassigned customer orders for auto-dispatch to online Captains
-    # Only orders that have been ACCEPTED by Partner (or ready for delivery) are eligible
-    pending_customer_orders = await database.find_many(
-        "customer_orders",
-        {
-            "status": {
-                "$in": [
-                    "partner_accepted",
-                    "pickup_rider_assigned",
-                    "rider_searching",
-                    "rider_pickup_assigning",
-                    "ready",
-                    "ready_for_delivery",
-                    "delivery_rider_assigned",
-                    "delivery_rider_assigning",
-                    "delivery_reassignment_required",
-                ]
+        # Crash recovery: if a partner-accepted order somehow lacks ANY ride document yet, initiate Wave 1
+        pending_customer_orders = await database.find_many(
+            "customer_orders",
+            {
+                "status": {
+                    "$in": [
+                        "partner_accepted",
+                        "rider_searching",
+                        "rider_pickup_assigning",
+                        "ready",
+                        "ready_for_delivery",
+                        "delivery_rider_assigning",
+                        "delivery_reassignment_required",
+                    ]
+                },
+                "$or": [{"riderId": None}, {"riderId": ""}, {"rider": None}],
             },
-            "$or": [{"riderId": None}, {"riderId": ""}, {"rider": None}],
-        },
-    )
-    for cord in pending_customer_orders:
-        c_id = str(cord.get("_id") or cord.get("id"))
-        if not c_id:
-            continue
-        c_addr = cord.get("address") if isinstance(cord.get("address"), dict) else {}
-        order_city_raw = str(c_addr.get("city") or cord.get("city") or "").strip()
-        norm_ord_city = extract_clean_city(order_city_raw) or normalize_city_name(order_city_raw or "Kasganj")
-
-        # Flexible Territory / City Match
-        if not is_city_match(rider_city_norm, norm_ord_city, order_city_raw, (cord.get("partner") or {}).get("address", "")):
-            continue
-
-        p_info = cord.get("partner") or {}
-        partner_name = p_info.get("name") or p_info.get("storeName") or cord.get("partnerName") or "QuickPress Partner Store"
-        is_delivery_leg = str(cord.get("status") or "") in ("ready", "ready_for_delivery", "delivery_rider_assigned", "delivery_rider_assigning")
-        ride_type = "delivery" if is_delivery_leg else "pickup"
-        pickup_addr = (p_info.get("address") or f"{partner_name}, {norm_ord_city.title()}") if is_delivery_leg else (c_addr.get("line") or c_addr.get("address") or "Customer Pickup Location")
-        drop_addr = (c_addr.get("line") or c_addr.get("address") or "Customer Delivery Location") if is_delivery_leg else (p_info.get("address") or f"{partner_name}, {norm_ord_city.title()}")
-        dist_km = float((cord.get("delivery") or {}).get("distanceKm") or 2.5)
-        est_earning = max(45, int((cord.get("pricing") or {}).get("deliveryFee") or 45))
-
-        all_raw.append({
-            "_id": f"off-{c_id}-{rider_id}",
-            "offerId": f"off-{c_id}-{rider_id}",
-            "rideId": cord.get("ride1Id") or (f"ride-del-{c_id}" if is_delivery_leg else f"ride-pk-{c_id}"),
-            "orderId": c_id,
-            "orderCode": cord.get("code") or cord.get("orderCode") or c_id,
-            "rideType": ride_type,
-            "riderId": rider_id,
-            "status": "pending",
-            "city": norm_ord_city.title(),
-            "distanceKm": dist_km,
-            "estimatedEarning": est_earning,
-            "pickupAddress": pickup_addr,
-            "dropAddress": drop_addr,
-            "customerName": (cord.get("customer") or {}).get("name") or c_addr.get("name") or "Customer",
-            "customerPhone": mask_phone((cord.get("customer") or {}).get("phone") or c_addr.get("phone") or ""),
-            "customerPhoneMasked": mask_phone((cord.get("customer") or {}).get("phone") or c_addr.get("phone") or ""),
-            "isNumberMasked": True,
-            "partnerName": partner_name,
-            "partnerPhone": p_info.get("phone") or "",
-            "createdAt": cord.get("createdAt") or now_iso,
-            "expiresAt": (now_dt + timedelta(minutes=15)).isoformat(),
-        })
+        )
+        for cord in pending_customer_orders:
+            c_id = str(cord.get("_id") or cord.get("id") or "")
+            if not c_id or c_id in known_ride_order_ids or c_id in orders_with_active_wave or c_id in rejected_order_ids:
+                continue
+            is_delivery_leg = str(cord.get("status") or "") in ("ready", "ready_for_delivery", "delivery_rider_assigning", "delivery_reassignment_required")
+            if is_delivery_leg:
+                asyncio.create_task(smart_2ride_engine.create_ride_2_delivery(c_id))
+            else:
+                asyncio.create_task(smart_2ride_engine.create_ride_1_pickup(c_id))
 
     # Deduplicate and strictly validate against active customer orders
     seen = set()

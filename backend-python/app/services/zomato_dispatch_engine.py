@@ -58,6 +58,12 @@ class ZomatoDispatchEngine:
         # In-flight active wave tasks by ride_id
         self._active_wave_tasks: Dict[str, asyncio.Task] = {}
         self._active_wave_metadata: Dict[str, Dict[str, Any]] = {}
+        self._wave_wake_events: Dict[str, asyncio.Event] = {}
+
+    def is_dispatch_active(self, ride_id: str) -> bool:
+        """Return True if a concentric wave escalation task is currently active for ride_id."""
+        task = self._active_wave_tasks.get(ride_id)
+        return bool(task and not task.done())
 
     def get_config(self) -> Dict[str, Any]:
         return {
@@ -169,6 +175,8 @@ class ZomatoDispatchEngine:
 
         # If Wave 1 has riders, start with Wave 1 and schedule Wave 2 escalation
         if w1_riders:
+            wake_event = asyncio.Event()
+            self._wave_wake_events[ride_id] = wake_event
             await self._dispatch_single_wave(
                 wave_num=1,
                 tier_label="ultra_local",
@@ -178,21 +186,24 @@ class ZomatoDispatchEngine:
                 ride=ride,
                 riders=w1_riders,
             )
-            # Schedule Wave 2 if unclaimed after wave_1_timeout_sec
-            task = asyncio.create_task(
-                self._wave_escalation_loop(
-                    ride_id=ride_id,
-                    order_id=order_id,
-                    ride=ride,
-                    w2_riders=w2_riders,
-                    w3_riders=w3_riders,
+            if w2_riders or w3_riders:
+                task = asyncio.create_task(
+                    self._wave_escalation_loop(
+                        ride_id=ride_id,
+                        order_id=order_id,
+                        ride=ride,
+                        w2_riders=w2_riders,
+                        w3_riders=w3_riders,
+                        wake_event=wake_event,
+                    )
                 )
-            )
-            self._active_wave_tasks[ride_id] = task
+                self._active_wave_tasks[ride_id] = task
 
         elif w2_riders:
             # No ultra-local riders currently online, jump straight to Wave 2 with zero delay
             logger.info("⚡ [Zomato Dispatch] No Wave 1 riders, instantly promoting to Wave 2 for Ride %s", ride_id)
+            wake_event = asyncio.Event()
+            self._wave_wake_events[ride_id] = wake_event
             await self._dispatch_single_wave(
                 wave_num=2,
                 tier_label="nearby_zone",
@@ -202,16 +213,18 @@ class ZomatoDispatchEngine:
                 ride=ride,
                 riders=w2_riders,
             )
-            task = asyncio.create_task(
-                self._wave_escalation_loop(
-                    ride_id=ride_id,
-                    order_id=order_id,
-                    ride=ride,
-                    w2_riders=[],  # already dispatched
-                    w3_riders=w3_riders,
+            if w3_riders:
+                task = asyncio.create_task(
+                    self._wave_escalation_loop(
+                        ride_id=ride_id,
+                        order_id=order_id,
+                        ride=ride,
+                        w2_riders=[],  # already dispatched
+                        w3_riders=w3_riders,
+                        wake_event=wake_event,
+                    )
                 )
-            )
-            self._active_wave_tasks[ride_id] = task
+                self._active_wave_tasks[ride_id] = task
 
         elif w3_riders:
             # Fallback to citywide
@@ -229,6 +242,17 @@ class ZomatoDispatchEngine:
             # No eligible riders in any radius
             logger.warning("[Zomato Dispatch] No eligible online captains found in any wave for Ride %s", ride_id)
 
+    async def _wait_for_wave_window(self, wake_event: Optional[asyncio.Event], timeout_sec: int) -> None:
+        """Wait for wave window expiry or wake immediately if all captains in current wave declined."""
+        if not wake_event:
+            await asyncio.sleep(timeout_sec)
+            return
+        wake_event.clear()
+        try:
+            await asyncio.wait_for(wake_event.wait(), timeout=timeout_sec)
+        except asyncio.TimeoutError:
+            pass
+
     async def _wave_escalation_loop(
         self,
         ride_id: str,
@@ -236,16 +260,17 @@ class ZomatoDispatchEngine:
         ride: Dict[str, Any],
         w2_riders: List[Tuple[Dict[str, Any], float]],
         w3_riders: List[Tuple[Dict[str, Any], float]],
+        wake_event: Optional[asyncio.Event] = None,
     ) -> None:
         """Background coroutine that progressively cascades offers to outer waves if unclaimed."""
         try:
-            # Wait for Wave 1 priority window
+            # Wait for Wave 1 priority window (or immediate escalation if all W1 riders declined)
             if w2_riders:
-                await asyncio.sleep(self.wave_1_timeout_sec)
+                await self._wait_for_wave_window(wake_event, self.wave_1_timeout_sec)
 
                 # Check if ride was already accepted by a Wave 1 rider
                 current_ride = await database.find_one(RIDES_COLLECTION, {"_id": ride_id})
-                if not current_ride or current_ride.get("status") in ("ACCEPTED", "COMPLETED", "CANCELLED"):
+                if not current_ride or str(current_ride.get("status") or "").upper() in ("ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED") or current_ride.get("riderId"):
                     logger.info("⚡ [Zomato Dispatch] Ride %s was claimed in Wave 1. Halting wave escalation.", ride_id)
                     return
 
@@ -267,10 +292,10 @@ class ZomatoDispatchEngine:
 
             # Wait for Wave 2 window before cascading to Wave 3
             if w3_riders:
-                await asyncio.sleep(self.wave_2_timeout_sec)
+                await self._wait_for_wave_window(wake_event, self.wave_2_timeout_sec)
 
                 current_ride = await database.find_one(RIDES_COLLECTION, {"_id": ride_id})
-                if not current_ride or current_ride.get("status") in ("ACCEPTED", "COMPLETED", "CANCELLED"):
+                if not current_ride or str(current_ride.get("status") or "").upper() in ("ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED") or current_ride.get("riderId"):
                     logger.info("⚡ [Zomato Dispatch] Ride %s was claimed in Wave 2. Halting wave escalation.", ride_id)
                     return
 
@@ -296,6 +321,7 @@ class ZomatoDispatchEngine:
             logger.error("[Zomato Dispatch] Wave escalation error for Ride %s: %s", ride_id, err)
         finally:
             self._active_wave_tasks.pop(ride_id, None)
+            self._wave_wake_events.pop(ride_id, None)
 
     async def _dispatch_single_wave(
         self,
@@ -320,52 +346,49 @@ class ZomatoDispatchEngine:
         express_share_pct = float(ride.get("expressRiderSharePercent") or 80.0)
 
         # Store active wave state for telemetry
+        wave_rider_ids = [
+            str(r.get("_id") or r.get("riderId") or r.get("id") or "")
+            for r, _ in riders
+            if r.get("_id") or r.get("riderId") or r.get("id")
+        ]
         self._active_wave_metadata[ride_id] = {
             "orderId": order_id,
             "orderCode": ride.get("orderCode") or (order_id[-6:].upper() if order_id else ""),
             "currentWave": wave_num,
             "tierLabel": tier_label,
             "waveCaptainsCount": len(riders),
+            "waveRiderIds": wave_rider_ids,
             "dispatchedAt": now,
         }
 
-        # 1. Broadcast to riders room tagged with wave level
-        broadcast_payload = {
-            "offerId": f"off-{ride_id}-w{wave_num}-bcast",
-            "rideId": ride_id,
-            "orderId": order_id,
-            "orderCode": ride.get("orderCode"),
-            "rideType": ride_type,
-            "type": ride_type,
-            "baseFare": raw_base_fare,
-            "fare": base_fare,
-            "estimatedEarning": base_fare,
-            "pickupAddress": target_loc.get("address") or "Customer Pickup Location",
-            "dropAddress": drop_loc.get("address") or "QuickPress Store",
-            "pickupTitle": target_loc.get("contactName") or "Pickup",
-            "dropTitle": drop_loc.get("contactName") or "Drop",
-            "customerName": target_loc.get("contactName") or "Customer",
-            "partnerName": drop_loc.get("contactName") or "QuickPress Store",
-            "distanceKm": round(float(ride.get("distanceKm") or 2.0), 1),
-            "isExpress": is_express,
-            "riderExpressBonus": rider_express_bonus,
-            "createdAt": now,
-            "autoAssigned": False,
-            "wave": wave_num,
-            "proximityTier": tier_label,
-            "proximityBadge": f"{badge_prefix} • Wave {wave_num}",
-            "waveTimeoutSeconds": self.wave_1_timeout_sec if wave_num == 1 else self.wave_2_timeout_sec,
-            "fareBreakdown": ride.get("fareBreakdown"),
-            "fareBreakdownText": (ride.get("fareBreakdown") or {}).get("breakdownText"),
-        }
+        pickup_coords = (
+            {"latitude": target_loc.get("latitude"), "longitude": target_loc.get("longitude")}
+            if target_loc.get("latitude") is not None and target_loc.get("longitude") is not None
+            else None
+        )
+        drop_coords = (
+            {"latitude": drop_loc.get("latitude"), "longitude": drop_loc.get("longitude")}
+            if drop_loc.get("latitude") is not None and drop_loc.get("longitude") is not None
+            else None
+        )
+        exp_iso = (
+            (datetime.now(timezone.utc) + timedelta(minutes=15))
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        otp_bundle = ride.get("otp") or {}
+        pickup_otp_code = (otp_bundle.get("pickup") or {}).get("code") if isinstance(otp_bundle.get("pickup"), dict) else otp_bundle.get("pickup")
+        delivery_otp_code = (otp_bundle.get("delivery") or {}).get("code") if isinstance(otp_bundle.get("delivery"), dict) else otp_bundle.get("delivery")
+        dispatch_otp_code = (otp_bundle.get("dispatch") or {}).get("code") if isinstance(otp_bundle.get("dispatch"), dict) else (
+            (otp_bundle.get("handover") or {}).get("code") if isinstance(otp_bundle.get("handover"), dict) else None
+        )
 
-        # Emit to global riders channel
-        await sio.emit("order.rider_offer", broadcast_payload, room="riders")
-        await sio.emit("new_order_offer", broadcast_payload, room="riders")
-
-        # 2. Targeted emissions with exact captain distance & arrival ETA
+        # Strict Zomato targeted emissions: ring ONLY the captains belonging to this wave (NO global room="riders" broadcast)
         async def _notify_captain(c_rider: Dict[str, Any], dist_km: float) -> None:
             r_id = str(c_rider.get("_id") or c_rider.get("riderId") or c_rider.get("id") or "")
+            if not r_id:
+                return
             offer_id = f"off-{ride_id}-{r_id}"
             arrival_mins = max(2, int(round(dist_km * 2.8)))
             badge_text = f"{badge_prefix} • {round(dist_km, 1)} km (~{arrival_mins} min arrival)"
@@ -381,6 +404,7 @@ class ZomatoDispatchEngine:
                 "riderId": r_id,
                 "status": "pending",
                 "distanceKm": round(dist_km, 1),
+                "pickupDistanceKm": round(dist_km, 1),
                 "estimatedArrivalMinutes": arrival_mins,
                 "wave": wave_num,
                 "proximityTier": tier_label,
@@ -394,32 +418,52 @@ class ZomatoDispatchEngine:
                 "expressRiderSharePercent": express_share_pct,
                 "fareBreakdown": ride.get("fareBreakdown"),
                 "fareBreakdownText": (ride.get("fareBreakdown") or {}).get("breakdownText"),
-                "pickupAddress": target_loc.get("address"),
-                "dropAddress": drop_loc.get("address"),
+                "pickupTitle": target_loc.get("contactName") or ("Customer Pickup" if ride_type == "pickup" else "Partner Store Pickup"),
+                "pickupAddress": target_loc.get("address") or "Customer Pickup Location",
+                "dropTitle": drop_loc.get("contactName") or "QuickPress Store",
+                "dropAddress": drop_loc.get("address") or "QuickPress Store",
+                "pickupCoords": pickup_coords,
+                "dropCoords": drop_coords,
+                "customerCoords": pickup_coords if ride_type == "pickup" else drop_coords,
+                "partnerCoords": drop_coords if ride_type == "pickup" else pickup_coords,
                 "customerName": target_loc.get("contactName") or "Customer",
                 "customerPhone": mask_phone(target_loc.get("contactPhone") or ""),
                 "customerPhoneMasked": mask_phone(target_loc.get("contactPhone") or ""),
                 "isNumberMasked": True,
                 "partnerName": drop_loc.get("contactName") or "QuickPress Store",
                 "partnerPhone": drop_loc.get("contactPhone") or "",
+                "paymentMode": ride.get("paymentMode") or "cod",
+                "amount": ride.get("orderAmount") or base_fare,
+                "items": ride.get("items") or [],
+                "placedAt": ride.get("createdAt") or now,
+                "otp": otp_bundle,
+                "pickupOtp": str(pickup_otp_code) if pickup_otp_code else None,
+                "deliveryOtp": str(delivery_otp_code) if delivery_otp_code else None,
+                "dispatchOtp": str(dispatch_otp_code) if dispatch_otp_code else None,
                 "createdAt": now,
+                "expiresAt": exp_iso,
                 "waveTimeoutSeconds": self.wave_1_timeout_sec if wave_num == 1 else self.wave_2_timeout_sec,
             }
 
-            # Socket rooms for this rider
-            socket_rooms = [f"rider:{r_id}"]
-            r_phone = str(c_rider.get("phone") or "").replace("+", "").strip()
+            # Socket rooms strictly scoped to this captain's identity variants
+            socket_rooms = {f"rider:{r_id}", f"rider_{r_id}"}
+            for extra_rid in (c_rider.get("riderId"), c_rider.get("id"), c_rider.get("_id")):
+                if extra_rid:
+                    socket_rooms.add(f"rider:{extra_rid}")
+                    socket_rooms.add(f"rider_{extra_rid}")
+            r_phone = str(c_rider.get("phone") or "").replace("+", "").replace(" ", "").strip()
             if r_phone:
-                socket_rooms.extend([f"rider:{r_phone}", f"rider:+{r_phone}"])
+                socket_rooms.update({f"rider:{r_phone}", f"rider:+{r_phone}", f"rider_{r_phone}"})
+                if len(r_phone) == 10:
+                    socket_rooms.update({f"rider:91{r_phone}", f"rider:+91{r_phone}"})
+                elif r_phone.startswith("91") and len(r_phone) == 12:
+                    socket_rooms.update({f"rider:{r_phone[2:]}"})
             r_uid = str(c_rider.get("userId") or "").strip()
             if r_uid:
-                socket_rooms.append(f"rider:{r_uid}")
+                socket_rooms.add(f"rider:{r_uid}")
+                socket_rooms.add(f"rider_{r_uid}")
 
-            for s_room in socket_rooms:
-                await sio.emit("order.rider_offer", offer_doc, room=s_room)
-                await sio.emit("new_order_offer", offer_doc, room=s_room)
-
-            # Persist offer docs asynchronously
+            # Persist offer docs before emitting so Accept tap finds pending row immediately
             await asyncio.gather(
                 database.collection(RIDE_ASSIGNMENTS_COLLECTION).update_one(
                     {"_id": offer_id},
@@ -433,6 +477,10 @@ class ZomatoDispatchEngine:
                 ),
                 return_exceptions=True,
             )
+
+            for s_room in socket_rooms:
+                await sio.emit("order.rider_offer", offer_doc, room=s_room)
+                await sio.emit("new_order_offer", offer_doc, room=s_room)
 
             # Trigger real-time background FCM push notification to wake captain device in milliseconds
             target_uids = [uid for uid in [r_uid, r_id] if uid]
@@ -470,12 +518,45 @@ class ZomatoDispatchEngine:
                 return_exceptions=True,
             )
 
+    async def on_rider_rejected(self, ride_id: str, rider_id: str) -> bool:
+        """Mark captain's offer rejected and immediately escalate wave if no pending captains remain.
+
+        Returns True if an active wave escalation loop is already managing cascade, False otherwise.
+        """
+        now = lifecycle.now_iso()
+        await asyncio.gather(
+            database.collection(RIDE_ASSIGNMENTS_COLLECTION).update_many(
+                {"rideId": ride_id, "riderId": rider_id, "status": "pending"},
+                {"$set": {"status": "rejected", "updatedAt": now}},
+            ),
+            database.collection("rider_offers").update_many(
+                {"rideId": ride_id, "riderId": rider_id, "status": "pending"},
+                {"$set": {"status": "rejected", "updatedAt": now}},
+            ),
+            return_exceptions=True,
+        )
+
+        if not self.is_dispatch_active(ride_id):
+            return False
+
+        remaining = await database.find_many(
+            RIDE_ASSIGNMENTS_COLLECTION,
+            {"rideId": ride_id, "status": "pending"},
+        )
+        if not remaining:
+            wake_event = self._wave_wake_events.get(ride_id)
+            if wake_event:
+                logger.info("⚡ [Zomato Dispatch] All Wave captains declined Ride %s; escalating immediately.", ride_id)
+                wake_event.set()
+        return True
+
     def cancel_dispatch(self, ride_id: str) -> None:
         """Cancel pending wave timers immediately when a ride is claimed."""
         task = self._active_wave_tasks.pop(ride_id, None)
         if task and not task.done():
             task.cancel()
         self._active_wave_metadata.pop(ride_id, None)
+        self._wave_wake_events.pop(ride_id, None)
 
     def get_live_waves(self) -> Dict[str, Any]:
         """Telemetry of in-flight dispatch waves."""

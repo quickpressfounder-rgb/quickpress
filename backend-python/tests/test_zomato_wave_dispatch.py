@@ -206,3 +206,190 @@ async def test_auto_promotion_when_wave_1_empty():
     assert meta["tierLabel"] == "nearby_zone"
 
     engine.cancel_dispatch(ride_id)
+
+
+@pytest.mark.asyncio
+async def test_wave_dispatch_strict_targeted_no_global_riders_broadcast():
+    """Wave 1 must emit ONLY to nearby Wave 1 captains' rooms — never to global room='riders' or Wave 2 captains."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    engine = ZomatoDispatchEngine()
+    engine.wave_1_timeout_sec = 5
+    ride_id = "test-ride-targeted-01"
+    order_id = "test-ord-targeted-01"
+
+    rider_w1 = {"_id": "cap-near-1", "riderId": "cap-near-1", "phone": "9000011111", "rating": 4.9}
+    rider_w2 = {"_id": "cap-far-2", "riderId": "cap-far-2", "phone": "9000022222", "rating": 4.9}
+    ride_doc = {
+        "_id": ride_id,
+        "orderCode": "QPTRGT01",
+        "fare": 55,
+        "pickupLocation": {"address": "Main Market", "contactName": "Customer"},
+        "dropLocation": {"address": "Store", "contactName": "Partner Store"},
+    }
+
+    fake_col = MagicMock()
+    fake_col.update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+
+    with (
+        patch("app.services.zomato_dispatch_engine.sio.emit", new=AsyncMock()) as mock_emit,
+        patch("app.services.zomato_dispatch_engine.database.collection", return_value=fake_col),
+    ):
+        await engine.start_concentric_wave_dispatch(
+            ride_id=ride_id,
+            order_id=order_id,
+            ride=ride_doc,
+            ranked_riders=[(rider_w1, 0.7), (rider_w2, 3.1)],
+        )
+
+        emitted_rooms = [call.kwargs.get("room") for call in mock_emit.await_args_list]
+        assert "riders" not in emitted_rooms
+        assert "rider:cap-near-1" in emitted_rooms
+        assert "rider:cap-far-2" not in emitted_rooms
+
+        meta = engine._active_wave_metadata[ride_id]
+        assert meta["currentWave"] == 1
+        assert meta["waveRiderIds"] == ["cap-near-1"]
+
+    engine.cancel_dispatch(ride_id)
+
+
+@pytest.mark.asyncio
+async def test_wave_reject_escalates_immediately_without_waiting_full_timeout():
+    """Declining all Wave 1 offers wakes escalation loop immediately so Wave 2 rings right away."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    engine = ZomatoDispatchEngine()
+    engine.wave_1_timeout_sec = 30
+    engine.wave_2_timeout_sec = 30
+    ride_id = "test-ride-escalate-01"
+    order_id = "test-ord-escalate-01"
+
+    rider_w1 = {"_id": "cap-w1", "riderId": "cap-w1", "rating": 4.9}
+    rider_w2 = {"_id": "cap-w2", "riderId": "cap-w2", "rating": 4.8}
+    ride_doc = {
+        "_id": ride_id,
+        "orderCode": "QPESC01",
+        "status": "OFFER_SENT",
+        "fare": 60,
+        "pickupLocation": {"address": "Awas Vikas", "contactName": "Customer"},
+        "dropLocation": {"address": "Store", "contactName": "Partner"},
+    }
+
+    fake_col = MagicMock()
+    fake_col.update_one = AsyncMock(return_value=MagicMock(modified_count=1))
+    fake_col.update_many = AsyncMock(return_value=MagicMock(modified_count=1))
+
+    with (
+        patch("app.services.zomato_dispatch_engine.sio.emit", new=AsyncMock()) as mock_emit,
+        patch("app.services.zomato_dispatch_engine.database.collection", return_value=fake_col),
+        patch("app.services.zomato_dispatch_engine.database.find_one", new=AsyncMock(return_value=ride_doc)),
+        patch("app.services.zomato_dispatch_engine.database.find_many", new=AsyncMock(return_value=[])),
+    ):
+        await engine.start_concentric_wave_dispatch(
+            ride_id=ride_id,
+            order_id=order_id,
+            ride=ride_doc,
+            ranked_riders=[(rider_w1, 0.9), (rider_w2, 2.9)],
+        )
+        assert engine._active_wave_metadata[ride_id]["currentWave"] == 1
+
+        # Simulate cap-w1 explicitly rejecting; no pending offers left in Wave 1
+        handled = await engine.on_rider_rejected(ride_id, "cap-w1")
+        assert handled is True
+        await asyncio.sleep(0.05)
+
+        meta = engine._active_wave_metadata[ride_id]
+        assert meta["currentWave"] == 2
+        assert "rider:cap-w2" in [call.kwargs.get("room") for call in mock_emit.await_args_list]
+
+    engine.cancel_dispatch(ride_id)
+
+
+@pytest.mark.asyncio
+async def test_offers_polling_respects_active_zomato_wave_and_rejections():
+    """Outer Wave 2 captain polling /api/rider/orders/offers must NOT bypass Wave 1 priority window."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+    from app.api.rider import get_active_offers
+    from app.services.zomato_dispatch_engine import zomato_dispatch_engine
+
+    ride_id = "ride-pk-ord-wavepoll-1"
+    order_id = "ord-wavepoll-1"
+    outer_user = SimpleNamespace(id="usr-outer-2", role="rider")
+    outer_profile = {"_id": "cap-outer-2", "riderId": "cap-outer-2", "city": "Kasganj", "isOnline": True, "status": "active"}
+
+    pending_for_wave1_captain = [
+        {"_id": f"off-{ride_id}-cap-w1", "rideId": ride_id, "orderId": order_id, "riderId": "cap-w1", "status": "pending"}
+    ]
+    open_ride = {
+        "_id": ride_id,
+        "orderId": order_id,
+        "orderCode": "QPWV1",
+        "status": "OFFER_SENT",
+        "city": "Kasganj",
+        "attemptedRiderIds": [],
+    }
+
+    async def fake_find_many(col, filt=None):
+        f = filt or {}
+        if col == "ride_assignments":
+            if f == {"status": "pending"}:
+                return pending_for_wave1_captain
+            if isinstance(f.get("status"), dict) and "rejected" in f["status"].get("$in", []):
+                return []
+            return []
+        if col == "rider_offers":
+            return []
+        if col == "rides":
+            return [open_ride]
+        if col == "customer_orders":
+            return []
+        return []
+
+    with (
+        patch("app.api.rider._rider_id", new=AsyncMock(return_value="cap-outer-2")),
+        patch("app.api.rider.rider_profile_repository.get", new=AsyncMock(return_value=outer_profile)),
+        patch("app.api.rider.database.find_many", side_effect=fake_find_many),
+        patch.object(zomato_dispatch_engine, "is_dispatch_active", return_value=True),
+    ):
+        offers = await get_active_offers(user=outer_user)
+        assert offers == []
+
+
+@pytest.mark.asyncio
+async def test_live_locations_gps_used_in_rider_ranking():
+    """Captains whose GPS is stored in live_locations (not rider_profiles) are ranked by real GPS distance."""
+    from unittest.mock import AsyncMock, patch
+    from app.services.smart_2ride_engine import smart_2ride_engine
+
+    store_lat, store_lng = 27.8118, 78.6477
+    near_rider = {"_id": "cap-live-near", "city": "Kasganj", "isOnline": True, "status": "active"}
+    far_rider = {"_id": "cap-live-far", "city": "Kasganj", "isOnline": True, "status": "active"}
+
+    async def fake_find_many(col, filt=None):
+        if col == "rider_profiles":
+            return [near_rider, far_rider]
+        if col == "rides":
+            return []
+        if col == "live_locations":
+            return [
+                {"_id": "rider:cap-live-near", "kind": "rider", "latitude": 27.8130, "longitude": 78.6490},  # ~0.18 km
+                {"_id": "rider:cap-live-far", "kind": "rider", "latitude": 27.8480, "longitude": 78.6800},   # ~5.1 km
+            ]
+        return []
+
+    with patch("app.services.smart_2ride_engine.database.find_many", side_effect=fake_find_many):
+        ranked = await smart_2ride_engine.find_ranked_eligible_riders(
+            target_lat=store_lat,
+            target_lng=store_lng,
+            radius_km=8.0,
+            city="Kasganj",
+            excluded_rider_ids=[],
+        )
+
+    assert len(ranked) == 2
+    assert ranked[0][0]["_id"] == "cap-live-near"
+    assert ranked[0][1] < 1.0
+    assert ranked[1][0]["_id"] == "cap-live-far"
+    assert ranked[1][1] > 4.0

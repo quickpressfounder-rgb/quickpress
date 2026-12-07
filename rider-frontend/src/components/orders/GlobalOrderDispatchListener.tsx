@@ -234,33 +234,60 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         }
       }
 
-      // 2b. Partner completed processing -> Instant Bell Ring + Ready Dispatch Modal
+      // 2b. Partner completed processing -> Instant Bell Ring ONLY for assigned / offered Captain
       const stLower = String(eventData?.status || "").toLowerCase();
       if (evType === "order.ready" || stLower === "ready_for_delivery" || stLower === "ready") {
-        try {
-          unlockAudioContext();
-          playTripAssignedBell();
-          playOrderAlertSound();
-          speakLaundryReadyForDelivery();
-          // Remove from waiting pool if moved to ready
-          const rId = String(eventData?.orderId || eventData?._id || eventData?.id || "");
-          const rawWait = localStorage.getItem("qp_waiting_orders");
-          if (rawWait && rId) {
-            const list = JSON.parse(rawWait);
-            if (Array.isArray(list)) {
-              localStorage.setItem(
-                "qp_waiting_orders",
-                JSON.stringify(list.filter((w: any) => String(w.orderId || w.id) !== rId))
-              );
-              window.dispatchEvent(new CustomEvent("qp:waiting_orders_updated"));
+        const myRiderId = String(
+          (session as any)?.riderId ||
+          (session as any)?.account?.riderId ||
+          (session as any)?.account?.linkedId ||
+          ""
+        );
+        const targetRider = String(
+          eventData?.assignedRiderId ||
+          eventData?.riderId ||
+          (eventData?.rider || {}).id ||
+          ""
+        );
+        const rId = String(eventData?.orderId || eventData?._id || eventData?.id || "");
+        const notifyReady = () => {
+          try {
+            unlockAudioContext();
+            playTripAssignedBell();
+            playOrderAlertSound();
+            speakLaundryReadyForDelivery();
+            const rawWait = localStorage.getItem("qp_waiting_orders");
+            if (rawWait && rId) {
+              const list = JSON.parse(rawWait);
+              if (Array.isArray(list)) {
+                localStorage.setItem(
+                  "qp_waiting_orders",
+                  JSON.stringify(list.filter((w: any) => String(w.orderId || w.id) !== rId))
+                );
+                window.dispatchEvent(new CustomEvent("qp:waiting_orders_updated"));
+              }
             }
-          }
-        } catch { }
+          } catch { }
+        };
+
+        // If another captain is explicitly assigned to this ready order, do not ring this rider
+        if (targetRider && myRiderId && targetRider !== myRiderId) {
+          return;
+        }
+        if (targetRider && myRiderId && targetRider === myRiderId) {
+          notifyReady();
+        }
+
         fetchRiderOffers()
           .then((offers) => {
             if (Array.isArray(offers) && offers.length > 0) {
-              const target = offers.find((o) => String(o.orderId || o.id) === String(eventData?.orderId || eventData?._id)) || offers[0];
-              if (target) handleIncomingOffer(target);
+              const target = offers.find((o) => String(o.orderId || o.id) === rId) || offers[0];
+              if (target) {
+                if (!(targetRider && myRiderId && targetRider === myRiderId)) {
+                  notifyReady();
+                }
+                handleIncomingOffer(target);
+              }
             }
           })
           .catch(() => { });

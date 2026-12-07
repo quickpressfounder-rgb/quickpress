@@ -248,7 +248,7 @@ class Smart2RideEngine:
 
         partner = order.get("partner") or {}
         partner_id = order.get("partnerId") or order.get("partner_id")
-        if partner_id and (not partner.get("address") or not partner.get("city")):
+        if partner_id and (not partner.get("address") or not partner.get("city") or not (partner.get("latitude") or partner.get("lat"))):
             db_partner = (
                 await database.find_one("partners", {"_id": partner_id})
                 or await database.find_one("partners", {"partner_id": partner_id})
@@ -480,7 +480,7 @@ class Smart2RideEngine:
 
         partner = order.get("partner") or {}
         partner_id = order.get("partnerId") or order.get("partner_id")
-        if partner_id and (not partner.get("address") or not partner.get("city")):
+        if partner_id and (not partner.get("address") or not partner.get("city") or not (partner.get("latitude") or partner.get("lat"))):
             db_partner = (
                 await database.find_one("partners", {"_id": partner_id})
                 or await database.find_one("partners", {"partner_id": partner_id})
@@ -924,12 +924,38 @@ class Smart2RideEngine:
             all_riders = await database.find_many("riders", {})
         eligible: List[Tuple[Dict[str, Any], float]] = []
 
-        # Batch pre-query all currently engaged/busy riders in 1 query for instant 0ms performance
-        active_rides_list = await database.find_many(
-            RIDES_COLLECTION,
-            {"status": {"$in": ["ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY"]}},
+        # Batch pre-query active/busy riders AND live GPS telemetry in 2 quick queries
+        active_rides_list, live_locs_list = await asyncio.gather(
+            database.find_many(
+                RIDES_COLLECTION,
+                {"status": {"$in": ["ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY"]}},
+            ),
+            database.find_many("live_locations", {"kind": "rider"}),
+            return_exceptions=True,
         )
+        if isinstance(active_rides_list, Exception):
+            active_rides_list = []
+        if isinstance(live_locs_list, Exception):
+            live_locs_list = []
         busy_rider_ids = {str(r.get("riderId") or "") for r in (active_rides_list or []) if r.get("riderId")}
+        live_coords_map: Dict[str, tuple[float, float]] = {}
+        for loc_doc in live_locs_list or []:
+            l_lat = loc_doc.get("latitude") or loc_doc.get("lat")
+            l_lng = loc_doc.get("longitude") or loc_doc.get("lng")
+            if l_lat is None or l_lng is None:
+                continue
+            try:
+                f_lat, f_lng = float(l_lat), float(l_lng)
+                if abs(f_lat) < 0.001 and abs(f_lng) < 0.001:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            raw_loc_id = str(loc_doc.get("_id") or "")
+            bare_id = raw_loc_id[6:] if raw_loc_id.startswith("rider:") else raw_loc_id
+            if bare_id:
+                live_coords_map[bare_id] = (f_lat, f_lng)
+
+        has_target_gps = abs(float(target_lat or 0.0)) > 0.001 and abs(float(target_lng or 0.0)) > 0.001
 
         for rider in all_riders:
             is_online = rider.get("isOnline") or rider.get("is_available")
@@ -960,18 +986,32 @@ class Smart2RideEngine:
                 r_city_raw = r_prof.get("city") or r_prof.get("preferredCity") or r_prof.get("operatingCity") or ""
 
             r_city_norm = normalize_city_name(r_city_raw)
-            r_lat = rider.get("lat") or rider.get("latitude")
-            r_lng = rider.get("lng") or rider.get("longitude")
-            has_real_gps = r_lat is not None and r_lng is not None
-            if r_lat is None or r_lng is None:
-                r_lat = 0.0
-                r_lng = 0.0
+            live_gps = (
+                live_coords_map.get(r_id)
+                or live_coords_map.get(str(rider.get("riderId") or ""))
+                or live_coords_map.get(str(rider.get("userId") or ""))
+            )
+            rider_loc = rider.get("location") if isinstance(rider.get("location"), dict) else {}
+            r_lat = live_gps[0] if live_gps else (rider.get("lat") or rider.get("latitude") or rider_loc.get("latitude") or rider_loc.get("lat"))
+            r_lng = live_gps[1] if live_gps else (rider.get("lng") or rider.get("longitude") or rider_loc.get("longitude") or rider_loc.get("lng"))
+            has_real_gps = False
+            if r_lat is not None and r_lng is not None:
+                try:
+                    r_lat = float(r_lat)
+                    r_lng = float(r_lng)
+                    has_real_gps = abs(r_lat) > 0.001 and abs(r_lng) > 0.001
+                except (TypeError, ValueError):
+                    has_real_gps = False
 
-            dist = haversine_distance_km(float(r_lat), float(r_lng), target_lat, target_lng)
+            if has_real_gps and has_target_gps:
+                dist = haversine_distance_km(float(r_lat), float(r_lng), float(target_lat), float(target_lng))
+            else:
+                # Without real GPS on one side, cannot verify physical proximity; assign Wave 2 neutral distance only if city matches
+                dist = 3.0
 
             # City match: matches if city name matches OR physical GPS is within radius_km
             city_ok = is_city_match(r_city_norm, target_city_norm)
-            if not city_ok and not (has_real_gps and dist <= radius_km):
+            if not city_ok and not (has_real_gps and has_target_gps and dist <= radius_km):
                 logger.info("Captain %s city '%s' does not match trip city '%s' (dist=%.2f km). Skipping.", r_id, r_city_norm, target_city_norm, dist)
                 continue
 
@@ -1020,37 +1060,56 @@ class Smart2RideEngine:
         order_id = ride.get("orderId")
         ride_type = ride.get("rideType")
         target_loc = ride.get("pickupLocation") or {}
+        drop_loc = ride.get("dropLocation") or {}
         t_lat = float(target_loc.get("latitude") or target_loc.get("lat") or 0.0)
         t_lng = float(target_loc.get("longitude") or target_loc.get("lng") or 0.0)
+        if abs(t_lat) < 0.001 and abs(t_lng) < 0.001:
+            t_lat = float(drop_loc.get("latitude") or drop_loc.get("lat") or 0.0)
+            t_lng = float(drop_loc.get("longitude") or drop_loc.get("lng") or 0.0)
         now = lifecycle.now_iso()
 
-        # Look for eligible riders within expanded radius (15 km)
+        # Look for eligible riders within Zomato Wave 3 outer radius (or expanded city radius if needed)
         attempted = list(ride.get("attemptedRiderIds") or [])
+        order = await database.find_one("customer_orders", {"_id": order_id}) or await database.find_one("orders", {"_id": order_id})
+        if order:
+            ride.setdefault("items", order.get("items") or [])
+            ride.setdefault("paymentMode", order.get("paymentMode") or (order.get("payment") or {}).get("mode") or "cod")
+            ride.setdefault("orderAmount", (order.get("pricing") or {}).get("finalTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("amount") or ride.get("fare") or 45)
         target_city = str(ride.get("city") or (ride.get("pickupLocation") or {}).get("city") or "").strip()
-        if not target_city or len(target_city) < 3:
-            order = await database.find_one("customer_orders", {"_id": order_id}) or await database.find_one("orders", {"_id": order_id})
-            if order:
-                target_city = (
-                    extract_clean_city((order.get("address") or {}).get("city"))
-                    or extract_clean_city((order.get("address") or {}).get("addressLine1"))
-                    or extract_clean_city((order.get("address") or {}).get("fullAddress"))
-                    or str((order.get("address") or {}).get("city") or order.get("city") or "").strip()
-                )
-            else:
-                target_city = ""
+        if (not target_city or len(target_city) < 3) and order:
+            target_city = (
+                extract_clean_city((order.get("address") or {}).get("city"))
+                or extract_clean_city((order.get("address") or {}).get("addressLine1"))
+                or extract_clean_city((order.get("address") or {}).get("fullAddress"))
+                or str((order.get("address") or {}).get("city") or order.get("city") or "").strip()
+            )
 
         clean_target_city = extract_clean_city(target_city) or normalize_city_name(target_city) or ""
+
+        from app.services.zomato_dispatch_engine import zomato_dispatch_engine
+        wave_max_km = max(8.0, float(zomato_dispatch_engine.wave_3_radius_km or 8.0))
 
         ranked_riders = await self.find_ranked_eligible_riders(
             target_lat=t_lat,
             target_lng=t_lng,
-            radius_km=15.0,
+            radius_km=wave_max_km,
             city=clean_target_city,
             excluded_rider_ids=attempted,
             preferred_rider_id=ride.get("preferredRiderId"),
         )
 
-        # If none found within 15km, search all online riders in the same city or territory
+        # If none found within Wave 3 radius, check same-city online riders without GPS or within extended 15 km
+        if not ranked_riders:
+            ranked_riders = await self.find_ranked_eligible_riders(
+                target_lat=t_lat,
+                target_lng=t_lng,
+                radius_km=15.0,
+                city=clean_target_city,
+                excluded_rider_ids=attempted,
+                preferred_rider_id=ride.get("preferredRiderId"),
+            )
+
+        # Same-city online fallback when target or rider lacks GPS (never leak across unrelated cities)
         if not ranked_riders:
             all_riders = await database.find_many(RIDERS_COLLECTION, {})
             if not all_riders:
@@ -1059,32 +1118,22 @@ class Smart2RideEngine:
                 is_online = rider.get("isOnline") or rider.get("is_available")
                 if is_online in (True, 1, "true", "True") and not rider.get("isSuspended") and not rider.get("isBlocked"):
                     r_id = str(rider.get("_id") or rider.get("riderId") or rider.get("id") or "")
-                    if r_id and r_id not in attempted:
-                        r_city = (
-                            rider.get("city")
-                            or rider.get("preferredCity")
-                            or rider.get("operatingCity")
-                            or rider.get("serviceCity")
-                        )
-                        if not r_city:
-                            rp = await database.find_one("rider_profiles", {"_id": r_id}) or {}
-                            r_city = rp.get("city") or rp.get("preferredCity") or ""
-                        r_city_norm = normalize_city_name(r_city)
-                        if clean_target_city and r_city_norm:
-                            if not is_city_match(r_city_norm, clean_target_city):
-                                continue
-                        ranked_riders.append((rider, 2.5))
-
-        # Absolute Fallback: If still no strictly matched city rider found, broadcast to ALL available online captains
-        # so customer trip is NEVER abandoned when fleet captains are online
-        if not ranked_riders:
-            all_fallback = await database.find_many(RIDERS_COLLECTION, {}) or await database.find_many("riders", {}) or []
-            for rider in all_fallback:
-                is_online = rider.get("isOnline") or rider.get("is_available")
-                if is_online in (True, 1, "true", "True") and not rider.get("isSuspended") and not rider.get("isBlocked"):
-                    r_id = str(rider.get("_id") or rider.get("riderId") or rider.get("id") or "")
-                    if r_id and r_id not in attempted:
-                        ranked_riders.append((rider, 2.5))
+                    if not r_id or r_id in attempted:
+                        continue
+                    r_city = (
+                        rider.get("city")
+                        or rider.get("preferredCity")
+                        or rider.get("operatingCity")
+                        or rider.get("serviceCity")
+                    )
+                    if not r_city:
+                        rp = await database.find_one("rider_profiles", {"_id": r_id}) or {}
+                        r_city = rp.get("city") or rp.get("preferredCity") or ""
+                    r_city_norm = normalize_city_name(r_city)
+                    if clean_target_city:
+                        if not r_city_norm or not is_city_match(r_city_norm, clean_target_city):
+                            continue
+                    ranked_riders.append((rider, 5.5))
 
         if not ranked_riders:
             await database.collection(RIDES_COLLECTION).update_one(
@@ -1306,10 +1355,17 @@ class Smart2RideEngine:
                 {"$set": {"status": "accepted", "updatedAt": now}},
             )
 
-            # Mark all other competing pending offers as claimed_by_other
-            await database.collection(RIDE_ASSIGNMENTS_COLLECTION).update_many(
-                {"rideId": ride_id, "riderId": {"$ne": rider_id}, "status": "pending"},
-                {"$set": {"status": "claimed_by_other", "updatedAt": now}},
+            # Mark all other competing pending offers as claimed_by_other across both collections
+            await asyncio.gather(
+                database.collection(RIDE_ASSIGNMENTS_COLLECTION).update_many(
+                    {"rideId": ride_id, "riderId": {"$ne": rider_id}, "status": "pending"},
+                    {"$set": {"status": "claimed_by_other", "updatedAt": now}},
+                ),
+                database.collection("rider_offers").update_many(
+                    {"rideId": ride_id, "riderId": {"$ne": rider_id}, "status": "pending"},
+                    {"$set": {"status": "claimed_by_other", "updatedAt": now}},
+                ),
+                return_exceptions=True,
             )
 
             order_id = ride.get("orderId")
@@ -1398,26 +1454,16 @@ class Smart2RideEngine:
     async def handle_rider_reject(
         self, ride_id: str, rider_id: str, reason: str = "Declined by rider"
     ) -> Dict[str, Any]:
-        """Rider explicitly declined offer. Immediately advance to next candidate."""
+        """Rider explicitly declined offer. Record attempt and advance wave without resetting ongoing waves."""
         ride = await database.find_one(RIDES_COLLECTION, {"_id": ride_id})
         if not ride:
             return {"ok": True}
 
-        if ride_id in self._active_timers:
-            self._active_timers[ride_id].cancel()
-            self._active_timers.pop(ride_id, None)
-
         now = lifecycle.now_iso()
-        active_offer_id = ride.get("activeOfferId")
-        if active_offer_id:
-            await database.collection(RIDE_ASSIGNMENTS_COLLECTION).update_one(
-                {"_id": active_offer_id},
-                {"$set": {"status": "rejected", "reason": reason, "updatedAt": now}},
-            )
-
         await database.collection(RIDES_COLLECTION).update_one(
             {"_id": ride_id},
             {
+                "$addToSet": {"attemptedRiderIds": rider_id},
                 "$push": {
                     "assignmentHistory": {
                         "riderId": rider_id,
@@ -1426,12 +1472,17 @@ class Smart2RideEngine:
                         "at": now,
                     }
                 },
-                "$set": {"status": "SEARCHING_RIDER", "offeredRiderId": None, "updatedAt": now},
+                "$set": {"updatedAt": now},
             },
         )
 
-        logger.info("Rider %s rejected ride %s. Dispatching to next candidate...", rider_id, ride_id)
-        asyncio.create_task(self.dispatch_next_offer(ride_id))
+        from app.services.zomato_dispatch_engine import zomato_dispatch_engine
+        managed_by_wave = await zomato_dispatch_engine.on_rider_rejected(ride_id, rider_id)
+        if not managed_by_wave and str(ride.get("status") or "").upper() not in ("ACCEPTED", "COMPLETED", "CANCELLED"):
+            logger.info("Rider %s rejected ride %s (no active wave task). Dispatching next eligible candidate...", rider_id, ride_id)
+            asyncio.create_task(self.dispatch_next_offer(ride_id))
+        else:
+            logger.info("Rider %s rejected ride %s. Wave dispatch continues cleanly.", rider_id, ride_id)
         return {"ok": True, "rideId": ride_id, "status": "REJECTED"}
 
     async def cancel_ride_by_rider(

@@ -354,42 +354,31 @@ class OrderTimelineEngine:
                         logger.debug("Failed expiring stale dispatch order %s: %s", order_id, exc)
                     continue
 
-                # Continuous dispatch heartbeat: re-broadcast to online captains every 15s so offers never go stale
-                if int(age_seconds) % 15 == 0 or age_seconds < 60:
-                    try:
-                        from app.services.smart_2ride_engine import smart_2ride_engine
-                        ride = await database.find_one("rides", {"orderId": order_id, "status": {"$in": ["SEARCHING_RIDER", "OFFER_SENT", "NO_RIDER_FOUND"]}})
-                        if ride:
-                            await database.collection("rides").update_one(
-                                {"_id": ride["_id"]},
-                                {"$set": {"status": "SEARCHING_RIDER", "attemptedRiderIds": []}},
-                            )
-                            asyncio.create_task(smart_2ride_engine.dispatch_next_offer(ride["_id"]))
-                    except Exception:
-                        pass
-
-                if age_seconds < lifecycle.RIDER_ACCEPT_SLA_SECONDS:
-                    continue
-
-                # Partner has already accepted the order. Never auto-cancel the customer order!
-                # Instead, reset expired pending offers and re-broadcast to available nearby riders.
+                # Respect active Zomato Wave Dispatch escalation timers (Wave 1 -> Wave 2 -> Wave 3)
                 try:
                     from app.services.smart_2ride_engine import smart_2ride_engine
-                    # Reset stale searching rides so other online captains receive the broadcast
-                    await database.collection("rides").update_many(
-                        {
-                            "orderId": order_id,
-                            "status": {"$in": ["OFFER_SENT", "SEARCHING_RIDER", "NO_RIDER_FOUND", "created"]},
-                        },
-                        {"$set": {"status": "SEARCHING_RIDER", "attemptedRiderIds": [], "updatedAt": lifecycle.now_iso()}},
+                    from app.services.zomato_dispatch_engine import zomato_dispatch_engine
+
+                    ride = await database.find_one(
+                        "rides",
+                        {"orderId": order_id, "status": {"$in": ["SEARCHING_RIDER", "OFFER_SENT", "NO_RIDER_FOUND", "created"]}},
                     )
-                    await database.collection("rider_offers").update_many(
-                        {"orderId": order_id, "status": "pending"},
-                        {"$set": {"status": "expired", "updatedAt": lifecycle.now_iso()}},
-                    )
-                    # Trigger next batch dispatch
-                    ride = await database.find_one("rides", {"orderId": order_id})
+                    if ride and zomato_dispatch_engine.is_dispatch_active(ride["_id"]):
+                        continue
+
+                    # Only re-trigger Wave dispatch if past SLA window and no active wave task is running
+                    if age_seconds < lifecycle.RIDER_ACCEPT_SLA_SECONDS:
+                        continue
+
                     if ride:
+                        await database.collection("rides").update_one(
+                            {"_id": ride["_id"], "status": {"$in": ["OFFER_SENT", "SEARCHING_RIDER", "NO_RIDER_FOUND", "created"]}},
+                            {"$set": {"status": "SEARCHING_RIDER", "updatedAt": lifecycle.now_iso()}},
+                        )
+                        await database.collection("rider_offers").update_many(
+                            {"orderId": order_id, "status": "pending"},
+                            {"$set": {"status": "expired", "updatedAt": lifecycle.now_iso()}},
+                        )
                         asyncio.create_task(smart_2ride_engine.dispatch_next_offer(ride["_id"]))
                 except Exception as exc:
                     logger.debug("Continuous rider dispatch re-offer error for %s: %s", order_id, exc)
