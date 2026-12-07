@@ -7614,3 +7614,16 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `npm run build` (`website/`): `vite build` succeeded cleanly (`✓ 46 modules transformed.`, `✓ built in 1.47s`), and `dist/index.html` includes single `https://www.googletagmanager.com/gtag/js?id=G-BJKRK9YGKP` tag.
   - Note: `npx tsc --noEmit` (`website/`) showed 4 pre-existing `isConsultation` type errors in `Modals.tsx` / `B2BPartnerPage.tsx` unrelated to GA4 changes (0 TypeScript errors in `analytics.ts`, `App.tsx`, `CookieBanner.tsx`, `storeRedirect.ts`, `HomePage.tsx`, `ContactPage.tsx`).
 - **Commit Hash:** `de289612`
+
+### 2026-12-07 — Strict Zomato-Style Concentric Wave Rider Dispatch Fix
+- **Modified Files (`4282aa47`):**
+  - `backend-python/app/services/zomato_dispatch_engine.py`: Removed global `room="riders"` offer broadcast from `_dispatch_single_wave()` so offers emit exclusively to targeted wave captains (`rider:{id}` / phone / `userId` rooms) and persist to `ride_assignments` + `rider_offers` before socket emit; enriched `offer_doc` with coordinates/items/payment/OTPs; added `is_dispatch_active()`, `_wait_for_wave_window()`, and `on_rider_rejected()` for instant wave escalation when all captains in a wave decline.
+  - `backend-python/app/services/smart_2ride_engine.py`: Enriched `_create_ride_1_pickup_internal()` partner geo lookup; upgraded `find_ranked_eligible_riders()` to batch-query real GPS coordinates from `live_locations` (`kind="rider"`) alongside `rider_profiles` and compute exact distances without cross-city fallback leaks; updated `handle_rider_accept()` to mark competing `rider_offers` as `claimed_by_other`; updated `handle_rider_reject()` to record `attemptedRiderIds` and cascade via `on_rider_rejected()` without resetting active wave timers.
+  - `backend-python/app/services/order_timeline_engine.py`: Guarded continuous dispatch loop via `zomato_dispatch_engine.is_dispatch_active()` and removed unconditional `<60s` `attemptedRiderIds` wipe / `dispatch_next_offer` restart that was prematurely cancelling Wave 2/3 escalation.
+  - `backend-python/app/api/rider.py`: Secured `GET /api/rider/orders/offers` so outer riders cannot bypass active Zomato waves via polling fallback (`rides_with_active_wave` / `orders_with_active_wave` / `rejected_order_ids` checks), while initiating proper wave dispatch on orphaned `partner_accepted` orders.
+  - `rider-frontend/src/components/orders/GlobalOrderDispatchListener.tsx`: Guarded `order.ready` bell/siren alert so unrelated riders do not ring for another captain's ready order.
+  - `backend-python/tests/test_zomato_wave_dispatch.py`: Added 4 regression tests covering strict targeted wave emissions, immediate reject-to-Wave-2 cascade, wave-aware `/offers` polling, and `live_locations` GPS ranking.
+- **Verification:**
+  - `pytest tests/test_zomato_wave_dispatch.py tests/test_partner_accept_direct_rider_assign.py tests/test_stale_dispatch_expiry.py tests/test_rider_cod_limit.py -v`: all 15 tests passed (`11/11` in `test_zomato_wave_dispatch.py`). *(Note: `test_flow_partner_accept_timer_voice.py` 1 case fails due to pre-existing missing online `rider_profiles` doc in that test fixture).*
+  - `npm run build` (`rider-frontend`): exited 0 (`2118 modules transformed`).
+- **Commit Hash:** `4282aa47`
