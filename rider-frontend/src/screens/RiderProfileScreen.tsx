@@ -151,7 +151,6 @@ export function RiderProfileScreen() {
   const [selectedKycDoc, setSelectedKycDoc] = useState<KycDocType | null>(null);
   const [isKycExpanded, setIsKycExpanded] = useState(false);
   const [isBankExpanded, setIsBankExpanded] = useState(false);
-  const [highlightLang, setHighlightLang] = useState(false);
 
   // Delete Account States
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -254,7 +253,7 @@ export function RiderProfileScreen() {
           merged.photoUrl = realPhoto;
           try {
             localStorage.setItem("qp_rider_profile_photo", realPhoto);
-          } catch {}
+          } catch { }
         }
       }
 
@@ -275,7 +274,7 @@ export function RiderProfileScreen() {
 
       try {
         localStorage.setItem("qp_rider_profile_cache", JSON.stringify(merged));
-      } catch {}
+      } catch { }
     } finally {
       setLoading(false);
     }
@@ -348,8 +347,8 @@ export function RiderProfileScreen() {
       if (profRes?.requiresApproval || bankRes?.requiresApproval) {
         toast.info(
           profRes?.message ||
-            bankRes?.message ||
-            t("Government-verified details require Admin Approval. Change request submitted!")
+          bankRes?.message ||
+          t("Government-verified details require Admin Approval. Change request submitted!")
         );
       } else {
         toast.success(t("Profile details updated successfully!"));
@@ -684,11 +683,10 @@ export function RiderProfileScreen() {
             {/* Interactive Pill Toggle (Exact Screenshot 1 Style) */}
             <div className="flex items-center gap-1.5 py-1 px-3 rounded-full bg-white group-hover:bg-zinc-50 border border-zinc-200/90 shadow-2xs transition-all shrink-0">
               <div
-                className={`size-3.5 rounded-full border flex items-center justify-center transition-all ${
-                  isKycExpanded
+                className={`size-3.5 rounded-full border flex items-center justify-center transition-all ${isKycExpanded
                     ? "bg-emerald-600 border-emerald-600 text-white"
                     : "border-zinc-300 bg-white"
-                }`}
+                  }`}
               >
                 {isKycExpanded && <Check className="size-2 stroke-[3]" />}
               </div>
@@ -696,9 +694,8 @@ export function RiderProfileScreen() {
                 {isKycExpanded ? t("Close") : t("Open")}
               </span>
               <ChevronDown
-                className={`size-3 text-zinc-400 transition-transform duration-200 ${
-                  isKycExpanded ? "rotate-180" : ""
-                }`}
+                className={`size-3 text-zinc-400 transition-transform duration-200 ${isKycExpanded ? "rotate-180" : ""
+                  }`}
               />
             </div>
           </div>
@@ -710,47 +707,47 @@ export function RiderProfileScreen() {
                 <span className="font-black text-zinc-900">{t(vehicleType)}</span>
               </div>
 
-            <div className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-xl border border-zinc-100">
-              <span className="text-zinc-500 font-semibold">{t("Number Plate")}</span>
-              <span className="font-mono font-black text-zinc-900">
-                {vehicleNumber || <span className="text-zinc-400 font-sans font-medium text-[11px]">{t("Not Registered")}</span>}
-              </span>
-            </div>
-
-            <div
-              onClick={() => {
-                triggerHaptic();
-                setSelectedKycDoc("dl");
-              }}
-              className="flex items-center justify-between p-2.5 bg-zinc-50 hover:bg-zinc-100 rounded-xl border border-zinc-100 cursor-pointer active:scale-98 transition-all"
-              title={t("View Driving License")}
-            >
-              <span className="text-zinc-500 font-semibold">{t("Driving License (DL)")}</span>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono font-bold text-zinc-900">
-                  {dlNumber ? `${dlNumber.slice(0, 6)}••••` : <span className="text-zinc-400 font-sans font-medium text-[11px]">{t("Not Registered")}</span>}
+              <div className="flex items-center justify-between p-2.5 bg-zinc-50 rounded-xl border border-zinc-100">
+                <span className="text-zinc-500 font-semibold">{t("Number Plate")}</span>
+                <span className="font-mono font-black text-zinc-900">
+                  {vehicleNumber || <span className="text-zinc-400 font-sans font-medium text-[11px]">{t("Not Registered")}</span>}
                 </span>
-                <Eye className="size-3.5 text-zinc-400" />
+              </div>
+
+              <div
+                onClick={() => {
+                  triggerHaptic();
+                  setSelectedKycDoc("dl");
+                }}
+                className="flex items-center justify-between p-2.5 bg-zinc-50 hover:bg-zinc-100 rounded-xl border border-zinc-100 cursor-pointer active:scale-98 transition-all"
+                title={t("View Driving License")}
+              >
+                <span className="text-zinc-500 font-semibold">{t("Driving License (DL)")}</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono font-bold text-zinc-900">
+                    {dlNumber ? `${dlNumber.slice(0, 6)}••••` : <span className="text-zinc-400 font-sans font-medium text-[11px]">{t("Not Registered")}</span>}
+                  </span>
+                  <Eye className="size-3.5 text-zinc-400" />
+                </div>
+              </div>
+
+              <div
+                onClick={() => {
+                  triggerHaptic();
+                  setSelectedKycDoc("rc");
+                }}
+                className="flex items-center justify-between p-2.5 bg-zinc-50 hover:bg-zinc-100 rounded-xl border border-zinc-100 cursor-pointer active:scale-98 transition-all"
+                title={t("View RC Certificate")}
+              >
+                <span className="text-zinc-500 font-semibold">{t("RC Certificate")}</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono font-bold text-zinc-900">
+                    {rcNumber ? `${rcNumber.slice(0, 6)}••••` : (vehicleNumber ? `${vehicleNumber.slice(0, 6)}••••` : <span className="text-zinc-400 font-sans font-medium text-[11px]">{t("Not Registered")}</span>)}
+                  </span>
+                  <Eye className="size-3.5 text-zinc-400" />
+                </div>
               </div>
             </div>
-
-            <div
-              onClick={() => {
-                triggerHaptic();
-                setSelectedKycDoc("rc");
-              }}
-              className="flex items-center justify-between p-2.5 bg-zinc-50 hover:bg-zinc-100 rounded-xl border border-zinc-100 cursor-pointer active:scale-98 transition-all"
-              title={t("View RC Certificate")}
-            >
-              <span className="text-zinc-500 font-semibold">{t("RC Certificate")}</span>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono font-bold text-zinc-900">
-                  {rcNumber ? `${rcNumber.slice(0, 6)}••••` : (vehicleNumber ? `${vehicleNumber.slice(0, 6)}••••` : <span className="text-zinc-400 font-sans font-medium text-[11px]">{t("Not Registered")}</span>)}
-                </span>
-                <Eye className="size-3.5 text-zinc-400" />
-              </div>
-            </div>
-          </div>
           )}
         </div>
 
@@ -791,11 +788,10 @@ export function RiderProfileScreen() {
               {/* Interactive Pill Toggle (Exact Screenshot 1 Style) */}
               <div className="flex items-center gap-1.5 py-1 px-3 rounded-full bg-white group-hover:bg-zinc-50 border border-zinc-200/90 shadow-2xs transition-all">
                 <div
-                  className={`size-3.5 rounded-full border flex items-center justify-center transition-all ${
-                    isBankExpanded
+                  className={`size-3.5 rounded-full border flex items-center justify-center transition-all ${isBankExpanded
                       ? "bg-emerald-600 border-emerald-600 text-white"
                       : "border-zinc-300 bg-white"
-                  }`}
+                    }`}
                 >
                   {isBankExpanded && <Check className="size-2 stroke-[3]" />}
                 </div>
@@ -803,9 +799,8 @@ export function RiderProfileScreen() {
                   {isBankExpanded ? t("Close") : t("Open")}
                 </span>
                 <ChevronDown
-                  className={`size-3 text-zinc-400 transition-transform duration-200 ${
-                    isBankExpanded ? "rotate-180" : ""
-                  }`}
+                  className={`size-3 text-zinc-400 transition-transform duration-200 ${isBankExpanded ? "rotate-180" : ""
+                    }`}
                 />
               </div>
             </div>
@@ -866,11 +861,10 @@ export function RiderProfileScreen() {
             {/* Interactive Pill Toggle (Exact Screenshot 1 Style) */}
             <div className="flex items-center gap-1.5 py-1 px-3 rounded-full bg-white group-hover:bg-zinc-50 border border-zinc-200/90 shadow-2xs transition-all shrink-0">
               <div
-                className={`size-3.5 rounded-full border flex items-center justify-center transition-all ${
-                  isTripsExpanded
+                className={`size-3.5 rounded-full border flex items-center justify-center transition-all ${isTripsExpanded
                     ? "bg-blue-600 border-blue-600 text-white"
                     : "border-zinc-300 bg-white"
-                }`}
+                  }`}
               >
                 {isTripsExpanded && <Check className="size-2 stroke-[3]" />}
               </div>
@@ -878,9 +872,8 @@ export function RiderProfileScreen() {
                 {isTripsExpanded ? t("Close") : t("Open")}
               </span>
               <ChevronDown
-                className={`size-3 text-zinc-400 transition-transform duration-200 ${
-                  isTripsExpanded ? "rotate-180" : ""
-                }`}
+                className={`size-3 text-zinc-400 transition-transform duration-200 ${isTripsExpanded ? "rotate-180" : ""
+                  }`}
               />
             </div>
           </div>
@@ -918,11 +911,10 @@ export function RiderProfileScreen() {
                               #{trip.code || (trip.id ? String(trip.id).slice(-6).toUpperCase() : "ORD")}
                             </span>
                             <span
-                              className={`text-[9px] font-black px-1.5 py-0.5 rounded ${
-                                trip.outcome === "completed"
+                              className={`text-[9px] font-black px-1.5 py-0.5 rounded ${trip.outcome === "completed"
                                   ? "bg-emerald-100 text-emerald-800"
                                   : "bg-rose-100 text-rose-800"
-                              }`}
+                                }`}
                             >
                               {trip.outcome === "completed" ? t("Completed ✓") : t("Cancelled")}
                             </span>
@@ -961,9 +953,7 @@ export function RiderProfileScreen() {
             triggerHaptic(20);
             navigate({ to: "/language" });
           }}
-          className={`w-full rounded-3xl border bg-white p-4 shadow-sm flex items-center justify-between text-left hover:bg-zinc-50 active:scale-99 transition-all cursor-pointer ${
-            highlightLang ? "border-[#FFC107] ring-2 ring-[#FFC107]" : "border-zinc-200/80"
-          }`}
+          className="w-full rounded-3xl border border-zinc-200/80 bg-white p-4 shadow-sm flex items-center justify-between text-left hover:bg-zinc-50 active:scale-99 transition-all cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-[#E8F0FE] border border-[#D2E3FC] text-blue-700 font-extrabold text-sm flex items-center justify-center shrink-0">

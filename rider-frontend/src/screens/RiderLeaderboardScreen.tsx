@@ -2,22 +2,19 @@ import { useNavigate } from "@tanstack/react-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
-  Award,
   ChevronRight,
   Crown,
   Headphones,
-  HelpCircle,
   MapPin,
-  Medal,
   RefreshCw,
-  Sparkles,
   Star,
   Trophy,
-  Users,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   fetchCityLeaderboard,
+  type LeaderboardCaptain,
   type LeaderboardPeriod,
   type LeaderboardResponse,
 } from "../api/rider/rider-leaderboard-api";
@@ -37,9 +34,10 @@ export function RiderLeaderboardScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isPrizeModalOpen, setIsPrizeModalOpen] = useState(false);
+  const [compareTarget, setCompareTarget] = useState<LeaderboardCaptain | null>(null);
 
-  // Preferred or current city
-  const captainCity = session?.city || "Kasganj";
+  const captainCity = (session as any)?.city || "Kasganj";
 
   const loadData = useCallback(
     async (isRefresh = false) => {
@@ -70,32 +68,39 @@ export function RiderLeaderboardScreen() {
   const myRank = data?.myRank;
   const topThree = data?.topThree || [];
   const leaderboard = data?.leaderboard || [];
+  const prizes = data?.prizes || [];
 
   const rank1 = topThree.find((c) => c.rank === 1);
   const rank2 = topThree.find((c) => c.rank === 2);
   const rank3 = topThree.find((c) => c.rank === 3);
 
+  const myTripsCount = Number(myRank?.trips ?? 0);
+  const gapTrips = Number(myRank?.gapToNextRank ?? 0);
+  const gapProgress = Math.min(
+    100,
+    gapTrips <= 0 ? 100 : Math.max(15, Math.round((myTripsCount / (myTripsCount + gapTrips)) * 100))
+  );
+
   return (
-    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F4F5F7] shadow-xl overflow-hidden text-zinc-800 select-none font-sans">
-      {/* 1. Header Bar matching Rapido / QuickPress Wallet Screen */}
+    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] shadow-xl overflow-hidden text-zinc-900 select-none font-sans">
+      {/* 1. CLEAN RAPIDO + CLASSIC HEADER */}
       <header
         className="sticky top-0 z-30 bg-white border-b border-zinc-200/70 shadow-2xs shrink-0 select-none"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
       >
         <div className="flex items-center justify-between px-4 pb-2.5">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => navigate({ to: "/dashboard" })}
-              className="p-1.5 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-full active:scale-95 transition-all cursor-pointer"
+              className="w-8 h-8 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-xl flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               aria-label={t("common.back", "Back")}
             >
-              <ArrowLeft className="size-6 text-zinc-950 stroke-[2.2]" />
+              <ArrowLeft className="size-5 text-zinc-950 stroke-[2.2]" />
             </button>
             <div>
-              <h1 className="text-xl font-black tracking-tight text-zinc-950 flex items-center gap-1.5">
-                <span>{t("nav.leaderboard") || "Leaderboard"}</span>
-                <span className="flex size-2 rounded-full bg-amber-500" />
+              <h1 className="text-lg font-extrabold tracking-tight text-zinc-950">
+                {t("nav.leaderboard") || "Leaderboard"}
               </h1>
               <p className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1">
                 <MapPin className="size-3 text-amber-500" />
@@ -104,34 +109,47 @@ export function RiderLeaderboardScreen() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                setIsPrizeModalOpen(true);
+              }}
+              className="px-2.5 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 text-[11px] font-extrabold text-zinc-800 cursor-pointer"
+            >
+              {t("Prize Rules")}
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
                 setIsHelpOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 active:scale-95 transition-all text-xs font-bold text-zinc-900 shadow-2xs cursor-pointer"
+              className="p-2 text-zinc-700 hover:bg-zinc-100 rounded-xl cursor-pointer"
+              aria-label={t("Help")}
             >
-              <Headphones className="size-3.5 text-zinc-700" />
-              <span>{t("Help")}</span>
+              <Headphones className="size-4" />
             </button>
 
             <button
               type="button"
               onClick={() => loadData(true)}
-              disabled={refreshing}
-              className="p-2 text-black hover:bg-zinc-100 rounded-xl active:scale-95 transition-all"
+              disabled={refreshing || loading}
+              className="p-2 text-zinc-900 hover:bg-zinc-100 rounded-xl active:scale-95 transition-all cursor-pointer"
               title={t("Refresh Leaderboard")}
               aria-label={t("Refresh Leaderboard")}
             >
-              <RefreshCw className={`size-4 text-black ${refreshing ? "animate-spin text-amber-600" : ""}`} />
+              <RefreshCw
+                className={`size-4 ${refreshing || loading ? "animate-spin text-emerald-600" : ""}`}
+              />
             </button>
           </div>
         </div>
 
-        {/* 3 Sub-Tabs matching Wallet Screen with Solid Yellow Underline */}
-        <div className="grid grid-cols-3 text-center text-sm font-bold border-t border-zinc-100">
+        {/* 3 Clean Pill Sub-Tabs */}
+        <div className="px-4 pb-2.5 grid grid-cols-3 gap-1.5 text-xs font-extrabold">
           {[
             { id: "today", label: t("leaderboard.today", "Today") },
             { id: "weekly", label: t("This Week") },
@@ -146,173 +164,185 @@ export function RiderLeaderboardScreen() {
                   triggerHaptic(15);
                   setPeriod(tab.id as LeaderboardPeriod);
                 }}
-                className={`py-3 relative cursor-pointer transition-colors ${
-                  active ? "text-zinc-950 font-black" : "text-zinc-500 hover:text-zinc-800 font-bold"
+                className={`py-1.5 rounded-xl transition-all cursor-pointer ${
+                  active
+                    ? "bg-zinc-950 text-white"
+                    : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
                 }`}
               >
-                <span>{tab.label}</span>
-                {active && (
-                  <span className="absolute bottom-0 left-0 right-0 h-1 bg-[#FFC700] rounded-full" />
-                )}
+                {tab.label}
               </button>
             );
           })}
         </div>
       </header>
 
-      {/* 2. Scrollable Body Content */}
+      {/* 2. BODY */}
       <div
-        className="flex-1 overflow-y-auto space-y-4 p-4 bg-[#F8F9FA]"
+        className="flex-1 overflow-y-auto space-y-3.5 p-4 bg-[#F8F9FA]"
         style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 84px, 100px)" }}
       >
-        {/* MY CURRENT RANK HERO CARD */}
-        <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden">
-          <div className="p-4 space-y-1">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-zinc-500">{t("Your Current City Ranking")}</p>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-800 border border-emerald-200">
-                {t("Active Contender ✓")}
-              </span>
-            </div>
-            <div className="flex items-center gap-3 pt-1">
-              <div className="size-11 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center font-black text-xl shadow-2xs">
+        {/* 2.1 SKY-BLUE CURRENT RANK & PODIUM GAP HERO */}
+        <div className="bg-[#E8F0FE] border border-[#D2E3FC] rounded-3xl p-4 space-y-3 shadow-2xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-12 h-12 rounded-2xl bg-zinc-950 text-white text-lg font-extrabold flex items-center justify-center shrink-0 tabular-nums">
                 #{myRank?.rank ?? 1}
               </div>
-              <div>
-                <h2 className="text-2xl font-black text-zinc-950 tracking-tight">
-                  {t("Rank #{rank}", { rank: myRank?.rank ?? 1 })}
-                </h2>
-                <p className="text-[11px] text-zinc-500 font-medium">
-                  {myRank?.bonusStatus || t("Complete rides to climb the podium!")}
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold text-blue-900/75 uppercase tracking-wider">
+                  {t("Your Current City Ranking")}
                 </p>
+                <h2 className="text-base font-extrabold text-zinc-950 truncate">
+                  {session?.fullName || t("You")}
+                </h2>
               </div>
+            </div>
+
+            <div className="text-right shrink-0">
+              <p className="text-base font-extrabold text-emerald-700 tabular-nums">
+                {t("{count} Rides", { count: myTripsCount })}
+              </p>
+              <p className="text-[11px] font-bold text-zinc-700 tabular-nums">
+                ₹{Number(myRank?.earnings ?? 0).toFixed(0)}
+              </p>
             </div>
           </div>
 
-          {/* Quick Metrics Bar with Hairline Dividers */}
-          <div className="grid grid-cols-3 divide-x divide-zinc-100 border-t border-zinc-100 bg-zinc-50/50 text-center py-3">
-            <div>
-              <p className="text-[10px] text-zinc-500 font-bold uppercase">{t("Completed Trips")}</p>
-              <p className="text-sm font-black text-zinc-950 mt-0.5">{t("{count} Rides", { count: myRank?.trips ?? 0 })}</p>
+          <div className="bg-white/95 rounded-2xl p-2.5 border border-[#D2E3FC] space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-zinc-700 truncate pr-2">
+                {myRank?.bonusStatus ||
+                  (gapTrips > 0
+                    ? `${gapTrips} ${t("Trips")} ${t("Gap to Next")}`
+                    : t("Complete rides to climb the podium!"))}
+              </span>
+              <span className="font-extrabold text-blue-900 tabular-nums shrink-0">{gapProgress}%</span>
             </div>
-            <div>
-              <p className="text-[10px] text-zinc-500 font-bold uppercase">{t("Estimated Pay")}</p>
-              <p className="text-sm font-black text-emerald-700 mt-0.5">₹{Number(myRank?.earnings ?? 0).toFixed(0)}</p>
-            </div>
-            <div>
-              <p className="text-[10px] text-zinc-500 font-bold uppercase">{t("Gap to Next")}</p>
-              <p className="text-sm font-black text-amber-700 mt-0.5">{t("{count} Trips", { count: myRank?.gapToNextRank ?? 0 })}</p>
+            <div className="w-full h-2 rounded-full bg-zinc-100 overflow-hidden">
+              <div
+                className="h-full bg-zinc-950 rounded-full transition-all duration-500"
+                style={{ width: `${gapProgress}%` }}
+              />
             </div>
           </div>
         </div>
 
-        {/* TOP 3 PODIUM (Olympic Style) */}
+        {/* 2.2 OLYMPIC TOP-3 PODIUM */}
         {topThree.length > 0 ? (
-          <div className="p-4 bg-white rounded-3xl border border-zinc-200/90 shadow-sm space-y-3">
+          <div className="p-4 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
               <div className="flex items-center gap-1.5">
                 <Crown className="size-4 text-amber-500" />
-                <h3 className="text-xs font-black text-zinc-900">{t("City Podium Champions")}</h3>
+                <h3 className="text-xs font-extrabold text-zinc-950">{t("City Podium Champions")}</h3>
               </div>
-              <span className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+              <button
+                type="button"
+                onClick={() => setIsPrizeModalOpen(true)}
+                className="text-[11px] text-emerald-700 font-extrabold bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 cursor-pointer"
+              >
                 {t("leaderboard.prizePool", "Weekly Prize Pool")}
-              </span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 pt-2 items-end">
-              {/* Rank 2 (Silver - Left) */}
+            <div className="grid grid-cols-3 gap-2 pt-2 items-end text-center">
+              {/* Rank 2 */}
               {rank2 ? (
-                <div className="flex flex-col items-center text-center space-y-1">
-                  <div className="relative">
-                    <div className="size-12 rounded-full bg-zinc-100 border-2 border-zinc-300 text-zinc-700 font-bold flex items-center justify-center text-sm shadow-xs overflow-hidden">
-                      {(rank2 as any).photoUrl ? (
-                        <img src={(rank2 as any).photoUrl} alt={rank2.name} className="size-full object-cover" />
-                      ) : (
-                        rank2.avatar || "CP"
-                      )}
-                    </div>
-                    <span className="absolute -top-1.5 -right-1.5 size-5 rounded-full bg-zinc-200 text-zinc-700 text-[10px] font-bold flex items-center justify-center border border-white">
-                      2
-                    </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(15);
+                    setCompareTarget(rank2);
+                  }}
+                  className="flex flex-col items-center space-y-1 cursor-pointer active:scale-97 transition-transform"
+                >
+                  <div className="size-11 rounded-full bg-zinc-100 border-2 border-zinc-300 text-zinc-800 font-extrabold flex items-center justify-center text-xs overflow-hidden">
+                    {(rank2 as any).photoUrl ? (
+                      <img src={(rank2 as any).photoUrl} alt={rank2.name} className="size-full object-cover" />
+                    ) : (
+                      rank2.avatar || "2"
+                    )}
                   </div>
-                  <p className="text-xs font-bold text-zinc-900 truncate max-w-[85px]">
+                  <p className="text-xs font-extrabold text-zinc-900 truncate max-w-[85px]">
                     {rank2.name.replace(" (You)", "")}
                   </p>
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md tracking-tight">
+                  <span className="text-[10px] font-bold text-emerald-700 tabular-nums">
                     {t("{count} Trips", { count: rank2.trips })}
                   </span>
-                  <div className="w-full h-16 bg-zinc-100 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-zinc-300 p-1">
-                    <span className="text-xs font-bold font-mono">#2</span>
+                  <div className="w-full h-14 bg-zinc-100 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-zinc-300 p-1">
+                    <span className="text-xs font-extrabold tabular-nums">#2</span>
                     <span className="text-[10px] font-bold text-zinc-700">{t("₹300 Prize")}</span>
                   </div>
-                </div>
+                </button>
               ) : (
-                <div className="h-16 bg-zinc-50 rounded-t-2xl border border-dashed border-zinc-200 flex items-center justify-center text-[10px] text-zinc-400">
+                <div className="h-14 bg-zinc-50 rounded-t-2xl border border-dashed border-zinc-200 flex items-center justify-center text-[10px] text-zinc-400">
                   {t("Rank #{rank}", { rank: 2 })}
                 </div>
               )}
 
-              {/* Rank 1 (Gold - Center / Tallest) */}
+              {/* Rank 1 */}
               {rank1 ? (
-                <div className="flex flex-col items-center text-center space-y-1">
-                  <div className="relative">
-                    <div className="size-14 rounded-full bg-amber-100 border-2 border-amber-400 text-amber-900 font-extrabold flex items-center justify-center text-base shadow-sm overflow-hidden">
-                      {(rank1 as any).photoUrl ? (
-                        <img src={(rank1 as any).photoUrl} alt={rank1.name} className="size-full object-cover" />
-                      ) : (
-                        rank1.avatar || "CP"
-                      )}
-                    </div>
-                    <span className="absolute -top-2 left-1/2 -translate-x-1/2 text-base">
-                      
-                    </span>
-                    <span className="absolute -bottom-1 right-0 size-5 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-black flex items-center justify-center border-2 border-white shadow-xs">
-                      1
-                    </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(15);
+                    setCompareTarget(rank1);
+                  }}
+                  className="flex flex-col items-center space-y-1 cursor-pointer active:scale-97 transition-transform"
+                >
+                  <Crown className="size-4 text-amber-500" />
+                  <div className="size-14 rounded-full bg-amber-100 border-2 border-amber-400 text-amber-950 font-extrabold flex items-center justify-center text-sm overflow-hidden">
+                    {(rank1 as any).photoUrl ? (
+                      <img src={(rank1 as any).photoUrl} alt={rank1.name} className="size-full object-cover" />
+                    ) : (
+                      rank1.avatar || "1"
+                    )}
                   </div>
-                  <p className="text-xs font-black text-zinc-900 truncate max-w-[95px]">
+                  <p className="text-xs font-extrabold text-zinc-950 truncate max-w-[95px]">
                     {rank1.name.replace(" (You)", "")}
                   </p>
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md tracking-tight">
+                  <span className="text-[10px] font-extrabold text-emerald-700 tabular-nums">
                     {t("{count} Trips", { count: rank1.trips })}
                   </span>
-                  <div className="w-full h-22 bg-amber-50 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-amber-400 p-1 shadow-2xs">
-                    <span className="text-xs font-bold font-mono">#1</span>
-                    <span className="text-[10px] font-black text-amber-950">{t("₹500 Prize")}</span>
+                  <div className="w-full h-20 bg-amber-50 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-amber-400 p-1">
+                    <span className="text-xs font-extrabold text-zinc-950 tabular-nums">#1</span>
+                    <span className="text-[10px] font-extrabold text-amber-900">{t("₹500 Prize")}</span>
                   </div>
-                </div>
+                </button>
               ) : (
-                <div className="h-22 bg-amber-50/50 rounded-t-2xl border border-dashed border-amber-200 flex items-center justify-center text-[10px] text-amber-600 font-bold">
+                <div className="h-20 bg-amber-50/50 rounded-t-2xl border border-dashed border-amber-200 flex items-center justify-center text-[10px] text-amber-600 font-bold">
                   {t("Rank #{rank}", { rank: 1 })}
                 </div>
               )}
 
-              {/* Rank 3 (Bronze - Right) */}
+              {/* Rank 3 */}
               {rank3 ? (
-                <div className="flex flex-col items-center text-center space-y-1">
-                  <div className="relative">
-                    <div className="size-12 rounded-full bg-amber-50 border-2 border-amber-300 text-amber-800 font-bold flex items-center justify-center text-sm shadow-xs overflow-hidden">
-                      {(rank3 as any).photoUrl ? (
-                        <img src={(rank3 as any).photoUrl} alt={rank3.name} className="size-full object-cover" />
-                      ) : (
-                        rank3.avatar || "CP"
-                      )}
-                    </div>
-                    <span className="absolute -top-1.5 -right-1.5 size-5 rounded-full bg-amber-200 text-amber-900 text-[10px] font-bold flex items-center justify-center border border-white">
-                      3
-                    </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(15);
+                    setCompareTarget(rank3);
+                  }}
+                  className="flex flex-col items-center space-y-1 cursor-pointer active:scale-97 transition-transform"
+                >
+                  <div className="size-11 rounded-full bg-orange-50 border-2 border-orange-300 text-orange-900 font-extrabold flex items-center justify-center text-xs overflow-hidden">
+                    {(rank3 as any).photoUrl ? (
+                      <img src={(rank3 as any).photoUrl} alt={rank3.name} className="size-full object-cover" />
+                    ) : (
+                      rank3.avatar || "3"
+                    )}
                   </div>
-                  <p className="text-xs font-bold text-zinc-900 truncate max-w-[85px]">
+                  <p className="text-xs font-extrabold text-zinc-900 truncate max-w-[85px]">
                     {rank3.name.replace(" (You)", "")}
                   </p>
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md tracking-tight">
+                  <span className="text-[10px] font-bold text-emerald-700 tabular-nums">
                     {t("{count} Trips", { count: rank3.trips })}
                   </span>
-                  <div className="w-full h-12 bg-amber-50/60 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-amber-300 p-1">
-                    <span className="text-xs font-bold font-mono">#3</span>
-                    <span className="text-[10px] font-bold text-amber-900">{t("₹150 Prize")}</span>
+                  <div className="w-full h-12 bg-orange-50/70 rounded-t-2xl flex flex-col items-center justify-center border-t-2 border-orange-300 p-1">
+                    <span className="text-xs font-extrabold tabular-nums">#3</span>
+                    <span className="text-[10px] font-bold text-orange-900">{t("₹150 Prize")}</span>
                   </div>
-                </div>
+                </button>
               ) : (
                 <div className="h-12 bg-zinc-50 rounded-t-2xl border border-dashed border-zinc-200 flex items-center justify-center text-[10px] text-zinc-400">
                   {t("Rank #{rank}", { rank: 3 })}
@@ -321,134 +351,240 @@ export function RiderLeaderboardScreen() {
             </div>
           </div>
         ) : (
-          <div className="p-8 bg-white rounded-3xl border border-zinc-200 text-center space-y-2">
-            <Trophy className="size-10 text-amber-400 mx-auto" />
-            <p className="text-xs font-black text-zinc-800">
+          <div className="p-8 bg-white rounded-2xl border border-zinc-200/80 text-center space-y-2">
+            <Trophy className="size-9 text-amber-500 mx-auto" />
+            <p className="text-xs font-extrabold text-zinc-900">
               {t("No delivery records yet for this period")}
             </p>
-            <p className="text-[11px] text-zinc-400 max-w-xs mx-auto">
+            <p className="text-[11px] text-zinc-500 max-w-xs mx-auto">
               {t("Complete trips today to claim your position on the Kasganj city podium!")}
             </p>
           </div>
         )}
 
-        {/* PRIZE POOL REWARDS CARD (Matching Wallet Lilac Explainer Banner) */}
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-[#EDE9FE] to-[#F5F3FF] border border-[#DDD6FE] text-zinc-900 shadow-2xs flex items-center justify-between cursor-pointer active:scale-98 transition-all">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="size-11 rounded-full bg-amber-400 text-zinc-950 flex items-center justify-center shrink-0 shadow-xs font-black">
-              <Trophy className="size-6 text-zinc-950" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h4 className="text-sm font-black text-zinc-950 leading-snug">
-                  {t("Weekly ₹1,000 Prize Pool")}
-                </h4>
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 bg-amber-100 text-amber-900 rounded border border-amber-300">
-                  {t("Active")}
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
-                {t("Top 3 Captains win cash prizes directly into wallet every Sunday")}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="size-4 text-zinc-500 shrink-0 ml-2" />
-        </div>
-
-        {/* FULL LEADERBOARD LIST (Matching Divided Row Action Card) */}
+        {/* 2.3 ALL RANKED CAPTAINS LIST (Tap any Captain to compare Head-to-Head!) */}
         <div className="space-y-2">
           <div className="flex items-center justify-between px-1">
-            <h3 className="text-xs font-black text-zinc-900 flex items-center gap-1.5 uppercase tracking-wide">
-              <Medal className="size-4 text-emerald-600" />
-              <span>{t("All Ranked City Captains ({count})", { count: leaderboard.length })}</span>
+            <h3 className="text-[11px] font-extrabold text-zinc-500 uppercase tracking-wider">
+              {t("All Ranked City Captains ({count})", { count: leaderboard.length })}
             </h3>
-            <span className="text-[11px] font-bold text-zinc-400">{t("Kasganj Zone")}</span>
+            <span className="text-[11px] font-bold text-zinc-400">{t("Tap any row to compare")}</span>
           </div>
 
           {leaderboard.length === 0 ? (
-            <div className="p-6 bg-white rounded-2xl border border-zinc-200 text-center text-xs text-zinc-400 font-medium shadow-2xs">
+            <div className="p-6 bg-white rounded-2xl border border-zinc-200/80 text-center text-xs text-zinc-400 font-semibold shadow-2xs">
               {t("Start delivering to appear on the city rank board!")}
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-2xs overflow-hidden divide-y divide-zinc-100">
+            <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-2xs overflow-hidden divide-y divide-zinc-100">
               {leaderboard.map((captain, idx) => {
                 const rank = captain.rank || idx + 1;
                 const isMe = captain.isMe || captain.id === session?.riderId;
 
                 return (
-                  <div
+                  <button
                     key={captain.id || idx}
-                    className={`p-4 transition-colors flex items-center justify-between ${
-                      isMe ? "bg-amber-50/70" : "hover:bg-zinc-50"
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(15);
+                      if (!isMe) setCompareTarget(captain);
+                    }}
+                    className={`w-full px-3.5 py-3 text-left transition-colors flex items-center justify-between cursor-pointer ${
+                      isMe ? "bg-[#E8F0FE]/60" : "hover:bg-zinc-50"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      {/* Rank Position */}
                       <div
-                        className={`size-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 ${
+                        className={`size-8 rounded-xl font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums ${
                           rank === 1
-                            ? "bg-amber-400 text-zinc-950 shadow-xs"
+                            ? "bg-amber-400 text-zinc-950"
                             : rank === 2
-                            ? "bg-zinc-200 text-zinc-800"
+                            ? "bg-zinc-200 text-zinc-900"
                             : rank === 3
-                            ? "bg-amber-100 text-amber-900"
-                            : "bg-zinc-100 text-zinc-600"
+                            ? "bg-orange-100 text-orange-900"
+                            : "bg-zinc-100 text-zinc-700"
                         }`}
                       >
-                        {}
+                        #{rank}
                       </div>
 
-                      {/* Captain Info */}
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <p
-                            className={`text-sm font-bold truncate ${
-                              isMe ? "text-amber-950 font-black" : "text-zinc-900"
-                            }`}
-                          >
+                          <p className="text-xs font-extrabold text-zinc-950 truncate">
                             {captain.name}
                           </p>
                           {isMe && (
-                            <span className="text-[9px] font-black uppercase px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded">
+                            <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-blue-100 text-blue-900 rounded">
                               {t("You")}
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-zinc-500 font-medium">
-                          <span className="flex items-center gap-0.5 text-amber-600 font-bold">
+                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-zinc-500 font-semibold">
+                          <span className="flex items-center gap-0.5 text-amber-600 font-bold tabular-nums">
                             <Star className="size-3 fill-amber-400 text-amber-400" />
                             {captain.rating?.toFixed(1) || "4.9"}
                           </span>
-                          <span>•</span>
-                          <span>{captain.city || captainCity}</span>
-                          <span>•</span>
-                          <span className="text-zinc-600 font-semibold">{captain.badge || t("Verified")}</span>
+                          <span>·</span>
+                          <span className="truncate">{captain.city || captainCity}</span>
+                          {captain.badge && (
+                            <>
+                              <span>·</span>
+                              <span className="truncate">{captain.badge}</span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
 
-                    {/* Right Score */}
                     <div className="text-right shrink-0 pl-2">
-                      <p className="text-sm font-black text-zinc-950 tracking-tight">
+                      <p className="text-xs font-extrabold text-zinc-950 tabular-nums">
                         {t("{count} Trips", { count: captain.trips })}
                       </p>
-                      <p className="text-[11px] text-emerald-700 font-bold tracking-tight">
+                      <p className="text-[11px] text-emerald-700 font-bold tabular-nums">
                         ₹{Number(captain.earnings || 0).toFixed(0)}
                       </p>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           )}
         </div>
+
+        {/* Clean Weekly Prize Rules Link Row */}
+        <button
+          type="button"
+          onClick={() => setIsPrizeModalOpen(true)}
+          className="w-full p-3.5 rounded-2xl bg-white border border-zinc-200/80 shadow-2xs flex items-center justify-between text-left hover:bg-zinc-50 cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+              <Trophy className="size-4" />
+            </div>
+            <div className="min-w-0">
+              <h4 className="text-xs font-extrabold text-zinc-950">{t("Weekly ₹1,000 Prize Pool")}</h4>
+              <p className="text-[11px] text-zinc-500 truncate">
+                {t("Top 3 Captains win cash prizes directly into wallet every Sunday")}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="size-4 text-zinc-400 shrink-0" />
+        </button>
       </div>
 
-      {/* 3. 2-TAB BOTTOM NAVIGATION */}
       <RiderBottomNav active="dashboard" />
 
-      {/* 4. Support Modal */}
       <CaptainSupportModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+
+      {/* CAPTAIN HEAD-TO-HEAD COMPARE SHEET */}
+      {compareTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-zinc-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+              <div>
+                <h3 className="text-base font-extrabold text-zinc-950">
+                  {t("You vs {name}", { name: compareTarget.name })}
+                </h3>
+                <p className="text-[11px] text-zinc-500 font-medium">
+                  {t("Head-to-Head Hub Comparison")}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCompareTarget(null)}
+                className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="bg-[#F8F9FA] rounded-2xl p-3.5 border border-zinc-200/80 space-y-2.5 text-xs">
+              <div className="grid grid-cols-3 font-extrabold text-zinc-400 text-[10px] uppercase">
+                <span>{t("Metric")}</span>
+                <span className="text-center text-blue-800">{t("You")} (#{myRank?.rank ?? 1})</span>
+                <span className="text-right text-zinc-900 truncate">
+                  #{compareTarget.rank || "-"} {compareTarget.name.split(" ")[0]}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 pt-2 border-t border-zinc-200/60 tabular-nums">
+                <span className="text-zinc-600 font-semibold">{t("Completed Trips")}</span>
+                <span className="text-center font-extrabold">{myTripsCount}</span>
+                <span className="text-right font-extrabold text-emerald-700">{compareTarget.trips}</span>
+              </div>
+
+              <div className="grid grid-cols-3 pt-2 border-t border-zinc-200/60 tabular-nums">
+                <span className="text-zinc-600 font-semibold">{t("Estimated Pay")}</span>
+                <span className="text-center font-extrabold">₹{Number(myRank?.earnings ?? 0).toFixed(0)}</span>
+                <span className="text-right font-extrabold text-zinc-950">
+                  ₹{Number(compareTarget.earnings ?? 0).toFixed(0)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 pt-2 border-t border-zinc-200/60 tabular-nums">
+                <span className="text-zinc-600 font-semibold">{t("Customer Rating")}</span>
+                <span className="text-center font-extrabold">{Number(myRank?.rating ?? 5.0).toFixed(1)} ★</span>
+                <span className="text-right font-extrabold text-amber-600">
+                  {Number(compareTarget.rating ?? 4.9).toFixed(1)} ★
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setCompareTarget(null)}
+              className="w-full h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold text-xs cursor-pointer"
+            >
+              {t("Close")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PRIZE POOL RULES MODAL */}
+      {isPrizeModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-zinc-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+              <h3 className="text-base font-extrabold text-zinc-950">{t("Weekly ₹1,000 Prize Pool")}</h3>
+              <button
+                type="button"
+                onClick={() => setIsPrizeModalOpen(false)}
+                className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="bg-[#F8F9FA] rounded-2xl p-3.5 border border-zinc-200/80 space-y-2 text-xs">
+              {(prizes.length > 0
+                ? prizes
+                : [
+                    { place: "1st Place", reward: "₹500 Cash" },
+                    { place: "2nd Place", reward: "₹300 Cash" },
+                    { place: "3rd Place", reward: "₹150 Cash" },
+                  ]
+              ).map((p, idx) => (
+                <div key={idx} className="flex items-center justify-between py-1">
+                  <span className="font-bold text-zinc-800">{p.place}</span>
+                  <span className="font-extrabold text-emerald-700">{p.reward}</span>
+                </div>
+              ))}
+              <p className="text-[11px] text-zinc-500 pt-2 border-t border-zinc-200">
+                {t("Top 3 Captains win cash prizes directly into wallet every Sunday")}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsPrizeModalOpen(false)}
+              className="w-full h-11 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold text-xs cursor-pointer"
+            >
+              {t("Got it")}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

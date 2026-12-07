@@ -33,7 +33,7 @@ export function RiderHistoryScreen() {
 
   const [period, setPeriod] = useState<"day" | "week" | "month">("day");
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0] || "";
+    return new Date().toISOString().split("T")[0];
   });
   const [statusFilter, setStatusFilter] = useState<"completed" | "processing" | "cancelled" | "missed">("completed");
 
@@ -66,7 +66,7 @@ export function RiderHistoryScreen() {
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(today.getDate() - i);
-      const iso = d.toISOString().split("T")[0] || "";
+      const iso = d.toISOString().split("T")[0];
       const dayName = d.toLocaleDateString("en-IN", { weekday: "short" });
       list.push({
         iso,
@@ -222,11 +222,10 @@ export function RiderHistoryScreen() {
                   triggerHaptic(15);
                   setPeriod(p);
                 }}
-                className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${
-                  active
-                    ? "bg-zinc-950 text-white font-extrabold"
-                    : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
-                }`}
+                className={`px-3.5 py-1.5 rounded-full transition-all cursor-pointer ${active
+                  ? "bg-zinc-950 text-white font-extrabold"
+                  : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
+                  }`}
               >
                 {label}
               </button>
@@ -253,11 +252,10 @@ export function RiderHistoryScreen() {
                     triggerHaptic(20);
                     setSelectedDate(item.iso);
                   }}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#104423] text-white font-extrabold"
-                      : "bg-white border border-zinc-200 text-zinc-600 font-bold"
-                  }`}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs transition-all cursor-pointer ${isSelected
+                    ? "bg-[#104423] text-white font-extrabold"
+                    : "bg-white border border-zinc-200 text-zinc-600 font-bold"
+                    }`}
                 >
                   {item.dayName} {item.dayNum}
                 </button>
@@ -299,11 +297,10 @@ export function RiderHistoryScreen() {
                   triggerHaptic(20);
                   setStatusFilter(chip.id as any);
                 }}
-                className={`px-3.5 py-1.5 rounded-full text-xs shrink-0 transition-all cursor-pointer font-bold ${
-                  active
-                    ? "bg-[#E8F0FE] text-blue-900 border border-[#D2E3FC] font-extrabold"
-                    : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
-                }`}
+                className={`px-3.5 py-1.5 rounded-full text-xs shrink-0 transition-all cursor-pointer font-bold ${active
+                  ? "bg-[#E8F0FE] text-blue-900 border border-[#D2E3FC] font-extrabold"
+                  : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50"
+                  }`}
               >
                 {chip.label}
               </button>
@@ -323,10 +320,10 @@ export function RiderHistoryScreen() {
                   statusFilter === "completed"
                     ? t("Completed")
                     : statusFilter === "processing"
-                    ? t("In Process")
-                    : statusFilter === "cancelled"
-                    ? t("Cancelled")
-                    : t("Missed"),
+                      ? t("In Process")
+                      : statusFilter === "cancelled"
+                        ? t("Cancelled")
+                        : t("Missed"),
               })}
             </p>
             <p className="text-xs text-zinc-500 font-medium max-w-xs mx-auto">
@@ -351,15 +348,14 @@ export function RiderHistoryScreen() {
                       #{order.code || order.id.slice(-6).toUpperCase()}
                     </span>
                     <span
-                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-                        order.outcome === "completed"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : order.outcome === "processing"
+                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1 ${order.outcome === "completed"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : order.outcome === "processing"
                           ? "bg-blue-50 text-blue-700"
                           : order.outcome === "missed"
-                          ? "bg-amber-50 text-amber-700"
-                          : "bg-rose-50 text-rose-700"
-                      }`}
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-rose-50 text-rose-700"
+                        }`}
                     >
                       {order.outcome === "completed" ? (
                         <CheckCircle2 className="size-3" />
@@ -374,10 +370,10 @@ export function RiderHistoryScreen() {
                         {order.outcome === "completed"
                           ? t("Completed")
                           : order.outcome === "processing"
-                          ? t("In Process")
-                          : order.outcome === "missed"
-                          ? t("Missed")
-                          : t("Cancelled")}
+                            ? t("In Process")
+                            : order.outcome === "missed"
+                              ? t("Missed")
+                              : t("Cancelled")}
                       </span>
                     </span>
                   </div>

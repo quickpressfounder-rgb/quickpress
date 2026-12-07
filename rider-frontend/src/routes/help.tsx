@@ -3,11 +3,13 @@ import { CaptainHelpScreen } from "../screens/CaptainHelpScreen";
 import { ScreenErrorBoundary } from "../components/common/ScreenErrorBoundary";
 
 export const Route = createFileRoute("/help")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    tab: typeof search["tab"] === "string" ? search["tab"] : "",
-    orderId: typeof search["orderId"] === "string" ? search["orderId"] : "",
-    category: typeof search["category"] === "string" ? search["category"] : "",
-  }),
+  validateSearch: (search: Record<string, unknown>): { tab?: string; orderId?: string; category?: string } => {
+    const out: { tab?: string; orderId?: string; category?: string } = {};
+    if (typeof search["tab"] === "string" && search["tab"]) out.tab = search["tab"];
+    if (typeof search["orderId"] === "string" && search["orderId"]) out.orderId = search["orderId"];
+    if (typeof search["category"] === "string" && search["category"]) out.category = search["category"];
+    return out;
+  },
   head: () => ({
     meta: [
       { title: "24/7 Captain Helpline & Support Desk — QuickPress" },

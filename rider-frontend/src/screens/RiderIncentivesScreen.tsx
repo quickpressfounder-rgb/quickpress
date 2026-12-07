@@ -4,20 +4,14 @@ import {
   ArrowLeft,
   Award,
   CheckCircle2,
-  ChevronRight,
   Clock,
   Compass,
   Headphones,
   Lock,
   Minus,
-  Play,
   Plus,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
-  Star,
-  Target,
-  TrendingUp,
   Trophy,
   Zap,
 } from "lucide-react";
@@ -26,7 +20,6 @@ import {
   fetchRiderIncentives,
   claimRiderIncentive,
   type RiderIncentivesResponse,
-  type CandyCrushLevel,
 } from "../api/rider/rider-incentives-api";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import { triggerHaptic, playSuccessChime, speakText } from "../lib/captain-audio";
@@ -90,11 +83,12 @@ export function RiderIncentivesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [claimingLevel, setClaimingLevel] = useState<number | null>(null);
 
-  // Earnings Simulator State
-  const [calcTrips, setCalcTrips] = useState<number>(8);
+  // Pro Income Simulator State
+  const [calcTrips, setCalcTrips] = useState<number>(10);
+  const [calcDaysPerWeek, setCalcDaysPerWeek] = useState<number>(6);
+  const [includeSurge, setIncludeSurge] = useState<boolean>(true);
   const [timeLeft, setTimeLeft] = useState<string>("");
 
-  // Countdown timer until 11:59:59 PM reset
   useEffect(() => {
     const updateCountdown = () => {
       const now = new Date();
@@ -146,10 +140,11 @@ export function RiderIncentivesScreen() {
       setClaimingLevel(level);
       triggerHaptic([40, 60, 100]);
       const res = await claimRiderIncentive(level);
-      if (res && res.success) {
+      if (res && (res.ok || (res as any).success)) {
+        const rewardAmt = res.reward || (res as any).claimedAmount || 50;
         playSuccessChime();
-        speakText(t("Milestone claimed. ₹{amount} added to your wallet.", { amount: res.claimedAmount || 50 }));
-        toast.success(t("Milestone Claimed! ₹{amount} credited to wallet", { amount: res.claimedAmount || 50 }));
+        speakText(t("Milestone claimed. ₹{amount} added to your wallet.", { amount: rewardAmt }));
+        toast.success(t("Milestone Claimed! ₹{amount} credited to wallet", { amount: rewardAmt }));
         await loadData(true);
       } else {
         toast.error(res?.message || t("Milestone not yet completed"));
@@ -163,30 +158,34 @@ export function RiderIncentivesScreen() {
 
   const calculatedEarnings = useMemo(() => {
     const trips = Math.max(0, calcTrips);
-    const avgFarePerTrip = 42;
+    const avgFarePerTrip = 45;
     const baseFare = trips * avgFarePerTrip;
 
     let milestoneBonus = 0;
     if (trips >= 15) milestoneBonus = 450;
-    else if (trips >= 10) milestoneBonus = 250;
-    else if (trips >= 5) milestoneBonus = 100;
+    else if (trips >= 12) milestoneBonus = 350;
+    else if (trips >= 8) milestoneBonus = 200;
+    else if (trips >= 5) milestoneBonus = 120;
+    else if (trips >= 3) milestoneBonus = 60;
+    else if (trips >= 1) milestoneBonus = 25;
 
-    let surgeAndQuests = 0;
-    if (trips >= 5) surgeAndQuests += 100;
-    if (trips >= 8) surgeAndQuests += 50;
-
-    const total = baseFare + milestoneBonus + surgeAndQuests;
-    const effectivePerTrip = trips > 0 ? Math.round(total / trips) : 0;
+    const surgeAndQuests = includeSurge ? Math.round(baseFare * 0.2) : 0;
+    const dailyTotal = baseFare + milestoneBonus + surgeAndQuests;
+    const weeklyTotal = Math.round(dailyTotal * calcDaysPerWeek);
+    const monthlyTotal = Math.round(weeklyTotal * 4.33);
+    const effectivePerTrip = trips > 0 ? Math.round(dailyTotal / trips) : 0;
 
     return {
       trips,
       baseFare,
       milestoneBonus,
       surgeAndQuests,
-      total,
+      total: dailyTotal,
+      weeklyTotal,
+      monthlyTotal,
       effectivePerTrip,
     };
-  }, [calcTrips]);
+  }, [calcTrips, calcDaysPerWeek, includeSurge]);
 
   const completedToday = Number(data?.completedToday ?? 0);
   const totalIncentives = Number(data?.totalIncentivesEarnedToday ?? 0);
@@ -194,7 +193,6 @@ export function RiderIncentivesScreen() {
   const surgeZones = data?.surgeZones ?? [];
   const weeklyStreak = data?.weeklyStreak;
 
-  // Derive milestones list
   const activeMilestones = useMemo(() => {
     if (data?.candyCrushLevels && data.candyCrushLevels.length > 0) {
       return data.candyCrushLevels.map((lvl) => ({
@@ -210,61 +208,62 @@ export function RiderIncentivesScreen() {
       }));
     }
     return DEFAULT_MILESTONE_LEVELS.map((lvl) => {
-      const isClaimed = completedToday >= lvl.target && completedToday > 0;
-      const isClaimable = completedToday >= lvl.target && !isClaimed;
       const progress = Math.min(completedToday, lvl.target);
       const progressPercent = Math.min(100, Math.round((progress / lvl.target) * 100));
       return {
         ...lvl,
-        isClaimed,
-        isClaimable,
+        isClaimed: false,
+        isClaimable: completedToday >= lvl.target,
         progress,
         progressPercent,
       };
     });
   }, [data?.candyCrushLevels, completedToday]);
 
+  const maxTarget = activeMilestones[activeMilestones.length - 1]?.target || 12;
+  const masterPercent = Math.min(100, Math.round((completedToday / maxTarget) * 100));
+
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-900 select-none font-sans pb-32">
-      {/* 1. TOP HEADER (Notch Safe: Padding on Header so it NEVER clips when scrolling) */}
+    <div className="flex flex-col w-full min-h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] text-zinc-900 select-none font-sans pb-28">
+      {/* 1. CLEAN RAPIDO + CLASSIC HEADER */}
       <header
-        className="sticky top-0 z-40 bg-[#F8F9FA] border-b border-slate-200/80 px-4 pb-0 shadow-2xs"
+        className="sticky top-0 z-40 bg-white border-b border-zinc-200/70 shadow-2xs shrink-0"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
       >
-        <div className="mx-auto max-w-lg flex items-center justify-between pb-2.5">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between px-4 pb-2.5">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
                 navigate({ to: "/dashboard" });
               }}
-              className="flex size-9 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs hover:bg-slate-50 active:scale-95 transition cursor-pointer"
+              className="w-8 h-8 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-xl flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               aria-label={t("Back to Dashboard")}
             >
               <ArrowLeft className="size-5 stroke-[2.2]" />
             </button>
             <div>
-              <h1 className="text-lg font-black tracking-tight text-slate-950">
+              <h1 className="text-lg font-extrabold tracking-tight text-zinc-950">
                 {t("incentives.title", "Incentives & Targets")}
               </h1>
-              <p className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
-                <Clock className="size-3 text-amber-500" />
-                <span>{t("Resets in: {time}", { time: timeLeft || "01h 45m" })}</span>
+              <p className="text-[11px] font-semibold text-amber-700 flex items-center gap-1 tabular-nums">
+                <Clock className="size-3" />
+                <span>{t("Resets in: {time}", { time: timeLeft || "--:--" })}</span>
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
                 navigate({ to: "/help" });
               }}
-              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50 cursor-pointer"
             >
-              <Headphones className="size-3.5 stroke-[2.2] text-slate-700" />
+              <Headphones className="size-3.5 text-zinc-700" />
               <span>{t("Help")}</span>
             </button>
 
@@ -272,19 +271,19 @@ export function RiderIncentivesScreen() {
               type="button"
               onClick={() => loadData(true)}
               disabled={loading || refreshing}
-              className={`flex size-9 items-center justify-center rounded-full bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer ${
-                refreshing ? "animate-spin text-amber-600" : ""
-              }`}
+              className="p-2 text-zinc-900 hover:bg-zinc-100 rounded-xl active:scale-95 transition-all cursor-pointer"
               title={t("Refresh Incentives")}
               aria-label={t("Refresh Incentives")}
             >
-              <RefreshCw className="size-4 stroke-[2.2]" />
+              <RefreshCw
+                className={`size-4 ${loading || refreshing ? "animate-spin text-emerald-600" : ""}`}
+              />
             </button>
           </div>
         </div>
 
-        {/* 4 SUB-TABS WITH WARM GOLDEN YELLOW UNDERLINE (Screenshot 2 & 3 Match) */}
-        <div className="mx-auto max-w-lg grid grid-cols-4 text-center text-xs font-bold border-t border-slate-200/80">
+        {/* 4 Crisp Pill Sub-Tabs */}
+        <div className="px-4 pb-2.5 grid grid-cols-4 gap-1 text-[11px] font-extrabold">
           {[
             { id: "milestones", label: t("Milestones") },
             { id: "quests", label: t("Quests") },
@@ -300,90 +299,82 @@ export function RiderIncentivesScreen() {
                   triggerHaptic(15);
                   setActiveTab(tab.id as TabKey);
                 }}
-                className={`py-3 relative cursor-pointer transition-colors ${
-                  active ? "text-slate-950 font-black" : "text-slate-500 hover:text-slate-800 font-bold"
+                className={`py-1.5 px-1 rounded-xl truncate transition-all cursor-pointer ${
+                  active
+                    ? "bg-zinc-950 text-white"
+                    : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
                 }`}
               >
-                <span>{tab.label}</span>
-                {active && (
-                  <span className="absolute bottom-0 left-0 right-0 h-1 bg-[#FFC700] rounded-full" />
-                )}
+                {tab.label}
               </button>
             );
           })}
         </div>
       </header>
 
-      {/* 2. MAIN SCROLLABLE CONTENT */}
-      <main className="mx-auto max-w-lg px-4 pt-3 space-y-3.5">
-        {/* SUMMARY 2-COLUMN METRICS CARD (Exact match to Screenshot 2 & 3) */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
-          <div className="grid grid-cols-2 divide-x divide-slate-100 text-center">
-            <div className="pr-2">
-              <span className="text-2xl font-black text-slate-950 tracking-tight">
-                {completedToday}
-              </span>
-              <p className="text-xs font-semibold text-slate-500 mt-1">
+      {/* 2. BODY */}
+      <main className="px-4 pt-3.5 space-y-3.5">
+        {/* 2.1 SKY-BLUE MASTER TARGET PROGRESS HERO */}
+        <div className="bg-[#E8F0FE] border border-[#D2E3FC] rounded-3xl p-4 space-y-3 shadow-2xs">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-extrabold text-blue-900/75 uppercase tracking-wider">
                 {t("Completed Orders")}
               </p>
+              <p className="text-2xl font-extrabold text-zinc-950 mt-0.5 tabular-nums">
+                {completedToday}{" "}
+                <span className="text-sm font-bold text-blue-950/70">/ {maxTarget} {t("Trips")}</span>
+              </p>
             </div>
-            <div className="pl-2">
-              <span className="text-2xl font-black text-slate-950 tracking-tight">
-                ₹{totalIncentives.toFixed(0)}
-              </span>
-              <p className="text-xs font-semibold text-slate-500 mt-1">
+
+            <div className="text-right">
+              <p className="text-[11px] font-extrabold text-blue-900/75 uppercase tracking-wider">
                 {t("Bonus Unlocked")}
+              </p>
+              <p className="text-xl font-extrabold text-emerald-700 mt-0.5 tabular-nums">
+                +₹{totalIncentives.toFixed(0)}
               </p>
             </div>
           </div>
 
-          {/* Stepper Progress Bar */}
-          <div className="mt-4 pt-3 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-black text-slate-950 font-mono">
-                {t("{completed} of 15 Orders Completed", { completed: completedToday })}
-              </span>
-              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                {t("{percent}% Target Reached", { percent: Math.min(100, Math.round((completedToday / 15) * 100)) })}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1.5">
-              <span>{t("0 Rides")}</span>
-              <span className={completedToday >= 5 ? "text-emerald-700 font-black" : ""}>5 (₹100)</span>
-              <span className={completedToday >= 10 ? "text-emerald-700 font-black" : "text-amber-700"}>10 (₹250)</span>
-              <span className={completedToday >= 15 ? "text-emerald-700 font-black" : ""}>15 (₹450)</span>
-            </div>
-
-            <div className="relative w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div className="space-y-2 pt-0.5">
+            <div className="w-full h-2.5 rounded-full bg-white border border-[#D2E3FC] overflow-hidden">
               <div
-                className="h-full bg-slate-950 rounded-full transition-all duration-700"
-                style={{ width: `${Math.min(100, Math.round((completedToday / 15) * 100))}%` }}
+                className="h-full bg-zinc-950 rounded-full transition-all duration-500"
+                style={{ width: `${masterPercent}%` }}
               />
             </div>
 
-            <div className="flex justify-between items-center mt-2 text-[10px] font-semibold text-slate-500">
-              <span className="text-emerald-700 font-bold">
-                {completedToday >= 5
-                  ? t("✓ Tier 1 Unlocked (₹100 credited)")
-                  : t("{count} more deliveries for Tier 1 bonus", { count: 5 - completedToday })}
-              </span>
-              <span>{t("{count} trips for next slab", { count: Math.max(0, 10 - completedToday) })}</span>
+            <div className="grid grid-cols-5 text-center text-[10px] font-extrabold tabular-nums">
+              {activeMilestones.slice(0, 5).map((m) => {
+                const hit = completedToday >= m.target;
+                return (
+                  <span
+                    key={m.level}
+                    className={hit ? "text-emerald-700" : "text-blue-950/60"}
+                  >
+                    {m.target}T (₹{m.reward.toFixed(0)}){hit ? " ✓" : ""}
+                  </span>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        {/* READY TO CLAIM NOTIFICATION BANNER */}
+        {/* Ready to Claim Alert */}
         {(data?.totalClaimableIncentives ?? 0) > 0 && (
-          <div className="p-4 rounded-2xl bg-white border border-amber-300 shadow-2xs flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-amber-100 text-amber-800 font-black shrink-0">
-                <Award className="size-5 text-amber-700" />
+          <div className="p-3.5 rounded-2xl bg-white border-2 border-[#FFC107] shadow-2xs flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700 shrink-0">
+                <Award className="size-5" />
               </div>
-              <div>
-                <h4 className="text-sm font-black text-slate-950">
-                  {t("₹{amount} Ready to Claim", { amount: Number(data?.totalClaimableIncentives).toFixed(0) })}
+              <div className="min-w-0">
+                <h4 className="text-xs font-extrabold text-zinc-950">
+                  {t("₹{amount} Ready to Claim", {
+                    amount: Number(data?.totalClaimableIncentives).toFixed(0),
+                  })}
                 </h4>
-                <p className="text-xs text-slate-500">
+                <p className="text-[11px] text-zinc-500 truncate">
                   {t("Tap below to instantly credit bonus to your wallet")}
                 </p>
               </div>
@@ -391,281 +382,219 @@ export function RiderIncentivesScreen() {
             <button
               type="button"
               onClick={() => setActiveTab("milestones")}
-              className="px-3 py-1.5 rounded-full bg-slate-950 text-white text-xs font-bold active:scale-95 transition cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-[#FFC107] text-zinc-950 text-xs font-extrabold shrink-0 cursor-pointer"
             >
               {t("Claim")}
             </button>
           </div>
         )}
 
-        {/* VIDEO TUTORIAL CARD (Screenshot 1 Style) */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            triggerHaptic(20);
-            window.open("https://youtube.com/@QuickPressApp", "_blank");
-          }}
-          className="flex items-center justify-between p-4 bg-[#F6F4FF] rounded-2xl border border-purple-100 hover:border-purple-200 active:scale-99 transition cursor-pointer text-left"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex size-11 items-center justify-center rounded-full bg-red-600 text-white shadow-2xs shrink-0">
-              <div className="size-4 rounded-full border-2 border-white flex items-center justify-center">
-                <Play className="size-2 fill-white ml-0.5" />
-              </div>
-            </div>
-
-            <div className="min-w-0 pr-2">
-              <h3 className="text-sm font-black text-slate-950 leading-snug">
-                {t("How Daily Incentives & Slabs Work")}
-              </h3>
-              <p className="text-xs text-slate-500 font-medium leading-tight mt-0.5">
-                {t("Watch 1-min quick guide on milestone payouts & streak jackpots")}
-              </p>
-            </div>
-          </div>
-
-          <ChevronRight className="size-5 text-slate-400 shrink-0" />
-        </div>
-
-        {/* TAB 1: DAILY MILESTONE TARGETS (Speed-First, Pure White Clean Cards, Zero Cartoon Fluff) */}
+        {/* TAB 1: DAILY MILESTONE TARGETS */}
         {activeTab === "milestones" && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                {t("Daily Milestone Targets")}
-              </h3>
-              <span className="text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                {t("0% Commission Guarantee")}
-              </span>
-            </div>
+          <div className="space-y-2.5">
+            {activeMilestones.map((m) => {
+              const isReached = completedToday >= m.target;
+              const progress = Math.min(completedToday, m.target);
+              const percent = Math.min(100, Math.round((progress / Math.max(1, m.target)) * 100));
 
-            <div className="space-y-2.5">
-              {activeMilestones.map((m) => {
-                const isReached = completedToday >= m.target;
-                const progress = Math.min(completedToday, m.target);
-                const percent = Math.min(100, Math.round((progress / m.target) * 100));
-
-                return (
-                  <div
-                    key={m.level}
-                    className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-3">
-                        <div
-                          className={`flex size-10 items-center justify-center rounded-xl shrink-0 font-black text-sm ${
-                            isReached
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                              : "bg-slate-100 text-slate-700 border border-slate-200"
-                          }`}
-                        >
-                          {isReached ? <CheckCircle2 className="size-5 text-emerald-600" /> : m.level}
-                        </div>
-
-                        <div>
-                          <h4 className="text-sm font-black text-slate-950 leading-tight">
-                            {t(m.title)}
-                          </h4>
-                          <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                            {t(m.description)}
-                          </p>
-                        </div>
+              return (
+                <div
+                  key={m.level}
+                  className={`p-4 bg-white rounded-2xl shadow-2xs space-y-2.5 ${
+                    isReached && !m.isClaimed
+                      ? "border-2 border-[#FFC107]"
+                      : "border border-zinc-200/80"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`flex size-9 items-center justify-center rounded-xl shrink-0 font-extrabold text-xs ${
+                          isReached
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-[#F8F9FA] text-zinc-700 border border-zinc-200"
+                        }`}
+                      >
+                        {isReached ? <CheckCircle2 className="size-4 text-emerald-600" /> : m.level}
                       </div>
 
-                      <div className="text-right shrink-0">
-                        <span className="text-base font-black text-emerald-700">
-                          +₹{Number(m.reward).toFixed(0)}
-                        </span>
-                        <p className="text-[10px] font-semibold text-slate-500 mt-0.5">
-                          {m.target} {m.target === 1 ? t("Trip") : t("Trips")}
+                      <div>
+                        <h4 className="text-xs font-extrabold text-zinc-950 leading-tight">
+                          {t(m.title)}
+                        </h4>
+                        <p className="text-[11px] text-zinc-500 mt-0.5 font-medium">
+                          {t(m.description)}
                         </p>
                       </div>
                     </div>
 
-                    {/* Progress Bar */}
-                    <div className="mt-3 pt-2.5 border-t border-slate-100">
-                      <div className="flex items-center justify-between text-xs font-semibold text-slate-600 mb-1">
-                        <span>{t("Progress: {progress}/{target} orders", { progress, target: m.target })}</span>
-                        <span className="text-slate-950 font-bold">{percent}%</span>
-                      </div>
-                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-slate-950 rounded-full transition-all duration-500"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Action Bar */}
-                    <div className="mt-3 flex items-center justify-between">
-                      <span className="text-[11px] font-medium text-slate-500">
-                        {isReached ? t("Milestone Unlocked") : t("{count} more to unlock", { count: m.target - progress })}
-                      </span>
-
-                      {isReached ? (
-                        m.isClaimed ? (
-                          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                            {t("Claimed ✓")}
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={claimingLevel === m.level}
-                            onClick={() => handleClaimMilestone(m.level)}
-                            className="px-4 py-1.5 rounded-full bg-slate-950 text-white text-xs font-black shadow-xs active:scale-95 transition cursor-pointer"
-                          >
-                            {claimingLevel === m.level ? t("Claiming...") : t("Claim ₹{reward}", { reward: m.reward })}
-                          </button>
-                        )
-                      ) : (
-                        <span className="flex items-center gap-1 text-xs font-semibold text-slate-400">
-                          <Lock className="size-3 text-slate-400" />
-                          <span>{t("Locked")}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: SPECIAL FLASH QUESTS */}
-        {activeTab === "quests" && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                {t("Special Flash Quests")}
-              </h3>
-              <span className="text-[10px] font-black text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                {t("Active Today")}
-              </span>
-            </div>
-
-            <div className="space-y-2.5">
-              {quests.map((q) => (
-                <div
-                  key={q.id}
-                  className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-3">
-                      <div className="flex size-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700 shrink-0 mt-0.5">
-                        <Zap className="size-4" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="text-xs font-black text-slate-950">
-                            {q.title}
-                          </h4>
-                          {q.tag && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                              {q.tag}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-1">{q.desc}</p>
-                      </div>
-                    </div>
-
                     <div className="text-right shrink-0">
-                      <span className="text-sm font-black text-emerald-700">
-                        +₹{Number(q.reward || 0).toFixed(0)}
+                      <span className="text-sm font-extrabold text-emerald-700 tabular-nums">
+                        +₹{Number(m.reward).toFixed(0)}
                       </span>
-                      <p className="text-[10px] font-semibold text-slate-500 mt-0.5">
-                        {q.expiresIn}
+                      <p className="text-[10px] font-semibold text-zinc-500 mt-0.5 tabular-nums">
+                        {m.target} {m.target === 1 ? t("Trip") : t("Trips")}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-600 font-medium">
-                      {t("Status:")} <strong className="text-slate-900">{q.progress}/{q.target}</strong> {t("trips")}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-500 tabular-nums">
+                      <span>{t("Progress: {progress}/{target} orders", { progress, target: m.target })}</span>
+                      <span className="text-zinc-950 font-extrabold">{percent}%</span>
+                    </div>
+                    <div className="w-full h-2 bg-zinc-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          isReached ? "bg-emerald-500" : "bg-zinc-950"
+                        }`}
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-0.5">
+                    <span className="text-[11px] font-semibold text-zinc-500">
+                      {isReached
+                        ? t("Milestone Unlocked")
+                        : t("{count} more to unlock", { count: Math.max(0, m.target - progress) })}
+                    </span>
+
+                    {isReached ? (
+                      m.isClaimed ? (
+                        <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+                          {t("Claimed ✓")}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={claimingLevel === m.level}
+                          onClick={() => handleClaimMilestone(m.level)}
+                          className="px-4 py-1.5 rounded-xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 text-xs font-extrabold active:scale-95 transition cursor-pointer"
+                        >
+                          {claimingLevel === m.level
+                            ? t("Claiming...")
+                            : t("Claim ₹{reward}", { reward: m.reward })}
+                        </button>
+                      )
+                    ) : (
+                      <span className="flex items-center gap-1 text-xs font-bold text-zinc-400">
+                        <Lock className="size-3" />
+                        <span>{t("Locked")}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* TAB 2: FLASH QUESTS & SURGE ZONES */}
+        {activeTab === "quests" && (
+          <div className="space-y-3">
+            {quests.length === 0 ? (
+              <div className="p-8 bg-white rounded-2xl border border-zinc-200/80 text-center space-y-2">
+                <Zap className="size-6 text-amber-500 mx-auto" />
+                <p className="text-xs font-extrabold text-zinc-900">{t("No Active Flash Quests Right Now")}</p>
+                <p className="text-[11px] text-zinc-500">{t("New surge quests unlock during peak hours.")}</p>
+              </div>
+            ) : (
+              quests.map((q) => (
+                <div key={q.id} className="p-4 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <div className="flex size-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700 shrink-0">
+                        <Zap className="size-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="text-xs font-extrabold text-zinc-950">{q.title}</h4>
+                          {q.tag && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700">
+                              {q.tag}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-zinc-500 mt-0.5">{q.desc}</p>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span className="text-sm font-extrabold text-emerald-700 tabular-nums">
+                        +₹{Number(q.reward || 0).toFixed(0)}
+                      </span>
+                      <p className="text-[10px] font-semibold text-zinc-500 mt-0.5">{q.expiresIn}</p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-[11px]">
+                    <span className="text-zinc-600 font-medium tabular-nums">
+                      {t("Status:")} <strong className="text-zinc-950">{q.progress}/{q.target}</strong> {t("trips")}
                     </span>
                     {q.completed ? (
-                      <span className="text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                        <CheckCircle2 className="size-3 text-emerald-600" /> {t("incentives.completed", "Completed")}
+                      <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                        {t("incentives.completed", "Completed")} ✓
                       </span>
                     ) : (
-                      <span className="text-[10px] font-black text-slate-800 bg-slate-100 px-2 py-0.5 rounded-full">
+                      <span className="text-[10px] font-extrabold text-zinc-700 bg-zinc-100 px-2 py-0.5 rounded-full">
                         {t("In Progress")}
                       </span>
                     )}
                   </div>
                 </div>
-              ))}
-            </div>
+              ))
+            )}
 
-            {/* Live Surge Zones */}
-            {Boolean(surgeZones && surgeZones.length > 0) && (
-              <div className="mt-4 pt-2">
-                <div className="flex items-center justify-between mb-2 px-1">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
+            {surgeZones.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
                     {t("Kasganj Surge Zones")}
                   </h3>
-                  <span className="text-[10px] font-bold text-emerald-600">{t("LIVE DEMAND")}</span>
+                  <span className="text-[10px] font-extrabold text-emerald-700">{t("LIVE DEMAND")}</span>
                 </div>
-
-                <div className="space-y-2">
-                  {surgeZones.map((z) => (
-                    <div
-                      key={z.id}
-                      className="p-3.5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs flex items-center justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-xs font-black text-slate-950">
-                            {z.name}
-                          </h4>
-                          {z.isActive && (
-                            <span className="text-[9px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
-                              {z.multiplier}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[10px] text-slate-500 mt-0.5">
-                          {z.activeTiming} · {z.demandLevel}
-                        </p>
+                {surgeZones.map((z) => (
+                  <div
+                    key={z.id}
+                    className="p-3.5 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs flex items-center justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-xs font-extrabold text-zinc-950">{z.name}</h4>
+                        {z.isActive && (
+                          <span className="text-[10px] font-extrabold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                            {z.multiplier}
+                          </span>
+                        )}
                       </div>
-
-                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200">
-                        {t("+₹{bonus}/trip", { bonus: Number(z.bonusPerTrip || 0).toFixed(0) })}
-                      </span>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">
+                        {z.activeTiming} · {z.demandLevel}
+                      </p>
                     </div>
-                  ))}
-                </div>
+                    <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-xl tabular-nums">
+                      {t("+₹{bonus}/trip", { bonus: Number(z.bonusPerTrip || 0).toFixed(0) })}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         )}
 
-        {/* TAB 3: WEEKLY 6-DAY DUTY STREAK */}
+        {/* TAB 3: WEEKLY STREAK */}
         {activeTab === "streak" && (
           <div className="space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                {t("Weekly 6-Day Duty Streak")}
-              </h3>
-              <span className="text-[10px] font-black text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                {t("₹500 Mega Reward")}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+            <div className="p-4 rounded-2xl bg-white border border-zinc-200/80 shadow-2xs space-y-3">
               <div className="flex items-start justify-between">
                 <div>
-                  <span className="text-[10px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                    {t("Active Streak")}
+                  <span className="text-[10px] font-extrabold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                    {t("Weekly 6-Day Duty Streak")}
                   </span>
-                  <div className="mt-1.5 flex items-baseline gap-1.5">
-                    <span className="text-2xl font-black text-slate-950">
-                      {weeklyStreak?.completedDays ?? 0} / {weeklyStreak?.targetDays ?? 6} {t("Days")}
-                    </span>
-                    <span className="text-xs font-bold text-slate-500">{t("incentives.completed", "Completed")}</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-2xl font-extrabold text-zinc-950 mt-1.5 tabular-nums">
+                    {weeklyStreak?.completedDays ?? 0} / {weeklyStreak?.targetDays ?? 6} {t("Days")}
+                  </p>
+                  <p className="text-[11px] text-zinc-500 mt-0.5">
                     {t("Complete 6 duty days this week to unlock ₹500 Mega Reward")}
                   </p>
                 </div>
@@ -675,25 +604,24 @@ export function RiderIncentivesScreen() {
                 </div>
               </div>
 
-              {/* 7 Days Stepper */}
-              <div className="grid grid-cols-7 gap-1.5 mt-4">
+              <div className="grid grid-cols-7 gap-1.5 pt-1">
                 {(weeklyStreak?.days ?? []).map((d, i) => (
                   <div
                     key={i}
-                    className={`flex flex-col items-center justify-center p-2 rounded-xl text-center border transition-all ${
+                    className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-center border ${
                       d.met
-                        ? "bg-slate-950 text-white border-slate-950 shadow-2xs"
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                         : d.isToday
-                        ? "bg-amber-50 text-amber-900 border-amber-300 font-bold"
-                        : "bg-slate-50 text-slate-400 border-slate-200"
+                        ? "bg-zinc-950 text-white border-zinc-950"
+                        : "bg-[#F8F9FA] text-zinc-400 border-zinc-200/70"
                     }`}
                   >
-                    <span className="text-[10px] font-black uppercase">{d.day}</span>
+                    <span className="text-[10px] font-extrabold uppercase">{d.day}</span>
                     <div className="mt-1">
                       {d.met ? (
-                        <CheckCircle2 className="size-3.5 text-white mx-auto" />
+                        <CheckCircle2 className="size-3.5 text-emerald-600 mx-auto" />
                       ) : (
-                        <span className="text-[11px] font-bold text-slate-700">{d.trips || "-"}</span>
+                        <span className="text-[11px] font-bold tabular-nums">{d.trips || "-"}</span>
                       )}
                     </div>
                   </div>
@@ -701,13 +629,12 @@ export function RiderIncentivesScreen() {
               </div>
             </div>
 
-            {/* Streak Guidelines */}
-            <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-2">
-              <h4 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
+            <div className="p-4 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs space-y-2">
+              <h4 className="text-xs font-extrabold text-zinc-950 flex items-center gap-1.5">
                 <ShieldCheck className="size-4 text-emerald-600" />
                 <span>{t("Streak Rules & Eligibility")}</span>
               </h4>
-              <ul className="text-[11px] text-slate-600 space-y-1.5 list-disc pl-4 font-medium">
+              <ul className="text-[11px] text-zinc-600 space-y-1.5 list-disc pl-4 font-medium">
                 <li>{t("Complete minimum 5 deliveries on any 6 days in a week.")}</li>
                 <li>{t("Streak week runs from Monday 00:00 AM to Sunday 11:59 PM.")}</li>
                 <li>{t("₹500 bonus is auto-credited to your settlement wallet.")}</li>
@@ -716,124 +643,129 @@ export function RiderIncentivesScreen() {
           </div>
         )}
 
-        {/* TAB 4: CALCULATOR */}
+        {/* TAB 4: PRO EARNINGS SIMULATOR */}
         {activeTab === "calculator" && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                {t("Daily Earnings Simulator")}
-              </h3>
-              <span className="text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                {t("Instant Calculation")}
+          <div className="p-4 rounded-2xl bg-white border border-zinc-200/80 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-zinc-950">{t("Daily Earnings Simulator")}</h3>
+              <span className="px-2.5 py-1 rounded-full bg-zinc-950 text-white text-xs font-extrabold tabular-nums">
+                {t("{count} Rides", { count: calcTrips })}
               </span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-4">
-              <div>
-                <label className="text-xs font-bold text-slate-700 flex justify-between items-center">
-                  <span>{t("Deliveries Planned Today:")}</span>
-                  <span className="text-base font-black text-slate-950">
-                    {t("{count} Rides", { count: calcTrips })}
-                  </span>
-                </label>
-
-                <div className="flex items-center justify-center gap-4 mt-3">
+            {/* Daily Trips Control */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-zinc-600">
+                <span>{t("Deliveries Planned Today:")}</span>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      triggerHaptic(20);
-                      setCalcTrips((prev) => Math.max(1, prev - 1));
+                      triggerHaptic(15);
+                      setCalcTrips((p) => Math.max(1, p - 1));
                     }}
-                    aria-label={t("Decrease trips")}
-                    className="size-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center active:scale-95 transition cursor-pointer"
+                    className="size-7 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center cursor-pointer"
                   >
-                    <Minus className="size-4" />
+                    <Minus className="size-3.5" />
                   </button>
-
-                  <div className="w-24 text-center">
-                    <span className="text-3xl font-black text-slate-950">{calcTrips}</span>
-                    <p className="text-[10px] text-slate-500 font-semibold">{t("trips")}</p>
-                  </div>
-
+                  <span className="w-8 text-center font-extrabold text-zinc-950 tabular-nums">{calcTrips}</span>
                   <button
                     type="button"
                     onClick={() => {
-                      triggerHaptic(20);
-                      setCalcTrips((prev) => Math.min(30, prev + 1));
+                      triggerHaptic(15);
+                      setCalcTrips((p) => Math.min(25, p + 1));
                     }}
-                    aria-label={t("Increase trips")}
-                    className="size-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center active:scale-95 transition cursor-pointer"
+                    className="size-7 rounded-lg bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center cursor-pointer"
                   >
-                    <Plus className="size-4" />
+                    <Plus className="size-3.5" />
                   </button>
                 </div>
-
-                <div className="flex justify-center gap-2 mt-3">
-                  {[5, 10, 15, 20].map((num) => (
-                    <button
-                      key={num}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(20);
-                        setCalcTrips(num);
-                      }}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                        calcTrips === num
-                          ? "bg-slate-950 text-white border-slate-950"
-                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                      }`}
-                    >
-                      {t("{count} Rides", { count: num })}
-                    </button>
-                  ))}
-                </div>
               </div>
 
-              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 space-y-2 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>{t("Base Trip Fares (~₹42/ride)")}</span>
-                  <span className="font-bold text-slate-900">₹{calculatedEarnings.baseFare.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>{t("Daily Milestone Target Bonus")}</span>
-                  <span className="font-bold text-emerald-600">+₹{calculatedEarnings.milestoneBonus.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>{t("Peak Rush & Surge Quests")}</span>
-                  <span className="font-bold text-amber-600">+₹{calculatedEarnings.surgeAndQuests.toFixed(2)}</span>
-                </div>
-                <div className="pt-2.5 border-t border-slate-200 flex justify-between items-center text-sm font-black text-slate-950">
-                  <span>{t("Total Take-Home Pay")}</span>
-                  <span className="text-xl text-emerald-700">₹{calculatedEarnings.total.toFixed(2)}</span>
-                </div>
-              </div>
+              <input
+                type="range"
+                min={1}
+                max={25}
+                value={calcTrips}
+                onChange={(e) => setCalcTrips(Number(e.target.value))}
+                className="w-full accent-zinc-950 cursor-pointer"
+              />
+            </div>
 
-              <p className="text-[10px] text-center text-slate-500 font-medium">
-                {t("Effective Captain Earning: ~₹{amount} per completed delivery", {
-                  amount: calculatedEarnings.effectivePerTrip,
-                })}
-              </p>
+            {/* Days / Week */}
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-bold text-zinc-600 tabular-nums">
+                <span>{t("Working Days / Week")}</span>
+                <span className="text-zinc-950 font-extrabold">{calcDaysPerWeek} {t("Days")}</span>
+              </div>
+              <input
+                type="range"
+                min={3}
+                max={7}
+                value={calcDaysPerWeek}
+                onChange={(e) => setCalcDaysPerWeek(Number(e.target.value))}
+                className="w-full accent-zinc-950 cursor-pointer"
+              />
+            </div>
+
+            {/* Peak Surge Switch */}
+            <label className="flex items-center justify-between p-3 rounded-xl bg-[#F8F9FA] border border-zinc-200/70 text-xs font-bold cursor-pointer">
+              <span>{t("Include Peak Surge Slots (+20%)")}</span>
+              <input
+                type="checkbox"
+                checked={includeSurge}
+                onChange={(e) => setIncludeSurge(e.target.checked)}
+                className="size-4 accent-zinc-950"
+              />
+            </label>
+
+            {/* Output Tiles */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="bg-[#F8F9FA] rounded-2xl p-3 border border-zinc-200/70">
+                <p className="text-[10px] font-bold text-zinc-500 uppercase">{t("Total Take-Home Pay")}</p>
+                <p className="text-xl font-extrabold text-zinc-950 mt-0.5 tabular-nums">
+                  ₹{calculatedEarnings.total.toLocaleString("en-IN")}
+                </p>
+              </div>
+              <div className="bg-[#E8F0FE] rounded-2xl p-3 border border-[#D2E3FC]">
+                <p className="text-[10px] font-bold text-blue-900/75 uppercase">{t("Monthly Potential")}</p>
+                <p className="text-xl font-extrabold text-emerald-700 mt-0.5 tabular-nums">
+                  ₹{calculatedEarnings.monthlyTotal.toLocaleString("en-IN")}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-[#F8F9FA] rounded-xl border border-zinc-200/60 space-y-1.5 text-xs">
+              <div className="flex justify-between text-zinc-600 tabular-nums">
+                <span>{t("Base Delivery Fares")}</span>
+                <span className="font-bold text-zinc-950">₹{calculatedEarnings.baseFare}</span>
+              </div>
+              <div className="flex justify-between text-zinc-600 tabular-nums">
+                <span>{t("Daily Milestone Target Bonus")}</span>
+                <span className="font-bold text-emerald-700">+₹{calculatedEarnings.milestoneBonus}</span>
+              </div>
+              <div className="flex justify-between text-zinc-600 tabular-nums">
+                <span>{t("Peak Rush & Surge Quests")}</span>
+                <span className="font-bold text-amber-700">+₹{calculatedEarnings.surgeAndQuests}</span>
+              </div>
             </div>
           </div>
         )}
 
-        {/* BOTTOM CTA: GO ONLINE & START TARGET */}
-        <div className="pt-2">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(30);
-              navigate({ to: "/dashboard" });
-            }}
-            className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-slate-950 hover:bg-slate-900 active:scale-98 text-white font-black text-sm shadow-xs transition cursor-pointer"
-          >
-            <Compass className="size-4" />
-            <span>{t("Go Online & Complete Today's Target")}</span>
-          </button>
-        </div>
+        {/* Go Online CTA */}
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(30);
+            navigate({ to: "/dashboard" });
+          }}
+          className="w-full h-12 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 active:scale-98 transition-all cursor-pointer"
+        >
+          <Compass className="size-4" />
+          <span>{t("Go Online & Complete Today's Target")}</span>
+        </button>
       </main>
 
-      {/* 3. BOTTOM NAVIGATION */}
       <RiderBottomNav active="dashboard" />
     </div>
   );

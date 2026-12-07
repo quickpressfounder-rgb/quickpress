@@ -4,20 +4,17 @@ import {
   ArrowLeft,
   Award,
   BarChart3,
-  Bike,
   CheckCircle2,
   ChevronRight,
   Clock,
   Compass,
   Headphones,
-  Play,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Star,
   Target,
-  TrendingUp,
   Trophy,
+  X,
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -30,6 +27,7 @@ import { RiderBottomNav } from "../components/RiderBottomNav";
 import { useLanguage } from "../lib/i18n";
 
 type AnalyticsPeriod = "today" | "week" | "month" | "all";
+const GOAL_STORAGE_KEY = "qp_captain_daily_goal";
 
 export function RiderAnalyticsScreen() {
   const navigate = useNavigate();
@@ -39,6 +37,15 @@ export function RiderAnalyticsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const [chartMetric, setChartMetric] = useState<"earnings" | "orders">("earnings");
+  const [selectedTrendIdx, setSelectedTrendIdx] = useState<number>(0);
+  const [dailyGoal, setDailyGoal] = useState<number>(() => {
+    if (typeof window === "undefined") return 800;
+    const saved = Number(localStorage.getItem(GOAL_STORAGE_KEY) || 800);
+    return Number.isFinite(saved) && saved >= 200 ? saved : 800;
+  });
+  const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
+
   const loadData = useCallback(async (isRefresh = false, targetPeriod = period) => {
     try {
       if (isRefresh) setRefreshing(true);
@@ -47,6 +54,15 @@ export function RiderAnalyticsScreen() {
       const res = await fetchRiderAnalyticsSummary(targetPeriod);
       if (res) {
         setSummary(res);
+        if (Array.isArray(res.trends) && res.trends.length > 0) {
+          let peakIdx = 0;
+          res.trends.forEach((pt, idx) => {
+            if (pt.earnings > (res.trends[peakIdx]?.earnings ?? -1)) {
+              peakIdx = idx;
+            }
+          });
+          setSelectedTrendIdx(peakIdx);
+        }
       }
       if (isRefresh) {
         triggerHaptic(30);
@@ -54,7 +70,8 @@ export function RiderAnalyticsScreen() {
       }
     } catch {
       try {
-        const rawWallet = typeof window !== "undefined" ? localStorage.getItem("qp_cached_rider_wallet_v2") : null;
+        const rawWallet =
+          typeof window !== "undefined" ? localStorage.getItem("qp_cached_rider_wallet_v2") : null;
         const parsedWallet = rawWallet ? JSON.parse(rawWallet) : null;
         const totalEarned = Number(
           targetPeriod === "today"
@@ -102,6 +119,16 @@ export function RiderAnalyticsScreen() {
     setPeriod(newPeriod);
   };
 
+  const handleSaveGoal = (amt: number) => {
+    triggerHaptic(20);
+    setDailyGoal(amt);
+    try {
+      localStorage.setItem(GOAL_STORAGE_KEY, String(amt));
+    } catch {}
+    setIsGoalModalOpen(false);
+    toast.success(t("Daily goal updated!"));
+  };
+
   const periodLabels: Record<AnalyticsPeriod, string> = {
     today: t("Day"),
     week: t("Week"),
@@ -127,66 +154,105 @@ export function RiderAnalyticsScreen() {
   };
   const trends = summary?.trends ?? [];
 
+  const yieldPerKm = totalDistanceKm > 0 ? totalEarnings / totalDistanceKm : 0;
+  const avgPerTrip = tripsCompleted > 0 ? totalEarnings / tripsCompleted : 0;
+  const efficiencyScore = Math.min(
+    100,
+    Math.max(
+      0,
+      Math.round(completionRate * 0.4 + acceptanceRate * 0.35 + (customerRating / 5) * 25)
+    )
+  );
+  const ringCircumference = 163.36;
+  const ringOffset = ringCircumference - (ringCircumference * efficiencyScore) / 100;
+
+  const grossMixTotal = Math.max(
+    1,
+    breakdown.baseFare +
+      breakdown.distancePay +
+      breakdown.surgeBonus +
+      breakdown.questBonus +
+      breakdown.tipAmount
+  );
+  const pctBase = Math.round((breakdown.baseFare / grossMixTotal) * 100);
+  const pctDist = Math.round((breakdown.distancePay / grossMixTotal) * 100);
+  const pctSurge = Math.round((breakdown.surgeBonus / grossMixTotal) * 100);
+  const pctBonus = Math.max(0, 100 - pctBase - pctDist - pctSurge);
+
+  const selectedPoint = trends[selectedTrendIdx] || trends[0] || null;
+  const goalProgress = Math.min(100, Math.round((totalEarnings / Math.max(1, dailyGoal)) * 100));
+
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-900 select-none font-sans pb-32">
-      {/* 1. TOP HEADER (Notch Safe: Padding on Header so it NEVER clips when scrolling) */}
+    <div className="relative flex flex-col w-full min-h-[100dvh] max-w-md mx-auto bg-[#F8F9FA] text-zinc-900 select-none font-sans pb-28">
+      {/* 1. CLEAN RAPIDO + CLASSIC HEADER */}
       <header
-        className="sticky top-0 z-40 bg-[#F8F9FA] border-b border-slate-200/80 px-4 pb-0 shadow-2xs"
+        className="sticky top-0 z-40 bg-white border-b border-zinc-200/70 shadow-2xs shrink-0"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
       >
-        <div className="mx-auto max-w-lg flex items-center justify-between pb-2.5">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between px-4 pb-2.5">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
                 navigate({ to: "/dashboard" });
               }}
-              className="flex size-9 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs hover:bg-slate-50 active:scale-95 transition cursor-pointer"
+              className="w-8 h-8 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-xl flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               aria-label={t("Back to Dashboard")}
             >
               <ArrowLeft className="size-5 stroke-[2.2]" />
             </button>
             <div>
-              <h1 className="text-lg font-black tracking-tight text-slate-950">
+              <h1 className="text-lg font-extrabold tracking-tight text-zinc-950">
                 {t("Performance & Analytics")}
               </h1>
-              <p className="text-[11px] font-semibold text-slate-500">
+              <p className="text-[11px] font-semibold text-zinc-500">
                 {t("Real-Time Operational Metrics")}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(15);
+                setIsGoalModalOpen(true);
+              }}
+              className="px-2.5 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 text-[11px] font-extrabold text-zinc-800 cursor-pointer"
+            >
+              {t("Daily Goal")}
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
                 navigate({ to: "/help" });
               }}
-              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer"
+              className="p-2 text-zinc-700 hover:bg-zinc-100 rounded-xl cursor-pointer"
+              aria-label={t("Help")}
             >
-              <Headphones className="size-3.5 stroke-[2.2] text-slate-700" />
-              <span>{t("Help")}</span>
+              <Headphones className="size-4" />
             </button>
 
             <button
               type="button"
               onClick={() => loadData(true)}
               disabled={refreshing || loading}
-              className={`flex size-9 items-center justify-center rounded-full bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 active:scale-95 transition shadow-2xs cursor-pointer ${
-                refreshing || loading ? "animate-spin text-amber-600" : ""
-              }`}
+              className="p-2 text-zinc-900 hover:bg-zinc-100 rounded-xl active:scale-95 transition-all cursor-pointer"
               title={t("Refresh Analytics")}
               aria-label={t("Refresh Analytics")}
             >
-              <RefreshCw className="size-4 stroke-[2.2]" />
+              <RefreshCw
+                className={`size-4 ${refreshing || loading ? "animate-spin text-emerald-600" : ""}`}
+              />
             </button>
           </div>
         </div>
 
-        {/* SUB-TABS WITH WARM GOLDEN YELLOW UNDERLINE (Screenshot 2 & 3 Match: Day | Week | Month | All) */}
-        <div className="mx-auto max-w-lg grid grid-cols-4 text-center text-xs font-bold border-b border-slate-200/80">
+        {/* 4 Crisp Pill Period Sub-Tabs */}
+        <div className="px-4 pb-2.5 grid grid-cols-4 gap-1.5 text-xs font-extrabold">
           {(["today", "week", "month", "all"] as AnalyticsPeriod[]).map((p) => {
             const active = period === p;
             return (
@@ -194,290 +260,394 @@ export function RiderAnalyticsScreen() {
                 key={p}
                 type="button"
                 onClick={() => handlePeriodChange(p)}
-                className={`py-3 relative cursor-pointer transition-colors ${
-                  active ? "text-slate-950 font-black" : "text-slate-500 hover:text-slate-800 font-bold"
+                className={`py-1.5 rounded-xl cursor-pointer transition-all ${
+                  active
+                    ? "bg-zinc-950 text-white"
+                    : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
                 }`}
               >
-                <span>{periodLabels[p]}</span>
-                {active && (
-                  <span className="absolute bottom-0 left-0 right-0 h-1 bg-[#FFC700] rounded-full" />
-                )}
+                {periodLabels[p]}
               </button>
             );
           })}
         </div>
       </header>
 
-      {/* 2. MAIN SCROLLABLE BODY */}
-      <main className="mx-auto max-w-lg px-4 pt-3 space-y-3.5">
-        {/* SUMMARY 2-COLUMN METRICS CARD (Exact match to Screenshot 2 & 3) */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
-          <div className="grid grid-cols-2 divide-x divide-slate-100 text-center">
-            <div className="pr-2">
-              <span className="text-2xl font-black text-slate-950 tracking-tight">
-                {tripsCompleted}
-              </span>
-              <p className="text-xs font-semibold text-slate-500 mt-1">
-                {t("Completed Orders")}
-              </p>
-            </div>
-            <div className="pl-2">
-              <span className="text-2xl font-black text-slate-950 tracking-tight">
-                ₹{totalEarnings.toFixed(0)}
-              </span>
-              <p className="text-xs font-semibold text-slate-500 mt-1">
+      {/* 2. BODY */}
+      <main className="px-4 pt-3.5 space-y-3.5">
+        {/* 2.1 SKY-BLUE HERO SCORE RING + YIELD METRICS CARD */}
+        <div className="bg-[#E8F0FE] border border-[#D2E3FC] rounded-3xl p-4 space-y-3 shadow-2xs">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-extrabold text-blue-900/75 uppercase tracking-wider">
                 {t("Order Earnings")}
               </p>
+              <p className="text-3xl font-extrabold text-zinc-950 tracking-tight mt-0.5 tabular-nums">
+                ₹{totalEarnings.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+              </p>
+              <p className="text-[11px] font-bold text-emerald-800 mt-0.5 tabular-nums">
+                {tripsCompleted} {t("Trips")} ·{" "}
+                {tripsCancelled === 0
+                  ? t("Zero Cancellations")
+                  : t("{count} cancelled", { count: tripsCancelled })}
+              </p>
+            </div>
+
+            {/* SVG Circular Captain Efficiency Ring */}
+            <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
+              <svg width="64" height="64" viewBox="0 0 64 64" className="-rotate-90">
+                <circle cx="32" cy="32" r="26" fill="none" stroke="#FFFFFF" strokeWidth="6" />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="26"
+                  fill="none"
+                  stroke="#059669"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-sm font-extrabold text-zinc-950 leading-none tabular-nums">
+                  {efficiencyScore}
+                </span>
+                <span className="text-[9px] font-bold text-blue-900/75 mt-0.5">{t("Score")}</span>
+              </div>
             </div>
           </div>
 
-          <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{t("Completion Rate:")} <strong className="text-slate-900">{completionRate.toFixed(1)}%</strong></span>
-            <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 font-bold">
-              {t("0% Commission Deducted ✓")}
-            </span>
+          {/* Yield & Completion Strip */}
+          <div className="grid grid-cols-3 gap-2 bg-white/95 rounded-2xl p-2.5 border border-[#D2E3FC] text-center">
+            <div>
+              <p className="text-[10px] font-bold text-zinc-500">{t("Avg / Trip")}</p>
+              <p className="text-xs font-extrabold text-zinc-950 mt-0.5 tabular-nums">
+                ₹{avgPerTrip.toFixed(0)}
+              </p>
+            </div>
+            <div className="border-x border-zinc-200/70">
+              <p className="text-[10px] font-bold text-zinc-500">{t("Per KM Yield")}</p>
+              <p className="text-xs font-extrabold text-emerald-700 mt-0.5 tabular-nums">
+                ₹{yieldPerKm.toFixed(1)}/km
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-zinc-500">{t("Completion")}</p>
+              <p className="text-xs font-extrabold text-zinc-950 mt-0.5 tabular-nums">
+                {completionRate.toFixed(0)}%
+              </p>
+            </div>
           </div>
+
+          {period === "today" && (
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px] font-bold text-blue-950/80 tabular-nums">
+                <span>
+                  {t("Daily Goal Progress")} (₹{dailyGoal.toLocaleString("en-IN")})
+                </span>
+                <span>{goalProgress}%</span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-white/90 overflow-hidden">
+                <div
+                  className="h-full bg-zinc-950 rounded-full transition-all duration-500"
+                  style={{ width: `${goalProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* 6-GRID PERFORMANCE CARDS (Clean White Theme) */}
-        <div className="grid grid-cols-2 gap-3">
-          {/* Card 1: Completed Deliveries */}
-          <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">{t("Deliveries Done")}</span>
-              <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
-                <Bike className="size-4 stroke-[2.2]" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-slate-950">{tripsCompleted}</p>
-            <p className="text-[10px] text-emerald-700 font-bold flex items-center gap-1">
-              <CheckCircle2 className="size-3" />
-              <span>{tripsCancelled === 0 ? t("Zero Cancellations") : t("{count} cancelled", { count: tripsCancelled })}</span>
-            </p>
-          </div>
-
-          {/* Card 2: Distance Travelled */}
-          <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">{t("Distance (KM)")}</span>
-              <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
-                <Compass className="size-4 stroke-[2.2]" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-slate-950">
-              {totalDistanceKm.toFixed(1)} <span className="text-xs font-normal text-slate-500">{t("km")}</span>
-            </p>
-            <p className="text-[10px] text-slate-500 font-medium">{t("Kasganj service radius")}</p>
-          </div>
-
-          {/* Card 3: Avg Trip Time */}
-          <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">{t("Avg Trip Time")}</span>
-              <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
-                <Clock className="size-4 stroke-[2.2]" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-slate-950">
-              {avgDeliveryMinutes.toFixed(0)} <span className="text-xs font-normal text-slate-500">{t("min")}</span>
-            </p>
-            <p className="text-[10px] text-slate-500 font-medium">{t("Pickup to doorstep SLA")}</p>
-          </div>
-
-          {/* Card 4: Customer Rating */}
-          <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">{t("Customer Rating")}</span>
-              <div className="flex size-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-                <Star className="size-4 fill-amber-500 text-amber-500" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-slate-950">
-              {customerRating.toFixed(1)} <span className="text-xs text-amber-500"></span>
-            </p>
-            <p className="text-[10px] text-slate-500 font-medium">{t("{count} verified ratings", { count: totalReviews })}</p>
-          </div>
-
-          {/* Card 5: Acceptance Rate */}
-          <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">{t("Acceptance Rate")}</span>
-              <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
-                <Target className="size-4 stroke-[2.2]" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-slate-950">{acceptanceRate.toFixed(1)}%</p>
-            <p className="text-[10px] text-emerald-700 font-bold">{t("Priority Dispatch Zone")}</p>
-          </div>
-
-          {/* Card 6: On-Time SLA */}
-          <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">{t("On-Time SLA")}</span>
-              <div className="flex size-7 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
-                <Zap className="size-4 stroke-[2.2]" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-slate-950">99.2%</p>
-            <p className="text-[10px] text-emerald-700 font-bold">{t("Within promised slot")}</p>
-          </div>
-        </div>
-
-        {/* PERFORMANCE TREND BAR CHART */}
-        {trends.length > 0 && (
-          <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-950 uppercase tracking-wide flex items-center gap-1.5">
-                <BarChart3 className="size-4 text-emerald-600" />
+        {/* 2.2 DUAL-METRIC INTERACTIVE TREND CHART */}
+        <div className="p-4 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-xs font-extrabold text-zinc-950 flex items-center gap-1.5">
+                <BarChart3 className="size-4 text-emerald-600 shrink-0" />
                 <span>{t("Earnings & Ride Volume Trend")}</span>
               </span>
-              <span className="text-[10px] font-bold text-slate-500">
-                {t("{count} Data Points", { count: trends.length })}
-              </span>
+              {selectedPoint && (
+                <p className="text-[11px] font-semibold text-emerald-700 truncate mt-0.5 tabular-nums">
+                  {selectedPoint.label} · ₹{Math.round(selectedPoint.earnings)} ({selectedPoint.orders}{" "}
+                  {t("Trips")} · {selectedPoint.distanceKm.toFixed(1)} {t("km")})
+                </p>
+              )}
             </div>
 
-            <div className="grid grid-flow-col auto-cols-fr gap-2 items-end h-28 pt-4 pb-1">
+            {trends.length > 0 && (
+              <div className="flex items-center p-0.5 bg-zinc-100 rounded-xl text-[10px] font-extrabold shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(15);
+                    setChartMetric("earnings");
+                  }}
+                  className={`px-2 py-1 rounded-lg cursor-pointer transition-all ${
+                    chartMetric === "earnings" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
+                  }`}
+                >
+                  ₹ Pay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(15);
+                    setChartMetric("orders");
+                  }}
+                  className={`px-2 py-1 rounded-lg cursor-pointer transition-all ${
+                    chartMetric === "orders" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-500"
+                  }`}
+                >
+                  {t("Trips")}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {trends.length === 0 ? (
+            <div className="py-6 text-center text-xs text-zinc-400 font-semibold">
+              {t("Complete trips to populate interactive trend bars.")}
+            </div>
+          ) : (
+            <div className="grid grid-flow-col auto-cols-fr gap-2 items-end h-32 pt-3 pb-1">
               {trends.map((item, idx) => {
-                const maxAmt = Math.max(1, ...trends.map((p) => p.earnings));
-                const heightPercent = Math.min(100, Math.max(15, (item.earnings / maxAmt) * 100));
-                const isHighest = item.earnings === maxAmt && maxAmt > 0;
+                const val = chartMetric === "earnings" ? item.earnings : item.orders;
+                const maxVal = Math.max(
+                  1,
+                  ...trends.map((p) => (chartMetric === "earnings" ? p.earnings : p.orders))
+                );
+                const heightPercent = Math.min(100, Math.max(16, (val / maxVal) * 100));
+                const isSelected = idx === selectedTrendIdx;
 
                 return (
-                  <div key={idx} className="flex flex-col items-center gap-1.5 h-full justify-end">
-                    <span className="text-[9px] font-black text-slate-900 truncate">
-                      {item.earnings > 0 ? `₹${Math.round(item.earnings)}` : "—"}
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(15);
+                      setSelectedTrendIdx(idx);
+                    }}
+                    className="flex flex-col items-center gap-1.5 h-full justify-end cursor-pointer"
+                  >
+                    <span
+                      className={`text-[10px] tabular-nums truncate ${
+                        isSelected ? "font-extrabold text-zinc-950" : "font-bold text-zinc-500"
+                      }`}
+                    >
+                      {chartMetric === "earnings"
+                        ? item.earnings > 0
+                          ? `₹${Math.round(item.earnings)}`
+                          : "—"
+                        : `${item.orders}T`}
                     </span>
                     <div
                       style={{ height: `${heightPercent}%` }}
-                      className={`w-full rounded-t-lg transition-all ${
-                        isHighest ? "bg-slate-950" : item.earnings > 0 ? "bg-slate-700" : "bg-slate-200"
+                      className={`w-full rounded-t-xl transition-all ${
+                        isSelected ? "bg-zinc-950" : "bg-zinc-200 hover:bg-zinc-300"
                       }`}
                     />
-                    <span className="text-[10px] font-bold text-slate-500 truncate">{item.label}</span>
-                  </div>
+                    <span
+                      className={`text-[10px] truncate ${
+                        isSelected ? "font-extrabold text-zinc-950" : "font-bold text-zinc-500"
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                  </button>
                 );
               })}
             </div>
-          </div>
-        )}
-
-        {/* VIDEO TUTORIAL CARD (Screenshot 1 Style) */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            triggerHaptic(20);
-            window.open("https://youtube.com/@QuickPressApp", "_blank");
-          }}
-          className="flex items-center justify-between p-4 bg-[#F6F4FF] rounded-2xl border border-purple-100 hover:border-purple-200 active:scale-99 transition cursor-pointer text-left"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex size-11 items-center justify-center rounded-full bg-red-600 text-white shadow-2xs shrink-0">
-              <div className="size-4 rounded-full border-2 border-white flex items-center justify-center">
-                <Play className="size-2 fill-white ml-0.5" />
-              </div>
-            </div>
-
-            <div className="min-w-0 pr-2">
-              <h3 className="text-sm font-black text-slate-950 leading-snug">
-                {t("Understand Captain Analytics & Fares")}
-              </h3>
-              <p className="text-xs text-slate-500 font-medium leading-tight mt-0.5">
-                {t("Watch 1-min guide on acceptance rates, surge earnings & 5-star ratings")}
-              </p>
-            </div>
-          </div>
-
-          <ChevronRight className="size-5 text-slate-400 shrink-0" />
+          )}
         </div>
 
-        {/* FARE REVENUE BREAKDOWN (Grouped White Card) */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          <div className="p-4 flex items-center justify-between border-b border-slate-100">
-            <div>
-              <h3 className="text-sm font-black text-slate-950">
-                {t("Earnings Source Breakdown")}
-              </h3>
-              <p className="text-xs text-slate-500">{t("Real-time breakdown of gross payout")}</p>
+        {/* 2.3 CLEAN KPI CARDS */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="p-3.5 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-zinc-500">{t("Acceptance Rate")}</span>
+              <Target className="size-3.5 text-zinc-500" />
             </div>
-            <span className="text-sm font-black text-slate-950">
-              ₹{totalEarnings.toFixed(2)}
-            </span>
+            <p className="text-xl font-extrabold text-zinc-950 tabular-nums">
+              {acceptanceRate.toFixed(1)}%
+            </p>
+            <p className="text-[10px] text-emerald-700 font-bold">{t("Priority Dispatch Zone")}</p>
           </div>
 
-          <div className="divide-y divide-slate-100 text-xs">
-            <div className="p-3.5 flex items-center justify-between">
-              <span className="font-semibold text-slate-700">{t("Base Delivery Fares")}</span>
-              <span className="font-black text-slate-950">₹{breakdown.baseFare.toFixed(2)}</span>
+          <div className="p-3.5 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-zinc-500">{t("Avg Trip Time")}</span>
+              <Clock className="size-3.5 text-zinc-500" />
+            </div>
+            <p className="text-xl font-extrabold text-zinc-950 tabular-nums">
+              {avgDeliveryMinutes.toFixed(0)} <span className="text-xs font-semibold text-zinc-500">{t("min")}</span>
+            </p>
+            <p className="text-[10px] text-zinc-500 font-medium">{t("Pickup to doorstep SLA")}</p>
+          </div>
+
+          <div className="p-3.5 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-zinc-500">{t("Distance (KM)")}</span>
+              <Compass className="size-3.5 text-zinc-500" />
+            </div>
+            <p className="text-xl font-extrabold text-zinc-950 tabular-nums">
+              {totalDistanceKm.toFixed(1)} <span className="text-xs font-semibold text-zinc-500">{t("km")}</span>
+            </p>
+            <p className="text-[10px] text-zinc-500 font-medium">{t("Kasganj service radius")}</p>
+          </div>
+
+          <div className="p-3.5 bg-white rounded-2xl border border-zinc-200/80 shadow-2xs space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-zinc-500">{t("Customer Rating")}</span>
+              <Star className="size-3.5 fill-amber-500 text-amber-500" />
+            </div>
+            <p className="text-xl font-extrabold text-zinc-950 tabular-nums">
+              {customerRating.toFixed(1)} ★
+            </p>
+            <p className="text-[10px] text-zinc-500 font-medium">
+              {t("{count} verified ratings", { count: totalReviews })}
+            </p>
+          </div>
+        </div>
+
+        {/* 2.4 SEGMENTED REVENUE MIX + BREAKDOWN */}
+        <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-extrabold text-zinc-950">{t("Earnings Source Breakdown")}</h3>
+            <span className="text-xs font-extrabold text-emerald-700">{t("0% Commission")}</span>
+          </div>
+
+          <div className="w-full h-2.5 rounded-full overflow-hidden flex gap-0.5 bg-zinc-100">
+            <div className="bg-zinc-950 h-full" style={{ width: `${pctBase}%` }} />
+            <div className="bg-blue-600 h-full" style={{ width: `${pctDist}%` }} />
+            <div className="bg-[#FFC107] h-full" style={{ width: `${pctSurge}%` }} />
+            <div className="bg-emerald-600 h-full" style={{ width: `${pctBonus}%` }} />
+          </div>
+
+          <div className="space-y-2 text-xs pt-0.5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 font-semibold text-zinc-700">
+                <span className="w-2 h-2 rounded-full bg-zinc-950" />
+                <span>{t("Base Delivery Fares")}</span>
+              </span>
+              <span className="font-extrabold text-zinc-950 tabular-nums">₹{breakdown.baseFare.toFixed(2)}</span>
             </div>
 
-            <div className="p-3.5 flex items-center justify-between">
-              <span className="font-semibold text-slate-700">{t("Distance & Extra KM Pay")}</span>
-              <span className="font-black text-slate-950">₹{breakdown.distancePay.toFixed(2)}</span>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 font-semibold text-zinc-700">
+                <span className="w-2 h-2 rounded-full bg-blue-600" />
+                <span>{t("Distance & Extra KM Pay")}</span>
+              </span>
+              <span className="font-extrabold text-zinc-950 tabular-nums">₹{breakdown.distancePay.toFixed(2)}</span>
             </div>
 
-            <div className="p-3.5 flex items-center justify-between">
-              <span className="font-semibold text-slate-700">{t("Peak Hour Surge Pay")}</span>
-              <span className="font-black text-purple-700">₹{breakdown.surgeBonus.toFixed(2)}</span>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 font-semibold text-zinc-700">
+                <span className="w-2 h-2 rounded-full bg-[#FFC107]" />
+                <span>{t("Peak Hour Surge Pay")}</span>
+              </span>
+              <span className="font-extrabold text-amber-700 tabular-nums">+₹{breakdown.surgeBonus.toFixed(2)}</span>
             </div>
 
-            <div className="p-3.5 flex items-center justify-between">
-              <span className="font-semibold text-slate-700">{t("Milestone Quest Incentives")}</span>
-              <span className="font-black text-amber-700">₹{breakdown.questBonus.toFixed(2)}</span>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 font-semibold text-zinc-700">
+                <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                <span>{t("Milestone Quest Incentives")}</span>
+              </span>
+              <span className="font-extrabold text-emerald-700 tabular-nums">+₹{breakdown.questBonus.toFixed(2)}</span>
             </div>
 
             {breakdown.tipAmount > 0 && (
-              <div className="p-3.5 flex items-center justify-between">
-                <span className="font-semibold text-slate-700">{t("Customer Tips (100% direct)")}</span>
-                <span className="font-black text-emerald-700">₹{breakdown.tipAmount.toFixed(2)}</span>
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-zinc-700">{t("Customer Tips (100% direct)")}</span>
+                <span className="font-extrabold text-emerald-700 tabular-nums">+₹{breakdown.tipAmount.toFixed(2)}</span>
               </div>
             )}
 
-            <div className="p-3.5 bg-emerald-50 flex items-center justify-between text-emerald-800">
-              <div className="flex items-center gap-1.5 font-bold">
-                <ShieldCheck className="size-4 text-emerald-600" />
+            <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-emerald-700 font-bold">
+              <span className="flex items-center gap-1.5">
+                <ShieldCheck className="size-4" />
                 <span>{t("Platform Commission Fee")}</span>
-              </div>
-              <span className="font-black">{t("₹0.00 (Zero Deductions)")}</span>
+              </span>
+              <span className="font-extrabold">{t("₹0.00 (Zero Deductions)")}</span>
             </div>
           </div>
         </div>
 
-        {/* CAPTAIN PERFORMANCE BADGES */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 space-y-3">
-          <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+        {/* 2.5 CAPTAIN PERFORMANCE BADGES + QUICK LINKS */}
+        <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-2xs p-4 space-y-3">
+          <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
             <Trophy className="size-3.5 text-amber-500" />
             <span>{t("Captain Performance Badges")}</span>
           </h4>
 
-          <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 space-y-1">
-              <div className="flex size-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700 mx-auto">
-                <Zap className="size-4" />
-              </div>
-              <p className="text-[11px] font-black text-slate-900">{t("Speed SLA")}</p>
-              <p className="text-[9px] text-slate-500 font-medium">{t("Under 20 min avg")}</p>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="p-2.5 bg-[#F8F9FA] rounded-xl border border-zinc-200/70 space-y-1">
+              <Zap className="size-4 text-amber-600 mx-auto" />
+              <p className="text-[11px] font-extrabold text-zinc-900">{t("Speed SLA")}</p>
+              <p className="text-[10px] text-zinc-500 font-medium">{t("Under 20 min avg")}</p>
             </div>
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 space-y-1">
-              <div className="flex size-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 mx-auto">
-                <ShieldCheck className="size-4" />
-              </div>
-              <p className="text-[11px] font-black text-slate-900">{t("Zero Fault")}</p>
-              <p className="text-[9px] text-slate-500 font-medium">{t("0 delivery issues")}</p>
+            <div className="p-2.5 bg-[#F8F9FA] rounded-xl border border-zinc-200/70 space-y-1">
+              <CheckCircle2 className="size-4 text-emerald-600 mx-auto" />
+              <p className="text-[11px] font-extrabold text-zinc-900">{t("Zero Fault")}</p>
+              <p className="text-[10px] text-zinc-500 font-medium">{t("0 delivery issues")}</p>
             </div>
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 space-y-1">
-              <div className="flex size-7 items-center justify-center rounded-lg bg-purple-50 text-purple-700 mx-auto">
-                <Award className="size-4" />
-              </div>
-              <p className="text-[11px] font-black text-slate-900">{t("5-Star Rider")}</p>
-              <p className="text-[9px] text-slate-500 font-medium">{t("Top rated in city")}</p>
+            <div className="p-2.5 bg-[#F8F9FA] rounded-xl border border-zinc-200/70 space-y-1">
+              <Award className="size-4 text-blue-600 mx-auto" />
+              <p className="text-[11px] font-extrabold text-zinc-900">{t("5-Star Rider")}</p>
+              <p className="text-[10px] text-zinc-500 font-medium">{t("Top rated in city")}</p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(20);
+              navigate({ to: "/incentives" });
+            }}
+            className="w-full h-11 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 font-extrabold text-xs flex items-center justify-center gap-1.5 active:scale-98 transition-all cursor-pointer"
+          >
+            <span>{t("Explore Daily Incentives & Targets")}</span>
+            <ChevronRight className="size-4" />
+          </button>
         </div>
       </main>
 
-      {/* 3. BOTTOM NAVIGATION */}
       <RiderBottomNav active="dashboard" />
+
+      {/* DAILY GOAL MODAL */}
+      {isGoalModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-zinc-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
+              <h3 className="text-base font-extrabold text-zinc-950">{t("Set Your Daily Income Goal")}</h3>
+              <button
+                type="button"
+                onClick={() => setIsGoalModalOpen(false)}
+                className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-full hover:bg-zinc-100 cursor-pointer"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 text-xs font-extrabold">
+              {[600, 800, 1200].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  onClick={() => handleSaveGoal(amt)}
+                  className={`py-3 rounded-2xl border cursor-pointer transition-all tabular-nums ${
+                    dailyGoal === amt
+                      ? "bg-zinc-950 text-white border-zinc-950"
+                      : "bg-[#F8F9FA] text-zinc-900 border-zinc-200 hover:bg-zinc-100"
+                  }`}
+                >
+                  ₹{amt.toLocaleString("en-IN")}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

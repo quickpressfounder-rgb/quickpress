@@ -45,11 +45,11 @@ import { useLanguage } from "../lib/i18n";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 
 interface CaptainHelpScreenProps {
-  onBack?: (() => void) | undefined;
-  onOpenGuidelines?: (() => void) | undefined;
-  initialCategory?: string | undefined;
-  initialOrderId?: string | undefined;
-  initialTab?: HelpSubTab | undefined;
+  onBack?: () => void;
+  onOpenGuidelines?: () => void;
+  initialCategory?: string;
+  initialOrderId?: string;
+  initialTab?: HelpSubTab;
 }
 
 interface ChatMessage {
@@ -106,7 +106,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
           if (Array.isArray(parsed)) return parsed;
         }
       }
-    } catch {}
+    } catch { }
     return [
       {
         id: "msg-welcome",
@@ -149,7 +149,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
           if (parsed && Array.isArray(parsed.items)) return parsed.items;
         }
       }
-    } catch {}
+    } catch { }
     return [];
   });
   const [loadingTickets, setLoadingTickets] = useState(false);
@@ -171,7 +171,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
       .then((res) => {
         if (res) setSupportData(res);
       })
-      .catch(() => {});
+      .catch(() => { });
 
     setLoadingTickets(true);
     fetchCaptainSupportTickets()
@@ -180,12 +180,12 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
           setTicketsList(res.items);
           try {
             localStorage.setItem("qp_captain_tickets", JSON.stringify(res.items));
-          } catch {}
+          } catch { }
         } else if (Array.isArray(res)) {
           setTicketsList(res);
         }
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoadingTickets(false));
 
     fetchRiderHistory()
@@ -199,7 +199,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
           setRecentOrders(mapped);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -215,7 +215,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
   useEffect(() => {
     try {
       localStorage.setItem("qp_captain_chat_history", JSON.stringify(chatMessages));
-    } catch {}
+    } catch { }
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatMessages, isTyping]);
 
@@ -392,7 +392,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
       category: ticketCategory,
       subject: ticketSubject.trim(),
       description: ticketDescription.trim(),
-      priority: ticketPriority as any,
+      priority: ticketPriority,
       orderId: ticketOrderId || null,
       attachmentName: ticketImageName || null,
     };
@@ -407,7 +407,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         const next = [created, ...prev];
         try {
           localStorage.setItem("qp_captain_tickets", JSON.stringify(next));
-        } catch {}
+        } catch { }
         return next;
       });
 
@@ -430,7 +430,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         categoryLabel: ticketCategory.toUpperCase(),
         subject: ticketSubject.trim(),
         description: ticketDescription.trim(),
-        priority: ticketPriority as any,
+        priority: ticketPriority,
         status: "open",
         orderId: ticketOrderId || null,
         attachmentName: ticketImageName || null,
@@ -452,7 +452,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
         const next = [fallbackTicket, ...prev];
         try {
           localStorage.setItem("qp_captain_tickets", JSON.stringify(next));
-        } catch {}
+        } catch { }
         return next;
       });
 
@@ -608,11 +608,10 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
           </div>
 
           <span
-            className={`px-2.5 py-1 rounded-full border text-[10px] font-extrabold uppercase shrink-0 ${
-              isResolved
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                : "bg-amber-50 text-amber-800 border-amber-200"
-            }`}
+            className={`px-2.5 py-1 rounded-full border text-[10px] font-extrabold uppercase shrink-0 ${isResolved
+              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+              : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
           >
             {t(activeChatTicket.status)}
           </span>
@@ -627,9 +626,9 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
               <span>
                 {activeChatTicket.createdAt
                   ? new Date(activeChatTicket.createdAt).toLocaleDateString("en-IN", {
-                      day: "numeric",
-                      month: "short",
-                    })
+                    day: "numeric",
+                    month: "short",
+                  })
                   : ""}
               </span>
             </div>
@@ -815,9 +814,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   triggerHaptic(15);
                   setActiveTab(tab.id as HelpSubTab);
                 }}
-                className={`py-2 px-1 rounded-xl truncate transition-all cursor-pointer ${
-                  active ? "bg-zinc-950 text-white" : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
-                }`}
+                className={`py-2 px-1 rounded-xl truncate transition-all cursor-pointer ${active ? "bg-zinc-950 text-white" : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
+                  }`}
               >
                 {tab.label}
               </button>
@@ -887,9 +885,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                     triggerHaptic(15);
                     setTicketFilter(f.id as any);
                   }}
-                  className={`flex-1 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
-                    ticketFilter === f.id ? "bg-zinc-950 text-white" : "text-zinc-600 hover:text-zinc-900"
-                  }`}
+                  className={`flex-1 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${ticketFilter === f.id ? "bg-zinc-950 text-white" : "text-zinc-600 hover:text-zinc-900"
+                    }`}
                 >
                   {f.label}
                 </button>
@@ -912,7 +909,7 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                   const isResolved = tkt.status === "resolved" || tkt.status === "closed";
                   const lastMsg =
                     tkt.messages && tkt.messages.length > 0
-                      ? tkt.messages[tkt.messages.length - 1]?.body || tkt.description
+                      ? tkt.messages[tkt.messages.length - 1].body
                       : tkt.description;
 
                   return (
@@ -937,13 +934,12 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                           )}
                         </div>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border shrink-0 ${
-                            isResolved
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : (tkt.priority as string) === "emergency"
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border shrink-0 ${isResolved
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : tkt.priority === "emergency"
                               ? "bg-rose-50 text-rose-700 border-rose-200"
                               : "bg-amber-50 text-amber-800 border-amber-200"
-                          }`}
+                            }`}
                         >
                           {t(tkt.status)}
                         </span>
@@ -1002,11 +998,10 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                         triggerHaptic(15);
                         setTicketCategory(cat.id);
                       }}
-                      className={`flex items-center gap-2 p-2.5 rounded-xl border text-left cursor-pointer transition-all ${
-                        selected
-                          ? "bg-zinc-950 border-zinc-950 text-white font-extrabold"
-                          : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50 font-bold"
-                      }`}
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border text-left cursor-pointer transition-all ${selected
+                        ? "bg-zinc-950 border-zinc-950 text-white font-extrabold"
+                        : "bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50 font-bold"
+                        }`}
                     >
                       <Icon className={`size-3.5 shrink-0 ${selected ? "text-[#FFC107]" : "text-zinc-400"}`} />
                       <span className="text-[11px] truncate">{cat.label}</span>
@@ -1034,13 +1029,12 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                           triggerHaptic(15);
                           setTicketPriority(pri.id as any);
                         }}
-                        className={`py-2 rounded-xl border text-[11px] font-extrabold cursor-pointer transition-all ${
-                          isSelected
-                            ? pri.id === "emergency"
-                              ? "bg-rose-600 border-rose-600 text-white"
-                              : "bg-zinc-950 border-zinc-950 text-white"
-                            : "bg-[#F8F9FA] border-zinc-200 text-zinc-600"
-                        }`}
+                        className={`py-2 rounded-xl border text-[11px] font-extrabold cursor-pointer transition-all ${isSelected
+                          ? pri.id === "emergency"
+                            ? "bg-rose-600 border-rose-600 text-white"
+                            : "bg-zinc-950 border-zinc-950 text-white"
+                          : "bg-[#F8F9FA] border-zinc-200 text-zinc-600"
+                          }`}
                       >
                         {pri.label}
                       </button>
@@ -1219,11 +1213,10 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                 return (
                   <div key={msg.id} className={`flex flex-col ${isCaptain ? "items-end" : "items-start"}`}>
                     <div
-                      className={`max-w-[85%] p-3 rounded-2xl text-xs font-medium leading-relaxed ${
-                        isCaptain
-                          ? "bg-zinc-950 text-white rounded-tr-xs"
-                          : "bg-white text-zinc-900 border border-zinc-200 rounded-tl-xs"
-                      }`}
+                      className={`max-w-[85%] p-3 rounded-2xl text-xs font-medium leading-relaxed ${isCaptain
+                        ? "bg-zinc-950 text-white rounded-tr-xs"
+                        : "bg-white text-zinc-900 border border-zinc-200 rounded-tl-xs"
+                        }`}
                     >
                       <p className="break-words">{msg.text}</p>
 
@@ -1322,11 +1315,10 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                     triggerHaptic(15);
                     setFaqCategoryFilter(fc.id);
                   }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 cursor-pointer ${
-                    faqCategoryFilter === fc.id
-                      ? "bg-zinc-950 text-white"
-                      : "bg-white border border-zinc-200 text-zinc-600"
-                  }`}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 cursor-pointer ${faqCategoryFilter === fc.id
+                    ? "bg-zinc-950 text-white"
+                    : "bg-white border border-zinc-200 text-zinc-600"
+                    }`}
                 >
                   {fc.label}
                 </button>
@@ -1353,9 +1345,8 @@ export const CaptainHelpScreen: React.FC<CaptainHelpScreenProps> = ({
                       >
                         <h4 className="text-xs font-extrabold text-zinc-900 leading-snug">{item.q}</h4>
                         <ChevronDown
-                          className={`size-4 text-zinc-400 shrink-0 transition-transform ${
-                            isOpen ? "rotate-180 text-zinc-950" : ""
-                          }`}
+                          className={`size-4 text-zinc-400 shrink-0 transition-transform ${isOpen ? "rotate-180 text-zinc-950" : ""
+                            }`}
                         />
                       </button>
 
