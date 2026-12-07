@@ -7627,3 +7627,18 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `pytest tests/test_zomato_wave_dispatch.py tests/test_partner_accept_direct_rider_assign.py tests/test_stale_dispatch_expiry.py tests/test_rider_cod_limit.py -v`: all 15 tests passed (`11/11` in `test_zomato_wave_dispatch.py`). *(Note: `test_flow_partner_accept_timer_voice.py` 1 case fails due to pre-existing missing online `rider_profiles` doc in that test fixture).*
   - `npm run build` (`rider-frontend`): exited 0 (`2118 modules transformed`).
 - **Commit Hash:** `4282aa47`
+
+### 2026-12-07 — End-to-End Order & Offer SLA Expiry Integration
+- **Modified Files (`a2bf6aba`):**
+  - `backend-python/app/services/order_timeline_engine.py`: Aligned partner SLA expiry copy (`2-Minute Acceptance SLA Expired`) and emitted `partner.order_expired` + `order.expired` across all `_get_partner_room_variants`; upgraded 2-hour dispatch window expiry to cancel active `zomato_dispatch_engine` wave tasks, mark `customer_orders` as `no_rider_found` (`autoCancelled=True`, `slaBreached="rider_dispatch_expired"`), run `_process_auto_refund`, and broadcast `EVENT_ORDER_CANCELLED` / `order.expired` / `ride.cancelled`; added per-offer timestamp expiry (`expiresAt <= now_iso_exp`) on `rider_offers` and `ride_assignments`.
+  - `backend-python/app/api/rider.py`: Stopped `get_active_offers()` from blindly extending existing `expiresAt` timestamps on pending offers; enforced filtering out expired offers (`expiresAt <= now`) and `autoCancelled`/`expired`/`no_rider_found` orders.
+  - `rider-frontend/src/lib/rider-socket.ts`, `rider-frontend/src/components/orders/GlobalOrderDispatchListener.tsx`, `rider-frontend/src/components/orders/FlashTripOfferModal.tsx`: Subscribed `order.expired`, `ride.expired`, and `offer.expired` to stop sirens/dismiss modals; rejected already-expired incoming offers; synced circular SVG countdown to `waveTimeoutSeconds`/`expiresAt`; removed misleading `"Trip Accepted (Offline)!"` fallback when server rejects `acceptRiderOrder` due to expiry/cancellation (`400`/`404`/`410`).
+  - `partner-frontend/src/lib/partner-socket.ts`, `partner-frontend/src/context/PartnerOrdersContext.tsx`, `partner-frontend/src/components/orders/OrderSlaCountdown.tsx`: Wired `partner.order_expired` and `order.expired` events to stop store alarm + mark order cancelled/expired; mapped `no_rider_found` and `expired` in `STATUS_TO_STAGE`; aligned fallback Partner SLA countdown to `2 * 60 * 1000` (120s).
+  - `customer-frontend/src/routes/track.$orderId.tsx`: Treated `no_rider_found` and `expired` as SLA-cancelled UI with auto-refund banner, and aligned partner countdown fallback to 2 minutes (`2 * 60 * 1000`).
+  - `backend-python/tests/test_stale_dispatch_expiry.py`: Added 3 regression tests verifying 2-min partner SLA expiry + refund, 2-hour dispatch expiry + wave cancellation + broadcasts, and expired offer timestamp filtering.
+- **Verification:**
+  - `pytest tests/test_stale_dispatch_expiry.py tests/test_zomato_wave_dispatch.py tests/test_partner_accept_direct_rider_assign.py tests/test_rider_cod_limit.py -v`: `18 passed in 3.02s`.
+  - `npm run build` (`rider-frontend`): exited 0 (`✓ 2118 modules transformed`).
+  - `npm run build` (`partner-frontend`): exited 0 (`✓ 2157 modules transformed`).
+  - `npm run build` (`customer-frontend`): exited 0 (`✓ 2170 modules transformed`).
+- **Commit Hash:** `a2bf6aba`
