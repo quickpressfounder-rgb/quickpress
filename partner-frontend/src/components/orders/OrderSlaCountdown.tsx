@@ -50,7 +50,7 @@ export function OrderSlaCountdown({
     const now = Date.now();
     if (isNew) {
       const baseTime = parseSafeTime(placedAt) ?? now;
-      const targetTime = parseSafeTime(deadline) ?? (baseTime + 5 * 60 * 1000);
+      const targetTime = parseSafeTime(deadline) ?? (baseTime + 2 * 60 * 1000);
       const diff = Math.floor((targetTime - now) / 1000);
       return Number.isFinite(diff) ? Math.max(0, diff) : 0;
     }
@@ -77,7 +77,7 @@ export function OrderSlaCountdown({
       let diff = 0;
       if (isNew) {
         const baseTime = parseSafeTime(placedAt) ?? now;
-        const targetTime = parseSafeTime(deadline) ?? (baseTime + 5 * 60 * 1000);
+        const targetTime = parseSafeTime(deadline) ?? (baseTime + 2 * 60 * 1000);
         const rawDiff = Math.floor((targetTime - now) / 1000);
         diff = Number.isFinite(rawDiff) ? Math.max(0, rawDiff) : 0;
       } else if (isSearchingRider) {

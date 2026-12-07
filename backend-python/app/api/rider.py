@@ -3580,14 +3580,21 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
             except Exception:
                 pass
 
-        # Active unassigned order offer validity: always keep alive while waiting for rider (within 2h window)
-        is_unassigned = not real_order.get("riderId") and not real_order.get("rider")
-        if is_unassigned and order_status not in ("delivered", "completed", "cancelled", "rejected", "no_rider_found"):
-            off["expiresAt"] = (now_dt + timedelta(minutes=15)).isoformat()
+        # Enforce real order/offer expiry instead of blindly extending expiresAt forever
+        if order_status in ("delivered", "completed", "cancelled", "rejected", "no_rider_found", "expired") or bool(real_order.get("autoCancelled")):
+            continue
+        exp = off.get("expiresAt")
+        if exp:
+            try:
+                exp_dt = datetime.fromisoformat(str(exp).replace("Z", "+00:00"))
+                if exp_dt.tzinfo is None:
+                    exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                if exp_dt <= now_dt:
+                    continue
+            except Exception:
+                pass
         else:
-            exp = off.get("expiresAt")
-            if exp and str(exp) <= now_iso:
-                continue
+            off["expiresAt"] = (now_dt + timedelta(minutes=15)).isoformat()
 
         # Populate accurate real order customer & store details
         cust_addr = real_order.get("address") or {}

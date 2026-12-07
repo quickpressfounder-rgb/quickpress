@@ -280,22 +280,24 @@ class OrderTimelineEngine:
                             },
                         )
 
-                        # Emit specific partner expiration notice
+                        # Emit specific partner expiration notice across all partner room variants
                         partner_id = str(
                             (updated.get("partner") or {}).get("id")
                             or updated.get("partnerId")
                             or ""
                         )
                         if partner_id:
-                            await sio.emit(
-                                "partner.order_expired",
-                                {
-                                    "orderId": order_id,
-                                    "orderCode": updated.get("code"),
-                                    "reason": "3-Minute Acceptance SLA Expired",
-                                },
-                                room=f"partner:{partner_id}",
-                            )
+                            from app.services.socket_service import _get_partner_room_variants
+                            exp_payload = {
+                                "orderId": order_id,
+                                "orderCode": updated.get("code"),
+                                "status": lifecycle.CANCELLED,
+                                "autoCancelled": True,
+                                "reason": "2-Minute Acceptance SLA Expired",
+                            }
+                            for p_room in _get_partner_room_variants(partner_id):
+                                await sio.emit("partner.order_expired", exp_payload, room=p_room)
+                                await sio.emit("order.expired", exp_payload, room=p_room)
                     except Exception as exc:
                         logger.error("Failed to auto-cancel order %s on partner SLA: %s", order_id, exc)
 
@@ -327,10 +329,23 @@ class OrderTimelineEngine:
                     continue
 
                 age_seconds = (now - accepted_dt).total_seconds()
-                # Hard upper bound (2 hours): stop endlessly dispatching stale/orphaned orders to Captains
+                # Hard upper bound (2 hours): stop endlessly dispatching stale/orphaned orders, refund, and notify all apps
                 if age_seconds > 7200:
                     try:
+                        from app.services.zomato_dispatch_engine import zomato_dispatch_engine
+
                         now_iso_exp = lifecycle.now_iso()
+                        exp_reason = "Auto-cancelled: No delivery captain available within dispatch window"
+
+                        stale_rides = await database.find_many(
+                            "rides",
+                            {"orderId": order_id, "status": {"$in": ["OFFER_SENT", "SEARCHING_RIDER", "NO_RIDER_FOUND", "created"]}},
+                        ) or []
+                        for sr in stale_rides:
+                            if sr.get("_id"):
+                                zomato_dispatch_engine.cancel_dispatch(str(sr["_id"]))
+                        zomato_dispatch_engine.cancel_dispatch(f"ride-pk-{order_id}")
+
                         await database.collection("rides").update_many(
                             {
                                 "orderId": order_id,
@@ -348,7 +363,44 @@ class OrderTimelineEngine:
                         )
                         await database.collection("customer_orders").update_one(
                             {"_id": order_id, "status": {"$in": ["partner_accepted", "rider_searching", "rider_pickup_assigning"]}},
-                            {"$set": {"status": "no_rider_found", "updatedAt": now_iso_exp}},
+                            {
+                                "$set": {
+                                    "status": "no_rider_found",
+                                    "autoCancelled": True,
+                                    "cancelledBy": "system",
+                                    "cancelledReason": exp_reason,
+                                    "cancellationReason": exp_reason,
+                                    "slaBreached": "rider_dispatch_expired",
+                                    "expiredAt": now_iso_exp,
+                                    "updatedAt": now_iso_exp,
+                                }
+                            },
+                        )
+
+                        await self._process_auto_refund(order, "No delivery captain available within 2 hours")
+                        expired_rider_orders.append(order_id)
+
+                        expired_order_payload = {
+                            **order,
+                            "status": "no_rider_found",
+                            "autoCancelled": True,
+                            "cancelledReason": exp_reason,
+                            "slaBreached": "rider_dispatch_expired",
+                        }
+                        await broadcast_order_event(
+                            EVENT_ORDER_CANCELLED,
+                            expired_order_payload,
+                            extra_data={"reason": exp_reason, "autoCancelled": True, "expired": True},
+                        )
+                        await sio.emit(
+                            "order.expired",
+                            {"orderId": order_id, "orderCode": order.get("code"), "status": "no_rider_found", "reason": exp_reason},
+                            room=f"order:{order_id}",
+                        )
+                        await sio.emit(
+                            "ride.cancelled",
+                            {"orderId": order_id, "reason": "dispatch_expired"},
+                            room="riders",
                         )
                     except Exception as exc:
                         logger.debug("Failed expiring stale dispatch order %s: %s", order_id, exc)
@@ -358,6 +410,20 @@ class OrderTimelineEngine:
                 try:
                     from app.services.smart_2ride_engine import smart_2ride_engine
                     from app.services.zomato_dispatch_engine import zomato_dispatch_engine
+
+                    now_iso_exp = lifecycle.now_iso()
+                    # Clean up individually expired rider offers whose expiresAt has passed
+                    await asyncio.gather(
+                        database.collection("rider_offers").update_many(
+                            {"orderId": order_id, "status": "pending", "expiresAt": {"$lte": now_iso_exp}},
+                            {"$set": {"status": "expired", "updatedAt": now_iso_exp}},
+                        ),
+                        database.collection("ride_assignments").update_many(
+                            {"orderId": order_id, "status": "pending", "expiresAt": {"$lte": now_iso_exp}},
+                            {"$set": {"status": "expired", "updatedAt": now_iso_exp}},
+                        ),
+                        return_exceptions=True,
+                    )
 
                     ride = await database.find_one(
                         "rides",
@@ -373,11 +439,7 @@ class OrderTimelineEngine:
                     if ride:
                         await database.collection("rides").update_one(
                             {"_id": ride["_id"], "status": {"$in": ["OFFER_SENT", "SEARCHING_RIDER", "NO_RIDER_FOUND", "created"]}},
-                            {"$set": {"status": "SEARCHING_RIDER", "updatedAt": lifecycle.now_iso()}},
-                        )
-                        await database.collection("rider_offers").update_many(
-                            {"orderId": order_id, "status": "pending"},
-                            {"$set": {"status": "expired", "updatedAt": lifecycle.now_iso()}},
+                            {"$set": {"status": "SEARCHING_RIDER", "updatedAt": now_iso_exp}},
                         )
                         asyncio.create_task(smart_2ride_engine.dispatch_next_offer(ride["_id"]))
                 except Exception as exc:

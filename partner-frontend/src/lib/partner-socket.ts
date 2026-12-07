@@ -208,6 +208,12 @@ export function initPartnerSocket(): Socket | null {
       socket.on("order.out_for_delivery", handleOrder);
       socket.on("order.delivered", handleOrder);
       socket.on("order.cancelled", handleOrder);
+      socket.on("order.expired", (data) =>
+        handleOrder({ ...(data || {}), status: data?.status || "cancelled", autoCancelled: true, event: "order.expired" })
+      );
+      socket.on("partner.order_expired", (data) =>
+        handleOrder({ ...(data || {}), status: "cancelled", autoCancelled: true, cancelledReason: data?.reason, event: "partner.order_expired" })
+      );
       socket.on("order.status_changed", handleOrder);
       socket.on("order.stage_updated", handleOrder);
 

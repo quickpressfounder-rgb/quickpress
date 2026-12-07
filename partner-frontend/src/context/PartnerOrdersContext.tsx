@@ -194,6 +194,8 @@ const STATUS_TO_STAGE: Record<string, OrderStage> = {
   completed: "completed",
   delivered: "completed",
   cancelled: "cancelled",
+  expired: "cancelled",
+  no_rider_found: "cancelled",
   rejected: "cancelled",
   store_rejected: "cancelled",
   cancelled_by_customer: "cancelled",
@@ -668,8 +670,8 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
           void load({ silent: true });
         }
       } else if (orderId) {
-        // Lifecycle event (accepted, in transit, ready, delivered, cancelled)
-        if (status === "cancelled") {
+        // Lifecycle event (accepted, in transit, ready, delivered, cancelled, expired)
+        if (status === "cancelled" || status === "no_rider_found" || status === "expired") {
           cancelledOrderIds.current.add(orderId);
           if (incomingOrderRef.current?.id === orderId || incomingOrderRef.current?.code === code) {
             stopOrderAlarm();

@@ -60,6 +60,7 @@ export interface FlashOfferData {
   proximityBadge?: string;
   estimatedArrivalMinutes?: number;
   waveTimeoutSeconds?: number;
+  expiresAt?: string;
   // Distance Rate Engine fare breakdown
   fareBreakdown?: any;
   fareBreakdownText?: string;
@@ -71,7 +72,23 @@ interface FlashTripOfferModalProps {
   onDeclined: (orderId: string) => void;
 }
 
-const TOTAL_COUNTDOWN_SECONDS = 30;
+const DEFAULT_COUNTDOWN_SECONDS = 30;
+
+function resolveCountdownSeconds(offer: FlashOfferData | null): number {
+  if (!offer) return DEFAULT_COUNTDOWN_SECONDS;
+  if (offer.waveTimeoutSeconds && Number.isFinite(offer.waveTimeoutSeconds) && offer.waveTimeoutSeconds > 0) {
+    return Math.min(60, Math.max(5, Math.round(offer.waveTimeoutSeconds)));
+  }
+  if (offer.expiresAt) {
+    const expMs = Date.parse(offer.expiresAt);
+    if (Number.isFinite(expMs)) {
+      const remSec = Math.ceil((expMs - Date.now()) / 1000);
+      if (remSec > 0) return Math.min(60, Math.max(5, remSec));
+      return 1;
+    }
+  }
+  return DEFAULT_COUNTDOWN_SECONDS;
+}
 
 export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
   offer,
@@ -79,7 +96,8 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
   onDeclined,
 }) => {
   const { t } = useLanguage();
-  const [timeLeft, setTimeLeft] = useState(TOTAL_COUNTDOWN_SECONDS);
+  const [totalCountdown, setTotalCountdown] = useState(DEFAULT_COUNTDOWN_SECONDS);
+  const [timeLeft, setTimeLeft] = useState(DEFAULT_COUNTDOWN_SECONDS);
   const [isAccepting, setIsAccepting] = useState(false);
   const isAcceptingRef = useRef(false);
   const [isDeclining, setIsDeclining] = useState(false);
@@ -118,7 +136,9 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
       return;
     }
 
-    setTimeLeft(TOTAL_COUNTDOWN_SECONDS);
+    const resolvedSeconds = resolveCountdownSeconds(offer);
+    setTotalCountdown(resolvedSeconds);
+    setTimeLeft(resolvedSeconds);
     setIsAccepting(false);
     setIsDeclining(false);
 
@@ -201,9 +221,17 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
         err?.status === 403 ||
         err?.kind === "conflict" ||
         /already accepted|already assigned|another|claimed|not available/i.test(err?.message || "");
+      const isExpiredOrCancelled =
+        err?.status === 400 ||
+        err?.status === 404 ||
+        err?.status === 410 ||
+        /cancel|expire|closed|no longer|not active/i.test(err?.message || "");
 
       if (isConflict) {
         toast.error(t("Yeh trip kisi aur Captain ne accept kar li!"), { duration: 4000 });
+        onDeclined(offer.orderId);
+      } else if (isExpiredOrCancelled) {
+        toast.error(t("Yeh order expire ya cancel ho chuka hai."), { duration: 4000 });
         onDeclined(offer.orderId);
       } else {
         try {
@@ -233,7 +261,7 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
   // Circular timer calculation for reject button
   const radius = 22;
   const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (timeLeft / TOTAL_COUNTDOWN_SECONDS) * circumference;
+  const strokeDashoffset = circumference - (timeLeft / Math.max(1, totalCountdown)) * circumference;
 
   // Zomato Concentric Wave & Micro-Zone (Pod) Badge
   const waveNumber = offer.wave || (pickupDist <= 1.8 ? 1 : pickupDist <= 4.0 ? 2 : 3);

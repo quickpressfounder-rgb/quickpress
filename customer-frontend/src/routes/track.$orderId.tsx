@@ -80,7 +80,7 @@ function LiveOrderSlaTracker({ detail }: { detail: any }) {
       detail?.rider?.name === "Rider not assigned yet" ||
       detail?.rider?.name === "Assigning rider" ||
       !detail?.rider?.assigned);
-  const isCancelled = status === "cancelled";
+  const isCancelled = status === "cancelled" || status === "no_rider_found" || status === "expired";
 
   const [remaining, setRemaining] = useState<number>(0);
 
@@ -95,7 +95,7 @@ function LiveOrderSlaTracker({ detail }: { detail: any }) {
         const base = Number.isFinite(parsedBase) ? parsedBase : now;
         const rawDeadline = detail?.partnerAcceptDeadline;
         const parsedDeadline = rawDeadline ? new Date(rawDeadline).getTime() : NaN;
-        const target = Number.isFinite(parsedDeadline) ? parsedDeadline : base + 3 * 60 * 1000;
+        const target = Number.isFinite(parsedDeadline) ? parsedDeadline : base + 2 * 60 * 1000;
         const diff = Math.floor((target - now) / 1000);
         return Number.isFinite(diff) ? Math.max(0, diff) : 0;
       }

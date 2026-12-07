@@ -219,8 +219,11 @@ export function initRiderSocket(): Socket | null {
       socket.on("order.delivery_otp_pending", handleOrderEvent);
       socket.on("order.delivered", handleOrderEvent);
       socket.on("order.completed", handleOrderEvent);
-      socket.on("order.cancelled", handleOrderEvent);
-      socket.on("ride.cancelled", handleOrderEvent);
+      socket.on("order.cancelled", (data) => handleOrderEvent({ ...data, event: "order.cancelled" }));
+      socket.on("ride.cancelled", (data) => handleOrderEvent({ ...data, event: "ride.cancelled" }));
+      socket.on("order.expired", (data) => handleOrderEvent({ ...data, event: "order.expired" }));
+      socket.on("ride.expired", (data) => handleOrderEvent({ ...data, event: "ride.expired" }));
+      socket.on("offer.expired", (data) => handleOrderEvent({ ...data, event: "offer.expired" }));
       socket.on("order.status_changed", handleOrderEvent);
 
       // Wallet events

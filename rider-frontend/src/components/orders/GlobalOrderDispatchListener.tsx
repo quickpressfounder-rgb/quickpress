@@ -164,9 +164,18 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         proximityBadge: offer.proximityBadge,
         estimatedArrivalMinutes: offer.estimatedArrivalMinutes !== undefined ? Number(offer.estimatedArrivalMinutes) : undefined,
         waveTimeoutSeconds: offer.waveTimeoutSeconds !== undefined ? Number(offer.waveTimeoutSeconds) : undefined,
+        expiresAt: offer.expiresAt ? String(offer.expiresAt) : undefined,
         fareBreakdown: offer.fareBreakdown,
         fareBreakdownText: offer.fareBreakdownText || (offer.fareBreakdown ? offer.fareBreakdown.breakdownText : undefined),
       };
+
+      // Do not pop modal if the offer has already expired
+      if (flashData.expiresAt) {
+        const expMs = Date.parse(flashData.expiresAt);
+        if (Number.isFinite(expMs) && expMs <= Date.now()) {
+          return;
+        }
+      }
 
       // Trigger Flash Offer Modal (FlashTripOfferModal handles the siren, language speech, and countdown)
       activeFlashOfferRef.current = flashData;
@@ -293,12 +302,18 @@ export const GlobalOrderDispatchListener: React.FC = () => {
           .catch(() => { });
       }
 
-      // 2c. Listen for ride / order cancellation (Customer or Partner cancelled)
-      if (
+      // 2c. Listen for ride / order cancellation or expiry
+      const lowerStatus = String(eventData?.status || "").toLowerCase();
+      const isCancelledOrExpired =
         evType === "ride.cancelled" ||
         evType === "order.cancelled" ||
-        eventData?.status === "cancelled"
-      ) {
+        evType === "order.expired" ||
+        evType === "ride.expired" ||
+        evType === "offer.expired" ||
+        lowerStatus === "cancelled" ||
+        lowerStatus === "expired" ||
+        lowerStatus === "no_rider_found";
+      if (isCancelledOrExpired) {
         const cancelledOrderId = String(eventData?.orderId || eventData?._id || eventData?.id || "");
         if (activeFlashOfferRef.current) {
           const currentOrderId = String(activeFlashOfferRef.current.orderId || "");
@@ -310,7 +325,14 @@ export const GlobalOrderDispatchListener: React.FC = () => {
             stopOrderAlertSound();
             activeFlashOfferRef.current = null;
             setActiveFlashOffer(null);
-            toast.error(tRef.current("Yeh order customer/store dwara cancel kar diya gaya."));
+            const isExpiredEv = evType.includes("expired") || lowerStatus === "expired" || lowerStatus === "no_rider_found";
+            toast.error(
+              tRef.current(
+                isExpiredEv
+                  ? "Yeh order offer expire ho chuka hai."
+                  : "Yeh order customer/store dwara cancel kar diya gaya."
+              )
+            );
           }
         }
       }
