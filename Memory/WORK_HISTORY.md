@@ -7602,3 +7602,15 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `npm run build` (`rider-frontend`): exited 0 (`2118 modules transformed`).
   - Headless Chrome E2E (`verify_rider_auth_e2e.mjs`): `ALL_E2E_BROWSER_CHECKS_PASSED`.
 - **Commit Hash:** `3fcba51f`
+
+### 2026-12-07 — Website Google Analytics 4 (`G-BJKRK9YGKP`) Integration
+- **Modified & Added Files (`de289612`):**
+  - `website/index.html`: Added GA4 `gtag.js` snippet for Measurement ID `G-BJKRK9YGKP` with `send_page_view: false` (preventing double initial hit) and default consent check honoring stored `quickpress_cookie_consent.analytics === false`.
+  - `website/src/utils/analytics.ts`: Added `GA_MEASUREMENT_ID`, `isAnalyticsDisabled`, `syncAnalyticsConsent`, `trackPageView`, and `trackEvent`.
+  - `website/src/App.tsx`: Wired deduplicated SPA `page_view` tracking across route/slug/store changes and `open_modal` tracking in `handleOpenModal`.
+  - `website/src/components/CookieBanner.tsx`: Synced `handleAcceptAll`, `handleRejectNonEssential`, and `handleSavePreferences` directly with `syncAnalyticsConsent`.
+  - `website/src/utils/storeRedirect.ts`, `website/src/pages/HomePage.tsx`, `website/src/components/Modals.tsx`, `website/src/pages/ContactPage.tsx`, `website/src/pages/B2BPartnerPage.tsx`: Added `get_started_click`, `download_app_click` (Customer APK/Play Store/App Store/SMS & Captain APK), and `generate_lead` conversion events (`partner_modal`, `contact_modal`, `contact_page`, `b2b_partner_registration`).
+- **Verification:**
+  - `npm run build` (`website/`): `vite build` succeeded cleanly (`✓ 46 modules transformed.`, `✓ built in 1.47s`), and `dist/index.html` includes single `https://www.googletagmanager.com/gtag/js?id=G-BJKRK9YGKP` tag.
+  - Note: `npx tsc --noEmit` (`website/`) showed 4 pre-existing `isConsultation` type errors in `Modals.tsx` / `B2BPartnerPage.tsx` unrelated to GA4 changes (0 TypeScript errors in `analytics.ts`, `App.tsx`, `CookieBanner.tsx`, `storeRedirect.ts`, `HomePage.tsx`, `ContactPage.tsx`).
+- **Commit Hash:** `de289612`
