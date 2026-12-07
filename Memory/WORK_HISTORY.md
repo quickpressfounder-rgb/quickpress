@@ -26,6 +26,11 @@
    - Backend syntax (`python3 -m py_compile backend-python/app/api/rider.py`): `RIDER_PY_SYNTAX_OK`.
    - `rider-frontend` `npm run build` (`vite build` + Nitro SSR, `2,118` modules): succeeded (`built in 1.61s`).
 
+5. **Signed Android Release APK & Play Store AAB (`v1.0.12`, `versionCode 11`):**
+   - Bumped `rider-frontend/package.json` and `rider-frontend/android/app/build.gradle` to `versionName "1.0.12"` (`versionCode 11`).
+   - Built via `python3 build_all_apks.py rider` (`NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com`), syncing assets cleanly into Android & iOS Capacitor projects.
+   - Verified signed [`QuickPress-Captain.apk`](file:///Users/himanshupal/Documents/Source%20Code/Scource%20Code%20/Officall-main/apks/QuickPress-Captain.apk) & [`QuickPress-Captain.aab`](file:///Users/himanshupal/Documents/Source%20Code/Scource%20Code%20/Officall-main/apks/QuickPress-Captain.aab) (`18M`), `apksigner verify` (v2/v3 verified), and `aapt dump badging` (`com.quickpress.rider`, `versionCode=11`, `versionName=1.0.12`).
+
 ---
 
 ## Session: December 7, 2026 (Part 144)
