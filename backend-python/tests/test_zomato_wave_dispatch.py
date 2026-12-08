@@ -738,3 +738,64 @@ def test_extended_15km_fallback_preserved_in_wave_3():
     assert waves["wave_3"][0][0]["_id"] == "cap-far-01"
 
 
+@pytest.mark.asyncio
+async def test_zombie_stale_active_ride_older_than_12h_does_not_block_captain():
+    """Abandoned ACCEPTED rides untouched for >12 hours must auto-expire instead of blocking the captain forever."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from app.services.smart_2ride_engine import Smart2RideEngine
+
+    engine = Smart2RideEngine()
+    captain = {
+        "_id": "RDR-KAS-01",
+        "riderId": "CAP-KAS-01",
+        "city": "Kasganj",
+        "isOnline": True,
+        "status": "active",
+        "lat": 27.812,
+        "lng": 78.638,
+    }
+    zombie_ride = {
+        "_id": "ride-pk-ord-QP1052",
+        "orderId": "ord-QP1052",
+        "riderId": "RDR-KAS-01",
+        "rideType": "pickup",
+        "status": "ACCEPTED",
+        "updatedAt": "2026-11-25T16:00:00Z",
+    }
+    zombie_order = {
+        "_id": "ord-QP1052",
+        "status": "pickup_rider_accepted",
+        "updatedAt": "2026-11-25T16:00:00Z",
+    }
+
+    async def fake_find_many(col, filt=None):
+        if col == "rider_profiles":
+            return [captain]
+        if col == "rides":
+            return [zombie_ride]
+        if col == "customer_orders":
+            return [zombie_order]
+        if col == "live_locations":
+            return []
+        return []
+
+    mock_update = AsyncMock()
+    mock_col = MagicMock()
+    mock_col.update_one = mock_update
+
+    with (
+        patch("app.services.smart_2ride_engine.database.find_many", side_effect=fake_find_many),
+        patch("app.services.smart_2ride_engine.database.collection", return_value=mock_col),
+    ):
+        ranked = await engine.find_ranked_eligible_riders(
+            target_lat=27.813,
+            target_lng=78.639,
+            radius_km=8.0,
+            city="Kasganj",
+            excluded_rider_ids=[],
+        )
+        assert [r[0]["_id"] for r in ranked] == ["RDR-KAS-01"]
+        mock_update.assert_awaited()
+
+
+

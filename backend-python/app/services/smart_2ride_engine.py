@@ -985,6 +985,24 @@ class Smart2RideEngine:
                         {"$set": {"status": "COMPLETED" if ord_st not in ("cancelled", "rejected", "failed") else "CANCELLED", "updatedAt": lifecycle.now_iso()}},
                     )
                     continue
+                # Expired / zombie ride guard: uncompleted rides untouched for >12 hours never deadlock a captain
+                ride_ts_raw = r.get("updatedAt") or parent_ord.get("updatedAt") or r.get("createdAt") or parent_ord.get("createdAt")
+                is_zombie_expired = False
+                if ride_ts_raw:
+                    try:
+                        ts_dt = datetime.fromisoformat(str(ride_ts_raw).replace("Z", "+00:00"))
+                        if ts_dt.tzinfo is None:
+                            ts_dt = ts_dt.replace(tzinfo=timezone.utc)
+                        if (datetime.now(timezone.utc) - ts_dt).total_seconds() > 43200:
+                            is_zombie_expired = True
+                    except Exception:
+                        pass
+                if is_zombie_expired:
+                    await database.collection(RIDES_COLLECTION).update_one(
+                        {"_id": r["_id"]},
+                        {"$set": {"status": "CANCELLED", "expiredReason": "stale_abandoned_ride", "updatedAt": lifecycle.now_iso()}},
+                    )
+                    continue
                 if b_rid:
                     busy_rider_ids.add(b_rid)
         live_coords_map: Dict[str, tuple[float, float]] = {}
