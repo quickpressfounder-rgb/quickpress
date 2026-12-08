@@ -1,5 +1,30 @@
 # QuickPress — Engineering Work History
 
+## Session: December 8, 2026 (Part 153)
+
+### Option 3 Hybrid Zomato Nearest-Pod First + Strict Same-City Lock Dispatch (`8888ed62`)
+
+1. **Wave 0 Nearest-Pod Priority Sub-Wave (`backend-python/app/services/zomato_dispatch_engine.py`):**
+   - Added configurable `nearest_pod_radius_km = 0.8`, `nearest_pod_top_k = 2`, `nearest_pod_timeout_sec = 8`, and `strict_city_lock = True` to `ZomatoDispatchEngine`, exposed via `get_config()` and tunable via `update_config()` (`/api/admin/dispatch/config`).
+   - Added `split_wave1_nearest_pod()`: when multiple captains exist within Wave 1 (`0–1.8 km`), the closest `top K` captains (`<= 0.8 km`, ranked by distance + idle fairness + rating) receive an exclusive `8s` `nearest_pod` (`"Nearest Priority"`) head-start before expanding to outer Wave 1 (`1.8 km`) -> Wave 2 (`4.0 km`) -> Wave 3 (`8.0 km`), with immediate cascade when rejected via `on_rider_rejected()`.
+   - Attached explicit `city` field and vector-clean proximity/wave metadata to offer payloads and FCM notifications.
+
+2. **Strict Same-City Isolation & Live GPS Priority (`backend-python/app/services/smart_2ride_engine.py`, `app/api/rider.py`):**
+   - **Fixed hidden cross-city leak bug:** Removed accidental `r_city_raw` / `rider_city_raw` arguments passed into `is_city_match(..., full_trip_text/full_partner_text)` in `find_ranked_eligible_riders` and `handle_rider_accept` (which previously allowed mismatched-city substring hits). Enforced hard same-city rejection when order city and rider city are both known and differ, even within concentric radius.
+   - **Live GPS Priority over Missing GPS:** Replaced the misleading `dist = 3.0 km` no-GPS default with Wave 3 fallback (`max(4.5, min(radius_km, 6.5))` / `6.5 km`) so live GPS (`live_locations`) captains always rank strictly ahead of captains missing GPS.
+   - **Dynamic City Resolution on Polling (`app/api/rider.py`):** Removed hardcoded `"kasganj"` default override in `get_active_offers()` and resolved city from `address.city`, `partner.city`, and `order.city` with strict mismatch filtering across both polling and recovery loops.
+
+3. **Rider Offer UI Parity (`rider-frontend/src/components/orders/FlashTripOfferModal.tsx`, `src/screens/RiderOrdersScreen.tsx`):**
+   - Added `nearest_pod` (`Nearest Priority • Closest Captain Priority Window`) pill styling cleanly to `FlashTripOfferModal`.
+   - Preserved `wave`, `proximityTier`, `proximityBadge`, and `city` on `OrderOfferItem` in `RiderOrdersScreen`, fixing `pickupDistanceKm` mapping (`r.pickupDistanceKm ?? r.distanceKm`) and rendering the unified proximity badge on available offers.
+
+4. **Verification:**
+   - Added 5 Option-3 end-to-end tests in `backend-python/tests/test_zomato_wave_dispatch.py`: `test_strict_same_city_lock_blocks_cross_city_even_within_radius`, `test_no_gps_captain_ranked_behind_real_gps_captains`, `test_nearest_pod_wave_0_head_start_and_instant_cascade`, `test_offers_polling_isolates_cities_without_kasganj_default`, and `test_handle_rider_accept_blocks_cross_city_captain`.
+   - Backend `pytest`: `tests/test_zomato_wave_dispatch.py`, `tests/test_rider_cod_limit.py`, `tests/test_unified_order_status_parity.py` — **19 passed in 2.20s**.
+   - `rider-frontend`: `npm run build` passed and `tsc` check showed zero errors on touched Offer UI components.
+
+---
+
 ## Session: December 8, 2026 (Part 152)
 
 ### Unified Canonical Order Statuses & Zomato Dual-Layer Parity (`64f2599d`)
