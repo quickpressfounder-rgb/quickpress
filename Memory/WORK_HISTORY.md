@@ -1,5 +1,29 @@
 # QuickPress — Engineering Work History
 
+## Session: December 8, 2026 (Part 152)
+
+### Unified Canonical Order Statuses & Zomato Dual-Layer Parity (`64f2599d`)
+
+1. **Backend Canonical Projections & Real-Time Socket Sync (`backend-python`):**
+   - Updated [order_lifecycle.py](backend-python/app/services/order_lifecycle.py) with `get_status_label()` and `zomato_stage_for_status()` (`preparing` | `ready` | `out_for_delivery` | `delivered` | `cancelled`), fixed `PARTNER_STATUS` so pickup-rider states map to `pickup_pending` (not `accepted`), preserved legacy API compatibility on `to_rider_delivery().status`, and added `canonicalStatus`, `statusLabel`, `zomatoStage`, and `riderStage` across `to_partner_order()`, `to_rider_delivery()`, `OrderResponse` ([order.py](backend-python/app/models/order.py), [order_repositories.py](backend-python/app/db/order_repositories.py)), and `broadcast_order_event()` ([socket_service.py](backend-python/app/services/socket_service.py)).
+   - Added [test_unified_order_status_parity.py](backend-python/tests/test_unified_order_status_parity.py) asserting exact `canonicalStatus`, `statusLabel`, and `zomatoStage` equality across Customer, Partner, and Rider serializers.
+
+2. **Shared Frontend Canonical Contract (`shared/types/order.ts` in all 3 apps):**
+   - Synchronized `OrderLifecycleStatus`, `ORDER_LIFECYCLE`, `ORDER_STATUS_LABEL`, `normalizeOrderStatus()`, `getUnifiedStatusLabel()`, and `getZomatoStageForStatus()` identically across `customer-frontend`, `partner-frontend`, and `rider-frontend`.
+
+3. **Customer, Partner (Zomato Hub), and Rider Alignment:**
+   - **Customer:** Fixed premature `delivery_rider_assigned -> out-for-delivery` and `cancelled -> confirmed` fallbacks in `order-mappers.ts`; updated `order-api.ts`, `history-api.ts`, `history.tsx`, and `home.tsx` to display canonical `statusLabel`.
+   - **Partner:** Updated `PartnerOrdersContext.tsx`, `partner-orders-mock.ts`, `OrderCard.tsx`, `OrderTimeline.tsx`, `OrderDetailsScreen.tsx`, `OrdersScreen.tsx`, `PartnerDashboardScreen.tsx`, and `ZomatoHubView.tsx` to read `canonicalStatus` first, stop flattening `out_for_delivery -> ready` or `pickup_rider_assigned -> accepted`, add `picked` and `out_for_delivery` workflow stages, and feed Zomato Hub tabs accurately.
+   - **Rider:** Replaced diverging local label table in `RiderTripDetailModal.tsx` with `getUnifiedStatusLabel()`, updated `RiderOrderTimelineModal.tsx` & `GoToPickupHUD.tsx` to prioritize `canonicalStatus` / `ready-for-delivery` cleanly, and updated `RiderOrdersScreen.tsx` waiting/active cards to show unified canonical badges.
+
+4. **Verification:**
+   - Backend `pytest`: `tests/test_unified_order_status_parity.py`, `tests/test_order_lifecycle_e2e.py`, `tests/test_order_lifecycle_v2.py`, `tests/test_complete_otp_lifecycle_real.py`, `tests/test_live_order_e2e_full_lifecycle.py` — `7 passed, 1 skipped` (pre-existing skip).
+   - `customer-frontend`: `npx tsc --noEmit` (0 errors) & `npm run build` passed.
+   - `partner-frontend`: `npx tsc --noEmit` (0 errors) & `npm run build` passed.
+   - `rider-frontend`: `npm run build` passed; `tsc --noEmit` showed 0 errors across touched status/modal files.
+
+---
+
 ## Session: December 8, 2026 (Part 151)
 
 ### Rider Notifications 2.0 & Rider Profile 2.0 Clean White Redesign (Full Backend Wiring)
