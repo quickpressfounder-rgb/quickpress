@@ -675,3 +675,66 @@ async def test_offers_polling_returns_partner_accepted_pickup_and_skips_at_partn
         order_ids = [o["orderId"] for o in offers]
         assert order_ids == ["ord-1055"]
 
+
+@pytest.mark.asyncio
+async def test_stale_orphaned_ride_does_not_block_captain_dispatch():
+    """Old PICKED_UP/ACCEPTED rides whose parent order is already delivered/cancelled must not mark a captain busy."""
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from app.services.smart_2ride_engine import Smart2RideEngine
+
+    engine = Smart2RideEngine()
+    captain = {
+        "_id": "cap-kas-01",
+        "riderId": "cap-kas-01",
+        "city": "Kasganj",
+        "isOnline": True,
+        "status": "active",
+        "lat": 27.812,
+        "lng": 78.646,
+    }
+    stale_ride_at_partner = {"_id": "ride-pk-ord-old1", "orderId": "ord-old1", "riderId": "cap-kas-01", "rideType": "pickup", "status": "PICKED_UP"}
+    stale_ride_orphan = {"_id": "ride-pk-ord-old2", "orderId": "ord-missing", "riderId": "cap-kas-01", "rideType": "pickup", "status": "ACCEPTED"}
+
+    async def fake_find_many(col, filt=None):
+        if col == "rider_profiles":
+            return [captain]
+        if col == "rides":
+            return [stale_ride_at_partner, stale_ride_orphan]
+        if col == "customer_orders":
+            return [{"_id": "ord-old1", "status": "at_partner"}]
+        if col == "live_locations":
+            return []
+        return []
+
+    mock_update = AsyncMock()
+    mock_col = MagicMock()
+    mock_col.update_one = mock_update
+
+    with (
+        patch("app.services.smart_2ride_engine.database.find_many", side_effect=fake_find_many),
+        patch("app.services.smart_2ride_engine.database.collection", return_value=mock_col),
+    ):
+        ranked = await engine.find_ranked_eligible_riders(
+            target_lat=27.8125,
+            target_lng=78.6465,
+            radius_km=8.0,
+            city="Kasganj",
+            excluded_rider_ids=[],
+        )
+        assert [r[0]["_id"] for r in ranked] == ["cap-kas-01"]
+        assert mock_update.await_count == 2
+
+
+def test_extended_15km_fallback_preserved_in_wave_3():
+    """Captains returned by 15 km fallback search must be kept in wave_3 if closer waves (<=8 km) are empty."""
+    from app.services.zomato_dispatch_engine import ZomatoDispatchEngine
+
+    engine = ZomatoDispatchEngine()
+    far_captain = {"_id": "cap-far-01", "city": "Kasganj", "isOnline": True, "rating": 5.0}
+    waves = engine.classify_riders_into_waves([(far_captain, 11.2)])
+    assert waves["wave_1"] == []
+    assert waves["wave_2"] == []
+    assert len(waves["wave_3"]) == 1
+    assert waves["wave_3"][0][0]["_id"] == "cap-far-01"
+
+

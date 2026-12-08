@@ -4240,6 +4240,11 @@ async def drop_at_partner(
     from app.services.smart_2ride_engine import RIDES_COLLECTION, smart_2ride_engine
     ride = await database.find_one(RIDES_COLLECTION, {"_id": order_id})
     target_order_id = ride.get("orderId") if ride else order_id
+    if not ride:
+        ride = await database.find_one(
+            RIDES_COLLECTION,
+            {"orderId": target_order_id, "rideType": "pickup"},
+        )
 
     # If the Captain elects to opt out / leave the trip at store arrival:
     if payload.get("opt_out") or payload.get("unable_to_deliver") or payload.get("leave_trip"):

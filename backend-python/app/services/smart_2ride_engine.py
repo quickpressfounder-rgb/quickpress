@@ -937,7 +937,56 @@ class Smart2RideEngine:
             active_rides_list = []
         if isinstance(live_locs_list, Exception):
             live_locs_list = []
-        busy_rider_ids = {str(r.get("riderId") or "") for r in (active_rides_list or []) if r.get("riderId")}
+        busy_rider_ids: set[str] = set()
+        raw_busy_rides = [r for r in (active_rides_list or []) if r.get("riderId")]
+        if raw_busy_rides:
+            busy_order_ids = list({str(r.get("orderId")) for r in raw_busy_rides if r.get("orderId")})
+            parent_orders_map: Dict[str, Dict[str, Any]] = {}
+            if busy_order_ids:
+                p_orders = await database.find_many(ORDERS_COLLECTION, {"_id": {"$in": busy_order_ids}})
+                for po in p_orders or []:
+                    for k in ("_id", "id"):
+                        if po.get(k):
+                            parent_orders_map[str(po[k])] = po
+            for r in raw_busy_rides:
+                b_rid = str(r.get("riderId") or "")
+                b_oid = str(r.get("orderId") or "")
+                r_type = str(r.get("rideType") or "pickup").lower()
+                parent_ord = parent_orders_map.get(b_oid)
+                if not parent_ord:
+                    # Orphaned ride without an order -> auto-close stale ride instead of locking captain forever
+                    await database.collection(RIDES_COLLECTION).update_one(
+                        {"_id": r["_id"]},
+                        {"$set": {"status": "CANCELLED", "updatedAt": lifecycle.now_iso()}},
+                    )
+                    continue
+                ord_st = str(parent_ord.get("status") or "").lower()
+                is_pickup_stale = r_type == "pickup" and ord_st not in (
+                    "pickup_rider_assigned",
+                    "rider_assigned",
+                    "rider_going_to_pickup",
+                    "pickup_rider_accepted",
+                    "rider_accepted",
+                    "pickup_otp_pending",
+                    "pickup_otp_verified",
+                    "picked_up",
+                    "picked",
+                    "in_transit_to_store",
+                )
+                is_delivery_stale = r_type == "delivery" and ord_st not in (
+                    "delivery_rider_assigned",
+                    "out_for_delivery",
+                    "arrived_at_customer",
+                    "delivery_otp_pending",
+                )
+                if is_pickup_stale or is_delivery_stale or ord_st in ("delivered", "completed", "cancelled", "rejected", "failed"):
+                    await database.collection(RIDES_COLLECTION).update_one(
+                        {"_id": r["_id"]},
+                        {"$set": {"status": "COMPLETED" if ord_st not in ("cancelled", "rejected", "failed") else "CANCELLED", "updatedAt": lifecycle.now_iso()}},
+                    )
+                    continue
+                if b_rid:
+                    busy_rider_ids.add(b_rid)
         live_coords_map: Dict[str, tuple[float, float]] = {}
         for loc_doc in live_locs_list or []:
             l_lat = loc_doc.get("latitude") or loc_doc.get("lat")

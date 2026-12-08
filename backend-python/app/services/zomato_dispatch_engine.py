@@ -171,6 +171,10 @@ class ZomatoDispatchEngine:
             elif dist <= self.wave_3_radius_km:
                 w3.append((rider, dist))
 
+        # Preserve extended same-city fallback riders (e.g., 8–15 km) if closer waves are empty
+        if not w1 and not w2 and not w3 and scored:
+            w3.extend((rider, dist) for rider, dist, _score in scored)
+
         return {"wave_1": w1, "wave_2": w2, "wave_3": w3}
 
     def split_wave1_nearest_pod(

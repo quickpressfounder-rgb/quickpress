@@ -61,7 +61,10 @@ class RiderAccessError(Exception):
 
 class RiderProfileRepository:
     async def get(self, rider_id: str) -> Optional[Dict[str, Any]]:
-        return await database.find_one(PROFILES, {"_id": rider_id})
+        return await database.find_one(
+            PROFILES,
+            {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"userId": rider_id}]},
+        )
 
     async def resolve_rider_id(self, user, *, require_profile: bool = False) -> str:
         """The rider id for the signed-in account — enforces profile existence when require_profile=True."""
