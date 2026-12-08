@@ -81,5 +81,33 @@ export async function fetchRiderRateCard(): Promise<RiderRateCard> {
 }
 
 export async function fetchRiderRatingTier(riderId: string): Promise<RiderRatingTierProfile> {
-  return apiGetJson<RiderRatingTierProfile>(`/api/riders/${encodeURIComponent(riderId)}/rating-tier`);
+  const raw = await apiGetJson<
+    Partial<RiderRatingTierProfile> & {
+      displayRating?: number;
+      tier?: string;
+      perksSummary?: string;
+    }
+  >(`/api/riders/${encodeURIComponent(riderId)}/rating-tier`);
+
+  const perks = Array.isArray(raw.perks)
+    ? raw.perks
+    : raw.perksSummary
+    ? [raw.perksSummary]
+    : [];
+
+  return {
+    riderId: raw.riderId || riderId,
+    rating: Number(raw.rating ?? raw.displayRating ?? 0),
+    ...(raw.bayesianRating !== undefined ? { bayesianRating: raw.bayesianRating } : {}),
+    reviewsCount: Number(raw.reviewsCount ?? 0),
+    isNewRating: Boolean(raw.isNewRating),
+    badgeTone: raw.badgeTone || "new",
+    badgeLabel: raw.badgeLabel || "New",
+    ratingTier: raw.ratingTier || raw.tier || "New Captain",
+    perTripBonus: Number(raw.perTripBonus ?? 0),
+    dispatchBoost: Number(raw.dispatchBoost ?? 0),
+    holdWave0: Boolean(raw.holdWave0),
+    topTags: Array.isArray(raw.topTags) ? raw.topTags : [],
+    perks,
+  };
 }

@@ -722,7 +722,7 @@ export function RiderWalletScreen() {
                     {!ratingTier.isNewRating ? ` • ${Number(ratingTier.rating).toFixed(1)}★` : ` • ${t("New")}`}
                   </p>
                   <p className="text-[11px] text-zinc-600 truncate">
-                    {ratingTier.perks[0] || t("Complete 5+ trips to unlock Platinum/Gold perks")}
+                    {ratingTier.perks?.[0] || t("Complete 5+ trips to unlock Platinum/Gold perks")}
                   </p>
                 </div>
               </div>

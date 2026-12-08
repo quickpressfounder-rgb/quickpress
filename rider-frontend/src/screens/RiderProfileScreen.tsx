@@ -96,8 +96,8 @@ export function RiderProfileScreen() {
     initialCache?.fullName ||
     initialGovtName ||
     (session?.fullName &&
-    session.fullName !== "Delivery Captain" &&
-    session.fullName !== "Delivery Partner"
+      session.fullName !== "Delivery Captain" &&
+      session.fullName !== "Delivery Partner"
       ? session.fullName
       : "");
   const initialRiderId =
@@ -242,7 +242,7 @@ export function RiderProfileScreen() {
           merged.photoUrl = realPhoto;
           try {
             localStorage.setItem("qp_rider_profile_photo", realPhoto);
-          } catch {}
+          } catch { }
         }
       }
 
@@ -258,7 +258,7 @@ export function RiderProfileScreen() {
 
       try {
         localStorage.setItem("qp_rider_profile_cache", JSON.stringify(merged));
-      } catch {}
+      } catch { }
     } finally {
       setLoading(false);
     }
@@ -297,7 +297,7 @@ export function RiderProfileScreen() {
   const handleCopyId = () => {
     const cleanId = formatCaptainId(riderId);
     if (!cleanId) return;
-    navigator.clipboard?.writeText(cleanId).catch(() => {});
+    navigator.clipboard?.writeText(cleanId).catch(() => { });
     triggerHaptic();
     toast.success(t("Captain ID {id} copied!", { id: cleanId }));
   };
@@ -327,8 +327,8 @@ export function RiderProfileScreen() {
       if (profRes?.requiresApproval || bankRes?.requiresApproval) {
         toast.info(
           profRes?.message ||
-            bankRes?.message ||
-            t("Government-verified details require Admin Approval. Change request submitted!")
+          bankRes?.message ||
+          t("Government-verified details require Admin Approval. Change request submitted!")
         );
       } else {
         toast.success(t("Profile details updated successfully!"));
@@ -603,11 +603,10 @@ export function RiderProfileScreen() {
                     {fullName || (phone ? normalizeDisplayPhone(phone) : t("Captain"))}
                   </h2>
                   <span
-                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
-                      isVerifiedAccount
-                        ? "text-[#0c831f] bg-emerald-50 border-emerald-200"
-                        : "text-amber-800 bg-amber-50 border-amber-200"
-                    }`}
+                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${isVerifiedAccount
+                      ? "text-[#0c831f] bg-emerald-50 border-emerald-200"
+                      : "text-amber-800 bg-amber-50 border-amber-200"
+                      }`}
                   >
                     {isVerifiedAccount ? t("Verified") : t("Pending")}
                   </span>
@@ -632,23 +631,22 @@ export function RiderProfileScreen() {
             </div>
 
             <span
-              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold shrink-0 tabular-nums ${
-                ratingTierProfile?.isNewRating || (!rating && !ratingTierProfile)
-                  ? "border-slate-200 bg-slate-50 text-slate-700"
-                  : (ratingTierProfile?.rating ?? rating) >= 4.5
+              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold shrink-0 tabular-nums ${ratingTierProfile?.isNewRating || (!rating && !ratingTierProfile)
+                ? "border-slate-200 bg-slate-50 text-slate-700"
+                : (ratingTierProfile?.rating ?? rating) >= 4.5
                   ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                   : (ratingTierProfile?.rating ?? rating) >= 4.0
-                  ? "border-lime-200 bg-lime-50 text-lime-800"
-                  : "border-amber-200 bg-amber-50 text-amber-800"
-              }`}
+                    ? "border-lime-200 bg-lime-50 text-lime-800"
+                    : "border-amber-200 bg-amber-50 text-amber-800"
+                }`}
             >
               <Star className="size-3 fill-current" />
               <span>
                 {ratingTierProfile?.isNewRating
                   ? t("New")
                   : rating > 0
-                  ? Number(rating).toFixed(1)
-                  : t("New")}
+                    ? Number(rating).toFixed(1)
+                    : t("New")}
               </span>
             </span>
           </div>
@@ -701,13 +699,12 @@ export function RiderProfileScreen() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-extrabold ${
-                    ratingTierProfile.holdWave0
-                      ? "bg-rose-50 text-rose-700 border border-rose-200"
-                      : ratingTierProfile.perTripBonus > 0
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-extrabold ${ratingTierProfile.holdWave0
+                    ? "bg-rose-50 text-rose-700 border border-rose-200"
+                    : ratingTierProfile.perTripBonus > 0
                       ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
                       : "bg-slate-100 text-slate-700 border border-slate-200"
-                  }`}
+                    }`}
                 >
                   <ShieldCheck className="size-3.5" />
                   <span>{ratingTierProfile.ratingTier}</span>
@@ -725,7 +722,7 @@ export function RiderProfileScreen() {
               ) : null}
             </div>
 
-            {ratingTierProfile.perks.length > 0 && (
+            {(ratingTierProfile.perks?.length ?? 0) > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {ratingTierProfile.perks.map((perk) => (
                   <span
@@ -738,7 +735,7 @@ export function RiderProfileScreen() {
               </div>
             )}
 
-            {ratingTierProfile.topTags.length > 0 && (
+            {(ratingTierProfile.topTags?.length ?? 0) > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-100">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                   {t("Top Tags")}:
@@ -807,11 +804,10 @@ export function RiderProfileScreen() {
               triggerHaptic(15);
               setActiveVaultTab("kyc");
             }}
-            className={`rounded-xl py-2 text-xs font-extrabold transition-all cursor-pointer ${
-              activeVaultTab === "kyc"
-                ? "bg-white text-zinc-950 shadow-2xs"
-                : "text-zinc-500 hover:text-zinc-800"
-            }`}
+            className={`rounded-xl py-2 text-xs font-extrabold transition-all cursor-pointer ${activeVaultTab === "kyc"
+              ? "bg-white text-zinc-950 shadow-2xs"
+              : "text-zinc-500 hover:text-zinc-800"
+              }`}
           >
             {t("KYC & Docs")}
           </button>
@@ -821,11 +817,10 @@ export function RiderProfileScreen() {
               triggerHaptic(15);
               setActiveVaultTab("bank");
             }}
-            className={`rounded-xl py-2 text-xs font-extrabold transition-all cursor-pointer ${
-              activeVaultTab === "bank"
-                ? "bg-white text-zinc-950 shadow-2xs"
-                : "text-zinc-500 hover:text-zinc-800"
-            }`}
+            className={`rounded-xl py-2 text-xs font-extrabold transition-all cursor-pointer ${activeVaultTab === "bank"
+              ? "bg-white text-zinc-950 shadow-2xs"
+              : "text-zinc-500 hover:text-zinc-800"
+              }`}
           >
             {t("Bank Vault")}
           </button>
@@ -926,8 +921,8 @@ export function RiderProfileScreen() {
                   {rcNumber
                     ? `${rcNumber.slice(0, 6)}••••`
                     : vehicleNumber
-                    ? `${vehicleNumber.slice(0, 6)}••••`
-                    : t("Not Registered")}
+                      ? `${vehicleNumber.slice(0, 6)}••••`
+                      : t("Not Registered")}
                 </p>
                 <p className="mt-1 text-[10px] font-bold text-[#0c831f]">
                   {rcNumber || vehicleNumber || profile?.rcFront ? t("Registered") : t("View Record")}
@@ -1001,9 +996,8 @@ export function RiderProfileScreen() {
               triggerHaptic(20);
               navigate({ to: "/language" });
             }}
-            className={`w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-zinc-50 active:scale-[0.99] transition-all cursor-pointer ${
-              highlightLang ? "ring-2 ring-emerald-500 bg-emerald-50/40" : ""
-            }`}
+            className={`w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-zinc-50 active:scale-[0.99] transition-all cursor-pointer ${highlightLang ? "ring-2 ring-emerald-500 bg-emerald-50/40" : ""
+              }`}
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="size-9 rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900 flex items-center justify-center shrink-0">
