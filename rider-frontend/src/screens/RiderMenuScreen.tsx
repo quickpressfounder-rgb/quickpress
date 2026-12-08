@@ -170,7 +170,7 @@ export function RiderMenuScreen() {
     if (window.confirm(t("Are you sure you want to log out of QuickPress Captain?"))) {
       signOut();
       toast.success(t("Logged out successfully"));
-      navigate({ to: "/auth" });
+      navigate({ to: "/auth", replace: true });
     }
   };
 

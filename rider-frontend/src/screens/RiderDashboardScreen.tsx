@@ -385,7 +385,7 @@ export function RiderDashboardScreen() {
         onLogout={() => {
           setIsDrawerOpen(false);
           signOut();
-          navigate({ to: "/auth" });
+          navigate({ to: "/auth", replace: true });
         }}
         onOpenLanguage={() => {
           setIsDrawerOpen(false);

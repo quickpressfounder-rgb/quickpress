@@ -96,8 +96,8 @@ export async function refreshRiderSession(): Promise<RiderSession | null> {
   return session ? toRiderSession(session) : null;
 }
 
-export async function logout(): Promise<void> {
-  return logoutSession(ROLE);
+export async function logout(refreshTokenOverride?: string): Promise<void> {
+  return logoutSession(ROLE, refreshTokenOverride);
 }
 
 import { readSession, writeSession } from "../core/session-store";

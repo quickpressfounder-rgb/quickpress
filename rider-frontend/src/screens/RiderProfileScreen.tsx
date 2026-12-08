@@ -366,7 +366,7 @@ export function RiderProfileScreen() {
     triggerHaptic();
     signOut();
     toast.success(t("Logged out successfully. See you soon, Captain!"));
-    navigate({ to: "/auth" });
+    navigate({ to: "/auth", replace: true });
   };
 
   // Handle Delete Rider Account with DOB verification
@@ -402,7 +402,7 @@ export function RiderProfileScreen() {
         toast.success(t("Rider account permanently deleted."));
         setShowDeleteModal(false);
         signOut();
-        navigate({ to: "/auth" });
+        navigate({ to: "/auth", replace: true });
       } else {
         setDeleteError(res?.message || t("Failed to delete account. Please try again."));
       }

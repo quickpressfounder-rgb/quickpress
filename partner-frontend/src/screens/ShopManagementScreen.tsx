@@ -23,7 +23,6 @@ import { Toaster } from "@/shared/ui/sonner";
 import { PullToRefresh } from "../components/dashboard/PullToRefresh";
 import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { ShopProfileSkeleton } from "../components/shop/ShopSkeletons";
-import { ShopStatusSheet } from "../components/shop/ShopStatusSheet";
 import { ShopSuccessOverlay } from "../components/shop/ShopSuccessOverlay";
 import { PartnerShopProvider, usePartnerShop } from "../context/PartnerShopContext";
 import {
@@ -71,7 +70,6 @@ function ShopManagementContent() {
 
   const [activeTab, setActiveTab] = useState<StoreSectionTab>("overview");
   const [inlineEditOpen, setInlineEditOpen] = useState(false);
-  const [statusOpen, setStatusOpen] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
 
@@ -330,23 +328,6 @@ function ShopManagementContent() {
                   {t("Store Profile", "Store Profile")}
                 </h1>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setStatusOpen(true)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer shrink-0 transition-colors ${statusPillClass}`}
-              >
-                <span
-                  className={`size-1.5 rounded-full ${
-                    statusInfo.tone === "green"
-                      ? "bg-emerald-500 animate-pulse"
-                      : statusInfo.tone === "amber"
-                      ? "bg-amber-500"
-                      : "bg-zinc-500"
-                  }`}
-                />
-                <span>{t(statusInfo.label, statusInfo.label)}</span>
-              </button>
             </div>
 
             {/* Editorial Underline Horizontal Tab Slider */}
@@ -1070,20 +1051,6 @@ function ShopManagementContent() {
           </PullToRefresh>
         </div>
       </div>
-
-      {/* Status Sheet */}
-      {statusOpen && (
-        <ShopStatusSheet
-          open={statusOpen}
-          status={status}
-          onClose={() => setStatusOpen(false)}
-          onSelect={async (next) => {
-            await setStatus(next);
-            setStatusOpen(false);
-            setSuccess(`Status changed to ${shopStatusMeta(next).label}`);
-          }}
-        />
-      )}
 
       {/* Gallery Image Lightbox */}
       {previewPhoto && (

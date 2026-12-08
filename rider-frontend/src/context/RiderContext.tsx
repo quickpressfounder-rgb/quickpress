@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -15,7 +16,13 @@ import {
   startRiderAutoRefresh,
 } from "@/api/rider/rider-auth-api";
 import { updateRiderStatus } from "@/api/rider/rider-dashboard-api";
-import { clearSession, readSession, writeSession } from "@/api/core/session-store";
+import {
+  clearSession,
+  readSession,
+  sessionGeneration,
+  subscribeSession,
+  writeSession,
+} from "@/api/core/session-store";
 import { apiGetJson } from "@/api/core/transport";
 import { initRiderSocket, subscribeRiderStatus } from "@/lib/rider-socket";
 import { onesignalLogin, onesignalLogout } from "@/api/core/onesignal";
@@ -116,6 +123,18 @@ export function RiderProvider({ children }: { children: ReactNode }) {
   });
 
   const [hydrating, setHydrating] = useState(false);
+  const signedOutRef = useRef(false);
+
+  // Sync with external session store clears (e.g. 401 refresh failure or logout from another screen)
+  useEffect(() => {
+    return subscribeSession(() => {
+      const latest = readSession("rider") || readSession();
+      if (!latest?.token) {
+        signedOutRef.current = true;
+        setSession(null);
+      }
+    });
+  }, []);
 
   const setPhone = useCallback((value: string) => {
     setPhoneState(value);
@@ -132,9 +151,15 @@ export function RiderProvider({ children }: { children: ReactNode }) {
   // Background restore / sync
   useEffect(() => {
     let active = true;
+    const bootGen = sessionGeneration();
     void restoreRiderSession()
       .then((restored) => {
-        if (!active) return;
+        if (!active || signedOutRef.current || sessionGeneration() !== bootGen) return;
+        const stillStored = readSession("rider") || readSession();
+        if (!stillStored?.token) {
+          setSession(null);
+          return;
+        }
         if (restored) {
           if (restored.isSuspended || restored.status === "suspended" || restored.status === "blocked") {
             setCaptainOnlineStatus(false);
@@ -246,6 +271,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     (next: RiderSession) => {
+      signedOutRef.current = false;
       setSession(next);
       if (next.phone) setPhone(next.phone);
       if (next.riderId) {
@@ -298,8 +324,12 @@ export function RiderProvider({ children }: { children: ReactNode }) {
     [setPhone],
   );
   const signOut = useCallback(() => {
+    signedOutRef.current = true;
+    const currentRefresh = (readSession("rider") || readSession())?.refreshToken;
     setCaptainOnlineStatus(false);
     stopFloatingBubble();
+    setOnlineState(false);
+    setPhoneState("");
     setSession(null);
     clearSession("rider");
     clearSession();
@@ -316,16 +346,21 @@ export function RiderProvider({ children }: { children: ReactNode }) {
         window.localStorage.removeItem("qp_access_token");
         window.localStorage.removeItem("qp_active_rider_order");
         window.localStorage.removeItem("qp_rider_profile_photo");
+        window.localStorage.removeItem("qp_rider_profile_cache");
         window.localStorage.removeItem("qp_rider_government_name");
+        window.localStorage.removeItem("qp_rider_name");
         window.localStorage.removeItem("qp_rider_id");
         window.localStorage.removeItem("qp_rider_phone");
+        window.localStorage.removeItem("qp_cached_rider_orders_v1");
+        window.sessionStorage.removeItem("quickpress.session.rider");
         window.sessionStorage.removeItem("qp.rider.pendingPhone");
+        window.sessionStorage.removeItem("qp.rider.authMode");
         window.sessionStorage.removeItem("qp_rider_token");
         window.sessionStorage.removeItem("qp_rider_government_name");
         window.sessionStorage.removeItem("qp_rider_id");
       } catch {}
     }
-    void logoutRider().catch(() => undefined);
+    void logoutRider(currentRefresh).catch(() => undefined);
   }, []);
 
   const value = useMemo<RiderContextValue>(

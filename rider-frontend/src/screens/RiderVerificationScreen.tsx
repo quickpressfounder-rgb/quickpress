@@ -32,24 +32,28 @@ import {
   resendRiderAgreementEmail,
   type RiderVerificationStatusResponse,
 } from "../api/rider/rider-verification-api";
-import { clearSession, readSession, writeSession } from "../api/core/session-store";
+import { readSession, sessionGeneration, writeSession } from "../api/core/session-store";
+import { useRiderContext } from "../context/RiderContext";
 import { triggerHaptic } from "../lib/captain-audio";
 import { subscribeRiderStatus } from "../lib/rider-socket";
 import { useLanguage } from "../lib/i18n";
 
 export function RiderVerificationScreen() {
   const navigate = useNavigate();
+  const { signOut } = useRiderContext();
   const { t } = useLanguage();
   const [data, setData] = useState<RiderVerificationStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadStatus = useCallback(async (isRefresh = false) => {
+    const gen = sessionGeneration();
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
 
     try {
       const res = await fetchRiderVerificationStatus();
+      if (sessionGeneration() !== gen || !(readSession("rider") || readSession())) return;
       setData(res);
 
       // If not registered at all, redirect to registration
@@ -166,10 +170,9 @@ export function RiderVerificationScreen() {
 
   const handleLogout = () => {
     triggerHaptic();
-    clearSession("rider");
-    clearSession();
+    signOut();
     toast.info(t("Logged out successfully"));
-    navigate({ to: "/auth" });
+    navigate({ to: "/auth", replace: true });
   };
 
   const isApproved = data?.isApproved ?? false;

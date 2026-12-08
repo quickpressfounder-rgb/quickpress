@@ -230,8 +230,9 @@ function RiderRouteGate({ children }: { children: ReactNode }) {
 
   const currentPath =
     hydrated && typeof window !== "undefined" ? window.location.pathname || routerPathname : routerPathname;
-  const effectiveSession =
-    hydrated && typeof window !== "undefined" ? readSession("rider") || readSession() || session : null;
+  const storedSession =
+    hydrated && typeof window !== "undefined" ? readSession("rider") || readSession() : null;
+  const effectiveSession = storedSession && storedSession.token ? (session || storedSession) : null;
   const redirectTarget = hydrated ? getRouteGateRedirect(currentPath, effectiveSession) : null;
   const awaitingClientGate = !hydrated && !isPublicSsrRoute(routerPathname);
 

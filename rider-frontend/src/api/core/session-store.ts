@@ -21,6 +21,12 @@ const REMEMBER_PREFIX = "quickpress.remember.";
 let activeRole: string = "rider";
 const memory = new Map<string, AuthSession>();
 const listeners = new Set<() => void>();
+let sessionGen = 0;
+
+/** Monotonic generation incremented on every write/clear so stale restores cannot overwrite a logout. */
+export function sessionGeneration(): number {
+  return sessionGen;
+}
 
 /** Each app declares which role it authenticates, once, at bootstrap. */
 export function configureSessionRole(role: string): void {
@@ -110,6 +116,7 @@ export function readSession(role: string = activeRole): AuthSession | null {
 }
 
 export function writeSession(session_: AuthSession, role: string = activeRole): void {
+  sessionGen += 1;
   memory.set(role, session_);
   try {
     local()?.setItem(storageKey(role), JSON.stringify(session_));
@@ -121,6 +128,7 @@ export function writeSession(session_: AuthSession, role: string = activeRole): 
 }
 
 export function clearSession(role: string = activeRole): void {
+  sessionGen += 1;
   memory.delete(role);
   for (const store of [local(), session()]) {
     try {

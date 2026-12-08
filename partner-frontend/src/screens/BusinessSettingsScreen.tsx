@@ -378,24 +378,7 @@ export function BusinessSettingsScreen() {
             </div>
           </div>
 
-          {/* Live Store Pill */}
-          {settings && (
-            <span
-              className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${
-                isStoreEffectivelyOpen
-                  ? "border border-emerald-300 bg-emerald-50 text-emerald-800 shadow-2xs"
-                  : "border border-zinc-200 bg-zinc-100 text-zinc-600"
-              }`}
-            >
-              <span
-                className={`size-2 rounded-full ${
-                  isStoreEffectivelyOpen ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"
-                }`}
-              />
-              {isStoreEffectivelyOpen ? "Online" : "Offline"}
-            </span>
-          )}
-        </header>
+          </header>
 
         {/* Mobile Settings Content */}
         <div className="p-4 space-y-5">

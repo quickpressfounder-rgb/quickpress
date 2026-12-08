@@ -72,7 +72,7 @@ export const CaptainSidebarDrawer: React.FC<CaptainSidebarDrawerProps> = ({
     } else {
       signOut();
       toast.success(t("Logged out successfully. See you soon, Captain!"));
-      navigate({ to: "/auth" });
+      navigate({ to: "/auth", replace: true });
     }
   };
 

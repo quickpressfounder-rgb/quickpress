@@ -72,7 +72,7 @@ export function RiderLayout({
 
   const handleLogout = () => {
     signOut();
-    void navigate({ to: "/auth" });
+    void navigate({ to: "/auth", replace: true });
   };
 
   if (hydrating || !session) {
@@ -120,16 +120,6 @@ export function RiderLayout({
               <div>
                 <h1 className="text-lg font-black tracking-tight text-emerald-950">{resolvedTitle}</h1>
                 {resolvedSubtitle ? <p className="text-[11px] font-semibold text-slate-500">{resolvedSubtitle}</p> : null}
-              </div>
-              <div
-                className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                  isOnline
-                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                    : "bg-slate-100 text-slate-600 border border-slate-200"
-                }`}
-              >
-                <span className={`size-1.5 rounded-full ${isOnline ? "bg-emerald-600 animate-ping" : "bg-slate-400"}`} />
-                <span>{isOnline ? t("dash.onDuty", "ONLINE") : t("dash.offDuty", "OFFLINE")}</span>
               </div>
             </div>
           </div>

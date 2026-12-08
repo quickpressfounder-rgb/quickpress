@@ -7,11 +7,12 @@
 
 import type { AccountRole, AuthSession, RequestOtpResult } from "@/shared/types";
 import { ApiError } from "./errors";
-import { activeSessionRole, clearSession, readSession, writeSession } from "./session-store";
+import { activeSessionRole, clearSession, readSession, sessionGeneration, writeSession } from "./session-store";
 import { apiGetJson, apiPostJson } from "./transport";
 import { onesignalLogin, onesignalLogout } from "./onesignal";
 
 import {
+  firebaseSignOut,
   signInWithGoogleIdToken,
 } from "./firebase-auth";
 import { isFirebaseConfigured } from "./firebase-config";
@@ -119,15 +120,22 @@ export async function refreshSession(explicitRole?: AccountRole): Promise<AuthSe
   activeRefreshPromise = (async () => {
     const target = role(explicitRole);
     const current = readSession(target);
-    if (!current?.refreshToken) return current || null;
+    if (!current?.refreshToken) return null;
+    const gen = sessionGeneration();
     try {
       const next = await apiPostJson<AuthSession>(
         AUTH_ENDPOINTS.refresh,
         { refresh_token: current.refreshToken },
         { anonymous: true, timeoutMs: 35000 },
       );
+      if (sessionGeneration() !== gen || !readSession(target)) {
+        return null;
+      }
       return persist(next);
     } catch (err: any) {
+      if (sessionGeneration() !== gen || !readSession(target)) {
+        return null;
+      }
       if (err instanceof ApiError && (err.status === 401 || err.kind === "unauthorized")) {
         const msg = String(err.message || "").toLowerCase();
         if (msg.includes("terminated") || msg.includes("not found") || msg.includes("suspended") || msg.includes("blocked")) {
@@ -135,8 +143,8 @@ export async function refreshSession(explicitRole?: AccountRole): Promise<AuthSe
           return null;
         }
       }
-      // Network timeout / restart / transient: preserve current session
-      return current;
+      // Network timeout / restart / transient: preserve current session only if still signed in
+      return readSession(target) ? current : null;
     } finally {
       activeRefreshPromise = null;
     }
@@ -160,35 +168,42 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
 
   if (isExpired(stored)) return refreshSession(target);
 
+  const gen = sessionGeneration();
   try {
     const account = await fetchCurrentUser();
+    if (sessionGeneration() !== gen || !readSession(target)) {
+      return null;
+    }
     if (!account || !account.id) {
       return stored;
     }
     return persist({ ...stored, account });
   } catch (error: any) {
+    if (sessionGeneration() !== gen || !readSession(target)) {
+      return null;
+    }
     if (error instanceof ApiError && (error.status === 401 || error.kind === "unauthorized")) {
       const refreshed = await refreshSession(target);
-      if (refreshed) return refreshed;
+      if (refreshed && sessionGeneration() === gen) return refreshed;
       clearSession(target);
       return null;
     }
-    // Keep user logged in across restarts and network glitches
-    return stored;
+    // Keep user logged in across restarts and network glitches only if not logged out mid-flight
+    return readSession(target) ? stored : null;
   }
 }
 
-/** POST /api/auth/logout — revokes the refresh token and clears session. */
-export async function logout(explicitRole?: AccountRole): Promise<void> {
+/** POST /api/auth/logout — revokes the refresh token, signs out Firebase/OneSignal, and clears session. */
+export async function logout(explicitRole?: AccountRole, refreshTokenOverride?: string): Promise<void> {
   const target = role(explicitRole);
-  const current = readSession(target);
-  if (current?.refreshToken) {
+  const refreshToken = refreshTokenOverride ?? readSession(target)?.refreshToken;
+  clearSession(target);
+  if (refreshToken) {
     try {
-      await apiPostJson(AUTH_ENDPOINTS.logout, { refresh_token: current.refreshToken });
+      await apiPostJson(AUTH_ENDPOINTS.logout, { refresh_token: refreshToken });
     } catch {
       /* ignore */
     }
   }
-  await onesignalLogout();
-  clearSession(target);
+  await Promise.allSettled([onesignalLogout(), firebaseSignOut()]);
 }

@@ -1,5 +1,29 @@
 # QuickPress — Engineering Work History
 
+## Session: December 8, 2026 (Part 150)
+
+### Rider Logout Re-Login Fix, White Location Confirmation Screen & Mobile UI Cleanup
+
+1. **Rider Immediate Re-Login on Logout Fix (`rider-frontend`):**
+   - **Root Cause 1 (`RiderContext.tsx`, `auth-service.ts`, `session-store.ts`):** `signOut()` called `clearSession("rider")` *before* `logoutRider()`, causing `/api/auth/logout` to skip refresh-token revocation, never signed out Firebase Auth (`firebaseSignOut()`), and background `restoreSession()` / `refreshSession()` promises resolving mid-logout could re-write the session via `persist()`. Added monotonic `sessionGeneration()` tracking in `session-store.ts`, guarded async session restoration/refresh and `RiderVerificationScreen.loadStatus()` against stale generations, added `subscribeSession` sync + `signedOutRef` in `RiderContext.tsx`, and cleared all rider cache keys + Firebase/OneSignal auth on sign-out.
+   - **Root Cause 2 (`RiderVerificationScreen.tsx`, `__root.tsx`):** `RiderVerificationScreen.handleLogout()` only called `clearSession()` without calling `signOut()`, leaving React `session` truthy in `RiderContext`, while `RiderRouteGate` (`__root.tsx`) fell back to stale `session` when storage was `null`, bouncing the captain back into authenticated routes immediately after navigating to `/auth`. Updated `RiderRouteGate` to require a non-empty stored session token, updated `RiderVerificationScreen` to invoke `signOut()`, and updated logout navigation in `RiderMenuScreen.tsx`, `RiderProfileScreen.tsx`, `RiderDashboardScreen.tsx`, `CaptainSidebarDrawer.tsx`, `RiderLayout.tsx`, and `RiderVerificationScreen.tsx` to `navigate({ to: "/auth", replace: true })`.
+
+2. **Customer Location Confirmation Screen White Background (`customer-frontend/src/components/LocationDetecting.tsx`):**
+   - Replaced the dark radial-green backdrop (`from-[#0C4427] via-[#09361F] to-[#052314]`) with crisp white (`bg-white text-zinc-950`), subtle emerald sonar rings/glow, high-contrast pin medallion border/shadow, and dark legible typography (`text-zinc-950` heading, `text-zinc-500` sublabel).
+
+3. **UI Cleanups Requested Across Customer, Partner & Rider Apps:**
+   - **Top-Right Passive Status Badges:** Removed the mobile top-right `ONLINE/OFFLINE` pill from `rider-frontend/src/components/layout/RiderLayout.tsx`, the mobile header `Live Store Pill` (`Online/Offline`) from `partner-frontend/src/screens/BusinessSettingsScreen.tsx`, and the top-right status badge button (+ unused `ShopStatusSheet` trigger) from `partner-frontend/src/screens/ShopManagementScreen.tsx`.
+   - **QuickPress VIP Club Banner (`customer-frontend/src/routes/home.tsx`):** Removed the non-member `QuickPress VIP Club (FROM ₹99)` promo banner from Customer Home.
+   - **Partner Finance & Settlements 4-Tile Grid (`partner-frontend/src/screens/PartnerProfileScreen.tsx`):** Removed the `Finance & Settlements` section containing `Weekly Payouts`, `Settlements (Double-entry ledger)`, `Bank Account`, and `GST & Taxes` tiles.
+   - **Special Fabric Consultation Banner (`customer-frontend/src/routes/services.$serviceId.tsx`):** Removed the `Special Fabric Consultation / Consult Free` card and its unused modal state/markup.
+
+4. **Verification:**
+   - `customer-frontend`: `npx tsc --noEmit` & `npm run build` passed (0 errors).
+   - `partner-frontend`: `npx tsc --noEmit` & `npm run build` passed (0 errors).
+   - `rider-frontend`: `npm run build` passed; targeted `tsc --noEmit` check showed zero errors on modified logout/auth/layout lines (pre-existing strict TS errors remain in untouched files).
+
+---
+
 ## Session: December 7, 2026 (Part 149)
 
 ### Blinkit-Style Native Android Google Maps Navigation (`BlinkitNavigationActivity`) & Web Fallback Parity
