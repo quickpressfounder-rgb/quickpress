@@ -1,5 +1,20 @@
 # QuickPress — Engineering Work History
 
+## Session: December 8, 2026 (Part 155)
+
+### Live Mobile E2E Bugfixes: `partner_accepted` Dispatch Filter & Checkout `partnerId` (`38326dbc`)
+
+1. **Fixed Critical Pickup Offer Drop Bug (`backend-python/app/api/rider.py`):**
+   - `get_active_offers()` and `accept_rider_offer()` checked `any(kw in order_status for kw in ("picked", "store", "partner", ...))`, which falsely matched `"partner"` inside `"partner_accepted"` and hid/blocked every newly Partner-accepted pickup order (`#QP1054`, `#QP1055`).
+   - Replaced loose `"partner"` / `"store"` substrings with explicit post-pickup / at-store statuses (`"picked"`, `"at_store"`, `"at_partner"`, `"dropped_at"`, `"in_transit_to_store"`, `"store_drop"`, `"store_received"`, `"store_processing"`, etc.).
+   - Added regression test `test_offers_polling_returns_partner_accepted_pickup_and_skips_at_partner` in [test_zomato_wave_dispatch.py](backend-python/tests/test_zomato_wave_dispatch.py) (`29 passed in 3.14s`).
+
+2. **Customer Checkout Store Attribution & Honest Validation (`customer-frontend/src/api/customer/cart-api.ts`, `customer-frontend/src/routes/checkout.tsx`):**
+   - Forwarded `partnerId` and `partnerName` from `cart.lines[0]` through `checkout.tsx` into `POST /api/orders` (plus optional `latitude`/`longitude`), ensuring selected Partner stores receive their orders directly.
+   - Removed silent `localStorage` `fallbackOrder` swallowing in `postOrder()` so real backend validation messages (e.g. `minimumOrderValue`) surface directly to the customer instead of creating ghost local orders.
+
+---
+
 ## Session: December 8, 2026 (Part 154)
 
 ### Zomato-Style Rating System, Captain Payout Tiers & Partner Commission Modifiers (`221de358`)
