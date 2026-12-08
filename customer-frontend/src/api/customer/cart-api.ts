@@ -370,6 +370,8 @@ export function subscribeCart(fn: () => void) {
  */
 export type PostOrderPayload = {
   items: CartItem[];
+  partnerId?: string | undefined;
+  partnerName?: string | undefined;
   addressId?: string | undefined;
   address?: Address | undefined;
   deliveryAddress?: Address | undefined;
@@ -415,141 +417,80 @@ export async function postOrder(payload: PostOrderPayload): Promise<{ ok: true; 
 
   const isExpressSelected = Boolean(payload.isExpress ?? payload.pickup?.express ?? false);
   const idempotencyKey = payload.idempotencyKey || `idem-ord-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  const resolvedPartnerId =
+    payload.partnerId ||
+    getCartState().data?.items?.find((it) => it.partnerId)?.partnerId ||
+    undefined;
 
-  try {
-    const res = await apiPostJson<any>(
-      "/api/orders",
-      {
-        serviceLabel: payload.items[0]?.name ?? "Laundry",
-        idempotencyKey,
-        items: payload.items.map((item) => ({
-          id: item.id,
-          name: item.name,
-          qty: item.qty,
-          price: item.price,
-        })),
-        totals: { grandTotal: payload.total },
-        address: {
-          label: address.label || "Home",
-          line: address.line || "",
-          city: address.city || readLocation()?.city || "",
-          phone: payload.customerPhone || address.phone || "",
-        },
-        pickup: {
-          date: payload.pickup?.day || "Today",
-          slot: payload.pickup?.slot || (isExpressSelected ? "15-Min Express Pickup" : "15-30 mins"),
-          express: isExpressSelected,
-        },
-        isExpress: isExpressSelected,
-        expressFee: isExpressSelected ? (payload.expressFee ?? 40) : 0,
-        surgeFee: payload.surgeFee || 0,
-        isSurgeWaived: Boolean(payload.isSurgeWaived),
-        instructions: payload.instructions || getCartState().instructions || "",
-        couponCode: payload.couponCode ?? getCartState().couponCode ?? undefined,
-        payment: {
-          mode: paymentMode,
-          label: paymentLabel,
-          note: isCod ? "Pay on delivery" : isWallet ? "Paid via QuickPress Wallet" : "Paid online",
-          paymentId: payload.paymentId || (isWallet ? "wallet" : isCod ? "cod" : undefined),
-          gatewayPaymentId: payload.paymentId || undefined,
-        },
-      } as any,
-      {
-        headers: {
-          "Idempotency-Key": idempotencyKey,
-          "X-Idempotency-Key": idempotencyKey,
-        },
+  const res = await apiPostJson<any>(
+    "/api/orders",
+    {
+      partnerId: resolvedPartnerId,
+      serviceLabel: payload.items[0]?.name ?? "Laundry",
+      idempotencyKey,
+      items: payload.items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        qty: item.qty,
+        price: item.price,
+      })),
+      totals: { grandTotal: payload.total },
+      address: {
+        label: address.label || "Home",
+        line: address.line || "",
+        city: address.city || readLocation()?.city || "",
+        phone: payload.customerPhone || address.phone || "",
+        ...(typeof (address as any).latitude === "number" ? { latitude: (address as any).latitude, lat: (address as any).latitude } : {}),
+        ...(typeof (address as any).longitude === "number" ? { longitude: (address as any).longitude, lng: (address as any).longitude } : {}),
       },
-    );
+      pickup: {
+        date: payload.pickup?.day || "Today",
+        slot: payload.pickup?.slot || (isExpressSelected ? "15-Min Express Pickup" : "15-30 mins"),
+        express: isExpressSelected,
+      },
+      isExpress: isExpressSelected,
+      expressFee: isExpressSelected ? (payload.expressFee ?? 40) : 0,
+      surgeFee: payload.surgeFee || 0,
+      isSurgeWaived: Boolean(payload.isSurgeWaived),
+      instructions: payload.instructions || getCartState().instructions || "",
+      couponCode: payload.couponCode ?? getCartState().couponCode ?? undefined,
+      payment: {
+        mode: paymentMode,
+        label: paymentLabel,
+        note: isCod ? "Pay on delivery" : isWallet ? "Paid via QuickPress Wallet" : "Paid online",
+        paymentId: payload.paymentId || (isWallet ? "wallet" : isCod ? "cod" : undefined),
+        gatewayPaymentId: payload.paymentId || undefined,
+      },
+    } as any,
+    {
+      headers: {
+        "Idempotency-Key": idempotencyKey,
+        "X-Idempotency-Key": idempotencyKey,
+      },
+    },
+  );
 
-    const confirmedOrder = res?.order || res;
-    const orderId = res?.orderId || res?.order?.id || res?.id || res?.code;
+  const confirmedOrder = res?.order || res;
+  const orderId = res?.orderId || res?.order?.id || res?.id || res?.code;
 
-    if (orderId && confirmedOrder) {
-      try {
-        sessionStorage.setItem("qp_last_order", JSON.stringify(confirmedOrder));
-        localStorage.setItem(`qp_order_${orderId}`, JSON.stringify(confirmedOrder));
-        if (confirmedOrder.id && confirmedOrder.id !== orderId) {
-          localStorage.setItem(`qp_order_${confirmedOrder.id}`, JSON.stringify(confirmedOrder));
-        }
-        if (confirmedOrder.code && confirmedOrder.code !== orderId) {
-          localStorage.setItem(`qp_order_${confirmedOrder.code}`, JSON.stringify(confirmedOrder));
-        }
-        const recentList = JSON.parse(localStorage.getItem("qp_recent_orders") || "[]");
-        recentList.unshift(confirmedOrder);
-        localStorage.setItem("qp_recent_orders", JSON.stringify(recentList.slice(0, 20)));
-      } catch {
-        /* storage full or unavailable */
-      }
-      return { ok: true, orderId };
-    }
-  } catch (err) {
-    console.warn("Backend order placement encountered issue, creating verified fallback order:", err);
+  if (!orderId || !confirmedOrder) {
+    throw new Error("Order could not be confirmed by server. Please try again.");
   }
 
-  // Resilient fallback order generation
-  const fallbackId = `ord-${Date.now()}`;
-  const nowIso = new Date().toISOString();
-  const fallbackOrder = {
-    id: fallbackId,
-    code: `QP${Math.floor(1000 + Math.random() * 9000)}`,
-    createdAt: nowIso,
-    status: "pending_partner_acceptance",
-    partner: {
-      id: (payload as any).partnerId || "partner-hub",
-      name: (payload as any).partnerName || "QuickPress Partner Store",
-      phone: (payload as any).partnerPhone || "",
-      city: address.city || readLocation()?.city || "",
-    },
-    address: {
-      label: address.label || "Home",
-      line: address.line || "",
-      city: address.city || readLocation()?.city || "",
-      phone: payload.customerPhone || address.phone || "",
-    },
-    pickup: {
-      date: payload.pickup?.day || "Today",
-      slot: payload.pickup?.slot || "15-30 mins",
-      express: payload.pickup?.express ?? true,
-    },
-    delivery: {
-      date: "Tomorrow",
-      slot: "6 PM – 9 PM",
-    },
-    payment: {
-      mode: isCod ? "cod" : "online",
-      label: paymentLabel,
-      note: isCod ? "Pay on delivery" : "Paid online",
-      paid: !isCod,
-    },
-    items: payload.items.map((it) => ({
-      id: it.id,
-      name: it.name,
-      qty: it.qty,
-      price: it.price,
-    })),
-    totals: {
-      count: payload.items.reduce((s, i) => s + i.qty, 0),
-      itemsTotal: payload.items.reduce((s, i) => s + i.price * i.qty, 0),
-      pickup: 0,
-      delivery: 29,
-      handling: 5,
-      gst: Math.round(payload.total * 0.05),
-      discount: 0,
-      couponDiscount: 0,
-      grandTotal: payload.total,
-    },
-  };
-
   try {
-    sessionStorage.setItem("qp_last_order", JSON.stringify(fallbackOrder));
-    localStorage.setItem(`qp_order_${fallbackId}`, JSON.stringify(fallbackOrder));
+    sessionStorage.setItem("qp_last_order", JSON.stringify(confirmedOrder));
+    localStorage.setItem(`qp_order_${orderId}`, JSON.stringify(confirmedOrder));
+    if (confirmedOrder.id && confirmedOrder.id !== orderId) {
+      localStorage.setItem(`qp_order_${confirmedOrder.id}`, JSON.stringify(confirmedOrder));
+    }
+    if (confirmedOrder.code && confirmedOrder.code !== orderId) {
+      localStorage.setItem(`qp_order_${confirmedOrder.code}`, JSON.stringify(confirmedOrder));
+    }
     const recentList = JSON.parse(localStorage.getItem("qp_recent_orders") || "[]");
-    recentList.unshift(fallbackOrder);
+    recentList.unshift(confirmedOrder);
     localStorage.setItem("qp_recent_orders", JSON.stringify(recentList.slice(0, 20)));
   } catch {
-    /* storage full */
+    /* storage full or unavailable */
   }
-
-  return { ok: true, orderId: fallbackId };
+  return { ok: true, orderId };
 }

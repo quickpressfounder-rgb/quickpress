@@ -606,3 +606,72 @@ async def test_handle_rider_accept_blocks_cross_city_captain():
     ):
         with pytest.raises(ValueError, match="CITY_MISMATCH"):
             await smart_2ride_engine.handle_rider_accept(ride_id, "cap-agra-9")
+
+
+@pytest.mark.asyncio
+async def test_offers_polling_returns_partner_accepted_pickup_and_skips_at_partner():
+    """partner_accepted orders must appear as valid pickup offers (must not match 'partner' store-drop check)."""
+    from unittest.mock import AsyncMock, patch
+    from app.api.rider import get_active_offers
+    from app.models.user import User
+
+    cap_user = User(id="cap-kas-01", phone="9258730561", role="rider", display_name="Rahul Kumar")
+    cap_profile = {"_id": "cap-kas-01", "riderId": "cap-kas-01", "city": "Kasganj", "isOnline": True, "status": "active"}
+
+    offer_accepted = {
+        "_id": "asg-pk-accepted",
+        "rideId": "ride-pk-ord-1055",
+        "orderId": "ord-1055",
+        "riderId": "cap-kas-01",
+        "status": "pending",
+        "rideType": "pickup",
+        "city": "Kasganj",
+    }
+    offer_at_store = {
+        "_id": "asg-pk-atstore",
+        "rideId": "ride-pk-ord-1056",
+        "orderId": "ord-1056",
+        "riderId": "cap-kas-01",
+        "status": "pending",
+        "rideType": "pickup",
+        "city": "Kasganj",
+    }
+
+    order_partner_accepted = {
+        "_id": "ord-1055",
+        "code": "QP1055",
+        "status": "partner_accepted",
+        "address": {"city": "Kasganj", "line": "Soron Gate"},
+        "partner": {"id": "PRT-156115", "name": "LUNDARY KING", "city": "Kasganj"},
+    }
+    order_at_partner = {
+        "_id": "ord-1056",
+        "code": "QP1056",
+        "status": "at_partner",
+        "address": {"city": "Kasganj", "line": "Soron Gate"},
+        "partner": {"id": "PRT-156115", "name": "LUNDARY KING", "city": "Kasganj"},
+    }
+
+    async def fake_find_many(col, filt=None):
+        f = filt or {}
+        if col == "ride_assignments":
+            if isinstance(f.get("status"), dict):
+                return []
+            return [offer_accepted, offer_at_store]
+        if col == "rider_offers":
+            return []
+        if col == "customer_orders":
+            return [order_partner_accepted, order_at_partner] if isinstance(f.get("_id"), dict) else []
+        if col == "rides":
+            return []
+        return []
+
+    with (
+        patch("app.api.rider._rider_id", new=AsyncMock(return_value="cap-kas-01")),
+        patch("app.api.rider.rider_profile_repository.get", new=AsyncMock(return_value=cap_profile)),
+        patch("app.api.rider.database.find_many", side_effect=fake_find_many),
+    ):
+        offers = await get_active_offers(user=cap_user)
+        order_ids = [o["orderId"] for o in offers]
+        assert order_ids == ["ord-1055"]
+

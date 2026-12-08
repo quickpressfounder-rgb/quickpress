@@ -3570,7 +3570,24 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
         if not is_delivery_ride:
             if (
                 order_status in picked_or_store_statuses
-                or any(kw in order_status for kw in ("picked", "store", "partner", "process", "wash", "iron", "dry", "pack"))
+                or any(
+                    kw in order_status
+                    for kw in (
+                        "picked",
+                        "at_store",
+                        "at_partner",
+                        "dropped_at",
+                        "in_transit_to_store",
+                        "store_drop",
+                        "store_received",
+                        "store_processing",
+                        "process",
+                        "wash",
+                        "iron",
+                        "dry",
+                        "pack",
+                    )
+                )
                 or bool(real_order.get("pickedUpAt"))
                 or bool(real_order.get("pickupCompletedAt"))
                 or bool(real_order.get("riderHandoverInitiated"))
@@ -3997,8 +4014,25 @@ async def accept_order(order_id: str, user: User = Depends(current_user)) -> dic
             "status": {"$in": ["OFFER_SENT", "SEARCHING_RIDER", "NO_RIDER_FOUND", "PENDING_ACCEPTANCE"]},
         })
     is_already_collected_or_at_store = (
-        order_status in ("picked", "picked_up", "at_partner", "at_store", "store_drop_confirmed", "store_received", "store_processing", "processing", "washing", "drying", "ironing", "ready_for_delivery")
-        or any(kw in order_status for kw in ("store", "partner", "process", "wash", "iron"))
+        order_status in ("picked", "picked_up", "at_partner", "at_store", "in_transit_to_store", "store_drop_confirmed", "store_received", "store_processing", "processing", "washing", "drying", "ironing", "dry_cleaning", "packed", "ready_for_delivery")
+        or any(
+            kw in order_status
+            for kw in (
+                "picked",
+                "at_store",
+                "at_partner",
+                "dropped_at",
+                "in_transit_to_store",
+                "store_drop",
+                "store_received",
+                "store_processing",
+                "process",
+                "wash",
+                "iron",
+                "dry",
+                "pack",
+            )
+        )
         or bool((customer_order or {}).get("riderHandoverInitiated"))
         or bool((customer_order or {}).get("droppedAtStoreAt"))
         or bool((customer_order or {}).get("droppedAtPartnerAt"))

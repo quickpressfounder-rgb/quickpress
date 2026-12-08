@@ -412,6 +412,8 @@ export function CheckoutPage() {
     try {
       const cleanPhone = normalizeIndianPhone(customerPhone);
       const result = await postOrder({
+        partnerId: cart.lines[0]?.partnerId,
+        partnerName: cart.lines[0]?.partnerName,
         items: cart.lines.map((l) => ({
           id: l.id,
           name: l.name,
@@ -494,6 +496,8 @@ export function CheckoutPage() {
     setPlacingOrder(true);
     try {
       const result = await postOrder({
+        partnerId: cart.lines[0]?.partnerId,
+        partnerName: cart.lines[0]?.partnerName,
         items: cart.lines.map((l) => ({
           id: l.id,
           name: l.name,
