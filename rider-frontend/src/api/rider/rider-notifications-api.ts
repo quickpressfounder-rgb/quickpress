@@ -10,10 +10,14 @@ export type RawNotification = {
   description?: string;
   body?: string;
   date?: string;
+  createdAt?: string;
   time?: string;
   read?: boolean;
   kind?: string;
   orderId?: string;
+  ticketId?: string;
+  url?: string;
+  route?: string;
 };
 
 const KIND_MAP: Record<string, RiderNotificationKind> = {
@@ -26,11 +30,25 @@ const KIND_MAP: Record<string, RiderNotificationKind> = {
   "delivery-reminder": "delivery-reminder",
   processing: "delivery-reminder",
   "out-for-delivery": "delivery-reminder",
-  delivered: "system",
+  delivered: "delivery-reminder",
   payment: "payment",
+  payout: "payment",
+  settlement: "payment",
+  withdrawal: "payment",
+  cod: "payment",
+  earning: "payment",
+  earnings: "payment",
+  incentive: "payment",
+  bonus: "payment",
+  surge: "payment",
   wallet: "payment",
   cashback: "payment",
   system: "system",
+  ticket: "system",
+  support: "system",
+  kyc: "system",
+  verification: "system",
+  agreement: "system",
   offer: "system",
 };
 
@@ -39,15 +57,29 @@ export async function fetchRiderNotifications(): Promise<RiderNotification[]> {
     const items = await apiGetJson<RawNotification[]>("/api/rider/notifications");
     if (!Array.isArray(items)) return [];
 
-    return items.map((item) => ({
-      id: item.id || item._id || String(Math.random()),
-      kind: KIND_MAP[item.kind ?? "system"] ?? "system",
-      title: item.title,
-      body: item.message || item.description || item.body || "",
-      time: item.time || (item.date ? new Date(item.date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Recently"),
-      unread: !item.read,
-      orderId: item.orderId,
-    }));
+    return items.map((item) => {
+      const normalizedKind = String(item.kind ?? "system").trim().toLowerCase();
+      const rawDate = item.date || item.createdAt;
+      const computedTime =
+        item.time ||
+        (rawDate
+          ? new Date(rawDate).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          : "Recently");
+
+      return {
+        id: item.id || item._id || String(Math.random()),
+        kind: KIND_MAP[normalizedKind] ?? "system",
+        rawKind: normalizedKind,
+        title: item.title,
+        body: item.message || item.description || item.body || "",
+        time: computedTime,
+        ...(rawDate ? { date: rawDate } : {}),
+        unread: !item.read,
+        ...(item.orderId ? { orderId: item.orderId } : {}),
+        ...(item.ticketId ? { ticketId: item.ticketId } : {}),
+        ...(item.url || item.route ? { route: item.url || item.route } : {}),
+      };
+    });
   } catch (error) {
     console.warn("[rider-notifications-api] Failed to fetch notifications:", error);
     return [];

@@ -1,5 +1,24 @@
 # QuickPress — Engineering Work History
 
+## Session: December 8, 2026 (Part 151)
+
+### Rider Notifications 2.0 & Rider Profile 2.0 Clean White Redesign (Full Backend Wiring)
+
+1. **Rider Notifications Screen & API Upgrade (`rider-frontend/src/screens/RiderNotificationsScreen.tsx`, `src/api/rider/rider-notifications-api.ts`, `src/shared/types/rider.ts`):**
+   - Redesigned on a pure white (`bg-white`) canvas with crisp `lucide-react` vector icons (zero emojis), sticky search bar, unread counter pill, real-time Socket.IO arrival chimes/toasts, category filter pills (`All`, `Orders`, `Earnings`, `System`) with live counts, and chronological date grouping (`Today`, `Yesterday`, `Earlier`).
+   - Extended `KIND_MAP` and `RiderNotification` (`rawKind`, `date`, `ticketId`, `route`) to classify payouts, settlements, bonuses, COD, tickets, and dispatches accurately.
+   - Wired smart tap-to-mark-read + direct route redirection (`resolveNotificationTarget`): Order dispatches -> `/orders`, Payouts/Settlements/Wallet -> `/wallet`, Incentives/Bonus -> `/incentives`, Leaderboard -> `/leaderboard`, Support tickets -> `/help?tab=my-tickets`, KYC/Agreement -> `/verification`, Guidelines -> `/guidelines`, Profile/Bank -> `/profile`. Preserved `<RiderBottomNav active="dashboard" />` unchanged.
+
+2. **Rider Profile Screen Redesign (`rider-frontend/src/screens/RiderProfileScreen.tsx`):**
+   - Upgraded to a clean pure-white bento layout with zero emojis/AI icons, 3-pillar summary strip (`Total Trips`, `City Hub`, `Vehicle`), 2-card quick snapshot (`Vehicle Plate`, `Payout Account`), and 2 segmented tabs (**`KYC & Docs`** & **`Bank Vault`**).
+   - Removed the `Recent Trips` / `Trip History` accordion from Profile while preserving `<RiderBottomNav active="profile" />` unchanged.
+   - Fully wired all controls to live APIs: 1-tap Copy Captain ID, Digital ID Card QR + SVG download (`handleDownloadBadge`), interactive 4-document KYC lightbox (`CaptainKycDocModal`), editable profile + bank + UPI modal (`updateRiderProfile` & `updateRiderBank` + Admin approval banner), Language switcher (`/language`), 24x7 Support (`CaptainHelpScreen`), Guidelines (`CaptainGuidelinesScreen`), Logout confirmation (`signOut()` + `/auth` replace), and DOB-verified Account Deletion (`deleteRiderAccount`). Fixed pre-existing `setHighlightLang` TS reference error.
+
+3. **Verification:**
+   - `npx tsc --noEmit` showed zero errors across `RiderNotificationsScreen.tsx`, `RiderProfileScreen.tsx`, `rider-notifications-api.ts`, and `shared/types/rider.ts`; `npm run build` (`vite build`) passed cleanly.
+
+---
+
 ## Session: December 8, 2026 (Part 150)
 
 ### Rider Logout Re-Login Fix, White Location Confirmation Screen & Mobile UI Cleanup

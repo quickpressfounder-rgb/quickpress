@@ -114,11 +114,15 @@ export type RiderNotificationKind =
 export type RiderNotification = {
   id: string;
   kind: RiderNotificationKind;
+  rawKind?: string;
   title: string;
   body: string;
   time: string;
+  date?: string;
   unread: boolean;
   orderId?: string;
+  ticketId?: string;
+  route?: string;
 };
 
 export type RiderProfile = {
