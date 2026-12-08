@@ -1,5 +1,21 @@
 # QuickPress — Engineering Work History
 
+## Session: December 8, 2026 (Part 157)
+
+### Live Dispatch Unblocking: Orphaned Ride Self-Healing, `drop_at_partner` Lookup & `15 km` Wave 3 Fallback (`4d78f82a`)
+
+1. **Orphaned / Stale Ride Self-Healing in `busy_rider_ids` ([smart_2ride_engine.py](backend-python/app/services/smart_2ride_engine.py)):**
+   - `find_ranked_eligible_riders()` previously flagged every rider referenced in `rides` with `status in ("ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY")` as busy permanently without checking parent order state in `customer_orders`. Cross-checked parent orders and auto-closed orphaned/stale rides (`COMPLETED` / `CANCELLED`) so finished or cancelled past trips cannot deadlock live captains.
+2. **`drop_at_partner` Pickup Ride Lookup Fix ([rider.py](backend-python/app/api/rider.py)):**
+   - Fixed `drop_at_partner()` lookup to fall back to `{"orderId": target_order_id, "rideType": "pickup"}` when called with canonical `orderId`, preventing completed pickup legs from staying stuck at `"PICKED_UP"` in `rides`.
+3. **Rider Profile Resolution & Extended Wave 3 Preservation ([rider_repositories.py](backend-python/app/db/rider_repositories.py), [zomato_dispatch_engine.py](backend-python/app/services/zomato_dispatch_engine.py)):**
+   - Updated `RiderProfileRepository.get()` to match `_id`, `riderId`, or `userId` consistently (avoiding `rider_is_online = False` when `CAP-...` differs from profile `_id`).
+   - Updated `ZomatoDispatchEngine.classify_riders_into_waves()` to preserve `8–15 km` same-city fallback riders in `wave_3` whenever closer waves (`0–8 km`) are empty.
+4. **Verification:**
+   - Added `test_stale_orphaned_ride_does_not_block_captain_dispatch` and `test_extended_15km_fallback_preserved_in_wave_3` in [test_zomato_wave_dispatch.py](backend-python/tests/test_zomato_wave_dispatch.py); ran `pytest` across `test_zomato_wave_dispatch.py`, `test_quickpress_all_flows_e2e.py`, `test_live_order_e2e_full_lifecycle.py`, and `test_unified_order_status_parity.py` — **22 passed in 36.52s**.
+
+---
+
 ## Session: December 8, 2026 (Part 156)
 
 ### Unified Customer/Partner/Rider E2E Skill, Functional Suite & Critical Bugfixes (`64465b33`)
