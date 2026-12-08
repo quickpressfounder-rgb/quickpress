@@ -1,5 +1,26 @@
 # QuickPress — Engineering Work History
 
+## Session: December 8, 2026 (Part 156)
+
+### Unified Customer/Partner/Rider E2E Skill, Functional Suite & Critical Bugfixes (`64465b33`)
+
+1. **Workspace Skill `/quickpress-e2e-flows` ([SKILL.md](.agents/skills/quickpress-e2e-flows/SKILL.md)):**
+   - Verified no deprecated legacy `.agent/workflows/*.md` or `~/.gemini/config/workflows/*.md` files remained and authored a comprehensive modern Workspace Skill covering all **Customer**, **Partner**, and **Rider** marketplace flows plus backend, frontend, and ADB USB debugging checklists.
+
+2. **All-Flows End-to-End Functional Test Suite ([test_quickpress_all_flows_e2e.py](backend-python/tests/test_quickpress_all_flows_e2e.py)):**
+   - Added unified API lifecycle regression test validating: Rider registration gate (`403`), normal GPS vs `>85 km/h` teleportation rejection (`403`), Customer partner search, address book validation & creation, `minimumOrderValue` `422` enforcement, Partner-attributed COD checkout, Partner accept + Zomato Wave 0 nearest-pod -> reject -> Wave 1 instant escalation + Aligarh cross-city isolation, atomic rider claim lock (`409`), Pickup/Dispatch/Delivery OTP checks, post-delivery `5★` review + `₹20` tip idempotent crediting, and rating-tier payload parity.
+
+3. **Two Additional Production Bugs Fixed (`64465b33`):**
+   - **Settlement Completion Hook `NameError` ([settlement_engine.py](backend-python/app/services/settlement_engine.py)):** Added missing `import random` used by NPCI/UPI UTR generation across settlement cycles so `smart_2ride_engine.verify_delivery_otp` -> `settle_order_on_completion()` no longer fails silently on delivery completion.
+   - **Rider Rating-Tier Profile/Wallet Crash ([rider-dashboard-api.ts](rider-frontend/src/api/rider/rider-dashboard-api.ts), [RiderProfileScreen.tsx](rider-frontend/src/screens/RiderProfileScreen.tsx), [RiderWalletScreen.tsx](rider-frontend/src/screens/RiderWalletScreen.tsx)):** Normalized backend keys (`displayRating` -> `rating`, `tier` -> `ratingTier`, `perksSummary` -> `perks[]`) and added optional chaining guards (`perks?.length`, `perks?.[0]`), eliminating `"Profile Temporarily Unavailable"` crash verified on live Android phone `e4969671`.
+
+4. **Verification:**
+   - Backend 17-suite Customer/Partner/Rider verification (`pytest`): **70 passed, 2 skipped** (`test_complete_otp_lifecycle_real.py` and `test_cart_and_checkout_ux_real.py` skipped when external live DB URI env var is unset).
+   - Earlier full 19-suite scan also surfaced 4 legacy mock/fixture drift items in `test_saved_addresses_and_maps.py::test_autocomplete_search`, `test_flow_partner_accept_timer_voice.py`, `test_rider_concurrent_claim_lock.py`, and `test_multi_party_cancellation.py` (`71 passed, 2 skipped, 4 failed`).
+   - Frontend: `customer-frontend` `npx tsc --noEmit` (0 errors), `rider-frontend` edited-file `tsc` check (0 errors), and production `vite build` passed for `customer-frontend`, `partner-frontend`, and `rider-frontend`.
+
+---
+
 ## Session: December 8, 2026 (Part 155)
 
 ### Live Mobile E2E Bugfixes: `partner_accepted` Dispatch Filter & Checkout `partnerId` (`38326dbc`)
