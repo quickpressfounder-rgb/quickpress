@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from app.db.client import database
 from app.models.user import User
+from app.services.rating_metrics_engine import rating_metrics_engine
 
 logger = logging.getLogger(__name__)
 
@@ -171,7 +172,9 @@ class ReviewRepository:
             await database.collection(PARTNER_REVIEWS_COLLECTION).insert_one(partner_review_doc)
             await self._recalculate_partner_rating(partner_id)
 
-        # Record under rider_reviews
+        # Record under rider_reviews + idempotent wallet credit for Customer Tip & 5★ Quality Bonus
+        tip_credited = 0.0
+        quality_bonus_credited = 0.0
         if rider_id and payload.riderRating:
             rider_review_doc = {
                 "_id": f"rrv-{review_id}",
@@ -187,7 +190,51 @@ class ReviewRepository:
                 "createdAt": now_iso,
             }
             await database.collection(RIDER_REVIEWS_COLLECTION).insert_one(rider_review_doc)
-            await self._recalculate_rider_rating(rider_id)
+            rider_summary = await self._recalculate_rider_rating(rider_id)
+
+            try:
+                from app.db.rider_repositories import WALLET_TXNS, rider_wallet_repository
+                ord_code = str(order.get("code") or order_id)
+
+                tip_val = float(payload.tipAmount or 0)
+                if tip_val > 0:
+                    existing_tip = await database.find_one(
+                        WALLET_TXNS,
+                        {"orderId": order_id, "riderId": rider_id, "kind": "tip"},
+                    )
+                    if not existing_tip:
+                        await rider_wallet_repository.credit(
+                            rider_id=rider_id,
+                            amount=round(tip_val, 2),
+                            title=f"Customer Tip — Order #{ord_code}",
+                            kind="tip",
+                            order_code=ord_code,
+                            order_id=order_id,
+                        )
+                        tip_credited = round(tip_val, 2)
+
+                cfg = rating_metrics_engine.get_config()
+                if cfg.get("enabled", True) and int(payload.riderRating) == 5:
+                    tier_bonus = float((rider_summary or {}).get("perTripBonus") or 0.0)
+                    instant_bonus = float(cfg.get("fiveStarInstantBonus") or 5.0)
+                    bonus_amt = round(max(tier_bonus, instant_bonus), 2)
+                    if bonus_amt > 0:
+                        existing_bonus = await database.find_one(
+                            WALLET_TXNS,
+                            {"orderId": order_id, "riderId": rider_id, "kind": "quality_bonus"},
+                        )
+                        if not existing_bonus:
+                            await rider_wallet_repository.credit(
+                                rider_id=rider_id,
+                                amount=bonus_amt,
+                                title=f"5★ Quality Bonus — Order #{ord_code}",
+                                kind="quality_bonus",
+                                order_code=ord_code,
+                                order_id=order_id,
+                            )
+                            quality_bonus_credited = bonus_amt
+            except Exception as wallet_err:
+                logger.warning("Captain rating/tip wallet credit failed for order %s: %s", order_id, wallet_err)
 
         # Mark order as customer reviewed
         await database.collection("customer_orders").update_one(
@@ -198,11 +245,16 @@ class ReviewRepository:
                     "customerReviewed": True,
                     "storeRating": payload.storeRating,
                     "riderRating": payload.riderRating,
+                    "tipAmount": payload.tipAmount or 0,
+                    "tipCreditedAmount": tip_credited,
+                    "qualityBonusCreditedAmount": quality_bonus_credited,
                     "customerReviewId": review_id,
                     "customerReviewedAt": now_iso,
                 }
             },
         )
+        review_doc["tipCreditedAmount"] = tip_credited
+        review_doc["qualityBonusCreditedAmount"] = quality_bonus_credited
 
         return review_doc
 
@@ -461,22 +513,31 @@ class ReviewRepository:
             },
         }
 
-    async def _recalculate_partner_rating(self, partner_id: str) -> None:
-        """Recalculate partner aggregate rating from customer & rider reviews in real time."""
+    async def _recalculate_partner_rating(self, partner_id: str) -> Dict[str, Any]:
+        """Recalculate partner Bayesian rating, badge tone, tags & quality tier from real reviews."""
         try:
             reviews = await database.find_many(PARTNER_REVIEWS_COLLECTION, {"partnerId": partner_id})
             if not reviews:
-                return
+                return {}
 
             total_rating = sum(float(r.get("rating", 5)) for r in reviews)
             count = len(reviews)
-            avg_rating = round(total_rating / count, 1)
+            bayesian = rating_metrics_engine.compute_bayesian_rating(total_rating, count)
+            avg_rating = bayesian["displayRating"]
 
             cust_reviews = [r for r in reviews if r.get("authorRole") != "rider"]
-            cust_avg = round(sum(float(r.get("rating", 5)) for r in cust_reviews) / max(len(cust_reviews), 1), 1)
+            cust_avg = (
+                round(sum(float(r.get("rating", 5)) for r in cust_reviews) / max(len(cust_reviews), 1), 1)
+                if cust_reviews
+                else avg_rating
+            )
 
             rider_reviews = [r for r in reviews if r.get("authorRole") == "rider"]
-            rider_avg = round(sum(float(r.get("rating", 5)) for r in rider_reviews) / max(len(rider_reviews), 1), 1) if rider_reviews else avg_rating
+            rider_avg = (
+                round(sum(float(r.get("rating", 5)) for r in rider_reviews) / max(len(rider_reviews), 1), 1)
+                if rider_reviews
+                else avg_rating
+            )
 
             breakdown = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
             for r in reviews:
@@ -484,54 +545,199 @@ class ReviewRepository:
                 if 1 <= star <= 5:
                     breakdown[star] += 1
 
+            top_tags = rating_metrics_engine.extract_top_tags(reviews, limit=4)
+            modifier = rating_metrics_engine.compute_partner_rating_modifier(avg_rating, count)
+
+            update_fields = {
+                "rating": avg_rating,
+                "rawRating": bayesian["rawAverage"],
+                "displayRating": avg_rating,
+                "customerRating": cust_avg,
+                "riderRating": rider_avg,
+                "reviewsCount": count,
+                "isNewRating": bayesian["isNewRating"],
+                "badgeTone": bayesian["badgeTone"],
+                "badgeLabel": bayesian["badgeLabel"],
+                "ratingTier": modifier["ratingTier"],
+                "commissionDeltaPct": modifier["commissionDeltaPct"],
+                "qualityBonusPerOrder": modifier["qualityBonusPerOrder"],
+                "topTags": top_tags,
+                "ratingBreakdown": breakdown,
+            }
+
             await database.collection(PARTNER_PROFILES_COLLECTION).update_many(
                 {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]},
-                {
-                    "$set": {
-                        "rating": avg_rating,
-                        "customerRating": cust_avg,
-                        "riderRating": rider_avg,
-                        "reviewsCount": count,
-                        "ratingBreakdown": breakdown,
-                    }
-                },
+                {"$set": update_fields},
             )
-            logger.info("Partner %s rating updated: overall=%.1f (cust=%.1f, rider=%.1f) from %d reviews", partner_id, avg_rating, cust_avg, rider_avg, count)
+            await database.collection("catalog_partners").update_many(
+                {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]},
+                {"$set": update_fields},
+            )
+            logger.info(
+                "Partner %s rating updated: display=%.1f raw=%.1f (tier=%s) from %d reviews",
+                partner_id,
+                avg_rating,
+                bayesian["rawAverage"],
+                modifier["ratingTier"],
+                count,
+            )
+            return update_fields
         except Exception as exc:
             logger.exception("Failed to recalculate partner rating for %s: %s", partner_id, exc)
+            return {}
 
-    async def _recalculate_rider_rating(self, rider_id: str) -> None:
-        """Recalculate rider aggregate rating from customer & partner reviews in real time."""
+    async def _recalculate_rider_rating(self, rider_id: str) -> Dict[str, Any]:
+        """Recalculate rider Bayesian rating & Zomato payout tier in real time."""
         try:
             reviews = await database.find_many(RIDER_REVIEWS_COLLECTION, {"riderId": rider_id})
             if not reviews:
-                return
+                return {}
 
             total_rating = sum(float(r.get("rating", 5)) for r in reviews)
             count = len(reviews)
-            avg_rating = round(total_rating / count, 1)
+            bayesian = rating_metrics_engine.compute_bayesian_rating(total_rating, count)
+            avg_rating = bayesian["displayRating"]
 
             cust_reviews = [r for r in reviews if r.get("authorRole") != "partner"]
-            cust_avg = round(sum(float(r.get("rating", 5)) for r in cust_reviews) / max(len(cust_reviews), 1), 1)
+            cust_avg = (
+                round(sum(float(r.get("rating", 5)) for r in cust_reviews) / max(len(cust_reviews), 1), 1)
+                if cust_reviews
+                else avg_rating
+            )
 
             partner_reviews = [r for r in reviews if r.get("authorRole") == "partner"]
-            partner_avg = round(sum(float(r.get("rating", 5)) for r in partner_reviews) / max(len(partner_reviews), 1), 1) if partner_reviews else avg_rating
+            partner_avg = (
+                round(sum(float(r.get("rating", 5)) for r in partner_reviews) / max(len(partner_reviews), 1), 1)
+                if partner_reviews
+                else avg_rating
+            )
+
+            rider_prof = (
+                await database.find_one(
+                    RIDER_PROFILES_COLLECTION,
+                    {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"userId": rider_id}]},
+                )
+                or {}
+            )
+            completed_trips = int(
+                rider_prof.get("totalDeliveries")
+                or rider_prof.get("lifetimeDeliveries")
+                or count
+            )
+            tier_info = rating_metrics_engine.compute_captain_tier(
+                rating=avg_rating,
+                reviews_count=count,
+                completed_trips=completed_trips,
+            )
+            top_tags = rating_metrics_engine.extract_top_tags(reviews, limit=4)
+
+            update_fields = {
+                "rating": avg_rating,
+                "rawRating": bayesian["rawAverage"],
+                "displayRating": avg_rating,
+                "customerRating": cust_avg,
+                "partnerRating": partner_avg,
+                "ratingCount": count,
+                "totalReviews": count,
+                "isNewRating": bayesian["isNewRating"],
+                "badgeTone": bayesian["badgeTone"],
+                "badgeLabel": bayesian["badgeLabel"],
+                "ratingTier": tier_info["tier"],
+                "ratingTierKey": tier_info["tierKey"],
+                "perTripBonus": tier_info["perTripBonus"],
+                "dispatchBoost": tier_info["dispatchBoost"],
+                "holdWave0": tier_info["holdWave0"],
+                "topTags": top_tags,
+            }
 
             await database.collection(RIDER_PROFILES_COLLECTION).update_many(
                 {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"userId": rider_id}]},
-                {
-                    "$set": {
-                        "rating": avg_rating,
-                        "customerRating": cust_avg,
-                        "partnerRating": partner_avg,
-                        "ratingCount": count,
-                        "totalReviews": count,
-                    }
-                },
+                {"$set": update_fields},
             )
-            logger.info("Rider %s rating updated: overall=%.1f (cust=%.1f, partner=%.1f) from %d reviews", rider_id, avg_rating, cust_avg, partner_avg, count)
+            logger.info(
+                "Rider %s rating updated: display=%.1f tier=%s (+₹%.0f/trip) from %d reviews",
+                rider_id,
+                avg_rating,
+                tier_info["tier"],
+                tier_info["perTripBonus"],
+                count,
+            )
+            return update_fields
         except Exception as exc:
             logger.exception("Failed to recalculate rider rating for %s: %s", rider_id, exc)
+            return {}
+
+    async def get_partner_rating_profile(self, partner_id: str) -> Dict[str, Any]:
+        reviews = await self.list_partner_reviews(partner_id, limit=200)
+        partner_doc = (
+            await database.find_one(
+                PARTNER_PROFILES_COLLECTION,
+                {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]},
+            )
+            or await database.find_one("catalog_partners", {"_id": partner_id})
+            or {}
+        )
+        count = len(reviews) or int(partner_doc.get("reviewsCount") or 0)
+        if reviews:
+            bayesian = rating_metrics_engine.compute_bayesian_rating(
+                sum(float(r.get("rating", 5)) for r in reviews),
+                len(reviews),
+            )
+            top_tags = rating_metrics_engine.extract_top_tags(reviews)
+        else:
+            raw_r = float(partner_doc.get("rating") or 0.0)
+            bayesian = rating_metrics_engine.compute_bayesian_rating(raw_r * count, count)
+            top_tags = list(partner_doc.get("topTags") or [])
+
+        modifier = rating_metrics_engine.compute_partner_rating_modifier(
+            bayesian["displayRating"],
+            bayesian["reviewsCount"],
+        )
+        return {
+            "partnerId": partner_id,
+            **bayesian,
+            **modifier,
+            "topTags": top_tags,
+        }
+
+    async def get_rider_rating_profile(self, rider_id: str) -> Dict[str, Any]:
+        reviews = await self.list_rider_reviews(rider_id, limit=200)
+        rider_doc = (
+            await database.find_one(
+                RIDER_PROFILES_COLLECTION,
+                {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"userId": rider_id}]},
+            )
+            or {}
+        )
+        completed_trips = int(
+            rider_doc.get("totalDeliveries")
+            or rider_doc.get("lifetimeDeliveries")
+            or len(reviews)
+        )
+        if reviews:
+            bayesian = rating_metrics_engine.compute_bayesian_rating(
+                sum(float(r.get("rating", 5)) for r in reviews),
+                len(reviews),
+            )
+            top_tags = rating_metrics_engine.extract_top_tags(reviews)
+        else:
+            count = int(rider_doc.get("totalReviews") or rider_doc.get("ratingCount") or 0)
+            raw_r = float(rider_doc.get("rating") or 0.0)
+            bayesian = rating_metrics_engine.compute_bayesian_rating(raw_r * count, count)
+            top_tags = list(rider_doc.get("topTags") or [])
+
+        tier_info = rating_metrics_engine.compute_captain_tier(
+            bayesian["displayRating"],
+            bayesian["reviewsCount"],
+            completed_trips=completed_trips,
+        )
+        return {
+            "riderId": rider_id,
+            "completedTrips": completed_trips,
+            **bayesian,
+            **tier_info,
+            "topTags": top_tags,
+        }
 
     async def _recalculate_customer_rating(self, user_id: str) -> None:
         """Recalculate customer aggregate rating from captain & partner reviews in real time."""

@@ -432,9 +432,13 @@ class SettlementEngine:
             # --- (A) Net Order Value ---
             net_order_value = max(0.0, round(gross_items + customer_gst - partner_promos - flat_discounts, 2))
 
-            # --- (B) Additions (strictly real recorded incentives/bonuses — zero synthetic additions) ---
+            # --- (B) Additions (real incentives + rating quality bonus from rating_metrics_engine) ---
             target_incentive = round(extra_incentive_bonus, 2)
-            quality_bonus = 0.0
+            from app.services.rating_metrics_engine import rating_metrics_engine
+            p_rating = float(profile.get("rating") or 0.0)
+            p_reviews_count = int(profile.get("reviewsCount") or 0)
+            p_rating_mod = rating_metrics_engine.compute_partner_rating_modifier(p_rating, p_reviews_count)
+            quality_bonus = round(order_count * float(p_rating_mod.get("qualityBonusPerOrder") or 0.0), 2)
             tds_194h_credit = 0.0
             tds_194c_credit = 0.0
             additions_total = round(target_incentive + quality_bonus + tds_194h_credit + tds_194c_credit + referral_bonus, 2)
@@ -1497,16 +1501,23 @@ class SettlementEngine:
             if cycle_start <= str(t.get("date") or "")[:10] <= cycle_end
         ]
 
+        quality_rating_bonuses = sum(
+            float(t.get("amount", 0.0))
+            for t in cycle_txns
+            if t.get("kind") == "quality_bonus"
+        )
+
         quest_bonuses = sum(
             float(t.get("amount", 0.0))
             for t in cycle_txns
-            if t.get("kind") in ("incentive", "quest", "bonus") or "bonus" in str(t.get("title", "")).lower()
+            if t.get("kind") != "quality_bonus"
+            and (t.get("kind") in ("incentive", "quest", "bonus") or "bonus" in str(t.get("title", "")).lower())
         )
 
         customer_tips = sum(
             float(t.get("amount", 0.0))
             for t in cycle_txns
-            if t.get("kind") == "tip" or "tip" in str(t.get("title", "")).lower()
+            if t.get("kind") == "tip" or ("tip" in str(t.get("title", "")).lower() and t.get("kind") != "quality_bonus")
         )
 
         referral_credits = await database.find_many(
@@ -1530,7 +1541,10 @@ class SettlementEngine:
 
         platform_fee = 0.0
         tds_deduction = 0.0
-        net_bank_payout = round(trip_fares + quest_bonuses + customer_tips + referral_bonuses - platform_fee - tds_deduction, 2)
+        net_bank_payout = round(
+            trip_fares + quest_bonuses + quality_rating_bonuses + customer_tips + referral_bonuses - platform_fee - tds_deduction,
+            2,
+        )
 
         trips_list = []
         for i, r in enumerate(cycle_rides):
@@ -1590,6 +1604,7 @@ class SettlementEngine:
                 "distancePay": round(distance_pay, 2),
                 "surgePay": round(surge_pay, 2),
                 "questBonuses": round(quest_bonuses, 2),
+                "qualityRatingBonuses": round(quality_rating_bonuses, 2),
                 "customerTips": round(customer_tips, 2),
                 "referralBonus": round(referral_bonuses, 2),
                 "platformFee": 0.0,

@@ -8,6 +8,10 @@ import { PartnerCardsSkeleton } from "../components/PartnerSkeletons";
 import { usePartnerResource } from "../hooks/use-partner-resource";
 import { fetchPartnerProfile } from "@/api/partner/partner-profile-api";
 import {
+  fetchPartnerCommissionTier,
+  type PartnerCommissionTier,
+} from "@/api/partner/partner-commission-api";
+import {
   type FinanceOverviewResponse,
   type PassbookEntry,
   type SettlementOrder,
@@ -43,6 +47,7 @@ export function EarningsScreen() {
   const cachedInvoices = getCachedFinanceInvoices();
 
   const [financeData, setFinanceData] = useState<FinanceOverviewResponse | null>(cachedOverview);
+  const [commissionTier, setCommissionTier] = useState<PartnerCommissionTier | null>(null);
   const [invoices, setInvoices] = useState<TaxInvoice[]>(cachedInvoices?.invoices || []);
   const [orderInvoices, setOrderInvoices] = useState<TaxInvoice[]>(
     cachedInvoices?.orderInvoices || []
@@ -61,12 +66,14 @@ export function EarningsScreen() {
     let alive = true;
     const loadData = async () => {
       try {
-        const [overview, invRes] = await Promise.all([
+        const [overview, invRes, tierRes] = await Promise.all([
           fetchFinanceOverview().catch(() => null),
           fetchFinanceTaxInvoices().catch(() => ({ invoices: [], orderInvoices: [] })),
+          fetchPartnerCommissionTier().catch(() => null),
         ]);
         if (!alive) return;
         if (overview) setFinanceData(overview);
+        if (tierRes) setCommissionTier(tierRes);
         if (invRes?.invoices) setInvoices(invRes.invoices);
         if (invRes?.orderInvoices) {
           setOrderInvoices(
@@ -585,6 +592,52 @@ export function EarningsScreen() {
                   </div>
                 </section>
               </div>
+
+              {/* Zomato Rating Tier & Commission Benefit Banner */}
+              {commissionTier && (
+                <section
+                  className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    commissionTier.lowRatingAlert
+                      ? "border-rose-200 bg-rose-50/70"
+                      : (commissionTier.ratingModifierPct ?? 0) < 0
+                      ? "border-emerald-200 bg-emerald-50/70"
+                      : "border-zinc-200 bg-white"
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-900">
+                        {commissionTier.ratingTier || t("Standard Partner", "Standard Partner")}
+                      </span>
+                      <span className="inline-flex items-center rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-zinc-800 tabular-nums">
+                        {commissionTier.isNewRating || !(commissionTier.partnerReviewsCount && commissionTier.partnerReviewsCount >= 5)
+                          ? t("New (<5 reviews)", "New (<5 reviews)")
+                          : `${Number(commissionTier.partnerRating || 0).toFixed(1)}★ (${commissionTier.partnerReviewsCount})`}
+                      </span>
+                      <span className="rounded-full bg-zinc-900 px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                        {t("Effective Commission", "Effective Commission")}: {commissionTier.commissionRatePct}%
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-600">
+                      {commissionTier.ratingBenefitText ||
+                        t(
+                          "Maintain 4.7★+ rating across 5+ verified orders to unlock -1.5% commission discount & ₹5/order quality bonus.",
+                          "Maintain 4.7★+ rating across 5+ verified orders to unlock -1.5% commission discount & ₹5/order quality bonus."
+                        )}
+                    </p>
+                  </div>
+                  {(commissionTier.qualityBonusPerOrder ?? 0) > 0 && (
+                    <div className="shrink-0 rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-right">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                        {t("Quality Bonus", "Quality Bonus")}
+                      </p>
+                      <p className="font-mono text-sm font-black text-emerald-700">
+                        +₹{commissionTier.qualityBonusPerOrder}/{t("order", "order")}
+                      </p>
+                    </div>
+                  )}
+                </section>
+              )}
 
               {/* VIEW 1: SETTLEMENT PASSBOOK */}
               {activeSubTab === "passbook" ? (

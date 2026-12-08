@@ -27,6 +27,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { OrderReviewModal } from "@/components/orders/OrderReviewModal";
+import { ZomatoRatingBadge } from "@/components/common/ZomatoRatingBadge";
 import { useCustomerOrderRealtime } from "@/shared/hooks/use-customer-realtime";
 import { GoogleMapView, type MapPoint } from "@/shared/ui/google-map";
 import { LiveDeliveryMap } from "@/components/map/LiveDeliveryMap";
@@ -914,10 +915,14 @@ function TrackOrderScreen() {
                         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                           {assignedRider.vehicle} {assignedRider.plate && assignedRider.plate !== "—" ? `· ${assignedRider.plate}` : ""}
                         </p>
-                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                          <Star className="size-3 fill-primary text-primary" />
-                          {assignedRider.rating.toFixed(1)} · {assignedRider.trips}
-                        </p>
+                        <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+                          <ZomatoRatingBadge
+                            rating={assignedRider.rating}
+                            reviewsCount={10}
+                            showCount={false}
+                          />
+                          <span>{assignedRider.trips} trips</span>
+                        </div>
                       </div>
                     </div>
                     <div className="mt-4 grid grid-cols-2 gap-2.5">

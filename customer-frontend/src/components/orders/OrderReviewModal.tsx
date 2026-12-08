@@ -55,6 +55,7 @@ export function OrderReviewModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [tipAmount, setTipAmount] = useState<number>(0);
 
   if (!isOpen) return null;
 
@@ -81,6 +82,7 @@ export function OrderReviewModal({
         riderRating,
         riderFeedback,
         riderTags: selectedRiderTags,
+        tipAmount,
       });
 
       setSubmitted(true);
@@ -272,6 +274,36 @@ export function OrderReviewModal({
                 rows={2}
                 className="mt-3 w-full rounded-xl border border-zinc-200/80 bg-white p-2.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
               />
+
+              {/* Optional 100% Captain Tip (Zomato style) */}
+              <div className="mt-3.5 pt-3 border-t border-zinc-200/70 dark:border-zinc-700/60">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
+                    Tip {riderName} (100% goes to Captain)
+                  </span>
+                  {tipAmount > 0 ? (
+                    <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-400">
+                      +₹{tipAmount}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="mt-2 flex gap-2">
+                  {[0, 10, 20, 50].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setTipAmount(amt)}
+                      className={`flex-1 rounded-xl border py-1.5 text-xs font-bold transition-all ${
+                        tipAmount === amt
+                          ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
+                          : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                      }`}
+                    >
+                      {amt === 0 ? "No tip" : `₹${amt}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             {/* Action Buttons */}

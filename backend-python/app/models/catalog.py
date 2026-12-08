@@ -87,6 +87,10 @@ class PartnerCardResponse(BaseModel):
     rating: float
     reviews: str
     reviewsCount: int
+    isNewRating: bool = False
+    badgeTone: str = "good"
+    ratingTier: str = ""
+    topTags: List[str] = []
     distanceKm: float
     eta: str
     pickupTime: str

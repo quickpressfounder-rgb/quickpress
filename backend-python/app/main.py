@@ -122,6 +122,13 @@ async def lifespan(app: FastAPI):
     except Exception as d_err:
         logger.warning("DistanceRateEngine init warning: %s", d_err)
 
+    # Initialize Zomato-Style Rating Metrics & Incentive Engine
+    try:
+        from app.services.rating_metrics_engine import rating_metrics_engine
+        await rating_metrics_engine.initialize()
+    except Exception as r_err:
+        logger.warning("RatingMetricsEngine init warning: %s", r_err)
+
     # Start Background Order Timeline SLA Engine (5m Partner SLA / 2m Rider SLA)
     from app.services.order_timeline_engine import order_timeline_engine
     order_timeline_engine.start(interval_seconds=5)

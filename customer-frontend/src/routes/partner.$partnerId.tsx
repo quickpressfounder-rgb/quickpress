@@ -26,6 +26,7 @@ import { createPortal } from "react-dom";
 
 import { PartnerDetailSkeleton } from "@/components/partner/PartnerDetailSkeleton";
 import { FloatingCartBar } from "@/components/cart/FloatingCartBar";
+import { ZomatoRatingBadge } from "@/components/common/ZomatoRatingBadge";
 import { CartPopup } from "@/components/cart/CartPopup";
 import { useCart } from "@/hooks/useCart";
 import { toast } from "sonner";
@@ -561,14 +562,16 @@ function PartnerDetailScreen() {
                       ) : null}
                     </div>
                     <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-brand-dark">
-                        <Star className="size-3 fill-current" />
-                        {verifiedSummary.total > 0 ? verifiedSummary.average.toFixed(1) : "New"}
-                      </span>
+                      <ZomatoRatingBadge
+                        rating={verifiedSummary.total > 0 ? verifiedSummary.average : 0}
+                        reviewsCount={verifiedSummary.total}
+                        isNewRating={verifiedSummary.total < 5}
+                        size="md"
+                      />
                       <span>
                         {verifiedSummary.total > 0
                           ? `${verifiedSummary.total} ${verifiedSummary.total === 1 ? "review" : "reviews"}`
-                          : "No reviews yet"}
+                          : "New Store"}
                       </span>
                       {data.partner.verified ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-secondary/12 px-2 py-0.5 text-[10px] font-bold text-brand-green">

@@ -69,6 +69,10 @@ export type Partner = {
   /** Partner card extras returned by GET /api/partners[/nearby]. */
   logo?: string;
   reviewsCount?: number;
+  isNewRating?: boolean;
+  badgeTone?: string;
+  ratingTier?: string;
+  topTags?: string[];
   servicesCount?: number;
   status?: "open" | "closed" | string;
 };

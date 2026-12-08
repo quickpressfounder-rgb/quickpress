@@ -130,11 +130,19 @@ class ZomatoDispatchEngine:
 
         clamped_idle = min(60.0, idle_minutes)
 
-        # 2. Rating factor (4.0 to 5.0 scale)
+        # 2. Rating & Tier Priority Boost
+        from app.services.rating_metrics_engine import rating_metrics_engine
         rating = float(rider.get("rating") or 5.0)
+        reviews_count = int(rider.get("totalReviews") or rider.get("ratingCount") or 0)
+        completed_trips = int(rider.get("totalDeliveries") or rider.get("lifetimeDeliveries") or reviews_count)
+        tier_boost = float(
+            rider.get("dispatchBoost")
+            if rider.get("dispatchBoost") is not None
+            else rating_metrics_engine.compute_captain_tier(rating, reviews_count, completed_trips)["dispatchBoost"]
+        )
 
         # Formula
-        score = (distance_km * 1.0) - (clamped_idle * 0.15) - ((rating - 4.0) * 0.5)
+        score = (distance_km * 1.0) - (clamped_idle * 0.15) - ((rating - 4.0) * 0.5) - tier_boost
         return round(score, 3)
 
     def classify_riders_into_waves(
@@ -172,9 +180,15 @@ class ZomatoDispatchEngine:
         if len(w1_riders) <= 1:
             return w1_riders, []
         ordered = sorted(w1_riders, key=lambda item: item[1])
-        nearest = [item for item in ordered if item[1] <= self.nearest_pod_radius_km][: self.nearest_pod_top_k]
+        eligible_nearest = [
+            item
+            for item in ordered
+            if item[1] <= self.nearest_pod_radius_km and not bool(item[0].get("holdWave0"))
+        ]
+        nearest = eligible_nearest[: self.nearest_pod_top_k]
         if not nearest:
-            nearest = ordered[:1]
+            fallback_pool = [item for item in ordered if not bool(item[0].get("holdWave0"))] or ordered
+            nearest = fallback_pool[:1]
         nearest_ids = {
             str(r.get("_id") or r.get("riderId") or r.get("id") or idx)
             for idx, (r, _) in enumerate(nearest)

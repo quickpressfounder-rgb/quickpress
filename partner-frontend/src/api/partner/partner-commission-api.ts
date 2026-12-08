@@ -11,6 +11,17 @@ export type PartnerCommissionTier = {
   tier: "Standard" | "Silver" | "Gold";
   commissionRate: number;
   commissionRatePct: number;
+  baseCommissionRatePct?: number;
+  partnerRating?: number;
+  partnerReviewsCount?: number;
+  isNewRating?: boolean;
+  badgeTone?: string;
+  badgeLabel?: string;
+  ratingTier?: string;
+  ratingModifierPct?: number;
+  qualityBonusPerOrder?: number;
+  lowRatingAlert?: boolean;
+  ratingBenefitText?: string;
   nextTier: string | null;
   ordersNeededForNextTier: number;
   progressPct: number;

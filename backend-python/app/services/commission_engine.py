@@ -30,9 +30,10 @@ class CommissionEngine:
         monthly_order_count: int,
         rules: Optional[Dict[str, Any]] = None,
         partner_id: Optional[str] = None,
+        partner_rating: float = 0.0,
+        partner_reviews_count: int = 0,
     ) -> Dict[str, Any]:
-        """Determines partner commission tier, rate, and progress to next tier using live finance rules,
-        with full support for admin per-partner custom commission overrides."""
+        """Determines partner commission tier, volume rate, and Zomato-style rating quality modifier."""
         comm_cfg = (rules or {}).get("commission", {})
         gold_th = int(comm_cfg.get("goldThreshold", 300))
         silver_th = int(comm_cfg.get("silverThreshold", 100))
@@ -40,7 +41,6 @@ class CommissionEngine:
         silver_rate = float(comm_cfg.get("silverRate", 0.15))
         standard_rate = float(comm_cfg.get("standardRate", 0.18))
 
-        # Check for admin custom commission override for this partner
         overrides = comm_cfg.get("partnerOverrides") or {}
         custom_rate: Optional[float] = None
         custom_reason: Optional[str] = None
@@ -77,24 +77,42 @@ class CommissionEngine:
             progress_pct = round((monthly_order_count / silver_th) * 100, 1)
             badge_color = "#00C853"
 
-        effective_rate = custom_rate if custom_rate is not None else tier_rate
+        from app.services.rating_metrics_engine import rating_metrics_engine
+
+        rating_mod = rating_metrics_engine.compute_partner_rating_modifier(
+            partner_rating,
+            partner_reviews_count,
+        )
+        rating_delta = float(rating_mod["commissionDeltaPct"]) / 100.0
+        rated_tier_rate = max(0.05, round(tier_rate + rating_delta, 4))
+        effective_rate = custom_rate if custom_rate is not None else rated_tier_rate
+
+        benefits = [
+            f"Active {round(effective_rate * 100, 1)}% platform commission"
+            + (" (Admin Custom Rate)" if custom_rate is not None else f" ({rating_mod['ratingTier']})"),
+            rating_mod["benefitText"],
+            "Priority search ranking in customer app",
+            "Dedicated account manager",
+        ]
         return {
             "tier": base_tier,
             "commissionRate": effective_rate,
             "commissionRatePct": round(effective_rate * 100, 1),
+            "baseCommissionRatePct": round(tier_rate * 100, 1),
             "isCustomOverride": custom_rate is not None,
             "customReason": custom_reason,
             "standardTierRate": tier_rate,
+            "ratingTier": rating_mod["ratingTier"],
+            "ratingTierKey": rating_mod["ratingTierKey"],
+            "ratingModifierPct": rating_mod["commissionDeltaPct"],
+            "qualityBonusPerOrder": rating_mod["qualityBonusPerOrder"],
+            "lowRatingAlert": rating_mod["lowRatingAlert"],
+            "ratingBenefitText": rating_mod["benefitText"],
             "nextTier": next_tier,
             "ordersNeeded": orders_needed,
             "progressPct": progress_pct,
             "badgeColor": badge_color,
-            "benefits": [
-                f"Active {round(effective_rate * 100)}% platform commission" + (" (Admin Custom Rate)" if custom_rate is not None else ""),
-                "Priority search ranking in customer app",
-                "Dedicated account manager",
-                "Free QuickPress branding packaging supplies",
-            ],
+            "benefits": benefits,
         }
 
     async def get_partner_monthly_order_count(self, partner_id: str) -> int:
@@ -115,13 +133,31 @@ class CommissionEngine:
             logger.warning(f"Error fetching monthly orders for partner {partner_id}: {e}")
             return 12  # Sensible fallback
 
+    async def _fetch_partner_rating(self, partner_id: str) -> tuple[float, int]:
+        try:
+            doc = (
+                await database.find_one("partner_profiles", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]})
+                or await database.find_one("catalog_partners", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]})
+                or {}
+            )
+            return float(doc.get("rating") or 0.0), int(doc.get("reviewsCount") or 0)
+        except Exception:
+            return 0.0, 0
+
     async def get_partner_commission_profile(self, partner_id: str) -> Dict[str, Any]:
-        """Calculates current commission tier, savings, and historical stats from Supabase using live rules."""
+        """Calculates current commission tier, rating modifier, savings & stats from Supabase."""
         from app.services.unified_finance_service import unified_finance_service
         rules = await unified_finance_service.get_active_rules()
 
         monthly_orders = await self.get_partner_monthly_order_count(partner_id)
-        tier_info = self.calculate_partner_tier(monthly_orders, rules=rules, partner_id=partner_id)
+        p_rating, p_reviews_count = await self._fetch_partner_rating(partner_id)
+        tier_info = self.calculate_partner_tier(
+            monthly_orders,
+            rules=rules,
+            partner_id=partner_id,
+            partner_rating=p_rating,
+            partner_reviews_count=p_reviews_count,
+        )
         tcs_rate = float(rules.get("gst", {}).get("tcsRate", 0.01))
         standard_rate = float(rules.get("commission", {}).get("standardRate", 0.18))
 
@@ -152,6 +188,14 @@ class CommissionEngine:
             "tier": tier_info["tier"],
             "commissionRate": tier_info["commissionRate"],
             "commissionRatePct": tier_info["commissionRatePct"],
+            "baseCommissionRatePct": tier_info["baseCommissionRatePct"],
+            "partnerRating": p_rating,
+            "partnerReviewsCount": p_reviews_count,
+            "ratingTier": tier_info["ratingTier"],
+            "ratingModifierPct": tier_info["ratingModifierPct"],
+            "qualityBonusPerOrder": tier_info["qualityBonusPerOrder"],
+            "lowRatingAlert": tier_info["lowRatingAlert"],
+            "ratingBenefitText": tier_info["ratingBenefitText"],
             "nextTier": tier_info["nextTier"],
             "ordersNeededForNextTier": tier_info["ordersNeeded"],
             "progressPct": tier_info["progressPct"],
@@ -186,7 +230,14 @@ class CommissionEngine:
         rules = await unified_finance_service.get_active_rules()
 
         monthly_orders = await self.get_partner_monthly_order_count(p_id)
-        tier_info = self.calculate_partner_tier(monthly_orders, rules=rules, partner_id=p_id)
+        p_rating, p_reviews_count = await self._fetch_partner_rating(p_id)
+        tier_info = self.calculate_partner_tier(
+            monthly_orders,
+            rules=rules,
+            partner_id=p_id,
+            partner_rating=p_rating,
+            partner_reviews_count=p_reviews_count,
+        )
         partner_comm_rate = tier_info["commissionRate"]
 
         # 2. Subtotals & Order Value
@@ -214,23 +265,46 @@ class CommissionEngine:
         tcs_deduction = round(items_subtotal * tcs_rate, 2)
         partner_net_earning = max(0.0, round(items_subtotal - partner_commission - tcs_deduction, 2))
 
-        # 4. Captain (Rider) Payout & Commission Control (Configurable by Admin)
+        # 4. Captain (Rider) Payout, Rating Tier Bonus & Commission Control
         rider_info = order.get("rider") or {}
         r_id = rider_id or str(rider_info.get("id") or order.get("riderId") or order.get("rider_id") or "rider-1")
         rider_name = str(rider_info.get("name") or order.get("riderName") or "QuickPress Captain")
+
+        rider_prof = (
+            await database.find_one(
+                "rider_profiles",
+                {"$or": [{"_id": r_id}, {"riderId": r_id}, {"userId": r_id}]},
+            )
+            or {}
+        )
+        r_rating = float(rider_prof.get("rating") or rider_info.get("rating") or 0.0)
+        r_rev_count = int(rider_prof.get("totalReviews") or rider_prof.get("ratingCount") or 0)
+        r_completed_trips = int(rider_prof.get("totalDeliveries") or rider_prof.get("lifetimeDeliveries") or r_rev_count)
+
+        from app.services.rating_metrics_engine import rating_metrics_engine
+        captain_rating_tier = rating_metrics_engine.compute_captain_tier(
+            r_rating,
+            reviews_count=r_rev_count,
+            completed_trips=r_completed_trips,
+        )
 
         pricing = order.get("pricing") or {}
         delivery_fee = float(pricing.get("deliveryFee") or (order.get("totals") or {}).get("delivery") or 45.0)
         pickup_leg_fare = float(order.get("pickupLegPayout") or 35.0)
         delivery_leg_fare = float(order.get("deliveryLegPayout") or 30.0)
         rider_base_fare = round(pickup_leg_fare + delivery_leg_fare, 2)
-        rider_tip = float(order.get("tip") or 0.0)
+        rider_tip = float(order.get("tip") or order.get("tipAmount") or 0.0)
+        captain_quality_bonus = round(
+            float(order.get("qualityBonusCreditedAmount") or captain_rating_tier.get("perTripBonus") or 0.0),
+            2,
+        )
 
         comm_cfg = rules.get("commission", {})
-        rider_comm_rate = float(comm_cfg.get("riderCommissionRate", comm_cfg.get("captainCommissionRate", 0.0)))
+        base_rider_comm = float(comm_cfg.get("riderCommissionRate", comm_cfg.get("captainCommissionRate", 0.0)))
+        rider_comm_rate = max(base_rider_comm, float(captain_rating_tier.get("commissionRateOverride") or 0.0))
         rider_fixed_fee = float(comm_cfg.get("riderFixedFeePerTrip", 0.0))
         rider_commission_deduction = round((rider_base_fare * rider_comm_rate) + rider_fixed_fee, 2)
-        rider_net_payout = max(0.0, round(rider_base_fare - rider_commission_deduction + rider_tip, 2))
+        rider_net_payout = max(0.0, round(rider_base_fare - rider_commission_deduction + rider_tip + captain_quality_bonus, 2))
 
         # 5. Customer Fees & Taxes
         laundry_gst = float((order.get("totals") or {}).get("laundryGst") or round(items_subtotal * 0.05, 2))
@@ -260,7 +334,12 @@ class CommissionEngine:
                 "partnerId": p_id,
                 "partnerName": partner_name,
                 "tier": tier_info["tier"],
+                "rating": p_rating,
+                "ratingTier": tier_info["ratingTier"],
+                "ratingModifierPct": tier_info["ratingModifierPct"],
                 "commissionRatePct": tier_info["commissionRatePct"],
+                "baseCommissionRatePct": tier_info["baseCommissionRatePct"],
+                "qualityBonusPerOrder": tier_info["qualityBonusPerOrder"],
                 "itemsGrossSubtotal": items_subtotal,
                 "platformCommissionAmount": partner_commission,
                 "gstOnCommission18": gst_on_platform_commission,
@@ -268,18 +347,22 @@ class CommissionEngine:
                 "netStoreEarning": partner_net_earning,
                 "settlementStatus": "SETTLED" if order.get("status") in ("delivered", "completed") else "PENDING_DELIVERY",
             },
-            # Captain Breakdown (Zero or Configurable Commission)
+            # Captain Breakdown (Zero or Configurable Commission + Rating Quality Bonus)
             "captain": {
                 "riderId": r_id,
                 "riderName": rider_name,
+                "rating": r_rating,
+                "tier": captain_rating_tier["tier"],
                 "grossTripFare": rider_base_fare,
                 "pickupLegFare": pickup_leg_fare,
                 "deliveryLegFare": delivery_leg_fare,
+                "qualityRatingBonus": captain_quality_bonus,
                 "tips": rider_tip,
                 "platformCommissionRatePct": round(rider_comm_rate * 100, 1),
                 "platformCommissionDeduction": rider_commission_deduction,
                 "netCaptainPayout": rider_net_payout,
                 "guarantee": "QuickPress 100% Net Fare Captain Guarantee (Zero Platform Cut)" if rider_comm_rate == 0 else f"Platform Take-Rate: {round(rider_comm_rate * 100, 1)}%",
+                "ratingPerks": captain_rating_tier["perksSummary"],
                 "settlementStatus": "CREDITED" if order.get("status") in ("delivered", "completed") else "PENDING_DELIVERY",
             },
             # Customer Transparent Bill Breakdown

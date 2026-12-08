@@ -34,6 +34,7 @@ import {
   ChevronRight,
   AlertCircle,
   HelpCircle,
+  Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -47,10 +48,13 @@ import {
   approveSettlementBatch,
   payoutSettlementBatch,
   fetchSettlementBatchStatement,
+  fetchRatingIncentiveConfig,
+  updateRatingIncentiveConfig,
   type FinancialRules,
   type PartnerCommissionSummary,
   type SettlementBatch,
   type SettlementBatchStatement,
+  type RatingIncentiveConfig,
 } from "@/api/finance-api";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -127,6 +131,57 @@ export function SettlementEngineControlHub() {
     queryKey: ["settlement-batch-statement", selectedBatchIdForStatement],
     queryFn: () => (selectedBatchIdForStatement ? fetchSettlementBatchStatement(selectedBatchIdForStatement) : null),
     enabled: !!selectedBatchIdForStatement,
+  });
+
+  const ratingConfigQuery = useQuery({
+    queryKey: ["rating-incentives-config"],
+    queryFn: fetchRatingIncentiveConfig,
+    staleTime: 30000,
+  });
+
+  const [ratingConfig, setRatingConfig] = useState<RatingIncentiveConfig>({
+    enabled: true,
+    minReviewsForEstablished: 5,
+    bayesianPriorRating: 4.2,
+    bayesianPriorWeight: 5,
+    platinumMinRating: 4.8,
+    platinumMinTrips: 10,
+    platinumPerTripBonus: 10,
+    goldMinRating: 4.5,
+    goldMinTrips: 5,
+    goldPerTripBonus: 5,
+    silverMinRating: 4.0,
+    criticalMaxRating: 3.5,
+    lowRatingMinTrips: 5,
+    lowRatingCommissionRate: 0,
+    lowRatingHoldWave0: true,
+    fiveStarInstantBonus: 5,
+    partnerSuperMinRating: 4.7,
+    partnerSuperMinReviews: 5,
+    partnerSuperCommissionDiscountPct: 1.5,
+    partnerSuperQualityBonusPerOrder: 5,
+    partnerLowMaxRating: 3.6,
+    partnerLowCommissionSurchargePct: 2,
+  });
+
+  React.useEffect(() => {
+    if (ratingConfigQuery.data?.config) {
+      setRatingConfig(ratingConfigQuery.data.config);
+    }
+  }, [ratingConfigQuery.data]);
+
+  const saveRatingConfigMutation = useMutation({
+    mutationFn: async (cfg: RatingIncentiveConfig) => {
+      return await updateRatingIncentiveConfig(cfg);
+    },
+    onSuccess: (res) => {
+      if (res?.config) setRatingConfig(res.config);
+      toast.success("Zomato Rating Incentives & Commission Rules saved");
+      queryClient.invalidateQueries({ queryKey: ["rating-incentives-config"] });
+    },
+    onError: (err: any) => {
+      toast.error(`Failed to update rating incentive config: ${err?.message || "Unknown error"}`);
+    },
   });
 
   // Local state for Rider Commission & Incentive editing
@@ -958,6 +1013,159 @@ export function SettlementEngineControlHub() {
               >
                 <Check className="size-3.5 mr-1.5" />
                 Save Incentive Policy & Ladder
+              </Button>
+            </div>
+          </div>
+
+          {/* Zomato-Style Rating Incentives & Commission Modifier Rules */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Star className="size-4 text-emerald-600 fill-emerald-600" />
+                  <h3 className="text-sm font-extrabold text-slate-950">
+                    Zomato-Style Rating Incentives & Commission Rules
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Configure Bayesian display threshold, Captain quality bonuses, Wave 0 coaching holds, and Partner rating commission modifiers.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ratingConfig.enabled}
+                  onChange={(e) => setRatingConfig((prev) => ({ ...prev, enabled: e.target.checked }))}
+                  className="rounded border-slate-300"
+                />
+                <span>Rating Engine Active</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <Label className="text-xs font-bold text-slate-700">Platinum Captain Bonus (4.8★+)</Label>
+                <Input
+                  type="number"
+                  step="1"
+                  value={ratingConfig.platinumPerTripBonus}
+                  onChange={(e) =>
+                    setRatingConfig((prev) => ({
+                      ...prev,
+                      platinumPerTripBonus: parseFloat(e.target.value) || 0,
+                    }))
+                  }
+                  className="mt-1 h-9 text-xs rounded-xl"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">Extra ₹ per trip for Platinum Captains</p>
+              </div>
+
+              <div>
+                <Label className="text-xs font-bold text-slate-700">Gold Captain Bonus (4.5★+)</Label>
+                <Input
+                  type="number"
+                  step="1"
+                  value={ratingConfig.goldPerTripBonus}
+                  onChange={(e) =>
+                    setRatingConfig((prev) => ({
+                      ...prev,
+                      goldPerTripBonus: parseFloat(e.target.value) || 0,
+                    }))
+                  }
+                  className="mt-1 h-9 text-xs rounded-xl"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">Extra ₹ per trip for Gold Captains</p>
+              </div>
+
+              <div>
+                <Label className="text-xs font-bold text-slate-700">5★ Instant Quality Bonus (₹)</Label>
+                <Input
+                  type="number"
+                  step="1"
+                  value={ratingConfig.fiveStarInstantBonus}
+                  onChange={(e) =>
+                    setRatingConfig((prev) => ({
+                      ...prev,
+                      fiveStarInstantBonus: parseFloat(e.target.value) || 0,
+                    }))
+                  }
+                  className="mt-1 h-9 text-xs rounded-xl"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">Auto-credited when customer rates 5★</p>
+              </div>
+
+              <div>
+                <Label className="text-xs font-bold text-slate-700">Super Partner Discount (4.7★+)</Label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  value={ratingConfig.partnerSuperCommissionDiscountPct}
+                  onChange={(e) =>
+                    setRatingConfig((prev) => ({
+                      ...prev,
+                      partnerSuperCommissionDiscountPct: parseFloat(e.target.value) || 0,
+                    }))
+                  }
+                  className="mt-1 h-9 text-xs rounded-xl"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">% commission reduction for Super Partners</p>
+              </div>
+
+              <div>
+                <Label className="text-xs font-bold text-slate-700">Super Partner Quality Bonus (₹/order)</Label>
+                <Input
+                  type="number"
+                  step="1"
+                  value={ratingConfig.partnerSuperQualityBonusPerOrder}
+                  onChange={(e) =>
+                    setRatingConfig((prev) => ({
+                      ...prev,
+                      partnerSuperQualityBonusPerOrder: parseFloat(e.target.value) || 0,
+                    }))
+                  }
+                  className="mt-1 h-9 text-xs rounded-xl"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">Credited in Partner weekly settlement</p>
+              </div>
+
+              <div>
+                <Label className="text-xs font-bold text-slate-700">Low Partner Surcharge (&lt;3.6★ %)</Label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  value={ratingConfig.partnerLowCommissionSurchargePct}
+                  onChange={(e) =>
+                    setRatingConfig((prev) => ({
+                      ...prev,
+                      partnerLowCommissionSurchargePct: parseFloat(e.target.value) || 0,
+                    }))
+                  }
+                  className="mt-1 h-9 text-xs rounded-xl"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">Quality watch commission surcharge</p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ratingConfig.lowRatingHoldWave0}
+                  onChange={(e) =>
+                    setRatingConfig((prev) => ({ ...prev, lowRatingHoldWave0: e.target.checked }))
+                  }
+                  className="rounded border-slate-300"
+                />
+                <span>Hold Wave 0 priority dispatch for Critical Audit Captains (&lt; {ratingConfig.criticalMaxRating}★)</span>
+              </label>
+
+              <Button
+                onClick={() => saveRatingConfigMutation.mutate(ratingConfig)}
+                disabled={saveRatingConfigMutation.isPending}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs h-9 rounded-xl shadow-md"
+              >
+                <ShieldCheck className="size-3.5 mr-1.5" />
+                Save Zomato Rating Rules
               </Button>
             </div>
           </div>

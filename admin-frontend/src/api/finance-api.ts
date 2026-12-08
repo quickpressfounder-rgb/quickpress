@@ -2,7 +2,7 @@
  * Finance Engine API client for QuickPress Admin Console.
  */
 
-import { apiGetJson, apiPostJson, apiPutJson, apiDeleteJson } from "@/api/core/transport";
+import { apiGetJson, apiPostJson, apiPutJson, apiPatchJson, apiDeleteJson } from "@/api/core/transport";
 
 export interface FinancialRules {
   pricing: {
@@ -1935,6 +1935,54 @@ export interface QueueHealthStats {
 
 export async function fetchQueueHealth(): Promise<{ status: string; queue: QueueHealthStats }> {
   return await apiGetJson<{ status: string; queue: QueueHealthStats }>("/api/health/queue");
+}
+
+// --------------------------------------------------------------------------
+// ZOMATO-STYLE RATING INCENTIVE & COMMISSION MODIFIER RULES
+// --------------------------------------------------------------------------
+
+export interface RatingIncentiveConfig {
+  enabled: boolean;
+  minReviewsForEstablished: number;
+  bayesianPriorRating: number;
+  bayesianPriorWeight: number;
+  platinumMinRating: number;
+  platinumMinTrips: number;
+  platinumPerTripBonus: number;
+  goldMinRating: number;
+  goldMinTrips: number;
+  goldPerTripBonus: number;
+  silverMinRating: number;
+  criticalMaxRating: number;
+  lowRatingMinTrips: number;
+  lowRatingCommissionRate: number;
+  lowRatingHoldWave0: boolean;
+  fiveStarInstantBonus: number;
+  partnerSuperMinRating: number;
+  partnerSuperMinReviews: number;
+  partnerSuperCommissionDiscountPct: number;
+  partnerSuperQualityBonusPerOrder: number;
+  partnerLowMaxRating: number;
+  partnerLowCommissionSurchargePct: number;
+  updatedAt?: string;
+}
+
+export async function fetchRatingIncentiveConfig(): Promise<{
+  ok: boolean;
+  config: RatingIncentiveConfig;
+}> {
+  return await apiGetJson<{ ok: boolean; config: RatingIncentiveConfig }>(
+    "/api/admin/rating-incentives/config"
+  );
+}
+
+export async function updateRatingIncentiveConfig(
+  patch: Partial<RatingIncentiveConfig>
+): Promise<{ ok: boolean; config: RatingIncentiveConfig }> {
+  return await apiPatchJson<{ ok: boolean; config: RatingIncentiveConfig }>(
+    "/api/admin/rating-incentives/config",
+    patch
+  );
 }
 
 

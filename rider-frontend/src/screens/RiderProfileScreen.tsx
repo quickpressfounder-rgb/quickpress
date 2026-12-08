@@ -31,6 +31,10 @@ import {
   deleteRiderAccount,
   type RiderProfileDetail,
 } from "../api/rider/rider-profile-api";
+import {
+  fetchRiderRatingTier,
+  type RiderRatingTierProfile,
+} from "../api/rider/rider-dashboard-api";
 import { SUPPORTED_LANGUAGES, useLanguage } from "../lib/i18n";
 import { triggerHaptic } from "../lib/captain-audio";
 import { CaptainKycDocModal, type KycDocType } from "../components/kyc/CaptainKycDocModal";
@@ -112,8 +116,9 @@ export function RiderProfileScreen() {
   const [email, setEmail] = useState(() => initialCache?.email || "");
   const [city, setCity] = useState(() => initialCache?.city || "");
   const [rating, setRating] = useState(() =>
-    typeof initialCache?.rating === "number" ? initialCache.rating : 5.0
+    typeof initialCache?.rating === "number" ? initialCache.rating : 0.0
   );
+  const [ratingTierProfile, setRatingTierProfile] = useState<RiderRatingTierProfile | null>(null);
   const [totalTrips, setTotalTrips] = useState(() =>
     typeof initialCache?.totalTrips === "number" ? initialCache.totalTrips : 0
   );
@@ -199,6 +204,19 @@ export function RiderProfileScreen() {
           const formatted = formatCaptainId(resolvedId);
           setRiderId(formatted);
           merged.riderId = formatted;
+        }
+        const effectiveRiderId = resolvedId || initialRiderId;
+        if (effectiveRiderId) {
+          void fetchRiderRatingTier(effectiveRiderId)
+            .then((rt) => {
+              if (rt) {
+                setRatingTierProfile(rt);
+                if (!rt.isNewRating && typeof rt.rating === "number" && rt.rating > 0) {
+                  setRating(rt.rating);
+                }
+              }
+            })
+            .catch(() => null);
         }
 
         if (data.phone) {
@@ -613,9 +631,25 @@ export function RiderProfileScreen() {
               </div>
             </div>
 
-            <span className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-800 shrink-0 tabular-nums">
-              <Star className="size-3 fill-amber-500 text-amber-500" />
-              <span>{(Number(rating) || 5.0).toFixed(1)}</span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold shrink-0 tabular-nums ${
+                ratingTierProfile?.isNewRating || (!rating && !ratingTierProfile)
+                  ? "border-slate-200 bg-slate-50 text-slate-700"
+                  : (ratingTierProfile?.rating ?? rating) >= 4.5
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : (ratingTierProfile?.rating ?? rating) >= 4.0
+                  ? "border-lime-200 bg-lime-50 text-lime-800"
+                  : "border-amber-200 bg-amber-50 text-amber-800"
+              }`}
+            >
+              <Star className="size-3 fill-current" />
+              <span>
+                {ratingTierProfile?.isNewRating
+                  ? t("New")
+                  : rating > 0
+                  ? Number(rating).toFixed(1)
+                  : t("New")}
+              </span>
             </span>
           </div>
 
@@ -659,6 +693,67 @@ export function RiderProfileScreen() {
               </p>
             </div>
           </div>
+        )}
+
+        {/* Zomato Rating Tier & Quality Perks Card */}
+        {ratingTierProfile && (
+          <section className="rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-2xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-extrabold ${
+                    ratingTierProfile.holdWave0
+                      ? "bg-rose-50 text-rose-700 border border-rose-200"
+                      : ratingTierProfile.perTripBonus > 0
+                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                      : "bg-slate-100 text-slate-700 border border-slate-200"
+                  }`}
+                >
+                  <ShieldCheck className="size-3.5" />
+                  <span>{ratingTierProfile.ratingTier}</span>
+                </span>
+                <span className="text-[11px] font-semibold text-zinc-500 truncate">
+                  {ratingTierProfile.reviewsCount > 0
+                    ? `${ratingTierProfile.reviewsCount} ${t("verified ratings")}`
+                    : t("Under 5 ratings yet")}
+                </span>
+              </div>
+              {ratingTierProfile.perTripBonus > 0 ? (
+                <span className="font-mono text-xs font-extrabold text-emerald-700 shrink-0">
+                  +₹{ratingTierProfile.perTripBonus}/{t("trip")}
+                </span>
+              ) : null}
+            </div>
+
+            {ratingTierProfile.perks.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {ratingTierProfile.perks.map((perk) => (
+                  <span
+                    key={perk}
+                    className="rounded-lg bg-zinc-50 border border-zinc-200/80 px-2 py-0.5 text-[10.5px] font-semibold text-zinc-700"
+                  >
+                    {perk}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {ratingTierProfile.topTags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-100">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  {t("Top Tags")}:
+                </span>
+                {ratingTierProfile.topTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full bg-emerald-50/70 border border-emerald-200/70 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
         )}
 
         {/* 2-Card Snapshot Row: Vehicle Plate & Payout Account */}

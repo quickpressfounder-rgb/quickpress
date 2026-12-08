@@ -445,14 +445,24 @@ class CatalogRepository:
                 from app.core.maps import haversine_km
                 distance_km = round(haversine_km((lat, lng), (float(p_lat), float(p_lng))), 1)
 
+            reviews_count = int(p.get("reviewsCount") or 0)
+            from app.services.rating_metrics_engine import rating_metrics_engine
+            raw_r = float(p.get("rating") or 0.0)
+            bayesian = rating_metrics_engine.compute_bayesian_rating(raw_r * reviews_count, reviews_count) if reviews_count > 0 else rating_metrics_engine.compute_bayesian_rating(0.0, 0)
+            p_mod = rating_metrics_engine.compute_partner_rating_modifier(bayesian["displayRating"], reviews_count)
+
             card = PartnerCardResponse(
                 id=pid,
                 name=p.get("businessName") or p.get("name") or "QuickPress Partner",
                 logo=card_logo,
                 image=image,
-                rating=float(p.get("rating") or 5.0),
+                rating=float(p.get("displayRating") or bayesian["displayRating"] or raw_r),
                 reviews=reviews,
                 reviewsCount=reviews_count,
+                isNewRating=bool(p.get("isNewRating") if "isNewRating" in p else bayesian["isNewRating"]),
+                badgeTone=str(p.get("badgeTone") or bayesian["badgeTone"]),
+                ratingTier=str(p.get("ratingTier") or p_mod["ratingTier"]),
+                topTags=list(p.get("topTags") or []),
                 distanceKm=distance_km,
                 eta=f"{pickup} min pickup",
                 pickupTime=f"{pickup} min",
@@ -1295,14 +1305,22 @@ def _partner_card(document: Dict[str, Any]) -> PartnerCardResponse:
     is_open = bool(document.get("isOpen", True))
     image = document.get("image") or document.get("logo") or ""
     services = list(document.get("services") or [])
+    from app.services.rating_metrics_engine import rating_metrics_engine
+    raw_r = float(document.get("rating") or 0.0)
+    bayesian = rating_metrics_engine.compute_bayesian_rating(raw_r * reviews_count, reviews_count) if reviews_count > 0 else rating_metrics_engine.compute_bayesian_rating(0.0, 0)
+    p_mod = rating_metrics_engine.compute_partner_rating_modifier(bayesian["displayRating"], reviews_count)
     return PartnerCardResponse(
         id=document["_id"],
         name=document["name"],
         logo=image,
         image=image,
-        rating=float(document.get("rating") or 0),
+        rating=float(document.get("displayRating") or bayesian["displayRating"] or raw_r),
         reviews=reviews,
         reviewsCount=reviews_count,
+        isNewRating=bool(document.get("isNewRating") if "isNewRating" in document else bayesian["isNewRating"]),
+        badgeTone=str(document.get("badgeTone") or bayesian["badgeTone"]),
+        ratingTier=str(document.get("ratingTier") or p_mod["ratingTier"]),
+        topTags=list(document.get("topTags") or []),
         distanceKm=float(document.get("distanceKm") or 0),
         eta=f"{pickup} min pickup",
         pickupTime=f"{pickup} min",

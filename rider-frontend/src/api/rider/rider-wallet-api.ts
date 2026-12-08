@@ -53,6 +53,8 @@ export interface RiderEarningsSummary {
     distancePay: number;
     surgePay: number;
     questBonus: number;
+    qualityBonus?: number;
+    tipAmount?: number;
   };
   weeklyDays: Array<{
     day: string;
@@ -78,6 +80,7 @@ const TXN_KIND: Record<string, "trip" | "incentive" | "tip" | "withdrawal"> = {
   order: "trip",
   commission: "incentive",
   incentive: "incentive",
+  quality_bonus: "incentive",
   bonus: "incentive",
   reward: "incentive",
   "referral-bonus": "incentive",

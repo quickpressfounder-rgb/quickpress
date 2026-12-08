@@ -31,6 +31,10 @@ import {
   type PartnerReview,
   type ReviewStats,
 } from "../api/partner/partner-reviews-api";
+import {
+  fetchPartnerCommissionTier,
+  type PartnerCommissionTier,
+} from "../api/partner/partner-commission-api";
 
 function formatReviewDate(dateStr: string, language: string): string {
   try {
@@ -60,6 +64,7 @@ export function PartnerReviewsScreen() {
   const { t, language, formatLocaleDate } = useLanguage();
   const navigate = useNavigate();
   const [reviews, setReviews] = useState<PartnerReview[]>([]);
+  const [commissionTier, setCommissionTier] = useState<PartnerCommissionTier | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Filters
@@ -75,8 +80,12 @@ export function PartnerReviewsScreen() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const data = await fetchPartnerReviews();
+      const [data, tierData] = await Promise.all([
+        fetchPartnerReviews(),
+        fetchPartnerCommissionTier().catch(() => null),
+      ]);
       setReviews(data);
+      if (tierData) setCommissionTier(tierData);
     } catch {
       toast.error(t("Failed to load customer reviews.", "Failed to load customer reviews."));
     } finally {
@@ -231,6 +240,54 @@ export function PartnerReviewsScreen() {
             </button>
           </div>
         </div>
+
+        {/* Zomato Rating Tier & Commission Impact Strip */}
+        {commissionTier && (
+          <div
+            className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              commissionTier.lowRatingAlert
+                ? "border-rose-200 bg-rose-50/70"
+                : (commissionTier.ratingModifierPct ?? 0) < 0
+                ? "border-emerald-200 bg-emerald-50/70"
+                : "border-zinc-200 bg-white"
+            }`}
+          >
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-950">
+                  {commissionTier.ratingTier || t("Standard Partner", "Standard Partner")}
+                </span>
+                <span className="rounded-full bg-zinc-900 px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                  {commissionTier.commissionRatePct}% {t("Commission", "Commission")}
+                </span>
+                {(commissionTier.ratingModifierPct ?? 0) !== 0 && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                      (commissionTier.ratingModifierPct ?? 0) < 0
+                        ? "bg-emerald-600 text-white"
+                        : "bg-rose-600 text-white"
+                    }`}
+                  >
+                    {(commissionTier.ratingModifierPct ?? 0) > 0 ? "+" : ""}
+                    {commissionTier.ratingModifierPct}% {t("Rating Adjustment", "Rating Adjustment")}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-zinc-600">
+                {commissionTier.ratingBenefitText ||
+                  t(
+                    "Reach 4.7★+ Bayesian rating across 5+ verified orders to unlock Super Partner -1.5% commission discount + ₹5/order Quality Bonus.",
+                    "Reach 4.7★+ Bayesian rating across 5+ verified orders to unlock Super Partner -1.5% commission discount + ₹5/order Quality Bonus."
+                  )}
+              </p>
+            </div>
+            {(commissionTier.qualityBonusPerOrder ?? 0) > 0 && (
+              <span className="shrink-0 rounded-xl bg-emerald-700 px-3 py-1.5 font-mono text-xs font-extrabold text-white">
+                +₹{commissionTier.qualityBonusPerOrder}/{t("order", "order")}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* 1. Mobile Compact Combined Scorecard (< md) */}
         <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xs space-y-3 md:hidden">

@@ -6,13 +6,14 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.core.deps import current_user
+from app.core.deps import current_user, require_roles
 from app.db.review_repositories import (
     ReviewResponse,
     SubmitReviewPayload,
     review_repository,
 )
-from app.models.user import User
+from app.models.user import Role, User
+from app.services.rating_metrics_engine import rating_metrics_engine
 
 router = APIRouter(tags=["reviews"])
 
@@ -67,4 +68,33 @@ async def get_360_order_reviews(order_id: str) -> Dict[str, Any]:
 async def get_all_reviews_admin(limit: int = 100) -> List[Dict[str, Any]]:
     """Admin endpoint to audit all mutual reviews across Customer, Partner, and Captain."""
     return await review_repository.list_all_reviews(limit=limit)
+
+
+@router.get("/partners/{partner_id}/rating-tier")
+async def get_partner_rating_tier(partner_id: str) -> Dict[str, Any]:
+    """Return store Bayesian rating, Zomato pill tone, top tags & commission modifier."""
+    return await review_repository.get_partner_rating_profile(partner_id)
+
+
+@router.get("/riders/{rider_id}/rating-tier")
+async def get_rider_rating_tier(rider_id: str) -> Dict[str, Any]:
+    """Return Captain rating tier (Platinum/Gold/Silver/New), per-trip bonus & dispatch boost."""
+    return await review_repository.get_rider_rating_profile(rider_id)
+
+
+@router.get("/admin/rating-incentives/config")
+async def get_rating_incentives_config(
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Get live Zomato-style rating tier, captain quality bonus & partner commission modifier config."""
+    return rating_metrics_engine.get_config()
+
+
+@router.patch("/admin/rating-incentives/config")
+async def update_rating_incentives_config(
+    payload: Dict[str, Any],
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Update live rating payout & commission rules from Admin Console (no restart required)."""
+    return await rating_metrics_engine.update_config(payload)
 

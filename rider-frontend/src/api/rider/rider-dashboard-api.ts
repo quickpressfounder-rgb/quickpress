@@ -60,6 +60,26 @@ export interface RiderRateCard {
   reimbursementsNote: string;
 }
 
+export interface RiderRatingTierProfile {
+  riderId: string;
+  rating: number;
+  bayesianRating?: number;
+  reviewsCount: number;
+  isNewRating: boolean;
+  badgeTone: string;
+  badgeLabel: string;
+  ratingTier: string;
+  perTripBonus: number;
+  dispatchBoost: number;
+  holdWave0: boolean;
+  topTags: string[];
+  perks: string[];
+}
+
 export async function fetchRiderRateCard(): Promise<RiderRateCard> {
   return apiGetJson<RiderRateCard>("/api/rider/rate-card");
+}
+
+export async function fetchRiderRatingTier(riderId: string): Promise<RiderRatingTierProfile> {
+  return apiGetJson<RiderRatingTierProfile>(`/api/riders/${encodeURIComponent(riderId)}/rating-tier`);
 }

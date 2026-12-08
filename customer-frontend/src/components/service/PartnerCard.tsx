@@ -1,7 +1,8 @@
-import { BadgeCheck, Clock, MapPin, Star, Tag, Truck } from "lucide-react";
+import { BadgeCheck, Clock, MapPin, Tag, Truck } from "lucide-react";
 import { memo } from "react";
 
 import type { ListingPartner } from "@/api/customer/service-listing-api";
+import { ZomatoRatingBadge } from "@/components/common/ZomatoRatingBadge";
 import store1 from "@/shared/assets/store-1.jpg";
 
 type Props = {
@@ -67,11 +68,13 @@ export const PartnerCard = memo(function PartnerCard({ partner, onOpen }: Props)
               </p>
             </div>
 
-            <span className="flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-brand-dark">
-              <Star className="size-3 fill-current" />
-              {partner.rating}
-              <span className="font-medium text-muted-foreground text-[10px]">({partner.reviews})</span>
-            </span>
+            <ZomatoRatingBadge
+              rating={partner.rating}
+              reviewsCount={partner.reviewsCount}
+              reviewsLabel={partner.reviews}
+              isNewRating={partner.isNewRating}
+              badgeTone={partner.badgeTone}
+            />
           </div>
 
           {/* Operational Metrics */}

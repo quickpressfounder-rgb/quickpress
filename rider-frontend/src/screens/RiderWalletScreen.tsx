@@ -34,6 +34,10 @@ import {
   fetchRiderCommissionGuarantee,
   type RiderCommissionGuarantee,
 } from "../api/rider/rider-commission-api";
+import {
+  fetchRiderRatingTier,
+  type RiderRatingTierProfile,
+} from "../api/rider/rider-dashboard-api";
 import { fetchRiderHistory } from "../api/rider/rider-orders-api";
 import { fetchRiderProfile, type RiderProfile } from "../api/rider/rider-profile-api";
 import { CaptainTripDetailView } from "../components/history/CaptainTripDetailView";
@@ -67,6 +71,7 @@ export function RiderWalletScreen() {
 
   const [earnings, setEarnings] = useState<RiderEarningsSummary | null>(null);
   const [guarantee, setGuarantee] = useState<RiderCommissionGuarantee | null>(null);
+  const [ratingTier, setRatingTier] = useState<RiderRatingTierProfile | null>(null);
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
 
   const [historyTrips, setHistoryTrips] = useState<RiderHistoryEntry[]>(() => {
@@ -165,12 +170,15 @@ export function RiderWalletScreen() {
 
       setLoading(false);
 
+      const effectiveRiderId = profileRes?.riderId || profileRes?.id || "";
       void Promise.all([
         fetchRiderEarningsSummary().catch(() => null),
         fetchRiderCommissionGuarantee().catch(() => null),
-      ]).then(([earningsRes, guaranteeRes]) => {
+        effectiveRiderId ? fetchRiderRatingTier(effectiveRiderId).catch(() => null) : Promise.resolve(null),
+      ]).then(([earningsRes, guaranteeRes, tierRes]) => {
         if (earningsRes) setEarnings(earningsRes);
         if (guaranteeRes) setGuarantee(guaranteeRes);
+        if (tierRes) setRatingTier(tierRes);
       });
 
       if (isRefresh) {
@@ -687,6 +695,45 @@ export function RiderWalletScreen() {
             </div>
           </div>
 
+          {/* Zomato Rating Tier & Quality Payout Status */}
+          {ratingTier && (
+            <div
+              className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 ${
+                ratingTier.holdWave0
+                  ? "bg-rose-50 border-rose-200"
+                  : ratingTier.perTripBonus > 0
+                  ? "bg-emerald-50 border-emerald-200"
+                  : "bg-white border-zinc-200/80"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck
+                  className={`size-5 shrink-0 ${
+                    ratingTier.holdWave0
+                      ? "text-rose-600"
+                      : ratingTier.perTripBonus > 0
+                      ? "text-emerald-700"
+                      : "text-zinc-600"
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-zinc-950 truncate">
+                    {ratingTier.ratingTier}
+                    {!ratingTier.isNewRating ? ` • ${Number(ratingTier.rating).toFixed(1)}★` : ` • ${t("New")}`}
+                  </p>
+                  <p className="text-[11px] text-zinc-600 truncate">
+                    {ratingTier.perks[0] || t("Complete 5+ trips to unlock Platinum/Gold perks")}
+                  </p>
+                </div>
+              </div>
+              {ratingTier.perTripBonus > 0 ? (
+                <span className="shrink-0 rounded-xl bg-emerald-600 px-2.5 py-1 font-mono text-[11px] font-extrabold text-white">
+                  +₹{ratingTier.perTripBonus}/{t("trip")}
+                </span>
+              ) : null}
+            </div>
+          )}
+
           {/* Daily Guarantee if active */}
           {guarantee && (
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center gap-3">
@@ -740,6 +787,18 @@ export function RiderWalletScreen() {
                   <span>{t("Quest & Bonus")}</span>
                   <span className="font-mono font-bold text-emerald-700">
                     +₹{Number(earnings?.breakdown?.questBonus ?? Math.round(todayEarned * 0.1)).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-zinc-600">
+                  <span>{t("5★ Quality Rating Bonus")}</span>
+                  <span className="font-mono font-bold text-emerald-700">
+                    +₹{Number(earnings?.breakdown?.qualityBonus ?? 0).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-zinc-600">
+                  <span>{t("Customer Tips (100% Yours)")}</span>
+                  <span className="font-mono font-bold text-emerald-700">
+                    +₹{Number(earnings?.breakdown?.tipAmount ?? 0).toLocaleString("en-IN")}
                   </span>
                 </div>
               </div>

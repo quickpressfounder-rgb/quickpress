@@ -1192,6 +1192,7 @@ class RiderAnalyticsRepository:
         distance_pay = sum(float(o.get("distanceBonus") or 0.0) for o in completed_orders)
         surge_bonus = sum(float(t.get("amount") or 0) for t in credits if "surge" in (t.get("title") or "").lower() or t.get("kind") == "surge")
         quest_bonus = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "incentive")
+        quality_bonus = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "quality_bonus")
         tips = sum(float(t.get("amount") or 0) for t in credits if t.get("kind") == "tip")
 
         trends = []
@@ -1232,6 +1233,7 @@ class RiderAnalyticsRepository:
                 "distancePay": round(distance_pay, 2),
                 "surgeBonus": round(surge_bonus, 2),
                 "questBonus": round(quest_bonus, 2),
+                "qualityBonus": round(quality_bonus, 2),
                 "tipAmount": round(tips, 2),
             },
             "trends": trends,

@@ -21,7 +21,6 @@ import {
   WifiOff,
   Shirt,
   Sparkles,
-  Star,
   Truck,
   WashingMachine,
   Wallet,
@@ -35,6 +34,7 @@ import { reorder } from "@/api/customer/history-api";
 import { getUnifiedStatusLabel } from "@/shared/types/order";
 
 import { FloatingCartBar } from "@/components/cart/FloatingCartBar";
+import { ZomatoRatingBadge } from "@/components/common/ZomatoRatingBadge";
 import { BottomNav } from "@/components/home/BottomNav";
 import { HomeSkeleton } from "@/components/home/HomeSkeleton";
 import { useHomeData } from "@/hooks/useHomeData";
@@ -751,15 +751,13 @@ function HomeScreen() {
                               <p className="truncate text-sm font-black tracking-tight text-foreground">
                                 {partner.name}
                               </p>
-                              <span className="flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-brand-dark">
-                                <Star className="size-3 fill-current" />
-                                {partner.rating}
-                                {partner.reviews && partner.reviews !== "0" ? (
-                                  <span className="text-[10px] font-medium text-muted-foreground">
-                                    ({partner.reviews})
-                                  </span>
-                                ) : null}
-                              </span>
+                              <ZomatoRatingBadge
+                                rating={partner.rating}
+                                reviewsCount={partner.reviewsCount}
+                                reviewsLabel={partner.reviews}
+                                isNewRating={partner.isNewRating}
+                                badgeTone={partner.badgeTone}
+                              />
                             </div>
 
                             <p className="mt-0.5 truncate text-xs font-medium text-muted-foreground">
