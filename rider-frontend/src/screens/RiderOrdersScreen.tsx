@@ -30,6 +30,7 @@ import {
 } from "../api/rider/rider-orders-api";
 import { useRiderContext } from "../context/RiderContext";
 import { useLanguage } from "../lib/i18n";
+import { getUnifiedStatusLabel } from "@/shared/types/order";
 import { subscribeRiderOffers, subscribeRiderOrders } from "../lib/rider-socket";
 import {
   playOrderAlertSound,
@@ -213,7 +214,7 @@ export function RiderOrdersScreen() {
           if (targetId) {
             fetchRiderOrder(targetId)
               .then((serverOrder: any) => {
-                const s = String(serverOrder?.status || serverOrder?.canonicalStatus || "").toLowerCase();
+                const s = String(serverOrder?.canonicalStatus || serverOrder?.status || "").toLowerCase();
                 const isFinished = ["delivered", "completed", "cancelled", "failed"].includes(s);
                 if (isFinished) {
                   localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
@@ -268,7 +269,7 @@ export function RiderOrdersScreen() {
       const serverOrders = await fetchRiderOrders();
       if (Array.isArray(serverOrders)) {
         for (const ord of serverOrders as any[]) {
-          const st = String(ord.status || ord.canonicalStatus || "").toLowerCase();
+          const st = String(ord.canonicalStatus || ord.status || "").toLowerCase();
           const id = String(ord.orderId || ord.id || ord._id || "");
           if (!id) continue;
           if (WAITING_STATUSES.has(st)) {
@@ -1197,7 +1198,7 @@ export function RiderOrdersScreen() {
                           #{w.orderCode}
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-extrabold uppercase tracking-wider">
-                          {t("AT STORE")}
+                          {t(getUnifiedStatusLabel(w.status, w.rawOrder?.canonicalStatus, w.rawOrder?.statusLabel))}
                         </span>
                       </div>
                       <p className="text-xs text-zinc-500 mt-0.5 truncate">
@@ -1260,9 +1261,8 @@ export function RiderOrdersScreen() {
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                  {t("Active Trip #{code}", {
-                    code: activeOrder.orderCode || activeOrder.orderId?.slice(-6)?.toUpperCase() || "",
-                  })}
+                  #{activeOrder.orderCode || activeOrder.orderId?.slice(-6)?.toUpperCase() || ""} ·{" "}
+                  {t(getUnifiedStatusLabel(activeOrder.status, activeOrder.canonicalStatus, activeOrder.statusLabel))}
                 </span>
                 <span className="text-sm font-extrabold text-zinc-950 tabular-nums">
                   ₹{Math.round(Number(activeOrder.fare || 45))}

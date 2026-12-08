@@ -471,12 +471,21 @@ async def broadcast_order_event(
     pricing = order.get("pricing") or {}
     items = order.get("items") or []
 
+    from app.services import order_lifecycle as lifecycle
+    raw_status = str(order.get("status") or "pending_partner_acceptance")
+    canonical_status = lifecycle.normalize_status(raw_status)
+    status_label = lifecycle.get_status_label(canonical_status)
+    zomato_stage = lifecycle.zomato_stage_for_status(canonical_status)
+
     order_summary = {
         "id": order_id,
         "orderId": order_id,
         "code": order.get("code") or order.get("order_code") or order_id,
-        "status": order.get("status") or "pending_partner_acceptance",
-        "stage": "new" if (order.get("status") or "pending_partner_acceptance") in ("placed", "pending_partner_acceptance", "new", "created") else order.get("status"),
+        "status": raw_status,
+        "canonicalStatus": canonical_status,
+        "statusLabel": status_label,
+        "zomatoStage": zomato_stage,
+        "stage": "new" if raw_status in ("placed", "pending_partner_acceptance", "new", "created") else canonical_status,
         "amount": float(
             order.get("payableAmount")
             or pricing.get("grandTotal")
@@ -506,7 +515,10 @@ async def broadcast_order_event(
         "orderId": order_id,
         "id": order_id,
         "code": order.get("code") or order.get("order_code") or order_id,
-        "status": order.get("status") or "pending_partner_acceptance",
+        "status": raw_status,
+        "canonicalStatus": canonical_status,
+        "statusLabel": status_label,
+        "zomatoStage": zomato_stage,
         "stage": order_summary["stage"],
         "partnerId": partner_id,
         "amount": order_summary["amount"],

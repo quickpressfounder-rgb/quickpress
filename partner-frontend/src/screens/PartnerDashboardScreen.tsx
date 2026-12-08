@@ -99,7 +99,9 @@ const STATUS_TO_LIVE: Record<string, LiveOrder["status"]> = {
   delivery_rider_assigned: "ready",
   delivery_rider_accepted: "ready",
   dispatch_otp_pending: "ready",
+  dispatch_otp_verified: "ready",
   out_for_delivery: "ready",
+  delivery_otp_pending: "ready",
   completed: "delivered",
   delivered: "delivered",
   cancelled: "cancelled",
@@ -551,7 +553,7 @@ export function PartnerDashboardScreen() {
       cancelled: 0,
     };
     for (const o of orders) {
-      const stageKey = (o.stage || (o as any).status || "").toLowerCase();
+      const stageKey = (o.canonicalStatus || (o as any).status || o.stage || "").toLowerCase();
       const mapped = STATUS_TO_LIVE[stageKey] || "pending";
       counts[mapped] = (counts[mapped] || 0) + 1;
     }
@@ -567,7 +569,7 @@ export function PartnerDashboardScreen() {
     let cancelled = 0;
 
     for (const o of orders) {
-      const s = ((o.stage || (o as any).status || "") as string).toLowerCase();
+      const s = ((o.canonicalStatus || (o as any).status || o.stage || "") as string).toLowerCase();
       if (s === "new" || s === "placed" || s === "pending" || s === "pending_partner_acceptance") {
         newOrders++;
       } else if (
@@ -585,13 +587,20 @@ export function PartnerDashboardScreen() {
         s === "pickup_rider_assigned"
       ) {
         processing++;
-      } else if (s === "ready" || s === "ready_for_delivery") {
+      } else if (
+        s === "ready" ||
+        s === "ready_for_delivery" ||
+        s === "delivery_rider_assigning" ||
+        s === "delivery_rider_assigned" ||
+        s === "delivery_rider_2_assigned" ||
+        s === "delivery_rider_accepted" ||
+        s === "dispatch_otp_pending"
+      ) {
         ready++;
       } else if (
+        s === "dispatch_otp_verified" ||
         s === "out_for_delivery" ||
-        s === "dispatch_otp_pending" ||
-        s === "delivery_rider_assigned" ||
-        s === "delivery_rider_accepted" ||
+        s === "delivery_otp_pending" ||
         s === "dispatch"
       ) {
         dispatched++;
@@ -640,17 +649,24 @@ export function PartnerDashboardScreen() {
       });
     } else if (selectedTab === "ready") {
       list = orders.filter((o) => {
-        const s = ((o.stage || (o as any).status || "") as string).toLowerCase();
-        return s === "ready" || s === "ready_for_delivery";
+        const s = ((o.canonicalStatus || (o as any).status || o.stage || "") as string).toLowerCase();
+        return (
+          s === "ready" ||
+          s === "ready_for_delivery" ||
+          s === "delivery_rider_assigning" ||
+          s === "delivery_rider_assigned" ||
+          s === "delivery_rider_2_assigned" ||
+          s === "delivery_rider_accepted" ||
+          s === "dispatch_otp_pending"
+        );
       });
     } else if (selectedTab === "dispatched") {
       list = orders.filter((o) => {
-        const s = ((o.stage || (o as any).status || "") as string).toLowerCase();
+        const s = ((o.canonicalStatus || (o as any).status || o.stage || "") as string).toLowerCase();
         return (
+          s === "dispatch_otp_verified" ||
           s === "out_for_delivery" ||
-          s === "dispatch_otp_pending" ||
-          s === "delivery_rider_assigned" ||
-          s === "delivery_rider_accepted" ||
+          s === "delivery_otp_pending" ||
           s === "dispatch"
         );
       });

@@ -62,7 +62,8 @@ import { usePartnerContext } from "../../context/PartnerContext";
 import { usePartnerOrders } from "../../context/PartnerOrdersContext";
 import { useOrderActionHandler } from "../../hooks/use-order-action-handler";
 import type { ManagedOrder } from "../../data/partner-orders-mock";
-import { STAGE_LABEL, formatOrderPlacedTime } from "../../data/partner-orders-mock";
+import { getPartnerOrderStatusLabel, formatOrderPlacedTime } from "../../data/partner-orders-mock";
+import { getZomatoStageForStatus } from "@/shared/types/order";
 import { OrderTimeline } from "../orders/OrderTimeline";
 import { QuickMerchantToolsBar } from "./QuickMerchantToolsBar";
 import {
@@ -83,6 +84,9 @@ function getStageTimelineIndex(stage: string): number {
     case "accepted":
     case "pickup_pending":
       return 1; // Accepted
+    case "picked":
+    case "picked_up":
+    case "in_transit_to_store":
     case "at_partner":
     case "pickup_rider_assigned":
     case "pickup_rider_accepted":
@@ -383,30 +387,21 @@ export function ZomatoHubView() {
     let cancelled = 0;
 
     for (const o of orders) {
-      const s = ((o.stage || (o as any).status || "") as string).toLowerCase();
+      const s = ((o.canonicalStatus || (o as any).status || o.stage || "") as string).toLowerCase();
       const isSched = Boolean((o as any).isScheduled || o.pickupTime?.toLowerCase().includes("tomorrow"));
+      const zStage = getZomatoStageForStatus(o.status || o.stage, o.canonicalStatus);
 
-      if (s === "cancelled" || s === "rejected" || s === "store_rejected" || s === "refunded" || Boolean(o.cancelReason)) {
+      if (zStage === "cancelled" || Boolean(o.cancelReason)) {
         cancelled++;
       } else if (isSched) {
         scheduled++;
-      } else if (
-        [
-          "new", "placed", "pending", "pending_partner_acceptance",
-          "accepted", "partner_accepted", "pickup_pending",
-          "pickup_driver_assigned", "pickup_rider_assigned", "pickup_rider_accepted",
-          "picked", "picked_up", "in_transit_to_store", "at_partner", "store_received",
-          "washing", "dry_cleaning", "ironing", "processing"
-        ].includes(s)
-      ) {
+      } else if (zStage === "preparing") {
         preparing++;
-      } else if (["ready", "ready_for_delivery", "dispatch_otp_pending"].includes(s)) {
+      } else if (zStage === "ready") {
         ready++;
-      } else if (
-        ["out_for_delivery", "delivery_assigned", "delivery_rider_assigned", "delivery_rider_accepted", "dispatch"].includes(s)
-      ) {
+      } else if (zStage === "out_for_delivery" || ["delivery_assigned", "dispatch"].includes(s)) {
         outForDelivery++;
-      } else if (["delivered", "completed"].includes(s)) {
+      } else if (zStage === "delivered" || s === "completed") {
         completed++;
       }
     }
@@ -423,35 +418,30 @@ export function ZomatoHubView() {
   // Orders displayed according to current stage tab & search
   const displayedOrders = useMemo(() => {
     let list = orders.filter((o) => {
-      const s = ((o.stage || (o as any).status || "") as string).toLowerCase();
+      const s = ((o.canonicalStatus || (o as any).status || o.stage || "") as string).toLowerCase();
       const isSched = Boolean((o as any).isScheduled || o.pickupTime?.toLowerCase().includes("tomorrow"));
+      const zStage = getZomatoStageForStatus(o.status || o.stage, o.canonicalStatus);
 
       if (activeStageTab === "scheduled") return isSched;
       if (isSched) return false;
 
       if (activeStageTab === "preparing") {
-        return [
-          "new", "placed", "pending", "pending_partner_acceptance",
-          "accepted", "partner_accepted", "pickup_pending",
-          "pickup_driver_assigned", "pickup_rider_assigned", "pickup_rider_accepted",
-          "picked", "picked_up", "in_transit_to_store", "at_partner", "store_received",
-          "washing", "dry_cleaning", "ironing", "processing"
-        ].includes(s);
+        return zStage === "preparing" && !Boolean(o.cancelReason);
       }
       if (activeStageTab === "ready") {
-        return ["ready", "ready_for_delivery", "dispatch_otp_pending"].includes(s);
+        return zStage === "ready" && !Boolean(o.cancelReason);
       }
       if (activeStageTab === "out_for_delivery") {
-        return ["out_for_delivery", "delivery_assigned", "delivery_rider_assigned", "delivery_rider_accepted", "dispatch"].includes(s);
+        return (zStage === "out_for_delivery" || ["delivery_assigned", "dispatch"].includes(s)) && !Boolean(o.cancelReason);
       }
       if (activeStageTab === "cancelled") {
-        return ["cancelled", "rejected", "store_rejected", "refunded"].includes(s) || Boolean(o.cancelReason);
+        return zStage === "cancelled" || Boolean(o.cancelReason);
       }
-      if (s === "cancelled" || s === "rejected" || s === "store_rejected" || s === "refunded" || Boolean(o.cancelReason)) {
+      if (zStage === "cancelled" || Boolean(o.cancelReason)) {
         return false;
       }
       if (activeStageTab === "completed") {
-        return ["delivered", "completed"].includes(s);
+        return zStage === "delivered" || s === "completed";
       }
       return true;
     });
@@ -876,7 +866,7 @@ export function ZomatoHubView() {
               </div>
             ) : (
               displayedOrders.map((order) => {
-                const stepIdx = getStageTimelineIndex(order.stage);
+                const stepIdx = getStageTimelineIndex(order.canonicalStatus || order.status || order.stage);
                 const isNew = order.stage === "new";
                 const placedInfo = formatOrderPlacedTime(
                   (order as any).placedAt || (order as any).placedAtRaw || order.placedAt
@@ -886,7 +876,7 @@ export function ZomatoHubView() {
                   rawCustomerName === "QuickPress Customer"
                     ? t("QuickPress Customer", "QuickPress Customer")
                     : rawCustomerName;
-                const stageLabelText = STAGE_LABEL[order.stage] || order.stage;
+                const stageLabelText = getPartnerOrderStatusLabel(order);
 
                 return (
                   <div
@@ -1855,8 +1845,8 @@ export function ZomatoHubView() {
                   </span>
                   <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[10px] font-black uppercase text-black border border-zinc-200">
                     {t(
-                      STAGE_LABEL[selectedManageOrder.stage] || selectedManageOrder.stage,
-                      STAGE_LABEL[selectedManageOrder.stage] || selectedManageOrder.stage
+                      getPartnerOrderStatusLabel(selectedManageOrder),
+                      getPartnerOrderStatusLabel(selectedManageOrder)
                     )}
                   </span>
                 </div>

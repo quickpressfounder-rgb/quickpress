@@ -90,7 +90,14 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
     trip.paymentType === "cod" ||
     String(trip.paymentMode || "").toLowerCase().includes("cash");
 
-  const currentStage = (trip.stage || trip.status || (trip as any).canonicalStatus || "en_route_pickup").toLowerCase();
+  const currentStage = (
+    (trip as any).canonicalStatus ||
+    trip.stage ||
+    trip.status ||
+    "en_route_pickup"
+  )
+    .toString()
+    .toLowerCase();
   const isCompleted =
     currentStage === "completed" ||
     currentStage === "delivered" ||
@@ -218,6 +225,7 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
         [
           "dispatch_otp_verified",
           "out_for_delivery",
+          "ready-for-delivery",
           "delivery_otp_pending",
           "completed",
           "delivered",
@@ -238,7 +246,10 @@ export const RiderOrderTimelineModal: React.FC<RiderOrderTimelineModalProps> = (
       otp: trip.deliveryOtp,
       otpLabel: t("Delivery OTP"),
       isDone: isCompleted,
-      isCurrent: currentStage === "out_for_delivery" || currentStage === "delivery_otp_pending",
+      isCurrent:
+        currentStage === "out_for_delivery" ||
+        currentStage === "ready-for-delivery" ||
+        currentStage === "delivery_otp_pending",
     },
   ];
 

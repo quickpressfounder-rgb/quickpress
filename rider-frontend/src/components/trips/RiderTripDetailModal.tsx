@@ -29,6 +29,7 @@ import {
 import { toast } from "sonner";
 import { triggerHaptic } from "../../lib/captain-audio";
 import { useLanguage } from "../../lib/i18n";
+import { getUnifiedStatusLabel, normalizeOrderStatus } from "@/shared/types/order";
 
 export interface TripDetailData {
   orderId: string;
@@ -98,51 +99,12 @@ export const RiderTripDetailModal: React.FC<RiderTripDetailModalProps> = ({
     (trip.paymentMode || "").toLowerCase().includes("cash");
   const codAmount = Number(trip.amount || netEarnings);
 
-  // Canonical status mapping
-  const CANONICAL_STATUS_LABELS: Record<string, string> = {
-    placed: "Placed",
-    pending_partner_acceptance: "Order Placed",
-    partner_accepted: "Store Accepted",
-    rider_searching: "Searching Captain",
-    rider_pickup_assigning: "Searching Captain",
-    pickup_rider_assigned: "Pickup Assigned",
-    rider_assigned: "Pickup Assigned",
-    rider_going_to_pickup: "Heading to Pickup",
-    pickup_rider_accepted: "Heading to Pickup",
-    rider_accepted: "Heading to Pickup",
-    pickup_otp_pending: "Pickup OTP Pending",
-    pickup_otp_verified: "Picked Up",
-    picked_up: "Picked Up",
-    in_transit_to_store: "Heading to Store",
-    at_store: "At Store",
-    at_partner: "At Store",
-    "at-partner": "At Store",
-    store_drop_confirmed: "Store Processing",
-    processing_started: "In Cleaning",
-    processing: "In Cleaning",
-    washing: "Washing",
-    ironing: "Ironing",
-    dry_cleaning: "Dry Cleaning",
-    ready: "Ready for Dispatch",
-    ready_for_delivery: "Ready for Dispatch",
-    completed: "Ready for Dispatch",
-    delivery_rider_assigned: "Delivery Assigned",
-    delivery_rider_accepted: "Delivery Accepted",
-    dispatch_otp_pending: "Store Handover OTP",
-    dispatch_otp_verified: "Out for Delivery",
-    out_for_delivery: "Out for Delivery",
-    delivery_otp_pending: "Delivery OTP Pending",
-    delivery_otp_verified: "Delivered",
-    delivered: "Delivered",
-    cancelled: "Cancelled",
-    refund_pending: "Refund Pending",
-    refunded: "Refunded",
-  };
-
-  const statusKey = String((trip as any).canonicalStatus || trip.status || "").toLowerCase().trim();
-  const statusDisplay = t(CANONICAL_STATUS_LABELS[statusKey] || trip.status || "Active Trip");
-  const isDelivered = statusKey === "delivered" || statusKey === "completed";
-  const isCancelled = statusKey === "cancelled" || statusKey === "refunded" || statusKey === "rejected";
+  const rawStatus = String((trip as any).canonicalStatus || trip.status || "").toLowerCase().trim();
+  const statusKey = normalizeOrderStatus(trip.status, (trip as any).canonicalStatus);
+  const unifiedLabel = getUnifiedStatusLabel(trip.status, (trip as any).canonicalStatus, (trip as any).statusLabel);
+  const statusDisplay = t(unifiedLabel || "Active Trip");
+  const isDelivered = statusKey === "delivered" || statusKey === "delivery_otp_verified" || rawStatus === "completed";
+  const isCancelled = ["cancelled", "rejected", "store_rejected", "refunded", "refund_pending", "pickup_failed", "payment_failed"].includes(statusKey);
 
   // Determine current active stop based on order state
   const isPickupLeg =

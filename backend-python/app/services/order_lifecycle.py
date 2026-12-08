@@ -253,12 +253,54 @@ STATUS_LABEL = {
     PROCESSING_HOLD: "Processing on hold",
     QUALITY_ISSUE: "Quality review pending",
     DELIVERED: "Delivered",
-    COMPLETED: "Completed",
+    COMPLETED: "Ready for delivery",
     CANCELLED: "Cancelled",
     PAYMENT_FAILED: "Payment failed",
     REFUND_PENDING: "Refund pending",
-    REFUNDED: "Refunded to customer",
+    REFUNDED: "Refunded",
 }
+
+
+def get_status_label(status: Any) -> str:
+    """Single canonical human-readable status badge label shared across Customer, Partner, and Rider."""
+    norm = normalize_status(status)
+    return (
+        STATUS_LABEL.get(norm)
+        or STATUS_LABEL.get(str(status or ""))
+        or str(norm or "Order placed").replace("_", " ").capitalize()
+    )
+
+
+def zomato_stage_for_status(status: Any) -> str:
+    """Map any canonical lifecycle status into the Zomato-style operational bucket."""
+    norm = normalize_status(status)
+    if norm in (CANCELLED, STORE_REJECTED, PICKUP_FAILED, CUSTOMER_UNAVAILABLE, PAYMENT_FAILED, REFUND_PENDING, REFUNDED):
+        return "cancelled"
+    if norm in (DELIVERED, DELIVERY_OTP_VERIFIED):
+        return "delivered"
+    if norm in (
+        OUT_FOR_DELIVERY,
+        DELIVERY_OTP_PENDING,
+        DISPATCH_OTP_VERIFIED,
+        DELIVERY_FAILED,
+        DELIVERY_RIDER_REASSIGNING,
+        DELIVERY_REASSIGNMENT_REQUIRED,
+    ):
+        return "out_for_delivery"
+    if norm in (
+        PACKED,
+        PROCESSING_COMPLETED,
+        READY_FOR_DELIVERY,
+        READY,
+        COMPLETED,
+        DELIVERY_RIDER_ASSIGNING,
+        DELIVERY_RIDER_ASSIGNED,
+        DELIVERY_RIDER_2_ASSIGNED,
+        DELIVERY_RIDER_ACCEPTED,
+        DISPATCH_OTP_PENDING,
+    ):
+        return "ready"
+    return "preparing"
 
 #: Audit-trail event name emitted for each status.
 EVENT_NAME = {
@@ -836,12 +878,12 @@ PARTNER_STATUS = {
     PARTNER_ACCEPTED: "accepted",
     RIDER_SEARCHING: "accepted",
     RIDER_PICKUP_ASSIGNING: "accepted",
-    PICKUP_RIDER_ASSIGNED: "accepted",
-    RIDER_ASSIGNED: "accepted",
-    RIDER_GOING_TO_PICKUP: "accepted",
-    PICKUP_RIDER_ACCEPTED: "accepted",
-    RIDER_ACCEPTED: "accepted",
-    PICKUP_OTP_PENDING: "accepted",
+    PICKUP_RIDER_ASSIGNED: "pickup_pending",
+    RIDER_ASSIGNED: "pickup_pending",
+    RIDER_GOING_TO_PICKUP: "pickup_pending",
+    PICKUP_RIDER_ACCEPTED: "pickup_pending",
+    RIDER_ACCEPTED: "pickup_pending",
+    PICKUP_OTP_PENDING: "pickup_pending",
     PICKUP_OTP_VERIFIED: "picked",
     PICKED_UP: "picked",
     IN_TRANSIT_TO_STORE: "picked",
@@ -1195,6 +1237,8 @@ def to_partner_order(order: Dict[str, Any]) -> Dict[str, Any]:
         "isNumberMasked": True,
         "status": PARTNER_STATUS.get(status, "new"),
         "canonicalStatus": status,
+        "statusLabel": get_status_label(status),
+        "zomatoStage": zomato_stage_for_status(status),
         "placedAt": order.get("createdAt") or order.get("placedAt") or "",
         "placedAtRaw": order.get("createdAt") or order.get("placedAt") or "",
         "createdAt": order.get("createdAt") or order.get("placedAt") or "",
@@ -1391,7 +1435,10 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         "code": order.get("code", "") or order.get("orderCode", ""),
         "taskType": "delivery" if status in (READY_FOR_DELIVERY, READY, OUT_FOR_DELIVERY, DELIVERY_OTP_PENDING, DELIVERED) else "pickup",
         "status": RIDER_STATUS.get(status, "assigned"),
+        "riderStage": "out_for_delivery" if status in (DISPATCH_OTP_VERIFIED, OUT_FOR_DELIVERY, DELIVERY_OTP_PENDING) else RIDER_STATUS.get(status, "assigned"),
         "canonicalStatus": status,
+        "statusLabel": get_status_label(status),
+        "zomatoStage": zomato_stage_for_status(status),
         "custody": order.get("custody", "customer"),
         "customerName": customer.get("name", "") or order.get("customerName", "") or "Customer",
         "customerPhone": mask_phone(customer.get("phone", "") or order.get("customerPhone", "") or ""),

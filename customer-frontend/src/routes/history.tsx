@@ -320,7 +320,7 @@ function HistoryScreen() {
                         className={`flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[0.68rem] font-bold tracking-tight ${meta.tone}`}
                       >
                         <StatusIcon className="size-3.5" />
-                        {meta.label}
+                        {order.status === "in-progress" && order.statusLabel ? order.statusLabel : meta.label}
                       </span>
                     </div>
 

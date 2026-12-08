@@ -2,14 +2,15 @@
  * Canonical Order view-model mappers & date formatting utilities.
  */
 
-import type {
-  Order,
-  OrderLifecycleStatus,
-  PartnerOrder,
-  PartnerOrderStatus,
-  RiderOrder,
-  RiderOrderStatus,
-  RiderTaskType,
+import { normalizeOrderStatus } from "@/shared/types/order";
+import {
+  type Order,
+  type OrderLifecycleStatus,
+  type PartnerOrder,
+  type PartnerOrderStatus,
+  type RiderOrder,
+  type RiderOrderStatus,
+  type RiderTaskType,
 } from "@/shared/types";
 
 /* ------------------------------ customer ------------------------------ */
@@ -21,7 +22,8 @@ export type CustomerOrderStage =
   | "in-cleaning"
   | "quality-check"
   | "out-for-delivery"
-  | "delivered";
+  | "delivered"
+  | "cancelled";
 
 export const CUSTOMER_STAGES: CustomerOrderStage[] = [
   "confirmed",
@@ -58,23 +60,29 @@ const CUSTOMER_STAGE_BY_STATUS: Record<string, CustomerOrderStage> = {
   processing_completed: "quality-check",
   ready_for_delivery: "quality-check",
   ready: "quality-check",
-  delivery_rider_assigned: "out-for-delivery",
-  delivery_rider_2_assigned: "out-for-delivery",
-  delivery_rider_reassigning: "out-for-delivery",
-  delivery_failed: "out-for-delivery",
-  delivery_rider_accepted: "out-for-delivery",
-  dispatch_otp_pending: "out-for-delivery",
+  delivery_rider_assigned: "quality-check",
+  delivery_rider_2_assigned: "quality-check",
+  delivery_rider_reassigning: "quality-check",
+  delivery_failed: "quality-check",
+  delivery_rider_accepted: "quality-check",
+  dispatch_otp_pending: "quality-check",
   dispatch_otp_verified: "out-for-delivery",
   out_for_delivery: "out-for-delivery",
   delivery_otp_pending: "out-for-delivery",
   delivery_otp_verified: "delivered",
   delivered: "delivered",
-  completed: "delivered",
-  cancelled: "confirmed",
+  completed: "quality-check",
+  cancelled: "cancelled",
+  store_rejected: "cancelled",
+  pickup_failed: "cancelled",
+  customer_unavailable: "cancelled",
+  payment_failed: "cancelled",
+  refund_pending: "cancelled",
+  refunded: "cancelled",
 };
 
 export function customerStage(order: Order): CustomerOrderStage {
-  const norm = String(order?.status || "").toLowerCase();
+  const norm = normalizeOrderStatus(order?.status, order?.canonicalStatus);
   return CUSTOMER_STAGE_BY_STATUS[norm] || "confirmed";
 }
 

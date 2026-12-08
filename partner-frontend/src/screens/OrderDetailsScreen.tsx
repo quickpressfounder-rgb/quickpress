@@ -44,6 +44,7 @@ import { OrderTimeline } from "../components/orders/OrderTimeline";
 import { PartnerReviewModal } from "../components/orders/PartnerReviewModal";
 import { PrewashDefectModal } from "../components/orders/PrewashDefectModal";
 import {
+  getPartnerOrderStatusLabel,
   STAGE_LABEL,
   formatOrderPlacedTime,
   type ManagedOrder,
@@ -368,6 +369,9 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
       return {
         ...fetchedOrder,
         stage: matchedOrder.stage,
+        status: matchedOrder.status ?? (fetchedOrder as any).status,
+        canonicalStatus: matchedOrder.canonicalStatus ?? (fetchedOrder as any).canonicalStatus,
+        statusLabel: matchedOrder.statusLabel ?? (fetchedOrder as any).statusLabel,
         cancelReason: matchedOrder.cancelReason ?? fetchedOrder.cancelReason,
         estimatedReadyAt: (matchedOrder as any).estimatedReadyAt ?? (fetchedOrder as any).estimatedReadyAt,
         prepTimeMinutes: (matchedOrder as any).prepTimeMinutes ?? (fetchedOrder as any).prepTimeMinutes,
@@ -379,7 +383,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   }, [fetchedOrder, matchedOrder]);
   const isScreenLoading = (isLoading && !order) || (fetchLoading && !order);
 
-  const rawStageLabel = order ? STAGE_LABEL[order.stage] || order.stage || "Active" : "";
+  const rawStageLabel = order ? getPartnerOrderStatusLabel(order) || STAGE_LABEL[order.stage] || order.stage || "Active" : "";
   const stageLabel = rawStageLabel ? t(rawStageLabel, rawStageLabel) : "";
   const placedInfo = formatOrderPlacedTime(
     (order as any)?.placedAt || (order as any)?.placedAtRaw || order?.placedAt

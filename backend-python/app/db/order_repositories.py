@@ -228,6 +228,10 @@ class OrderRepository:
         # Enrich SLA deadlines and remaining seconds
         deadlines = lifecycle.compute_order_deadlines(data)
         data.update(deadlines)
+        canonical_status = lifecycle.order_status(data)
+        data["canonicalStatus"] = canonical_status
+        data["statusLabel"] = lifecycle.get_status_label(canonical_status)
+        data["zomatoStage"] = lifecycle.zomato_stage_for_status(canonical_status)
         data["garmentDefects"] = data.get("garment_defects") or data.get("garmentDefects") or []
         data["hasDefectsReported"] = bool(data.get("hasDefectsReported") or data.get("garment_defects") or data.get("garmentDefects"))
 

@@ -68,6 +68,7 @@ type StageFilter =
   | "pickup_pending"
   | "processing"
   | "ready"
+  | "out_for_delivery"
   | "completed"
   | "cancelled";
 
@@ -77,7 +78,8 @@ const STAGE_PILLS: { id: StageFilter; label: string }[] = [
   { id: "pickup_pending", label: "Pickup" },
   { id: "processing", label: "Processing" },
   { id: "ready", label: "Ready" },
-  { id: "completed", label: "Completed" },
+  { id: "out_for_delivery", label: "Out for Delivery" },
+  { id: "completed", label: "Delivered" },
   { id: "cancelled", label: "Cancelled" },
 ];
 
@@ -91,6 +93,7 @@ const PROCESSING_STAGES = new Set<OrderStage>([
 
 function matchesStagePill(order: ManagedOrder, tab: StageFilter): boolean {
   if (tab === "processing") return PROCESSING_STAGES.has(order.stage);
+  if (tab === "pickup_pending") return order.stage === "pickup_pending" || order.stage === "picked";
   if (tab === "cancelled") return order.stage === "cancelled" || (order.stage as string) === "refunded";
   if (tab === "completed") return order.stage === "completed" || (order.stage as string) === "delivered";
   return order.stage === tab;
@@ -243,15 +246,17 @@ export function OrdersScreen() {
       pickup_pending: 0,
       processing: 0,
       ready: 0,
+      out_for_delivery: 0,
       completed: 0,
       cancelled: 0,
     };
     for (const order of orders) {
       if (order.stage === "new") counts.new += 1;
       else if (order.stage === "accepted") counts.accepted += 1;
-      else if (order.stage === "pickup_pending") counts.pickup_pending += 1;
+      else if (order.stage === "pickup_pending" || order.stage === "picked") counts.pickup_pending += 1;
       else if (PROCESSING_STAGES.has(order.stage)) counts.processing += 1;
       else if (order.stage === "ready") counts.ready += 1;
+      else if (order.stage === "out_for_delivery") counts.out_for_delivery += 1;
       else if (order.stage === "completed" || (order.stage as string) === "delivered") counts.completed += 1;
       else if (order.stage === "cancelled" || (order.stage as string) === "refunded") counts.cancelled += 1;
     }

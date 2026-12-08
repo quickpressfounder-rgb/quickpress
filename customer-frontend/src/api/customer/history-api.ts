@@ -11,7 +11,12 @@
  * and still renders (from the stale cache) when the device is offline.
  */
 
-import type { Order, OrderLifecycleStatus, ServiceEntity } from "@/shared/types";
+import {
+  type Order,
+  type OrderLifecycleStatus,
+  type ServiceEntity,
+} from "@/shared/types";
+import { getUnifiedStatusLabel, normalizeOrderStatus } from "@/shared/types/order";
 
 import { formatOrderDate, formatOrderTime } from "@/shared/utils/order-mappers";
 import { apiGetJson, apiPostJson } from "../core/transport";
@@ -49,6 +54,8 @@ export type OrderRecord = {
   placedAt: string;
   status: OrderStatus;
   lifecycleStatus: OrderLifecycleStatus;
+  statusLabel: string;
+  canonicalStatus: string;
   cancelledReason: string | null;
   total: number;
   items: OrderItem[];
@@ -98,6 +105,7 @@ function resolveServiceId(order: Order, services: ServiceEntity[]): string {
 }
 
 function toRecord(order: Order, services: ServiceEntity[]): OrderRecord {
+  const canonicalStatus = normalizeOrderStatus(order.status, order.canonicalStatus);
   return {
     id: order.code,
     orderId: order.id,
@@ -108,7 +116,9 @@ function toRecord(order: Order, services: ServiceEntity[]): OrderRecord {
     placedOn: `${formatOrderDate(order.createdAt)}, ${formatOrderTime(order.createdAt)}`,
     placedAt: order.createdAt,
     status: toStatus(order),
-    lifecycleStatus: order.status,
+    lifecycleStatus: canonicalStatus as OrderLifecycleStatus,
+    canonicalStatus,
+    statusLabel: getUnifiedStatusLabel(order.status, order.canonicalStatus, order.statusLabel),
     cancelledReason: order.cancelledReason ?? null,
     total: order.totals.grandTotal,
     items: order.items.map((item) => ({ name: item.name, qty: item.qty, price: item.price })),

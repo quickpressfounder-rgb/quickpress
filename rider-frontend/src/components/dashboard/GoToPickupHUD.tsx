@@ -180,7 +180,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   // Two-Leg State Machine: "pickup_to_store" (Leg 1) vs "store_to_customer" (Leg 2)
   const [currentLeg, setCurrentLeg] = useState<"pickup_to_store" | "store_to_customer">(() => {
     if (safeOrder.currentLeg) return safeOrder.currentLeg;
-    const s = String(order.status || "").toLowerCase();
+    const s = String((order as any).canonicalStatus || order.status || "").toLowerCase();
     if (
       s === "at_partner" ||
       s === "at-partner" ||
@@ -205,8 +205,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const isPickupRide = currentLeg === "pickup_to_store" && !isStorePickupForDelivery;
 
   const [isInAppNavActive, setIsInAppNavActive] = useState<boolean>(() => {
-    const s = String(order.status || "").toLowerCase();
-    return s === "out_for_delivery" || s === "in_trip" || s === "picked_up";
+    const s = String((order as any).canonicalStatus || order.status || "").toLowerCase();
+    return s === "out_for_delivery" || s === "ready-for-delivery" || s === "in_trip" || s === "picked_up";
   });
   const [customerDeliveryOtpDigits, setCustomerDeliveryOtpDigits] = useState<string[]>(["", "", "", ""]);
   // Initial doorstep pieces calculation
@@ -315,7 +315,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     ) {
       return savedStage;
     }
-    const s = String(order.status || "").toLowerCase();
+    const s = String((order as any).canonicalStatus || order.status || "").toLowerCase();
     if (s === "delivery_reassignment_required") return "handover_waiting";
     if (s === "ready_for_delivery" || s === "ready") {
       return "ready_pickup_store";
@@ -684,7 +684,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       try {
         const liveOrder = await fetchRiderOrder(targetId);
         if (!isMounted) return;
-        const s = String(liveOrder?.status || (liveOrder as any)?.canonicalStatus || "").toLowerCase();
+        const s = String((liveOrder as any)?.canonicalStatus || liveOrder?.status || "").toLowerCase();
         if (["delivered", "completed", "cancelled", "failed"].includes(s)) {
           try {
             localStorage.removeItem("qp_active_rider_order");

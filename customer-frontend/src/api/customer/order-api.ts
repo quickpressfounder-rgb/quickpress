@@ -188,7 +188,8 @@ function toSummary(order: Order): OrderSummary {
 }
 
 export function toTracking(order: Order): TrackingData {
-  const stageIndex = TIMELINE_INDEX_BY_STATUS[order?.status] ?? 0;
+  const normStatus = normalizeOrderStatus(order?.status, order?.canonicalStatus);
+  const stageIndex = TIMELINE_INDEX_BY_STATUS[normStatus] ?? 0;
   const eta = ETA_COPY[stageIndex] ?? ETA_COPY[0]!;
   const partnerName = order?.partner?.name || (order as any)?.storeName || "QuickPress Partner";
   const partnerImage =
@@ -205,7 +206,7 @@ export function toTracking(order: Order): TrackingData {
     storeName: partnerName,
     storeImage: partnerImage,
     address: addressLine,
-    liveNote: order?.status === "cancelled" ? "This order was cancelled." : eta.note,
+    liveNote: normStatus === "cancelled" ? "This order was cancelled." : eta.note,
     rider: {
       ...(order?.rider?.id ? { id: String(order.rider.id) } : {}),
       name: order?.rider?.name ?? "Assigning rider",
@@ -263,7 +264,12 @@ export async function cancelOrder(orderId: string, reason = ""): Promise<{ ok: t
  * Order Success keeps rendering exactly as before.
  * ====================================================================== */
 
-import { ORDER_STATUS_LABEL } from "@/shared/types/order";
+import {
+  getUnifiedStatusLabel,
+  getZomatoStageForStatus,
+  normalizeOrderStatus,
+  type ZomatoOperationalStage,
+} from "@/shared/types/order";
 
 import { readScopedCache, readStaleScopedCache, writeScopedCache } from "./api/cache";
 import { formatOrderDate as fmtDate, formatOrderTime as fmtTime } from "@/shared/utils/order-mappers";
@@ -393,14 +399,21 @@ const TIMELINE_COPY: Record<
 const TIMELINE_INDEX_BY_STATUS: Record<string, number> = {
   placed: 0,
   pending_partner_acceptance: 0,
+  pending: 0,
+  new: 0,
   partner_accepted: 1,
+  accepted: 1,
   rider_searching: 1,
+  rider_pickup_assigning: 1,
   pickup_rider_assigned: 2,
   rider_assigned: 2,
+  rider_going_to_pickup: 3,
   pickup_rider_accepted: 3,
   rider_accepted: 3,
   pickup_otp_pending: 4,
+  pickup_otp_verified: 5,
   picked_up: 5,
+  in_transit_to_store: 5,
   at_partner: 5,
   "at-partner": 5,
   at_store: 5,
@@ -409,32 +422,48 @@ const TIMELINE_INDEX_BY_STATUS: Record<string, number> = {
   store_drop_confirmed: 5,
   processing: 6,
   processing_started: 6,
-  ironing: 6,
+  sorting: 6,
   washing: 6,
+  drying: 6,
   dry_cleaning: 6,
+  ironing: 6,
+  quality_check: 7,
+  packed: 7,
+  processing_completed: 7,
   ready_for_delivery: 7,
   ready: 7,
   completed: 7,
+  delivery_rider_assigning: 8,
   delivery_rider_assigned: 8,
+  delivery_rider_2_assigned: 8,
   delivery_rider_accepted: 9,
   dispatch_otp_pending: 9,
+  dispatch_otp_verified: 10,
   out_for_delivery: 10,
   delivery_otp_pending: 11,
+  delivery_otp_verified: 12,
   delivered: 12,
   cancelled: 0,
+  store_rejected: 0,
+  pickup_failed: 0,
+  customer_unavailable: 0,
+  payment_failed: 0,
+  refund_pending: 0,
+  refunded: 0,
 };
 
 /** Customers can only cancel until the rider has collected the laundry. */
 export function isCancellable(status: OrderLifecycleStatus | string): boolean {
+  const norm = normalizeOrderStatus(status);
   return (
-    status === "placed" ||
-    status === "pending_partner_acceptance" ||
-    status === "partner_accepted" ||
-    status === "pickup_rider_assigned" ||
-    status === "rider_assigned" ||
-    status === "pickup_rider_accepted" ||
-    status === "rider_accepted" ||
-    status === "pickup_otp_pending"
+    norm === "placed" ||
+    norm === "partner_accepted" ||
+    norm === "rider_searching" ||
+    norm === "rider_pickup_assigning" ||
+    norm === "pickup_rider_assigned" ||
+    norm === "rider_going_to_pickup" ||
+    norm === "pickup_rider_accepted" ||
+    norm === "pickup_otp_pending"
   );
 }
 
@@ -475,7 +504,9 @@ export type OrderDetail = {
   /** Human readable order number, e.g. QP1041. */
   code: string;
   status: OrderLifecycleStatus;
+  canonicalStatus: string;
   statusLabel: string;
+  zomatoStage: ZomatoOperationalStage;
   placedAt: string;
   partner: {
     id: string;
@@ -530,8 +561,9 @@ export type OrderDetail = {
 };
 
 export function toOrderDetail(order: Order): OrderDetail {
-  const stageIndex = TIMELINE_INDEX_BY_STATUS[order?.status] ?? 0;
-  const cancelled = order?.status === "cancelled";
+  const canonicalStatus = normalizeOrderStatus(order?.status, (order as any)?.canonicalStatus);
+  const stageIndex = TIMELINE_INDEX_BY_STATUS[canonicalStatus] ?? 0;
+  const cancelled = ["cancelled", "store_rejected", "pickup_failed", "customer_unavailable", "payment_failed", "refund_pending", "refunded"].includes(canonicalStatus);
   const rider = order?.rider ?? null;
   const partner = order?.partner ?? (order as any)?.store ?? {};
   const address = order?.address ?? { label: "Home", line: "Doorstep Delivery", city: "", phone: "" };
@@ -543,8 +575,10 @@ export function toOrderDetail(order: Order): OrderDetail {
   return {
     id: String(order?.id || ""),
     code: String(order?.code || order?.id || ""),
-    status: order?.status || "pending",
-    statusLabel: ORDER_STATUS_LABEL[order?.status] ?? "Order placed",
+    status: canonicalStatus as OrderLifecycleStatus,
+    canonicalStatus,
+    statusLabel: getUnifiedStatusLabel(order?.status, (order as any)?.canonicalStatus, (order as any)?.statusLabel),
+    zomatoStage: getZomatoStageForStatus(order?.status, (order as any)?.canonicalStatus),
     placedAt: order?.createdAt ? `${fmtDate(order.createdAt)}, ${fmtTime(order.createdAt)}` : "Recently",
     partner: (() => {
       const pLatRaw = (partner as any)?.latitude ?? (partner as any)?.lat;

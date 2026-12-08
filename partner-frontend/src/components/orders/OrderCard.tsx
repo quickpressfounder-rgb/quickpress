@@ -21,7 +21,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
-  STAGE_LABEL,
+  getPartnerOrderStatusLabel,
   STAGE_TONE,
   formatOrderPlacedTime,
   type ManagedOrder,
@@ -56,9 +56,9 @@ const PAYMENT_LABEL: Record<PaymentStatus, string> = {
 
 export const OrderStatusBadge = React.memo(function OrderStatusBadge({ order }: { order: ManagedOrder }) {
   const { t } = useLanguage();
-  const stage = order?.stage || "new";
-  const tone = STAGE_TONE[stage] || "bg-primary/15 text-brand-dark";
-  const label = STAGE_LABEL[stage] || stage || "Active";
+  const toneKey = (order?.canonicalStatus || order?.stage || "new").toLowerCase();
+  const tone = STAGE_TONE[toneKey] || STAGE_TONE[order?.stage || "new"] || "bg-primary/15 text-brand-dark";
+  const label = getPartnerOrderStatusLabel(order);
   return (
     <span
       className={`shrink-0 rounded-full px-2.5 py-1 text-[0.62rem] font-bold uppercase tracking-wider transition-colors duration-500 ${tone}`}
@@ -304,20 +304,8 @@ export const OrderCard = React.memo(function OrderCard({
           }`}
         >
           {isCancelled
-            ? t("CANCELLED", "CANCELLED")
-            : isNew
-            ? t("INCOMING", "INCOMING")
-            : isAccepted
-            ? t("CONFIRMED", "CONFIRMED")
-            : isProcessing
-            ? t("PREPARING", "PREPARING")
-            : isReady
-            ? t("READY", "READY")
-            : isOutForDelivery
-            ? t("DISPATCHED", "DISPATCHED")
-            : isDelivered
-            ? t("DELIVERED", "DELIVERED")
-            : t(STAGE_LABEL[order.stage]?.toUpperCase() || "ACTIVE", STAGE_LABEL[order.stage]?.toUpperCase() || "ACTIVE")}
+            ? t("Cancelled", "Cancelled")
+            : t(getPartnerOrderStatusLabel(order), getPartnerOrderStatusLabel(order))}
         </span>
 
         <span className="text-xs font-bold text-[#0284c7]">

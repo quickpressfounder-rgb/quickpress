@@ -146,6 +146,9 @@ class OrderResponse(BaseModel):
     id: str = ""
     code: str = ""
     status: OrderStatus = "pending_partner_acceptance"
+    canonicalStatus: str = ""
+    statusLabel: str = ""
+    zomatoStage: str = ""
     createdAt: str = ""
     updatedAt: str = ""
     customer: OrderParty = OrderParty()

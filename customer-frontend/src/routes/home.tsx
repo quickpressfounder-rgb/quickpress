@@ -32,6 +32,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { onNotificationsChanged } from "@/api/customer/notifications-api";
 import { reorder } from "@/api/customer/history-api";
+import { getUnifiedStatusLabel } from "@/shared/types/order";
 
 import { FloatingCartBar } from "@/components/cart/FloatingCartBar";
 import { BottomNav } from "@/components/home/BottomNav";
@@ -894,7 +895,7 @@ function HomeScreen() {
                                       : "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
                                 }`}
                             >
-                              {order.status}
+                              {getUnifiedStatusLabel(order.status, (order as any).canonicalStatus, (order as any).statusLabel)}
                             </span>
                           </div>
                           <div className="mt-4 flex items-center gap-2">

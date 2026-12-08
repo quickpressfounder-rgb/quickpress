@@ -10,17 +10,25 @@
  */
 
 import type { GarmentDefect } from "@/shared/types/partner";
+import {
+  getUnifiedStatusLabel,
+  normalizeOrderStatus,
+  ORDER_STATUS_LABEL,
+  type ZomatoOperationalStage,
+} from "@/shared/types/order";
 
 export type OrderStage =
   | "new"
   | "accepted"
   | "pickup_pending"
+  | "picked"
   | "at_partner"
   | "processing"
   | "washing"
   | "dry_cleaning"
   | "ironing"
   | "ready"
+  | "out_for_delivery"
   | "completed"
   | "cancelled"
   | "refunded";
@@ -50,6 +58,9 @@ export type ManagedOrder = {
   code: string;
   stage: OrderStage;
   status?: string;
+  canonicalStatus?: string;
+  statusLabel?: string;
+  zomatoStage?: ZomatoOperationalStage;
   refundStatus?: string;
   estimatedReadyAt?: string;
   prepTimeMinutes?: number;
@@ -111,38 +122,51 @@ export const ORDER_TABS: { id: OrderStage; label: string; short: string }[] = [
   { id: "new", label: "New Orders", short: "New" },
   { id: "accepted", label: "Accepted", short: "Accepted" },
   { id: "pickup_pending", label: "Pickup Pending", short: "Pickup" },
+  { id: "picked", label: "Picked Up", short: "Picked" },
   { id: "processing", label: "Processing", short: "Processing" },
   { id: "ready", label: "Ready for Delivery", short: "Ready" },
-  { id: "completed", label: "Completed", short: "Done" },
+  { id: "out_for_delivery", label: "Out for Delivery", short: "Out" },
+  { id: "completed", label: "Delivered", short: "Done" },
   { id: "cancelled", label: "Cancelled", short: "Cancelled" },
   { id: "refunded", label: "Refunded", short: "Refunded" },
 ];
 
 export const STAGE_LABEL: Record<string, string> = {
-  new: "New",
-  placed: "Placed",
-  accepted: "Accepted",
-  pickup_pending: "Pickup Pending",
-  pickup_rider_assigned: "Pickup Rider Assigned",
-  pickup_rider_accepted: "Pickup Rider Accepted",
-  picked: "Picked Up",
-  picked_up: "Picked Up",
-  at_partner: "Laundry at Store",
-  processing: "Processing",
-  washing: "Processing",
-  dry_cleaning: "Processing",
-  ironing: "Processing",
-  ready: "Ready for Delivery",
-  ready_for_delivery: "Ready for Delivery",
-  delivery_rider_assigned: "Delivery Rider Assigned",
-  delivery_rider_accepted: "Delivery Rider Accepted",
-  dispatch_otp_pending: "Dispatch OTP Pending",
-  out_for_delivery: "Out for Delivery",
-  completed: "Completed",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-  refunded: "Refunded",
+  ...ORDER_STATUS_LABEL,
+  new: ORDER_STATUS_LABEL["placed"] || "Order placed",
+  placed: ORDER_STATUS_LABEL["placed"] || "Order placed",
+  accepted: ORDER_STATUS_LABEL["partner_accepted"] || "Partner accepted",
+  pickup_pending: ORDER_STATUS_LABEL["pickup_pending"] || "Waiting for pickup",
+  pickup_rider_assigned: ORDER_STATUS_LABEL["pickup_rider_assigned"] || "Pickup rider assigned",
+  pickup_rider_accepted: ORDER_STATUS_LABEL["pickup_rider_accepted"] || "Pickup rider accepted",
+  picked: ORDER_STATUS_LABEL["picked_up"] || "Picked up",
+  picked_up: ORDER_STATUS_LABEL["picked_up"] || "Picked up",
+  at_partner: ORDER_STATUS_LABEL["at_store"] || "Reached store",
+  processing: ORDER_STATUS_LABEL["processing"] || "In cleaning",
+  washing: ORDER_STATUS_LABEL["washing"] || "Washing & deep clean",
+  dry_cleaning: ORDER_STATUS_LABEL["dry_cleaning"] || "Dry cleaning fabric care",
+  ironing: ORDER_STATUS_LABEL["ironing"] || "Steam ironing & pressing",
+  ready: ORDER_STATUS_LABEL["ready_for_delivery"] || "Ready for delivery",
+  ready_for_delivery: ORDER_STATUS_LABEL["ready_for_delivery"] || "Ready for delivery",
+  delivery_rider_assigned: ORDER_STATUS_LABEL["delivery_rider_assigned"] || "Delivery rider assigned",
+  delivery_rider_accepted: ORDER_STATUS_LABEL["delivery_rider_accepted"] || "Delivery rider accepted",
+  dispatch_otp_pending: ORDER_STATUS_LABEL["dispatch_otp_pending"] || "Store dispatch OTP verification",
+  out_for_delivery: ORDER_STATUS_LABEL["out_for_delivery"] || "Out for delivery",
+  completed: ORDER_STATUS_LABEL["delivered"] || "Delivered",
+  delivered: ORDER_STATUS_LABEL["delivered"] || "Delivered",
+  cancelled: ORDER_STATUS_LABEL["cancelled"] || "Cancelled",
+  refunded: ORDER_STATUS_LABEL["refunded"] || "Refunded",
 };
+
+export function getPartnerOrderStatusLabel(order?: Partial<ManagedOrder> | null): string {
+  if (!order) return "Order placed";
+  if (order.statusLabel && order.statusLabel.trim()) return order.statusLabel.trim();
+  const canonical = normalizeOrderStatus(order.status || order.stage, order.canonicalStatus);
+  if (order.canonicalStatus || (order.status && ORDER_STATUS_LABEL[order.status.toLowerCase()])) {
+    return getUnifiedStatusLabel(order.status, order.canonicalStatus, order.statusLabel);
+  }
+  return STAGE_LABEL[order.stage || canonical] || STAGE_LABEL[canonical] || "Active";
+}
 
 export const STAGE_TONE: Record<string, string> = {
   new: "bg-primary/15 text-brand-dark",
@@ -185,24 +209,46 @@ export const TIMELINE_STEPS = [
 export const STAGE_TIMELINE_INDEX: Record<string, number> = {
   new: 0,
   placed: 0,
+  pending_partner_acceptance: 0,
   accepted: 1,
+  partner_accepted: 1,
+  rider_searching: 1,
+  rider_pickup_assigning: 1,
   pickup_rider_assigned: 2,
+  rider_assigned: 2,
+  rider_going_to_pickup: 2,
   pickup_rider_accepted: 2,
+  rider_accepted: 2,
+  pickup_otp_pending: 2,
   pickup_pending: 2,
   picked: 3,
   picked_up: 3,
+  pickup_otp_verified: 3,
+  in_transit_to_store: 3,
   at_partner: 3,
+  at_store: 3,
+  store_drop_confirmed: 3,
   processing: 4,
+  processing_started: 4,
+  sorting: 4,
   washing: 4,
+  drying: 4,
   dry_cleaning: 4,
   ironing: 4,
+  quality_check: 4,
   ready: 5,
+  packed: 5,
+  processing_completed: 5,
   ready_for_delivery: 5,
+  delivery_rider_assigning: 6,
   delivery_rider_assigned: 6,
+  delivery_rider_2_assigned: 6,
   delivery_rider_accepted: 7,
   dispatch_otp_pending: 7,
+  dispatch_otp_verified: 8,
   out_for_delivery: 8,
   delivery_otp_pending: 8,
+  delivery_otp_verified: 9,
   completed: 9,
   delivered: 9,
   cancelled: 0,
@@ -265,7 +311,7 @@ export function formatOrderPlacedTime(placedAt?: string): { time: string; date: 
 
 export function isOrderMatchingTab(order: ManagedOrder, tab: PartnerOrderFilterTab): boolean {
   const stage = String(order.stage || "").toLowerCase().trim();
-  const rawStatus = String((order as any).status || "").toLowerCase().trim();
+  const rawStatus = String((order as any).canonicalStatus || (order as any).status || "").toLowerCase().trim();
   const cancelReason = String(order.cancelReason || (order as any).cancelledReason || "").toLowerCase();
 
   const isRefunded =

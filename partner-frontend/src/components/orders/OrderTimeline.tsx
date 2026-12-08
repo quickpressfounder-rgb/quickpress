@@ -93,8 +93,8 @@ export function OrderTimeline({
   stage?: string;
 }) {
   const { t } = useLanguage();
-  const currentStage = (order?.stage || propStage || "new") as string;
-  const activeIndex = STAGE_TIMELINE_INDEX[currentStage] ?? 0;
+  const currentStage = (order?.canonicalStatus || order?.status || order?.stage || propStage || "new").toLowerCase();
+  const activeIndex = STAGE_TIMELINE_INDEX[currentStage] ?? STAGE_TIMELINE_INDEX[order?.stage || ""] ?? 0;
   const timelineList = order?.timeline || propTimeline || [];
 
   const cancelledTimelineEntry = timelineList.find((entry) =>

@@ -15,6 +15,11 @@ import {
 import { toast } from "sonner";
 
 import { HIGH_VALUE_THRESHOLD, type ManagedOrder, type OrderStage } from "../data/partner-orders-mock";
+import {
+  getUnifiedStatusLabel,
+  getZomatoStageForStatus,
+  normalizeOrderStatus,
+} from "@/shared/types/order";
 import { rebindPartnerSocket, subscribePartnerOrders } from "@/lib/partner-socket";
 import { hasActiveSessionToken } from "@/api/core/session-store";
 
@@ -164,17 +169,24 @@ export function sortOrders(list: ManagedOrder[], sort: OrderSortId) {
 const STATUS_TO_STAGE: Record<string, OrderStage> = {
   placed: "new",
   pending_partner_acceptance: "new",
+  pending: "new",
   new: "new",
   accepted: "accepted",
   partner_accepted: "accepted",
-  pickup_rider_assigned: "accepted",
-  rider_assigned: "accepted",
-  pickup_rider_accepted: "accepted",
-  rider_accepted: "accepted",
-  arrived_pickup: "pickup_pending",
-  picked: "pickup_pending",
-  picked_up: "pickup_pending",
-  in_transit_to_store: "pickup_pending",
+  rider_searching: "accepted",
+  rider_pickup_assigning: "accepted",
+  pickup_rider_assigned: "pickup_pending",
+  rider_assigned: "pickup_pending",
+  rider_going_to_pickup: "pickup_pending",
+  pickup_rider_accepted: "pickup_pending",
+  rider_accepted: "pickup_pending",
+  pickup_otp_pending: "pickup_pending",
+  pickup_pending: "pickup_pending",
+  arrived_pickup: "picked",
+  pickup_otp_verified: "picked",
+  picked: "picked",
+  picked_up: "picked",
+  in_transit_to_store: "picked",
   at_partner: "at_partner",
   "at-partner": "at_partner",
   at_store: "at_partner",
@@ -183,24 +195,42 @@ const STATUS_TO_STAGE: Record<string, OrderStage> = {
   store_drop_confirmed: "at_partner",
   processing_started: "washing",
   processing: "washing",
+  sorting: "washing",
   washing: "washing",
+  drying: "washing",
   ironing: "ironing",
   dry_cleaning: "dry_cleaning",
+  quality_check: "processing",
+  packed: "ready",
+  processing_completed: "ready",
   ready: "ready",
   ready_for_delivery: "ready",
+  delivery_rider_assigning: "ready",
   delivery_rider_assigned: "ready",
+  delivery_rider_2_assigned: "ready",
   delivery_rider_accepted: "ready",
-  out_for_delivery: "ready",
-  completed: "completed",
+  dispatch_otp_pending: "ready",
+  dispatch_otp_verified: "out_for_delivery",
+  out_for_delivery: "out_for_delivery",
+  delivery_otp_pending: "out_for_delivery",
+  delivery_failed: "out_for_delivery",
+  delivery_rider_reassigning: "out_for_delivery",
+  delivery_reassignment_required: "out_for_delivery",
+  delivery_otp_verified: "completed",
+  completed: "ready",
   delivered: "completed",
   cancelled: "cancelled",
   expired: "cancelled",
   no_rider_found: "cancelled",
   rejected: "cancelled",
   store_rejected: "cancelled",
+  pickup_failed: "cancelled",
+  customer_unavailable: "cancelled",
+  payment_failed: "cancelled",
   cancelled_by_customer: "cancelled",
   cancelled_by_partner: "cancelled",
   cancelled_by_admin: "cancelled",
+  refund_pending: "refunded",
   refunded: "refunded",
   refund_completed: "refunded",
   refund_processed: "refunded",
@@ -210,7 +240,7 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
   const timeline = Array.isArray(order?.timeline) ? order.timeline : [];
   const items = Array.isArray(order?.items) ? order.items : [];
   const cancelledEntry = timeline.find((entry: any) => /reject|cancel/i.test(entry.label));
-  const rawStatus = String(order?.status || order?.stage || "new").toLowerCase().trim();
+  const rawStatus = String(order?.canonicalStatus || order?.status || order?.stage || "new").toLowerCase().trim();
   const isCancelledByMeta = Boolean(
     order?.autoCancelled ||
     order?.cancelledBy ||
@@ -221,6 +251,9 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
     order?.paymentStatus === "refunded"
   );
   const effectiveStatus = (rawStatus === "cancelled" || isCancelledByMeta) ? "cancelled" : rawStatus;
+  const canonicalStatus = normalizeOrderStatus(rawStatus, isCancelledByMeta ? "cancelled" : order?.canonicalStatus);
+  const statusLabel = getUnifiedStatusLabel(rawStatus, canonicalStatus, order?.statusLabel);
+  const zomatoStage = order?.zomatoStage || getZomatoStageForStatus(rawStatus, canonicalStatus);
 
   const isAcceptedByMeta = Boolean(
     order?.partnerAccepted ||
@@ -268,6 +301,10 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
     id: idStr,
     code: codeStr,
     stage,
+    status: effectiveStatus,
+    canonicalStatus,
+    statusLabel,
+    zomatoStage,
     customerName: custName,
     customerRating: 5.0,
     customerPhone: custPhone,
@@ -324,7 +361,6 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
     processingEstimateMinutes: Number(order?.processingEstimateMinutes) || 120,
     riderHandoverInitiated: Boolean(order?.riderHandoverInitiated || effectiveStatus === "at_partner" || effectiveStatus === "at_store" || effectiveStatus === "store_received"),
     partnerAccepted: Boolean(order?.partnerAccepted || isAcceptedByMeta),
-    status: effectiveStatus,
   } as any;
 }
 
@@ -1056,12 +1092,14 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       new: 0,
       accepted: 0,
       pickup_pending: 0,
+      picked: 0,
       at_partner: 0,
       processing: 0,
       washing: 0,
       dry_cleaning: 0,
       ironing: 0,
       ready: 0,
+      out_for_delivery: 0,
       completed: 0,
       cancelled: 0,
       refunded: 0,
