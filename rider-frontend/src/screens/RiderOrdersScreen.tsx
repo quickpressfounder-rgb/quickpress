@@ -90,6 +90,10 @@ export interface OrderOfferItem {
   expressRiderSharePercent?: number;
   isMissed?: boolean;
   missedReason?: string;
+  wave?: number;
+  proximityTier?: string;
+  proximityBadge?: string;
+  city?: string;
 }
 
 const ACTIVE_ORDER_STORAGE_KEY = "qp_active_rider_order";
@@ -400,8 +404,8 @@ export function RiderOrdersScreen() {
             pickupAddress: r.pickupAddress || r.pickupLocation?.address || "Pickup Address",
             dropTitle: r.dropTitle || r.dropName || (r.rideType === "delivery" ? (r.customerName || "Customer Delivery") : (r.partnerName || "Partner Store")),
             dropAddress: r.dropAddress || r.dropLocation?.address || "Delivery Address",
-            pickupDistanceKm: r.distanceKm ? Number((r.distanceKm * 0.3).toFixed(1)) : 0.5,
-            dropDistanceKm: r.distanceKm ? Number(r.distanceKm) : 2.5,
+            pickupDistanceKm: Number(r.pickupDistanceKm ?? r.distanceKm ?? 0.8),
+            dropDistanceKm: Number(r.dropDistanceKm ?? r.distanceKm ?? 2.5),
             fare: Number(r.estimatedEarning || r.fare || 45),
             amount: Number(r.amount || r.total_amount || 0),
             paymentMode: r.paymentMode || r.payment_method || "cod",
@@ -426,6 +430,10 @@ export function RiderOrdersScreen() {
             expressFee: (r.isExpress || r.express || r.rideDoc?.isExpress) ? Number(r.expressFee ?? r.rideDoc?.expressFee ?? 0) : 0,
             riderExpressBonus: (r.isExpress || r.express || r.rideDoc?.isExpress) ? Number(r.riderExpressBonus ?? r.rideDoc?.riderExpressBonus ?? 0) : 0,
             expressRiderSharePercent: Number(r.expressRiderSharePercent || 80),
+            wave: typeof r.wave === "number" ? r.wave : undefined,
+            proximityTier: r.proximityTier || undefined,
+            proximityBadge: r.proximityBadge || undefined,
+            city: r.city || r.pickupLocation?.city || undefined,
           };
         });
         setOffers((prev) => {
@@ -737,6 +745,10 @@ export function RiderOrdersScreen() {
         expressFee: (rawOffer.isExpress || rawOffer.express || rawOffer.rideDoc?.isExpress) ? Number(rawOffer.expressFee ?? rawOffer.rideDoc?.expressFee ?? 0) : 0,
         riderExpressBonus: (rawOffer.isExpress || rawOffer.express || rawOffer.rideDoc?.isExpress) ? Number(rawOffer.riderExpressBonus ?? rawOffer.rideDoc?.riderExpressBonus ?? 0) : 0,
         expressRiderSharePercent: Number(rawOffer.expressRiderSharePercent || 80),
+        wave: typeof rawOffer.wave === "number" ? rawOffer.wave : undefined,
+        proximityTier: rawOffer.proximityTier || undefined,
+        proximityBadge: rawOffer.proximityBadge || undefined,
+        city: rawOffer.city || rawOffer.pickupLocation?.city || undefined,
       };
 
       // Add offer to Live Queue instantly with deduplication (GlobalOrderDispatchListener handles modal & siren)
@@ -1335,6 +1347,7 @@ export function RiderOrdersScreen() {
                         <p className="text-[11px] font-semibold text-zinc-500 mt-1 tabular-nums">
                           {offer.orderCode ? `#${offer.orderCode}` : t("Order")} ·{" "}
                           {isCod ? t("Cash on Delivery") : t("Paid Online")}
+                          {offer.proximityBadge ? ` · ${offer.proximityBadge}` : ""}
                         </p>
                       </div>
 

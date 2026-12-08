@@ -3373,7 +3373,8 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
     possible_rider_ids = {rider_id, getattr(user, "id", ""), str(getattr(user, "id", ""))}
     now_dt = datetime.now(timezone.utc)
     from app.services.smart_2ride_engine import normalize_city_name, is_city_match, extract_clean_city
-    rider_city_norm = "kasganj"
+    user_city = getattr(user, "city", "") or ""
+    rider_city_norm = extract_clean_city(user_city) or normalize_city_name(user_city) or ""
     rider_pincodes = set()
     rider_is_online = False
     try:
@@ -3386,9 +3387,15 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
                 val = profile.get(k)
                 if val:
                     possible_rider_ids.add(str(val))
-            rc = profile.get("city") or profile.get("preferredCity") or profile.get("operatingCity")
+            rc = (
+                profile.get("city")
+                or profile.get("preferredCity")
+                or profile.get("operatingCity")
+                or profile.get("serviceCity")
+                or user_city
+            )
             if rc:
-                rider_city_norm = extract_clean_city(rc) or normalize_city_name(rc) or "kasganj"
+                rider_city_norm = extract_clean_city(rc) or normalize_city_name(rc) or ""
             pins = profile.get("operatingPincodes") or profile.get("pincodes") or []
             if profile.get("pincode"):
                 pins.append(profile.get("pincode"))
@@ -3443,9 +3450,14 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
             if not r_city_raw and ord_str:
                 ord_for_r = await database.find_one("customer_orders", {"_id": ord_str})
                 if ord_for_r:
-                    r_city_raw = str((ord_for_r.get("address") or {}).get("city") or ord_for_r.get("city") or "")
-            norm_r_city = extract_clean_city(r_city_raw) or normalize_city_name(r_city_raw or "Kasganj")
-            if not is_city_match(rider_city_norm, norm_r_city, r_city_raw):
+                    r_city_raw = str(
+                        (ord_for_r.get("address") or {}).get("city")
+                        or (ord_for_r.get("partner") or {}).get("city")
+                        or ord_for_r.get("city")
+                        or ""
+                    )
+            norm_r_city = extract_clean_city(r_city_raw) or normalize_city_name(r_city_raw or "")
+            if rider_city_norm and norm_r_city and not is_city_match(rider_city_norm, norm_r_city, r_city_raw):
                 continue
             # Kick off wave dispatch rather than fabricating raw offers outside wave order
             asyncio.create_task(smart_2ride_engine.dispatch_next_offer(rid_str))
@@ -3569,8 +3581,10 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
 
         # Territory / City Match check against real customer order
         cust_addr = real_order.get("address") or {}
-        real_ord_city = extract_clean_city(cust_addr.get("city") or real_order.get("city") or "Kasganj") or normalize_city_name(cust_addr.get("city") or real_order.get("city") or "Kasganj")
-        if not is_city_match(rider_city_norm, real_ord_city, str(cust_addr.get("city") or "")):
+        partner_info = real_order.get("partner") or {}
+        raw_ord_city_src = cust_addr.get("city") or real_order.get("city") or partner_info.get("city") or off.get("city") or ""
+        real_ord_city = extract_clean_city(raw_ord_city_src) or normalize_city_name(raw_ord_city_src)
+        if rider_city_norm and real_ord_city and not is_city_match(rider_city_norm, real_ord_city, str(raw_ord_city_src)):
             continue
 
         # If order already has a rider assigned, check if it was assigned to THIS rider

@@ -1006,14 +1006,26 @@ class Smart2RideEngine:
             if has_real_gps and has_target_gps:
                 dist = haversine_distance_km(float(r_lat), float(r_lng), float(target_lat), float(target_lng))
             else:
-                # Without real GPS on one side, cannot verify physical proximity; assign Wave 2 neutral distance only if city matches
-                dist = 3.0
+                # Without live GPS, push to Wave 3 fallback behind every real-GPS captain in Wave 0/1/2
+                dist = max(4.5, min(float(radius_km or 8.0), 6.5))
 
-            # City match: matches if city name matches OR physical GPS is within radius_km
+            # Strict Same-City Lock: Order in City X must ONLY match Captains registered in City X
+            from app.services.zomato_dispatch_engine import zomato_dispatch_engine
+            enforce_city_lock = bool(getattr(zomato_dispatch_engine, "strict_city_lock", True))
             city_ok = is_city_match(r_city_norm, target_city_norm)
-            if not city_ok and not (has_real_gps and has_target_gps and dist <= radius_km):
-                logger.info("Captain %s city '%s' does not match trip city '%s' (dist=%.2f km). Skipping.", r_id, r_city_norm, target_city_norm, dist)
-                continue
+            if target_city_norm:
+                if r_city_norm:
+                    if not city_ok and (enforce_city_lock or not (has_real_gps and has_target_gps and dist <= radius_km)):
+                        logger.info(
+                            "Captain %s city '%s' does not match trip city '%s' (dist=%.2f km). Strict city skip.",
+                            r_id,
+                            r_city_norm,
+                            target_city_norm,
+                            dist,
+                        )
+                        continue
+                elif not (has_real_gps and has_target_gps and dist <= min(radius_km, 5.0)):
+                    continue
 
             if dist <= radius_km:
                 if r_id in busy_rider_ids:
@@ -1079,9 +1091,10 @@ class Smart2RideEngine:
         if (not target_city or len(target_city) < 3) and order:
             target_city = (
                 extract_clean_city((order.get("address") or {}).get("city"))
+                or extract_clean_city((order.get("partner") or {}).get("city"))
                 or extract_clean_city((order.get("address") or {}).get("addressLine1"))
                 or extract_clean_city((order.get("address") or {}).get("fullAddress"))
-                or str((order.get("address") or {}).get("city") or order.get("city") or "").strip()
+                or str((order.get("address") or {}).get("city") or (order.get("partner") or {}).get("city") or order.get("city") or "").strip()
             )
 
         clean_target_city = extract_clean_city(target_city) or normalize_city_name(target_city) or ""
@@ -1133,7 +1146,7 @@ class Smart2RideEngine:
                     if clean_target_city:
                         if not r_city_norm or not is_city_match(r_city_norm, clean_target_city):
                             continue
-                    ranked_riders.append((rider, 5.5))
+                    ranked_riders.append((rider, 6.5))
 
         if not ranked_riders:
             await database.collection(RIDES_COLLECTION).update_one(
@@ -1258,9 +1271,14 @@ class Smart2RideEngine:
             # Strict City Isolation Check: Captain must belong to the same city as the ride
             ride_city_raw = str(ride.get("city") or (ride.get("pickupLocation") or {}).get("city") or "").strip()
             if not ride_city_raw:
-                ord_doc = await database.find_one("customer_orders", {"_id": ride.get("orderId")}) or await database.find_one("orders", {"_id": ride.get("orderId")})
+                ord_doc = parent_order or await database.find_one("customer_orders", {"_id": ride.get("orderId")}) or await database.find_one("orders", {"_id": ride.get("orderId")})
                 if ord_doc:
-                    ride_city_raw = str((ord_doc.get("address") or {}).get("city") or ord_doc.get("city") or "")
+                    ride_city_raw = str(
+                        (ord_doc.get("address") or {}).get("city")
+                        or (ord_doc.get("partner") or {}).get("city")
+                        or ord_doc.get("city")
+                        or ""
+                    )
 
             rider_city_raw = (
                 rider_profile.get("city")
@@ -1275,7 +1293,7 @@ class Smart2RideEngine:
             norm_ride_city = normalize_city_name(ride_city_raw)
             norm_rider_city = normalize_city_name(rider_city_raw)
             if norm_ride_city and norm_rider_city:
-                if not is_city_match(norm_rider_city, norm_ride_city, ride_city_raw, rider_city_raw):
+                if not is_city_match(norm_rider_city, norm_ride_city, ride_city_raw):
                     raise ValueError(
                         f"CITY_MISMATCH: Trip belongs to {norm_ride_city.title()}, but you are registered in {norm_rider_city.title()}. Rides can only be accepted by Captains in the same city."
                     )

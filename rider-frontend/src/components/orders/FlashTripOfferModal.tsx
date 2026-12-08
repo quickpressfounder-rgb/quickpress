@@ -56,8 +56,9 @@ export interface FlashOfferData {
   pickupCoords?: { lat: number; lng: number };
   dropCoords?: { lat: number; lng: number };
   wave?: number;
-  proximityTier?: "ultra_local" | "nearby_zone" | "outer_city" | string;
+  proximityTier?: "nearest_pod" | "ultra_local" | "nearby_zone" | "outer_city" | string;
   proximityBadge?: string;
+  city?: string;
   estimatedArrivalMinutes?: number;
   waveTimeoutSeconds?: number;
   expiresAt?: string;
@@ -263,34 +264,50 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (timeLeft / Math.max(1, totalCountdown)) * circumference;
 
-  // Zomato Concentric Wave & Micro-Zone (Pod) Badge
+  // Zomato Concentric Wave & Nearest-Pod (Option 3) Badge
   const waveNumber = offer.wave || (pickupDist <= 1.8 ? 1 : pickupDist <= 4.0 ? 2 : 3);
   const etaMins = offer.estimatedArrivalMinutes || Math.max(2, Math.round(pickupDist * 2.8));
-  const waveBadgeConfig = {
-    1: {
-      badgeText: offer.proximityBadge || t("Ultra-Local • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
-      subText: t("Priority Pod: Fast pickup near you"),
-      pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
-      dotClass: "bg-emerald-500 animate-pulse",
-    },
-    2: {
-      badgeText: offer.proximityBadge || t("Nearby Zone • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
-      subText: t("Neighboring Zone: Cascaded to nearby fleet"),
-      pillClass: "bg-amber-50 text-amber-700 border-amber-200",
-      dotClass: "bg-amber-500",
-    },
-    3: {
-      badgeText: offer.proximityBadge || t("Citywide Fleet • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
-      subText: t("Citywide Fleet Dispatch"),
-      pillClass: "bg-blue-50 text-blue-700 border-blue-200",
-      dotClass: "bg-blue-500",
-    },
-  }[waveNumber as 1 | 2 | 3] || {
-    badgeText: t("Fast Dispatch • {dist} km", { dist: pickupDist }),
-    subText: t("Nearest Captain Dispatch"),
-    pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    dotClass: "bg-emerald-500",
-  };
+  const isNearestPod = offer.proximityTier === "nearest_pod" || (waveNumber === 1 && pickupDist <= 0.8);
+  const waveBadgeConfig = isNearestPod
+    ? {
+        badgeText:
+          offer.proximityBadge ||
+          t("Nearest Priority • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
+        subText: t("Closest Captain Priority Window"),
+        pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        dotClass: "bg-emerald-500 animate-pulse",
+      }
+    : {
+        1: {
+          badgeText:
+            offer.proximityBadge ||
+            t("Ultra-Local • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
+          subText: t("Priority Pod: Fast pickup near you"),
+          pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+          dotClass: "bg-emerald-500 animate-pulse",
+        },
+        2: {
+          badgeText:
+            offer.proximityBadge ||
+            t("Nearby Zone • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
+          subText: t("Neighboring Zone: Cascaded to nearby fleet"),
+          pillClass: "bg-amber-50 text-amber-700 border-amber-200",
+          dotClass: "bg-amber-500",
+        },
+        3: {
+          badgeText:
+            offer.proximityBadge ||
+            t("Citywide Fleet • {dist} km (~{mins} min arrival)", { dist: pickupDist, mins: etaMins }),
+          subText: t("Citywide Fleet Dispatch"),
+          pillClass: "bg-blue-50 text-blue-700 border-blue-200",
+          dotClass: "bg-blue-500",
+        },
+      }[waveNumber as 1 | 2 | 3] || {
+        badgeText: t("Fast Dispatch • {dist} km", { dist: pickupDist }),
+        subText: t("Nearest Captain Dispatch"),
+        pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        dotClass: "bg-emerald-500",
+      };
 
   return (
     <div

@@ -48,12 +48,16 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 class ZomatoDispatchEngine:
     def __init__(self) -> None:
-        # Default Zomato Concentric Wave Thresholds
-        self.wave_1_radius_km: float = 1.8    # Ultra-Local Pod
-        self.wave_2_radius_km: float = 4.0    # Neighboring Pods
-        self.wave_3_radius_km: float = 8.0    # Citywide Fleet Fallback
-        self.wave_1_timeout_sec: int = 15     # 15s priority window
-        self.wave_2_timeout_sec: int = 15     # 15s window before citywide
+        # Default Zomato Concentric Wave Thresholds (Option 3: Nearest-Pod Priority First + Concentric Fallback)
+        self.nearest_pod_radius_km: float = 0.8    # Wave 0: Closest sub-pod head-start
+        self.nearest_pod_top_k: int = 2            # Top K closest captains inside nearest pod
+        self.nearest_pod_timeout_sec: int = 8      # Exclusive 8s priority window for nearest captains
+        self.wave_1_radius_km: float = 1.8         # Ultra-Local Pod
+        self.wave_2_radius_km: float = 4.0         # Neighboring Pods
+        self.wave_3_radius_km: float = 8.0         # Citywide Fleet Fallback
+        self.wave_1_timeout_sec: int = 15          # 15s priority window
+        self.wave_2_timeout_sec: int = 15          # 15s window before citywide
+        self.strict_city_lock: bool = True         # Hard X-city isolation
 
         # In-flight active wave tasks by ride_id
         self._active_wave_tasks: Dict[str, asyncio.Task] = {}
@@ -67,15 +71,25 @@ class ZomatoDispatchEngine:
 
     def get_config(self) -> Dict[str, Any]:
         return {
+            "nearestPodRadiusKm": self.nearest_pod_radius_km,
+            "nearestPodTopK": self.nearest_pod_top_k,
+            "nearestPodTimeoutSec": self.nearest_pod_timeout_sec,
             "wave1RadiusKm": self.wave_1_radius_km,
             "wave2RadiusKm": self.wave_2_radius_km,
             "wave3RadiusKm": self.wave_3_radius_km,
             "wave1TimeoutSec": self.wave_1_timeout_sec,
             "wave2TimeoutSec": self.wave_2_timeout_sec,
-            "architecture": "Zomato Concentric Pod Dispatch",
+            "strictCityLock": self.strict_city_lock,
+            "architecture": "Zomato Nearest-Pod Hybrid + Strict City Lock",
         }
 
     def update_config(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        if "nearestPodRadiusKm" in payload:
+            self.nearest_pod_radius_km = float(payload["nearestPodRadiusKm"])
+        if "nearestPodTopK" in payload:
+            self.nearest_pod_top_k = max(1, int(payload["nearestPodTopK"]))
+        if "nearestPodTimeoutSec" in payload:
+            self.nearest_pod_timeout_sec = max(3, int(payload["nearestPodTimeoutSec"]))
         if "wave1RadiusKm" in payload:
             self.wave_1_radius_km = float(payload["wave1RadiusKm"])
         if "wave2RadiusKm" in payload:
@@ -86,6 +100,8 @@ class ZomatoDispatchEngine:
             self.wave_1_timeout_sec = int(payload["wave1TimeoutSec"])
         if "wave2TimeoutSec" in payload:
             self.wave_2_timeout_sec = int(payload["wave2TimeoutSec"])
+        if "strictCityLock" in payload:
+            self.strict_city_lock = bool(payload["strictCityLock"])
         return self.get_config()
 
     def compute_rider_priority_score(
@@ -149,6 +165,27 @@ class ZomatoDispatchEngine:
 
         return {"wave_1": w1, "wave_2": w2, "wave_3": w3}
 
+    def split_wave1_nearest_pod(
+        self, w1_riders: List[Tuple[Dict[str, Any], float]]
+    ) -> Tuple[List[Tuple[Dict[str, Any], float]], List[Tuple[Dict[str, Any], float]]]:
+        """Give closest riders within nearest_pod_radius_km (top K) an exclusive head-start when >1 captain is in Wave 1."""
+        if len(w1_riders) <= 1:
+            return w1_riders, []
+        ordered = sorted(w1_riders, key=lambda item: item[1])
+        nearest = [item for item in ordered if item[1] <= self.nearest_pod_radius_km][: self.nearest_pod_top_k]
+        if not nearest:
+            nearest = ordered[:1]
+        nearest_ids = {
+            str(r.get("_id") or r.get("riderId") or r.get("id") or idx)
+            for idx, (r, _) in enumerate(nearest)
+        }
+        remaining = [
+            item
+            for idx, item in enumerate(ordered)
+            if str(item[0].get("_id") or item[0].get("riderId") or item[0].get("id") or idx) not in nearest_ids
+        ]
+        return nearest, remaining
+
     async def start_concentric_wave_dispatch(
         self,
         ride_id: str,
@@ -156,7 +193,7 @@ class ZomatoDispatchEngine:
         ride: Dict[str, Any],
         ranked_riders: List[Tuple[Dict[str, Any], float]],
     ) -> None:
-        """Start the Zomato Concentric Wave Dispatch process for a ride."""
+        """Start the Zomato Nearest-Pod Hybrid Concentric Wave Dispatch process for a ride."""
         # Cancel any previous wave task for this ride
         self.cancel_dispatch(ride_id)
 
@@ -164,34 +201,38 @@ class ZomatoDispatchEngine:
         w1_riders = waves["wave_1"]
         w2_riders = waves["wave_2"]
         w3_riders = waves["wave_3"]
+        w1_priority, w1_remaining = self.split_wave1_nearest_pod(w1_riders)
 
         logger.info(
-            "⚡ [Zomato Dispatch] Ride %s candidate waves: Wave 1=%d, Wave 2=%d, Wave 3=%d",
+            "⚡ [Zomato Dispatch] Ride %s candidate waves: Wave 1 Nearest=%d (+%d Pod), Wave 2=%d, Wave 3=%d",
             ride_id,
-            len(w1_riders),
+            len(w1_priority),
+            len(w1_remaining),
             len(w2_riders),
             len(w3_riders),
         )
 
-        # If Wave 1 has riders, start with Wave 1 and schedule Wave 2 escalation
-        if w1_riders:
+        # If Wave 1 has riders, ring nearest priority captains first (head-start), then remaining Wave 1 -> Wave 2 -> Wave 3
+        if w1_priority:
             wake_event = asyncio.Event()
             self._wave_wake_events[ride_id] = wake_event
+            is_sub_pod = len(w1_remaining) > 0
             await self._dispatch_single_wave(
                 wave_num=1,
-                tier_label="ultra_local",
-                badge_prefix="🟢 Ultra-Local",
+                tier_label="nearest_pod" if is_sub_pod else "ultra_local",
+                badge_prefix="Nearest Priority" if is_sub_pod else "Ultra-Local",
                 ride_id=ride_id,
                 order_id=order_id,
                 ride=ride,
-                riders=w1_riders,
+                riders=w1_priority,
             )
-            if w2_riders or w3_riders:
+            if w1_remaining or w2_riders or w3_riders:
                 task = asyncio.create_task(
                     self._wave_escalation_loop(
                         ride_id=ride_id,
                         order_id=order_id,
                         ride=ride,
+                        w1_remaining=w1_remaining,
                         w2_riders=w2_riders,
                         w3_riders=w3_riders,
                         wake_event=wake_event,
@@ -207,7 +248,7 @@ class ZomatoDispatchEngine:
             await self._dispatch_single_wave(
                 wave_num=2,
                 tier_label="nearby_zone",
-                badge_prefix="⚡ Nearby Zone",
+                badge_prefix="Nearby Zone",
                 ride_id=ride_id,
                 order_id=order_id,
                 ride=ride,
@@ -219,6 +260,7 @@ class ZomatoDispatchEngine:
                         ride_id=ride_id,
                         order_id=order_id,
                         ride=ride,
+                        w1_remaining=[],
                         w2_riders=[],  # already dispatched
                         w3_riders=w3_riders,
                         wake_event=wake_event,
@@ -232,7 +274,7 @@ class ZomatoDispatchEngine:
             await self._dispatch_single_wave(
                 wave_num=3,
                 tier_label="outer_city",
-                badge_prefix="🛵 Citywide Fleet",
+                badge_prefix="Citywide Fleet",
                 ride_id=ride_id,
                 order_id=order_id,
                 ride=ride,
@@ -258,14 +300,43 @@ class ZomatoDispatchEngine:
         ride_id: str,
         order_id: str,
         ride: Dict[str, Any],
-        w2_riders: List[Tuple[Dict[str, Any], float]],
-        w3_riders: List[Tuple[Dict[str, Any], float]],
+        w1_remaining: List[Tuple[Dict[str, Any], float]] | None = None,
+        w2_riders: List[Tuple[Dict[str, Any], float]] | None = None,
+        w3_riders: List[Tuple[Dict[str, Any], float]] | None = None,
         wake_event: Optional[asyncio.Event] = None,
     ) -> None:
-        """Background coroutine that progressively cascades offers to outer waves if unclaimed."""
+        """Background coroutine that progressively cascades offers from Nearest-Pod -> Wave 1 -> Wave 2 -> Wave 3."""
         try:
+            w1_rem = w1_remaining or []
+            w2_list = w2_riders or []
+            w3_list = w3_riders or []
+
+            # Wait Nearest-Pod head-start window before expanding to outer Wave 1 captains
+            if w1_rem:
+                await self._wait_for_wave_window(wake_event, self.nearest_pod_timeout_sec)
+
+                current_ride = await database.find_one(RIDES_COLLECTION, {"_id": ride_id})
+                if not current_ride or str(current_ride.get("status") or "").upper() in ("ACCEPTED", "PICKED_UP", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED") or current_ride.get("riderId"):
+                    logger.info("⚡ [Zomato Dispatch] Ride %s claimed in Nearest-Pod window. Halting escalation.", ride_id)
+                    return
+
+                logger.info(
+                    "⚡ [Zomato Dispatch] Expanding Ride %s to remaining WAVE 1 (%d Ultra-Local Captains)",
+                    ride_id,
+                    len(w1_rem),
+                )
+                await self._dispatch_single_wave(
+                    wave_num=1,
+                    tier_label="ultra_local",
+                    badge_prefix="Ultra-Local",
+                    ride_id=ride_id,
+                    order_id=order_id,
+                    ride=current_ride,
+                    riders=w1_rem,
+                )
+
             # Wait for Wave 1 priority window (or immediate escalation if all W1 riders declined)
-            if w2_riders:
+            if w2_list:
                 await self._wait_for_wave_window(wake_event, self.wave_1_timeout_sec)
 
                 # Check if ride was already accepted by a Wave 1 rider
@@ -278,20 +349,20 @@ class ZomatoDispatchEngine:
                 logger.info(
                     "⚡ [Zomato Dispatch] Escalating Ride %s to WAVE 2 (%d Neighboring Captains)",
                     ride_id,
-                    len(w2_riders),
+                    len(w2_list),
                 )
                 await self._dispatch_single_wave(
                     wave_num=2,
                     tier_label="nearby_zone",
-                    badge_prefix="⚡ Nearby Zone",
+                    badge_prefix="Nearby Zone",
                     ride_id=ride_id,
                     order_id=order_id,
                     ride=current_ride,
-                    riders=w2_riders,
+                    riders=w2_list,
                 )
 
             # Wait for Wave 2 window before cascading to Wave 3
-            if w3_riders:
+            if w3_list:
                 await self._wait_for_wave_window(wake_event, self.wave_2_timeout_sec)
 
                 current_ride = await database.find_one(RIDES_COLLECTION, {"_id": ride_id})
@@ -303,16 +374,16 @@ class ZomatoDispatchEngine:
                 logger.info(
                     "⚡ [Zomato Dispatch] Escalating Ride %s to WAVE 3 (%d Outer Captains)",
                     ride_id,
-                    len(w3_riders),
+                    len(w3_list),
                 )
                 await self._dispatch_single_wave(
                     wave_num=3,
                     tier_label="outer_city",
-                    badge_prefix="🛵 Citywide Fleet",
+                    badge_prefix="Citywide Fleet",
                     ride_id=ride_id,
                     order_id=order_id,
                     ride=current_ride,
-                    riders=w3_riders,
+                    riders=w3_list,
                 )
 
         except asyncio.CancelledError:
@@ -399,6 +470,7 @@ class ZomatoDispatchEngine:
                 "rideId": ride_id,
                 "orderId": order_id,
                 "orderCode": ride.get("orderCode"),
+                "city": ride.get("city") or target_loc.get("city") or "",
                 "rideType": ride_type,
                 "type": ride_type,
                 "riderId": r_id,
@@ -442,7 +514,11 @@ class ZomatoDispatchEngine:
                 "dispatchOtp": str(dispatch_otp_code) if dispatch_otp_code else None,
                 "createdAt": now,
                 "expiresAt": exp_iso,
-                "waveTimeoutSeconds": self.wave_1_timeout_sec if wave_num == 1 else self.wave_2_timeout_sec,
+                "waveTimeoutSeconds": (
+                    self.nearest_pod_timeout_sec
+                    if tier_label == "nearest_pod"
+                    else (self.wave_1_timeout_sec if wave_num == 1 else self.wave_2_timeout_sec)
+                ),
             }
 
             # Socket rooms strictly scoped to this captain's identity variants
@@ -503,8 +579,8 @@ class ZomatoDispatchEngine:
                     asyncio.create_task(
                         send_fcm_push(
                             target_uids,
-                            title=f"⚡ New Order Offer: ₹{base_fare} ({round(dist_km, 1)} km)",
-                            body=f"Pickup: {target_loc.get('address', 'Kasganj')} • Tap to accept",
+                            title=f"New Order Offer: ₹{base_fare} ({round(dist_km, 1)} km)",
+                            body=f"Pickup: {target_loc.get('address') or ride.get('city') or 'Your City'} • Tap to accept",
                             data=fcm_data,
                             role="rider",
                         )
