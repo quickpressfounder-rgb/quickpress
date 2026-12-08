@@ -272,6 +272,15 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                     </div>
                   )}
 
+                  {(data.breakdown.qualityRatingBonuses ?? 0) > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-zinc-600 font-medium">{t("5★ Quality Rating Bonuses")}</span>
+                      <span className="font-black text-emerald-700">
+                        +₹{(data.breakdown.qualityRatingBonuses ?? 0).toFixed(2)}
+                      </span>
+                    </div>
+                  )}
+
                   {data.breakdown.customerTips > 0 && (
                     <div className="flex items-center justify-between">
                       <span className="text-zinc-600 font-medium">{t("Customer Doorstep Tips")} </span>
@@ -290,12 +299,22 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between pt-1 border-t border-zinc-100 text-emerald-700">
+                  <div
+                    className={`flex items-center justify-between pt-1 border-t border-zinc-100 ${
+                      data.breakdown.platformFee > 0 ? "text-rose-700" : "text-emerald-700"
+                    }`}
+                  >
                     <span className="font-bold flex items-center gap-1">
                       <ShieldCheck className="size-3.5" />
-                      {t("Platform Commission (0% Rider Free)")}
+                      {data.breakdown.platformFee > 0
+                        ? t("Platform Service Commission")
+                        : t("Platform Commission (0% Rider Free)")}
                     </span>
-                    <span className="font-black">₹0.00</span>
+                    <span className="font-black">
+                      {data.breakdown.platformFee > 0
+                        ? `-₹${data.breakdown.platformFee.toFixed(2)}`
+                        : "₹0.00"}
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-zinc-200 text-sm">

@@ -562,6 +562,7 @@ class RiderEarningsRepository:
         trip_fares = sum(float(t.get("amount") or 0) for t in today_credits if t.get("kind") == "trip")
         surge_pay = sum(float(t.get("amount") or 0) for t in today_credits if "surge" in (t.get("title") or "").lower())
         quest_bonus = sum(float(t.get("amount") or 0) for t in today_credits if t.get("kind") == "incentive" and "surge" not in (t.get("title") or "").lower())
+        quality_bonus = sum(float(t.get("amount") or 0) for t in today_credits if t.get("kind") == "quality_bonus")
         tips = sum(float(t.get("amount") or 0) for t in today_credits if t.get("kind") == "tip")
 
         # Query all orders assigned/completed by this rider
@@ -613,9 +614,11 @@ class RiderEarningsRepository:
             "todayDeliveries": completed_count,
             "breakdown": {
                 "tripFares": round(trip_fares, 2),
-                "distancePay": round(tips, 2),
+                "distancePay": 0.0,
                 "surgePay": round(surge_pay, 2),
                 "questBonus": round(quest_bonus, 2),
+                "qualityBonus": round(quality_bonus, 2),
+                "tipAmount": round(tips, 2),
             },
             "weeklyDays": weekly_days,
             "activeQuests": [

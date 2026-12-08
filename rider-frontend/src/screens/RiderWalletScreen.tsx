@@ -774,19 +774,19 @@ export function RiderWalletScreen() {
                 <div className="flex items-center justify-between text-zinc-600">
                   <span>{t("Base Trip Fares")}</span>
                   <span className="font-mono font-bold text-zinc-950">
-                    ₹{Number(earnings?.breakdown?.tripFares ?? Math.round(todayEarned * 0.75)).toLocaleString("en-IN")}
+                    ₹{Number(earnings?.breakdown?.tripFares ?? 0).toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-zinc-600">
                   <span>{t("Distance Pay & Surge")}</span>
                   <span className="font-mono font-bold text-emerald-700">
-                    +₹{Number((earnings?.breakdown?.distancePay ?? 0) + (earnings?.breakdown?.surgePay ?? Math.round(todayEarned * 0.15))).toLocaleString("en-IN")}
+                    +₹{Number((earnings?.breakdown?.distancePay ?? 0) + (earnings?.breakdown?.surgePay ?? 0)).toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-zinc-600">
                   <span>{t("Quest & Bonus")}</span>
                   <span className="font-mono font-bold text-emerald-700">
-                    +₹{Number(earnings?.breakdown?.questBonus ?? Math.round(todayEarned * 0.1)).toLocaleString("en-IN")}
+                    +₹{Number(earnings?.breakdown?.questBonus ?? 0).toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-zinc-600">

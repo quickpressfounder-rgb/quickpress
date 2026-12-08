@@ -72,6 +72,7 @@ export interface RiderCycleBreakdown {
     distancePay: number;
     surgePay: number;
     questBonuses: number;
+    qualityRatingBonuses?: number;
     customerTips: number;
     referralBonus?: number;
     platformFee: number;

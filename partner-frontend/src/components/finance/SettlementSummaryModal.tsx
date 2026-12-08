@@ -237,13 +237,17 @@ export function SettlementSummaryModal({ cycleId }: SettlementSummaryModalProps)
               <div className="flex justify-between px-4 py-2.5 text-zinc-600">
                 <span>{t("Incentive & Express Bonus", "Incentive & Express Bonus")}</span>
                 <span className="font-semibold text-emerald-700 tabular-nums">
-                  +
-                  {inr(
-                    (data.additionsB?.targetIncentiveBonus || 0) +
-                      (data.additionsB?.qualityRatingBonus || 0)
-                  )}
+                  +{inr(data.additionsB?.targetIncentiveBonus || 0)}
                 </span>
               </div>
+              {(data.additionsB?.qualityRatingBonus || 0) > 0 && (
+                <div className="flex justify-between px-4 py-2.5 text-zinc-600">
+                  <span>{t("Zomato Rating Quality Bonus (Super Partner)", "Zomato Rating Quality Bonus (Super Partner)")}</span>
+                  <span className="font-semibold text-emerald-700 tabular-nums">
+                    +{inr(data.additionsB?.qualityRatingBonus || 0)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between px-4 py-2.5 text-zinc-600">
                 <span>{t("TDS Credits (194H / 194C)", "TDS Credits (194H / 194C)")}</span>
                 <span className="font-semibold text-zinc-900 tabular-nums">
