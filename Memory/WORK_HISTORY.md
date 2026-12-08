@@ -1,5 +1,32 @@
 # QuickPress — Engineering Work History
 
+## Session: December 8, 2026 (Part 154)
+
+### Zomato-Style Rating System, Captain Payout Tiers & Partner Commission Modifiers (`221de358`)
+
+1. **Rating Metrics Engine & Idempotent Wallet Ledger (`backend-python`):**
+   - Added [rating_metrics_engine.py](backend-python/app/services/rating_metrics_engine.py) (`RatingMetricsEngine`) implementing Bayesian rating calculation (`isNewRating=True` when `< 5` verified reviews, prior `4.2★` weight `5`), Zomato badge tones (`new`, `top_rated`, `good`, `average`, `poor`), top feedback tags (`extract_top_tags`), Captain Rating Tiers (`New Captain`, `Platinum >=4.8★ & >=10 trips -> +₹10/trip & +0.5 dispatchBoost`, `Gold >=4.5★ & >=5 trips -> +₹5/trip & +0.3 dispatchBoost`, `Silver >=4.0★`, `Coaching Watch <4.0★`, `Critical Audit <3.5★ -> holdWave0=True`), and Partner rating modifiers (`Super Partner >=4.7★ -> -1.5% commission discount + ₹5/order quality bonus`, `Quality Watch <3.6★ -> +2.0% surcharge`).
+   - Updated [review_repositories.py](backend-python/app/db/review_repositories.py), [reviews.py](backend-python/app/api/reviews.py), and [main.py](backend-python/app/main.py): idempotent `WALLET_TXNS` wallet credits in `submit_review` for 100% customer tips (`kind="tip"`) and 5★ instant quality bonuses (`kind="quality_bonus"`), persisted Bayesian & tier metadata across `partner_profiles`, `catalog_partners`, and `rider_profiles`, and added `GET /api/partners/{partner_id}/rating-tier`, `GET /api/riders/{rider_id}/rating-tier`, and `GET/PATCH /api/admin/rating-incentives/config`.
+   - Updated [partner_repositories.py](backend-python/app/db/partner_repositories.py) and [rider_repositories.py](backend-python/app/db/rider_repositories.py) so newly provisioned partner profiles initialize at `0.0` (`isNewRating=True`, zero fabricated `5.0`) and rider earnings breakdown tracks `qualityBonus` and `tipAmount` separately from quest incentives.
+
+2. **Commission, Settlement, Wave 0 Dispatch & Catalog Integration (`backend-python`):**
+   - Updated [commission_engine.py](backend-python/app/services/commission_engine.py) and [settlement_engine.py](backend-python/app/services/settlement_engine.py) to apply Partner rating commission modifiers, calculate Partner weekly `qualityRatingBonus`, and separate Captain `qualityRatingBonuses` from `questBonuses` with exact double-entry precision.
+   - Updated [zomato_dispatch_engine.py](backend-python/app/services/zomato_dispatch_engine.py) to apply `dispatchBoost` in composite scoring and exclude `holdWave0=True` Captains from exclusive Wave 0 priority.
+   - Updated [catalog.py](backend-python/app/models/catalog.py) and [catalog_repositories.py](backend-python/app/db/catalog_repositories.py) to expose `isNewRating`, `badgeTone`, `ratingTier`, and `topTags` on storefront partner cards.
+
+3. **4-Console UI Integration (`customer-frontend`, `rider-frontend`, `partner-frontend`, `admin-frontend`):**
+   - **Customer:** Added [ZomatoRatingBadge.tsx](customer-frontend/src/components/common/ZomatoRatingBadge.tsx) and wired color-coded Zomato ratings, `New` pills, top tags, Captain rating chip on live tracking, and ₹0/₹10/₹20/₹50 Captain tipping inside [OrderReviewModal.tsx](customer-frontend/src/components/orders/OrderReviewModal.tsx) across [home.tsx](customer-frontend/src/routes/home.tsx), [PartnerCard.tsx](customer-frontend/src/components/service/PartnerCard.tsx), [partner.$partnerId.tsx](customer-frontend/src/routes/partner.$partnerId.tsx), and [track.$orderId.tsx](customer-frontend/src/routes/track.$orderId.tsx).
+   - **Captain (Rider):** Wired `fetchRiderRatingTier()` into [RiderProfileScreen.tsx](rider-frontend/src/screens/RiderProfileScreen.tsx) and [RiderWalletScreen.tsx](rider-frontend/src/screens/RiderWalletScreen.tsx) showing live Rating Tier, per-trip quality bonus perks, top tags, and separate `5★ Quality Rating Bonus` + `Customer Tips (100% Yours)` rows in Today's Earnings Breakdown.
+   - **Partner:** Extended [partner-commission-api.ts](partner-frontend/src/api/partner/partner-commission-api.ts) and wired live Rating Tier & Commission Discount/Bonus status banners on [EarningsScreen.tsx](partner-frontend/src/screens/EarningsScreen.tsx) and [PartnerReviewsScreen.tsx](partner-frontend/src/screens/PartnerReviewsScreen.tsx).
+   - **Admin:** Added `RatingIncentiveConfig` GET/PATCH controls inside [finance-api.ts](admin-frontend/src/api/finance-api.ts) and [SettlementEngineControlHub.tsx](admin-frontend/src/components/finance/SettlementEngineControlHub.tsx).
+
+4. **Verification:**
+   - Added [test_rating_payout_commission_engine.py](backend-python/tests/test_rating_payout_commission_engine.py) (6 tests covering Bayesian `<5` threshold, Captain tier bonuses/Wave 0 hold, dispatch Wave 0 exclusion, Partner `-1.5%`/`+2%` commission modifiers, top tags, and idempotent wallet crediting).
+   - Backend `pytest`: `28 passed in 10.16s` across `test_rating_payout_commission_engine.py`, `test_zomato_wave_dispatch.py`, `test_unified_order_status_parity.py`, and `test_finance_rules_precision.py`.
+   - Production `vite build`: passed in `customer-frontend` (`tsc --noEmit` + `vite build`, 2171 modules), `partner-frontend` (2158 modules), `rider-frontend` (2122 modules), and `admin-frontend` (2726 modules), with zero TypeScript errors across newly modified files.
+
+---
+
 ## Session: December 8, 2026 (Part 153)
 
 ### Option 3 Hybrid Zomato Nearest-Pod First + Strict Same-City Lock Dispatch (`8888ed62`)
