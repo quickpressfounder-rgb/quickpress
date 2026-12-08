@@ -1,5 +1,18 @@
 # QuickPress — Engineering Work History
 
+## Session: December 8, 2026 (Part 158)
+
+### Zombie Active-Ride (`12h+`) Auto-Expiry in Dispatch Ranking (`e1a6c35e`)
+
+1. **Production Root Cause Confirmed via EC2 Logs & PostgreSQL (`#ord-QP1052` Deadlock):**
+   - Live query on `quickpress-postgres` revealed `RDR-KAS-01` (`CAP-KAS-01`) remained locked in `busy_rider_ids` due to an abandoned 13-day-old `ACCEPTED` ride (`rides:ride-pk-ord-QP1052`, `2026-11-25`) on `customer_orders:ord-QP1052` (`pickup_rider_accepted`).
+2. **Automatic Stale-Ride Expiry Fix ([smart_2ride_engine.py](backend-python/app/services/smart_2ride_engine.py)):**
+   - Updated `find_ranked_eligible_riders()` so any `ACCEPTED`/`PICKED_UP`/`OUT_FOR_DELIVERY` ride whose `updatedAt`/`createdAt` is older than 12 hours (`43200s`) auto-closes as `CANCELLED` (`expiredReason="stale_abandoned_ride"`) rather than permanently deadlocking the Captain from live dispatch waves.
+3. **Verification:**
+   - Added `test_zombie_stale_active_ride_older_than_12h_does_not_block_captain` in [test_zomato_wave_dispatch.py](backend-python/tests/test_zomato_wave_dispatch.py); ran `pytest` across `test_zomato_wave_dispatch.py` and `test_quickpress_all_flows_e2e.py` — **21 passed in 84.98s**.
+
+---
+
 ## Session: December 8, 2026 (Part 157)
 
 ### Live Dispatch Unblocking: Orphaned Ride Self-Healing, `drop_at_partner` Lookup & `15 km` Wave 3 Fallback (`4d78f82a`)
