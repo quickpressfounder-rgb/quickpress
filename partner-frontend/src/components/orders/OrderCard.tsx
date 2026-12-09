@@ -124,14 +124,17 @@ export const OrderCard = React.memo(function OrderCard({
     rawStatus === "store_received"
   );
 
+  // Only allow pre-processing handover / start-processing actions before washing actually starts.
+  const isPastStoreIntake = isProcessing || isReady || isOutForDelivery || isDelivered || isCancelled;
+
   // If order is accepted or pickup pending, but rider has not yet dropped clothes at store:
-  const isAwaitingCaptainDrop = (isAccepted || order.stage === "pickup_pending") && !isRiderHandedOver;
+  const isAwaitingCaptainDrop = !isPastStoreIntake && (isAccepted || order.stage === "pickup_pending") && !isRiderHandedOver;
 
   // If rider has dropped clothes at store, but partner hasn't confirmed handover yet:
-  const isReadyToConfirmHandover = isRiderHandedOver && !isPartnerHandoverConfirmed;
+  const isReadyToConfirmHandover = !isPastStoreIntake && isRiderHandedOver && !isPartnerHandoverConfirmed;
 
   // If clothes are confirmed received by partner store:
-  const isReadyToStartProcessing = (isRiderHandedOver && isPartnerHandoverConfirmed) || (order.stage === "at_partner" && isPartnerHandoverConfirmed);
+  const isReadyToStartProcessing = !isPastStoreIntake && ((isRiderHandedOver && isPartnerHandoverConfirmed) || (order.stage === "at_partner" && isPartnerHandoverConfirmed));
 
   // Calculate live prep countdown based on estimatedReadyAt or prepTimeMinutes
   const computeInitialCountdown = () => {

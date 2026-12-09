@@ -3732,43 +3732,89 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
         off["paymentMode"] = real_pay_mode
         off["serviceLabel"] = real_service
 
-        # Real coordinates extraction
-        c_lat = None
-        c_lng = None
-        if isinstance(cust_addr, dict):
-            c_lat = cust_addr.get("latitude") if cust_addr.get("latitude") is not None else cust_addr.get("lat")
-            c_lng = cust_addr.get("longitude") if cust_addr.get("longitude") is not None else cust_addr.get("lng")
-        if c_lat is None or c_lng is None:
-            c_loc = real_order.get("pickupLocation") or real_order.get("customerLocation") or real_order.get("deliveryLocation") or {}
-            c_lat = c_loc.get("latitude") if c_loc.get("latitude") is not None else c_loc.get("lat")
-            c_lng = c_loc.get("longitude") if c_loc.get("longitude") is not None else c_loc.get("lng")
+        def _valid_coord_pair(la: object, lo: object) -> tuple[float, float] | None:
+            if la is None or lo is None:
+                return None
+            try:
+                fla, flo = float(la), float(lo)
+            except (TypeError, ValueError):
+                return None
+            # Reject null-island (0, 0) placeholders from unset partner/customer profiles
+            if abs(fla) < 0.001 and abs(flo) < 0.001:
+                return None
+            if not (-90.0 <= fla <= 90.0 and -180.0 <= flo <= 180.0):
+                return None
+            return (fla, flo)
 
-        p_lat = None
-        p_lng = None
+        # Real coordinates extraction
+        c_pair = None
+        if isinstance(cust_addr, dict):
+            c_pair = _valid_coord_pair(
+                cust_addr.get("latitude") if cust_addr.get("latitude") is not None else cust_addr.get("lat"),
+                cust_addr.get("longitude") if cust_addr.get("longitude") is not None else cust_addr.get("lng"),
+            )
+        if c_pair is None:
+            c_loc = real_order.get("pickupLocation") or real_order.get("customerLocation") or real_order.get("deliveryLocation") or {}
+            c_pair = _valid_coord_pair(
+                c_loc.get("latitude") if c_loc.get("latitude") is not None else c_loc.get("lat"),
+                c_loc.get("longitude") if c_loc.get("longitude") is not None else c_loc.get("lng"),
+            )
+
+        p_pair = None
         if isinstance(partner_info, dict):
-            p_lat = partner_info.get("latitude") if partner_info.get("latitude") is not None else partner_info.get("lat")
-            p_lng = partner_info.get("longitude") if partner_info.get("longitude") is not None else partner_info.get("lng")
-            if (p_lat is None or p_lng is None) and isinstance(partner_info.get("location"), dict):
-                p_lat = partner_info["location"].get("latitude") if partner_info["location"].get("latitude") is not None else partner_info["location"].get("lat")
-                p_lng = partner_info["location"].get("longitude") if partner_info["location"].get("longitude") is not None else partner_info["location"].get("lng")
-        if p_lat is None or p_lng is None:
+            p_pair = _valid_coord_pair(
+                partner_info.get("latitude") if partner_info.get("latitude") is not None else partner_info.get("lat"),
+                partner_info.get("longitude") if partner_info.get("longitude") is not None else partner_info.get("lng"),
+            )
+            if p_pair is None and isinstance(partner_info.get("location"), dict):
+                ploc = partner_info["location"]
+                p_pair = _valid_coord_pair(
+                    ploc.get("latitude") if ploc.get("latitude") is not None else ploc.get("lat"),
+                    ploc.get("longitude") if ploc.get("longitude") is not None else ploc.get("lng"),
+                )
+        if p_pair is None:
             p_loc = real_order.get("partnerLocation") or real_order.get("storeLocation") or {}
-            p_lat = p_loc.get("latitude") if p_loc.get("latitude") is not None else p_loc.get("lat")
-            p_lng = p_loc.get("longitude") if p_loc.get("longitude") is not None else p_loc.get("lng")
+            p_pair = _valid_coord_pair(
+                p_loc.get("latitude") if p_loc.get("latitude") is not None else p_loc.get("lat"),
+                p_loc.get("longitude") if p_loc.get("longitude") is not None else p_loc.get("lng"),
+            )
+        if p_pair is None or not partner_addr:
+            partner_id = partner_info.get("id") or real_order.get("partnerId")
+            if partner_id:
+                p_prof = await database.find_one("partner_profiles", {"_id": str(partner_id)})
+                if p_prof:
+                    if not partner_addr:
+                        partner_addr = (
+                            p_prof.get("address")
+                            or p_prof.get("formattedAddress")
+                            or (p_prof.get("location") or {}).get("address")
+                            or ""
+                        )
+                        if partner_addr:
+                            off["dropAddress"] = partner_addr
+                            off["partnerAddress"] = partner_addr
+                    if p_pair is None:
+                        p_pair = _valid_coord_pair(
+                            p_prof.get("latitude") if p_prof.get("latitude") is not None else (p_prof.get("location") or {}).get("lat"),
+                            p_prof.get("longitude") if p_prof.get("longitude") is not None else (p_prof.get("location") or {}).get("lng"),
+                        )
+
+        c_lat, c_lng = c_pair if c_pair else (None, None)
+        p_lat, p_lng = p_pair if p_pair else (None, None)
 
         p_otp = real_order.get("pickupOtp") or ((real_order.get("otp") or {}).get("pickup") or {}).get("code")
         d_otp = real_order.get("deliveryOtp") or ((real_order.get("otp") or {}).get("delivery") or {}).get("code")
         disp_otp = real_order.get("dispatchOtp") or ((real_order.get("otp") or {}).get("dispatch") or {}).get("code")
 
         if c_lat is not None and c_lng is not None:
-            off["customerCoords"] = {"lat": float(c_lat), "lng": float(c_lng)}
-            off["pickupCoords"] = {"lat": float(c_lat), "lng": float(c_lng)}
-            off["pickupLocation"] = {"latitude": float(c_lat), "longitude": float(c_lng)}
+            off["customerCoords"] = {"lat": c_lat, "lng": c_lng}
+            off["pickupCoords"] = {"lat": c_lat, "lng": c_lng}
+            off["pickupLocation"] = {"latitude": c_lat, "longitude": c_lng}
         if p_lat is not None and p_lng is not None:
-            off["partnerCoords"] = {"lat": float(p_lat), "lng": float(p_lng)}
-            off["dropCoords"] = {"lat": float(p_lat), "lng": float(p_lng)}
-            off["partnerLocation"] = {"latitude": float(p_lat), "longitude": float(p_lng)}
-            off["dropLocation"] = {"latitude": float(p_lat), "longitude": float(p_lng)}
+            off["partnerCoords"] = {"lat": p_lat, "lng": p_lng}
+            off["dropCoords"] = {"lat": p_lat, "lng": p_lng}
+            off["partnerLocation"] = {"latitude": p_lat, "longitude": p_lng}
+            off["dropLocation"] = {"latitude": p_lat, "longitude": p_lng}
 
         if p_otp:
             off["pickupOtp"] = str(p_otp)

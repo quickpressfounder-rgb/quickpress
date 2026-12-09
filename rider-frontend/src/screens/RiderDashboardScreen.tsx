@@ -53,7 +53,7 @@ import {
 
 export function RiderDashboardScreen() {
   const navigate = useNavigate();
-  const { session, isOnline, setOnline, signOut } = useRiderContext();
+  const { session, isOnline, setOnline, syncOnlineState, signOut } = useRiderContext();
   const { t } = useLanguage();
 
   // Sync duty status with native Android floating overlay engine
@@ -170,9 +170,17 @@ export function RiderDashboardScreen() {
     };
   }, []);
 
-  // Load real metrics from MongoDB Atlas Backend
-  // Load real metrics from MongoDB Atlas Backend
+  const loadRealDataInFlightRef = useRef(false);
+  const lastLoadRealDataAtRef = useRef(0);
+
+  // Load real metrics from backend without echoing setOnline back to POST /api/rider/online
   const loadRealData = useCallback(async () => {
+    const now = Date.now();
+    if (loadRealDataInFlightRef.current || now - lastLoadRealDataAtRef.current < 800) {
+      return;
+    }
+    loadRealDataInFlightRef.current = true;
+    lastLoadRealDataAtRef.current = now;
     try {
       const [dashRes, profileRes, offersRes, unreadRes, walletRes] = await Promise.all([
         fetchRiderDashboard().catch(() => null),
@@ -192,11 +200,7 @@ export function RiderDashboardScreen() {
           setCaptainId(formatCaptainId(pId));
         }
         if (profileRes.isOnline !== undefined) {
-          const serverOnline = Boolean(profileRes.isOnline);
-          setOnline(serverOnline);
-          try {
-            localStorage.setItem("qp.rider.isOnline", serverOnline ? "1" : "0");
-          } catch {}
+          syncOnlineState(Boolean(profileRes.isOnline));
         }
       }
 
@@ -223,8 +227,10 @@ export function RiderDashboardScreen() {
       }
     } catch {
       // quiet fallback
+    } finally {
+      loadRealDataInFlightRef.current = false;
     }
-  }, [setOnline, session?.riderId]);
+  }, [syncOnlineState, session?.riderId]);
 
   useEffect(() => {
     loadRealData();

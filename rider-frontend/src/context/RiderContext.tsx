@@ -36,6 +36,7 @@ type RiderContextValue = {
   hydrating: boolean;
   setPhone: (phone: string) => void;
   setOnline: (next: boolean) => Promise<void>;
+  syncOnlineState: (next: boolean) => void;
   toggleOnline: () => Promise<void>;
   signIn: (session: RiderSession) => void;
   signOut: () => void;
@@ -124,6 +125,10 @@ export function RiderProvider({ children }: { children: ReactNode }) {
 
   const [hydrating, setHydrating] = useState(false);
   const signedOutRef = useRef(false);
+  const isOnlineRef = useRef(isOnline);
+  useEffect(() => {
+    isOnlineRef.current = isOnline;
+  }, [isOnline]);
 
   // Sync with external session store clears (e.g. 401 refresh failure or logout from another screen)
   useEffect(() => {
@@ -243,7 +248,28 @@ export function RiderProvider({ children }: { children: ReactNode }) {
   // Token refresh: keeps the access token valid while the app stays open.
   useEffect(() => startRiderAutoRefresh(), []);
 
+  const syncOnlineState = useCallback((next: boolean) => {
+    const normalized = Boolean(next);
+    if (normalized === isOnlineRef.current) return;
+    isOnlineRef.current = normalized;
+    setOnlineState(normalized);
+    if (!normalized) {
+      setCaptainOnlineStatus(false);
+      stopFloatingBubble();
+    } else {
+      setCaptainOnlineStatus(true);
+    }
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(ONLINE_STORAGE_KEY, normalized ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+    }
+  }, []);
+
   const setOnlineWithBackend = useCallback(async (next: boolean) => {
+    isOnlineRef.current = next;
     setOnlineState(next);
     if (!next) {
       setCaptainOnlineStatus(false);
@@ -371,11 +397,12 @@ export function RiderProvider({ children }: { children: ReactNode }) {
       hydrating,
       setPhone,
       setOnline: setOnlineWithBackend,
+      syncOnlineState,
       toggleOnline,
       signIn,
       signOut,
     }),
-    [session, phone, isOnline, hydrating, setPhone, setOnlineWithBackend, toggleOnline, signIn, signOut],
+    [session, phone, isOnline, hydrating, setPhone, setOnlineWithBackend, syncOnlineState, toggleOnline, signIn, signOut],
   );
 
   return <RiderContext.Provider value={value}>{children}</RiderContext.Provider>;

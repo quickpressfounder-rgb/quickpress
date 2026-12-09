@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   Bike,
@@ -219,16 +219,23 @@ export function RiderOrdersScreen() {
             fetchRiderOrder(targetId)
               .then((serverOrder: any) => {
                 const s = String(serverOrder?.canonicalStatus || serverOrder?.status || "").toLowerCase();
-                const isFinished = ["delivered", "completed", "cancelled", "failed"].includes(s);
+                const isPickupLeg = parsed?.rideType !== "delivery" && parsed?.rideType !== "handover_delivery" && parsed?.currentLeg !== "store_to_customer";
+                const isPickupHandedOffToStore = isPickupLeg && [
+                  "processing", "washing", "drying", "ironing", "packed",
+                  "ready_for_delivery", "ready", "out_for_delivery", "delivery_rider_accepted",
+                ].includes(s);
+                const isFinished = ["delivered", "completed", "cancelled", "failed"].includes(s) || isPickupHandedOffToStore;
                 if (isFinished) {
                   localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
                   localStorage.removeItem("qp_active_delivery_order");
                   setActiveOrder(null);
-                  toast.info(
-                    t("Order #{code} was completed.", {
-                      code: parsed.orderCode || targetId.slice(-6).toUpperCase(),
-                    })
-                  );
+                  if (!isPickupHandedOffToStore) {
+                    toast.info(
+                      t("Order #{code} was completed.", {
+                        code: parsed.orderCode || targetId.slice(-6).toUpperCase(),
+                      })
+                    );
+                  }
                 }
               })
               .catch((err: any) => {
@@ -314,13 +321,20 @@ export function RiderOrdersScreen() {
     };
     window.addEventListener("qp:waiting_orders_updated", onWaitingUpdate);
     window.addEventListener("qp:open_waiting_tab", onOpenWaiting);
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => {
       window.removeEventListener("qp:waiting_orders_updated", onWaitingUpdate);
       window.removeEventListener("qp:open_waiting_tab", onOpenWaiting);
-      clearInterval(timer);
     };
   }, []);
+
+  // Only tick waiting-order countdown when waiting tab is visible and HUD isn't open
+  useEffect(() => {
+    if (headerTab !== "waiting" || waitingOrders.length === 0 || (activeOrder && !isHudMinimized)) {
+      return;
+    }
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [headerTab, waitingOrders.length, activeOrder, isHudMinimized]);
 
   const loadOffers = async (isBackground = false) => {
     if (!isBackground) setIsLoading(true);
@@ -463,25 +477,7 @@ export function RiderOrdersScreen() {
 
     const handleSync = () => {
       if (!activeOrder) {
-        const stEvt = String(eventData?.status || "").toLowerCase();
-      if (ev === "order.ready" || stEvt === "ready_for_delivery" || stEvt === "ready") {
-        try {
-          unlockAudioContext();
-          playTripAssignedBell();
-          playOrderAlertSound();
-          speakLaundryReadyForDelivery();
-        } catch {}
-        const rId = String(targetOrderId || eventData?.id || eventData?._id || "");
-        if (rId) {
-          setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
-        }
-        toast.success(t("Order Packed & Ready! Accept delivery to view Handover Code."));
-        setHeaderTab("available");
-      } else if (WAITING_STATUSES.has(stEvt) || ev === "order.processing") {
-        void syncWaitingOrders();
-      }
-
-      loadOffers(true);
+        loadOffers(true);
       }
     };
     window.addEventListener("visibilitychange", handleSync);
@@ -493,25 +489,7 @@ export function RiderOrdersScreen() {
         .then(({ App }) => {
           const handle = App.addListener("appStateChange", ({ isActive }) => {
             if (isActive && !activeOrder) {
-              const stEvt = String(eventData?.status || "").toLowerCase();
-      if (ev === "order.ready" || stEvt === "ready_for_delivery" || stEvt === "ready") {
-        try {
-          unlockAudioContext();
-          playTripAssignedBell();
-          playOrderAlertSound();
-          speakLaundryReadyForDelivery();
-        } catch {}
-        const rId = String(targetOrderId || eventData?.id || eventData?._id || "");
-        if (rId) {
-          setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
-        }
-        toast.success(t("Order Packed & Ready! Accept delivery to view Handover Code."));
-        setHeaderTab("available");
-      } else if (WAITING_STATUSES.has(stEvt) || ev === "order.processing") {
-        void syncWaitingOrders();
-      }
-
-      loadOffers(true);
+              loadOffers(true);
             }
           });
           removeCapacitorListener = () => {
@@ -523,25 +501,7 @@ export function RiderOrdersScreen() {
 
     const timer = setInterval(() => {
       if (!activeOrder) {
-        const stEvt = String(eventData?.status || "").toLowerCase();
-      if (ev === "order.ready" || stEvt === "ready_for_delivery" || stEvt === "ready") {
-        try {
-          unlockAudioContext();
-          playTripAssignedBell();
-          playOrderAlertSound();
-          speakLaundryReadyForDelivery();
-        } catch {}
-        const rId = String(targetOrderId || eventData?.id || eventData?._id || "");
-        if (rId) {
-          setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
-        }
-        toast.success(t("Order Packed & Ready! Accept delivery to view Handover Code."));
-        setHeaderTab("available");
-      } else if (WAITING_STATUSES.has(stEvt) || ev === "order.processing") {
-        void syncWaitingOrders();
-      }
-
-      loadOffers(true);
+        loadOffers(true);
       }
     }, 4000);
 
@@ -964,7 +924,7 @@ export function RiderOrdersScreen() {
     }
   };
 
-  const handleTripEnd = () => {
+  const handleTripEnd = useCallback(() => {
     try {
       localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
       localStorage.removeItem("qp_active_delivery_order");
@@ -972,7 +932,10 @@ export function RiderOrdersScreen() {
     } catch {}
     setActiveOrder(null);
     setIsHudMinimized(false);
-  };
+  }, []);
+
+  const handleOpenDrawer = useCallback(() => setIsDrawerOpen(true), []);
+  const handleBackToTrips = useCallback(() => setIsHudMinimized(true), []);
 
   // If an active order is in progress and HUD is not minimized, render the GoToPickupHUD screen
   if (activeOrder && !isHudMinimized) {
@@ -990,10 +953,10 @@ export function RiderOrdersScreen() {
         />
         <GoToPickupHUD
           order={activeOrder}
-          onOpenDrawer={() => setIsDrawerOpen(true)}
+          onOpenDrawer={handleOpenDrawer}
           onTripCompleted={handleTripEnd}
           onCancelTrip={handleTripEnd}
-          onBackToTrips={() => setIsHudMinimized(true)}
+          onBackToTrips={handleBackToTrips}
         />
       </ScreenErrorBoundary>
     );

@@ -1072,6 +1072,7 @@ class PartnerOrderRepository:
         except lifecycle.OrderAuthorizationError as error:
             raise PartnerAccessError(str(error)) from error
 
+        current_status = lifecycle.order_status(order)
         now = lifecycle.now_iso()
         if current_status in (lifecycle.AT_PARTNER, lifecycle.STORE_DROP_CONFIRMED):
             await database.collection(lifecycle.ORDERS).update_one(
@@ -1136,6 +1137,7 @@ class PartnerOrderRepository:
         except lifecycle.OrderAuthorizationError as error:
             raise PartnerAccessError(str(error)) from error
 
+        current_status = lifecycle.order_status(order)
         now = lifecycle.now_iso()
         doorstep_record = (order.get("garmentVerification") or {}).get("doorstepPickup") or {}
         doorstep_pieces = doorstep_record.get("piecesPickedUp")
@@ -1215,6 +1217,7 @@ class PartnerOrderRepository:
 
         from app.services.processing_service import processing_service
         timeline_info = await processing_service.calculate_processing_timeline(order)
+        current_status = lifecycle.order_status(order)
         now = lifecycle.now_iso()
 
         updated = await lifecycle.transition(
@@ -1304,6 +1307,7 @@ class PartnerOrderRepository:
         except lifecycle.OrderAuthorizationError as error:
             raise PartnerAccessError(str(error)) from error
 
+        current_status = lifecycle.order_status(order)
         now = lifecycle.now_iso()
         stages = list(order.get("processingStages") or [])
         clean_stage = stage_id.strip().lower()
@@ -1360,6 +1364,7 @@ class PartnerOrderRepository:
                 f"Cannot mark order ready before processing is started (Current status: {current_status})."
             )
 
+        current_status = lifecycle.order_status(order)
         now = lifecycle.now_iso()
         canonical_id = lifecycle.order_id_of(order)
 

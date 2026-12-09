@@ -420,7 +420,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     if ((order as any).currentLeg && (order as any).currentLeg !== currentLeg) {
       setCurrentLeg((order as any).currentLeg);
     }
-  }, [order]);
+  }, [
+    order?.orderId,
+    (order as any)?.stage,
+    (order as any)?.showDedicatedOtpScreen,
+    (order as any)?.dedicatedOtpMode,
+    (order as any)?.currentLeg,
+  ]);
 
   const [dedicatedOtpDigits, setDedicatedOtpDigits] = useState<string[]>(["", "", "", ""]);
   const [isOtpUpdatingStatus, setIsOtpUpdatingStatus] = useState(false);
@@ -674,7 +680,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     }
   }, [order.orderId, stage]);
 
-  // Verify order status on mount and auto-exit if order is already completed / delivered / cancelled
+  const onTripCompletedRef = useRef(onTripCompleted);
+  const onCancelTripRef = useRef(onCancelTrip);
+  const navigateRef = useRef(navigate);
+  onTripCompletedRef.current = onTripCompleted;
+  onCancelTripRef.current = onCancelTrip;
+  navigateRef.current = navigate;
+
+  // Verify order status on mount/order switch and auto-exit if order is already completed / delivered / cancelled
   useEffect(() => {
     const targetId = order.orderId || order.id;
     if (!targetId || targetId.startsWith("TEST-")) return;
@@ -685,19 +698,31 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         const liveOrder = await fetchRiderOrder(targetId);
         if (!isMounted) return;
         const s = String((liveOrder as any)?.canonicalStatus || liveOrder?.status || "").toLowerCase();
-        if (["delivered", "completed", "cancelled", "failed"].includes(s)) {
+        const isPickupHandedOff =
+          currentLeg === "pickup_to_store" &&
+          order.rideType !== "delivery" &&
+          order.rideType !== "handover_delivery" &&
+          [
+            "processing", "washing", "drying", "ironing", "packed",
+            "ready_for_delivery", "ready", "out_for_delivery", "delivery_rider_accepted",
+          ].includes(s);
+        if (["delivered", "completed", "cancelled", "failed"].includes(s) || isPickupHandedOff) {
           try {
             localStorage.removeItem("qp_active_rider_order");
             localStorage.removeItem("qp_active_delivery_order");
             window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
           } catch { }
-          toast.info(t("Trip #{code} is already completed/closed.", { code: order.orderCode || targetId.slice(-6).toUpperCase() }));
-          if (onTripCompleted) {
-            onTripCompleted();
-          } else if (onCancelTrip) {
-            onCancelTrip();
+          toast.info(
+            isPickupHandedOff
+              ? t("Trip #{code} pickup completed and handed to store.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })
+              : t("Trip #{code} is already completed/closed.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })
+          );
+          if (onTripCompletedRef.current) {
+            onTripCompletedRef.current();
+          } else if (onCancelTripRef.current) {
+            onCancelTripRef.current();
           } else {
-            navigate({ to: "/orders" });
+            navigateRef.current({ to: "/orders" });
           }
         }
       } catch (err: any) {
@@ -710,10 +735,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
           } catch { }
           toast.info(t("Trip #{code} is no longer active.", { code: order.orderCode || targetId.slice(-6).toUpperCase() }));
-          if (onTripCompleted) {
-            onTripCompleted();
+          if (onTripCompletedRef.current) {
+            onTripCompletedRef.current();
           } else {
-            navigate({ to: "/orders" });
+            navigateRef.current({ to: "/orders" });
           }
         }
       }
@@ -723,7 +748,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [order.orderId, order.id, order.orderCode, onTripCompleted, onCancelTrip, navigate]);
+  }, [order.orderId, order.id, order.orderCode]);
 
   // Fallback heartbeat poll while at partner store for partner verification
   useEffect(() => {
@@ -1026,8 +1051,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     };
   }, [order.orderId, order.orderCode]);
 
-  const customerCoords = order.customerCoords || order.pickupCoords || order.dropCoords || captainCoords || { lat: 28.6139, lng: 77.2090 };
-  const storeCoords = order.partnerCoords || (order.rideType === "pickup" ? (order.dropCoords || customerCoords) : (order.pickupCoords || customerCoords));
+  const validGeo = (c?: { lat?: number; lng?: number } | null): { lat: number; lng: number } | undefined => {
+    if (!c || typeof c.lat !== "number" || typeof c.lng !== "number") return undefined;
+    if (Math.abs(c.lat) < 0.001 && Math.abs(c.lng) < 0.001) return undefined;
+    return { lat: c.lat, lng: c.lng };
+  };
+  const customerCoords = validGeo(order.customerCoords) || validGeo(order.pickupCoords) || validGeo(order.dropCoords) || captainCoords || { lat: 28.6139, lng: 77.2090 };
+  const storeCoords = validGeo(order.partnerCoords) || (order.rideType === "pickup" ? (validGeo(order.dropCoords) || customerCoords) : (validGeo(order.pickupCoords) || customerCoords));
 
   // Target Destination based on current leg and stage:
   // In Leg 1 (Pickup -> Store):
@@ -1561,13 +1591,16 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     }
   }, [isDeliveryRide, stage]);
 
+  const handleNavigationArrivedRef = useRef(handleNavigationArrived);
+  handleNavigationArrivedRef.current = handleNavigationArrived;
+
   useEffect(() => {
     const onNativeArrived = () => {
-      handleNavigationArrived();
+      handleNavigationArrivedRef.current();
     };
     window.addEventListener("qp:native-nav-arrived", onNativeArrived);
     return () => window.removeEventListener("qp:native-nav-arrived", onNativeArrived);
-  }, [handleNavigationArrived]);
+  }, []);
 
   // In-App / Native Blinkit-Style GPS Navigation Mode
   const handleStartInAppNavigation = () => {
@@ -1850,6 +1883,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       if (currentLeg === "pickup_to_store" && stage === "in_trip") {
         // --- LEG 1 DROPPED AT STORE: Awaiting Partner Processing Start ---
         setStage("arrived_store");
+        setShowDedicatedOtpScreen(false);
         setIsWaitingPartnerHandoverConfirm(true);
         setIsInAppNavActive(false);
         toast.success(
@@ -1862,6 +1896,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         const updatedOrder: ActiveOrderData = {
           ...order,
           status: "at_partner",
+          stage: "arrived_store",
+          showDedicatedOtpScreen: false,
+          isWaitingPartnerHandoverConfirm: true,
           riderHandoverInitiated: true,
           pickupAddress: partnerStoreAddress,
           pickupTitle: partnerStoreName,
@@ -3996,7 +4033,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
       {/* 0. Arrived Confirmation Modal (Rapido Yellow Theme Video Frame 00:29) */}
       {showArrivedConfirmModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-3 sm:p-4 pb-[max(env(safe-area-inset-bottom,0px),14px)] bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl border border-slate-200 text-center space-y-4 animate-in slide-in-from-bottom-6 duration-300">
             <div className="size-14 rounded-full bg-blue-50 border-2 border-blue-200 flex items-center justify-center mx-auto text-blue-600 shadow-inner">
               <MapPin className="size-7 fill-blue-600 text-white" />
@@ -4013,7 +4050,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               <button
                 type="button"
                 onClick={() => setShowArrivedConfirmModal(false)}
-                className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer touch-manipulation"
               >
                 {t("No")}
               </button>
@@ -4023,7 +4060,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   setShowArrivedConfirmModal(false);
                   handleMarkArrived();
                 }}
-                className="w-full h-11 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer shadow-md border border-yellow-500"
+                className="w-full h-11 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer shadow-md border border-yellow-500 touch-manipulation"
               >
                 {t("Yes")}
               </button>
@@ -4123,7 +4160,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       {showDedicatedOtpScreen && (
         <div className="fixed inset-0 z-[100] flex flex-col bg-white animate-in fade-in duration-200">
           {/* Top Bar matching video: Left "← Start Ride", Right Black circle with Yellow phone */}
-          <div className="flex items-center justify-between p-4 border-b border-slate-200 bg-white">
+          <div
+            className="flex items-center justify-between px-4 pb-3 border-b border-slate-200 bg-white"
+            style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 52px)" }}
+          >
             <button
               type="button"
               onClick={() => {
