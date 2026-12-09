@@ -974,15 +974,30 @@ class Smart2RideEngine:
                     "in_transit_to_store",
                 )
                 is_delivery_stale = r_type == "delivery" and ord_st not in (
+                    "ready",
+                    "ready_for_delivery",
+                    "delivery_rider_assigning",
                     "delivery_rider_assigned",
+                    "delivery_rider_accepted",
+                    "dispatch",
+                    "dispatch_otp_pending",
                     "out_for_delivery",
                     "arrived_at_customer",
                     "delivery_otp_pending",
                 )
-                if is_pickup_stale or is_delivery_stale or ord_st in ("delivered", "completed", "cancelled", "rejected", "failed"):
+                is_terminal_ord = ord_st in ("delivered", "completed", "cancelled", "rejected", "failed")
+                if is_pickup_stale or is_delivery_stale or is_terminal_ord:
+                    closed_status = (
+                        "COMPLETED"
+                        if (
+                            ord_st in ("delivered", "completed")
+                            or (is_pickup_stale and ord_st not in ("cancelled", "rejected", "failed"))
+                        )
+                        else "CANCELLED"
+                    )
                     await database.collection(RIDES_COLLECTION).update_one(
                         {"_id": r["_id"]},
-                        {"$set": {"status": "COMPLETED" if ord_st not in ("cancelled", "rejected", "failed") else "CANCELLED", "updatedAt": lifecycle.now_iso()}},
+                        {"$set": {"status": closed_status, "updatedAt": lifecycle.now_iso()}},
                     )
                     continue
                 # Expired / zombie ride guard: uncompleted rides untouched for >12 hours never deadlock a captain

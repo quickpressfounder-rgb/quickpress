@@ -26,6 +26,7 @@ import {
   fetchRiderOffers,
   fetchRiderOrder,
   fetchRiderOrders,
+  isPickupLegSupersededStatus,
   rejectRiderOrder,
 } from "../api/rider/rider-orders-api";
 import { useRiderContext } from "../context/RiderContext";
@@ -145,12 +146,103 @@ function formatTimerClock(secs: number): string {
   return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
 }
 
+const ACTIVE_DELIVERY_STATUSES = new Set([
+  "ready_for_delivery",
+  "ready",
+  "delivery_rider_assigning",
+  "delivery_rider_assigned",
+  "delivery_rider_accepted",
+  "dispatch",
+  "dispatch_otp_pending",
+  "out_for_delivery",
+  "arrived_at_customer",
+  "delivery_otp_pending",
+]);
+
+const CLEAR_WAITING_STATUSES = new Set([
+  ...ACTIVE_DELIVERY_STATUSES,
+  "delivery_rider_reassigning",
+  "delivery_reassignment_required",
+  "delivery_failed",
+  "delivered",
+  "completed",
+  "cancelled",
+]);
+
+function sameRiderIdentity(a?: string | null, b?: string | null): boolean {
+  const na = String(a || "").trim().toLowerCase();
+  const nb = String(b || "").trim().toLowerCase();
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const norm = (s: string) => s.replace(/^(cap-|rdr-)/, "");
+  return norm(na) === norm(nb);
+}
+
+function buildActiveOrderFromPayload(payload: any, orderId: string, forceDelivery = false): ActiveOrderData {
+  const canon = String(payload?.canonicalStatus || payload?.status || "").toLowerCase();
+  const isDelivery = forceDelivery || payload?.rideType === "delivery" || payload?.taskType === "delivery" || ACTIVE_DELIVERY_STATUSES.has(canon);
+  const cLoc = payload?.pickupLocation || payload?.customerLocation || payload?.deliveryLocation;
+  const pLoc = payload?.partnerLocation || payload?.storeLocation;
+  const cLat = payload?.customerCoords?.lat ?? payload?.deliveryLocation?.latitude ?? cLoc?.latitude ?? cLoc?.lat;
+  const cLng = payload?.customerCoords?.lng ?? payload?.deliveryLocation?.longitude ?? cLoc?.longitude ?? cLoc?.lng;
+  const pLat = payload?.partnerCoords?.lat ?? pLoc?.latitude ?? pLoc?.lat;
+  const pLng = payload?.partnerCoords?.lng ?? pLoc?.longitude ?? pLoc?.lng;
+  const validCoord = (lat: any, lng: any) =>
+    lat != null && lng != null && (Math.abs(Number(lat)) > 0.001 || Math.abs(Number(lng)) > 0.001)
+      ? { lat: Number(lat), lng: Number(lng) }
+      : undefined;
+  const customerCoords = validCoord(cLat, cLng);
+  const partnerCoords = validCoord(pLat, pLng);
+
+  const pOtp = (typeof payload?.otp?.pickup === "object" ? payload?.otp?.pickup?.code : payload?.otp?.pickup) || payload?.pickupOtp;
+  const dOtp = (typeof payload?.otp?.delivery === "object" ? payload?.otp?.delivery?.code : payload?.otp?.delivery) || payload?.deliveryOtp;
+  const dispOtp = (typeof payload?.otp?.dispatch === "object" ? payload?.otp?.dispatch?.code : payload?.otp?.dispatch) || payload?.handoverOtp || payload?.dispatchOtp;
+
+  return {
+    orderId,
+    orderCode: payload?.orderCode || payload?.code || orderId.slice(-6).toUpperCase(),
+    customerName: payload?.customerName || "Customer",
+    customerPhone: payload?.customerPhone || "",
+    partnerName: payload?.partnerName || "QuickPress Partner Store",
+    partnerPhone: payload?.partnerPhone || "",
+    partnerAddress: payload?.partnerAddress || payload?.dropAddress || "",
+    pickupAddress: isDelivery
+      ? (payload?.partnerAddress || payload?.partnerName || payload?.pickupAddress || "Partner Store")
+      : (payload?.pickupAddress || payload?.pickupTitle || "Customer Pickup Location"),
+    pickupTitle: isDelivery ? (payload?.partnerName || "Partner Store") : (payload?.pickupTitle || "Pickup Location"),
+    dropAddress: isDelivery
+      ? (payload?.deliveryAddress || payload?.dropAddress || "Customer Delivery Address")
+      : (payload?.dropAddress || payload?.dropTitle || "QuickPress Partner Hub"),
+    dropTitle: isDelivery ? (payload?.customerName || "Customer Delivery") : (payload?.dropTitle || "Partner Hub"),
+    distanceMeters: Math.round(Number(payload?.pickupDistanceKm || payload?.distanceKm || 1.2) * 1000),
+    pickupDistanceKm: Number(payload?.pickupDistanceKm || payload?.distanceKm || 1.2),
+    dropDistanceKm: Number(payload?.dropDistanceKm || 2.5),
+    fare: Number(payload?.estimatedEarning || payload?.fare || 45.0),
+    amount: Number(payload?.amount || payload?.totalAmount || payload?.fare || 45.0),
+    paymentMode: payload?.paymentMode || payload?.payment?.mode || "cod",
+    items: payload?.items || [],
+    placedAt: payload?.placedAt || new Date().toISOString(),
+    startOtp: pOtp ? String(pOtp) : "",
+    deliveryOtp: dOtp ? String(dOtp) : "",
+    dispatchOtp: dispOtp ? String(dispOtp) : "",
+    customerCoords,
+    partnerCoords,
+    pickupCoords: validCoord(payload?.pickupCoords?.lat, payload?.pickupCoords?.lng) || (isDelivery ? partnerCoords : customerCoords),
+    dropCoords: validCoord(payload?.dropCoords?.lat, payload?.dropCoords?.lng) || (isDelivery ? customerCoords : partnerCoords),
+    rideType: isDelivery ? "delivery" : (payload?.rideType || "pickup"),
+    currentLeg: isDelivery ? "store_to_customer" : "pickup_to_store",
+    status: canon || payload?.status,
+  };
+}
+
 export function RiderOrdersScreen() {
   const navigate = useNavigate();
   const { session, isOnline } = useRiderContext();
   const { t } = useLanguage();
 
   const [activeOrder, setActiveOrder] = useState<ActiveOrderData | null>(null);
+  const activeOrderRef = useRef<ActiveOrderData | null>(null);
+  activeOrderRef.current = activeOrder;
   const [isHudMinimized, setIsHudMinimized] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedOfferForDetail, setSelectedOfferForDetail] = useState<OrderOfferItem | null>(null);
@@ -220,10 +312,7 @@ export function RiderOrdersScreen() {
               .then((serverOrder: any) => {
                 const s = String(serverOrder?.canonicalStatus || serverOrder?.status || "").toLowerCase();
                 const isPickupLeg = parsed?.rideType !== "delivery" && parsed?.rideType !== "handover_delivery" && parsed?.currentLeg !== "store_to_customer";
-                const isPickupHandedOffToStore = isPickupLeg && [
-                  "processing", "washing", "drying", "ironing", "packed",
-                  "ready_for_delivery", "ready", "out_for_delivery", "delivery_rider_accepted",
-                ].includes(s);
+                const isPickupHandedOffToStore = isPickupLeg && isPickupLegSupersededStatus(s);
                 const isFinished = ["delivered", "completed", "cancelled", "failed"].includes(s) || isPickupHandedOffToStore;
                 if (isFinished) {
                   localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
@@ -299,8 +388,24 @@ export function RiderOrdersScreen() {
               processingEstimateMinutes: Number(ord.processingEstimateMinutes || 120),
               rawOrder: ord,
             });
-          } else if (["ready_for_delivery", "ready", "out_for_delivery", "delivered", "completed", "cancelled"].includes(st)) {
+          } else if (CLEAR_WAITING_STATUSES.has(st)) {
             mergedMap.delete(id);
+            const myId = session?.riderId || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : "");
+            const reassignedAway =
+              Boolean((ord as any).riderDeliveryOptOut) ||
+              ["delivery_rider_reassigning", "delivery_reassignment_required", "delivery_failed"].includes(st);
+            const ordRiderId = String((ord as any).riderId || (ord as any).assignedRiderId || "");
+            const assignedToMe = !ordRiderId || !myId || sameRiderIdentity(ordRiderId, myId);
+            if (!reassignedAway && assignedToMe && ACTIVE_DELIVERY_STATUSES.has(st) && !activeOrderRef.current) {
+              const deliveryOrder = buildActiveOrderFromPayload(ord, id, true);
+              try {
+                localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(deliveryOrder));
+                localStorage.setItem("qp_active_delivery_order", JSON.stringify(deliveryOrder));
+              } catch {}
+              activeOrderRef.current = deliveryOrder;
+              setActiveOrder(deliveryOrder);
+              setIsHudMinimized(false);
+            }
           }
         }
         try {
@@ -475,9 +580,11 @@ export function RiderOrdersScreen() {
   useEffect(() => {
     loadOffers();
 
+    void syncWaitingOrders();
     const handleSync = () => {
-      if (!activeOrder) {
+      if (!activeOrderRef.current) {
         loadOffers(true);
+        void syncWaitingOrders();
       }
     };
     window.addEventListener("visibilitychange", handleSync);
@@ -488,8 +595,9 @@ export function RiderOrdersScreen() {
       import("@capacitor/app")
         .then(({ App }) => {
           const handle = App.addListener("appStateChange", ({ isActive }) => {
-            if (isActive && !activeOrder) {
+            if (isActive && !activeOrderRef.current) {
               loadOffers(true);
+              void syncWaitingOrders();
             }
           });
           removeCapacitorListener = () => {
@@ -500,8 +608,9 @@ export function RiderOrdersScreen() {
     }
 
     const timer = setInterval(() => {
-      if (!activeOrder) {
+      if (!activeOrderRef.current) {
         loadOffers(true);
+        void syncWaitingOrders();
       }
     }, 4000);
 
@@ -591,45 +700,18 @@ export function RiderOrdersScreen() {
         const myRiderId = session?.riderId || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : "");
         const assignedRider = eventData?.riderId || eventData?.rider?.id || eventData?.assignedRiderId;
 
-        if (tId && (!assignedRider || assignedRider === myRiderId)) {
-          const directOrder: ActiveOrderData = {
-            orderId: tId,
-            orderCode: eventData.orderCode || tId.slice(-6).toUpperCase(),
-            customerName: eventData.customerName || "Customer",
-            customerPhone: eventData.customerPhone || "",
-            partnerName: eventData.partnerName || "QuickPress Partner Store",
-            partnerPhone: eventData.partnerPhone || "",
-            partnerAddress: eventData.partnerAddress || eventData.dropAddress || "",
-            pickupAddress: eventData.pickupAddress || eventData.pickupTitle || "Customer Pickup Location",
-            pickupTitle: eventData.pickupTitle || "Pickup Location",
-            dropAddress: eventData.dropAddress || eventData.dropTitle || "QuickPress Partner Hub",
-            dropTitle: eventData.dropTitle || "Partner Hub",
-            distanceMeters: Math.round((eventData.pickupDistanceKm || eventData.distanceKm || 1.2) * 1000),
-            pickupDistanceKm: Number(eventData.pickupDistanceKm || eventData.distanceKm || 1.2),
-            dropDistanceKm: Number(eventData.dropDistanceKm || 2.5),
-            fare: Number(eventData.fare || eventData.estimatedEarning || 45.0),
-            amount: Number(eventData.amount || eventData.fare || 45.0),
-            paymentMode: eventData.paymentMode || "cod",
-            items: eventData.items || [],
-            placedAt: eventData.placedAt || new Date().toISOString(),
-            startOtp: String(eventData.pickupOtp || ""),
-            deliveryOtp: String(eventData.deliveryOtp || ""),
-            dispatchOtp: String(eventData.handoverOtp || eventData.dispatchOtp || ""),
-            customerCoords: eventData.customerCoords,
-            partnerCoords: eventData.partnerCoords,
-            pickupCoords: eventData.pickupCoords,
-            dropCoords: eventData.dropCoords,
-            rideType: eventData.rideType || "pickup",
-          };
+        if (tId && (!assignedRider || sameRiderIdentity(assignedRider, myRiderId))) {
+          const directOrder = buildActiveOrderFromPayload(eventData, tId, false);
           try {
             localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(directOrder));
             localStorage.setItem("qp_active_delivery_order", JSON.stringify(directOrder));
           } catch {}
+          activeOrderRef.current = directOrder;
           setActiveOrder(directOrder);
           setIsHudMinimized(false);
           setOffers((prev) => prev.filter((o) => o.orderId !== tId && o.id !== tId));
           return;
-        } else if (tId && assignedRider && assignedRider !== myRiderId) {
+        } else if (tId && assignedRider && !sameRiderIdentity(assignedRider, myRiderId)) {
           // Assigned to another captain, remove from our queue
           setOffers((prev) => prev.filter((o) => o.orderId !== tId && o.id !== tId));
         }
@@ -648,7 +730,7 @@ export function RiderOrdersScreen() {
           setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
         }
         toast.success(t("Order Packed & Ready! Accept delivery to view Handover Code."));
-        setHeaderTab("available");
+        void syncWaitingOrders();
       } else if (WAITING_STATUSES.has(stEvt) || ev === "order.processing") {
         void syncWaitingOrders();
       }

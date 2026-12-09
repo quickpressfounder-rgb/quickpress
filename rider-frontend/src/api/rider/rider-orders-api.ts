@@ -588,5 +588,44 @@ export async function cancelTripByRider(orderId: string, reason: string) {
 /** Re-exported so screens can show backend error copy without importing core. */
 export { ApiError };
 
+const PICKUP_SUPERSEDED_STATUSES = new Set([
+  "processing_started",
+  "processing",
+  "washing",
+  "drying",
+  "dry_cleaning",
+  "ironing",
+  "quality_check",
+  "packed",
+  "processing_completed",
+  "ready_for_delivery",
+  "ready",
+  "ready-for-delivery",
+  "delivery_rider_assigning",
+  "delivery_rider_assigned",
+  "delivery_rider_2_assigned",
+  "delivery_rider_accepted",
+  "dispatch_otp_pending",
+  "dispatch_otp_verified",
+  "out_for_delivery",
+  "delivery_otp_pending",
+  "delivery_otp_verified",
+  "delivery_failed",
+  "delivery_rider_reassigning",
+  "delivery_reassignment_required",
+  "handover_rider_assigned",
+  "handover_otp_pending",
+  "delivered",
+  "completed",
+  "cancelled",
+  "failed",
+]);
+
+/** True once an order has moved past store handover into processing/delivery/reassignment or terminal states. */
+export function isPickupLegSupersededStatus(status?: string | null): boolean {
+  const s = String(status || "").trim().toLowerCase();
+  return PICKUP_SUPERSEDED_STATUSES.has(s);
+}
+
 
 

@@ -91,6 +91,7 @@ import {
   verifyHandoverOtp,
   fetchDispatchOtp,
   fetchRiderOrder,
+  isPickupLegSupersededStatus,
   confirmArrivalAtPickup,
   confirmPickup,
   confirmDelivery,
@@ -702,10 +703,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           currentLeg === "pickup_to_store" &&
           order.rideType !== "delivery" &&
           order.rideType !== "handover_delivery" &&
-          [
-            "processing", "washing", "drying", "ironing", "packed",
-            "ready_for_delivery", "ready", "out_for_delivery", "delivery_rider_accepted",
-          ].includes(s);
+          isPickupLegSupersededStatus(s);
         if (["delivered", "completed", "cancelled", "failed"].includes(s) || isPickupHandedOff) {
           try {
             localStorage.removeItem("qp_active_rider_order");

@@ -798,4 +798,69 @@ async def test_zombie_stale_active_ride_older_than_12h_does_not_block_captain():
         mock_update.assert_awaited()
 
 
+@pytest.mark.asyncio
+async def test_continuous_ride2_ready_for_delivery_not_marked_completed():
+    """Verify freshly retained Ride 2 in ready_for_delivery keeps captain busy and is NEVER marked COMPLETED."""
+    from datetime import datetime, timezone
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from app.services.smart_2ride_engine import Smart2RideEngine
+
+    engine = Smart2RideEngine()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    captain = {
+        "_id": "RDR-KAS-01",
+        "riderId": "RDR-KAS-01",
+        "name": "Rahul Kumar",
+        "isOnline": True,
+        "is_available": True,
+        "city": "Kasganj",
+        "lat": 27.812,
+        "lng": 78.638,
+    }
+    fresh_ride2 = {
+        "_id": "ride-dl-ord-QP1062",
+        "orderId": "ord-QP1062",
+        "riderId": "RDR-KAS-01",
+        "rideType": "delivery",
+        "status": "ACCEPTED",
+        "updatedAt": now_iso,
+    }
+    ready_order = {
+        "_id": "ord-QP1062",
+        "status": "ready_for_delivery",
+        "updatedAt": now_iso,
+    }
+
+    async def fake_find_many(col, filt=None):
+        if col == "rider_profiles":
+            return [captain]
+        if col == "rides":
+            return [fresh_ride2]
+        if col == "customer_orders":
+            return [ready_order]
+        if col == "live_locations":
+            return []
+        return []
+
+    mock_update = AsyncMock()
+    mock_col = MagicMock()
+    mock_col.update_one = mock_update
+
+    with (
+        patch("app.services.smart_2ride_engine.database.find_many", side_effect=fake_find_many),
+        patch("app.services.smart_2ride_engine.database.collection", return_value=mock_col),
+    ):
+        ranked = await engine.find_ranked_eligible_riders(
+            target_lat=27.813,
+            target_lng=78.639,
+            radius_km=8.0,
+            city="Kasganj",
+            excluded_rider_ids=[],
+        )
+        # Captain IS actively busy on Continuous Ride 2 and Ride 2 must NOT be overwritten to COMPLETED
+        assert ranked == []
+        mock_update.assert_not_awaited()
+
+
+
 
