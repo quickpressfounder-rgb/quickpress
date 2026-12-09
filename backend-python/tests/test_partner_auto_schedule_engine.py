@@ -150,3 +150,23 @@ async def test_engine_evaluates_auto_online_and_manual_override():
         res4 = await engine.evaluate_partner_status("p-104", partner_doc_disabled, now_ist=now_ist)
         assert res4 is False
         mock_repo.toggle_status.assert_not_called()
+
+        # Scenario 5: Partner manually taps "Go Live Now" AFTER scheduled closing time (e.g., 22:41 > 22:00)
+        mock_repo.toggle_status.reset_mock()
+        late_night_ist = datetime(2026, 12, 9, 22, 41, 0, tzinfo=IST)
+        partner_doc_manual_online = {
+            "_id": "p-105",
+            "isStoreOpen": True,
+            "autoScheduleEnabled": True,
+            "openingTime": "08:00",
+            "closingTime": "22:00",
+            "weeklyOff": "None",
+            "manualOverride": True,
+            "manualOverrideAction": "online",
+            "manualOverrideDate": "2026-12-09",
+            "manualOverrideAt": late_night_ist.astimezone(timezone.utc).isoformat(),
+        }
+        res5 = await engine.evaluate_partner_status("p-105", partner_doc_manual_online, now_ist=late_night_ist)
+        # MUST keep partner LIVE and NOT force them offline 15s later!
+        assert res5 is False
+        mock_repo.toggle_status.assert_not_called()

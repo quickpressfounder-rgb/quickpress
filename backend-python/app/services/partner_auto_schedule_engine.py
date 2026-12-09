@@ -275,8 +275,8 @@ class PartnerAutoScheduleEngine:
                 )
             return False
 
-        if has_manual_override and override_date == today_date_str:
-            if override_action == "offline" and is_scheduled_open:
+        if has_manual_override:
+            if override_action == "offline" and override_date == today_date_str and is_scheduled_open:
                 if settings_doc.get("scheduleStatusText") != "Closed for Today":
                     await database.update(
                         SETTINGS,
@@ -288,7 +288,51 @@ class PartnerAutoScheduleEngine:
                     )
                 return False
 
-        # Clear "closing_today" or same-day "online" override once the day rolls over
+            if override_action == "online" and current_store_open:
+                within_recent_grace = False
+                raw_override_at = settings_doc.get("manualOverrideAt")
+                if raw_override_at:
+                    try:
+                        ov_dt = datetime.fromisoformat(str(raw_override_at).replace("Z", "+00:00"))
+                        if ov_dt.tzinfo is None:
+                            ov_dt = ov_dt.replace(tzinfo=timezone.utc)
+                        now_utc = (
+                            current_ist.astimezone(timezone.utc)
+                            if now_ist is not None
+                            else datetime.now(timezone.utc)
+                        )
+                        within_recent_grace = (now_utc - ov_dt) < timedelta(hours=2)
+                    except Exception:
+                        within_recent_grace = False
+
+                if not is_scheduled_open and (override_date == today_date_str or within_recent_grace):
+                    if settings_doc.get("scheduleStatusText") != "Live (Manual Override)":
+                        await database.update(
+                            SETTINGS,
+                            {"_id": partner_id},
+                            {
+                                "scheduleStatusText": "Live (Manual Override)",
+                                "nextScheduledTransition": "Stays live until you close or next schedule cycle",
+                            },
+                        )
+                    return False
+
+                if is_scheduled_open:
+                    # Scheduled operating hours have begun; hand control back cleanly to normal schedule
+                    await database.update(
+                        SETTINGS,
+                        {"_id": partner_id},
+                        {
+                            "manualOverride": False,
+                            "manualOverrideAction": None,
+                            "manualOverrideDate": None,
+                            "manualOverrideAt": None,
+                            "pauseMode": None,
+                        },
+                    )
+                    has_manual_override = False
+
+        # Clear "closing_today" or stale override once the day rolls over
         if has_manual_override and override_date != today_date_str:
             await database.update(
                 SETTINGS,
@@ -297,6 +341,7 @@ class PartnerAutoScheduleEngine:
                     "manualOverride": False,
                     "manualOverrideAction": None,
                     "manualOverrideDate": None,
+                    "manualOverrideAt": None,
                     "pauseMode": None,
                 },
             )
