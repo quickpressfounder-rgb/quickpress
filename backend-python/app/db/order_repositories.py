@@ -1014,8 +1014,44 @@ class OrderRepository:
             if order is None:
                 await idempotency_engine.release("order_cancel", f"{user_id}:{order_id}")
                 return None
-            if order.status in ("picked_up", "at_partner", "processing", "completed",
-                                "out_for_delivery", "delivered"):
+            non_cancellable_statuses = {
+                lifecycle.PICKUP_OTP_VERIFIED,
+                lifecycle.PICKED_UP,
+                "picked",
+                lifecycle.IN_TRANSIT_TO_STORE,
+                lifecycle.AT_PARTNER,
+                lifecycle.AT_STORE,
+                lifecycle.STORE_DROP_CONFIRMED,
+                "store_received",
+                "store_processing",
+                lifecycle.PROCESSING_STARTED,
+                lifecycle.PROCESSING,
+                lifecycle.SORTING,
+                lifecycle.WASHING,
+                lifecycle.DRYING,
+                lifecycle.DRY_CLEANING,
+                lifecycle.IRONING,
+                lifecycle.QUALITY_CHECK,
+                lifecycle.PACKED,
+                lifecycle.PROCESSING_COMPLETED,
+                lifecycle.READY,
+                lifecycle.READY_FOR_DELIVERY,
+                lifecycle.COMPLETED,
+                lifecycle.DELIVERY_RIDER_ASSIGNING,
+                lifecycle.DELIVERY_RIDER_ASSIGNED,
+                lifecycle.DELIVERY_RIDER_2_ASSIGNED,
+                lifecycle.DELIVERY_RIDER_ACCEPTED,
+                lifecycle.DISPATCH_OTP_PENDING,
+                lifecycle.DISPATCH_OTP_VERIFIED,
+                lifecycle.OUT_FOR_DELIVERY,
+                lifecycle.DELIVERY_OTP_PENDING,
+                lifecycle.DELIVERY_OTP_VERIFIED,
+                lifecycle.DELIVERED,
+                lifecycle.DELIVERY_FAILED,
+                lifecycle.DELIVERY_RIDER_REASSIGNING,
+                lifecycle.DELIVERY_REASSIGNMENT_REQUIRED,
+            }
+            if order.status in non_cancellable_statuses:
                 await idempotency_engine.release("order_cancel", f"{user_id}:{order_id}")
                 raise ValueError("This order has already been picked up and can no longer be cancelled")
             if order.status == "cancelled":

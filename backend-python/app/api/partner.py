@@ -2077,9 +2077,14 @@ async def verify_handover_otp(
     otp = (body or {}).get("otp") or (body or {}).get("code")
     from app.services.smart_2ride_engine import smart_2ride_engine
     try:
+        await partner_order_repository.by_id(partner_id, order_id)
         await smart_2ride_engine.verify_handover_otp(order_id, str(otp or ""), partner_id)
         doc = await partner_order_repository.by_id(partner_id, order_id)
         return _order_response(doc)
+    except PartnerAccessError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
+    except PartnerNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
     except (PermissionError, ValueError) as err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
     except LookupError as err:
@@ -2096,9 +2101,14 @@ async def verify_dispatch_otp(
     otp = (body or {}).get("otp") or (body or {}).get("code")
     from app.services.smart_2ride_engine import smart_2ride_engine
     try:
+        await partner_order_repository.by_id(partner_id, order_id)
         await smart_2ride_engine.verify_partner_dispatch_otp(order_id, str(otp or ""), partner_id)
         doc = await partner_order_repository.by_id(partner_id, order_id)
         return _order_response(doc)
+    except PartnerAccessError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
+    except PartnerNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
     except (PermissionError, ValueError) as err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
     except LookupError as err:

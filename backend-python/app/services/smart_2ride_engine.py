@@ -1815,6 +1815,11 @@ class Smart2RideEngine:
         if not order:
             raise LookupError(f"Order {order_id} not found")
 
+        try:
+            lifecycle.assert_rider(order, rider_id)
+        except lifecycle.OrderAuthorizationError as exc:
+            raise PermissionError(str(exc)) from exc
+
         canonical_id = lifecycle.order_id_of(order)
         current_status = lifecycle.order_status(order)
         if current_status in (
@@ -1943,6 +1948,11 @@ class Smart2RideEngine:
         order = await lifecycle.find_order(order_id)
         if not order:
             raise LookupError(f"Order {order_id} not found")
+
+        try:
+            lifecycle.assert_partner(order, partner_id)
+        except lifecycle.OrderAuthorizationError as exc:
+            raise PermissionError(str(exc)) from exc
 
         canonical_id = lifecycle.order_id_of(order)
         otp_dict = order.get("otp") or {}
@@ -2079,6 +2089,11 @@ class Smart2RideEngine:
         if not order:
             raise LookupError(f"Order {order_id} not found")
 
+        try:
+            lifecycle.assert_rider(order, rider_id)
+        except lifecycle.OrderAuthorizationError as exc:
+            raise PermissionError(str(exc)) from exc
+
         canonical_id = lifecycle.order_id_of(order)
         otp_dict = order.get("otp") or {}
         dispatch_record = otp_dict.get("dispatch")
@@ -2150,6 +2165,11 @@ class Smart2RideEngine:
         order = await lifecycle.find_order(order_id)
         if not order:
             raise LookupError(f"Order {order_id} not found")
+
+        try:
+            lifecycle.assert_partner(order, partner_id)
+        except lifecycle.OrderAuthorizationError as exc:
+            raise PermissionError(str(exc)) from exc
 
         canonical_id = lifecycle.order_id_of(order)
         otp_dict = order.get("otp") or {}
@@ -2330,14 +2350,34 @@ class Smart2RideEngine:
         if not order:
             raise LookupError(f"Order {order_id} not found")
 
-        # Security Gate: Order must have been handed over from Partner Store first
-        current_status = lifecycle.order_status(order)
-        if current_status in (lifecycle.READY_FOR_DELIVERY, lifecycle.READY, "dispatch_otp_pending") and not order.get("dispatchOtpVerified"):
-            raise PermissionError("Cannot complete delivery: Order has not been handed over from partner store with Dispatch OTP.")
+        try:
+            lifecycle.assert_rider(order, rider_id)
+        except lifecycle.OrderAuthorizationError as exc:
+            raise PermissionError(str(exc)) from exc
 
         canonical_id = lifecycle.order_id_of(order)
+        current_status = lifecycle.order_status(order)
         if current_status in (lifecycle.DELIVERED, lifecycle.COMPLETED):
-            return {"ok": True, "status": "DELIVERED", "orderId": canonical_id, "alreadyDelivered": True}
+            return {
+                "ok": True,
+                "status": "DELIVERED",
+                "canonicalStatus": lifecycle.DELIVERED,
+                "statusLabel": lifecycle.get_status_label(lifecycle.DELIVERED),
+                "orderId": canonical_id,
+                "alreadyDelivered": True,
+            }
+
+        # Security Gate: Order must have completed pickup, cleaning, and Store Dispatch OTP handover
+        allowed_delivery_statuses = (
+            lifecycle.OUT_FOR_DELIVERY,
+            lifecycle.DELIVERY_OTP_PENDING,
+            lifecycle.DISPATCH_OTP_VERIFIED,
+            "arrived_at_customer",
+        )
+        if current_status not in allowed_delivery_statuses and not order.get("dispatchOtpVerified"):
+            if current_status in (lifecycle.READY_FOR_DELIVERY, lifecycle.READY, "dispatch_otp_pending"):
+                raise PermissionError("Cannot complete delivery: Order has not been handed over from partner store with Dispatch OTP.")
+            raise ValueError(f"Cannot complete delivery while order is in stage '{current_status}'.")
 
         # Geofence Verification Guard at Doorstep Delivery (<250m)
         r_lat, r_lng = rider_lat, rider_lng
@@ -2374,7 +2414,14 @@ class Smart2RideEngine:
         otp_dict = order.get("otp") or {}
         delivery_record = otp_dict.get("delivery")
         if delivery_record and isinstance(delivery_record, dict) and delivery_record.get("verified"):
-            return {"ok": True, "status": "DELIVERED", "orderId": canonical_id, "alreadyDelivered": True}
+            return {
+                "ok": True,
+                "status": "DELIVERED",
+                "canonicalStatus": lifecycle.DELIVERED,
+                "statusLabel": lifecycle.get_status_label(lifecycle.DELIVERED),
+                "orderId": canonical_id,
+                "alreadyDelivered": True,
+            }
 
         if not delivery_record:
             delivery_code = order.get("deliveryOtp")
@@ -2575,7 +2622,13 @@ class Smart2RideEngine:
             except Exception as auto_err:
                 logger.debug(f"[Automation] Delivery settlement hook error: {auto_err}")
 
-        return {"ok": True, "status": "DELIVERED", "orderId": canonical_id}
+        return {
+            "ok": True,
+            "status": "DELIVERED",
+            "canonicalStatus": lifecycle.DELIVERED,
+            "statusLabel": lifecycle.get_status_label(lifecycle.DELIVERED),
+            "orderId": canonical_id,
+        }
 
     # -------------------------------------------------------------------------
     # 7. RIDER 1 UNABLE TO COMPLETE DELIVERY -> REASSIGNMENT & CUSTODY TRANSFER
@@ -2596,6 +2649,11 @@ class Smart2RideEngine:
         order = await lifecycle.find_order(order_id)
         if not order:
             raise LookupError(f"Order {order_id} not found")
+
+        try:
+            lifecycle.assert_rider(order, rider_id)
+        except lifecycle.OrderAuthorizationError as exc:
+            raise PermissionError(str(exc)) from exc
 
         canonical_id = lifecycle.order_id_of(order)
         now = lifecycle.now_iso()

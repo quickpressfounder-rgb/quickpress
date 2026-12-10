@@ -40,6 +40,9 @@ class PartnerOrderResponse(BaseModel):
     customerName: str = "Customer"
     customerPhone: str = ""
     status: str = "new"
+    canonicalStatus: Optional[str] = None
+    statusLabel: Optional[str] = None
+    zomatoStage: Optional[str] = None
     placedAt: str = ""
     slot: str = ""
     address: str = ""

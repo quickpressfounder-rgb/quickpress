@@ -909,12 +909,25 @@ class PartnerOrderRepository:
             .replace("+00:00", "Z")
         )
 
+        partner_payload: Dict[str, Any] = {
+            "id": partner_id,
+            "name": partner_name,
+            "phone": partner_phone,
+        }
+        preserved_addr = (profile or {}).get("address") or order_partner.get("address")
+        preserved_city = (profile or {}).get("city") or (profile or {}).get("operatingCity") or order_partner.get("city")
+        preserved_lat = (profile or {}).get("latitude") or (profile or {}).get("lat") or order_partner.get("latitude") or order_partner.get("lat")
+        preserved_lng = (profile or {}).get("longitude") or (profile or {}).get("lng") or order_partner.get("longitude") or order_partner.get("lng")
+        if preserved_addr:
+            partner_payload["address"] = preserved_addr
+        if preserved_city:
+            partner_payload["city"] = preserved_city
+        if preserved_lat is not None and preserved_lng is not None:
+            partner_payload["latitude"] = preserved_lat
+            partner_payload["longitude"] = preserved_lng
+
         changes = {
-            "partner": {
-                "id": partner_id,
-                "name": partner_name,
-                "phone": partner_phone,
-            },
+            "partner": partner_payload,
             "partnerId": partner_id,
             "partner_id": partner_id,
             "store_id": partner_id,
@@ -938,6 +951,7 @@ class PartnerOrderRepository:
 
     async def reject(self, partner_id: str, order_id: str, reason: str) -> Dict[str, Any]:
         text = reason or "Rejected by store"
+        await self.by_id(partner_id, order_id)
         order = await lifecycle.find_order(order_id)
         if not order:
             raise PartnerNotFoundError("Order not found")

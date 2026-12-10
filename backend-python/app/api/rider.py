@@ -4302,6 +4302,34 @@ async def drop_at_partner(
             remarks=payload.get("remarks") or "Captain opted out at store arrival",
         )
 
+    ord_pre = await lifecycle.find_order(target_order_id)
+    if not ord_pre:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    try:
+        lifecycle.assert_rider(ord_pre, rider_id)
+    except lifecycle.OrderAuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    pre_status = lifecycle.order_status(ord_pre)
+    was_already_dropped = pre_status in (
+        lifecycle.AT_PARTNER,
+        lifecycle.AT_STORE,
+        lifecycle.STORE_DROP_CONFIRMED,
+        lifecycle.PROCESSING_STARTED,
+        lifecycle.PROCESSING,
+        lifecycle.READY_FOR_DELIVERY,
+        lifecycle.READY,
+        lifecycle.OUT_FOR_DELIVERY,
+        lifecycle.DELIVERED,
+        lifecycle.COMPLETED,
+    )
+    if pre_status in (lifecycle.AT_PARTNER, lifecycle.AT_STORE):
+        return lifecycle.to_rider_delivery(ord_pre)
+    if was_already_dropped or pre_status in (lifecycle.CANCELLED, lifecycle.REFUNDED):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot drop at partner: order is already {pre_status}",
+        )
+
     if ride:
         await database.collection(RIDES_COLLECTION).update_one(
             {"_id": ride["_id"]},
@@ -4323,21 +4351,22 @@ async def drop_at_partner(
         pass
     result = await _rider_action(rider_delivery_repository.drop_at_partner, target_order_id, user)
 
-    # Immediately credit pickup payout to rider's wallet
-    try:
-        from app.db.rider_repositories import rider_wallet_repository
-        ord_doc = await lifecycle.find_order(target_order_id)
-        payout = float((ride or {}).get("estimatedEarning") or (ord_doc or {}).get("estimatedRiderPayout") or (ord_doc or {}).get("pricing", {}).get("deliveryFee") or 45.0)
-        code = (ord_doc or {}).get("code") or target_order_id[:8].upper()
-        await rider_wallet_repository.credit(
-            rider_id=rider_id,
-            amount=payout,
-            title=f"Pickup Leg Payout · Order #{code}",
-            order_code=code,
-            kind="pickup_fare",
-        )
-    except Exception as err:
-        logger.warning(f"Failed to credit wallet on drop_at_partner: {err}")
+    # Immediately credit pickup payout to rider's wallet once (idempotent on duplicate drop taps)
+    if not was_already_dropped:
+        try:
+            from app.db.rider_repositories import rider_wallet_repository
+            ord_doc = await lifecycle.find_order(target_order_id)
+            payout = float((ride or {}).get("estimatedEarning") or (ord_doc or {}).get("estimatedRiderPayout") or (ord_doc or {}).get("pricing", {}).get("deliveryFee") or 45.0)
+            code = (ord_doc or {}).get("code") or target_order_id[:8].upper()
+            await rider_wallet_repository.credit(
+                rider_id=rider_id,
+                amount=payout,
+                title=f"Pickup Leg Payout · Order #{code}",
+                order_code=code,
+                kind="pickup_fare",
+            )
+        except Exception as err:
+            logger.warning(f"Failed to credit wallet on drop_at_partner: {err}")
 
     return result
 

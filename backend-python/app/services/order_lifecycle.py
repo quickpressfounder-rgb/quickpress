@@ -537,8 +537,7 @@ def assert_partner(order: Dict[str, Any], partner_id: str) -> None:
             or order_p_id.replace("partner-store-", "").replace("PRT-STORE-", "").lower() == partner_id.replace("partner-store-", "").replace("PRT-STORE-", "").lower()
         ):
             return
-        st = order_status(order)
-        if st in (PLACED, PENDING, "new"):
+        if order_p_id.lower() in ("unassigned", "default", "store-default"):
             return
         raise OrderAuthorizationError("This order is assigned to another partner store")
     st = order_status(order)
@@ -782,9 +781,11 @@ async def transition(
             from app.services.zomato_dispatch_engine import zomato_dispatch_engine
             zomato_dispatch_engine.cancel_dispatch(oid)
             zomato_dispatch_engine.cancel_dispatch(f"ride-pk-{oid}")
+            zomato_dispatch_engine.cancel_dispatch(f"ride-dl-{oid}")
             zomato_dispatch_engine.cancel_dispatch(f"ride-del-{oid}")
 
-            from app.services.smart_2ride_engine import smart_2ride_engine, RIDES_COLLECTION
+            from app.services.smart_2ride_engine import smart_2ride_engine, RIDES_COLLECTION, RIDE_ASSIGNMENTS_COLLECTION
+            from app.services.rider_dispatch import OFFERS_COLLECTION
             rides = await database.find_many(RIDES_COLLECTION, {"orderId": oid})
             for r in rides:
                 r_id = r["_id"]
@@ -794,6 +795,12 @@ async def transition(
                 await database.collection(RIDES_COLLECTION).update_one(
                     {"_id": r_id},
                     {"$set": {"status": "CANCELLED", "cancelledAt": at, "cancellationReason": (metadata or {}).get("reason") or "Order cancelled"}}
+                )
+
+            for offer_col in (RIDE_ASSIGNMENTS_COLLECTION, OFFERS_COLLECTION):
+                await database.collection(offer_col).update_many(
+                    {"orderId": oid, "status": {"$in": ["pending", "OFFER_SENT", "SEARCHING_RIDER"]}},
+                    {"$set": {"status": "cancelled", "cancelledAt": at}},
                 )
 
             # Broadcast ride.cancelled to all riders so ringing sirens/modals stop instantly
@@ -1227,9 +1234,13 @@ def to_partner_order(order: Dict[str, Any]) -> Dict[str, Any]:
             "lastLocationAt": rider.get("lastLocationAt") or rider.get("updatedAt") or "",
         }
 
+    partner_obj = order.get("partner") or {}
+    partner_id_str = str(partner_obj.get("id") or order.get("partnerId") or order.get("partner_id") or order.get("store_id") or "")
+
     return {
         "id": order_id_of(order),
         "orderId": order_id_of(order),
+        "partnerId": partner_id_str or None,
         "code": order.get("code") or order.get("order_code") or order_id_of(order),
         "customerName": c_name,
         "customerPhone": mask_phone(c_phone),

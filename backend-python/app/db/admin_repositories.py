@@ -278,6 +278,8 @@ class AdminOrderRepository:
         if partner is None:
             raise LookupError(f"Partner {partner_id} does not exist")
 
+        p_lat = partner.get("latitude") if partner.get("latitude") is not None else partner.get("lat")
+        p_lng = partner.get("longitude") if partner.get("longitude") is not None else partner.get("lng")
         partner_party = {
             "id": str(partner["_id"]),
             "name": partner.get("businessName") or partner.get("storeName") or partner.get("name") or "QuickPress Partner",
@@ -285,6 +287,9 @@ class AdminOrderRepository:
             "address": partner.get("address") or "",
             "city": partner.get("city") or "",
         }
+        if p_lat is not None and p_lng is not None:
+            partner_party["latitude"] = float(p_lat)
+            partner_party["longitude"] = float(p_lng)
         now = now_iso()
         await database.update(
             self.collection,
@@ -296,6 +301,23 @@ class AdminOrderRepository:
                 "updatedAt": now,
             },
         )
+        # Keep any existing pickup ride store drop location synchronized when order shifts to Partner 2
+        try:
+            canon_oid = lifecycle.order_id_of(order)
+            drop_loc = {
+                "address": partner_party["address"],
+                "contactName": partner_party["name"],
+                "contactPhone": partner_party["phone"],
+            }
+            if p_lat is not None and p_lng is not None:
+                drop_loc["latitude"] = float(p_lat)
+                drop_loc["longitude"] = float(p_lng)
+            await database.collection("rides").update_many(
+                {"orderId": canon_oid, "rideType": "pickup", "status": {"$in": ["SEARCHING_RIDER", "OFFER_SENT", "ACCEPTED"]}},
+                {"$set": {"dropLocation": drop_loc, "updatedAt": now}},
+            )
+        except Exception:
+            pass
         await lifecycle.record_event(
             order,
             "PARTNER_REASSIGNED",
