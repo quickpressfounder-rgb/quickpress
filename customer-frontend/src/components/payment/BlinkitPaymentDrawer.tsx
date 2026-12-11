@@ -33,6 +33,7 @@ import {
   removePaymentMethod,
   type PaymentMethod,
 } from "@/api/customer/payments-api";
+import type { RememberedPaymentPreference } from "@/api/customer/payment-preference";
 import {
   AmexNetworkBadge,
   AmazonPayLogo,
@@ -167,6 +168,8 @@ export interface BlinkitPaymentDrawerProps {
   customerName: string;
   customerPhone: string;
   walletBalance: number;
+  initialPreference?: RememberedPaymentPreference | null | undefined;
+  onRememberOnlineMethod?: (preference: RememberedPaymentPreference) => void;
   onPaymentSuccess: (method: string, paymentId: string) => Promise<void>;
   onSelectCod: () => Promise<void>;
 }
@@ -178,6 +181,8 @@ export function BlinkitPaymentDrawer({
   customerName,
   customerPhone,
   walletBalance,
+  initialPreference,
+  onRememberOnlineMethod,
   onPaymentSuccess,
   onSelectCod,
 }: BlinkitPaymentDrawerProps) {
@@ -230,7 +235,19 @@ export function BlinkitPaymentDrawer({
   const loadSavedMethods = async () => {
     try {
       const res = await fetchPaymentMethods({ forceRefresh: true });
-      setSavedMethods(res.methods || []);
+      const list = res.methods || [];
+      setSavedMethods(list);
+      if (initialPreference?.type === "saved_upi") {
+        const matched = list.find(
+          (m) => m.id === initialPreference.methodId || m.masked === initialPreference.vpa,
+        );
+        if (matched) setSelected({ type: "saved_upi", method: matched });
+      } else if (initialPreference?.type === "saved_card") {
+        const matched = list.find(
+          (m) => m.id === initialPreference.methodId || m.masked === initialPreference.masked,
+        );
+        if (matched) setSelected({ type: "saved_card", method: matched });
+      }
     } catch {
       setSavedMethods([]);
     }
@@ -244,6 +261,28 @@ export function BlinkitPaymentDrawer({
     setCardHolder(customerName || "");
     void loadSavedMethods();
 
+    if (initialPreference) {
+      if (initialPreference.type === "upi_app") {
+        setSelected({
+          type: "upi_app",
+          packageName: initialPreference.packageName,
+          name: initialPreference.name,
+        });
+      } else if (initialPreference.type === "wallet") {
+        setSelected({
+          type: "wallet",
+          walletCode: initialPreference.walletCode,
+          name: initialPreference.name,
+        });
+      } else if (initialPreference.type === "qp_wallet" && walletBalance >= grandTotal) {
+        setUseWallet(true);
+      } else if (initialPreference.type === "netbanking") {
+        setSelectedBank(initialPreference.bankName);
+      } else if (initialPreference.type === "upi_id") {
+        setCustomVpa(initialPreference.vpa);
+      }
+    }
+
     const syncInstalledApps = () => {
       const isBridge = Boolean(window.AndroidUpiLauncher || window.NativeRazorpay);
       setHasNativeBridge(isBridge);
@@ -252,7 +291,7 @@ export function BlinkitPaymentDrawer({
       if (firstApp) {
         setInstalledUpiApps(apps);
         setSelected((prev) =>
-          prev.type === "upi_app"
+          prev.type === "upi_app" && initialPreference?.type !== "upi_app"
             ? { type: "upi_app", packageName: firstApp.packageName, name: firstApp.appName }
             : prev
         );
@@ -262,7 +301,7 @@ export function BlinkitPaymentDrawer({
     syncInstalledApps();
     const timer = setTimeout(syncInstalledApps, 350);
     return () => clearTimeout(timer);
-  }, [isOpen, customerName]);
+  }, [isOpen, customerName, initialPreference, walletBalance, grandTotal]);
 
   const rawDigits = (customerPhone || "").replace(/\D/g, "");
   const cleanPhone =
@@ -322,7 +361,8 @@ export function BlinkitPaymentDrawer({
     card?: { number: string; expiryMonth: string; expiryYear: string; cvv: string; name?: string },
     upiAppPackage?: string,
     wallet?: string,
-    walletAllocAmount?: number
+    walletAllocAmount?: number,
+    rememberedPref?: RememberedPaymentPreference
   ) => {
     if (isProcessingRef.current || busyMethod) return;
     isProcessingRef.current = true;
@@ -356,6 +396,9 @@ export function BlinkitPaymentDrawer({
       });
 
       if (outcome.status === "success") {
+        if (rememberedPref) {
+          onRememberOnlineMethod?.(rememberedPref);
+        }
         toast.success(`Payment via ${methodLabel} confirmed`);
         await onPaymentSuccess(outcome.fullyPaidByWallet ? "wallet" : preferredMethod, outcome.paymentId);
         onClose();
@@ -408,6 +451,7 @@ export function BlinkitPaymentDrawer({
     setPaymentFailure(null);
     try {
       toast.info("Deducting from QuickPress Wallet...");
+      onRememberOnlineMethod?.({ type: "qp_wallet", label: "QuickPress Wallet" });
       await onPaymentSuccess("wallet", `wallet_${Date.now()}`);
       toast.success("Paid via QuickPress Wallet");
       onClose();
@@ -485,7 +529,8 @@ export function BlinkitPaymentDrawer({
         undefined,
         selected.packageName,
         undefined,
-        walletAlloc
+        walletAlloc,
+        { type: "upi_app", packageName: selected.packageName, name: selected.name }
       );
       return;
     }
@@ -499,7 +544,13 @@ export function BlinkitPaymentDrawer({
         undefined,
         undefined,
         undefined,
-        walletAlloc
+        walletAlloc,
+        {
+          type: "saved_upi",
+          vpa: selected.method.masked,
+          label: selected.method.masked,
+          methodId: selected.method.id,
+        }
       );
       return;
     }
@@ -524,7 +575,13 @@ export function BlinkitPaymentDrawer({
         },
         undefined,
         undefined,
-        walletAlloc
+        walletAlloc,
+        {
+          type: "saved_card",
+          methodId: selected.method.id,
+          name: selected.method.name,
+          masked: selected.method.masked,
+        }
       );
       return;
     }
@@ -538,7 +595,8 @@ export function BlinkitPaymentDrawer({
         undefined,
         undefined,
         selected.walletCode,
-        walletAlloc
+        walletAlloc,
+        { type: "wallet", walletCode: selected.walletCode, name: selected.name }
       );
     }
   };
@@ -632,7 +690,8 @@ export function BlinkitPaymentDrawer({
       undefined,
       undefined,
       undefined,
-      useWallet ? appliedWalletAmount : undefined
+      useWallet ? appliedWalletAmount : undefined,
+      { type: "upi_id", vpa, label: vpa }
     );
   };
 
@@ -671,7 +730,8 @@ export function BlinkitPaymentDrawer({
       undefined,
       undefined,
       undefined,
-      useWallet ? appliedWalletAmount : undefined
+      useWallet ? appliedWalletAmount : undefined,
+      { type: "netbanking", bankName: selectedBank, bankCode }
     );
   };
 

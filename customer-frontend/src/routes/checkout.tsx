@@ -30,6 +30,12 @@ import {
   type FinancialRules,
   DEFAULT_FINANCIAL_RULES,
 } from "@/api/customer/finance-api";
+import {
+  readRememberedPaymentMethod,
+  saveRememberedPaymentMethod,
+  type RememberedPaymentPreference,
+} from "@/api/customer/payment-preference";
+import { payWithRazorpay } from "@/api/payments/razorpay-api";
 import { loadRazorpayCheckout } from "@/api/core/razorpay";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 import { readSession } from "@/api/core/session-store";
@@ -156,11 +162,21 @@ export function CheckoutPage() {
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(() => getCartState().couponCode || null);
   const [couponDiscount, setCouponDiscount] = useState<number>(() => getCartState().couponDiscount || 0);
 
-  // Payment mode & drawer
+  // Payment mode & drawer (remembers last ONLINE method; never saves COD)
+  const customerPrefKey =
+    normalizeIndianPhone(customerPhone) || session?.account?.id || cachedProfile?.id || "guest";
+  const [savedPaymentPref, setSavedPaymentPref] = useState<RememberedPaymentPreference | null>(() =>
+    readRememberedPaymentMethod(initialPhone || session?.account?.id || cachedProfile?.id),
+  );
   const [showPaymentDrawer, setShowPaymentDrawer] = useState<boolean>(false);
+  const [directPaying, setDirectPaying] = useState<boolean>(false);
   const cachedWallet = readStaleCache<any>(CACHE_KEYS.wallet);
   const initialWallet = cachedWallet?.balances?.currentBalance ?? cachedWallet?.totalBalance ?? 0;
   const [walletBalance, setWalletBalance] = useState<number>(() => initialWallet);
+
+  useEffect(() => {
+    setSavedPaymentPref(readRememberedPaymentMethod(customerPrefKey));
+  }, [customerPrefKey]);
 
   // Background refresh status (does NOT block initial screen paint)
   const [isRefreshing, setIsRefreshing] = useState<boolean>(() => cachedAddrs.length === 0);
@@ -362,7 +378,87 @@ export function CheckoutPage() {
     ? selectedPickup
     : addresses.find((a) => a.id === deliveryAddressId) || addresses[0];
 
-  // Validate details and open Payment Selection Drawer
+  // Direct 1-tap payment when a non-COD online payment method was remembered from a previous order
+  const executeDirectSavedPayment = async (pref: RememberedPaymentPreference) => {
+    if (directPaying || isPlacingOrderRef.current || placingOrder) return;
+
+    if (grandTotal <= 0) {
+      await handlePaymentSuccess("free_promo", `promo_free_${Date.now()}`);
+      return;
+    }
+
+    if (pref.type === "saved_card") {
+      // Saved cards require CVV confirmation in the payment drawer
+      setShowPaymentDrawer(true);
+      return;
+    }
+
+    if (pref.type === "qp_wallet") {
+      if (walletBalance < grandTotal) {
+        toast.info("Insufficient wallet balance — choose another payment method.");
+        setShowPaymentDrawer(true);
+        return;
+      }
+      await handlePaymentSuccess("wallet", `wallet_${Date.now()}`);
+      return;
+    }
+
+    setDirectPaying(true);
+    try {
+      const cleanPhone = normalizeIndianPhone(customerPhone) || "9999999999";
+      const prefMethod: "upi" | "card" | "netbanking" | "wallet" =
+        pref.type === "netbanking"
+          ? "netbanking"
+          : pref.type === "wallet"
+            ? "wallet"
+            : "upi";
+
+      const label =
+        pref.type === "upi_app"
+          ? pref.name
+          : pref.type === "wallet"
+            ? pref.name
+            : pref.type === "netbanking"
+              ? pref.bankName
+              : pref.label;
+
+      toast.info(`Opening ${label}...`);
+
+      const outcome = await payWithRazorpay({
+        amount: grandTotal,
+        purpose: `QuickPress Laundry (${label})`,
+        customerName: customerName.trim() || "QuickPress Customer",
+        customerPhone: cleanPhone,
+        preferredMethod: prefMethod,
+        upiAppPackage: pref.type === "upi_app" ? pref.packageName : undefined,
+        vpa: pref.type === "saved_upi" || pref.type === "upi_id" ? pref.vpa : undefined,
+        bank: pref.type === "netbanking" ? pref.bankCode : undefined,
+        wallet: pref.type === "wallet" ? pref.walletCode : undefined,
+      });
+
+      if (outcome.status === "success") {
+        toast.success(`Payment via ${label} confirmed`);
+        await handlePaymentSuccess(
+          outcome.fullyPaidByWallet ? "wallet" : prefMethod,
+          outcome.paymentId,
+        );
+      } else {
+        if (outcome.status === "user_dropped") {
+          toast.info("Payment cancelled — choose or retry below.");
+        } else {
+          toast.error(outcome.reason || "Payment failed — choose another method.");
+        }
+        setShowPaymentDrawer(true);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Payment failed. Please pick a payment method.");
+      setShowPaymentDrawer(true);
+    } finally {
+      setDirectPaying(false);
+    }
+  };
+
+  // Validate details and either pay directly with saved online method or open Payment Drawer on 1st order
   const handleProceedToPayment = () => {
     if (cart.lines.length === 0) {
       toast.error("Your cart is empty.");
@@ -395,6 +491,11 @@ export function CheckoutPage() {
       setAddresses([defaultAddr]);
       setPickupAddressId(defaultAddr.id);
       setDeliveryAddressId(defaultAddr.id);
+    }
+
+    if (savedPaymentPref) {
+      void executeDirectSavedPayment(savedPaymentPref);
+      return;
     }
 
     setShowPaymentDrawer(true);
@@ -726,7 +827,8 @@ export function CheckoutPage() {
       {/* 8. Sticky Bottom Action Bar */}
       <CheckoutStickyBottomBar
         grandTotal={grandTotal}
-        placingOrder={placingOrder}
+        placingOrder={placingOrder || directPaying}
+        selectedPayment={savedPaymentPref}
         onProceed={handleProceedToPayment}
         onOpenPaymentDrawer={() => setShowPaymentDrawer(true)}
         onOpenPolicyModal={() => setShowFabricPolicyModal(true)}
@@ -790,6 +892,11 @@ export function CheckoutPage() {
         customerName={customerName}
         customerPhone={normalizeIndianPhone(customerPhone)}
         walletBalance={walletBalance}
+        initialPreference={savedPaymentPref}
+        onRememberOnlineMethod={(pref) => {
+          saveRememberedPaymentMethod(pref, customerPrefKey);
+          setSavedPaymentPref(readRememberedPaymentMethod(customerPrefKey));
+        }}
         onPaymentSuccess={handlePaymentSuccess}
         onSelectCod={handleSelectCod}
       />
