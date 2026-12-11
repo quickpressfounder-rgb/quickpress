@@ -20,7 +20,7 @@ import {
   formatOrderTime,
   timeOfStatus,
 } from "@/shared/utils/order-mappers";
-import { apiGetJson, apiPostJson } from "../core/transport";
+import { apiGetJson, apiPatchJson, apiPostJson } from "../core/transport";
 
 export const ORDER_API_ENDPOINTS = {
   order: "/api/orders/{id}",
@@ -573,6 +573,9 @@ export type OrderDetail = {
   };
   garmentDefects?: GarmentDefect[];
   hasDefectsReported?: boolean;
+  deliveryInstructions?: string[];
+  instructions?: string;
+  tipAmount?: number;
   riderLocation?: {
     lat: number;
     lng: number;
@@ -690,6 +693,11 @@ export function toOrderDetail(order: Order): OrderDetail {
       ((order as any)?.garmentDefects && (order as any).garmentDefects.length > 0) ||
       ((order as any)?.garment_defects && (order as any).garment_defects.length > 0)
     ),
+    deliveryInstructions: Array.isArray((order as any)?.deliveryInstructions)
+      ? (order as any).deliveryInstructions.map(String)
+      : [],
+    instructions: String((order as any)?.instructions || ""),
+    tipAmount: Number((order as any)?.tipAmount || 0),
     timeline: ORDER_TIMELINE.map((stage, index) => {
       const copy = TIMELINE_COPY[stage];
       const time = timeOfStatus(order, copy.status);
@@ -830,6 +838,20 @@ export async function cancelOrderWithReason(
   reason: string,
 ): Promise<OrderDetail> {
   const order = await apiPostJson<Order>(`/api/orders/${orderId}/cancel`, { reason });
+  const detail = toOrderDetail(order);
+  writeScopedCache("order-detail", orderId, detail);
+  return detail;
+}
+
+/** PATCH /api/orders/{id}/delivery-preferences — save delivery instructions and captain tip pledge. */
+export async function updateOrderDeliveryPreferences(
+  orderId: string,
+  payload: { deliveryInstructions?: string[]; tipAmount?: number },
+): Promise<OrderDetail> {
+  const order = await apiPatchJson<Order>(
+    `/api/orders/${encodeURIComponent(orderId)}/delivery-preferences`,
+    payload,
+  );
   const detail = toOrderDetail(order);
   writeScopedCache("order-detail", orderId, detail);
   return detail;

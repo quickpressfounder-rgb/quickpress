@@ -44,6 +44,7 @@ import {
   fetchOrderDetail,
   fetchTracking,
   toTracking,
+  updateOrderDeliveryPreferences,
   type OrderDetail,
   type TrackingData,
 } from "@/api/customer/order-api";
@@ -243,6 +244,9 @@ function TrackOrderScreen() {
   const [mapViewMode, setMapViewMode] = useState<"default" | "expanded" | "minimized">("default");
   const [trackingBanners, setTrackingBanners] = useState<Banner[]>([]);
   const [adDismissed, setAdDismissed] = useState(false);
+  const [selectedInstructions, setSelectedInstructions] = useState<string[]>([]);
+  const [selectedTip, setSelectedTip] = useState<number>(0);
+  const [savingPref, setSavingPref] = useState(false);
   const [activeOrders, setActiveOrders] = useState<OrderDetail[]>([]);
   const [deviceLocation, setDeviceLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [polledRiderLoc, setPolledRiderLoc] = useState<{
@@ -344,6 +348,12 @@ function TrackOrderScreen() {
           } catch { }
         }
         setDetail(next);
+        if (Array.isArray(next.deliveryInstructions)) {
+          setSelectedInstructions(next.deliveryInstructions);
+        }
+        if (typeof next.tipAmount === "number") {
+          setSelectedTip(next.tipAmount);
+        }
         const live = toTracking(next as any);
         setTracking(live);
         setEta(live.etaMinutes);
@@ -432,31 +442,105 @@ function TrackOrderScreen() {
     }
   };
 
+  const toggleDeliveryInstruction = async (label: string) => {
+    if (cancelled || savingPref) return;
+    const prev = selectedInstructions;
+    const next = prev.includes(label)
+      ? prev.filter((x) => x !== label)
+      : [...prev, label];
+    setSelectedInstructions(next);
+    setSavingPref(true);
+    try {
+      await updateOrderDeliveryPreferences(orderId, { deliveryInstructions: next });
+      toast.success("Delivery instructions updated");
+    } catch {
+      setSelectedInstructions(prev);
+      toast.error("Couldn't save instruction. Please try again.");
+    } finally {
+      setSavingPref(false);
+    }
+  };
+
+  const selectCaptainTip = async (amount: number) => {
+    if (cancelled || savingPref) return;
+    const prev = selectedTip;
+    const next = prev === amount ? 0 : amount;
+    setSelectedTip(next);
+    setSavingPref(true);
+    try {
+      await updateOrderDeliveryPreferences(orderId, { tipAmount: next });
+      toast.success(next > 0 ? `₹${next} captain tip added` : "Tip removed");
+    } catch {
+      setSelectedTip(prev);
+      toast.error("Couldn't update tip. Please try again.");
+    } finally {
+      setSavingPref(false);
+    }
+  };
+
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-white dark:bg-zinc-950 scroll-smooth">
+    <main className="relative min-h-screen overflow-x-hidden bg-[#f4f6f8] dark:bg-zinc-950 scroll-smooth">
       <div className="relative mx-auto w-full max-w-md">
-        <header className="sticky top-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-3 px-4 pb-3.5 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] app-header-safe bg-white/85 dark:bg-zinc-950/85 backdrop-blur-md rounded-b-2xl sm:rounded-b-3xl border-none shadow-[0_3px_12px_-2px_rgba(0,0,0,0.06)] dark:shadow-[0_3px_12px_-2px_rgba(0,0,0,0.35)]">
-          <button
-            type="button"
-            aria-label="Go back"
-            onClick={() => {
-              if (window.history.length > 1) {
-                window.history.back();
-              } else {
-                navigate({ to: "/home" });
-              }
-            }}
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.94]"
-          >
-            <ArrowLeft className="size-5" />
-          </button>
-          <div className="min-w-0 flex-1 text-center">
-            <p className="truncate text-sm font-bold tracking-tight text-foreground">
-              Live tracking
-            </p>
-            <p className="truncate text-[10px] text-muted-foreground">Order #{orderId}</p>
+        {/* Blinkit Signature Dark Green Sticky Header */}
+        <header
+          className={`sticky top-0 z-30 mx-auto w-full max-w-md px-4 pb-4 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] text-white transition-colors ${
+            cancelled ? "bg-rose-700" : "bg-[#0c831f]"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              aria-label="Go back"
+              onClick={() => {
+                if (window.history.length > 1) {
+                  window.history.back();
+                } else {
+                  navigate({ to: "/home" });
+                }
+              }}
+              className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white transition-colors hover:bg-white/25 active:scale-[0.94]"
+            >
+              <ArrowLeft className="size-4.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void navigate({ to: "/help" })}
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3 text-xs font-bold text-white transition-colors hover:bg-white/25"
+            >
+              <HelpCircle className="size-3.5" />
+              <span>Help</span>
+            </button>
           </div>
-          <span className="size-10 shrink-0" />
+
+          <div className="mt-2.5 text-center">
+            <p className="truncate text-xs font-semibold text-white/90">
+              Order #{detail?.code || orderId} · {cancelled ? "Order Cancelled" : (current?.label || "Processing")}
+            </p>
+            <h1 key={cancelled ? "cancelled" : eta} className="mt-0.5 text-[22px] font-extrabold tracking-tight text-white">
+              {cancelled
+                ? "Order Cancelled"
+                : detail?.status === "delivered"
+                  ? "Order Delivered"
+                  : eta > 0
+                    ? `Arriving in ${eta} min`
+                    : (current?.label || "Tracking live")}
+            </h1>
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white">
+              <span className={`size-1.5 rounded-full ${cancelled ? "bg-rose-200" : "bg-emerald-300"}`} />
+              <span className="truncate max-w-[260px]">
+                {cancelled
+                  ? ((detail as any)?.cancellationReason || detail?.cancelledReason || "Refund processed")
+                  : (tracking?.liveNote || "On time · Live updates active")}
+              </span>
+            </div>
+          </div>
+
+          <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/20">
+            <div
+              className="h-full bg-white transition-all duration-700 ease-out"
+              style={{ width: cancelled ? "100%" : `${progress}%` }}
+            />
+          </div>
         </header>
 
         {error || (!loading && !detail) ? (
@@ -517,225 +601,188 @@ function TrackOrderScreen() {
             <TrackingSkeleton />
           </>
         ) : tracking ? (
-          <div className="px-5 pb-44 pt-3">
-            {/* Configurable Top Ad / Promo Banner Slot */}
-            {!adDismissed ? (() => {
-              const activeAd = trackingBanners[0];
-              const adTitle = activeAd?.title || "Zero pickup fee with Quick+";
-              const adSubtitle = activeAd?.subtitle || "Save ₹49 on every order and unlock priority wash";
-              const adCta = activeAd?.cta || "Explore";
-              const adHref = activeAd?.redirectUrl || "/membership";
-              return (
-                <div className="mb-3 flex items-center gap-3 rounded-2xl border border-border bg-muted/40 p-3">
-                  {activeAd?.image ? (
-                    <img
-                      src={activeAd.image}
-                      alt={adTitle}
-                      className="size-11 shrink-0 rounded-xl object-cover border border-border/60"
-                    />
-                  ) : null}
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      if (adHref.startsWith("http")) {
-                        window.open(adHref, "_blank", "noopener,noreferrer");
-                      } else {
-                        void navigate({ to: adHref as any });
+          <div className="pb-28">
+            {/* Edge-to-Edge Live Blinkit-Style Map (Expand / Compact / Minimize) */}
+            {mapViewMode !== "minimized" ? (
+              <section className="relative border-b border-border bg-muted">
+                <div className={`relative transition-all duration-300 ${mapViewMode === "expanded" ? "h-[340px]" : "h-56"}`}>
+                  {(() => {
+                    const riderLat = live?.riderLocation?.lat ?? polledRiderLoc?.lat ?? Number((detail as any)?.riderLocation?.lat ?? (detail as any)?.riderLocation?.latitude ?? (detail?.rider as any)?.location?.latitude ?? (detail?.rider as any)?.latitude);
+                    const riderLng = live?.riderLocation?.lng ?? polledRiderLoc?.lng ?? Number((detail as any)?.riderLocation?.lng ?? (detail as any)?.riderLocation?.longitude ?? (detail?.rider as any)?.location?.longitude ?? (detail?.rider as any)?.longitude);
+                    const hasRiderLocation = Boolean(riderLat && riderLng && !isNaN(riderLat) && !isNaN(riderLng));
+
+                    const partnerLat = Number((detail?.partner as any)?.latitude ?? (detail?.partner as any)?.lat ?? (detail?.partner as any)?.location?.latitude);
+                    const partnerLng = Number((detail?.partner as any)?.longitude ?? (detail?.partner as any)?.lng ?? (detail?.partner as any)?.location?.longitude);
+                    const hasPartnerLocation = Boolean(partnerLat && partnerLng && !isNaN(partnerLat) && !isNaN(partnerLng));
+
+                    const custLat = Number((detail?.address as any)?.latitude ?? (detail?.address as any)?.lat);
+                    const custLng = Number((detail?.address as any)?.longitude ?? (detail?.address as any)?.lng);
+                    const hasCustLocation = Boolean(custLat && custLng && !isNaN(custLat) && !isNaN(custLng));
+
+                    const effectiveCustLat = hasCustLocation ? custLat : (deviceLocation?.lat ?? partnerLat ?? 28.5355);
+                    const effectiveCustLng = hasCustLocation ? custLng : (deviceLocation?.lng ?? partnerLng ?? 77.3910);
+
+                    const riderHeading = live?.riderLocation?.heading ?? polledRiderLoc?.heading ?? (detail as any)?.riderLocation?.heading ?? (detail?.rider as any)?.heading;
+
+                    const riderCoord = hasRiderLocation
+                      ? {
+                        lat: riderLat,
+                        lng: riderLng,
+                        heading: riderHeading,
+                        label: "Delivery Captain (Live)",
                       }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        void navigate({ to: (adHref.startsWith("http") ? "/membership" : adHref) as any });
-                      }
-                    }}
-                    className="min-w-0 flex-1 cursor-pointer"
-                  >
-                    <p className="truncate text-[13px] font-bold text-foreground">{adTitle}</p>
-                    <p className="truncate text-[11px] text-muted-foreground">{adSubtitle}</p>
-                  </div>
+                      : null;
+
+                    const partnerCoord = hasPartnerLocation
+                      ? { lat: partnerLat, lng: partnerLng, label: (detail?.partner as any)?.name || "QuickPress Store" }
+                      : null;
+
+                    const custCoord = {
+                      lat: effectiveCustLat,
+                      lng: effectiveCustLng,
+                      label: "Your Delivery Location",
+                      sublabel: (detail?.address as any)?.street || (detail?.address as any)?.line || "Doorstep Delivery",
+                    };
+
+                    const rawStatus = (detail?.status || "").toLowerCase();
+                    const isHeadingToStore = rawStatus === "picked_up" || rawStatus === "in_transit_store" || rawStatus === "heading_to_store";
+                    const isDeliveryPhase = rawStatus.includes("delivery") || stageIndex >= 3;
+                    const activeDestination = isHeadingToStore ? (partnerCoord || custCoord) : custCoord;
+                    const phaseMode = isDeliveryPhase ? "delivery" : "pickup";
+
+                    return (
+                      <LiveDeliveryMap
+                        riderLocation={riderCoord}
+                        destinationLocation={activeDestination}
+                        storeLocation={partnerCoord}
+                        phase={phaseMode}
+                        heightClassName={mapViewMode === "expanded" ? "h-[340px]" : "h-56"}
+                        showControls={false}
+                      />
+                    );
+                  })()}
+                </div>
+
+                {/* Floating Expand & Minimize Controls */}
+                <div className="pointer-events-auto absolute right-3 top-3 z-10 flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      if (adHref.startsWith("http")) {
-                        window.open(adHref, "_blank", "noopener,noreferrer");
-                      } else {
-                        void navigate({ to: adHref as any });
-                      }
-                    }}
-                    className="shrink-0 rounded-xl bg-zinc-900 px-3 py-1.5 text-[11px] font-bold text-white dark:bg-white dark:text-zinc-900"
+                    onClick={() =>
+                      setMapViewMode((prev) => (prev === "expanded" ? "default" : "expanded"))
+                    }
+                    className="flex h-8 items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white/95 px-3 text-[11px] font-bold text-zinc-900 shadow-sm transition-colors hover:bg-white"
                   >
-                    {adCta}
+                    {mapViewMode === "expanded" ? (
+                      <>
+                        <Minimize2 className="size-3.5" />
+                        <span>Compact</span>
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="size-3.5" />
+                        <span>Expand</span>
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"
-                    aria-label="Dismiss promotion"
-                    onClick={() => setAdDismissed(true)}
-                    className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                    onClick={() => setMapViewMode("minimized")}
+                    className="flex h-8 items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white/95 px-3 text-[11px] font-bold text-zinc-900 shadow-sm transition-colors hover:bg-white"
                   >
-                    <X className="size-3.5" />
+                    <Minimize2 className="size-3.5" />
+                    <span>Minimize</span>
                   </button>
                 </div>
-              );
-            })() : null}
+              </section>
+            ) : (
+              <div className="flex items-center justify-between gap-3 border-b border-border bg-white px-4 py-2.5 dark:bg-zinc-900">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-foreground">Live delivery map hidden</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {cancelled ? "Order cancelled" : `${eta} min ETA · Tap to view live route`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMapViewMode("default")}
+                  className="shrink-0 rounded-xl border border-[#bbf7d0] bg-[#eefaf0] px-3 py-1.5 text-[11px] font-bold text-[#0c831f]"
+                >
+                  Show Map
+                </button>
+              </div>
+            )}
 
-            {/* Live Interactive Blinkit-Style Map with Minimize / Expand Toggle */}
-            <section className="">
-              <div className="card-soft relative overflow-hidden border border-border">
-                {mapViewMode !== "minimized" ? (
-                  <div className={`relative bg-muted transition-all duration-300 ${mapViewMode === "expanded" ? "h-[380px]" : "h-60 sm:h-64"}`}>
-                    {(() => {
-                      const riderLat = live?.riderLocation?.lat ?? polledRiderLoc?.lat ?? Number((detail as any)?.riderLocation?.lat ?? (detail as any)?.riderLocation?.latitude ?? (detail?.rider as any)?.location?.latitude ?? (detail?.rider as any)?.latitude);
-                      const riderLng = live?.riderLocation?.lng ?? polledRiderLoc?.lng ?? Number((detail as any)?.riderLocation?.lng ?? (detail as any)?.riderLocation?.longitude ?? (detail?.rider as any)?.location?.longitude ?? (detail?.rider as any)?.longitude);
-                      const hasRiderLocation = Boolean(riderLat && riderLng && !isNaN(riderLat) && !isNaN(riderLng));
-
-                      const partnerLat = Number((detail?.partner as any)?.latitude ?? (detail?.partner as any)?.lat ?? (detail?.partner as any)?.location?.latitude);
-                      const partnerLng = Number((detail?.partner as any)?.longitude ?? (detail?.partner as any)?.lng ?? (detail?.partner as any)?.location?.longitude);
-                      const hasPartnerLocation = Boolean(partnerLat && partnerLng && !isNaN(partnerLat) && !isNaN(partnerLng));
-
-                      const custLat = Number((detail?.address as any)?.latitude ?? (detail?.address as any)?.lat);
-                      const custLng = Number((detail?.address as any)?.longitude ?? (detail?.address as any)?.lng);
-                      const hasCustLocation = Boolean(custLat && custLng && !isNaN(custLat) && !isNaN(custLng));
-
-                      const effectiveCustLat = hasCustLocation ? custLat : (deviceLocation?.lat ?? partnerLat ?? 28.5355);
-                      const effectiveCustLng = hasCustLocation ? custLng : (deviceLocation?.lng ?? partnerLng ?? 77.3910);
-
-                      const riderHeading = live?.riderLocation?.heading ?? polledRiderLoc?.heading ?? (detail as any)?.riderLocation?.heading ?? (detail?.rider as any)?.heading;
-
-                      const riderCoord = hasRiderLocation
-                        ? {
-                          lat: riderLat,
-                          lng: riderLng,
-                          heading: riderHeading,
-                          label: "Delivery Captain (Live)",
+            <div className="space-y-3 px-3.5 pt-3">
+              {/* Targeted Promo / Ad Banner Slot */}
+              {!adDismissed ? (() => {
+                const activeAd = trackingBanners[0];
+                const adTitle = activeAd?.title || "Save ₹49 on every pickup";
+                const adSubtitle = activeAd?.subtitle || "Free express wash & ₹0 delivery with Quick+";
+                const adCta = activeAd?.cta || "Explore";
+                const adHref = activeAd?.redirectUrl || "/membership";
+                return (
+                  <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
+                    {activeAd?.image ? (
+                      <img
+                        src={activeAd.image}
+                        alt={adTitle}
+                        className="size-12 shrink-0 rounded-xl object-cover border border-border/60"
+                      />
+                    ) : (
+                      <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#0c831f] text-sm font-extrabold text-white">
+                        Q+
+                      </div>
+                    )}
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        if (adHref.startsWith("http")) {
+                          window.open(adHref, "_blank", "noopener,noreferrer");
+                        } else {
+                          void navigate({ to: adHref as any });
                         }
-                        : null;
-
-                      const partnerCoord = hasPartnerLocation
-                        ? { lat: partnerLat, lng: partnerLng, label: (detail?.partner as any)?.name || "QuickPress Store" }
-                        : null;
-
-                      const custCoord = {
-                        lat: effectiveCustLat,
-                        lng: effectiveCustLng,
-                        label: "Your Delivery Location",
-                        sublabel: (detail?.address as any)?.street || (detail?.address as any)?.line || "Doorstep Delivery",
-                      };
-
-                      const rawStatus = (detail?.status || "").toLowerCase();
-                      const isHeadingToStore = rawStatus === "picked_up" || rawStatus === "in_transit_store" || rawStatus === "heading_to_store";
-                      const isDeliveryPhase = rawStatus.includes("delivery") || stageIndex >= 3;
-                      const activeDestination = isHeadingToStore ? (partnerCoord || custCoord) : custCoord;
-                      const phaseMode = isDeliveryPhase ? "delivery" : "pickup";
-
-                      return (
-                        <LiveDeliveryMap
-                          riderLocation={riderCoord}
-                          destinationLocation={activeDestination}
-                          storeLocation={partnerCoord}
-                          phase={phaseMode}
-                          heightClassName={mapViewMode === "expanded" ? "h-[380px]" : "h-60 sm:h-64"}
-                          showControls={true}
-                        />
-                      );
-                    })()}
-                  </div>
-                ) : null}
-
-                {/* Unified Live ETA & Min/Max Control Row */}
-                <div className="flex items-center gap-3 border-t border-border p-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                      {tracking.etaLabel}
-                    </p>
-                    <p key={eta} className="animate-pop text-xl font-bold text-foreground">
-                      {cancelled ? "Cancelled" : `${eta} min`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          void navigate({ to: (adHref.startsWith("http") ? "/membership" : adHref) as any });
+                        }
+                      }}
+                      className="min-w-0 flex-1 cursor-pointer"
+                    >
+                      <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {activeAd?.eyebrow || "QuickPress Offer"}
+                      </p>
+                      <p className="truncate text-[13px] font-bold text-foreground">{adTitle}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">{adSubtitle}</p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        setMapViewMode((prev) => (prev === "minimized" ? "default" : "minimized"))
-                      }
-                      aria-label={mapViewMode === "minimized" ? "Show map" : "Minimize map"}
-                      className="flex h-8 items-center gap-1.5 rounded-xl border border-border bg-muted/50 px-2.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted"
-                    >
-                      {mapViewMode === "minimized" ? (
-                        <>
-                          <Maximize2 className="size-3.5" />
-                          <span>Show Map</span>
-                        </>
-                      ) : (
-                        <>
-                          <Minimize2 className="size-3.5" />
-                          <span>Minimize</span>
-                        </>
-                      )}
-                    </button>
-                    {mapViewMode !== "minimized" ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMapViewMode((prev) => (prev === "expanded" ? "default" : "expanded"))
+                      onClick={() => {
+                        if (adHref.startsWith("http")) {
+                          window.open(adHref, "_blank", "noopener,noreferrer");
+                        } else {
+                          void navigate({ to: adHref as any });
                         }
-                        aria-label={mapViewMode === "expanded" ? "Collapse map height" : "Expand map height"}
-                        className="flex size-8 items-center justify-center rounded-xl border border-border bg-muted/50 text-foreground transition-colors hover:bg-muted"
-                      >
-                        {mapViewMode === "expanded" ? (
-                          <Minimize2 className="size-3.5" />
-                        ) : (
-                          <Maximize2 className="size-3.5" />
-                        )}
-                      </button>
-                    ) : null}
+                      }}
+                      className="shrink-0 rounded-xl border border-[#bbf7d0] bg-[#eefaf0] px-3 py-1.5 text-[11px] font-bold text-[#0c831f]"
+                    >
+                      {adCta}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Dismiss promotion"
+                      onClick={() => setAdDismissed(true)}
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="size-3.5" />
+                    </button>
                   </div>
-                </div>
-              </div>
-            </section>
+                );
+              })() : null}
 
-            {/* Current status */}
-            <section className="mt-6">
-              <div className="card-soft border border-border p-4">
-                <div className="flex items-center gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-brand-dark">
-                    <Navigation className="size-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p key={cancelled ? "cancelled" : (current?.id || "status")} className="animate-pop text-sm font-bold text-foreground">
-                      {cancelled ? "Order Cancelled" : (current?.label || "Processing")}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {cancelled
-                        ? ((detail as any)?.cancellationReason || detail?.cancelledReason || "Order was cancelled per platform SLA guarantee.")
-                        : tracking.liveNote}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={`h-full rounded-full transition-all duration-700 ease-out ${cancelled ? "bg-rose-500" : "bg-primary"
-                      }`}
-                    style={{ width: cancelled ? "100%" : `${progress}%` }}
-                  />
-                </div>
-                <div className="mt-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em]">
-                  {cancelled ? (
-                    <span className="text-rose-600 font-black">Order Cancelled</span>
-                  ) : (
-                    <span className="text-muted-foreground">Step {stageIndex + 1} of {steps.length}</span>
-                  )}
-                  {cancelled && (
-                    <span className="text-emerald-700 dark:text-emerald-400 font-bold lowercase tracking-normal">
-                      refund processed
-                    </span>
-                  )}
-                </div>
-              </div>
-            </section>
-
-            {/* Live Order SLA Guarantee Tracker */}
-            <LiveOrderSlaTracker detail={detail} />
+              {/* Live Order SLA Guarantee Tracker */}
+              <LiveOrderSlaTracker detail={detail} />
 
             {/* Pre-Wash Garment Inspection & Customer Digital Consent */}
             {detail?.garmentDefects && detail.garmentDefects.length > 0 ? (
@@ -807,31 +854,22 @@ function TrackOrderScreen() {
                 return (
                   <section className="mt-6">
                     <div className="relative overflow-hidden rounded-3xl border-2 border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent p-5 shadow-sm">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="flex size-8 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-xs">
-                            <ShieldCheck className="size-4.5" />
-                          </span>
-                          <span className="text-xs font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
-                            Pickup Verification OTP
-                          </span>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-bold text-foreground">Pickup Verification OTP</p>
+                          <p className="text-[11.5px] text-muted-foreground">Share with captain at pickup</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {detail.otp.pickup.split("").map((digit, idx) => (
+                            <span
+                              key={idx}
+                              className="flex h-9.5 w-8.5 items-center justify-center rounded-lg border border-border bg-muted/50 font-mono text-base font-extrabold text-foreground"
+                            >
+                              {digit}
+                            </span>
+                          ))}
                         </div>
                       </div>
-
-                      <div className="my-4 flex items-center justify-center gap-3">
-                        {detail.otp.pickup.split("").map((digit, idx) => (
-                          <span
-                            key={idx}
-                            className="flex size-12 items-center justify-center rounded-2xl border border-emerald-300/80 bg-white font-mono text-2xl font-black text-emerald-950 shadow-sm dark:bg-zinc-900 dark:text-white"
-                          >
-                            {digit}
-                          </span>
-                        ))}
-                      </div>
-
-                      <p className="text-center text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                        Share this 4-digit code with the rider when they arrive to verify laundry handover.
-                      </p>
                     </div>
                   </section>
                 );
@@ -841,31 +879,22 @@ function TrackOrderScreen() {
                 return (
                   <section className="mt-6">
                     <div className="relative overflow-hidden rounded-3xl border-2 border-blue-500/30 bg-gradient-to-br from-blue-500/10 via-blue-500/5 to-transparent p-5 shadow-sm">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="flex size-8 items-center justify-center rounded-xl bg-blue-500 text-white shadow-xs">
-                            <ShieldCheck className="size-4.5" />
-                          </span>
-                          <span className="text-xs font-black uppercase tracking-wider text-blue-800 dark:text-blue-400">
-                            Delivery Confirmation OTP
-                          </span>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-bold text-foreground">Delivery Verification OTP</p>
+                          <p className="text-[11.5px] text-muted-foreground">Share with captain at handover</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {detail.otp.delivery.split("").map((digit, idx) => (
+                            <span
+                              key={idx}
+                              className="flex h-9.5 w-8.5 items-center justify-center rounded-lg border border-border bg-muted/50 font-mono text-base font-extrabold text-foreground"
+                            >
+                              {digit}
+                            </span>
+                          ))}
                         </div>
                       </div>
-
-                      <div className="my-4 flex items-center justify-center gap-3">
-                        {detail.otp.delivery.split("").map((digit, idx) => (
-                          <span
-                            key={idx}
-                            className="flex size-12 items-center justify-center rounded-2xl border border-blue-300/80 bg-white font-mono text-2xl font-black text-blue-950 shadow-sm dark:bg-zinc-900 dark:text-white"
-                          >
-                            {digit}
-                          </span>
-                        ))}
-                      </div>
-
-                      <p className="text-center text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                        Share this 4-digit code with your delivery partner to confirm receipt of your fresh laundry.
-                      </p>
                     </div>
                   </section>
                 );
@@ -951,75 +980,140 @@ function TrackOrderScreen() {
                 };
 
                 return (
-                  <div className="card-soft mt-3 border border-border p-4 shadow-sm">
-                    <div className="flex items-center gap-3.5">
-                      {assignedRider.avatar ? (
-                        <div className="relative size-12 shrink-0 overflow-hidden rounded-2xl border-2 border-primary/20 shadow-sm bg-muted">
-                          <img
-                            src={assignedRider.avatar}
-                            alt={assignedRider.name}
-                            className="size-full object-cover"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLElement).style.display = "none";
-                              const fallback = (e.currentTarget.parentElement as HTMLElement)?.querySelector(".avatar-fallback");
-                              if (fallback) (fallback as HTMLElement).classList.remove("hidden");
-                            }}
-                          />
-                          <span className="avatar-fallback hidden size-full items-center justify-center bg-primary/15 text-base font-bold text-brand-dark">
+                  <div className="rounded-2xl border border-border bg-card p-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        {assignedRider.avatar ? (
+                          <div className="relative size-11 shrink-0 overflow-hidden rounded-full border border-border bg-muted">
+                            <img
+                              src={assignedRider.avatar}
+                              alt={assignedRider.name}
+                              className="size-full object-cover"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLElement).style.display = "none";
+                                const fallback = (e.currentTarget.parentElement as HTMLElement)?.querySelector(".avatar-fallback");
+                                if (fallback) (fallback as HTMLElement).classList.remove("hidden");
+                              }}
+                            />
+                            <span className="avatar-fallback hidden size-full items-center justify-center bg-muted text-sm font-bold text-foreground">
+                              {assignedRider.name.charAt(0)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-sm font-bold text-foreground">
                             {assignedRider.name.charAt(0)}
                           </span>
-                        </div>
-                      ) : (
-                        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-base font-bold text-brand-dark">
-                          {assignedRider.name.charAt(0)}
-                        </span>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="truncate text-sm font-bold text-foreground">
-                            {assignedRider.name}
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-[14px] font-bold text-foreground">
+                              {assignedRider.name}
+                            </p>
+                            <BadgeCheck className="size-3.5 shrink-0 text-[#0c831f]" />
+                          </div>
+                          <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
+                            {assignedRider.rating > 0 ? `${assignedRider.rating.toFixed(1)} rating` : "Captain"}{" "}
+                            {assignedRider.plate && assignedRider.plate !== "—" ? `· ${assignedRider.plate}` : ""}
                           </p>
-                          <BadgeCheck className="size-3.5 shrink-0 text-brand-green" />
-                        </div>
-                        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                          {assignedRider.vehicle} {assignedRider.plate && assignedRider.plate !== "—" ? `· ${assignedRider.plate}` : ""}
-                        </p>
-                        <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-                          <ZomatoRatingBadge
-                            rating={assignedRider.rating}
-                            reviewsCount={10}
-                            showCount={false}
-                          />
-                          <span>{assignedRider.trips} trips</span>
                         </div>
                       </div>
-                    </div>
-                    <div className="mt-4 grid grid-cols-2 gap-2.5">
-                      <a
-                        href={assignedRider.phone ? `tel:${assignedRider.phone.replace(/[^0-9+]/g, "")}` : "#"}
-                        className="flex h-11 items-center justify-center gap-2 rounded-3xl bg-primary text-xs font-bold text-primary-foreground shadow-cta transition-all duration-300 active:scale-[0.97]"
-                      >
-                        <Phone className="size-4" /> Call rider
-                      </a>
-                      <a
-                        href={
-                          assignedRider.phone
-                            ? `https://wa.me/${assignedRider.phone.replace(/\D/g, "")}?text=${encodeURIComponent(
-                              `Hi ${assignedRider.name}, I am reaching out regarding my QuickPress Order #${detail?.code || orderId}.`
-                            )}`
-                            : "#"
-                        }
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex h-11 items-center justify-center gap-2 rounded-3xl border border-border bg-muted/60 text-xs font-bold text-foreground transition-all duration-300 hover:border-primary/60 active:scale-[0.97]"
-                      >
-                        <MessageCircle className="size-4 text-emerald-500" /> WhatsApp Chat
-                      </a>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <a
+                          href={
+                            assignedRider.phone
+                              ? `https://wa.me/${assignedRider.phone.replace(/\D/g, "")}?text=${encodeURIComponent(
+                                `Hi ${assignedRider.name}, I am reaching out regarding my QuickPress Order #${detail?.code || orderId}.`
+                              )}`
+                              : "#"
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label="Message captain"
+                          className="flex size-9.5 items-center justify-center rounded-full border border-border bg-background text-foreground transition-colors hover:bg-muted"
+                        >
+                          <MessageCircle className="size-4" />
+                        </a>
+                        <a
+                          href={assignedRider.phone ? `tel:${assignedRider.phone.replace(/[^0-9+]/g, "")}` : "#"}
+                          aria-label="Call captain"
+                          className="flex size-9.5 items-center justify-center rounded-full bg-[#0c831f] text-white transition-colors hover:bg-[#096617]"
+                        >
+                          <Phone className="size-4" />
+                        </a>
+                      </div>
                     </div>
                   </div>
                 );
               })()}
             </section>
+
+            {/* Interactive Blinkit Delivery Instructions & Quick Tip */}
+            {!cancelled ? (
+              <>
+                <section>
+                  <div className="rounded-2xl border border-border bg-card p-3.5">
+                    <p className="text-[13px] font-bold text-foreground">Delivery instructions</p>
+                    <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                      Share quick drop-off notes with your captain
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {[
+                        "Avoid ringing bell",
+                        "Leave at door",
+                        "Drop with security",
+                        "Call on arrival",
+                      ].map((label) => {
+                        const active = selectedInstructions.includes(label);
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            disabled={savingPref}
+                            onClick={() => void toggleDeliveryInstruction(label)}
+                            className={`rounded-xl border px-3 py-1.5 text-[11.5px] transition-colors ${
+                              active
+                                ? "border-[#0c831f] bg-[#eefaf0] font-bold text-[#096617]"
+                                : "border-border bg-background font-semibold text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
+
+                <section>
+                  <div className="rounded-2xl border border-border bg-card p-3.5">
+                    <p className="text-[13px] font-bold text-foreground">Tip your delivery captain</p>
+                    <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                      100% of your tip goes directly to your captain
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-4 gap-2">
+                      {[10, 20, 30, 50].map((amt) => {
+                        const active = selectedTip === amt;
+                        return (
+                          <button
+                            key={amt}
+                            type="button"
+                            disabled={savingPref}
+                            onClick={() => void selectCaptainTip(amt)}
+                            className={`h-9 rounded-xl border text-xs font-bold transition-colors ${
+                              active
+                                ? "border-[#0c831f] bg-[#eefaf0] text-[#096617]"
+                                : "border-border bg-background text-foreground hover:border-foreground/30"
+                            }`}
+                          >
+                            ₹{amt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
+              </>
+            ) : null}
 
             {/* Rate & Review Card for Delivered Orders (Navigates to Dedicated Full Page) */}
             {stageIndex >= 3 || detail?.status === "delivered" ? (
@@ -1050,6 +1144,7 @@ function TrackOrderScreen() {
                           storeName: tracking.storeName,
                           riderName: detail?.rider?.name || tracking.rider?.name,
                           code: detail?.code || orderId,
+                          ...(selectedTip > 0 ? { tipAmount: selectedTip } : {}),
                         },
                       })
                     }
@@ -1249,6 +1344,7 @@ function TrackOrderScreen() {
 
               <button
                 type="button"
+                onClick={() => void navigate({ to: "/help" })}
                 className="card-soft flex w-full items-center gap-3 border border-border p-4 text-left transition-all duration-300 hover:border-primary/60 active:scale-[0.985]"
               >
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-muted text-foreground">
@@ -1342,28 +1438,27 @@ function TrackOrderScreen() {
                 </p>
               </div>
             </section>
+            </div>
           </div>
         ) : null}
       </div>
 
       {/* Sticky bottom bar */}
       {tracking && current ? (
-        <div className="fixed inset-x-0 bottom-0 z-30">
-          <div className="mx-auto w-full max-w-md px-4 pb-4">
-            <div className="glass-panel animate-sheet-up flex items-center gap-3 rounded-3xl p-3 shadow-soft">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold leading-tight text-foreground">
-                  {current.label}
-                </p>
-                <p className="text-[11px] text-muted-foreground">{eta} min away</p>
-              </div>
-              <Link
-                to="/history"
-                className="ripple ml-auto flex h-12 flex-1 items-center justify-center gap-2 rounded-3xl bg-primary text-sm font-bold text-primary-foreground shadow-cta transition-all duration-300 hover:brightness-[1.03] active:scale-[0.97]"
-              >
-                <Truck className="size-4" /> My Orders
-              </Link>
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md">
+          <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3 px-4 pb-[max(0.875rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))] pt-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-bold leading-tight text-foreground">
+                {cancelled ? "Order Cancelled" : `Arriving in ${eta} min`}
+              </p>
+              <p className="text-[11px] text-muted-foreground">Order #{detail?.code || orderId}</p>
             </div>
+            <Link
+              to="/history"
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-zinc-950 px-4 text-xs font-bold text-white transition-colors hover:bg-zinc-800 dark:bg-white dark:text-zinc-950"
+            >
+              My Orders
+            </Link>
           </div>
         </div>
       ) : null}

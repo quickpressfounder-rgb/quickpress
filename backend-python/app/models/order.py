@@ -185,6 +185,9 @@ class OrderResponse(BaseModel):
     riderLocation: Optional[Dict[str, Any]] = None
     garmentDefects: List[Dict[str, Any]] = []
     hasDefectsReported: Optional[bool] = False
+    instructions: Optional[str] = ""
+    deliveryInstructions: List[str] = []
+    tipAmount: Optional[int] = 0
 
 
 class PlaceOrderResponse(BaseModel):

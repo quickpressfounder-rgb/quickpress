@@ -193,6 +193,30 @@ async def track_order(order_id: str, user: User = Depends(current_user)) -> Orde
     return await get_order(order_id, user)
 
 
+@router.patch("/orders/{order_id}/delivery-preferences", response_model=OrderResponse)
+async def update_order_delivery_preferences(
+    order_id: str,
+    body: dict,
+    user: User = Depends(current_user),
+) -> OrderResponse:
+    """Persist live delivery instruction chips and captain tip pledge during tracking."""
+    raw_instructions = body.get("deliveryInstructions")
+    instructions_list = (
+        [str(x) for x in raw_instructions] if isinstance(raw_instructions, list) else None
+    )
+    raw_tip = body.get("tipAmount")
+    tip_val = int(raw_tip) if raw_tip is not None else None
+    order = await order_repository.update_delivery_preferences(
+        user.id,
+        order_id,
+        delivery_instructions=instructions_list,
+        tip_amount=tip_val,
+    )
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return order
+
+
 # =========================================================================
 #  Phase 2 Rule 1: AI Pre-Wash Garment Damage Inspection & Liability Shield
 # =========================================================================

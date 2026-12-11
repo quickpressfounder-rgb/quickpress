@@ -1154,6 +1154,33 @@ class OrderRepository:
             await idempotency_engine.release("order_cancel", f"{user_id}:{order_id}")
             raise
 
+    async def update_delivery_preferences(
+        self,
+        user_id: str,
+        order_id: str,
+        delivery_instructions: Optional[List[str]] = None,
+        tip_amount: Optional[int] = None,
+    ) -> Optional[OrderResponse]:
+        """Update live delivery instructions and tip preference for an active or delivered customer order."""
+        order = await self.by_id(user_id, order_id)
+        if order is None:
+            return None
+
+        updates: Dict[str, Any] = {"updatedAt": datetime.now(timezone.utc).isoformat()}
+        if delivery_instructions is not None:
+            cleaned = [str(item).strip() for item in delivery_instructions if str(item).strip()][:8]
+            updates["deliveryInstructions"] = cleaned
+            updates["instructions"] = ", ".join(cleaned)
+        if tip_amount is not None:
+            safe_tip = max(0, min(int(tip_amount), 5000))
+            updates["tipAmount"] = safe_tip
+
+        await database.collection(COLLECTION).update_one(
+            {"_id": order.id},
+            {"$set": updates},
+        )
+        return await self.by_id(user_id, order.id)
+
     async def history(
         self,
         user_id: str,

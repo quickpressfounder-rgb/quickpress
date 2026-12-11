@@ -11,6 +11,7 @@ type RateSearch = {
   storeName?: string | undefined;
   riderName?: string | undefined;
   code?: string | undefined;
+  tipAmount?: number | undefined;
 };
 
 export const Route = createFileRoute("/rate/$orderId")({
@@ -18,6 +19,10 @@ export const Route = createFileRoute("/rate/$orderId")({
     storeName: typeof search["storeName"] === "string" ? search["storeName"] : undefined,
     riderName: typeof search["riderName"] === "string" ? search["riderName"] : undefined,
     code: typeof search["code"] === "string" ? search["code"] : undefined,
+    tipAmount:
+      search["tipAmount"] !== undefined && !isNaN(Number(search["tipAmount"]))
+        ? Number(search["tipAmount"])
+        : undefined,
   }),
   head: () => ({
     meta: [
@@ -69,7 +74,7 @@ function RateOrderScreen() {
     "Polite",
   ]);
   const [riderFeedback, setRiderFeedback] = useState("");
-  const [tipAmount, setTipAmount] = useState<number>(0);
+  const [tipAmount, setTipAmount] = useState<number>(() => search.tipAmount ?? 0);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
