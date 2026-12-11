@@ -1,5 +1,28 @@
 # QuickPress — Engineering Work History
 
+## Session: December 11, 2026 (Part 159)
+
+### Customer App Fixes & UI/UX Upgrades (`d26cd358`)
+
+1. **Recent Orders Tap-to-Track ([home.tsx](customer-frontend/src/routes/home.tsx)):**
+   - Made each recent order card on Customer Home keyboard-accessible and clickable to navigate straight to `/track/$orderId`, with `e.stopPropagation()` on Repeat Order and Track Order buttons so actions remain independent.
+2. **Category-First Partner & Catalog Sorting ([services.$serviceId.tsx](customer-frontend/src/routes/services.$serviceId.tsx), [partner.$partnerId.tsx](customer-frontend/src/routes/partner.$partnerId.tsx)):**
+   - Prioritized partners offering the opened category (e.g., Wash & Fold) at the top of `/services/$serviceId` while preserving active filters/sort order within each tier.
+   - Forwarded the category title in `highlightService` when tapping a partner card, and added `sortedServices` in `partner.$partnerId.tsx` so matching service items render at the top of the store catalog list.
+3. **Manual Address Entry & Unavailability Guard ([location-search.tsx](customer-frontend/src/routes/location-search.tsx), [home.tsx](customer-frontend/src/routes/home.tsx)):**
+   - Added an inline `"Use entered address"` option during search plus an expandable `"Enter address manually"` form (`Area / Street`, `City`, optional `Pincode`) that runs `processLocationSelection()` -> `verifySelectedLocation()`.
+   - Updated `isServicesUnavailable` on Customer Home so zero registered partners and zero live categories for a location cleanly route to `/services-unavailable`.
+4. **Blinkit-Style Live Order Tracking ([track.$orderId.tsx](customer-frontend/src/routes/track.$orderId.tsx)):**
+   - Added a dismissible top Ad / Promo Banner slot backed by live `fetchBanners()`, an interactive Minimize / Expand map height toggle inside the unified live ETA card, and removed `"Order journey"` along with extra OTP/rider pill clutter.
+5. **Clean Quick+ Editorial Redesign & Dedicated Rating Page ([membership.tsx](customer-frontend/src/routes/membership.tsx), [rate.$orderId.tsx](customer-frontend/src/routes/rate.$orderId.tsx), [history.tsx](customer-frontend/src/routes/history.tsx)):**
+   - Stripped corner badges, pill clutter, and savings slider fluff from `/membership` while keeping billing cycle selection, tier grid, included benefits list, Razorpay checkout, and member tabs intact.
+   - Added full-page route `/rate/$orderId` (`POST /api/orders/{orderId}/review` + live `fetchOrderDetail(orderId)` lookup) and replaced `<OrderReviewModal>` popups in both `track.$orderId.tsx` and `history.tsx` with direct navigation to `/rate/$orderId`.
+6. **Verification & APK Release:**
+   - `npx tsc --noEmit` (0 errors) and `NITRO_PRESET=node-server npm run build` (`vite v8.2.1`, 2173 modules, built in 903ms) passed cleanly.
+   - Built, signed, and deployed `apks/QuickPress-Customer.apk` (`19,607,775` bytes) + `apks/QuickPress-Customer.aab` (`19,164,605` bytes) to `https://withquickpress.com/apks/QuickPress-Customer.apk` (`HTTP/2 200`, `content-length: 19607775`).
+
+---
+
 ## Session: December 8, 2026 (Part 158)
 
 ### Zombie Active-Ride (`12h+`) Auto-Expiry in Dispatch Ranking (`e1a6c35e`)
