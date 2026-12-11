@@ -386,6 +386,12 @@ function TrackOrderScreen() {
   const cancelled = detail?.cancelled ?? (detail?.status === "cancelled" || (detail?.status as string) === "refund_pending" || (detail?.status as string) === "refunded") ?? false;
   const cancellable = detail?.cancellable ?? false;
 
+  useEffect(() => {
+    if ((!cancellable || cancelled) && cancelOpen) {
+      setCancelOpen(false);
+    }
+  }, [cancellable, cancelled, cancelOpen]);
+
   const progress = useMemo(
     () => (steps.length ? ((stageIndex + 1) / steps.length) * 100 : 0),
     [steps.length, stageIndex],
@@ -432,8 +438,15 @@ function TrackOrderScreen() {
       const next = await cancelOrderWithReason(orderId, cancelReason);
       setDetail(next);
       setCancelOpen(false);
-    } catch {
-      setError("Cancellation failed. Please try again.");
+    } catch (err: any) {
+      const msg = String(err?.message || err?.detail || "");
+      setCancelOpen(false);
+      setReloadKey((k) => k + 1);
+      setError(
+        msg.toLowerCase().includes("picked up")
+          ? "Order has already been picked up and can no longer be cancelled."
+          : msg || "Cancellation failed. Please try again."
+      );
     } finally {
       setCancelling(false);
     }

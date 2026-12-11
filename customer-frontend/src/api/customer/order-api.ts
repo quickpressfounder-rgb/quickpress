@@ -452,19 +452,43 @@ const TIMELINE_INDEX_BY_STATUS: Record<string, number> = {
   refunded: 0,
 };
 
-/** Customers can only cancel until the rider has collected the laundry. */
-export function isCancellable(status: OrderLifecycleStatus | string): boolean {
+/** Customers can only cancel until the rider has collected the laundry (`picked_up`). */
+const CANCELLABLE_PRE_PICKUP_STATUSES = new Set([
+  "placed",
+  "pending",
+  "pending_partner_acceptance",
+  "partner_accepted",
+  "accepted",
+  "rider_searching",
+  "searching_rider",
+  "rider_pickup_assigning",
+  "pickup_rider_assigned",
+  "rider_assigned",
+  "rider_going_to_pickup",
+  "pickup_rider_accepted",
+  "rider_accepted",
+  "arrived_at_pickup",
+  "pickup_arrived",
+  "pickup_otp_pending",
+]);
+
+export function isCancellable(status: OrderLifecycleStatus | string, orderLike?: any): boolean {
+  if (orderLike) {
+    const rawPickedUp = Boolean(
+      orderLike?.pickedUpAt ||
+      orderLike?.pickupOtpVerified ||
+      orderLike?.pickup?.verifiedAt ||
+      (typeof orderLike?.otp?.pickup === "object" && orderLike?.otp?.pickup?.verified)
+    );
+    if (rawPickedUp) return false;
+    const rawCanonical = String(orderLike?.canonicalStatus || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (rawCanonical && !CANCELLABLE_PRE_PICKUP_STATUSES.has(rawCanonical)) {
+      return false;
+    }
+  }
+  const rawStr = String(status || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   const norm = normalizeOrderStatus(status);
-  return (
-    norm === "placed" ||
-    norm === "partner_accepted" ||
-    norm === "rider_searching" ||
-    norm === "rider_pickup_assigning" ||
-    norm === "pickup_rider_assigned" ||
-    norm === "rider_going_to_pickup" ||
-    norm === "pickup_rider_accepted" ||
-    norm === "pickup_otp_pending"
-  );
+  return CANCELLABLE_PRE_PICKUP_STATUSES.has(norm) && (!rawStr || CANCELLABLE_PRE_PICKUP_STATUSES.has(rawStr));
 }
 
 export const CANCEL_REASONS = [
@@ -639,7 +663,7 @@ export function toOrderDetail(order: Order): OrderDetail {
     },
     stageIndex,
     cancelled,
-    cancellable: isCancellable(order?.status),
+    cancellable: isCancellable(order?.status, order),
     cancelledReason: order?.cancelledReason ?? null,
     invoice: { available: false, label: "Invoice will be available after delivery" },
     otp: (order as any)?.otp ?? (order as any)?.verificationOtp ?? undefined,

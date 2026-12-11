@@ -670,6 +670,165 @@ export function speakStoreProcessingStarted(minutes: number = 120) {
   speakText(text, true);
 }
 
+let cachedCancelBellWavUrl: string | null = null;
+let activeCancelBellAudio: HTMLAudioElement | null = null;
+
+function getCancelBellWavUrl(): string {
+  if (cachedCancelBellWavUrl) return cachedCancelBellWavUrl;
+  try {
+    const sampleRate = 22050;
+    const duration = 2.4;
+    const numSamples = Math.floor(sampleRate * duration);
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+
+    const writeStr = (offset: number, str: string) => {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(offset + i, str.charCodeAt(i));
+      }
+    };
+
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, numSamples * 2, true);
+
+    const notes = [987.77, 783.99, 659.25, 523.25];
+    const pulseOffsets = [0.0, 1.1];
+    let offset = 44;
+    for (let i = 0; i < numSamples; i++) {
+      const t = i / sampleRate;
+      let sample = 0;
+      for (const base of pulseOffsets) {
+        for (let idx = 0; idx < notes.length; idx++) {
+          const noteStart = base + idx * 0.16;
+          if (t >= noteStart && t < noteStart + 0.45) {
+            const dt = t - noteStart;
+            const freq = notes[idx];
+            const decay = Math.exp(-dt * 8.5);
+            sample +=
+              (Math.sin(2 * Math.PI * freq * dt) * 0.5 +
+                Math.sin(2 * Math.PI * freq * 2 * dt) * 0.18) *
+              decay;
+          }
+        }
+      }
+      const intSample = Math.max(-1, Math.min(1, sample)) * 32767;
+      view.setInt16(offset, intSample, true);
+      offset += 2;
+    }
+
+    const blob = new Blob([buffer], { type: "audio/wav" });
+    cachedCancelBellWavUrl = URL.createObjectURL(blob);
+    return cachedCancelBellWavUrl;
+  } catch {
+    return "";
+  }
+}
+
+export function stopOrderCancelledBell() {
+  if (activeCancelBellAudio) {
+    try {
+      activeCancelBellAudio.pause();
+      activeCancelBellAudio.currentTime = 0;
+    } catch {}
+    activeCancelBellAudio = null;
+  }
+  try {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {}
+}
+
+/**
+ * Crisp 2.5s double descending Cancel Bell chime for accepted trips cancelled live.
+ * Stops any looping New-Order siren first so the Captain clearly distinguishes cancellation.
+ */
+export function playOrderCancelledBell() {
+  stopOrderAlertSound();
+  triggerHaptic([220, 90, 320]);
+  if (isAudioMuted()) return;
+
+  let webAudioPlayed = false;
+  try {
+    const ctx = getAudioContext();
+    if (ctx) {
+      const now = ctx.currentTime;
+      const notes = [987.77, 783.99, 659.25, 523.25];
+      [0, 1.1].forEach((offset) => {
+        notes.forEach((freq, idx) => {
+          const t = now + offset + idx * 0.16;
+          const osc = ctx.createOscillator();
+          const harmonic = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          harmonic.type = "sine";
+          osc.frequency.setValueAtTime(freq, t);
+          harmonic.frequency.setValueAtTime(freq * 2, t);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.28, t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+          osc.connect(gain);
+          harmonic.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t);
+          harmonic.start(t);
+          osc.stop(t + 0.48);
+          harmonic.stop(t + 0.48);
+        });
+      });
+      webAudioPlayed = ctx.state === "running";
+    }
+  } catch {}
+
+  if (!webAudioPlayed) {
+    try {
+      const url = getCancelBellWavUrl();
+      if (url) {
+        stopOrderCancelledBell();
+        activeCancelBellAudio = new Audio(url);
+        activeCancelBellAudio.volume = 1.0;
+        void activeCancelBellAudio.play().catch(() => {});
+      }
+    } catch {}
+  }
+}
+
+/**
+ * Spoken cancellation alert (respects Captain audio mute toggle).
+ */
+export function speakOrderCancelled(orderCode?: string, cancelledBy?: string) {
+  if (isAudioMuted()) return;
+  const isHi = getAudioLanguage().startsWith("hi");
+  const codeText = orderCode ? `#${orderCode.replace(/^#/, "")} ` : "";
+  const actorHi =
+    cancelledBy === "partner"
+      ? "स्टोर पार्टनर द्वारा"
+      : cancelledBy === "admin"
+        ? "एडमिन द्वारा"
+        : "कस्टमर द्वारा";
+  const actorEn =
+    cancelledBy === "partner"
+      ? "by store partner"
+      : cancelledBy === "admin"
+        ? "by admin"
+        : "by customer";
+  const text = isHi
+    ? `सावधान! ऑर्डर ${codeText}${actorHi} रद्द कर दिया गया है।`
+    : `Alert! Order ${codeText}has been cancelled ${actorEn}.`;
+  speakText(text, false);
+}
+
 /**
  * Spoken alert when partner completes processing: Laundry is ready for delivery pickup!
  */

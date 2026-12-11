@@ -127,6 +127,7 @@ async def send_partner_notification(
     category: Optional[str] = None,
     order_id: Optional[str] = None,
     order_code: Optional[str] = None,
+    extra_data: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """Insert an in-app notification and trigger concurrent real FCM push & realtime Socket for the partner."""
     if not partner_id:
@@ -200,12 +201,20 @@ async def send_partner_notification(
         pass
 
     deep_link = f"/orders/{order_id}" if order_id else "/orders"
+    push_data: Dict[str, Any] = {
+        "orderId": str(order_id or ""),
+        "orderCode": str(order_code or ""),
+        "url": deep_link,
+        "role": "partner",
+        "kind": kind,
+        **(extra_data or {}),
+    }
     await _dispatch_external_pushes(
         p_str,
         title=title,
         body=description,
         deep_link=deep_link,
-        data={"orderId": str(order_id or ""), "orderCode": str(order_code or ""), "url": deep_link, "role": "partner", "kind": kind},
+        data=push_data,
         role="partner",
     )
     if linked_user_id and linked_user_id != p_str:
@@ -214,7 +223,7 @@ async def send_partner_notification(
             title=title,
             body=description,
             deep_link=deep_link,
-            data={"orderId": str(order_id or ""), "orderCode": str(order_code or ""), "url": deep_link, "role": "partner", "kind": kind},
+            data=push_data,
             role="partner",
         )
 
@@ -227,6 +236,9 @@ async def send_rider_notification(
     title: str,
     message: str = "",
     order_id: Optional[str] = None,
+    order_code: Optional[str] = None,
+    kind: str = "rider-assigned",
+    extra_data: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """Insert an in-app notification and trigger real FCM push for the assigned rider."""
     if not rider_id:
@@ -237,6 +249,7 @@ async def send_rider_notification(
         "_id": f"rntf-{uuid.uuid4().hex[:16]}",
         "accountId": str(rider_id),
         "riderId": str(rider_id),
+        "kind": kind,
         "title": title,
         "message": message,
         "description": message,
@@ -244,6 +257,7 @@ async def send_rider_notification(
         "time": time_str,
         "read": False,
         "orderId": order_id,
+        "orderCode": order_code,
     }
     await database.collection("rider_notifications").insert_one(doc)
     await database.collection("notifications").insert_one(
@@ -251,23 +265,32 @@ async def send_rider_notification(
             "_id": doc["_id"],
             "user_id": str(rider_id),
             "role": "rider",
-            "kind": "rider-assigned",
+            "kind": kind,
             "category": "order",
             "title": title,
             "description": message,
             "created_at": now,
             "read": False,
             "order_id": order_id,
+            "order_code": order_code,
         }
     )
 
     deep_link = f"/deliveries/{order_id}" if order_id else "/deliveries"
+    rider_push_data: Dict[str, Any] = {
+        "orderId": str(order_id or ""),
+        "orderCode": str(order_code or ""),
+        "url": deep_link,
+        "role": "rider",
+        "kind": kind,
+        **(extra_data or {}),
+    }
     await _dispatch_external_pushes(
         rider_id,
         title=title,
         body=message,
         deep_link=deep_link,
-        data={"orderId": str(order_id or ""), "url": deep_link, "role": "rider", "kind": "rider-assigned"},
+        data=rider_push_data,
         role="rider",
     )
 
@@ -368,8 +391,17 @@ async def dispatch_order_created_notifications(order: Dict[str, Any]) -> None:
             except Exception as wa_err:
                 print(f"[Notifications] Error queueing WhatsApp confirmation: {wa_err}")
 
-        # 2. Partner Notification
+        # 2. Partner Notification (Full rich payload for Zomato-style background ring & FullScreenIntent card)
         if partner_id:
+            pickup_info = order.get("pickup") or {}
+            addr_info = pickup_info.get("address") or order.get("pickupAddress") or order.get("address") or {}
+            customer_area = ""
+            if isinstance(addr_info, dict):
+                customer_area = str(addr_info.get("line") or addr_info.get("formatted") or addr_info.get("address") or addr_info.get("city") or "")
+            elif isinstance(addr_info, str):
+                customer_area = addr_info
+            items_list = order.get("items") or []
+            total_pieces = sum(int(it.get("qty") or it.get("quantity") or 1) for it in items_list) if items_list else int(order.get("itemCount") or 1)
             tasks.append(
                 send_partner_notification(
                     partner_id,
@@ -378,6 +410,19 @@ async def dispatch_order_created_notifications(order: Dict[str, Any]) -> None:
                     kind="order-new",
                     order_id=order_id,
                     order_code=code,
+                    extra_data={
+                        "type": "order.created",
+                        "kind": "order-new",
+                        "amount": str(grand_total),
+                        "customerName": str(customer_name),
+                        "customerArea": customer_area,
+                        "itemCount": str(total_pieces),
+                        "serviceLabel": str(pickup_info.get("serviceLabel") or order.get("serviceLabel") or "Laundry Care"),
+                        "pickupSlot": str(pickup_info.get("slot") or order.get("slot") or "Scheduled"),
+                        "isExpress": "true" if (order.get("isExpress") or pickup_info.get("express")) else "false",
+                        "ring_bell": "true",
+                        "wake_screen": "true",
+                    },
                 )
             )
 
@@ -453,6 +498,23 @@ async def dispatch_order_transition_notifications(
 
         # ---------------- PARTNER_ACCEPTED ----------------
         if target == "partner_accepted":
+            if partner_id:
+                tasks.append(
+                    _dispatch_external_pushes(
+                        partner_id,
+                        title="",
+                        body="",
+                        deep_link="/orders",
+                        data={
+                            "orderId": str(order_id or ""),
+                            "orderCode": str(code or ""),
+                            "role": "partner",
+                            "kind": "order-stop-ring",
+                            "type": "order.stop_ring",
+                        },
+                        role="partner",
+                    )
+                )
             if user_id:
                 tasks.append(
                     send_customer_notification(
@@ -762,7 +824,33 @@ async def dispatch_order_transition_notifications(
 
         # ---------------- CANCELLED ----------------
         elif target == "cancelled":
+            cancelled_at_val = str(order.get("cancelledAt") or _now_iso())
             cancel_detail = f"Reason: {reason}" if reason else "If amount was deducted, it will be refunded to your wallet."
+            cancel_extra = {
+                "type": "order.cancelled",
+                "kind": "order-cancelled",
+                "cancelledAt": cancelled_at_val,
+                "cancelledBy": str(actor_role or "system"),
+                "reason": str(reason or "Order cancelled"),
+            }
+            # Collect ALL riders who accepted or were assigned (Leg-1 pickup or Leg-2 delivery)
+            pickup_rider_dict = order.get("pickupRider") if isinstance(order.get("pickupRider"), dict) else {}
+            delivery_rider_dict = order.get("deliveryRider") if isinstance(order.get("deliveryRider"), dict) else {}
+            accepted_rider_ids = list(
+                dict.fromkeys(
+                    str(x).strip()
+                    for x in [
+                        rider_id,
+                        order.get("riderId"),
+                        order.get("assignedRiderId"),
+                        order.get("pickupRiderId"),
+                        pickup_rider_dict.get("id"),
+                        order.get("deliveryRiderId"),
+                        delivery_rider_dict.get("id"),
+                    ]
+                    if x and str(x).strip()
+                )
+            )
             if user_id:
                 tasks.append(
                     send_customer_notification(
@@ -783,7 +871,7 @@ async def dispatch_order_transition_notifications(
                     tasks.append(send_order_cancellation_email(order_copy, reason=reason))
                 except Exception as eml_err:
                     print(f"[Notifications] Error queueing cancellation email: {eml_err}")
-            if partner_id:
+            if partner_id and str(actor_role or "").lower() != "partner":
                 tasks.append(
                     send_partner_notification(
                         partner_id,
@@ -792,15 +880,20 @@ async def dispatch_order_transition_notifications(
                         kind="order-cancelled",
                         order_id=order_id,
                         order_code=code,
+                        extra_data=cancel_extra,
                     )
                 )
-            if rider_id:
+            # Only ring/notify Captains who had accepted or been assigned to this order
+            for target_rid in accepted_rider_ids:
                 tasks.append(
                     send_rider_notification(
-                        rider_id,
+                        target_rid,
                         title=f"Order #{code} Cancelled",
                         message=f"Order #{code} delivery task was cancelled.",
                         order_id=order_id,
+                        order_code=code,
+                        kind="order-cancelled",
+                        extra_data={**cancel_extra, "riderAccepted": "true"},
                     )
                 )
             tasks.append(

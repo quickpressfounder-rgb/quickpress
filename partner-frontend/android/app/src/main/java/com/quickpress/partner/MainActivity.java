@@ -44,9 +44,11 @@ import java.util.List;
 public class MainActivity extends BridgeActivity {
     public static final int NOTIFICATION_ID_STORE_STATUS = 1001;
     public static final int NOTIFICATION_ID_URGENT_ORDER = 2001;
+    public static final int NOTIFICATION_ID_CANCELLED_ORDER = 2009;
 
     private long lastBackPressTime = 0;
     private static MediaPlayer backgroundAlarmPlayer = null;
+    private static MediaPlayer cancelBellPlayer = null;
     private static PowerManager.WakeLock orderAlarmWakeLock = null;
     public static boolean isAlarmRinging = false;
     private GoogleSignInClient googleSignInClient = null;
@@ -273,6 +275,7 @@ public class MainActivity extends BridgeActivity {
     public static synchronized void stopBackgroundOrderRingDirectly(final Context context) {
         try {
             isAlarmRinging = false;
+            PartnerOrderRingService.stopRing(context);
             if (backgroundAlarmPlayer != null) {
                 try {
                     if (backgroundAlarmPlayer.isPlaying()) {
@@ -308,122 +311,112 @@ public class MainActivity extends BridgeActivity {
         try {
             if (isAlarmRinging) return;
             isAlarmRinging = true;
+            PartnerOrderRingService.startRing(
+                context,
+                orderCode != null ? orderCode : "NEW",
+                amount != null ? amount : "",
+                customerName != null ? customerName : "QuickPress Customer",
+                "",
+                "1",
+                "Laundry Care",
+                "false"
+            );
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
 
-            // 1. Wake screen up and keep active
+    public static synchronized void triggerCancelBellNotification(final Context context, final String orderCode, final String reason, final String cancelledBy) {
+        try {
+            stopBackgroundOrderRingDirectly(context);
+
             try {
                 PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
                 if (pm != null) {
-                    if (orderAlarmWakeLock == null) {
-                        orderAlarmWakeLock = pm.newWakeLock(
-                            PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
-                            PowerManager.ACQUIRE_CAUSES_WAKEUP |
-                            PowerManager.ON_AFTER_RELEASE,
-                            "quickpress:merchant_order_wakeup"
-                        );
-                    }
-                    if (!orderAlarmWakeLock.isHeld()) {
-                        orderAlarmWakeLock.acquire(25000); // 25 seconds bright wakeup
-                    }
+                    PowerManager.WakeLock wl = pm.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
+                        PowerManager.ACQUIRE_CAUSES_WAKEUP |
+                        PowerManager.ON_AFTER_RELEASE,
+                        "quickpress:merchant_cancel_wakeup"
+                    );
+                    wl.acquire(5000);
                 }
             } catch (Exception ignored) {}
 
-            // 2. Play continuous loud looping alarm via MediaPlayer on STREAM_ALARM
             try {
-                Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-                if (alarmUri == null) {
-                    alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                }
-                if (alarmUri == null) {
-                    alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                }
-
-                if (backgroundAlarmPlayer != null) {
+                if (cancelBellPlayer != null) {
                     try {
-                        if (backgroundAlarmPlayer.isPlaying()) {
-                            backgroundAlarmPlayer.stop();
-                        }
-                        backgroundAlarmPlayer.release();
+                        if (cancelBellPlayer.isPlaying()) cancelBellPlayer.stop();
+                        cancelBellPlayer.release();
                     } catch (Exception ignored) {}
-                    backgroundAlarmPlayer = null;
+                    cancelBellPlayer = null;
                 }
-
-                backgroundAlarmPlayer = new MediaPlayer();
-                backgroundAlarmPlayer.setDataSource(context, alarmUri);
+                Uri bellUri = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.qp_cancel_bell);
+                cancelBellPlayer = new MediaPlayer();
+                cancelBellPlayer.setDataSource(context, bellUri);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    backgroundAlarmPlayer.setAudioAttributes(
+                    cancelBellPlayer.setAudioAttributes(
                         new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                             .build()
                     );
                 } else {
-                    backgroundAlarmPlayer.setAudioStreamType(AudioManager.STREAM_ALARM);
+                    cancelBellPlayer.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
                 }
-                backgroundAlarmPlayer.setLooping(true);
-                backgroundAlarmPlayer.prepare();
-                backgroundAlarmPlayer.start();
+                cancelBellPlayer.setLooping(false);
+                cancelBellPlayer.setOnCompletionListener(mp -> {
+                    try { mp.release(); } catch (Exception ignored) {}
+                    if (cancelBellPlayer == mp) cancelBellPlayer = null;
+                });
+                cancelBellPlayer.prepare();
+                cancelBellPlayer.start();
             } catch (Exception audioErr) {
                 audioErr.printStackTrace();
             }
 
-            // 3. Continuous repeating vibration
             try {
                 Vibrator v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
                 if (v != null) {
-                    long[] pattern = new long[]{0, 800, 400, 800, 400};
+                    long[] pattern = new long[]{0, 320, 140, 420};
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        v.vibrate(VibrationEffect.createWaveform(pattern, 0));
+                        v.vibrate(VibrationEffect.createWaveform(pattern, -1));
                     } else {
-                        v.vibrate(pattern, 0);
+                        v.vibrate(pattern, -1);
                     }
                 }
             } catch (Exception ignored) {}
 
-            // 4. Post Urgent Heads-Up Order Notification over Lockscreen with Action Buttons
             NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager != null) {
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     flags |= PendingIntent.FLAG_IMMUTABLE;
                 }
-
                 Intent viewIntent = new Intent(context, MainActivity.class);
                 viewIntent.setAction("com.quickpress.partner.ACTION_VIEW_ORDER");
                 viewIntent.putExtra("qp_action", "view_order");
                 viewIntent.putExtra("order_code", orderCode);
                 viewIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
-                PendingIntent viewPendingIntent = PendingIntent.getActivity(
-                    context, 201, viewIntent, flags
-                );
+                PendingIntent viewPendingIntent = PendingIntent.getActivity(context, 209, viewIntent, flags);
 
-                Intent acceptIntent = new Intent(context, MainActivity.class);
-                acceptIntent.setAction("com.quickpress.partner.ACTION_ACCEPT_ORDER");
-                acceptIntent.putExtra("qp_action", "accept_order");
-                acceptIntent.putExtra("order_code", orderCode);
-                acceptIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
-                PendingIntent acceptPendingIntent = PendingIntent.getActivity(
-                    context, 202, acceptIntent, flags
-                );
+                String displayCode = (orderCode != null && !orderCode.trim().isEmpty()) ? orderCode.trim() : "";
+                String actorLabel = "admin".equalsIgnoreCase(cancelledBy)
+                    ? "Admin"
+                    : ("system".equalsIgnoreCase(cancelledBy) ? "System" : "Customer");
+                String msgBody = "Cancelled by " + actorLabel + (reason != null && !reason.trim().isEmpty() ? (" · " + reason.trim()) : "");
 
-                String displayCode = (orderCode != null && !orderCode.trim().isEmpty()) ? orderCode.trim() : "NEW";
-                String priceText = (amount != null && !amount.trim().isEmpty()) ? ("₹" + amount.trim() + " · ") : "";
-                String descText = priceText + "Tap to accept within 5 minutes";
-
-                NotificationCompat.Builder builder = new NotificationCompat.Builder(context, "quickpress_urgent_dispatch")
+                NotificationCompat.Builder builder = new NotificationCompat.Builder(context, "quickpress_order_cancelled")
                     .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle("🚨 NEW ORDER #" + displayCode + " RECEIVED")
-                    .setContentText(descText)
-                    .setPriority(NotificationCompat.PRIORITY_MAX)
-                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setContentTitle(displayCode.isEmpty() ? "Order Cancelled" : ("Order #" + displayCode + " Cancelled"))
+                    .setContentText(msgBody)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .setFullScreenIntent(viewPendingIntent, true)
                     .setContentIntent(viewPendingIntent)
-                    .setOngoing(true)
-                    .setAutoCancel(false)
-                    .addAction(R.mipmap.ic_launcher, "ACCEPT ORDER", acceptPendingIntent)
-                    .addAction(R.mipmap.ic_launcher, "VIEW", viewPendingIntent);
+                    .setAutoCancel(true);
 
-                manager.notify(NOTIFICATION_ID_URGENT_ORDER, builder.build());
+                manager.notify(NOTIFICATION_ID_CANCELLED_ORDER, builder.build());
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -675,6 +668,24 @@ public class MainActivity extends BridgeActivity {
             statusChannel.setSound(null, null);
             statusChannel.enableVibration(false);
             manager.createNotificationChannel(statusChannel);
+
+            // 4. Dedicated Order Cancelled Bell Channel
+            NotificationChannel cancelChannel = new NotificationChannel(
+                "quickpress_order_cancelled",
+                "QuickPress Order Cancellations",
+                NotificationManager.IMPORTANCE_HIGH
+            );
+            cancelChannel.setDescription("Distinct cancel bell alert when a store order is cancelled");
+            cancelChannel.enableVibration(true);
+            cancelChannel.setVibrationPattern(new long[]{0, 320, 140, 420});
+            cancelChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+            Uri cancelUri = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.qp_cancel_bell);
+            AudioAttributes cancelAttrs = new AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                .build();
+            cancelChannel.setSound(cancelUri, cancelAttrs);
+            manager.createNotificationChannel(cancelChannel);
         }
     }
 
@@ -928,6 +939,55 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception e) {
                 return "";
             }
+        }
+
+        @JavascriptInterface
+        public void setPartnerIdentity(final String partnerId, final String userId, final String phone) {
+            try {
+                getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("partner_id", partnerId != null ? partnerId : "")
+                    .putString("user_id", userId != null ? userId : "")
+                    .putString("phone", phone != null ? phone : "")
+                    .apply();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void startStoreOnlineService() {
+            runOnUiThread(() -> PartnerStoreOnlineService.start(MainActivity.this));
+        }
+
+        @JavascriptInterface
+        public void stopStoreOnlineService() {
+            runOnUiThread(() -> PartnerStoreOnlineService.stop(MainActivity.this));
+        }
+
+        @JavascriptInterface
+        public boolean canUseFullScreenIntent() {
+            if (Build.VERSION.SDK_INT >= 34) {
+                try {
+                    NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    return manager == null || manager.canUseFullScreenIntent();
+                } catch (Exception ignored) {}
+            }
+            return true;
+        }
+
+        @JavascriptInterface
+        public void requestFullScreenIntentPermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    try {
+                        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                        if (manager != null && !manager.canUseFullScreenIntent()) {
+                            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                            intent.setData(Uri.parse("package:" + getPackageName()));
+                            startActivity(intent);
+                        }
+                    } catch (Exception ignored) {}
+                }
+            });
         }
     }
 }

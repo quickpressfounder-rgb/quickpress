@@ -464,7 +464,32 @@ async def broadcast_order_event(
         or (order.get("partner") or {}).get("_id")
         or ""
     ).strip()
-    rider_id = str((order.get("rider") or {}).get("id") or order.get("riderId") or "")
+    rider_obj = order.get("rider") if isinstance(order.get("rider"), dict) else {}
+    pickup_rider_obj = order.get("pickupRider") if isinstance(order.get("pickupRider"), dict) else {}
+    delivery_rider_obj = order.get("deliveryRider") if isinstance(order.get("deliveryRider"), dict) else {}
+
+    rider_id = str(
+        rider_obj.get("id")
+        or order.get("riderId")
+        or order.get("assignedRiderId")
+        or pickup_rider_obj.get("id")
+        or order.get("pickupRiderId")
+        or delivery_rider_obj.get("id")
+        or order.get("deliveryRiderId")
+        or ""
+    ).strip()
+    involved_rider_ids = list(
+        dict.fromkeys(
+            rid
+            for rid in [
+                rider_id,
+                str(order.get("assignedRiderId") or "").strip(),
+                str(order.get("pickupRiderId") or pickup_rider_obj.get("id") or "").strip(),
+                str(order.get("deliveryRiderId") or delivery_rider_obj.get("id") or "").strip(),
+            ]
+            if rid
+        )
+    )
 
     cust = order.get("customer") or {}
     addr = (order.get("pickup") or {}).get("address") or order.get("pickupAddress") or {}
@@ -502,6 +527,12 @@ async def broadcast_order_event(
         "address": addr.get("formatted") or addr.get("address") or (str(addr) if isinstance(addr, str) else ""),
         "partnerId": partner_id,
         "riderId": rider_id,
+        "assignedRiderId": str(order.get("assignedRiderId") or rider_id or ""),
+        "pickupRiderId": str(order.get("pickupRiderId") or (order.get("pickupRider") or {}).get("id") or ""),
+        "deliveryRiderId": str(order.get("deliveryRiderId") or (order.get("deliveryRider") or {}).get("id") or ""),
+        "cancelledAt": order.get("cancelledAt"),
+        "cancelledBy": order.get("cancelledBy"),
+        "cancelledReason": order.get("cancelledReason"),
         "items": items,
         "itemCount": len(items) if items else (order.get("itemCount") or 1),
         "serviceLabel": (order.get("pickup") or {}).get("serviceLabel") or order.get("serviceLabel") or "Laundry Service",
@@ -521,6 +552,13 @@ async def broadcast_order_event(
         "zomatoStage": zomato_stage,
         "stage": order_summary["stage"],
         "partnerId": partner_id,
+        "riderId": rider_id,
+        "assignedRiderId": order_summary["assignedRiderId"],
+        "pickupRiderId": order_summary["pickupRiderId"],
+        "deliveryRiderId": order_summary["deliveryRiderId"],
+        "cancelledAt": order.get("cancelledAt"),
+        "cancelledBy": order.get("cancelledBy"),
+        "cancelledReason": order.get("cancelledReason"),
         "amount": order_summary["amount"],
         "customerName": order_summary["customerName"],
         "customerPhone": order_summary["customerPhone"],
@@ -560,8 +598,11 @@ async def broadcast_order_event(
                 await sio.emit(ev, payload, room=r)
         await sio.emit(ev, payload, room="partners")
 
-        # 4. Emit to assigned rider room and riders channel
-        if rider_id:
+        # 4. Emit to assigned / involved rider rooms and riders channel
+        if involved_rider_ids:
+            for r_id in involved_rider_ids:
+                await sio.emit(ev, payload, room=f"rider:{r_id}")
+        elif rider_id:
             await sio.emit(ev, payload, room=f"rider:{rider_id}")
         await sio.emit(ev, payload, room="riders")
 

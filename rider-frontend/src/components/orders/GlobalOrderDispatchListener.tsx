@@ -4,9 +4,50 @@ import { toast } from "sonner";
 import { useRiderContext } from "../../context/RiderContext";
 import { subscribeRiderOffers, subscribeRiderOrders } from "../../lib/rider-socket";
 import { fetchRiderOffers } from "../../api/rider/rider-orders-api";
-import { playTripAssignedBell, playOrderAlertSound, speakLaundryReadyForDelivery, stopOrderAlertSound, unlockAudioContext } from "../../lib/captain-audio";
+import {
+  playTripAssignedBell,
+  playOrderAlertSound,
+  playOrderCancelledBell,
+  stopOrderCancelledBell,
+  speakOrderCancelled,
+  speakLaundryReadyForDelivery,
+  stopOrderAlertSound,
+  unlockAudioContext,
+} from "../../lib/captain-audio";
 import { useLanguage } from "../../lib/i18n";
 import { FlashTripOfferModal, type FlashOfferData } from "./FlashTripOfferModal";
+import {
+  CancelledOrderAlertBanner,
+  type CancelledOrderAlertInfo,
+} from "./CancelledOrderAlertBanner";
+
+const MAX_CANCEL_BELL_AGE_MS = 120_000; // Block stale (>= 2 min, e.g. 3 hr old) cancel bells
+const OFFER_SUPPRESS_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+const CANCEL_DEDUP_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+function readPersistedTtlSet(storageKey: string): Map<string, number> {
+  const result = new Map<string, number>();
+  if (typeof window === "undefined") return result;
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return result;
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    const now = Date.now();
+    for (const [k, exp] of Object.entries(parsed)) {
+      if (typeof exp === "number" && exp > now) result.set(k, exp);
+    }
+  } catch {}
+  return result;
+}
+
+function writePersistedTtlEntry(storageKey: string, key: string, ttlMs: number): void {
+  if (typeof window === "undefined" || !key) return;
+  try {
+    const map = readPersistedTtlSet(storageKey);
+    map.set(key, Date.now() + ttlMs);
+    window.localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(map.entries())));
+  } catch {}
+}
 
 export const GlobalOrderDispatchListener: React.FC = () => {
   const navigate = useNavigate();
@@ -17,35 +58,111 @@ export const GlobalOrderDispatchListener: React.FC = () => {
   const lastDispatchedOrderIdRef = useRef<string | null>(null);
   const acceptedOrderIdsRef = useRef<Set<string>>(new Set());
   const declinedOrderIdsRef = useRef<Set<string>>(new Set());
+  const seenOfferKeysRef = useRef<Set<string>>(new Set());
+  const cancelledAlertedRef = useRef<Set<string>>(new Set());
   const [activeFlashOffer, setActiveFlashOffer] = useState<FlashOfferData | null>(null);
+  const [cancelledAlert, setCancelledAlert] = useState<CancelledOrderAlertInfo | null>(null);
   const activeFlashOfferRef = useRef<FlashOfferData | null>(null);
 
   const isRecentlyDeclined = (id: string) => {
     if (!id) return false;
     if (declinedOrderIdsRef.current.has(id)) return true;
-    try {
-      const raw = localStorage.getItem("qp_declined_offers_v1");
-      if (!raw) return false;
-      const map = JSON.parse(raw) as Record<string, number>;
-      const exp = map[id];
-      if (exp && Date.now() < exp) return true;
-    } catch { }
-    return false;
+    return readPersistedTtlSet("qp_declined_offers_v1").has(id);
   };
 
   const rememberDeclined = (id: string) => {
     if (!id) return;
     declinedOrderIdsRef.current.add(id);
-    try {
-      const raw = localStorage.getItem("qp_declined_offers_v1");
-      const map: Record<string, number> = raw ? JSON.parse(raw) : {};
-      const now = Date.now();
-      for (const [k, ts] of Object.entries(map)) {
-        if (ts < now) delete map[k];
-      }
-      map[id] = now + 2 * 60 * 60 * 1000; // 2 hours suppress
-      localStorage.setItem("qp_declined_offers_v1", JSON.stringify(map));
-    } catch { }
+    writePersistedTtlEntry("qp_declined_offers_v1", id, OFFER_SUPPRESS_TTL_MS);
+  };
+
+  const getOfferKeys = (offer: any): string[] => {
+    if (!offer) return [];
+    const targetId = String(offer.orderId || offer.id || offer.rideId || "").trim();
+    const rideId = String(offer.rideId || "").trim();
+    const offerId = String(offer.offerId || "").trim();
+    const leg = String(offer.rideType || (offer.type === "delivery" ? "delivery" : "pickup")).trim();
+    const wave = String(offer.wave ?? offer.waveNumber ?? offer.offerId ?? "1").trim();
+    return Array.from(
+      new Set(
+        [
+          targetId ? `${targetId}:${leg}:${wave}` : "",
+          targetId ? `${targetId}:${leg}` : "",
+          offerId,
+          rideId,
+        ].filter(Boolean)
+      )
+    );
+  };
+
+  const hasOfferAlreadyBeenHandled = (offer: any): boolean => {
+    if (!offer) return true;
+    const targetId = String(offer.orderId || offer.id || offer.rideId || "").trim();
+    const leg = String(offer.rideType || (offer.type === "delivery" ? "delivery" : "pickup")).trim();
+    const wave = String(offer.wave ?? offer.waveNumber ?? offer.offerId ?? "1").trim();
+    const legKey = `${targetId}:${leg}`;
+    const waveKey = `${targetId}:${leg}:${wave}`;
+    const offerId = String(offer.offerId || "").trim();
+    const rideId = String(offer.rideId || "").trim();
+
+    if (targetId && (isRecentlyDeclined(targetId) || isRecentlyDeclined(legKey))) return true;
+    if (offerId && isRecentlyDeclined(offerId)) return true;
+    if (rideId && isRecentlyDeclined(rideId)) return true;
+
+    const acceptedPersisted = readPersistedTtlSet("qp_accepted_legs_v1");
+    if (
+      acceptedOrderIdsRef.current.has(legKey) ||
+      acceptedPersisted.has(legKey) ||
+      (rideId && (acceptedOrderIdsRef.current.has(rideId) || acceptedPersisted.has(rideId)))
+    ) {
+      return true;
+    }
+
+    const seenPersisted = readPersistedTtlSet("qp_seen_rider_offers_v1");
+    if (
+      seenOfferKeysRef.current.has(waveKey) ||
+      seenPersisted.has(waveKey) ||
+      (offerId && (seenOfferKeysRef.current.has(offerId) || seenPersisted.has(offerId)))
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const rememberSeenOffer = (offer: any) => {
+    const targetId = String(offer?.orderId || offer?.id || offer?.rideId || "").trim();
+    const leg = String(offer?.rideType || (offer?.type === "delivery" ? "delivery" : "pickup")).trim();
+    const wave = String(offer?.wave ?? offer?.waveNumber ?? offer?.offerId ?? "1").trim();
+    const waveKey = `${targetId}:${leg}:${wave}`;
+    const offerId = String(offer?.offerId || "").trim();
+    if (targetId) {
+      seenOfferKeysRef.current.add(waveKey);
+      writePersistedTtlEntry("qp_seen_rider_offers_v1", waveKey, OFFER_SUPPRESS_TTL_MS);
+    }
+    if (offerId) {
+      seenOfferKeysRef.current.add(offerId);
+      writePersistedTtlEntry("qp_seen_rider_offers_v1", offerId, OFFER_SUPPRESS_TTL_MS);
+    }
+  };
+
+  const isFreshCancellation = (rawTimestamp: any): boolean => {
+    if (!rawTimestamp) return true; // Real-time socket events without clock skew default fresh
+    const parsedMs = Date.parse(String(rawTimestamp));
+    if (!Number.isFinite(parsedMs)) return true;
+    const ageMs = Date.now() - parsedMs;
+    return ageMs <= MAX_CANCEL_BELL_AGE_MS;
+  };
+
+  const hasCancelBellAlreadyAlerted = (orderId: string): boolean => {
+    if (!orderId) return false;
+    if (cancelledAlertedRef.current.has(orderId)) return true;
+    return readPersistedTtlSet("qp_cancel_bell_alerted_v1").has(orderId);
+  };
+
+  const rememberCancelBellAlerted = (orderId: string) => {
+    if (!orderId) return;
+    cancelledAlertedRef.current.add(orderId);
+    writePersistedTtlEntry("qp_cancel_bell_alerted_v1", orderId, CANCEL_DEDUP_TTL_MS);
   };
 
   useEffect(() => {
@@ -65,11 +182,8 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       const offerId = String(offer.offerId || targetId || `offer-${Date.now()}`);
       const legKey = `${targetId}:${offer.rideType || (offer.type === "delivery" ? "delivery" : "pickup")}`;
 
-      // Permanently skip already accepted (same leg) or recently declined/expired offers
-      if (
-        (targetId && (acceptedOrderIdsRef.current.has(legKey) || isRecentlyDeclined(targetId))) ||
-        (offerId && (acceptedOrderIdsRef.current.has(offerId) || isRecentlyDeclined(offerId)))
-      ) {
+      // Permanently skip already shown, accepted (same leg), or declined/expired offers
+      if (hasOfferAlreadyBeenHandled(offer)) {
         return;
       }
 
@@ -97,11 +211,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         fetchRiderOffers()
           .then((offers) => {
             if (Array.isArray(offers) && offers.length > 0) {
-              const fresh = offers.find(
-                (o) =>
-                  !acceptedOrderIdsRef.current.has(String(o.orderId || o.id || o.rideId)) &&
-                  !isRecentlyDeclined(String(o.orderId || o.id || o.rideId))
-              );
+              const fresh = offers.find((o) => !hasOfferAlreadyBeenHandled(o));
               if (fresh) handleIncomingOffer(fresh);
             }
           })
@@ -116,6 +226,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       }
 
       lastDispatchedOrderIdRef.current = targetId;
+      rememberSeenOffer(offer);
 
       const isExpress = Boolean(offer.isExpress || offer.express || (offer.rideDoc && offer.rideDoc.isExpress));
       const rawBonus = offer.riderExpressBonus ?? (offer.rideDoc && offer.rideDoc.riderExpressBonus);
@@ -314,25 +425,116 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         lowerStatus === "expired" ||
         lowerStatus === "no_rider_found";
       if (isCancelledOrExpired) {
-        const cancelledOrderId = String(eventData?.orderId || eventData?._id || eventData?.id || "");
-        if (activeFlashOfferRef.current) {
-          const currentOrderId = String(activeFlashOfferRef.current.orderId || "");
-          const currentRideId = String(activeFlashOfferRef.current.rideId || "");
-          if (
-            cancelledOrderId &&
-            (cancelledOrderId === currentOrderId || cancelledOrderId === currentRideId)
-          ) {
-            stopOrderAlertSound();
-            activeFlashOfferRef.current = null;
-            setActiveFlashOffer(null);
-            const isExpiredEv = evType.includes("expired") || lowerStatus === "expired" || lowerStatus === "no_rider_found";
-            toast.error(
+        const cancelledOrderId = String(eventData?.orderId || eventData?._id || eventData?.id || "").trim();
+        const cancelledRideId = String(eventData?.rideId || "").trim();
+        const myRiderId = String(
+          (session as any)?.riderId ||
+          (session as any)?.account?.riderId ||
+          (session as any)?.account?.linkedId ||
+          (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") || "" : "")
+        ).trim();
+
+        // Always silence active flash offer if this cancelled order is currently on screen
+        const currentFlashOrderId = String(activeFlashOfferRef.current?.orderId || "").trim();
+        const currentFlashRideId = String(activeFlashOfferRef.current?.rideId || "").trim();
+        const matchesActiveFlash = Boolean(
+          activeFlashOfferRef.current &&
+          ((cancelledOrderId && (cancelledOrderId === currentFlashOrderId || cancelledOrderId === currentFlashRideId)) ||
+            (cancelledRideId && (cancelledRideId === currentFlashOrderId || cancelledRideId === currentFlashRideId)))
+        );
+
+        // Rule: Cancel Bell ONLY rings if this Captain HAD ACCEPTED the trip & cancellation is fresh (<= 120s)
+        let matchesActiveTripStorage = false;
+        try {
+          for (const sKey of ["qp_active_rider_order", "qp_active_delivery_order"]) {
+            const rawActive = localStorage.getItem(sKey);
+            if (!rawActive) continue;
+            const parsedActive = JSON.parse(rawActive);
+            const activeOid = String(parsedActive?.orderId || parsedActive?.id || "").trim();
+            if (activeOid && (activeOid === cancelledOrderId || activeOid === cancelledRideId)) {
+              matchesActiveTripStorage = true;
+              break;
+            }
+          }
+        } catch {}
+
+        const acceptedPersisted = readPersistedTtlSet("qp_accepted_legs_v1");
+        const matchesAcceptedMemory = Boolean(
+          cancelledOrderId &&
+          (acceptedOrderIdsRef.current.has(`${cancelledOrderId}:pickup`) ||
+            acceptedOrderIdsRef.current.has(`${cancelledOrderId}:delivery`) ||
+            acceptedPersisted.has(`${cancelledOrderId}:pickup`) ||
+            acceptedPersisted.has(`${cancelledOrderId}:delivery`))
+        );
+
+        const acceptedRiderList: string[] = Array.isArray(eventData?.acceptedRiderIds)
+          ? eventData.acceptedRiderIds.map((v: any) => String(v || "").trim()).filter(Boolean)
+          : [];
+        const assignedFields = [
+          eventData?.assignedRiderId,
+          eventData?.pickupRiderId,
+          eventData?.deliveryRiderId,
+          eventData?.riderId,
+          eventData?.rider?.id,
+        ]
+          .map((v: any) => String(v || "").trim())
+          .filter(Boolean);
+        const matchesAssignedCaptain = Boolean(
+          myRiderId && (acceptedRiderList.includes(myRiderId) || assignedFields.includes(myRiderId))
+        );
+
+        const wasAcceptedByMe = matchesActiveTripStorage || matchesAcceptedMemory || matchesAssignedCaptain;
+        const isExpiredEv =
+          evType.includes("expired") || lowerStatus === "expired" || lowerStatus === "no_rider_found";
+
+        if (matchesActiveFlash) {
+          stopOrderAlertSound();
+          activeFlashOfferRef.current = null;
+          setActiveFlashOffer(null);
+          if (!wasAcceptedByMe) {
+            toast.info(
               tRef.current(
                 isExpiredEv
-                  ? "Yeh order offer expire ho chuka hai."
-                  : "Yeh order customer/store dwara cancel kar diya gaya."
+                  ? "Offer expired."
+                  : "Offer withdrawn — customer/store cancelled before pickup."
               )
             );
+          }
+        }
+
+        if (wasAcceptedByMe && !isExpiredEv && cancelledOrderId) {
+          try {
+            if (matchesActiveTripStorage) {
+              localStorage.removeItem("qp_active_rider_order");
+              localStorage.removeItem("qp_active_delivery_order");
+              window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
+            }
+          } catch {}
+
+          const cancelTimestamp = eventData?.cancelledAt || eventData?.at || eventData?.timestamp;
+          if (isFreshCancellation(cancelTimestamp) && !hasCancelBellAlreadyAlerted(cancelledOrderId)) {
+            rememberCancelBellAlerted(cancelledOrderId);
+            const displayCode = String(
+              eventData?.code || eventData?.orderCode || cancelledOrderId.slice(-6).toUpperCase()
+            );
+            const cancelledBy = String(eventData?.cancelledBy || eventData?.actorRole || "customer").toLowerCase();
+            const reason = String(eventData?.cancelledReason || eventData?.reason || "").trim();
+
+            try {
+              unlockAudioContext();
+              playOrderCancelledBell();
+              window.setTimeout(() => {
+                speakOrderCancelled(displayCode, cancelledBy);
+              }, 700);
+            } catch {}
+
+            setCancelledAlert({
+              orderId: cancelledOrderId,
+              orderCode: displayCode,
+              cancelledBy,
+              reason: reason || undefined,
+              cancelledAt: cancelTimestamp ? String(cancelTimestamp) : undefined,
+            });
           }
         }
       }
@@ -342,11 +544,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
     fetchRiderOffers()
       .then((offers) => {
         if (Array.isArray(offers) && offers.length > 0) {
-          const fresh = offers.find(
-            (o) =>
-              !acceptedOrderIdsRef.current.has(String(o.orderId || o.id || o.rideId)) &&
-              !isRecentlyDeclined(String(o.orderId || o.id || o.rideId))
-          );
+          const fresh = offers.find((o) => !hasOfferAlreadyBeenHandled(o));
           if (fresh) handleIncomingOffer(fresh);
         }
       })
@@ -358,11 +556,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       try {
         const offers = await fetchRiderOffers();
         if (Array.isArray(offers) && offers.length > 0) {
-          const fresh = offers.find(
-            (o) =>
-              !acceptedOrderIdsRef.current.has(String(o.orderId || o.id || o.rideId)) &&
-              !isRecentlyDeclined(String(o.orderId || o.id || o.rideId))
-          );
+          const fresh = offers.find((o) => !hasOfferAlreadyBeenHandled(o));
           if (fresh) {
             handleIncomingOffer(fresh);
           }
@@ -382,18 +576,26 @@ export const GlobalOrderDispatchListener: React.FC = () => {
   }, [session?.token, isOnline]);
 
   return (
-    <FlashTripOfferModal
-      offer={activeFlashOffer}
-      onAccepted={(orderId, acceptedOffer) => {
-        // 1. Instantly kill siren & sound effects
-        stopOrderAlertSound();
+    <>
+      <FlashTripOfferModal
+        offer={activeFlashOffer}
+        onAccepted={(orderId, acceptedOffer) => {
+          // 1. Instantly kill siren & sound effects
+          stopOrderAlertSound();
+          rememberSeenOffer(acceptedOffer);
 
-        // 2. Remember this specific leg was accepted (allows Ride 2 delivery leg on same orderId to ring later)
-        const legType = acceptedOffer.rideType || (acceptedOffer.type === "delivery" ? "delivery" : "pickup");
-        if (orderId) acceptedOrderIdsRef.current.add(`${orderId}:${legType}`);
-        if (acceptedOffer.orderId) acceptedOrderIdsRef.current.add(`${acceptedOffer.orderId}:${legType}`);
-        if (acceptedOffer.rideId) acceptedOrderIdsRef.current.add(String(acceptedOffer.rideId));
-        if (acceptedOffer.offerId) acceptedOrderIdsRef.current.add(String(acceptedOffer.offerId));
+          // 2. Remember this specific leg was accepted (persisted across reloads so offers never re-inflate)
+          const legType = acceptedOffer.rideType || (acceptedOffer.type === "delivery" ? "delivery" : "pickup");
+          const keysToPersist = [
+            orderId ? `${orderId}:${legType}` : "",
+            acceptedOffer.orderId ? `${acceptedOffer.orderId}:${legType}` : "",
+            acceptedOffer.rideId ? String(acceptedOffer.rideId) : "",
+            acceptedOffer.offerId ? String(acceptedOffer.offerId) : "",
+          ].filter(Boolean);
+          for (const k of keysToPersist) {
+            acceptedOrderIdsRef.current.add(k);
+            writePersistedTtlEntry("qp_accepted_legs_v1", k, OFFER_SUPPRESS_TTL_MS);
+          }
 
         try {
           const rawWait = localStorage.getItem("qp_waiting_orders");
@@ -459,13 +661,29 @@ export const GlobalOrderDispatchListener: React.FC = () => {
           window.location.href = "/orders";
         }
       }}
-      onDeclined={(declinedId) => {
-        stopOrderAlertSound();
-        if (declinedId) rememberDeclined(String(declinedId));
-        if (activeFlashOfferRef.current?.rideId) rememberDeclined(String(activeFlashOfferRef.current.rideId));
-        activeFlashOfferRef.current = null;
-        setActiveFlashOffer(null);
-      }}
-    />
+        onDeclined={(declinedId) => {
+          stopOrderAlertSound();
+          const currentOffer = activeFlashOfferRef.current;
+          if (currentOffer) rememberSeenOffer(currentOffer);
+          if (declinedId) rememberDeclined(String(declinedId));
+          if (currentOffer?.orderId) rememberDeclined(String(currentOffer.orderId));
+          if (currentOffer?.rideId) rememberDeclined(String(currentOffer.rideId));
+          if (currentOffer?.offerId) rememberDeclined(String(currentOffer.offerId));
+          activeFlashOfferRef.current = null;
+          setActiveFlashOffer(null);
+        }}
+      />
+      <CancelledOrderAlertBanner
+        alert={cancelledAlert}
+        onDismiss={() => {
+          stopOrderCancelledBell();
+          stopOrderAlertSound();
+          setCancelledAlert(null);
+          try {
+            void navigate({ to: "/orders" as any });
+          } catch {}
+        }}
+      />
+    </>
   );
 };

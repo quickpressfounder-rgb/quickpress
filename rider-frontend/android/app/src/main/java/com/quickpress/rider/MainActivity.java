@@ -45,7 +45,9 @@ public class MainActivity extends BridgeActivity {
     private final QuickPressRiderBridge riderBridge = new QuickPressRiderBridge();
 
     private static final int NOTIFICATION_ID_URGENT_ORDER = 9001;
+    private static final int NOTIFICATION_ID_CANCELLED_ORDER = 9009;
     private static MediaPlayer backgroundAlarmPlayer = null;
+    private static MediaPlayer cancelBellPlayer = null;
     private static PowerManager.WakeLock orderAlarmWakeLock = null;
     private static boolean isAlarmRinging = false;
     private TextToSpeech navTts = null;
@@ -486,6 +488,102 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    public static synchronized void triggerCancelBellNotification(final Context context, final String orderCode, final String reason, final String cancelledBy) {
+        try {
+            stopBackgroundOrderRingDirectly(context);
+
+            try {
+                PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    PowerManager.WakeLock wl = pm.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
+                        PowerManager.ACQUIRE_CAUSES_WAKEUP |
+                        PowerManager.ON_AFTER_RELEASE,
+                        "quickpress:captain_cancel_wakeup"
+                    );
+                    wl.acquire(5000);
+                }
+            } catch (Exception ignored) {}
+
+            try {
+                if (cancelBellPlayer != null) {
+                    try {
+                        if (cancelBellPlayer.isPlaying()) cancelBellPlayer.stop();
+                        cancelBellPlayer.release();
+                    } catch (Exception ignored) {}
+                    cancelBellPlayer = null;
+                }
+                Uri bellUri = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.qp_cancel_bell);
+                cancelBellPlayer = new MediaPlayer();
+                cancelBellPlayer.setDataSource(context, bellUri);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    cancelBellPlayer.setAudioAttributes(
+                        new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    );
+                } else {
+                    cancelBellPlayer.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
+                }
+                cancelBellPlayer.setLooping(false);
+                cancelBellPlayer.setOnCompletionListener(mp -> {
+                    try { mp.release(); } catch (Exception ignored) {}
+                    if (cancelBellPlayer == mp) cancelBellPlayer = null;
+                });
+                cancelBellPlayer.prepare();
+                cancelBellPlayer.start();
+            } catch (Exception audioErr) {
+                audioErr.printStackTrace();
+            }
+
+            try {
+                Vibrator v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+                if (v != null) {
+                    long[] pattern = new long[]{0, 320, 140, 420};
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        v.vibrate(VibrationEffect.createWaveform(pattern, -1));
+                    } else {
+                        v.vibrate(pattern, -1);
+                    }
+                }
+            } catch (Exception ignored) {}
+
+            NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) {
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    flags |= PendingIntent.FLAG_IMMUTABLE;
+                }
+                Intent viewIntent = new Intent(context, MainActivity.class);
+                viewIntent.setAction("com.quickpress.rider.ACTION_VIEW_CANCELLED");
+                viewIntent.putExtra("route", "/orders");
+                viewIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+                PendingIntent viewPendingIntent = PendingIntent.getActivity(context, 209, viewIntent, flags);
+
+                String displayCode = (orderCode != null && !orderCode.trim().isEmpty()) ? orderCode.trim() : "";
+                String actorLabel = "partner".equalsIgnoreCase(cancelledBy)
+                    ? "Store Partner"
+                    : ("admin".equalsIgnoreCase(cancelledBy) ? "Admin" : "Customer");
+                String msgBody = "Cancelled by " + actorLabel + (reason != null && !reason.trim().isEmpty() ? (" · " + reason.trim()) : "");
+
+                NotificationCompat.Builder builder = new NotificationCompat.Builder(context, "quickpress_order_cancelled")
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle(displayCode.isEmpty() ? "Order Cancelled" : ("Order #" + displayCode + " Cancelled"))
+                    .setContentText(msgBody)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setContentIntent(viewPendingIntent)
+                    .setAutoCancel(true);
+
+                manager.notify(NOTIFICATION_ID_CANCELLED_ORDER, builder.build());
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
     private void injectApiUrlFix() {
         try {
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
@@ -677,6 +775,24 @@ public class MainActivity extends BridgeActivity {
             ordersChannel.enableVibration(true);
             ordersChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
             manager.createNotificationChannel(ordersChannel);
+
+            // 3. Dedicated Order Cancelled Bell Channel
+            NotificationChannel cancelChannel = new NotificationChannel(
+                "quickpress_order_cancelled",
+                "QuickPress Order Cancellations",
+                NotificationManager.IMPORTANCE_HIGH
+            );
+            cancelChannel.setDescription("Distinct cancel bell alert when an accepted order is cancelled");
+            cancelChannel.enableVibration(true);
+            cancelChannel.setVibrationPattern(new long[]{0, 320, 140, 420});
+            cancelChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+            Uri cancelUri = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.qp_cancel_bell);
+            AudioAttributes cancelAttrs = new AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                .build();
+            cancelChannel.setSound(cancelUri, cancelAttrs);
+            manager.createNotificationChannel(cancelChannel);
         }
     }
 

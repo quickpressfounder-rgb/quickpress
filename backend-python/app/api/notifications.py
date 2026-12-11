@@ -108,14 +108,7 @@ async def save_fcm_token(
             u = await database.find_one("users", {"$or": [{"phone": phone}, {"phone": f"+91{digits[-10:]}" if len(digits) >= 10 else phone}]})
             if u:
                 target_user_id = str(u.get("_id") or u.get("id"))
-        elif role == "partner":
-            partners = await database.find_many("partner_profiles")
-            if partners:
-                target_user_id = str(partners[0].get("userId") or partners[0].get("_id"))
-        elif role == "rider":
-            riders = await database.find_many("rider_profiles")
-            if riders:
-                target_user_id = str(riders[0].get("userId") or riders[0].get("_id"))
+        # Strictly do NOT fall back to partners[0]/riders[0] on anonymous boot — wait for login/identity sync!
 
     if token and target_user_id:
         await register_fcm_token(target_user_id, token, device)

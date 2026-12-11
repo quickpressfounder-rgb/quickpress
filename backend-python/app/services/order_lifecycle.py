@@ -692,6 +692,16 @@ async def transition(
         "status": target,
         "updatedAt": at,
         "events": embedded,
+        **(
+            {
+                "cancelledAt": at,
+                "cancelledBy": actor_role or "system",
+                "canCancel": False,
+                "cancellable": False,
+            }
+            if target == CANCELLED
+            else {}
+        ),
         **(changes or {}),
     }
 
@@ -755,6 +765,9 @@ async def transition(
             "target": target,
             "actorRole": actor_role,
             "actorId": actor_id,
+            "cancelledBy": actor_role if target == CANCELLED else updated.get("cancelledBy"),
+            "cancelledAt": updated.get("cancelledAt") or (at if target == CANCELLED else None),
+            "reason": (metadata or {}).get("reason") or updated.get("cancelledReason"),
             "at": at,
         }
         asyncio.create_task(
@@ -803,11 +816,51 @@ async def transition(
                     {"$set": {"status": "cancelled", "cancelledAt": at}},
                 )
 
-            # Broadcast ride.cancelled to all riders so ringing sirens/modals stop instantly
+            # Broadcast ride.cancelled to all riders so ringing sirens stop cleanly and ONLY accepted riders ring Cancel Bell
             try:
                 from app.services.socket_service import sio
-                await sio.emit("ride.cancelled", {"orderId": oid, "reason": (metadata or {}).get("reason") or "Order cancelled"}, room="riders")
-                await sio.emit("order.cancelled", {"orderId": oid, "reason": (metadata or {}).get("reason") or "Order cancelled"}, room="riders")
+                cancel_reason = (metadata or {}).get("reason") or updated.get("cancelledReason") or "Order cancelled"
+                rider_obj = updated.get("rider") if isinstance(updated.get("rider"), dict) else {}
+                pickup_r_obj = updated.get("pickupRider") if isinstance(updated.get("pickupRider"), dict) else {}
+                delivery_r_obj = updated.get("deliveryRider") if isinstance(updated.get("deliveryRider"), dict) else {}
+                accepted_r_ids = list(
+                    dict.fromkeys(
+                        str(x).strip()
+                        for x in [
+                            rider_obj.get("id"),
+                            updated.get("riderId"),
+                            updated.get("assignedRiderId"),
+                            updated.get("pickupRiderId"),
+                            pickup_r_obj.get("id"),
+                            updated.get("deliveryRiderId"),
+                            delivery_r_obj.get("id"),
+                        ]
+                        if x and str(x).strip()
+                    )
+                )
+                partner_obj = updated.get("partner") if isinstance(updated.get("partner"), dict) else {}
+                cancel_payload = {
+                    "orderId": oid,
+                    "id": oid,
+                    "code": updated.get("code") or oid,
+                    "status": "cancelled",
+                    "reason": cancel_reason,
+                    "cancelledReason": cancel_reason,
+                    "cancelledBy": actor_role or "system",
+                    "actorRole": actor_role or "system",
+                    "cancelledAt": updated.get("cancelledAt") or at,
+                    "at": at,
+                    "partnerId": str(partner_obj.get("id") or updated.get("partnerId") or updated.get("partner_id") or ""),
+                    "riderId": accepted_r_ids[0] if accepted_r_ids else "",
+                    "assignedRiderId": accepted_r_ids[0] if accepted_r_ids else "",
+                    "acceptedRiderIds": accepted_r_ids,
+                    "riderAccepted": bool(accepted_r_ids or updated.get("riderAccepted")),
+                }
+                for ar_id in accepted_r_ids:
+                    await sio.emit("ride.cancelled", cancel_payload, room=f"rider:{ar_id}")
+                    await sio.emit("order.cancelled", cancel_payload, room=f"rider:{ar_id}")
+                await sio.emit("ride.cancelled", cancel_payload, room="riders")
+                await sio.emit("order.cancelled", cancel_payload, room="riders")
             except Exception:
                 pass
         except Exception as err:

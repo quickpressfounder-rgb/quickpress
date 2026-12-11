@@ -79,6 +79,32 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
             String wakeScreen = data.get("wake_screen");
             String type = data.get("type");
             String kind = data.get("kind");
+            String cancelledAt = data.get("cancelledAt");
+            String cancelledBy = data.get("cancelledBy");
+            String reason = data.get("reason");
+            String orderId = data.get("orderId");
+            String riderAccepted = data.get("riderAccepted");
+
+            boolean isCancelEvent = "order-cancelled".equals(kind)
+                || "order.cancelled".equals(type)
+                || "ride.cancelled".equals(type)
+                || "quickpress_order_cancelled".equals(channelId)
+                || "cancel_bell".equals(ringBell);
+
+            if (isCancelEvent) {
+                MainActivity.stopBackgroundOrderRingDirectly(getApplicationContext());
+                String dedupKey = (orderId != null && !orderId.isEmpty()) ? orderId : orderCode;
+                if (isFreshCancel(cancelledAt) && !hasAlertedCancel(dedupKey) && !"false".equalsIgnoreCase(riderAccepted)) {
+                    rememberAlertedCancel(dedupKey);
+                    MainActivity.triggerCancelBellNotification(
+                        getApplicationContext(),
+                        orderCode != null ? orderCode : "",
+                        reason != null ? reason : "Order cancelled",
+                        cancelledBy != null ? cancelledBy : "customer"
+                    );
+                }
+                return;
+            }
 
             boolean isUrgentOrder = "quickpress_urgent_dispatch".equals(channelId)
                 || "true".equalsIgnoreCase(ringBell)
@@ -99,6 +125,34 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 );
             }
         }
+    }
+
+    private boolean isFreshCancel(String cancelledAtIso) {
+        if (cancelledAtIso == null || cancelledAtIso.trim().isEmpty()) return true;
+        try {
+            String clean = cancelledAtIso.trim().replaceFirst("(\\.\\d+)?(Z|[+-]\\d\\d:?\\d\\d)$", "");
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US);
+            sdf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            java.util.Date parsed = sdf.parse(clean);
+            if (parsed == null) return true;
+            long ageMs = System.currentTimeMillis() - parsed.getTime();
+            return ageMs <= 120_000L;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private boolean hasAlertedCancel(String key) {
+        if (key == null || key.isEmpty()) return false;
+        SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        long exp = prefs.getLong("cancel_alert_" + key, 0L);
+        return exp > System.currentTimeMillis();
+    }
+
+    private void rememberAlertedCancel(String key) {
+        if (key == null || key.isEmpty()) return;
+        SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putLong("cancel_alert_" + key, System.currentTimeMillis() + 86_400_000L).apply();
     }
 
     private void syncTokenToBackend(final String token) {

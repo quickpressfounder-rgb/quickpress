@@ -105,18 +105,44 @@ import {
 } from "./partner-order-alert-sound";
 
 /**
- * Plays continuous looping order alarm (Commercial Store Alert) until explicitly stopped.
- * Triggers native Android background audio on STREAM_ALARM with wakeScreen and heads-up notification,
- * plus Web Audio and HTML5 audio fallbacks.
+ * Plays continuous looping order alarm (Zomato-Style Store Alert) until accepted/rejected/muted.
+ * Triggers native Android background ring service when minimized/locked,
+ * plus continuous Web Audio commercial counter chime when visible.
  */
 export function startOrderAlarm(
-  _orderCode?: string,
-  _amount?: number | string,
-  _customerName?: string
+  orderCode?: string,
+  amount?: number | string,
+  customerName?: string
 ) {
-  // Alarm siren disabled per merchant directive
-  stopOrderAlarm();
-  return;
+  isRinging = true;
+  if (typeof window === "undefined") return;
+
+  const safeCode = String(orderCode || "NEW").trim();
+  const safeAmt = amount !== undefined && amount !== null ? String(amount) : "";
+  const safeCust = String(customerName || "QuickPress Customer").trim();
+  const isHidden =
+    typeof document !== "undefined" && document.visibilityState === "hidden";
+
+  if (isHidden) {
+    try {
+      const bridge = (window as any).QuickPressNativeBridge;
+      if (bridge?.startBackgroundOrderRing) {
+        bridge.startBackgroundOrderRing(safeCode, safeAmt, safeCust);
+      }
+    } catch (e) {
+      console.warn("[order-alarm] Native startBackgroundOrderRing error:", e);
+    }
+  }
+
+  try {
+    unlockAudio();
+    startPartnerOrderAlertRing();
+    triggerPartnerHaptic();
+  } catch (e) {
+    console.warn("[order-alarm] Foreground alarm error:", e);
+  }
+
+  triggerDesktopNotification(safeCode, safeAmt, safeCust);
 }
 
 /**
@@ -151,20 +177,23 @@ let activeStatusNotification: Notification | null = null;
 export function syncStoreStatusNotification(isOnline: boolean) {
   if (typeof window === "undefined") return;
 
-  // 1. Native Android Bridge (Status Bar persistent notification with Go Online action button)
-  if ((window as any).QuickPressNativeBridge?.postStoreStatusNotification) {
+  // 1. Native Android Bridge (Zomato Style: Online keepalive service OR persistent Offline reminder)
+  const bridge = (window as any).QuickPressNativeBridge;
+  if (bridge) {
     try {
-      if (!isOnline) {
-        (window as any).QuickPressNativeBridge.postStoreStatusNotification(
+      if (isOnline) {
+        bridge.startStoreOnlineService?.();
+        bridge.clearStoreStatusNotification?.();
+      } else {
+        bridge.stopStoreOnlineService?.();
+        bridge.postStoreStatusNotification?.(
           "Your store is temporarily offline",
           "Go online now to receive orders",
           true
         );
-      } else {
-        (window as any).QuickPressNativeBridge.clearStoreStatusNotification();
       }
     } catch (e) {
-      console.warn("[order-alarm] Native postStoreStatusNotification error:", e);
+      console.warn("[order-alarm] Native store status bridge error:", e);
     }
   }
 

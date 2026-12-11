@@ -52,7 +52,6 @@ import {
 import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { PartnerOnlineToggle } from "../components/layout/PartnerOnlineToggle";
 import { OrderCard, OrderStatusBadge } from "../components/orders/OrderCard";
-import { IncomingOrderModal } from "../components/orders/IncomingOrderModal";
 import { AcceptedOrderPipelineCard } from "../components/orders/AcceptedOrderPipelineCard";
 import { ScanBagTagModal } from "../components/dashboard/ScanBagTagModal";
 import {
@@ -246,17 +245,15 @@ export function OrdersScreen() {
       pickup_pending: 0,
       processing: 0,
       ready: 0,
-      out_for_delivery: 0,
       completed: 0,
       cancelled: 0,
     };
     for (const order of orders) {
       if (order.stage === "new") counts.new += 1;
       else if (order.stage === "accepted") counts.accepted += 1;
-      else if (order.stage === "pickup_pending" || order.stage === "picked") counts.pickup_pending += 1;
+      else if (order.stage === "pickup_pending") counts.pickup_pending += 1;
       else if (PROCESSING_STAGES.has(order.stage)) counts.processing += 1;
       else if (order.stage === "ready") counts.ready += 1;
-      else if (order.stage === "out_for_delivery") counts.out_for_delivery += 1;
       else if (order.stage === "completed" || (order.stage as string) === "delivered") counts.completed += 1;
       else if (order.stage === "cancelled" || (order.stage as string) === "refunded") counts.cancelled += 1;
     }
@@ -882,15 +879,7 @@ export function OrdersScreen() {
         </div>
       </div>
 
-      {/* Live "Order Aate Time" Incoming Order Alert Overlay */}
-      <IncomingOrderModal
-        order={incomingOrder}
-        onAccept={handleAcceptFromModal}
-        onReject={handleRejectFromModal}
-        onDismiss={dismissIncomingOrder}
-        isMuted={isAlarmMuted}
-        onToggleMute={handleToggleSound}
-      />
+      {/* IncomingOrderModal is mounted globally in PartnerOrdersProvider so orders ring & appear on EVERY Partner screen */}
 
       {/* Bag QR Scanner Modal (Live Camera) */}
       {showScanModal ? (

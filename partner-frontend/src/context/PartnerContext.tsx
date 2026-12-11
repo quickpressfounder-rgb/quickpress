@@ -26,6 +26,7 @@ import { hasActiveSessionToken, readSession, writeSession } from "@/api/core/ses
 import { isOperationalRoute } from "@/lib/auth-guard";
 import { syncStoreStatusNotification } from "@/lib/order-alarm";
 import { playPartnerOrderChime } from "@/lib/partner-order-alert-sound";
+import { syncPartnerFcmTokenWithIdentity } from "@/api/core/native-push";
 
 type PartnerContextValue = {
   session: PartnerSession | null;
@@ -378,10 +379,11 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     };
   }, [setOnline]);
 
-  // Real-time synchronization of system status notification (Exact Zomato Style)
+  // Real-time synchronization of system status notification (Exact Zomato Style) & Authenticated FCM Token Binding
   useEffect(() => {
     if (!hydrating && session) {
       syncStoreStatusNotification(isOnline);
+      void syncPartnerFcmTokenWithIdentity(session);
     }
   }, [isOnline, hydrating, session]);
 

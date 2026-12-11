@@ -1,12 +1,65 @@
 import { Capacitor } from "@capacitor/core";
 import { apiPostJson } from "./transport";
+import { readSession } from "./session-store";
 
 let isInitialized = false;
+const NATIVE_FCM_TOKEN_KEY = "qp.partner.nativeFcmToken";
+
+function getStoredOrBridgeFcmToken(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const bridgeTok = String((window as any).QuickPressNativeBridge?.getNativeFcmToken?.() || "").trim();
+    if (bridgeTok) {
+      window.localStorage.setItem(NATIVE_FCM_TOKEN_KEY, bridgeTok);
+      return bridgeTok;
+    }
+  } catch {}
+  try {
+    return String(window.localStorage.getItem(NATIVE_FCM_TOKEN_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+export async function syncPartnerFcmTokenWithIdentity(sessionLike?: any): Promise<void> {
+  if (typeof window === "undefined") return;
+  const storedSession = sessionLike || readSession("partner");
+  const partnerId = String(
+    storedSession?.partnerId || storedSession?.account?.linkedId || storedSession?.account?.id || ""
+  ).trim();
+  const userId = String(storedSession?.account?.id || storedSession?.userId || "").trim();
+  const phone = String(storedSession?.phone || storedSession?.account?.phone || "").trim();
+
+  if (!partnerId && !userId && !phone) return;
+  try {
+    (window as any).QuickPressNativeBridge?.setPartnerIdentity?.(partnerId, userId, phone);
+  } catch {}
+  const token = getStoredOrBridgeFcmToken();
+  if (!token) return;
+
+  try {
+    const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform() : "android";
+    await apiPostJson("/api/notifications/fcm-token", {
+      token,
+      device: platform,
+      deviceType: platform,
+      role: "partner",
+      ...(partnerId ? { partnerId } : {}),
+      ...(userId ? { userId } : {}),
+      ...(phone ? { phone } : {}),
+    });
+  } catch (err) {
+    console.debug("[NativePush] Identity token sync notice:", err);
+  }
+}
 
 export async function initCapacitorPush(role: "customer" | "partner" | "rider" = "partner"): Promise<void> {
   if (typeof window === "undefined" || !Capacitor.isNativePlatform()) {
     return;
   }
+
+  // Always attempt identity re-sync when called with active login
+  void syncPartnerFcmTokenWithIdentity();
 
   if (isInitialized) {
     return;
@@ -29,20 +82,13 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
     // Register with Apple APNs / Google FCM
     await PushNotifications.register();
 
-    // On registration success, sync device token to FastAPI backend
+    // On registration success, persist and sync device token with authenticated partner identity
     await PushNotifications.addListener("registration", async (token) => {
       console.log(`[NativePush] Partner device token registered (${Capacitor.getPlatform()}):`, token.value);
       try {
-        await apiPostJson("/api/notifications/fcm-token", {
-          token: token.value,
-          device: Capacitor.getPlatform(),
-          deviceType: Capacitor.getPlatform(),
-          role: "partner",
-        });
-        console.log("[NativePush] Partner device token synced to backend successfully.");
-      } catch (err) {
-        console.debug("[NativePush] Backend token sync notice:", err);
-      }
+        window.localStorage.setItem(NATIVE_FCM_TOKEN_KEY, token.value);
+      } catch {}
+      await syncPartnerFcmTokenWithIdentity();
     });
 
     // On registration error

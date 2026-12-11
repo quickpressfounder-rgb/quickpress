@@ -482,13 +482,32 @@ export function RiderOrdersScreen() {
           } catch {}
         }
 
+        let declinedMap: Record<string, number> = {};
+        let acceptedMap: Record<string, number> = {};
+        const nowTs = Date.now();
+        try {
+          declinedMap = JSON.parse(localStorage.getItem("qp_declined_offers_v1") || "{}") || {};
+          acceptedMap = JSON.parse(localStorage.getItem("qp_accepted_legs_v1") || "{}") || {};
+        } catch {}
+
         const validRawOffers = rawOffers.filter((r: any) => {
           if (r.is_demo || r.isDemo || String(r.orderCode || r.code || "").toUpperCase() === "MOCK_DEMO") {
             return false;
           }
           const tId = String(r.orderId || r.rideId || r.id || "");
+          const oId = String(r.offerId || "").trim();
+          const leg = String(r.rideType || (r.type === "delivery" || r.type === "handover_delivery" ? "delivery" : "pickup"));
+          const legKey = tId ? `${tId}:${leg}` : "";
           const tCode = String(r.orderCode || r.code || "").toUpperCase();
           if (currentActiveId && (tId === currentActiveId || (activeOrder?.orderCode && tCode === activeOrder.orderCode.toUpperCase()))) {
+            return false;
+          }
+          if (
+            (tId && declinedMap[tId] && declinedMap[tId] > nowTs) ||
+            (legKey && declinedMap[legKey] && declinedMap[legKey] > nowTs) ||
+            (oId && declinedMap[oId] && declinedMap[oId] > nowTs) ||
+            (legKey && acceptedMap[legKey] && acceptedMap[legKey] > nowTs)
+          ) {
             return false;
           }
           // Do not offer pickup if order is already picked up, at store, handed over, or processing

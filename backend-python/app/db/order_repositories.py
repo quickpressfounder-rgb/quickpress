@@ -1018,6 +1018,11 @@ class OrderRepository:
                 lifecycle.PICKUP_OTP_VERIFIED,
                 lifecycle.PICKED_UP,
                 "picked",
+                "in_transit",
+                "rider_picked_up",
+                "collected",
+                "arrived_at_store",
+                "handover_complete",
                 lifecycle.IN_TRANSIT_TO_STORE,
                 lifecycle.AT_PARTNER,
                 lifecycle.AT_STORE,
@@ -1051,10 +1056,38 @@ class OrderRepository:
                 lifecycle.DELIVERY_RIDER_REASSIGNING,
                 lifecycle.DELIVERY_REASSIGNMENT_REQUIRED,
             }
-            if order.status in non_cancellable_statuses:
+            norm_non_cancellable = {str(s).strip().lower().replace(" ", "_") for s in non_cancellable_statuses}
+            raw_doc = await database.find_one("customer_orders", {"_id": order.id}) or {}
+            raw_status_norm = str(raw_doc.get("status") or order.status or "").strip().lower().replace(" ", "_")
+            canonical_norm = str(raw_doc.get("canonicalStatus") or "").strip().lower().replace(" ", "_")
+            pickup_otp_obj = raw_doc.get("otp") if isinstance(raw_doc.get("otp"), dict) else {}
+            pickup_otp_verified = bool(
+                raw_doc.get("pickupOtpVerified")
+                or raw_doc.get("pickedUpAt")
+                or (isinstance(pickup_otp_obj.get("pickup"), dict) and pickup_otp_obj["pickup"].get("verified"))
+                or (isinstance(raw_doc.get("pickup"), dict) and raw_doc["pickup"].get("verifiedAt"))
+            )
+            pickup_ride_locked = False
+            try:
+                from app.services.smart_2ride_engine import RIDES_COLLECTION
+                rides = await database.find_many(RIDES_COLLECTION, {"orderId": order.id})
+                for r in (rides or []):
+                    rs = str(r.get("status") or "").strip().upper()
+                    if rs in ("PICKED_UP", "IN_TRANSIT", "AT_STORE", "HANDOVER_COMPLETE", "COMPLETED", "DELIVERED"):
+                        pickup_ride_locked = True
+                        break
+            except Exception:
+                pass
+
+            if (
+                raw_status_norm in norm_non_cancellable
+                or canonical_norm in norm_non_cancellable
+                or pickup_otp_verified
+                or pickup_ride_locked
+            ):
                 await idempotency_engine.release("order_cancel", f"{user_id}:{order_id}")
                 raise ValueError("This order has already been picked up and can no longer be cancelled")
-            if order.status == "cancelled":
+            if raw_status_norm == "cancelled":
                 await idempotency_engine.complete("order_cancel", f"{user_id}:{order_id}", {"ok": True})
                 return order
             await lifecycle.transition(

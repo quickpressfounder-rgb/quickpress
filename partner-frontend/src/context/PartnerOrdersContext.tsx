@@ -21,7 +21,12 @@ import {
   normalizeOrderStatus,
 } from "@/shared/types/order";
 import { rebindPartnerSocket, subscribePartnerOrders } from "@/lib/partner-socket";
-import { hasActiveSessionToken } from "@/api/core/session-store";
+import { hasActiveSessionToken, readSession } from "@/api/core/session-store";
+import {
+  PartnerOrderCancelledAlertModal,
+  type PartnerCancelledOrderAlert,
+} from "../components/orders/PartnerOrderCancelledAlertModal";
+import { IncomingOrderModal } from "../components/orders/IncomingOrderModal";
 
 /* ------------------------------------------------------------------ */
 /* Filter / sort vocabulary                                            */
@@ -361,6 +366,7 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
     processingEstimateMinutes: Number(order?.processingEstimateMinutes) || 120,
     riderHandoverInitiated: Boolean(order?.riderHandoverInitiated || effectiveStatus === "at_partner" || effectiveStatus === "at_store" || effectiveStatus === "store_received"),
     partnerAccepted: Boolean(order?.partnerAccepted || isAcceptedByMeta),
+    status: effectiveStatus,
   } as any;
 }
 
@@ -374,6 +380,8 @@ import {
   releasePartnerWakeLock,
   preWarmPartnerAudio,
   testPartnerSoundAndVibration,
+  playPartnerOrderCancelledBell,
+  stopPartnerOrderCancelledBell,
 } from "../lib/partner-order-alert-sound";
 
 type OrdersStore = {
@@ -476,6 +484,12 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
   // Stable references for state to avoid recreating callbacks
   const incomingOrderRef = useRef<ManagedOrder | null>(null);
   incomingOrderRef.current = incomingOrder;
+  const ordersRef = useRef<ManagedOrder[]>(orders);
+  ordersRef.current = orders;
+  const selfCancelledIdsRef = useRef<Set<string>>(new Set());
+  const cancelledBellAlertedRef = useRef<Set<string>>(new Set());
+  const pendingNotifActionRef = useRef<{ action: "accept" | "view"; code: string } | null>(null);
+  const [cancelledOrderAlert, setCancelledOrderAlert] = useState<PartnerCancelledOrderAlert | null>(null);
 
   const seenOrderIdsRef = useRef<Set<string>>(seenOrderIds);
   seenOrderIdsRef.current = seenOrderIds;
@@ -590,7 +604,11 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
             setSeenOrderIds((prev) => new Set([...prev, unacknowledgedNew.id]));
             setIncomingOrder((current) => current || unacknowledgedNew);
             if (!isAlarmMutedRef.current) {
-              startOrderAlarm();
+              startOrderAlarm(
+                unacknowledgedNew.code,
+                unacknowledgedNew.amount,
+                unacknowledgedNew.customerName
+              );
             }
           }
         }
@@ -678,10 +696,10 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
           if (payloadAmount > 0) managed.amount = payloadAmount;
           managed.stage = "new";
 
-          // Open clean high-focus incoming order sheet & optional sound alert
+          // Open clean high-focus incoming order sheet & Zomato-style continuous sound alert
           setIncomingOrder(managed);
           if (!isAlarmMutedRef.current) {
-            startOrderAlarm();
+            startOrderAlarm(managed.code, managed.amount, managed.customerName);
           }
 
           setOrders((prev) => {
@@ -707,11 +725,84 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
         }
       } else if (orderId) {
         // Lifecycle event (accepted, in transit, ready, delivered, cancelled, expired)
-        if (status === "cancelled" || status === "no_rider_found" || status === "expired") {
+        const isCancelEvt =
+          status === "cancelled" ||
+          status === "no_rider_found" ||
+          status === "expired" ||
+          data?.event === "order.cancelled" ||
+          data?.event === "order.expired" ||
+          data?.event === "partner.order_expired";
+
+        if (isCancelEvt) {
           cancelledOrderIds.current.add(orderId);
+          writePersistedSet(CANCELLED_ORDERS_KEY, cancelledOrderIds.current);
           if (incomingOrderRef.current?.id === orderId || incomingOrderRef.current?.code === code) {
             stopOrderAlarm();
             setIncomingOrder(null);
+          }
+
+          // Check store relevance, freshness (<= 120s so 3h old cancels never ring), non-self cancel, & dedup
+          const session = readSession("partner");
+          const myPartnerId = String(
+            (session as any)?.partnerId ||
+            (session as any)?.account?.partnerId ||
+            (session as any)?.account?.id ||
+            ""
+          ).trim();
+          const evtPartnerId = String(data?.partnerId || rawOrder?.partnerId || rawOrder?.partner?.id || "").trim();
+          const knownInStore =
+            ordersRef.current.some((o) => o.id === orderId || (code && o.code === code)) ||
+            incomingOrderRef.current?.id === orderId ||
+            incomingOrderRef.current?.code === code;
+          const matchesStore = Boolean(
+            (myPartnerId && evtPartnerId && myPartnerId === evtPartnerId) || knownInStore
+          );
+          const actorRole = String(data?.cancelledBy || data?.actorRole || "").toLowerCase();
+          const isSelfCancelled = actorRole === "partner" || selfCancelledIdsRef.current.has(orderId);
+          const cancelTsRaw = data?.cancelledAt || data?.at || data?.timestamp;
+          const cancelTsMs = cancelTsRaw ? Date.parse(String(cancelTsRaw)) : NaN;
+          const isFreshCancel = !Number.isFinite(cancelTsMs) || Date.now() - cancelTsMs <= 120_000;
+
+          let alreadyAlerted = cancelledBellAlertedRef.current.has(orderId);
+          if (!alreadyAlerted && typeof window !== "undefined") {
+            try {
+              const rawAlerted = window.localStorage.getItem("qp_partner_cancel_bell_alerted_v1");
+              if (rawAlerted) {
+                const map = JSON.parse(rawAlerted) as Record<string, number>;
+                if (map[orderId] && map[orderId] > Date.now()) alreadyAlerted = true;
+              }
+            } catch {}
+          }
+
+          if (matchesStore && !isSelfCancelled && isFreshCancel && !alreadyAlerted && isOperationalRoute()) {
+            cancelledBellAlertedRef.current.add(orderId);
+            if (typeof window !== "undefined") {
+              try {
+                const rawAlerted = window.localStorage.getItem("qp_partner_cancel_bell_alerted_v1");
+                const map: Record<string, number> = rawAlerted ? JSON.parse(rawAlerted) : {};
+                const nowMs = Date.now();
+                for (const [k, exp] of Object.entries(map)) {
+                  if (exp <= nowMs) delete map[k];
+                }
+                map[orderId] = nowMs + 24 * 60 * 60 * 1000;
+                window.localStorage.setItem("qp_partner_cancel_bell_alerted_v1", JSON.stringify(map));
+              } catch {}
+            }
+            stopOrderAlarm();
+            if (!isAlarmMutedRef.current) {
+              playPartnerOrderCancelledBell();
+            }
+            const existingOrder = ordersRef.current.find((o) => o.id === orderId || (code && o.code === code));
+            setCancelledOrderAlert({
+              orderId,
+              code: code || existingOrder?.code || orderId.slice(-6).toUpperCase(),
+              customerName: String(
+                data?.customerName || rawOrder?.customerName || rawOrder?.customer?.name || existingOrder?.customerName || ""
+              ),
+              amount: Number(data?.amount || rawOrder?.amount || existingOrder?.amount || 0),
+              cancelledBy: actorRole || "customer",
+              reason: String(data?.cancelledReason || data?.reason || rawOrder?.cancelledReason || ""),
+            });
           }
         }
         const newStage = STATUS_TO_STAGE[status];
@@ -873,6 +964,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
 
   const rejectOrder = useCallback(
     async (orderId: string, reason: string) => {
+      selfCancelledIdsRef.current.add(orderId);
       stopOrderAlarm();
       setIncomingOrder(null);
       cancelledOrderIds.current.add(orderId);
@@ -918,13 +1010,14 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       console.log("[PartnerOrdersContext] Received qp:partner:accept_order from system notification:", targetCode);
       stopOrderAlarm();
 
-      setOrders((prev) => {
-        const found = prev.find((o) => o.code === targetCode || o.id === targetCode);
-        if (found) {
-          void acceptOrder(found.id);
-        }
-        return prev;
-      });
+      const match = ordersRef.current.find((o) => o.code === targetCode || o.id === targetCode);
+      if (match) {
+        pendingNotifActionRef.current = null;
+        void acceptOrder(match.id, 20);
+      } else {
+        pendingNotifActionRef.current = { action: "accept", code: targetCode };
+        void load({ refreshing: true });
+      }
     };
 
     const handleViewFromNotification = (e: any) => {
@@ -932,13 +1025,14 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       if (!targetCode) return;
       console.log("[PartnerOrdersContext] Received qp:partner:view_order from system notification:", targetCode);
 
-      setOrders((prev) => {
-        const found = prev.find((o) => o.code === targetCode || o.id === targetCode);
-        if (found) {
-          setIncomingOrder(found);
-        }
-        return prev;
-      });
+      const match = ordersRef.current.find((o) => o.code === targetCode || o.id === targetCode);
+      if (match) {
+        pendingNotifActionRef.current = null;
+        setIncomingOrder(match);
+      } else {
+        pendingNotifActionRef.current = { action: "view", code: targetCode };
+        void load({ refreshing: true });
+      }
     };
 
     const handleSwMessage = (event: MessageEvent) => {
@@ -1072,7 +1166,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       if (typeof window !== "undefined") {
         try {
           window.localStorage.setItem("qp_partner_alarm_muted", next ? "1" : "0");
-        } catch {}
+        } catch { }
       }
       return next;
     });
@@ -1159,9 +1253,39 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
     ],
   );
 
+  // Fulfill cold-start pending notification action once orders finish hydrating
+  useEffect(() => {
+    const pending = pendingNotifActionRef.current;
+    if (!pending || orders.length === 0) return;
+    const match = orders.find((o) => o.code === pending.code || o.id === pending.code);
+    if (!match) return;
+    pendingNotifActionRef.current = null;
+    if (pending.action === "accept") {
+      void acceptOrder(match.id, 20);
+    } else {
+      setIncomingOrder(match);
+    }
+  }, [orders, acceptOrder]);
+
   return (
     <PartnerOrdersContext.Provider value={value}>
       {children}
+      <IncomingOrderModal
+        order={isOperationalRoute() ? incomingOrder : null}
+        onAccept={acceptOrder}
+        onReject={rejectOrder}
+        onDismiss={dismissIncomingOrder}
+        isMuted={isAlarmMuted}
+        onToggleMute={toggleAlarmMute}
+      />
+      <PartnerOrderCancelledAlertModal
+        alert={cancelledOrderAlert}
+        onDismiss={() => {
+          stopPartnerOrderCancelledBell();
+          stopOrderAlarm();
+          setCancelledOrderAlert(null);
+        }}
+      />
     </PartnerOrdersContext.Provider>
   );
 }

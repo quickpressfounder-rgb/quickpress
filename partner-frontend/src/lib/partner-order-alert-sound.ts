@@ -543,3 +543,135 @@ export async function releasePartnerWakeLock(): Promise<void> {
 export function testPartnerSoundAndVibration(): void {
   playPartnerOrderChime();
 }
+
+let cachedPartnerCancelWavUrl: string | null = null;
+let activeCancelBellAudio: HTMLAudioElement | null = null;
+
+function getPartnerCancelWavUrl(): string {
+  if (cachedPartnerCancelWavUrl) return cachedPartnerCancelWavUrl;
+  try {
+    const sampleRate = 22050;
+    const duration = 2.4;
+    const numSamples = Math.floor(sampleRate * duration);
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+
+    const writeStr = (offset: number, str: string) => {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(offset + i, str.charCodeAt(i));
+      }
+    };
+
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, numSamples * 2, true);
+
+    const notes = [880.0, 698.46, 587.33, 440.0];
+    let offset = 44;
+    for (let i = 0; i < numSamples; i++) {
+      const t = i / sampleRate;
+      let sample = 0;
+      for (const base of [0.0, 1.1]) {
+        for (let idx = 0; idx < notes.length; idx++) {
+          const noteStart = base + idx * 0.16;
+          if (t >= noteStart && t < noteStart + 0.45) {
+            const dt = t - noteStart;
+            const freq = notes[idx];
+            const decay = Math.exp(-dt * 8.5);
+            sample +=
+              (Math.sin(2 * Math.PI * freq * dt) * 0.5 +
+                Math.sin(2 * Math.PI * freq * 2 * dt) * 0.18) *
+              decay;
+          }
+        }
+      }
+      const intSample = Math.max(-1, Math.min(1, sample)) * 32767;
+      view.setInt16(offset, intSample, true);
+      offset += 2;
+    }
+
+    const blob = new Blob([buffer], { type: "audio/wav" });
+    cachedPartnerCancelWavUrl = URL.createObjectURL(blob);
+    return cachedPartnerCancelWavUrl;
+  } catch {
+    return "";
+  }
+}
+
+export function stopPartnerOrderCancelledBell(): void {
+  if (activeCancelBellAudio) {
+    try {
+      activeCancelBellAudio.pause();
+      activeCancelBellAudio.currentTime = 0;
+    } catch {}
+    activeCancelBellAudio = null;
+  }
+  safeVibrate(0);
+}
+
+/**
+ * Plays a distinct 2.5s commercial double descending Cancel Bell chime (A5->F5->D5->A4 x 2)
+ * after stopping any active New-Order alarm.
+ */
+export function playPartnerOrderCancelledBell(): void {
+  stopPartnerOrderAlertRing();
+  safeVibrate([240, 100, 360]);
+
+  let webAudioPlayed = false;
+  try {
+    const ctx = getAudioContext();
+    if (ctx) {
+      const now = ctx.currentTime;
+      if (masterGain) {
+        masterGain.gain.cancelScheduledValues(0);
+        masterGain.gain.setValueAtTime(1.0, now);
+      }
+      const notes = [880.0, 698.46, 587.33, 440.0];
+      [0, 1.1].forEach((offset) => {
+        notes.forEach((freq, idx) => {
+          const t = now + offset + idx * 0.16;
+          const osc = ctx.createOscillator();
+          const harmonic = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          harmonic.type = "sine";
+          osc.frequency.setValueAtTime(freq, t);
+          harmonic.frequency.setValueAtTime(freq * 2, t);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.28, t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+          osc.connect(gain);
+          harmonic.connect(gain);
+          gain.connect(masterGain || ctx.destination);
+          osc.start(t);
+          harmonic.start(t);
+          osc.stop(t + 0.48);
+          harmonic.stop(t + 0.48);
+        });
+      });
+      webAudioPlayed = ctx.state === "running";
+    }
+  } catch {}
+
+  if (!webAudioPlayed) {
+    try {
+      const url = getPartnerCancelWavUrl();
+      if (url) {
+        stopPartnerOrderCancelledBell();
+        activeCancelBellAudio = new Audio(url);
+        activeCancelBellAudio.volume = 1.0;
+        void activeCancelBellAudio.play().catch(() => {});
+      }
+    } catch {}
+  }
+}

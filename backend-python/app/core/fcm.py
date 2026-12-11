@@ -167,12 +167,6 @@ async def send_fcm_push(
     if not tokens:
         return 0
 
-    # Determine if urgent alert channel is needed (Partner & Rider order dispatch)
-    target_role = (role or (data or {}).get("role") or "customer").lower()
-    is_urgent = target_role in ("partner", "rider", "captain") or (data or {}).get("type") in (
-        "new_order_offer", "order.rider_offer", "order-new", "dispatch.offer"
-    )
-
     # Clean data payload (FCM only accepts string values in data dict)
     clean_data: Dict[str, str] = {}
     if data:
@@ -189,7 +183,26 @@ async def send_fcm_push(
     if "url" in clean_data and "click_action" not in clean_data:
         clean_data["click_action"] = clean_data["url"]
 
-    if is_urgent:
+    # Determine notification category: stop-ring, order cancellation, or urgent new order alarm
+    target_role = (role or clean_data.get("role") or "customer").lower()
+    is_stop_ring = clean_data.get("kind") == "order-stop-ring" or clean_data.get("type") == "order.stop_ring"
+    is_cancel = clean_data.get("kind") == "order-cancelled" or clean_data.get("type") in (
+        "order.cancelled", "order_cancelled", "ride.cancelled"
+    )
+    is_urgent = (not is_cancel) and (not is_stop_ring) and (
+        target_role in ("partner", "rider", "captain")
+        or clean_data.get("type") in ("new_order_offer", "order.rider_offer", "order-new", "dispatch.offer")
+    )
+
+    if is_cancel and target_role in ("partner", "rider", "captain"):
+        clean_data["channel_id"] = "quickpress_order_cancelled"
+        clean_data["type"] = "order.cancelled"
+        clean_data["kind"] = "order-cancelled"
+        clean_data["priority"] = "high"
+        clean_data["wake_screen"] = "true"
+        clean_data["ring_bell"] = "cancel_bell"
+        clean_data["sound"] = "qp_cancel_bell"
+    elif is_urgent:
         clean_data["channel_id"] = "quickpress_urgent_dispatch"
         clean_data["priority"] = "high"
         clean_data["wake_screen"] = "true"
@@ -201,14 +214,39 @@ async def send_fcm_push(
 
     import datetime
 
-    # For urgent orders, omitting top-level and android notification payloads produces
-    # a 100% pure high-priority data message for Android. This ensures Android OS never
-    # intercepts/silences the notification in background, and instead immediately invokes
-    # QuickPressFirebaseService.onMessageReceived() in milliseconds to ring continuous alarm
-    # and turn on the screen.
-    top_notification = None if is_urgent else notification
+    # For urgent orders and cancel bell alerts on partner/rider apps, omitting top-level
+    # notification ensures Android OS invokes QuickPressFirebaseService.onMessageReceived()
+    # directly so the native Cancel Bell or Order Alarm triggers cleanly over lockscreen.
+    use_pure_data = is_stop_ring or is_urgent or (is_cancel and target_role in ("partner", "rider", "captain"))
+    top_notification = None if use_pure_data else notification
 
-    if is_urgent:
+    if is_stop_ring:
+        android_config = messaging.AndroidConfig(
+            priority="high",
+            ttl=datetime.timedelta(seconds=60),
+        )
+        apns_config = messaging.APNSConfig(
+            headers={"apns-priority": "5"},
+            payload=messaging.APNSPayload(aps=messaging.Aps(content_available=True)),
+        )
+    elif is_cancel and target_role in ("partner", "rider", "captain"):
+        android_config = messaging.AndroidConfig(
+            priority="high",
+            ttl=datetime.timedelta(seconds=120),
+        )
+        apns_config = messaging.APNSConfig(
+            headers={"apns-priority": "10"},
+            payload=messaging.APNSPayload(
+                aps=messaging.Aps(
+                    alert=messaging.ApsAlert(title=title, body=body),
+                    sound="qp_cancel_bell.caf",
+                    badge=badge or 1,
+                    category="order_cancelled",
+                    content_available=True,
+                )
+            ),
+        )
+    elif is_urgent:
         android_config = messaging.AndroidConfig(
             priority="high",
             ttl=datetime.timedelta(seconds=300),
