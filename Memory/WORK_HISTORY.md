@@ -1,5 +1,19 @@
 # QuickPress — Engineering Work History
 
+## Session: December 11, 2026 (Part 164)
+
+### Eliminate Map "API KEY REQUIRED" Watermark by Switching CartoDB Tiles to Google Maps (`b6dba748`)
+
+1. **Root Cause Fixed:**
+   - Verified `basemaps.cartocdn.com` (`voyager` & `dark_all`) returned `"API KEY REQUIRED · carto.com/basemaps/apikey"` (`etag: "wm-da89c20e77c1-light"`) placeholder PNGs across unkeyed mobile/WebView requests.
+2. **Map Tile Upgrades ([LiveDeliveryMap.tsx](customer-frontend/src/components/map/LiveDeliveryMap.tsx), [rider LiveDeliveryMap.tsx](rider-frontend/src/components/map/LiveDeliveryMap.tsx), [InAppVoiceNavigationModal.tsx](rider-frontend/src/components/navigation/InAppVoiceNavigationModal.tsx)):**
+   - Replaced all `basemaps.cartocdn.com` tile presets in both Customer and Rider apps with Google Roadmap / Traffic tiles (`https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}` and `lyrs=m,traffic`), switched Customer default theme from `"voyager"` to `"google"`, and added clean `.qp-dark-map-tiles` CSS inversion for night mode so neither light nor dark mode ever triggers CartoDB API key watermarks.
+3. **Verification & APK Releases:**
+   - `npx tsc --noEmit` (0 errors) and production Vite builds passed for both `customer-frontend` (`2174` modules) and `rider-frontend`.
+   - Built, signed, and deployed `apks/QuickPress-Customer.apk` (`19,607,602` bytes) and `apks/QuickPress-Captain.apk` (`19,046,309` bytes) to `https://withquickpress.com/apks/`.
+
+---
+
 ## Session: December 11, 2026 (Part 163)
 
 ### Remove Floating Animated Overlays, Radar Rings & Map Telemetry Badges (`91c39280`)
