@@ -207,19 +207,8 @@ export function LiveDeliveryMap({
         const riderIcon = L.divIcon({
           className: "custom-zomato-rider-marker",
           html: `
-            <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; height: 64px;">
-              <!-- Floating Captain Tag Pill -->
-              <div class="zomato-floating-pill">
-                <span class="zomato-pill-dot"></span>
-                <span class="zomato-pill-text">${riderName}</span>
-                ${speedKmph ? `<span class="zomato-pill-speed">${Math.round(speedKmph)} km/h</span>` : ""}
-              </div>
-
-              <!-- Radar Pulse Waves -->
-              <span class="zomato-radar-pulse-outer"></span>
-              <span class="zomato-radar-pulse-inner"></span>
-
-              <!-- 3D Delivery Scooter Container with Directional Rotation -->
+            <div style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 44px;">
+              <!-- Delivery Scooter Container with Directional Rotation -->
               <div class="zomato-scooter-disc" style="${rotateTransform}">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <!-- Electric Scooter Body -->
@@ -444,29 +433,7 @@ export function LiveDeliveryMap({
     <div className={`relative w-full overflow-hidden rounded-2xl border border-border/80 bg-muted shadow-sm select-none ${heightClassName}`}>
       <div ref={mapContainerRef} className="absolute inset-0 size-full z-0" />
 
-      {/* Floating Zomato/Blinkit Live Telemetry Badge (Top Left) */}
-      <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pointer-events-none">
-        <div className="flex items-center gap-2 rounded-full bg-background/90 dark:bg-card/90 backdrop-blur-md px-3.5 py-1.5 shadow-lg border border-border/60 text-xs pointer-events-auto">
-          <span className="flex size-2 rounded-full bg-emerald-500 animate-ping" />
-          <span className="font-extrabold text-foreground tracking-tight">
-            {phase === "pickup" ? "Pickup In Progress" : "Delivery In Transit"}
-          </span>
-          {distanceKm !== null ? (
-            <>
-              <span className="text-muted-foreground/60">·</span>
-              <span className="font-black text-brand-green">{distanceKm} km away</span>
-            </>
-          ) : null}
-          {etaMins !== null ? (
-            <>
-              <span className="text-muted-foreground/60">·</span>
-              <span className="font-bold text-foreground">~{etaMins} mins</span>
-            </>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Floating Glassmorphic Controls (Top Right) */}
+      {/* Floating Map Controls (Top Right) */}
       {showControls ? (
         <div className="absolute top-3 right-3 z-10 flex flex-col gap-1.5">
           <button

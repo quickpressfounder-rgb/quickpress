@@ -283,16 +283,6 @@ function ServicesUnavailablePage() {
           </div>
         </div>
       </div>
-
-      {/* Real-time Location Detecting Modal with Radar Concentric Pulse & Bobbing Pin */}
-      {detectingModal?.active ? (
-        <LocationDetecting
-          label={detectingModal.label}
-          sublabel={detectingModal.sublabel}
-          statusBadge={detectingModal.statusBadge}
-          onCancel={() => setDetectingModal(null)}
-        />
-      ) : null}
     </main>
   );
 }

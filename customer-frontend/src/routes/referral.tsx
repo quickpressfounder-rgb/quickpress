@@ -111,8 +111,8 @@ function QuickPress3DReferralBadge({ className = "w-28 h-28" }: { className?: st
           </linearGradient>
         </defs>
 
-        {/* Floating Gold Coin in background */}
-        <circle cx="120" cy="35" r="16" fill="url(#refCoinGold)" className="animate-pulse" />
+        {/* Subtle Gold Coin in background */}
+        <circle cx="120" cy="35" r="16" fill="url(#refCoinGold)" />
         <circle cx="120" cy="35" r="13" fill="none" stroke="rgba(255, 255, 255, 0.4)" strokeWidth="1.5" />
         <text
           x="120"

@@ -634,7 +634,7 @@ function LocationSearchScreen() {
         )}
       </div>
 
-      {/* Floating Continue CTA */}
+      {/* Bottom Continue CTA */}
       <div className="glass-panel fixed inset-x-0 bottom-0 z-40">
         <div className="mx-auto w-full max-w-md px-5 pb-[max(1.5rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))] pt-4">
           <button
@@ -649,16 +649,6 @@ function LocationSearchScreen() {
           </button>
         </div>
       </div>
-
-      {/* Real-time Location Detecting Modal with Radar Concentric Pulse & Bobbing Pin */}
-      {detectingModal?.active ? (
-        <LocationDetecting
-          label={detectingModal.label}
-          sublabel={detectingModal.sublabel}
-          statusBadge={detectingModal.statusBadge}
-          onCancel={() => setDetectingModal(null)}
-        />
-      ) : null}
     </main>
   );
 }

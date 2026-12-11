@@ -171,13 +171,13 @@ function LiveOrderSlaTracker({ detail }: { detail: any }) {
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Clock className={`size-4.5 ${isUrgent ? "text-rose-600 animate-spin" : "text-amber-600"}`} />
+            <Clock className={`size-4.5 ${isUrgent ? "text-rose-600" : "text-amber-600"}`} />
             <span className="text-xs font-black tracking-wide text-amber-950 dark:text-amber-100">
               Store Acceptance Guarantee
             </span>
           </div>
           <span
-            className={`font-mono text-xs font-black rounded-xl px-2.5 py-1 ${isUrgent ? "bg-rose-600 text-white animate-pulse" : "bg-amber-600 text-white"
+            className={`font-mono text-xs font-black rounded-xl px-2.5 py-1 ${isUrgent ? "bg-rose-600 text-white" : "bg-amber-600 text-white"
               }`}
           >
             {formatted}
@@ -207,13 +207,13 @@ function LiveOrderSlaTracker({ detail }: { detail: any }) {
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Clock className={`size-4.5 ${isUrgent ? "text-rose-600 animate-spin" : "text-sky-600"}`} />
+            <Clock className={`size-4.5 ${isUrgent ? "text-rose-600" : "text-sky-600"}`} />
             <span className="text-xs font-black tracking-wide text-sky-950 dark:text-sky-100">
               Delivery Captain Dispatch Window
             </span>
           </div>
           <span
-            className={`font-mono text-xs font-black rounded-xl px-2.5 py-1 ${isUrgent ? "bg-rose-600 text-white animate-pulse" : "bg-sky-600 text-white"
+            className={`font-mono text-xs font-black rounded-xl px-2.5 py-1 ${isUrgent ? "bg-rose-600 text-white" : "bg-sky-600 text-white"
               }`}
           >
             {formatted}
@@ -813,7 +813,7 @@ function TrackOrderScreen() {
                   <div className="rounded-3xl border-2 border-amber-400 bg-amber-50/90 p-4.5 shadow-sm dark:bg-amber-950/40 dark:border-amber-500">
                     <div className="flex items-center gap-2.5">
                       <span className="flex size-9 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-xs">
-                        <Truck className="size-5 animate-pulse" />
+                        <Truck className="size-5" />
                       </span>
                       <div>
                         <h4 className="text-xs font-black uppercase tracking-wider text-amber-950 dark:text-amber-200">
@@ -920,47 +920,19 @@ function TrackOrderScreen() {
 
                 if (!isAssigned) {
                   return (
-                    <div className="relative mt-3 overflow-hidden rounded-3xl border border-brand-green/20 bg-gradient-to-br from-brand-green/[0.08] via-card to-card p-5 shadow-soft dark:border-brand-green/20 dark:from-brand-green/[0.10]">
-                      {/* Ambient radar glow */}
-                      <div className="pointer-events-none absolute -right-6 -top-6 size-32 rounded-full bg-brand-green/10 blur-2xl" />
-
-                      <div className="relative flex items-center gap-3.5">
-                        {/* Radar pulse animation */}
-                        <div className="relative flex size-13 shrink-0 items-center justify-center">
-                          <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-green/25 opacity-75" />
-                          <span className="absolute inline-flex size-9 animate-pulse rounded-full bg-brand-green/30" />
-                          <span className="relative flex size-11 items-center justify-center rounded-2xl bg-brand-green text-white shadow-cta">
-                            <Navigation className="size-5 animate-pulse" />
-                          </span>
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-green/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-brand-green">
-                              <span className="size-1.5 animate-ping rounded-full bg-brand-green" />
-                              Searching Nearby Captain
-                            </span>
-                          </div>
-                          <p className="mt-1 text-sm font-black text-foreground">
-                            Finding nearest delivery partner...
-                          </p>
-                          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                            Locating available QuickPress riders near your location
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Animated radar scanning bar */}
-                      <div className="relative mt-3.5 h-1.5 w-full overflow-hidden rounded-full bg-muted/60">
-                        <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-brand-green via-emerald-400 to-brand-green animate-pulse" />
-                      </div>
-
-                      <div className="mt-2.5 flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Clock className="size-3 text-brand-green" />
-                          Usually assigned in 1-3 mins
+                    <div className="rounded-2xl border border-border bg-card p-3.5">
+                      <div className="flex items-center gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-[#0c831f]">
+                          <Navigation className="size-4.5" />
                         </span>
-                        <span className="font-bold text-brand-green">Live Radar Active</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13.5px] font-bold text-foreground">
+                            Finding nearest delivery captain
+                          </p>
+                          <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                            Assigning an available partner rider near pickup · usually 1–3 min
+                          </p>
+                        </div>
                       </div>
                     </div>
                   );
