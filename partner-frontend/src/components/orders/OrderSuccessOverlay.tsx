@@ -1,7 +1,7 @@
-import { Check } from "lucide-react";
+import { Package } from "lucide-react";
 import { useEffect } from "react";
 
-/** Full-screen success confirmation shown after a status change. */
+/** Full-screen success confirmation shown after a status change (Clean Expert Line Art). */
 export function OrderSuccessOverlay({
   message,
   onDone,
@@ -21,13 +21,13 @@ export function OrderSuccessOverlay({
     <div
       role="status"
       aria-live="polite"
-      className="animate-overlay-in pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-sm"
+      className="animate-overlay-in pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-xs"
     >
-      <div className="animate-success-pop card-soft flex flex-col items-center border border-border px-8 py-7 text-center">
-        <span className="flex size-14 items-center justify-center rounded-full bg-secondary/15 text-brand-green-dark">
-          <Check className="size-7" strokeWidth={3} />
+      <div className="animate-success-pop flex flex-col items-center rounded-3xl border border-slate-200 bg-white px-8 py-7 text-center shadow-xl">
+        <span className="flex size-16 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600">
+          <Package className="size-7 stroke-[1.9]" />
         </span>
-        <p className="mt-3 text-sm font-black tracking-tight text-foreground">{message}</p>
+        <p className="mt-3.5 text-sm font-bold tracking-tight text-slate-950">{message}</p>
       </div>
     </div>
   );

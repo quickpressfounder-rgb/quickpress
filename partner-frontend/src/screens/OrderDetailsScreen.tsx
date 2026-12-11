@@ -36,6 +36,7 @@ import { subscribePartnerOrders } from "@/lib/partner-socket";
 import type { GarmentDefect } from "@/shared/types/partner";
 
 import { PartnerLayout } from "../components/layout/PartnerLayout";
+import { SwipeSlider } from "../components/ui/SwipeSlider";
 import { OrderActionBar } from "../components/orders/OrderActionBar";
 import { InvoiceSheet } from "../components/orders/OrderSheets";
 import { OrderDetailSkeleton } from "../components/orders/OrderSkeletons";
@@ -624,7 +625,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
 
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-sm md:text-base font-bold tracking-tight text-zinc-950 tabular-nums">
+                  <h1 className="text-sm md:text-base font-bold tracking-tight text-slate-950 font-mono tabular-nums">
                     #{order ? order.code || order.id.slice(-6) : orderId?.slice(-6) || t("Order", "Order")}
                   </h1>
                   {order ? (
@@ -632,32 +633,22 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       <button
                         type="button"
                         onClick={copyCode}
-                        className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-slate-200/70 px-2 py-0.5 text-[11px] font-semibold text-slate-700 cursor-pointer"
                       >
-                        <Copy className="size-2.5" />
+                        <Copy className="size-3" />
                         {t("Copy", "Copy")}
                       </button>
                       <span
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                        className={`text-xs font-semibold ${
                           isOrderCancelled
-                            ? "border-rose-600 bg-rose-600 text-white"
-                            : isCompletedStage
-                              ? "border-emerald-600 bg-emerald-600 text-white"
-                              : isReadyStage
-                                ? "border-blue-200 bg-blue-50 text-blue-800"
-                                : order.stage === "new"
-                                  ? "border-blue-200 bg-blue-50 text-blue-700"
-                                  : "border-zinc-200 bg-zinc-100 text-zinc-900"
+                            ? "text-rose-600"
+                            : isCompletedStage || isReadyStage
+                              ? "text-emerald-700"
+                              : "text-blue-600"
                         }`}
                       >
-                        {isOrderCancelled ? t("Cancelled", "Cancelled") : isCompletedStage ? t("Delivered ✓", "Delivered ✓") : stageLabel}
+                        {isOrderCancelled ? t("Cancelled", "Cancelled") : isCompletedStage ? t("Delivered", "Delivered") : stageLabel}
                       </span>
-                      {order.isExpress ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          <Zap className="size-2.5" />
-                          {t("Express", "Express")}
-                        </span>
-                      ) : null}
                     </>
                   ) : null}
                 </div>
@@ -794,7 +785,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
               <button
                 type="button"
                 onClick={() => navigate({ to: partnerRoutes.orders })}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 cursor-pointer"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#16A34A] px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
               >
                 <ArrowLeft className="size-3.5" />
                 {t("Back to Orders Queue", "Back to Orders Queue")}
@@ -813,35 +804,41 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     <span className="text-xs font-semibold text-zinc-700">{stageLabel}</span>
                   </div>
 
-                  {/* 4-Step Segmented Progress */}
+                  {/* 4-Step Segmented Progress (Zero Ticks · Zero Black Fill) */}
                   <div className="grid grid-cols-4 gap-2">
                     {PIPELINE_STEPS.map((step, idx) => {
                       const done = idx < pipelineIndex || pipelineIndex >= 4;
                       const active = idx === pipelineIndex && pipelineIndex < 4;
                       return (
                         <div key={step.id} className="space-y-1.5">
-                          <div className="h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
+                          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all duration-300 ${
                                 done
                                   ? "w-full bg-emerald-600"
                                   : active
-                                    ? "w-2/3 bg-zinc-900 animate-pulse"
-                                    : "w-0 bg-zinc-200"
+                                    ? "w-2/3 bg-blue-600 animate-pulse"
+                                    : "w-0 bg-slate-200"
                               }`}
                             />
                           </div>
-                          <div className="flex items-center gap-1">
-                            {done ? (
-                              <Check className="size-3 text-emerald-600 shrink-0" />
-                            ) : null}
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`size-2 rounded-full shrink-0 ${
+                                done
+                                  ? "bg-emerald-600"
+                                  : active
+                                    ? "bg-blue-600"
+                                    : "bg-slate-200"
+                              }`}
+                            />
                             <span
                               className={`text-[11px] font-semibold truncate ${
                                 done
                                   ? "text-emerald-700"
                                   : active
-                                    ? "text-zinc-950 font-bold"
-                                    : "text-zinc-400"
+                                    ? "text-slate-950 font-bold"
+                                    : "text-slate-400"
                               }`}
                             >
                               {t(step.label, step.label)}
@@ -850,6 +847,26 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         </div>
                       );
                     })}
+                  </div>
+
+                  {/* Quick Order Metadata Strip */}
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center text-xs">
+                    <div>
+                      <span className="text-[11px] text-slate-400 block">{t("Placed", "Placed")}</span>
+                      <span className="font-mono font-semibold text-slate-900">{placedInfo.time}</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-slate-400 block">{t("Payment", "Payment")}</span>
+                      <span className="font-semibold text-emerald-700">
+                        {order.paymentMode === "online" || order.paymentStatus === "paid" ? t("Paid Online", "Paid Online") : t("COD", "COD")}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-slate-400 block">{t("Bag Tag", "Bag Tag")}</span>
+                      <span className="font-mono font-bold text-slate-950">
+                        {(order as any).bagTag || `#${order.code}`}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Contextual Live Action Box */}
@@ -896,17 +913,17 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       </div>
                     </div>
                   ) : isReadyStage ? (
-                    <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 space-y-2.5">
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-950">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-950">
                           <ShieldCheck className="size-4 text-emerald-600" />
                           {t("Enter 4-Digit Captain Dispatch OTP", "Enter 4-Digit Captain Dispatch OTP")}
                         </span>
-                        <span className="text-[11px] font-medium text-zinc-500">
+                        <span className="text-[11px] font-medium text-slate-500">
                           {t("Ask Delivery Captain before handover", "Ask Delivery Captain before handover")}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                         <input
                           type="tel"
                           maxLength={4}
@@ -915,35 +932,33 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                             setDispatchInputOtp(e.target.value.replace(/\D/g, "").slice(0, 4))
                           }
                           placeholder="• • • •"
-                          className="h-10 w-32 rounded-xl border border-zinc-300 bg-white text-center text-sm font-bold tracking-[0.25em] text-zinc-950 focus:border-zinc-900 focus:outline-none tabular-nums"
+                          className="h-12 sm:w-36 rounded-2xl border border-emerald-400 bg-white text-center text-xl font-bold font-mono tracking-[0.25em] text-slate-950 focus:border-emerald-600 focus:outline-none tabular-nums"
                         />
-                        <button
-                          type="button"
-                          disabled={dispatchInputOtp.length !== 4 || isVerifyingDispatch}
-                          onClick={handleVerifyDispatch}
-                          className="flex-1 h-10 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 text-xs font-bold text-white cursor-pointer transition-colors"
-                        >
-                          {isVerifyingDispatch ? t("Verifying...", "Verifying...") : t("Verify OTP & Dispatch", "Verify OTP & Dispatch")}
-                        </button>
+                        <div className="flex-1">
+                          <SwipeSlider
+                            variant="green"
+                            label={isVerifyingDispatch ? t("Verifying...", "Verifying...") : t("Swipe to Handover Bag", "Swipe to Handover Bag")}
+                            doneLabel={t("Dispatched", "Dispatched")}
+                            disabled={dispatchInputOtp.length !== 4 || isVerifyingDispatch}
+                            onComplete={handleVerifyDispatch}
+                          />
+                        </div>
                       </div>
                     </div>
                   ) : isCompletedStage ? (
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
-                        <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                        <PackageCheck className="size-4.5 text-emerald-600 shrink-0" />
                         <div>
-                          <p className="text-xs font-bold text-emerald-950">
-                            {t("Order Delivered & Settled", "Order Delivered & Settled")} ({inr(charges.total)})
-                          </p>
-                          <p className="text-[11px] text-emerald-800 mt-0.5">
-                            {t("Settlement synced with Wallet & Payouts.", "Settlement synced with Wallet & Payouts.")}
+                          <p className="text-xs font-bold text-slate-950">
+                            {t("Order Delivered", "Order Delivered")} ({inr(charges.total || order.amount)})
                           </p>
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => setShowInvoiceSheet(true)}
-                        className="rounded-xl border border-emerald-200 bg-white hover:bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-zinc-900 cursor-pointer"
+                        className="rounded-full border border-emerald-200 bg-white hover:bg-emerald-50 px-4 py-2 text-xs font-bold text-slate-900 cursor-pointer"
                       >
                         {t("View Tax Invoice", "View Tax Invoice")}
                       </button>
@@ -996,21 +1011,21 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         <button
                           type="button"
                           onClick={() => handleDetailsAction(order, "start_washing")}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shrink-0 cursor-pointer active:scale-95 transition-all"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shrink-0 cursor-pointer active:scale-95 transition-all"
                         >
                           <WashingMachine className="size-3.5" />
                           {t("Start Washing", "Start Washing")}
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={handoverBusy}
-                          onClick={handleConfirmShopHandover}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-4 py-2 text-xs font-bold text-white shrink-0 cursor-pointer"
-                        >
-                          <PackageCheck className="size-3.5" />
-                          {handoverBusy ? t("Confirming...", "Confirming...") : t("Confirm Shop Handover", "Confirm Shop Handover")}
-                        </button>
+                        <div className="w-full sm:w-64 shrink-0">
+                          <SwipeSlider
+                            variant="blue"
+                            label={handoverBusy ? t("Confirming...", "Confirming...") : t("Swipe to Confirm Handover", "Swipe to Confirm Handover")}
+                            doneLabel={t("Confirmed", "Confirmed")}
+                            disabled={handoverBusy}
+                            onComplete={handleConfirmShopHandover}
+                          />
+                        </div>
                       )}
                     </div>
                   )}
@@ -1118,68 +1133,62 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                   ) : null}
                 </section>
 
-                {/* 3. Payout & Billing Breakdown Card */}
-                <section className="rounded-2xl border border-zinc-200 bg-white p-4 md:p-5 space-y-3">
-                  <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-                    <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                      {t("Payout & Billing Summary", "Payout & Billing Summary")}
+                {/* 3. Order Total & Items Summary Card (Zero Commission Split) */}
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 md:p-5 space-y-3">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                      {t("Order Billing Summary", "Order Billing Summary")}
                     </h2>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                        order.paymentMode === "online" || order.paymentStatus === "paid"
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                          : "border-amber-200 bg-amber-50 text-amber-800"
-                      }`}
-                    >
+                    <span className="text-xs font-semibold text-emerald-700">
                       {order.paymentMode === "online" || order.paymentStatus === "paid"
                         ? t("Online Paid", "Online Paid")
-                        : t("Cash Collect", "Cash Collect")}
+                        : t("Cash on Delivery", "Cash on Delivery")}
                     </span>
                   </div>
 
                   <div className="space-y-2 text-xs">
                     <div className="flex justify-between">
-                      <span className="text-zinc-500 font-medium">{t("Garment Subtotal", "Garment Subtotal")}</span>
-                      <span className="font-semibold text-zinc-900 tabular-nums">
+                      <span className="text-slate-500 font-medium">{t("Garment Subtotal", "Garment Subtotal")}</span>
+                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
                         {inr(charges.subtotal)}
                       </span>
                     </div>
                     {expressBonus > 0 ? (
                       <div className="flex justify-between">
-                        <span className="text-zinc-500 font-medium">{t("Express Partner Bonus", "Express Partner Bonus")}</span>
-                        <span className="font-bold text-emerald-700 tabular-nums">
-                          +{inr(expressBonus)}
+                        <span className="text-slate-500 font-medium">{t("Express Priority", "Express Priority")}</span>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                          {inr(expressBonus)}
                         </span>
                       </div>
                     ) : null}
                     {charges.pickupFee > 0 ? (
                       <div className="flex justify-between">
-                        <span className="text-zinc-500 font-medium">{t("Pickup & Delivery Fee", "Pickup & Delivery Fee")}</span>
-                        <span className="font-semibold text-zinc-900 tabular-nums">
+                        <span className="text-slate-500 font-medium">{t("Pickup & Delivery", "Pickup & Delivery")}</span>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
                           {inr(charges.pickupFee)}
                         </span>
                       </div>
                     ) : null}
                     {charges.taxes > 0 ? (
                       <div className="flex justify-between">
-                        <span className="text-zinc-500 font-medium">{t("Taxes & GST", "Taxes & GST")}</span>
-                        <span className="font-semibold text-zinc-900 tabular-nums">
+                        <span className="text-slate-500 font-medium">{t("Taxes & GST", "Taxes & GST")}</span>
+                        <span className="font-mono font-semibold text-slate-900 tabular-nums">
                           {inr(charges.taxes)}
                         </span>
                       </div>
                     ) : null}
                     {charges.discount > 0 ? (
                       <div className="flex justify-between">
-                        <span className="text-zinc-500 font-medium">{t("Discount Applied", "Discount Applied")}</span>
-                        <span className="font-semibold text-emerald-700 tabular-nums">
+                        <span className="text-slate-500 font-medium">{t("Discount", "Discount")}</span>
+                        <span className="font-mono font-semibold text-emerald-700 tabular-nums">
                           -{inr(charges.discount)}
                         </span>
                       </div>
                     ) : null}
 
-                    <div className="border-t border-zinc-100 pt-2.5 flex items-center justify-between">
-                      <span className="text-sm font-bold text-zinc-950">{t("Net Order Value", "Net Order Value")}</span>
-                      <span className="text-base font-bold text-zinc-950 tabular-nums">
+                    <div className="border-t border-slate-100 pt-2.5 flex items-center justify-between">
+                      <span className="text-sm font-bold text-slate-950">{t("Order Total", "Order Total")}</span>
+                      <span className="text-base font-bold font-mono text-emerald-700 tabular-nums">
                         {inr(charges.total || order.amount)}
                       </span>
                     </div>
@@ -1189,7 +1198,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     <button
                       type="button"
                       onClick={() => setShowInvoiceSheet(true)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 py-2.5 px-3 text-xs font-semibold text-zinc-800 cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 py-2.5 px-3 text-xs font-semibold text-slate-800 cursor-pointer"
                     >
                       <FileText className="size-3.5" />
                       {t("Tax Invoice", "Tax Invoice")}
@@ -1197,7 +1206,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                     <button
                       type="button"
                       onClick={handlePrintTag}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 py-2.5 px-3 text-xs font-semibold text-zinc-800 cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 py-2.5 px-3 text-xs font-semibold text-slate-800 cursor-pointer"
                     >
                       <Printer className="size-3.5" />
                       {t("Print 58mm Slip", "Print 58mm Slip")}
@@ -1208,73 +1217,33 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
 
               {/* RIGHT CONTEXT COLUMN (4 COLS) */}
               <div className="lg:col-span-4 space-y-4">
-                {/* 4. Customer & Captain Card */}
-                <section className="rounded-2xl border border-zinc-200 bg-white p-4 space-y-3">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
-                    {t("Customer & Captain", "Customer & Captain")}
+                {/* 4. Assigned Captain Card ONLY (Customer Phone/Address Row Removed) */}
+                <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                    {t("Assigned Captain", "Assigned Captain")}
                   </h2>
 
-                  <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-blue-50 border border-blue-200 text-blue-700 font-bold text-xs">
+                        {(riderName || "CP").slice(0, 2).toUpperCase()}
+                      </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-zinc-950 truncate">
-                          {getDisplayCustomerName(order.customerName) === "QuickPress Customer"
-                            ? t("QuickPress Customer", "QuickPress Customer")
-                            : getDisplayCustomerName(order.customerName)}
+                        <p className="text-sm font-bold text-slate-950 truncate">
+                          {hasAssignedRider ? riderName : t("Searching nearby Captain...", "Searching nearby Captain...")}
                         </p>
-                        <p className="text-[11px] font-medium text-zinc-500 mt-0.5 tabular-nums">
-                          {maskPhone(order.customerPhone)}
+                        <p className="text-xs font-mono text-slate-500 mt-0.5 truncate">
+                          {riderVehicle || t("Fleet Captain", "Fleet Captain")}
                         </p>
                       </div>
-                      {order.customerPhone ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleInitiateCall(
-                              getDisplayCustomerName(order.customerName) === "QuickPress Customer"
-                                ? t("QuickPress Customer", "QuickPress Customer")
-                                : getDisplayCustomerName(order.customerName),
-                              order.customerPhone,
-                              "Customer"
-                            )
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-900 shrink-0 cursor-pointer"
-                        >
-                          <Phone className="size-3 text-emerald-600" />
-                          {t("Call", "Call")}
-                        </button>
-                      ) : null}
-                    </div>
-                    {order.pickupAddress ? (
-                      <div className="border-t border-zinc-200/70 pt-2 flex items-start gap-1.5 text-[11px] font-medium text-zinc-600">
-                        <MapPin className="size-3.5 text-zinc-400 shrink-0 mt-0.5" />
-                        <span>{order.pickupAddress}</span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Assigned Captain Box */}
-                  <div className="rounded-xl border border-zinc-200 bg-white p-3 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                        {t("Assigned Captain", "Assigned Captain")}
-                      </p>
-                      <p className="text-xs font-bold text-zinc-950 truncate mt-0.5">
-                        {hasAssignedRider ? riderName : t("Searching nearby Captain...", "Searching nearby Captain...")}
-                      </p>
-                      {riderVehicle ? (
-                        <p className="text-[11px] font-medium text-zinc-500 mt-0.5">
-                          {riderVehicle}
-                        </p>
-                      ) : null}
                     </div>
                     {riderPhone ? (
                       <button
                         type="button"
                         onClick={() => handleInitiateCall(riderName || t("Captain", "Captain"), riderPhone, "Captain")}
-                        className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-white shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 px-3 py-2 text-xs font-bold text-emerald-700 shrink-0 cursor-pointer"
                       >
-                        <Bike className="size-3" />
+                        <Bike className="size-3.5" />
                         {t("Call", "Call")}
                       </button>
                     ) : null}
@@ -1442,7 +1411,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
             <button
               type="button"
               onClick={() => setShowRiderLocationModal(false)}
-              className="w-full rounded-xl bg-zinc-900 hover:bg-zinc-800 py-2.5 text-xs font-semibold text-white cursor-pointer"
+              className="w-full rounded-full bg-[#16A34A] hover:bg-emerald-700 py-2.5 text-xs font-bold text-white cursor-pointer"
             >
               {t("Close", "Close")}
             </button>

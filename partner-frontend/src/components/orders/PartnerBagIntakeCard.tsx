@@ -1,20 +1,16 @@
 import { useState, useMemo } from "react";
 import {
   PackageCheck,
-  CheckCircle2,
   AlertTriangle,
-  Tag,
-  ShieldCheck,
-  ArrowRight,
   Minus,
   Plus,
-  Clock,
   AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { PartnerOrder } from "@/shared/types/partner";
 import { verifyPartnerBagIntake } from "@/api/partner/partner-orders-api";
 import { useLanguage } from "../../lib/i18n";
+import { SwipeSlider } from "../ui/SwipeSlider";
 
 interface PartnerBagIntakeCardProps {
   order: PartnerOrder;
@@ -79,41 +75,25 @@ export function PartnerBagIntakeCard({ order, onIntakeVerified }: PartnerBagInta
     }
   };
 
-  // 1. ALREADY VERIFIED STATE (MINIMAL PURE WHITE SUMMARY)
+  // 1. ALREADY VERIFIED STATE (CLEAN EXPERT SUMMARY)
   if (isVerified) {
     const hasDisc = Boolean(partnerIntake?.hasDiscrepancy);
     return (
-      <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-2xs space-y-3">
-        <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-          <div className="flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-zinc-100 text-zinc-900 border border-zinc-200">
-              <PackageCheck className="size-4 text-emerald-600" />
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-3">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
+              <PackageCheck className="size-4" />
             </span>
             <div>
-              <h2 className="text-xs font-black uppercase tracking-wider text-zinc-950">
+              <h2 className="text-xs font-bold text-slate-950">
                 {t("Garment Custody & Bag Seal", "Garment Custody & Bag Seal")}
               </h2>
-              <p className="text-[10px] text-zinc-500 font-medium">{t("Store Custody Confirmed", "Store Custody Confirmed")}</p>
+              <p className={`text-xs font-medium ${hasDisc ? "text-amber-700" : "text-emerald-700"}`}>
+                {hasDisc ? t("Custody Confirmed (Flagged)", "Custody Confirmed (Flagged)") : t("Store Custody Confirmed", "Store Custody Confirmed")}
+              </p>
             </div>
           </div>
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black border ${hasDisc
-              ? "bg-amber-50 text-amber-800 border-amber-200"
-              : "bg-emerald-50 text-emerald-800 border-emerald-200"
-              }`}
-          >
-            {hasDisc ? (
-              <>
-                <AlertTriangle className="size-3 text-amber-600" />
-                {t("Custody (Flagged)", "Custody (Flagged)")}
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="size-3 text-emerald-600" />
-                {t("Custody Verified", "Custody Verified")}
-              </>
-            )}
-          </span>
         </div>
 
         {/* Verification Grid */}
@@ -166,61 +146,60 @@ export function PartnerBagIntakeCard({ order, onIntakeVerified }: PartnerBagInta
     );
   }
 
-  // 2. INTAKE PENDING STATE (TACTILE PURE WHITE VERIFICATION CARD)
+  // 2. INTAKE PENDING STATE (CLEAN EXPERT VERIFICATION CARD)
   return (
-    <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-2xs space-y-3.5">
-      <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-        <div className="flex items-center gap-2">
-          <span className="flex size-7 items-center justify-center rounded-lg bg-zinc-100 text-zinc-900 border border-zinc-200">
-            <PackageCheck className="size-4 text-zinc-800" />
+    <div className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-3.5">
+      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 items-center justify-center rounded-full bg-blue-50 border border-blue-200 text-blue-600">
+            <PackageCheck className="size-4" />
           </span>
           <div>
-            <h2 className="text-xs font-black uppercase tracking-wider text-zinc-950">
-              {t("Garment Intake & Bag Seal", "Garment Intake & Bag Seal")}
+            <h2 className="text-xs font-bold text-slate-950">
+              {t("Confirm Handover", "Confirm Handover")}
             </h2>
-            <p className="text-[10px] text-zinc-500 font-medium">{t("Verify Bag Seal from Captain", "Verify Bag Seal from Captain")}</p>
+            <p className="text-xs text-slate-500">
+              {tagsMatch ? t("Seal Matched", "Seal Matched") : t("Verify Bag Seal from Captain", "Verify Bag Seal from Captain")}
+            </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 border border-zinc-200 px-2 py-0.5 text-[10px] font-black text-zinc-800">
-          <Clock className="size-3 text-zinc-500" />
-          {t("Awaiting Intake", "Awaiting Intake")}
+        <span className="font-mono text-xs font-bold text-slate-700">
+          {expectedPieces} {t("pcs", "pcs")}
         </span>
       </div>
 
       {/* Doorstep Manifest Header */}
-      <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200/80 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-zinc-500 font-medium">{t("Doorstep Bag Seal:", "Doorstep Bag Seal:")}</span>
-          <span className="font-mono font-black text-zinc-950 px-2 py-0.5 bg-white border border-zinc-200 rounded-md">
-            {doorstepTag ? `${doorstepTag}` : t("Untagged Bag", "Untagged Bag")}
+      <div className="p-3 bg-[#F8FAFC] rounded-xl border border-slate-200/80 space-y-2 text-xs">
+        <div className="flex items-center justify-between">
+          <span className="text-slate-500 font-medium">{t("Doorstep Bag Seal", "Doorstep Bag Seal")}</span>
+          <span className="font-mono font-bold text-slate-950">
+            {doorstepTag || t("Untagged", "Untagged")}
           </span>
         </div>
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-zinc-500 font-medium">{t("Captain Count at Doorstep:", "Captain Count at Doorstep:")}</span>
-          <span className="font-black text-zinc-950">
-            {expectedPieces} {expectedPieces === 1 ? t("Garment", "Garment") : t("Garments", "Garments")}
+        <div className="flex items-center justify-between">
+          <span className="text-slate-500 font-medium">{t("Captain Count", "Captain Count")}</span>
+          <span className="font-mono font-bold text-slate-950">
+            {expectedPieces} {expectedPieces === 1 ? t("Piece", "Piece") : t("Pieces", "Pieces")}
           </span>
         </div>
         {doorstep?.hasDiscrepancy && (
-          <div className="pt-1.5 border-t border-zinc-200 text-[11px] text-amber-800 flex items-center gap-1 font-semibold">
-            <AlertTriangle className="size-3 text-amber-600 shrink-0" />
-            <span>{t("Captain reported discrepancy during customer pickup:", "Captain reported discrepancy during customer pickup:")} {doorstep.notes || t("Count mismatch", "Count mismatch")}</span>
+          <div className="pt-1.5 border-t border-slate-200 text-xs text-amber-800 flex items-center gap-1.5 font-medium">
+            <AlertTriangle className="size-3.5 text-amber-600 shrink-0" />
+            <span>{doorstep.notes || t("Count mismatch noted at pickup", "Count mismatch noted at pickup")}</span>
           </div>
         )}
       </div>
 
       {/* Interactive Verification Form */}
-      <div className="space-y-3">
-        {/* Seal Tag Input & Match Badge */}
+      <div className="space-y-3 text-xs">
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider flex items-center gap-1">
-              <Tag className="size-3 text-zinc-500" />
-              {t("Verify Bag Seal Tag #", "Verify Bag Seal Tag #")}
+            <label className="text-xs font-bold text-slate-950">
+              {t("Bag Code", "Bag Code")}
             </label>
             {tagsMatch ? (
-              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 flex items-center gap-1">
-                <CheckCircle2 className="size-2.5" /> {t("Seal Matches", "Seal Matches")}
+              <span className="text-xs font-semibold text-emerald-700">
+                {t("Matched", "Matched")}
               </span>
             ) : null}
           </div>
@@ -228,34 +207,34 @@ export function PartnerBagIntakeCard({ order, onIntakeVerified }: PartnerBagInta
             type="text"
             value={tagInput}
             onChange={(e) => setTagInput(e.target.value.toUpperCase())}
-            placeholder={t("e.g. QP-BAG-8821", "e.g. QP-BAG-8821")}
-            className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 font-mono text-xs font-bold text-zinc-950 placeholder:text-zinc-400 focus:border-zinc-950 focus:outline-none"
+            placeholder={t("e.g. QP-BAG-1065", "e.g. QP-BAG-1065")}
+            className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-600 px-3 font-mono text-xs font-bold text-slate-950 placeholder:text-slate-400 outline-none"
           />
         </div>
 
         {/* Piece Count Adjuster */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider">
-              {t("Garments Received in Bag", "Garments Received in Bag")}
+            <label className="text-xs font-bold text-slate-950">
+              {t("Garments Received", "Garments Received")}
             </label>
             {piecesCount !== expectedPieces && (
-              <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
-                {t("Count Discrepancy", "Count Discrepancy")} ({piecesCount > expectedPieces ? `+${piecesCount - expectedPieces}` : piecesCount - expectedPieces})
+              <span className="text-xs font-semibold text-amber-700">
+                {piecesCount > expectedPieces ? `+${piecesCount - expectedPieces}` : piecesCount - expectedPieces} {t("diff", "diff")}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-between p-1.5 rounded-xl bg-slate-50 border border-slate-200">
             <button
               type="button"
               onClick={() => setPiecesCount((prev) => Math.max(1, prev - 1))}
               aria-label={t("Decrease garment count", "Decrease garment count")}
-              className="flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-800 active:scale-95 transition-all cursor-pointer font-bold"
+              className="flex size-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-900 active:scale-95 transition-all cursor-pointer font-bold"
             >
               <Minus className="size-3.5" />
             </button>
 
-            <div className="flex-1 text-center py-2 px-3 bg-zinc-50 border border-zinc-200 rounded-xl font-mono font-black text-sm text-zinc-950">
+            <div className="font-mono font-bold text-sm text-slate-950">
               {piecesCount} {piecesCount === 1 ? t("Piece", "Piece") : t("Pieces", "Pieces")}
             </div>
 
@@ -263,78 +242,75 @@ export function PartnerBagIntakeCard({ order, onIntakeVerified }: PartnerBagInta
               type="button"
               onClick={() => setPiecesCount((prev) => prev + 1)}
               aria-label={t("Increase garment count", "Increase garment count")}
-              className="flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-800 active:scale-95 transition-all cursor-pointer font-bold"
+              className="flex size-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-900 active:scale-95 transition-all cursor-pointer font-bold"
             >
               <Plus className="size-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Optional Discrepancy Flagging Toggle */}
-        <div className="pt-1">
-          <label className="flex items-center gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={showDiscrepancy || piecesCount !== expectedPieces}
-              onChange={(e) => setShowDiscrepancy(e.target.checked)}
-              className="size-4 rounded border-zinc-300 text-zinc-950 focus:ring-0"
-            />
-            <span className="text-xs font-semibold text-zinc-700">
-              {t("Flag Broken Seal / Garment Discrepancy", "Flag Broken Seal / Garment Discrepancy")}
-            </span>
-          </label>
+        {/* Clean 2-Button Inspection Toggle */}
+        <div className="space-y-2">
+          <span className="text-xs font-bold text-slate-950 block">{t("Inspection", "Inspection")}</span>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDiscrepancy(false)}
+              className={`py-2.5 rounded-xl border text-xs cursor-pointer transition ${
+                !showDiscrepancy && piecesCount === expectedPieces
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-800 font-bold"
+                  : "border-slate-200 bg-slate-50 text-slate-700 font-semibold"
+              }`}
+            >
+              {t("All Clear", "All Clear")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDiscrepancy(true)}
+              className={`py-2.5 rounded-xl border text-xs cursor-pointer transition ${
+                showDiscrepancy || piecesCount !== expectedPieces
+                  ? "border-amber-500 bg-amber-50 text-amber-800 font-bold"
+                  : "border-slate-200 bg-slate-50 text-slate-700 font-semibold"
+              }`}
+            >
+              {t("Report Issue", "Report Issue")}
+            </button>
+          </div>
 
           {(showDiscrepancy || piecesCount !== expectedPieces) && (
-            <div className="mt-2.5 p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2 text-xs">
-              <div>
-                <label className="text-[10px] font-bold text-amber-900 block uppercase mb-1">
-                  {t("Discrepancy Reason", "Discrepancy Reason")}
-                </label>
-                <select
-                  value={discrepancyType}
-                  onChange={(e) => setDiscrepancyType(e.target.value)}
-                  className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900 font-semibold focus:outline-none"
-                >
-                  <option value="piece_mismatch">{t("Garment Count Does Not Match", "Garment Count Does Not Match")}</option>
-                  <option value="broken_seal">{t("Bag Seal Was Broken / Tampered", "Bag Seal Was Broken / Tampered")}</option>
-                  <option value="damaged_bag">{t("Packaging / Bag Was Damaged", "Packaging / Bag Was Damaged")}</option>
-                  <option value="other">{t("Other Handover Issue", "Other Handover Issue")}</option>
-                </select>
-              </div>
+            <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2 text-xs">
+              <select
+                value={discrepancyType}
+                onChange={(e) => setDiscrepancyType(e.target.value)}
+                className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-xs text-slate-900 font-semibold focus:outline-none"
+              >
+                <option value="piece_mismatch">{t("Garment Count Does Not Match", "Garment Count Does Not Match")}</option>
+                <option value="broken_seal">{t("Bag Seal Was Broken / Tampered", "Bag Seal Was Broken / Tampered")}</option>
+                <option value="damaged_bag">{t("Packaging / Bag Was Damaged", "Packaging / Bag Was Damaged")}</option>
+                <option value="other">{t("Other Handover Issue", "Other Handover Issue")}</option>
+              </select>
 
-              <div>
-                <label className="text-[10px] font-bold text-amber-900 block uppercase mb-1">
-                  {t("Intake Note for Audit", "Intake Note for Audit")}
-                </label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder={t("e.g. Received 4 shirts instead of 5 reported by captain...", "e.g. Received 4 shirts instead of 5 reported by captain...")}
-                  rows={2}
-                  className="w-full rounded-lg border border-amber-300 bg-white p-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
-                />
-              </div>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={t("Note stain or mismatch...", "Note stain or mismatch...")}
+                className="w-full h-9 rounded-lg border border-amber-300 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              />
             </div>
           )}
         </div>
 
-        {/* Primary Action Button */}
-        <button
-          type="button"
-          disabled={isSubmitting}
-          onClick={handleVerify}
-          className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 text-white font-black text-xs py-2.5 px-4 shadow-2xs transition-all active:scale-98 cursor-pointer"
-        >
-          {isSubmitting ? (
-            <span className="inline-block size-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-          ) : (
-            <>
-              <ShieldCheck className="size-4" />
-              <span>{t("Accept Garment Custody", "Accept Garment Custody")}</span>
-              <ArrowRight className="size-3.5" />
-            </>
-          )}
-        </button>
+        {/* Blue Swipe to Confirm Handover */}
+        <div className="pt-1">
+          <SwipeSlider
+            variant="blue"
+            label={isSubmitting ? t("Confirming...", "Confirming...") : t("Swipe to Confirm Handover", "Swipe to Confirm Handover")}
+            doneLabel={t("Confirmed", "Confirmed")}
+            disabled={isSubmitting}
+            onComplete={handleVerify}
+          />
+        </div>
       </div>
     </div>
   );

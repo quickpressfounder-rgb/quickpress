@@ -278,7 +278,7 @@ export function CardHandoverOtpInput({
     setIsVerifying(true);
     try {
       await onVerifyOtp(orderId, otp);
-      toast.success(`✓ Order #${orderCode} successfully handed over to Captain!`);
+      toast.success(`Order #${orderCode} handed over to Delivery Captain`);
       setOtp("");
     } catch (err: any) {
       toast.error(err?.message || "Invalid Handover OTP. Ask delivery rider.");
@@ -290,15 +290,15 @@ export function CardHandoverOtpInput({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="rounded-xl border border-blue-200 bg-blue-50/70 p-3 space-y-2 mt-2"
+      className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-2.5 mt-2"
     >
       <div className="flex items-center justify-between">
-        <span className="text-xs font-black text-black flex items-center gap-1.5">
-          <ShieldCheck className="size-4 text-blue-600" />
-          Captain Handover OTP (कैप्टन ओटीपी)
+        <span className="text-xs font-bold text-slate-950 flex items-center gap-1.5">
+          <ShieldCheck className="size-4 text-emerald-600" />
+          Captain Dispatch Code
         </span>
-        <span className="text-[10px] font-bold text-zinc-600">
-          Enter 4 digits from Rider
+        <span className="text-[11px] font-medium text-slate-500">
+          4 digits from Captain
         </span>
       </div>
 
@@ -311,25 +311,24 @@ export function CardHandoverOtpInput({
             const val = e.target.value.replace(/\D/g, "").slice(0, 4);
             setOtp(val);
             if (val.length === 4) {
-              // Auto-submit on 4 digits for 1-second instant speed
               setTimeout(() => {
                 void onVerifyOtp(orderId, val)
-                  .then(() => toast.success(`✓ Handover verified for #${orderCode}!`))
+                  .then(() => toast.success(`Handover verified for #${orderCode}`))
                   .catch((err) => toast.error(err?.message || "Invalid OTP"));
               }, 100);
             }
           }}
           placeholder="• • • •"
-          className="w-28 text-center tracking-widest text-base font-black bg-white border border-zinc-300 rounded-lg py-1.5 text-black placeholder:text-zinc-400 focus:outline-none focus:border-blue-600 shadow-2xs"
+          className="w-28 h-10 text-center tracking-widest text-base font-bold font-mono bg-white border border-emerald-400 rounded-xl text-slate-950 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
         />
 
         <button
           type="button"
           disabled={otp.length !== 4 || isVerifying}
           onClick={handleSubmit}
-          className="flex-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-black text-xs py-2.5 px-3 flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-xs cursor-pointer"
+          className="flex-1 h-10 rounded-full bg-[#16A34A] hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs px-4 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
         >
-          {isVerifying ? "Verifying..." : "Verify & Dispatch ✓"}
+          {isVerifying ? "Verifying..." : "Verify & Dispatch"}
         </button>
       </div>
     </div>
