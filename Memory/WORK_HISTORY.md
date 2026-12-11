@@ -1,5 +1,26 @@
 # QuickPress — Engineering Work History
 
+## Session: December 11, 2026 (Part 166)
+
+### Admin-Controlled Post-Order Scratch Card & Loyalty Points (`10 pts = ₹1`) Engine (`a73fe957`)
+
+1. **Backend Loyalty Rules & Financial Ledger (`backend-python`):**
+   - [loyalty_repositories.py](backend-python/app/db/loyalty_repositories.py) & [loyalty.py](backend-python/app/api/loyalty.py): Aligned `/api/loyalty/admin/config` schemas with Admin Finance Engine (`isActive`, `title`, `description`, `totalBudgetRupees`, `targetOrdersCount`, `pointsPerRupee` defaulting to `10` => **`10 Points = ₹1 Real Cash`**, `rewardMode`: `random_range | order_percent | fixed`, `orderRewardPercent`, `fixedPointsPerCard`, `minPointsPerCard`, `maxPointsPerCard`, `minOrderValueRupees`, `minRedeemPoints`, `issueTrigger`, `unlockPolicy`).
+   - Added hard remaining-budget clamping, pre-scratch reward hiding (`points: null` while unscratched), per-card/per-user async lock + `find_one_and_update` double-scratch protection, exact paise math wallet conversion (`kind="loyalty-redemption"` in [wallet.py](backend-python/app/models/wallet.py) and [wallet_repositories.py](backend-python/app/db/wallet_repositories.py)), and `GET /api/loyalty/order-card/{order_id}`.
+   - Wired [order_repositories.py](backend-python/app/db/order_repositories.py) (`issue_order_scratch_card` on placement, `void_order_scratch_card` on cancellation) and [settlement_engine.py](backend-python/app/services/settlement_engine.py) (`handle_order_delivered` on completion to unlock COD pending points / issue post-delivery cards), plus extended [catalog.py](backend-python/app/models/catalog.py) & [catalog_repositories.py](backend-python/app/db/catalog_repositories.py).
+2. **Admin Panel Controls (`admin-frontend`):**
+   - Updated [finance-api.ts](admin-frontend/src/api/finance-api.ts) & [finance-engine.tsx](admin-frontend/src/routes/finance-engine.tsx) (`loyalty` tab) so Finance Admins control reward generation mode, order %, fixed points, min order ₹, min redeem points, points-per-rupee conversion rate, issue timing, and unlock/anti-fraud policy live.
+3. **Customer Scratch Card & Wallet Cash Converter (`customer-frontend`):**
+   - Added [loyalty-api.ts](customer-frontend/src/api/customer/loyalty-api.ts) and updated [offers-api.ts](customer-frontend/src/api/customer/offers-api.ts) & [wallet-api.ts](customer-frontend/src/api/customer/wallet-api.ts) fixing response field mismatches.
+   - Upgraded [ScratchCard.tsx](customer-frontend/src/components/rewards/ScratchCard.tsx) & [RedeemPointsModal.tsx](customer-frontend/src/components/rewards/RedeemPointsModal.tsx) with clean flat UI, zero pre-scratch leaks, and exact `10 pts = ₹1` conversion.
+   - Wired interactive scratch cards into [order-success.$orderId.tsx](customer-frontend/src/routes/order-success.$orderId.tsx), added Loyalty Points + 1-tap `Convert to Wallet Cash` card inside [wallet.tsx](customer-frontend/src/routes/wallet.tsx), and updated [offers.tsx](customer-frontend/src/routes/offers.tsx).
+4. **Tests, Builds & Production Deployment:**
+   - Added [test_loyalty_scratch_flow.py](backend-python/tests/test_loyalty_scratch_flow.py); ran `pytest tests/test_loyalty_scratch_flow.py tests/test_city_partner_isolation.py -v` (`4 passed in 5.18s`).
+   - Verified `customer-frontend` `tsc --noEmit` (0 errors) + Nitro build (`2175` modules) and `admin-frontend` Nitro build (`2726` modules).
+   - Deployed updated `quickpress-backend` Docker + `quickpress-admin` + `quickpress-customer` PM2 services on EC2 (`GET /api/loyalty/admin/config` verified live `HTTP 200`, `10 Points = ₹1 Real Cash`), and uploaded signed `apks/QuickPress-Customer.apk` (`19,609,894` bytes) to `https://withquickpress.com/apks/QuickPress-Customer.apk?v=loyalty1` (`HTTP/2 200`).
+
+---
+
 ## Session: December 11, 2026 (Part 165)
 
 ### Customer Checkout Pro UI/UX Redesign (`3045a66c`)
