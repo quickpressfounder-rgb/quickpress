@@ -1,5 +1,22 @@
 # QuickPress — Engineering Work History
 
+## Session: December 11, 2026 (Part 162)
+
+### Manual Location Refresh Lock & Strict City-Only Partner Isolation (`128f5ffd`)
+
+1. **Prevent Selected City Reset on Page Refresh ([location.ts](customer-frontend/src/api/customer/location.ts), [location-service.ts](customer-frontend/src/api/customer/services/location-service.ts), [location-verifier.ts](customer-frontend/src/api/customer/services/location-verifier.ts), [home-service.ts](customer-frontend/src/api/customer/services/home-service.ts), [useHomeData.ts](customer-frontend/src/hooks/useHomeData.ts), [location-search.tsx](customer-frontend/src/routes/location-search.tsx)):**
+   - Added `source?: "manual" | "gps" | "ip"` to `SavedLocation`. Updated `location-verifier.ts` (`verifySelectedLocation`) to call `changeLocation()` (syncing both `quickpress:location` and `CACHE_KEYS.location`) instead of `saveLocation()` alone.
+   - Guarded `triggerBackgroundRefinement()` and `fetchLocation({ forceRefresh: true })` so device GPS/IP fixes never overwrite a customer's manual location choice across refreshes or live socket reloads.
+   - Prioritized `readLocation()` over `CACHE_KEYS.location` in `initialSections()` and removed unscoped `CACHE_KEYS.partners` / `CACHE_KEYS.popular` fallbacks when switching cities so stale Kasganj cards cannot paint on another city.
+2. **Eliminate Cross-City Partner/Service Leakage & Fake Cards ([catalog_repositories.py](backend-python/app/db/catalog_repositories.py), [availability.py](backend-python/app/api/availability.py)):**
+   - Removed silent fallback to all registered partners in `CatalogRepository.partner_cards()` and `CatalogRepository.services()` when the requested city/area yields zero matches (`[]`), bumped Redis catalog cache namespace to `catalog:v2:*`, and added non-empty `city` guards.
+   - Removed synthetic partner card synthesis (`QuickPress Express Cleaners`) from `GET /api/customer/availability/check-location` so cities with zero real registered partners (e.g., Noida) strictly return `available: false, partnerCount: 0, partners: []` and route to `/services-unavailable`.
+3. **Verification & Deployment:**
+   - Added [test_city_partner_isolation.py](backend-python/tests/test_city_partner_isolation.py); ran `pytest tests/test_city_partner_isolation.py tests/test_unified_order_status_parity.py` (`3 passed in 9.69s`), `npx tsc --noEmit` (0 errors), and `NITRO_PRESET=node-server npm run build` (`vite v8.2.1`, 2174 modules).
+   - Deployed updated `quickpress-backend` (`128f5ffd`) on EC2 and `apks/QuickPress-Customer.apk` (`19,609,394` bytes) to `https://withquickpress.com/apks/QuickPress-Customer.apk` (`HTTP/2 200`).
+
+---
+
 ## Session: December 11, 2026 (Part 161)
 
 ### Authentic Blinkit-Style Live Order Tracking, Delivery Instructions & Quick Tip (`ac1ce0fc`)
