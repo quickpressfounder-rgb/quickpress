@@ -7977,3 +7977,17 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `npx tsc --noEmit` & `NITRO_PRESET=node-server npm run build` (`customer-frontend`): exited 0 (`✓ 2172 modules transformed`, `✓ built in 1.17s`), static `.output/public/index.html` (`19K`) captured & synced via `npx cap sync android` (`Sync finished in 0.811s`).
   - `./gradlew assembleRelease` (`customer-frontend/android`): `BUILD SUCCESSFUL in 37s`, signed APK copied to `apks/QuickPress-Customer.apk` (`19M`).
 - **Commit Hash:** `b3629a3e`
+
+### 2026-12-11 — Rider App Blinkit-Style Razorpay Auto-QR & Animated Confirmation Redirect
+- **Files Modified:**
+  - `backend-python/app/services/razorpay_client.py`: Added `create_dynamic_qr_code` (`POST /v1/payments/qr_codes` with automatic `/v1/payment_links` `upi_link` fallback), `fetch_qr_payments`, and `close_qr_code`.
+  - `backend-python/app/db/payment_repositories.py`: Added idempotent `mark_order_qr_paid` syncing `customer_orders` (`paymentStatus: "paid"`, `paymentMode: "razorpay_qr"`, `cashCollectedByRider: False`), `gateway_qr_codes`, `order_financials` (`PAID`, `razorpay_qr`), and emitting Socket.IO `order.payment_confirmed` across rider/order/customer/admin rooms.
+  - `backend-python/app/api/razorpay.py`: Extended `razorpay_webhook` to process `qr_code.credited`, `payment_link.paid`, and tagged doorstep `payment.captured` events with HMAC verification.
+  - `backend-python/app/api/rider.py`: Added `POST /api/rider/orders/{order_id}/razorpay-qr`, `GET /api/rider/orders/{order_id}/razorpay-qr/status`, non-prod-only `POST /api/rider/orders/{order_id}/razorpay-qr/simulate`, and updated `POST /api/rider/orders/{order_id}/collect-cash` to guard against duplicate digital/cash charges (`409 Conflict`) and close active QRs on cash switch.
+  - `rider-frontend/src/api/rider/rider-orders-api.ts` & `rider-frontend/src/components/orders/DoorstepRazorpayQrCard.tsx` & `rider-frontend/src/components/dashboard/GoToPickupHUD.tsx`: Created Senior Designer V2 zero-touch Razorpay QR component (`qrcode` local rendering, L-corner viewfinder, concentric emerald celebration animation, and `2.2s` animated progress bar auto-redirecting straight onto Delivery OTP) and wired Socket.IO + 2s silent background auto-polling across doorstep & post-OTP payment overlays.
+  - `backend-python/tests/test_rider_razorpay_qr_flow.py`: Added integration suite covering QR idempotency, unauthorized 403 isolation, webhook HMAC rejection/confirmation, `409` duplicate cash guard, zero `floatingCash` mutation on digital pay, and cash close fallback.
+- **Verification:**
+  - `pytest tests/test_rider_razorpay_qr_flow.py -v`: `2 passed in 11.47s` (plus `6 passed` in `test_order_resilience_matrix.py`).
+  - `NITRO_PRESET=node-server npm run build` (`rider-frontend`): exited 0 (`✓ 2152 modules transformed`, `✓ built in 2.01s`).
+  - `./gradlew assembleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 16s`, signed APK copied to `apks/QuickPress-Captain.apk` (`18M`).
+- **Commit Hash:** `ccc036a9`
