@@ -1,5 +1,5 @@
 import React from "react";
-import { Zap, Check } from "lucide-react";
+import { Check, Clock } from "lucide-react";
 
 interface CheckoutSlotPickerProps {
   isExpressActive: boolean;
@@ -19,74 +19,69 @@ export function CheckoutSlotPicker({
   }
 
   return (
-    <section aria-label="Express Pickup Upgrade" className="space-y-2">
-      <div className="flex items-center justify-between px-1">
-        <h2 className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
+    <section aria-label="Express Pickup Upgrade" className="space-y-1.5">
+      <div className="flex items-center justify-between px-0.5">
+        <h2 className="text-xs font-semibold text-slate-600 tracking-tight">
           Pickup Speed
         </h2>
-        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
-          Doorstep Pickup
-        </span>
       </div>
 
-      {/* Express 15-Minute Pickup Toggle Card */}
-      <div
-        role="button"
-        tabIndex={0}
+      {/* Single Clean 15-Min Express Toggle Card */}
+      <button
+        type="button"
         aria-pressed={isExpressActive}
         onClick={() => onToggleExpress(!isExpressActive)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onToggleExpress(!isExpressActive);
-          }
-        }}
-        className={`relative rounded-2xl p-3.5 border transition-all cursor-pointer select-none text-left ${
+        className={`w-full rounded-2xl px-4 py-3.5 border transition-colors cursor-pointer text-left flex items-center justify-between gap-3 ${
           isExpressActive
-            ? "bg-white border-[#0c831f] shadow-xs ring-1 ring-[#0c831f]"
-            : "bg-white border-zinc-200/80 hover:border-zinc-300"
+            ? "bg-emerald-50 border-[#0c831f]"
+            : "bg-white border-slate-200 hover:border-slate-300"
         }`}
       >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={`flex size-8 shrink-0 items-center justify-center rounded-xl border transition-colors ${
-                isExpressActive
-                  ? "bg-[#0c831f] text-white border-[#0c831f]"
-                  : "bg-amber-50 text-amber-700 border-amber-100"
-              }`}
-            >
-              <Zap className="size-4 fill-current stroke-[1.5]" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs font-black text-zinc-950">15-Min Express</p>
-                <span className="bg-amber-100 text-amber-900 text-[9px] font-black px-1.5 py-0.5 rounded">
-                  Fastest
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-500 font-medium truncate">
-                {isExpressActive
-                  ? "Priority Captain Dispatch selected"
-                  : "Tap to upgrade for Priority Captain Dispatch"}
-              </p>
-            </div>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`flex size-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+              isExpressActive
+                ? "bg-[#0c831f] text-white"
+                : "bg-slate-100 text-slate-900"
+            }`}
+          >
+            <Clock className="size-4 stroke-[2]" />
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-[11px] font-black text-zinc-900 font-mono">+₹{expressFee}</span>
-            <div
-              className={`size-4.5 rounded-full flex items-center justify-center border transition-colors ${
-                isExpressActive
-                  ? "bg-[#0c831f] border-[#0c831f] text-white"
-                  : "border-zinc-300 bg-white"
+          <div className="min-w-0">
+            <p
+              className={`text-[13.5px] font-bold tracking-tight ${
+                isExpressActive ? "text-emerald-950" : "text-slate-900"
               }`}
             >
-              {isExpressActive && <Check className="size-2.5 stroke-[3]" />}
-            </div>
+              15-Min Express
+            </p>
+            <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
+              {isExpressActive
+                ? "Priority captain dispatch selected"
+                : "Tap to add priority captain dispatch"}
+            </p>
           </div>
         </div>
-      </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <span
+            className={`text-[13px] font-bold tabular-nums ${
+              isExpressActive ? "text-[#0c831f]" : "text-slate-900"
+            }`}
+          >
+            +₹{expressFee}
+          </span>
+          <div
+            className={`size-5 rounded-full flex items-center justify-center border transition-colors ${
+              isExpressActive
+                ? "bg-[#0c831f] border-[#0c831f] text-white"
+                : "border-slate-300 bg-white"
+            }`}
+          >
+            {isExpressActive && <Check className="size-3 stroke-[3]" />}
+          </div>
+        </div>
+      </button>
     </section>
   );
 }

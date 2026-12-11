@@ -663,22 +663,22 @@ export function CheckoutPage() {
   if (cart.lines.length === 0) {
     if (placingOrder || isPlacingOrderRef.current) {
       return (
-        <main className="min-h-screen bg-white text-zinc-900 font-sans flex items-center justify-center p-4">
+        <main className="min-h-screen bg-[#f7f8fa] text-slate-950 font-sans flex items-center justify-center p-4">
           <div className="flex flex-col items-center justify-center text-center space-y-3">
-            <div className="flex size-14 items-center justify-center rounded-2xl bg-emerald-50 text-[#0c831f] border border-emerald-100">
-              <CheckCircle2 className="size-8 text-[#0c831f]" />
+            <div className="flex size-14 items-center justify-center rounded-full bg-emerald-50 text-[#0c831f] border border-emerald-200">
+              <CheckCircle2 className="size-7 text-[#0c831f] stroke-[2]" />
             </div>
-            <h2 className="text-base font-black text-zinc-900">Order Confirmed!</h2>
-            <p className="text-xs font-semibold text-zinc-500">Redirecting to order confirmation screen...</p>
-            <Loader2 className="size-5 animate-spin text-[#0c831f] mt-1" />
+            <h2 className="text-base font-bold text-slate-900">Order Confirmed</h2>
+            <p className="text-xs font-medium text-slate-500">Redirecting to order confirmation...</p>
+            <Loader2 className="size-4 animate-spin text-[#0c831f] mt-1" />
           </div>
         </main>
       );
     }
     return (
-      <main className="min-h-screen bg-white text-zinc-950 font-sans pb-12">
+      <main className="min-h-screen bg-[#f7f8fa] text-slate-950 font-sans pb-12">
         <div className="mx-auto max-w-md">
-          <header className="sticky top-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-3 px-4 pb-3 pt-[max(0.75rem,calc(env(safe-area-inset-top,0px)+0.5rem))] bg-white border-b border-zinc-200/80 shadow-2xs">
+          <header className="sticky top-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-3 px-4 pb-3.5 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] bg-white/95 backdrop-blur-md border-b border-slate-200">
             <button
               type="button"
               aria-label="Go to Home"
@@ -689,28 +689,30 @@ export function CheckoutPage() {
                   navigate({ to: "/home" });
                 }
               }}
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-800 transition-colors hover:bg-zinc-200 active:scale-95 cursor-pointer"
+              className="flex size-8.5 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-900 transition-colors hover:bg-slate-50 active:scale-95 cursor-pointer"
             >
-              <ArrowLeft className="size-4.5" />
+              <ArrowLeft className="size-4 stroke-[2.2]" />
             </button>
-            <h1 className="min-w-0 flex-1 truncate text-center text-sm font-black tracking-tight text-zinc-950">Checkout</h1>
-            <span className="size-9 shrink-0" />
+            <h1 className="min-w-0 flex-1 truncate text-center text-base font-bold tracking-tight text-slate-900">
+              Checkout
+            </h1>
+            <span className="size-8.5 shrink-0" />
           </header>
 
           <div className="flex flex-col items-center justify-center pt-24 pb-16 px-4 text-center">
-            <div className="flex size-18 items-center justify-center rounded-3xl bg-emerald-50 text-[#0c831f] border border-emerald-150 mb-4">
-              <ShoppingBag className="size-9 stroke-[1.8]" />
+            <div className="flex size-16 items-center justify-center rounded-full bg-slate-100 text-slate-700 border border-slate-200 mb-4">
+              <ShoppingBag className="size-7 stroke-[1.75]" />
             </div>
-            <h2 className="text-lg font-black text-zinc-950">Your laundry cart is empty</h2>
-            <p className="text-xs text-zinc-500 max-w-xs mt-1 leading-relaxed">
-              Explore our laundry and garment care services to place a doorstep pickup order.
+            <h2 className="text-base font-bold text-slate-900 tracking-tight">Your laundry bag is empty</h2>
+            <p className="text-xs text-slate-500 max-w-xs mt-1 leading-relaxed">
+              Add laundry or dry-cleaning services to schedule a doorstep pickup.
             </p>
             <button
               type="button"
               onClick={() => navigate({ to: "/home" })}
-              className="mt-6 flex h-11 items-center justify-center rounded-xl bg-[#0c831f] hover:bg-emerald-800 px-6 text-xs font-black text-white shadow-xs active:scale-98 transition-all cursor-pointer"
+              className="mt-6 flex h-11 items-center justify-center rounded-xl bg-[#0c831f] hover:bg-[#096b18] px-6 text-sm font-bold text-white active:scale-98 transition-all cursor-pointer"
             >
-              Explore Services
+              Browse Services
             </button>
           </div>
         </div>
@@ -718,11 +720,13 @@ export function CheckoutPage() {
     );
   }
 
+  const totalCartQty = cart.lines.reduce((sum, item) => sum + item.qty, 0);
+
   return (
-    <main className="min-h-screen bg-[#fafafa] text-zinc-950 font-sans pb-36">
-      {/* Sticky Clean Header — Senior Designer Minimalist Polish */}
-      <header className="sticky top-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-3 px-4 pb-3 pt-[max(0.75rem,calc(env(safe-area-inset-top,0px)+0.5rem))] bg-white/95 backdrop-blur-md border-b border-zinc-200/80 shadow-2xs">
-        <div className="flex items-center gap-3">
+    <main className="min-h-screen bg-[#f7f8fa] text-slate-950 font-sans pb-36">
+      {/* Sticky Clean Header */}
+      <header className="sticky top-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-3 px-4 pb-3.5 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] bg-white/95 backdrop-blur-md border-b border-slate-200">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             aria-label="Go back"
@@ -733,19 +737,24 @@ export function CheckoutPage() {
                 navigate({ to: "/home" });
               }
             }}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-800 transition-colors hover:bg-zinc-200 active:scale-95 cursor-pointer"
+            className="flex size-8.5 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-900 transition-colors hover:bg-slate-50 active:scale-95 cursor-pointer"
           >
-            <ArrowLeft className="size-4.5 stroke-[2.2]" />
+            <ArrowLeft className="size-4 stroke-[2.2]" />
           </button>
-          <div>
-            <h1 className="text-sm font-black text-zinc-950 tracking-tight">Checkout</h1>
-            <p className="text-[10px] text-zinc-500 font-medium">QuickPress Doorstep Service</p>
+          <div className="min-w-0">
+            <h1 className="text-base font-bold text-slate-900 tracking-tight leading-tight">Checkout</h1>
+            <p className="text-xs text-slate-500 font-medium truncate">
+              {isExpressActive ? "15-min priority pickup selected" : "Doorstep pickup in 45–60 mins"}
+            </p>
           </div>
         </div>
+        <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#0c831f] tabular-nums">
+          {totalCartQty} {totalCartQty === 1 ? "item" : "items"}
+        </span>
       </header>
 
       {/* Main Form Body */}
-      <div className="mx-auto max-w-md px-4 pt-3.5 space-y-4">
+      <div className="mx-auto max-w-md px-3.5 pt-3.5 space-y-3">
         {/* 1. Address & Contact Pill */}
         <CheckoutAddressCard
           selectedPickup={selectedPickup ?? null}
@@ -904,70 +913,70 @@ export function CheckoutPage() {
       {/* Fabric Care & Loss Liability Policy Modal */}
       {showFabricPolicyModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 cursor-pointer"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4 cursor-pointer"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowFabricPolicyModal(false);
           }}
         >
-          <div className="w-full max-w-md bg-white rounded-3xl p-5 space-y-4 shadow-2xl animate-in zoom-in-95 duration-200 cursor-default border border-zinc-150">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+          <div className="w-full max-w-md bg-white rounded-2xl p-5 space-y-4 shadow-xl animate-in zoom-in-95 duration-200 cursor-default border border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="size-5 text-[#0c831f]" />
-                <h2 className="text-sm font-black text-zinc-900">Garment Care &amp; Loss Policy</h2>
+                <ShieldCheck className="size-4.5 text-[#0c831f] stroke-[2]" />
+                <h2 className="text-sm font-bold text-slate-900">Garment Care &amp; Loss Policy</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setShowFabricPolicyModal(false)}
-                className="flex size-7 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 hover:text-zinc-800 hover:bg-zinc-200 transition-colors cursor-pointer"
+                className="flex size-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
               >
                 <X className="size-4" />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs text-zinc-600 max-h-80 overflow-y-auto pr-1">
-              <div className="p-3 bg-emerald-50 rounded-2xl border border-emerald-100 space-y-1">
-                <p className="font-black text-emerald-950 text-xs">1. 100% Eco-Safe Cleaning Protocol</p>
-                <p className="text-[11px] text-emerald-800 leading-relaxed">
+            <div className="space-y-2.5 text-xs text-slate-600 max-h-80 overflow-y-auto pr-1">
+              <div className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-200/80 space-y-1">
+                <p className="font-bold text-slate-900 text-xs">1. 100% Eco-Safe Cleaning Protocol</p>
+                <p className="text-[11.5px] text-slate-600 leading-relaxed">
                   All garments are processed using European hydrocarbon dry-cleaning solvents and RO-softened water with zero harmful perchloroethylene.
                 </p>
               </div>
 
-              <div className="p-3 bg-amber-50 rounded-2xl border border-amber-100 space-y-1">
-                <p className="font-black text-amber-950 text-xs">2. Pre-Existing Defects &amp; Stains</p>
-                <p className="text-[11px] text-amber-800 leading-relaxed">
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+                <p className="font-bold text-slate-900 text-xs">2. Pre-Existing Defects &amp; Stains</p>
+                <p className="text-[11.5px] text-slate-600 leading-relaxed">
                   Pre-existing tears, holes, frayed stitching, or deep chemical stains cannot be reversed. Our delivery captain captures photos at doorstep intake for mutual transparency.
                 </p>
               </div>
 
-              <div className="p-3 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-1">
-                <p className="font-black text-zinc-900 text-xs">3. Antique Zari &amp; Color Fastness</p>
-                <p className="text-[11px] text-zinc-600 leading-relaxed">
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+                <p className="font-bold text-slate-900 text-xs">3. Antique Zari &amp; Color Fastness</p>
+                <p className="text-[11.5px] text-slate-600 leading-relaxed">
                   Hand-dyed artisanal silks or antique metallic embroideries without manufacturer wash-care tags are treated with maximum delicacy but carry inherent natural bleed risks.
                 </p>
               </div>
 
-              <div className="p-3 bg-zinc-50 rounded-2xl border border-zinc-200 space-y-1">
-                <p className="font-black text-zinc-900 text-xs">4. Maximum Liability Protection</p>
-                <p className="text-[11px] text-zinc-600 leading-relaxed">
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+                <p className="font-bold text-slate-900 text-xs">4. Maximum Liability Protection</p>
+                <p className="text-[11.5px] text-slate-600 leading-relaxed">
                   In the rare event of verified physical loss or terminal damage caused solely during processing, reimbursement is capped up to 10x the processing charge or actual garment depreciated value as per platform terms.
                 </p>
               </div>
             </div>
 
-            <div className="pt-1 pb-1 text-center">
+            <div className="pt-0.5 text-center">
               <Link
                 to="/legal/$docSlug"
                 params={{ docSlug: "garment-care-policy" }}
-                className="text-[11px] font-bold text-[#0c831f] hover:underline inline-block"
+                className="text-xs font-semibold text-[#0c831f] hover:underline inline-block"
               >
-                Read Official Garment Care &amp; Loss Liability Policy &rarr;
+                Read Official Garment Care Policy &rarr;
               </Link>
             </div>
 
             <button
               type="button"
               onClick={() => setShowFabricPolicyModal(false)}
-              className="w-full py-3 rounded-2xl bg-[#0c831f] hover:bg-[#0a701a] text-white font-black text-xs shadow-md active:scale-98 transition-all cursor-pointer"
+              className="w-full h-11 rounded-xl bg-[#0c831f] hover:bg-[#096b18] text-white font-bold text-sm active:scale-98 transition-all cursor-pointer"
             >
               I Understand &amp; Agree
             </button>
@@ -995,18 +1004,18 @@ function AddressPickerModal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-4 cursor-pointer animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4 cursor-pointer animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md bg-white rounded-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200 cursor-default border border-zinc-150">
-        <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-          <h2 className="text-sm font-black text-zinc-900">{title}</h2>
+      <div className="w-full max-w-md bg-white rounded-2xl p-5 space-y-4 shadow-xl animate-in slide-in-from-bottom duration-200 cursor-default border border-slate-200">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h2 className="text-sm font-bold text-slate-900">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex size-7 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 hover:text-zinc-800 transition-colors cursor-pointer"
+            className="flex size-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
           >
             <X className="size-4" />
           </button>
@@ -1014,14 +1023,14 @@ function AddressPickerModal({
 
         {addresses.length === 0 ? (
           <div className="py-6 text-center space-y-3">
-            <p className="text-xs font-bold text-zinc-600">No saved addresses found.</p>
+            <p className="text-xs font-semibold text-slate-600">No saved addresses found.</p>
             {onAddNew ? (
               <button
                 type="button"
                 onClick={onAddNew}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0c831f] hover:bg-emerald-800 px-4 py-2 text-xs font-black text-white active:scale-95 cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0c831f] hover:bg-[#096b18] px-4 py-2 text-xs font-bold text-white active:scale-95 cursor-pointer"
               >
-                <Plus className="size-3.5 stroke-[3]" />
+                <Plus className="size-3.5 stroke-[2.5]" />
                 <span>Add New Address</span>
               </button>
             ) : null}
@@ -1041,16 +1050,16 @@ function AddressPickerModal({
                   }
                 }}
                 onClick={() => onSelect(addr.id)}
-                className={`p-3 rounded-2xl border flex items-start justify-between cursor-pointer transition-colors outline-none ${
+                className={`p-3 rounded-xl border flex items-start justify-between cursor-pointer transition-colors outline-none ${
                   addr.id === selectedId
-                    ? "border-[#0c831f] bg-emerald-50/40 shadow-2xs"
-                    : "border-zinc-200 hover:bg-zinc-50"
+                    ? "border-[#0c831f] bg-emerald-50/70"
+                    : "border-slate-200 hover:bg-slate-50"
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-black text-zinc-900">{addr.label}</p>
-                  <p className="text-xs text-zinc-600 truncate">{addr.line}</p>
-                  <p className="text-[11px] text-zinc-400">{addr.city}</p>
+                  <p className="text-xs font-bold text-slate-900">{addr.label}</p>
+                  <p className="text-xs text-slate-600 truncate mt-0.5">{addr.line}</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{addr.city}</p>
                 </div>
                 {addr.id === selectedId ? (
                   <CheckCircle2 className="size-4 text-[#0c831f] shrink-0 mt-0.5" />
@@ -1061,13 +1070,13 @@ function AddressPickerModal({
         )}
 
         {addresses.length > 0 && onAddNew ? (
-          <div className="pt-2 border-t border-zinc-100">
+          <div className="pt-2 border-t border-slate-100">
             <button
               type="button"
               onClick={onAddNew}
-              className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-dashed border-zinc-300 text-xs font-bold text-[#0c831f] hover:bg-emerald-50 active:scale-98 transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#0c831f] hover:bg-emerald-50/60 active:scale-98 transition-colors cursor-pointer"
             >
-              <Plus className="size-3.5 stroke-[3]" />
+              <Plus className="size-3.5 stroke-[2.5]" />
               <span>Add Another Address</span>
             </button>
           </div>

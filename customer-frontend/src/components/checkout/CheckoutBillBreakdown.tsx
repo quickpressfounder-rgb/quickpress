@@ -1,5 +1,5 @@
 import React from "react";
-import { CloudRain, Crown, ShieldCheck, Sparkles, Zap, ChevronRight } from "lucide-react";
+import { ChevronRight, ShieldCheck } from "lucide-react";
 
 interface CheckoutBillBreakdownProps {
   itemsSubtotal: number;
@@ -50,173 +50,152 @@ export function CheckoutBillBreakdown({
   savings,
   onOpenPolicyModal,
 }: CheckoutBillBreakdownProps) {
+  const combinedFee = handlingFee + packagingFee + platformFee;
+
   return (
-    <section aria-label="Bill Breakdown" className="space-y-3">
-      <div className="flex items-center justify-between px-1">
-        <h2 className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-          Bill Details
+    <section aria-label="Bill Breakdown" className="space-y-2.5">
+      <div className="px-0.5">
+        <h2 className="text-xs font-semibold text-slate-600 tracking-tight">
+          Bill Summary
         </h2>
       </div>
 
-      <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 shadow-2xs space-y-3">
-        <div className="space-y-2 text-xs font-medium text-zinc-600">
-          {/* Items Subtotal */}
+      {/* Tabular Bill Ledger Card */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="px-4 py-3.5 space-y-2.5 text-[13px] text-slate-600">
+          {/* Items Total */}
           <div className="flex justify-between items-center">
             <span>Items Total</span>
-            <span className="font-bold text-zinc-950 tabular-nums font-mono">₹{itemsSubtotal}</span>
+            <span className="font-semibold text-slate-900 tabular-nums">₹{itemsSubtotal}</span>
           </div>
 
-          {/* Delivery Partner Fee */}
+          {/* Delivery Fee */}
           <div className="flex justify-between items-center">
-            <span>Delivery Partner Fee</span>
-            <div className="flex items-center gap-1.5 font-mono">
+            <span>Delivery Fee</span>
+            <div className="flex items-center gap-1.5 tabular-nums">
               {isFreeDelivery ? (
                 <>
-                  <span className="text-[10px] line-through text-zinc-400">₹{baseDeliveryFee}</span>
-                  <span className="font-black text-[#0c831f] text-[10.5px] uppercase">FREE</span>
+                  <span className="text-xs line-through text-slate-400">₹{baseDeliveryFee}</span>
+                  <span className="font-bold text-[#0c831f]">FREE</span>
                 </>
               ) : (
-                <span className="font-bold text-zinc-950 tabular-nums">₹{deliveryFee}</span>
+                <span className="font-semibold text-slate-900">₹{deliveryFee}</span>
               )}
             </div>
           </div>
 
-          {/* Handling Fee */}
-          {handlingFee > 0 && (
+          {/* Handling, Packaging & Platform Fee */}
+          {combinedFee > 0 && (
             <div className="flex justify-between items-center">
-              <span>Handling Fee</span>
-              <span className="font-bold text-zinc-950 tabular-nums font-mono">₹{handlingFee}</span>
-            </div>
-          )}
-
-          {/* Packaging Fee */}
-          {packagingFee > 0 && (
-            <div className="flex justify-between items-center">
-              <span>Eco-Packaging &amp; Protection</span>
-              <span className="font-bold text-zinc-950 tabular-nums font-mono">₹{packagingFee}</span>
-            </div>
-          )}
-
-          {/* Platform Convenience Fee */}
-          <div className="flex justify-between items-center">
-            <span>Platform Convenience Fee</span>
-            <span className="font-bold text-zinc-950 tabular-nums font-mono">₹{platformFee}</span>
-          </div>
-
-          {/* Rain / High Demand Surge */}
-          {isSurgeActive && (
-            <div className="flex justify-between items-center text-xs p-2 rounded-xl bg-amber-50/60 border border-amber-100 text-amber-950">
-              <span className="flex items-center gap-1.5 font-medium">
-                <CloudRain className="size-3.5 text-amber-700" />
-                <span>{surgeReason}</span>
-                {isSurgeWaived && (
-                  <span className="bg-emerald-100 text-[#0c831f] text-[9px] px-1.5 py-0.2 rounded font-black tracking-wide">
-                    VIP WAIVED
-                  </span>
-                )}
+              <span>
+                {packagingFee > 0
+                  ? "Handling, Packaging & Platform Fee"
+                  : handlingFee > 0 && platformFee > 0
+                  ? "Handling & Platform Fee"
+                  : handlingFee > 0
+                  ? "Handling Fee"
+                  : "Platform Fee"}
               </span>
-              <div className="flex items-center gap-1.5 font-bold font-mono">
+              <span className="font-semibold text-slate-900 tabular-nums">₹{combinedFee}</span>
+            </div>
+          )}
+
+          {/* Express Pickup */}
+          {isExpressActive && (
+            <div className="flex justify-between items-center">
+              <span>15-Min Priority Pickup</span>
+              <span className="font-semibold text-slate-900 tabular-nums">+₹{expressFee}</span>
+            </div>
+          )}
+
+          {/* Surge Fee */}
+          {isSurgeActive && (
+            <div className="flex justify-between items-center">
+              <span className="truncate pr-2">
+                {surgeReason}
+                {isSurgeWaived ? " (Club Waived)" : ""}
+              </span>
+              <div className="flex items-center gap-1.5 tabular-nums shrink-0">
                 {isSurgeWaived ? (
                   <>
-                    <span className="text-[10px] line-through text-zinc-400">₹{surgeBaseAmount}</span>
-                    <span className="font-black text-[#0c831f] text-[10px]">FREE</span>
+                    <span className="text-xs line-through text-slate-400">₹{surgeBaseAmount}</span>
+                    <span className="font-bold text-[#0c831f]">FREE</span>
                   </>
                 ) : (
-                  <span className="text-amber-800">+₹{surgeFee}</span>
+                  <span className="font-semibold text-slate-900">+₹{surgeFee}</span>
                 )}
               </div>
             </div>
           )}
 
-          {/* Express Speed Upgrade */}
-          {isExpressActive && (
-            <div className="flex justify-between items-center text-xs p-2 rounded-xl bg-emerald-50/60 border border-emerald-100 text-emerald-950">
-              <span className="flex items-center gap-1.5 font-medium">
-                <Zap className="size-3.5 text-[#0c831f] fill-[#0c831f]" />
-                <span>15-Min Priority Pickup</span>
-              </span>
-              <span className="font-black text-[#0c831f] font-mono">+₹{expressFee}</span>
-            </div>
-          )}
-
-          {/* VIP Member Discount */}
-          {memberDiscount > 0 && (
-            <div className="flex justify-between items-center text-[#0c831f] font-semibold">
-              <span className="flex items-center gap-1">
-                <Crown className="size-3" /> QuickPress Club (10% Off)
-              </span>
-              <span className="font-mono">-₹{memberDiscount}</span>
-            </div>
-          )}
-
           {/* Club Pass Subscription */}
           {clubAddon && (
-            <div className="flex justify-between items-center text-amber-900 font-semibold">
-              <span className="flex items-center gap-1">
-                <Sparkles className="size-3 text-amber-600" /> QuickPress Club Pass (3 Mo)
-              </span>
-              <span className="font-mono">₹99</span>
+            <div className="flex justify-between items-center">
+              <span>QuickPress Club Pass (3 Mo)</span>
+              <span className="font-semibold text-slate-900 tabular-nums">₹99</span>
+            </div>
+          )}
+
+          {/* Club Member Discount */}
+          {memberDiscount > 0 && (
+            <div className="flex justify-between items-center text-[#0c831f]">
+              <span>Club Member Discount (10%)</span>
+              <span className="font-bold tabular-nums">-₹{memberDiscount}</span>
+            </div>
+          )}
+
+          {/* Coupon Discount */}
+          {couponDiscount > 0 && (
+            <div className="flex justify-between items-center text-[#0c831f]">
+              <span>Coupon ({appliedCoupon || "DISCOUNT"})</span>
+              <span className="font-bold tabular-nums">-₹{couponDiscount}</span>
             </div>
           )}
 
           {/* GST & Taxes */}
           <div className="flex justify-between items-center">
-            <span>GST &amp; Government Taxes (5% Laundry + 18% Platform)</span>
-            <span className="font-bold text-zinc-950 tabular-nums font-mono">₹{gst}</span>
+            <span>GST &amp; Taxes</span>
+            <span className="font-semibold text-slate-900 tabular-nums">₹{gst}</span>
           </div>
 
-          {/* Coupon Discount */}
-          {couponDiscount > 0 && (
-            <div className="flex justify-between items-center text-[#0c831f] font-bold">
-              <span>Coupon Savings ({appliedCoupon || "DISCOUNT"})</span>
-              <span className="font-mono">-₹{couponDiscount}</span>
-            </div>
-          )}
-
-          {/* Grand Total Divider */}
-          <div className="border-t border-zinc-150 pt-2.5 mt-2 flex justify-between items-center">
+          {/* Grand Total Row */}
+          <div className="pt-3 mt-1 border-t border-slate-200 flex justify-between items-baseline">
             <div>
-              <p className="text-xs font-black uppercase tracking-wider text-zinc-900">Grand Total</p>
-              <p className="text-[10px] text-zinc-400 font-normal">Inclusive of all taxes &amp; fees</p>
+              <p className="text-sm font-bold text-slate-900">To Pay</p>
+              <p className="text-[11px] text-slate-500">Inclusive of all taxes</p>
             </div>
-            <span className="text-lg font-black text-zinc-950 tabular-nums font-mono">
+            <span className="text-[17px] font-extrabold text-slate-900 tabular-nums">
               ₹{grandTotal}
             </span>
           </div>
         </div>
 
-        {/* Savings Pill */}
+        {/* Mint Savings Footer Strip (Zero Emoji) */}
         {savings > 0 && (
-          <div className="rounded-xl bg-emerald-50 p-2.5 text-center text-xs font-black text-[#0c831f] border border-emerald-100 flex items-center justify-center gap-1">
-            <span>🎉 Total Savings on this order:</span>
-            <span className="font-mono">₹{savings}</span>
+          <div className="bg-emerald-50 border-t border-emerald-200 px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-emerald-900">
+            <span>Total savings on this order</span>
+            <span className="tabular-nums font-bold">₹{savings}</span>
           </div>
         )}
       </div>
 
-      {/* 100% Safe Care Guarantee Seal (Clean White Card, Crisp Green Icon, Zero 3D) */}
-      <div className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#0c831f] border border-emerald-100/80">
-            <ShieldCheck className="size-4 stroke-[2.2]" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-black text-zinc-950">100% Garment Care Guarantee</p>
-            <p className="text-[11px] text-zinc-500 font-medium truncate">
-              RO softened water • Zero toxic perchloroethylene • Doorstep defect tag
-            </p>
-          </div>
+      {/* Compact Garment Care Guarantee Link Row */}
+      <button
+        type="button"
+        onClick={onOpenPolicyModal}
+        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <ShieldCheck className="size-4 shrink-0 text-[#0c831f] stroke-[2]" />
+          <span className="text-xs font-medium text-slate-600 truncate">
+            100% Garment Care Guarantee
+          </span>
         </div>
-        <button
-          type="button"
-          onClick={onOpenPolicyModal}
-          className="text-xs font-bold text-[#0c831f] hover:underline cursor-pointer flex items-center gap-0.5 shrink-0"
-        >
-          <span>Policy</span>
-          <ChevronRight className="size-3 stroke-[2.5]" />
-        </button>
-      </div>
+        <span className="text-xs font-semibold text-[#0c831f] flex items-center gap-0.5 shrink-0">
+          <span>Read policy</span>
+          <ChevronRight className="size-3.5 stroke-[2]" />
+        </span>
+      </button>
     </section>
   );
 }
-
