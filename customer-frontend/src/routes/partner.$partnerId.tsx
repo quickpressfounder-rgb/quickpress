@@ -30,10 +30,8 @@ import { ZomatoRatingBadge } from "@/components/common/ZomatoRatingBadge";
 import { CartPopup } from "@/components/cart/CartPopup";
 import { useCart } from "@/hooks/useCart";
 import { toast } from "sonner";
-import {
-  fetchFavouritePartners,
-  toggleFavouritePartner,
-} from "@/api/customer/favourites-api";
+import { fetchFavouritePartners, toggleFavouritePartner } from "@/api/customer/favourites-api";
+import { DEFAULT_CATEGORIES } from "@/api/customer/services/category-service";
 import {
   fetchPartnerDetail,
   invalidatePartnerDetail,
@@ -291,13 +289,50 @@ function PartnerDetailScreen() {
     return unsub;
   }, [partnerId]);
 
-  // Auto-scroll to highlighted service when opened from home screen popular services
+  const isServiceMatch = useCallback(
+    (service: PartnerService, needleRaw?: string) => {
+      if (!needleRaw) return false;
+      const resolvedCat = DEFAULT_CATEGORIES.find(
+        (c) => c.id.toLowerCase() === needleRaw.toLowerCase().trim(),
+      );
+      const needle = (resolvedCat?.title ?? needleRaw).toLowerCase().trim();
+      const sName = service.name.toLowerCase();
+      const sDesc = (service.description || "").toLowerCase();
+      if (
+        service.id === needleRaw ||
+        sName.includes(needle) ||
+        needle.includes(sName)
+      ) {
+        return true;
+      }
+      const tokens = needle
+        .split(/[\s&,/+-]+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 3 && t !== "cleaning" && t !== "service" && t !== "services");
+      if (tokens.length > 0 && tokens.every((tk) => sName.includes(tk) || sDesc.includes(tk))) {
+        return true;
+      }
+      return false;
+    },
+    [],
+  );
+
+  const sortedServices = useMemo(() => {
+    if (!data?.services) return [];
+    if (!highlightService) return data.services;
+    const matched: PartnerService[] = [];
+    const rest: PartnerService[] = [];
+    for (const s of data.services) {
+      if (isServiceMatch(s, highlightService)) matched.push(s);
+      else rest.push(s);
+    }
+    return [...matched, ...rest];
+  }, [data?.services, highlightService, isServiceMatch]);
+
+  // Auto-scroll to highlighted service when opened from home screen popular services or category listing
   useEffect(() => {
-    if (!data?.services || !highlightService) return;
-    const needle = highlightService.toLowerCase().trim();
-    const matched = data.services.find(
-      (s) => s.id === highlightService || s.name.toLowerCase().includes(needle) || needle.includes(s.name.toLowerCase())
-    );
+    if (!sortedServices.length || !highlightService) return;
+    const matched = sortedServices.find((s) => isServiceMatch(s, highlightService));
     if (matched) {
       window.setTimeout(() => {
         const el = document.getElementById(`service-card-${matched.id}`);
@@ -306,7 +341,7 @@ function PartnerDetailScreen() {
         }
       }, 350);
     }
-  }, [data?.services, highlightService]);
+  }, [sortedServices, highlightService, isServiceMatch]);
 
   // Initialize quantities from active cart state
   useEffect(() => {
@@ -611,13 +646,9 @@ function PartnerDetailScreen() {
                 <SectionHeading title="Available services" />
 
                 <div className="stagger-children mt-4 space-y-3">
-                  {data.services.map((service, index) => {
+                  {sortedServices.map((service, index) => {
                     const qty = quantities[service.id] ?? 0;
-                    const isHighlighted =
-                      highlightService &&
-                      (service.id === highlightService ||
-                        service.name.toLowerCase().includes(highlightService.toLowerCase().trim()) ||
-                        highlightService.toLowerCase().trim().includes(service.name.toLowerCase()));
+                    const isHighlighted = isServiceMatch(service, highlightService);
                     return (
                       <div
                         id={`service-card-${service.id}`}

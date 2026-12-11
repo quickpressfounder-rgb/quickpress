@@ -12,21 +12,23 @@ import {
   HelpCircle,
   Loader2,
   MapPin,
+  Maximize2,
   MessageCircle,
+  Minimize2,
   Navigation,
   Package,
   Phone,
   Receipt,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Star,
   Truck,
+  X,
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { OrderReviewModal } from "@/components/orders/OrderReviewModal";
+import { fetchBanners, type Banner } from "@/api/customer/services/banner-service";
 import { ZomatoRatingBadge } from "@/components/common/ZomatoRatingBadge";
 import { useCustomerOrderRealtime } from "@/shared/hooks/use-customer-realtime";
 import { GoogleMapView, type MapPoint } from "@/shared/ui/google-map";
@@ -238,7 +240,9 @@ function TrackOrderScreen() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState<string>(CANCEL_REASONS[0]);
   const [cancelling, setCancelling] = useState(false);
-  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [mapViewMode, setMapViewMode] = useState<"default" | "expanded" | "minimized">("default");
+  const [trackingBanners, setTrackingBanners] = useState<Banner[]>([]);
+  const [adDismissed, setAdDismissed] = useState(false);
   const [activeOrders, setActiveOrders] = useState<OrderDetail[]>([]);
   const [deviceLocation, setDeviceLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [polledRiderLoc, setPolledRiderLoc] = useState<{
@@ -252,6 +256,14 @@ function TrackOrderScreen() {
 
   // Capture real-time customer GPS location for live map if address coordinates are missing
   useEffect(() => {
+    void fetchBanners()
+      .then((res) => {
+        if (Array.isArray(res) && res.length > 0) {
+          setTrackingBanners(res);
+        }
+      })
+      .catch(() => {});
+
     if (typeof navigator !== "undefined" && "geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -399,38 +411,6 @@ function TrackOrderScreen() {
 
   const current = steps[Math.min(stageIndex, Math.max(steps.length - 1, 0))];
 
-  // Journey steps: When cancelled, progress fills completely up to Order Cancelled step
-  const journeySteps = useMemo(() => {
-    if (!cancelled) {
-      return steps.map((s, idx) => ({
-        ...s,
-        done: idx < stageIndex,
-        active: idx === stageIndex,
-        isCancelled: false,
-      }));
-    }
-    // When cancelled, take completed steps up to stageIndex (minimum step 0)
-    const priorSteps = steps.slice(0, Math.max(1, stageIndex + 1)).map((s) => ({
-      ...s,
-      done: true,
-      active: false,
-      isCancelled: false,
-    }));
-    const cancelStep = {
-      id: "order_cancelled",
-      label: "Order Cancelled",
-      description:
-        (detail as any)?.cancellationReason ||
-        detail?.cancelledReason ||
-        "Order was cancelled per platform SLA response guarantee.",
-      time: (detail as any)?.cancelledAt ? formatOrderTime((detail as any).cancelledAt) : "Cancelled",
-      done: false,
-      active: true,
-      isCancelled: true,
-    };
-    return [...priorSteps, cancelStep];
-  }, [steps, cancelled, stageIndex, detail]);
-
   /** POST /api/orders/{id}/cancel — reason is mandatory. */
   const doCancel = async () => {
     setCancelling(true);
@@ -538,93 +518,178 @@ function TrackOrderScreen() {
           </>
         ) : tracking ? (
           <div className="px-5 pb-44 pt-3">
-            {/* Live Interactive Map */}
+            {/* Configurable Top Ad / Promo Banner Slot */}
+            {!adDismissed ? (() => {
+              const activeAd = trackingBanners[0];
+              const adTitle = activeAd?.title || "Zero pickup fee with Quick+";
+              const adSubtitle = activeAd?.subtitle || "Save ₹49 on every order and unlock priority wash";
+              const adCta = activeAd?.cta || "Explore";
+              const adHref = activeAd?.redirectUrl || "/membership";
+              return (
+                <div className="mb-3 flex items-center gap-3 rounded-2xl border border-border bg-muted/40 p-3">
+                  {activeAd?.image ? (
+                    <img
+                      src={activeAd.image}
+                      alt={adTitle}
+                      className="size-11 shrink-0 rounded-xl object-cover border border-border/60"
+                    />
+                  ) : null}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      if (adHref.startsWith("http")) {
+                        window.open(adHref, "_blank", "noopener,noreferrer");
+                      } else {
+                        void navigate({ to: adHref as any });
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        void navigate({ to: (adHref.startsWith("http") ? "/membership" : adHref) as any });
+                      }
+                    }}
+                    className="min-w-0 flex-1 cursor-pointer"
+                  >
+                    <p className="truncate text-[13px] font-bold text-foreground">{adTitle}</p>
+                    <p className="truncate text-[11px] text-muted-foreground">{adSubtitle}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (adHref.startsWith("http")) {
+                        window.open(adHref, "_blank", "noopener,noreferrer");
+                      } else {
+                        void navigate({ to: adHref as any });
+                      }
+                    }}
+                    className="shrink-0 rounded-xl bg-zinc-900 px-3 py-1.5 text-[11px] font-bold text-white dark:bg-white dark:text-zinc-900"
+                  >
+                    {adCta}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss promotion"
+                    onClick={() => setAdDismissed(true)}
+                    className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              );
+            })() : null}
+
+            {/* Live Interactive Blinkit-Style Map with Minimize / Expand Toggle */}
             <section className="">
               <div className="card-soft relative overflow-hidden border border-border">
-                <div className="relative min-h-[260px] bg-muted">
-                  {(() => {
-                    const riderLat = live?.riderLocation?.lat ?? polledRiderLoc?.lat ?? Number((detail as any)?.riderLocation?.lat ?? (detail as any)?.riderLocation?.latitude ?? (detail?.rider as any)?.location?.latitude ?? (detail?.rider as any)?.latitude);
-                    const riderLng = live?.riderLocation?.lng ?? polledRiderLoc?.lng ?? Number((detail as any)?.riderLocation?.lng ?? (detail as any)?.riderLocation?.longitude ?? (detail?.rider as any)?.location?.longitude ?? (detail?.rider as any)?.longitude);
-                    const hasRiderLocation = Boolean(riderLat && riderLng && !isNaN(riderLat) && !isNaN(riderLng));
+                {mapViewMode !== "minimized" ? (
+                  <div className={`relative bg-muted transition-all duration-300 ${mapViewMode === "expanded" ? "h-[380px]" : "h-60 sm:h-64"}`}>
+                    {(() => {
+                      const riderLat = live?.riderLocation?.lat ?? polledRiderLoc?.lat ?? Number((detail as any)?.riderLocation?.lat ?? (detail as any)?.riderLocation?.latitude ?? (detail?.rider as any)?.location?.latitude ?? (detail?.rider as any)?.latitude);
+                      const riderLng = live?.riderLocation?.lng ?? polledRiderLoc?.lng ?? Number((detail as any)?.riderLocation?.lng ?? (detail as any)?.riderLocation?.longitude ?? (detail?.rider as any)?.location?.longitude ?? (detail?.rider as any)?.longitude);
+                      const hasRiderLocation = Boolean(riderLat && riderLng && !isNaN(riderLat) && !isNaN(riderLng));
 
-                    const partnerLat = Number((detail?.partner as any)?.latitude ?? (detail?.partner as any)?.lat ?? (detail?.partner as any)?.location?.latitude);
-                    const partnerLng = Number((detail?.partner as any)?.longitude ?? (detail?.partner as any)?.lng ?? (detail?.partner as any)?.location?.longitude);
-                    const hasPartnerLocation = Boolean(partnerLat && partnerLng && !isNaN(partnerLat) && !isNaN(partnerLng));
+                      const partnerLat = Number((detail?.partner as any)?.latitude ?? (detail?.partner as any)?.lat ?? (detail?.partner as any)?.location?.latitude);
+                      const partnerLng = Number((detail?.partner as any)?.longitude ?? (detail?.partner as any)?.lng ?? (detail?.partner as any)?.location?.longitude);
+                      const hasPartnerLocation = Boolean(partnerLat && partnerLng && !isNaN(partnerLat) && !isNaN(partnerLng));
 
-                    const custLat = Number((detail?.address as any)?.latitude ?? (detail?.address as any)?.lat);
-                    const custLng = Number((detail?.address as any)?.longitude ?? (detail?.address as any)?.lng);
-                    const hasCustLocation = Boolean(custLat && custLng && !isNaN(custLat) && !isNaN(custLng));
+                      const custLat = Number((detail?.address as any)?.latitude ?? (detail?.address as any)?.lat);
+                      const custLng = Number((detail?.address as any)?.longitude ?? (detail?.address as any)?.lng);
+                      const hasCustLocation = Boolean(custLat && custLng && !isNaN(custLat) && !isNaN(custLng));
 
-                    // Use real-time device location if address coords are not yet populated
-                    const effectiveCustLat = hasCustLocation ? custLat : (deviceLocation?.lat ?? partnerLat ?? 28.5355);
-                    const effectiveCustLng = hasCustLocation ? custLng : (deviceLocation?.lng ?? partnerLng ?? 77.3910);
+                      const effectiveCustLat = hasCustLocation ? custLat : (deviceLocation?.lat ?? partnerLat ?? 28.5355);
+                      const effectiveCustLng = hasCustLocation ? custLng : (deviceLocation?.lng ?? partnerLng ?? 77.3910);
 
-                    const riderHeading = live?.riderLocation?.heading ?? polledRiderLoc?.heading ?? (detail as any)?.riderLocation?.heading ?? (detail?.rider as any)?.heading;
+                      const riderHeading = live?.riderLocation?.heading ?? polledRiderLoc?.heading ?? (detail as any)?.riderLocation?.heading ?? (detail?.rider as any)?.heading;
 
-                    const riderCoord = hasRiderLocation
-                      ? {
-                        lat: riderLat,
-                        lng: riderLng,
-                        heading: riderHeading,
-                        label: "Delivery Captain (Live)",
-                      }
-                      : null;
+                      const riderCoord = hasRiderLocation
+                        ? {
+                          lat: riderLat,
+                          lng: riderLng,
+                          heading: riderHeading,
+                          label: "Delivery Captain (Live)",
+                        }
+                        : null;
 
-                    const partnerCoord = hasPartnerLocation
-                      ? { lat: partnerLat, lng: partnerLng, label: (detail?.partner as any)?.name || "QuickPress Store" }
-                      : null;
+                      const partnerCoord = hasPartnerLocation
+                        ? { lat: partnerLat, lng: partnerLng, label: (detail?.partner as any)?.name || "QuickPress Store" }
+                        : null;
 
-                    const custCoord = {
-                      lat: effectiveCustLat,
-                      lng: effectiveCustLng,
-                      label: "Your Delivery Location",
-                      sublabel: (detail?.address as any)?.street || (detail?.address as any)?.line || "Doorstep Delivery",
-                    };
+                      const custCoord = {
+                        lat: effectiveCustLat,
+                        lng: effectiveCustLng,
+                        label: "Your Delivery Location",
+                        sublabel: (detail?.address as any)?.street || (detail?.address as any)?.line || "Doorstep Delivery",
+                      };
 
-                    const rawStatus = (detail?.status || "").toLowerCase();
-                    const isHeadingToStore = rawStatus === "picked_up" || rawStatus === "in_transit_store" || rawStatus === "heading_to_store";
-                    const isDeliveryPhase = rawStatus.includes("delivery") || stageIndex >= 3;
-                    const activeDestination = isHeadingToStore ? (partnerCoord || custCoord) : custCoord;
-                    const phaseMode = isDeliveryPhase ? "delivery" : "pickup";
+                      const rawStatus = (detail?.status || "").toLowerCase();
+                      const isHeadingToStore = rawStatus === "picked_up" || rawStatus === "in_transit_store" || rawStatus === "heading_to_store";
+                      const isDeliveryPhase = rawStatus.includes("delivery") || stageIndex >= 3;
+                      const activeDestination = isHeadingToStore ? (partnerCoord || custCoord) : custCoord;
+                      const phaseMode = isDeliveryPhase ? "delivery" : "pickup";
 
-                    return (
-                      <LiveDeliveryMap
-                        riderLocation={riderCoord}
-                        destinationLocation={activeDestination}
-                        storeLocation={partnerCoord}
-                        phase={phaseMode}
-                        heightClassName="h-64 sm:h-72"
-                        showControls={true}
-                      />
-                    );
-                  })()}
-                </div>
+                      return (
+                        <LiveDeliveryMap
+                          riderLocation={riderCoord}
+                          destinationLocation={activeDestination}
+                          storeLocation={partnerCoord}
+                          phase={phaseMode}
+                          heightClassName={mapViewMode === "expanded" ? "h-[380px]" : "h-60 sm:h-64"}
+                          showControls={true}
+                        />
+                      );
+                    })()}
+                  </div>
+                ) : null}
 
+                {/* Unified Live ETA & Min/Max Control Row */}
                 <div className="flex items-center gap-3 border-t border-border p-4">
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
                       {tracking.etaLabel}
                     </p>
                     <p key={eta} className="animate-pop text-xl font-bold text-foreground">
-                      {eta} min
+                      {cancelled ? "Cancelled" : `${eta} min`}
                     </p>
                   </div>
-                  <span className="flex items-center gap-1.5 rounded-full bg-secondary/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-brand-green">
-                    <span className="size-1.5 animate-ping rounded-full bg-brand-green" /> Live
-                  </span>
-                </div>
-
-                {/* Location Privacy Disclosure Link */}
-                <div className="flex flex-wrap items-center justify-between border-t border-border/60 bg-muted/30 px-4 py-2 text-[10.5px] text-muted-foreground">
-                  <span>Location is used to provide delivery tracking and operational updates.</span>
-                  <a
-                    href="https://withquickpress.com/#privacy"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-bold text-primary hover:underline shrink-0 ml-1 cursor-pointer"
-                  >
-                    Privacy information →
-                  </a>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMapViewMode((prev) => (prev === "minimized" ? "default" : "minimized"))
+                      }
+                      aria-label={mapViewMode === "minimized" ? "Show map" : "Minimize map"}
+                      className="flex h-8 items-center gap-1.5 rounded-xl border border-border bg-muted/50 px-2.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-muted"
+                    >
+                      {mapViewMode === "minimized" ? (
+                        <>
+                          <Maximize2 className="size-3.5" />
+                          <span>Show Map</span>
+                        </>
+                      ) : (
+                        <>
+                          <Minimize2 className="size-3.5" />
+                          <span>Minimize</span>
+                        </>
+                      )}
+                    </button>
+                    {mapViewMode !== "minimized" ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMapViewMode((prev) => (prev === "expanded" ? "default" : "expanded"))
+                        }
+                        aria-label={mapViewMode === "expanded" ? "Collapse map height" : "Expand map height"}
+                        className="flex size-8 items-center justify-center rounded-xl border border-border bg-muted/50 text-foreground transition-colors hover:bg-muted"
+                      >
+                        {mapViewMode === "expanded" ? (
+                          <Minimize2 className="size-3.5" />
+                        ) : (
+                          <Maximize2 className="size-3.5" />
+                        )}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </section>
@@ -751,9 +816,6 @@ function TrackOrderScreen() {
                             Pickup Verification OTP
                           </span>
                         </div>
-                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
-                          Share at Doorstep
-                        </span>
                       </div>
 
                       <div className="my-4 flex items-center justify-center gap-3">
@@ -788,9 +850,6 @@ function TrackOrderScreen() {
                             Delivery Confirmation OTP
                           </span>
                         </div>
-                        <span className="rounded-full bg-blue-500/15 px-2.5 py-0.5 text-[10px] font-black text-blue-700 dark:text-blue-300">
-                          Confirm Delivery
-                        </span>
                       </div>
 
                       <div className="my-4 flex items-center justify-center gap-3">
@@ -921,9 +980,6 @@ function TrackOrderScreen() {
                             {assignedRider.name}
                           </p>
                           <BadgeCheck className="size-3.5 shrink-0 text-brand-green" />
-                          <span className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-brand-green">
-                            QuickPress Captain
-                          </span>
                         </div>
                         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                           {assignedRider.vehicle} {assignedRider.plate && assignedRider.plate !== "—" ? `· ${assignedRider.plate}` : ""}
@@ -965,106 +1021,42 @@ function TrackOrderScreen() {
               })()}
             </section>
 
-            {/* Timeline */}
-            <section className="mt-8">
-              <SectionHeading title="Order journey" />
-              <div className="mt-4">
-                {journeySteps.map((step, index) => {
-                  const isLast = index === journeySteps.length - 1;
-                  return (
-                    <div key={step.id} className="flex gap-3">
-                      <div className="flex flex-col items-center">
-                        <span
-                          className={`flex size-8 shrink-0 items-center justify-center rounded-full transition-all duration-500 ${step.isCancelled
-                              ? "bg-rose-600 text-white shadow-sm ring-4 ring-rose-100 dark:ring-rose-950/60"
-                              : step.done
-                                ? "bg-brand-green text-background"
-                                : step.active
-                                  ? "animate-pop bg-primary text-primary-foreground"
-                                  : "bg-muted text-muted-foreground"
-                            }`}
-                        >
-                          {step.isCancelled ? (
-                            <span className="text-sm font-black">✕</span>
-                          ) : step.done ? (
-                            <Check className="size-4" />
-                          ) : step.active ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            <Clock className="size-3.5" />
-                          )}
-                        </span>
-                        {!isLast ? (
-                          <span
-                            className={`w-0.5 flex-1 rounded-full transition-colors duration-500 ${cancelled
-                                ? "bg-rose-500"
-                                : step.done
-                                  ? "bg-brand-green/50"
-                                  : "bg-border"
-                              }`}
-                          />
-                        ) : null}
-                      </div>
-                      <div className={`min-w-0 flex-1 ${isLast ? "pb-0" : "pb-6"}`}>
-                        <p
-                          className={`text-sm font-bold ${step.isCancelled
-                              ? "text-rose-600 dark:text-rose-400 font-black"
-                              : step.done || step.active
-                                ? "text-foreground"
-                                : "text-muted-foreground"
-                            }`}
-                        >
-                          {step.label}
-                        </p>
-                        <p
-                          className={`mt-0.5 text-[11px] leading-relaxed ${step.isCancelled
-                              ? "text-rose-800 dark:text-rose-300 font-medium"
-                              : "text-muted-foreground"
-                            }`}
-                        >
-                          {step.description}
-                        </p>
-                        {step.isCancelled ? (
-                          <p className="mt-1 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-400">
-                            Refund status: Complete / Credited to QuickPress Wallet
-                          </p>
-                        ) : null}
-                        <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                          {step.time}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Rate & Review Card for Delivered Orders */}
+            {/* Rate & Review Card for Delivered Orders (Navigates to Dedicated Full Page) */}
             {stageIndex >= 3 || detail?.status === "delivered" ? (
               <section className="mt-6">
-                <div className="relative overflow-hidden rounded-3xl border-2 border-amber-400/40 bg-gradient-to-br from-amber-500/15 via-amber-500/5 to-transparent p-5 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="flex size-9 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-xs">
-                        <Star className="size-5 fill-white text-white" />
+                <div className="rounded-2xl border border-border bg-card p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-muted text-foreground">
+                        <Star className="size-4.5" />
                       </span>
-                      <div>
-                        <p className="text-xs font-black uppercase tracking-wider text-amber-900 dark:text-amber-300">
-                          How was your experience?
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-foreground">
+                          Rate your order
                         </p>
-                        <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                          Rate {tracking.storeName} & your delivery rider
+                        <p className="truncate text-xs text-muted-foreground">
+                          Rate {tracking.storeName} &amp; your delivery captain
                         </p>
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setReviewModalOpen(true)}
-                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 py-3 text-xs font-black text-white shadow-md shadow-amber-500/25 hover:bg-amber-600 active:scale-[0.98]"
+                    onClick={() =>
+                      void navigate({
+                        to: "/rate/$orderId",
+                        params: { orderId },
+                        search: {
+                          storeName: tracking.storeName,
+                          riderName: detail?.rider?.name || tracking.rider?.name,
+                          code: detail?.code || orderId,
+                        },
+                      })
+                    }
+                    className="mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-zinc-950 text-xs font-bold text-white transition-all hover:bg-zinc-800 active:scale-[0.985] dark:bg-white dark:text-zinc-950"
                   >
-                    <Sparkles className="size-4" />
-                    Leave Rating & Review
+                    <Star className="size-3.5" />
+                    <span>Write a Review</span>
                   </button>
                 </div>
               </section>
@@ -1374,20 +1366,6 @@ function TrackOrderScreen() {
             </div>
           </div>
         </div>
-      ) : null}
-
-      {reviewModalOpen && tracking ? (
-        <OrderReviewModal
-          isOpen={reviewModalOpen}
-          onClose={() => setReviewModalOpen(false)}
-          orderId={orderId}
-          partnerName={tracking.storeName}
-          riderName={tracking.rider?.name}
-          onSuccess={() => {
-            setReloadKey((k) => k + 1);
-            toast.success("Thank you for your rating!");
-          }}
-        />
       ) : null}
     </main>
   );

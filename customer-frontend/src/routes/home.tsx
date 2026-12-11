@@ -249,14 +249,34 @@ function HomeScreen() {
     if (partners.length > 0) return false;
     // If raw registered partner stores exist in the city, the city IS operational (stores may just be offline/closed)
     if (rawPartners.length > 0) return false;
-    // If availability API explicitly confirmed availability is true
-    if (availability && availability.available === true) return false;
     // If availability API explicitly confirmed unavailability
     if (availability && availability.available === false) return true;
+    // If both categories and partners finished loading with zero live records, show unavailable
+    if (
+      !sections.partners.loading &&
+      !sections.categories.loading &&
+      !isCheckingAvailability &&
+      location?.city &&
+      rawPartners.length === 0 &&
+      (sections.categories.data ?? []).length === 0
+    ) {
+      return true;
+    }
+    // If availability API explicitly confirmed availability is true
+    if (availability && availability.available === true) return false;
     // If partners finished loading, user has a city, and there are 0 registered partners: show unavailable
     if (!sections.partners.loading && location?.city && rawPartners.length === 0) return true;
     return false;
-  }, [partners.length, rawPartners.length, sections.partners.loading, location?.city, availability]);
+  }, [
+    partners.length,
+    rawPartners.length,
+    sections.partners.loading,
+    sections.categories.loading,
+    sections.categories.data,
+    isCheckingAvailability,
+    location?.city,
+    availability,
+  ]);
 
   // If services are unavailable for customer's location, route to dedicated /services-unavailable page
   useEffect(() => {
@@ -872,7 +892,27 @@ function HomeScreen() {
                     {recentOrders.slice(0, 3).map((order, index) => {
                       const targetId = order.id || order.reference;
                       return (
-                        <div key={`${order.id}-${index}`} className="card-soft border border-border p-4">
+                        <div
+                          key={`${order.id}-${index}`}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() =>
+                            void navigate({
+                              to: "/track/$orderId",
+                              params: { orderId: targetId },
+                            })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              void navigate({
+                                to: "/track/$orderId",
+                                params: { orderId: targetId },
+                              });
+                            }
+                          }}
+                          className="card-soft cursor-pointer border border-border p-4 transition-all hover:border-primary/50 active:scale-[0.99]"
+                        >
                           <div className="flex items-start justify-between gap-3">
                             <div>
                               <p className="text-sm font-bold text-foreground">{order.title}</p>
@@ -902,7 +942,10 @@ function HomeScreen() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => void handleReorder(targetId)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleReorder(targetId);
+                              }}
                               disabled={reordering === targetId}
                               className="rounded-2xl border border-border/80 bg-white px-3 py-2 text-xs font-semibold text-foreground shadow-xs transition-all duration-300 hover:bg-zinc-50 hover:shadow-sm active:scale-[0.95] disabled:opacity-50"
                             >
@@ -910,12 +953,13 @@ function HomeScreen() {
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 void navigate({
                                   to: "/track/$orderId",
                                   params: { orderId: targetId },
-                                })
-                              }
+                                });
+                              }}
                               className="rounded-2xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground shadow-cta transition-all duration-300 hover:brightness-[1.03] active:scale-[0.95]"
                             >
                               Track order

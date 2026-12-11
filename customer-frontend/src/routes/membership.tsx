@@ -3,19 +3,12 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Clock,
   CloudOff,
   CreditCard,
-  Crown,
   HelpCircle,
   Loader2,
   Package,
-  Percent,
   ShieldCheck,
-  Sparkles,
-  TrendingUp,
-  Truck,
-  Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -74,18 +67,13 @@ const MEMBER_TABS: { id: MemberTabId; label: string }[] = [
   { id: "history", label: "Billing" },
 ];
 
-const BENEFIT_ICONS = {
-  truck: Truck,
-  package: Package,
-  percent: Percent,
-  zap: Zap,
-  clock: Clock,
-  sparkles: Sparkles,
-  shield: ShieldCheck,
-} as const;
-
-function benefitIcon(icon: string) {
-  return BENEFIT_ICONS[icon as keyof typeof BENEFIT_ICONS] ?? Check;
+function getTierSavingsLabel(plan: MembershipPlan): string {
+  const id = plan.id.toLowerCase();
+  if (id === "silver") return "10% savings";
+  if (id === "gold") return "15% savings";
+  if (id === "platinum") return "20% savings";
+  if (id === "elite") return "25% savings";
+  return "Member tier";
 }
 
 function getCyclePricing(plan: MembershipPlan, cycle: BillingCycle) {
@@ -129,58 +117,6 @@ function getCyclePricing(plan: MembershipPlan, cycle: BillingCycle) {
   };
 }
 
-function getTierBadgeLabel(plan: MembershipPlan): string {
-  const id = plan.id.toLowerCase();
-  if (id === "silver") return "10% Off";
-  if (id === "gold") return "15% Off";
-  if (id === "platinum") return "20% Off";
-  if (id === "elite") return "25% Off";
-  return plan.popular ? "Popular" : "VIP";
-}
-
-function CompactSavingsEstimator() {
-  const [ordersPerMonth, setOrdersPerMonth] = useState<number>(4);
-  const avgBasket = 350;
-  const deliverySaved = ordersPerMonth * 40 * 12;
-  const discountSaved = Math.round(ordersPerMonth * avgBasket * 0.15 * 12);
-  const expressSaved = ordersPerMonth >= 4 ? 3 * 99 : 1 * 99;
-  const totalAnnualSavings = deliverySaved + discountSaved + expressSaved;
-
-  return (
-    <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xs space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex size-7 items-center justify-center rounded-lg border border-emerald-100 bg-emerald-50 text-[#0c831f]">
-            <TrendingUp className="size-3.5 stroke-[2.2]" />
-          </span>
-          <span className="text-xs font-black text-zinc-950">Quick Savings Check</span>
-        </div>
-        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-[#0c831f] tabular-nums">
-          {ordersPerMonth} orders/mo
-        </span>
-      </div>
-
-      <input
-        type="range"
-        min="1"
-        max="12"
-        step="1"
-        aria-label="Laundry orders per month"
-        value={ordersPerMonth}
-        onChange={(e) => setOrdersPerMonth(Number(e.target.value))}
-        className="w-full accent-[#0c831f] cursor-pointer"
-      />
-
-      <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2">
-        <span className="text-xs font-bold text-emerald-950">Est. Annual Savings</span>
-        <span className="text-sm font-black text-[#0c831f] tabular-nums font-mono">
-          ₹{totalAnnualSavings.toLocaleString("en-IN")}/yr
-        </span>
-      </div>
-    </section>
-  );
-}
-
 function PlanSelectorSection({
   plans,
   cycle,
@@ -215,17 +151,9 @@ function PlanSelectorSection({
 
   return (
     <div className="space-y-3.5">
-      {/* Billing Cycle Switcher */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-            Choose Your Plan
-          </h2>
-          {pricing.discountBadge ? (
-            <span className="text-[11px] font-bold text-[#0c831f]">{pricing.discountBadge}</span>
-          ) : null}
-        </div>
-        <div className="grid grid-cols-3 gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1">
+      {/* Hairline Cycle Selector + Clean Tier Selector Card (Matches Clean Editorial Spec) */}
+      <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 space-y-3.5">
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100/80 p-1">
           {(
             [
               { id: "monthly", label: "Monthly" },
@@ -237,155 +165,95 @@ function PlanSelectorSection({
               key={item.id}
               type="button"
               onClick={() => onChangeCycle(item.id)}
-              className={`h-9 rounded-xl text-xs transition-all cursor-pointer ${
+              className={`h-8 rounded-lg text-xs transition-all cursor-pointer ${
                 cycle === item.id
-                  ? "bg-white font-black text-zinc-950 shadow-2xs"
-                  : "font-bold text-zinc-500 hover:text-zinc-900"
+                  ? "bg-white font-bold text-zinc-950 shadow-2xs"
+                  : "font-semibold text-zinc-500 hover:text-zinc-900"
               }`}
             >
               {item.label}
             </button>
           ))}
         </div>
-      </div>
 
-      {/* Horizontal / Compact Tier Selector */}
-      <div
-        className={`grid gap-2 ${
-          plans.length >= 4
-            ? "grid-cols-2 sm:grid-cols-4"
-            : plans.length === 3
-            ? "grid-cols-3"
-            : plans.length === 2
-            ? "grid-cols-2"
-            : "grid-cols-1"
-        }`}
-      >
-        {plans.map((plan) => {
-          const tierPricing = getCyclePricing(plan, cycle);
-          const selected = plan.id === selectedPlan.id;
-          const shortName = plan.name.replace(/\s*VIP$/i, "");
-          return (
-            <button
-              key={plan.id}
-              type="button"
-              onClick={() => onSelectPlan(plan.id)}
-              className={`relative rounded-2xl p-2.5 text-left transition-all cursor-pointer ${
-                selected
-                  ? "border-2 border-[#0c831f] bg-emerald-50/40 shadow-2xs"
-                  : "border border-zinc-200/80 bg-white hover:border-zinc-300"
-              }`}
-            >
-              {plan.popular ? (
-                <span className="absolute -top-2 right-2 rounded bg-[#0c831f] px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-white">
-                  Popular
-                </span>
-              ) : null}
-              <p
-                className={`truncate text-[11px] font-bold ${
-                  selected ? "text-[#0c831f]" : "text-zinc-500"
+        <div
+          className={`grid gap-2 ${
+            plans.length >= 4
+              ? "grid-cols-2 sm:grid-cols-4"
+              : plans.length === 3
+              ? "grid-cols-3"
+              : plans.length === 2
+              ? "grid-cols-2"
+              : "grid-cols-1"
+          }`}
+        >
+          {plans.map((plan) => {
+            const tierPricing = getCyclePricing(plan, cycle);
+            const selected = plan.id === selectedPlan.id;
+            const shortName = plan.name.replace(/\s*VIP$/i, "");
+            return (
+              <button
+                key={plan.id}
+                type="button"
+                onClick={() => onSelectPlan(plan.id)}
+                className={`rounded-xl px-2 py-2.5 text-center transition-all cursor-pointer ${
+                  selected
+                    ? "border-[1.5px] border-[#0c831f] bg-[#f0fdf4]"
+                    : "border border-zinc-200 bg-white hover:border-zinc-300"
                 }`}
               >
-                {shortName}
-              </p>
-              <p className="mt-0.5 text-sm font-black text-zinc-950 tabular-nums font-mono">
-                {formatMembershipPrice(tierPricing.price)}
-              </p>
-              <p className="text-[10px] font-semibold text-zinc-500">{getTierBadgeLabel(plan)}</p>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Selected Plan Detail Card (Clean, Zero Verbose Descriptions) */}
-      <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xs space-y-3.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-[#0c831f]">
-              <Crown className="size-4 stroke-[2.2]" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h3 className="truncate text-sm font-black text-zinc-950">{selectedPlan.name}</h3>
-                {isCurrent ? (
-                  <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-black uppercase text-[#0c831f]">
-                    Active
-                  </span>
-                ) : null}
-              </div>
-              <p className="text-[11px] font-medium text-zinc-500">
-                {pricing.price > 0 ? `₹${pricing.perMonth}/mo equivalent · ${pricing.validity}` : "Free"}
-              </p>
-            </div>
-          </div>
-
-          <div className="text-right shrink-0">
-            <p className="text-lg font-black text-zinc-950 tabular-nums font-mono">
-              {formatMembershipPrice(pricing.price)}
-            </p>
-            <p className="text-[10px] font-bold text-[#0c831f]">{pricing.periodLabel}</p>
-          </div>
-        </div>
-
-        {/* 3 Compact Quota Cells */}
-        <div className="grid grid-cols-3 gap-2 border-y border-zinc-100 py-2.5 text-center">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Deliveries</p>
-            <p className="mt-0.5 text-xs font-black text-zinc-950 tabular-nums">
-              {selectedPlan.monthlyOrderLimit && selectedPlan.monthlyOrderLimit >= 999
-                ? "Unlimited"
-                : selectedPlan.monthlyOrderLimit && selectedPlan.monthlyOrderLimit > 0
-                ? `${selectedPlan.monthlyOrderLimit}/mo`
-                : "Unlimited"}
-            </p>
-          </div>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Allowance</p>
-            <p className="mt-0.5 text-xs font-black text-zinc-950 tabular-nums">
-              {selectedPlan.monthlyWeightLimitKg && selectedPlan.monthlyWeightLimitKg >= 999
-                ? "Unlimited"
-                : selectedPlan.monthlyWeightLimitKg && selectedPlan.monthlyWeightLimitKg > 0
-                ? `${selectedPlan.monthlyWeightLimitKg} kg`
-                : "100 kg"}
-            </p>
-          </div>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Express</p>
-            <p className="mt-0.5 text-xs font-black text-zinc-950 tabular-nums">
-              {selectedPlan.freeExpressCount && selectedPlan.freeExpressCount >= 999
-                ? "Unlimited"
-                : selectedPlan.freeExpressCount && selectedPlan.freeExpressCount > 0
-                ? `${selectedPlan.freeExpressCount} Free`
-                : "Standard"}
-            </p>
-          </div>
-        </div>
-
-        {/* Clean 1-Line Perks List (No Descriptions) */}
-        <ul className="space-y-2">
-          {selectedPlan.benefits.map((benefit) => {
-            const Icon = benefitIcon(benefit.icon);
-            return (
-              <li key={benefit.id} className="flex items-center gap-2.5 text-xs font-semibold text-zinc-800">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[#0c831f]">
-                  <Icon className="size-3.5 stroke-[2.2]" />
-                </span>
-                <span className="truncate">{benefit.title}</span>
-              </li>
+                <p
+                  className={`truncate text-[11px] font-semibold ${
+                    selected ? "text-[#0c831f]" : "text-zinc-500"
+                  }`}
+                >
+                  {shortName}
+                </p>
+                <p className="mt-1 text-[17px] font-extrabold text-zinc-950 tabular-nums tracking-tight">
+                  {formatMembershipPrice(tierPricing.price)}
+                </p>
+                <p className="mt-0.5 text-[10px] font-medium text-zinc-500">
+                  {getTierSavingsLabel(plan)}
+                </p>
+              </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* Included Benefits (Clean Editorial Checkmark List) */}
+      <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[13px] font-bold text-zinc-950">Included Benefits</h3>
+          <span className="text-[11px] font-semibold text-zinc-500">
+            {selectedPlan.name} ·{" "}
+            {selectedPlan.monthlyOrderLimit && selectedPlan.monthlyOrderLimit < 999
+              ? `${selectedPlan.monthlyOrderLimit} orders/mo`
+              : "Unlimited orders"}
+          </span>
+        </div>
+
+        <ul className="divide-y divide-zinc-100">
+          {selectedPlan.benefits.map((benefit) => (
+            <li
+              key={benefit.id}
+              className="flex items-center gap-2.5 py-2.5 first:pt-1 last:pb-0 text-[12.5px] text-zinc-800"
+            >
+              <Check className="size-4 shrink-0 text-[#0c831f] stroke-[2.2]" />
+              <span className="truncate font-medium">{benefit.title}</span>
+            </li>
+          ))}
         </ul>
 
-        {/* Primary CTA */}
-        <div className="pt-1 space-y-1.5">
+        <div className="pt-2 space-y-1.5">
           <button
             type="button"
             disabled={busy || isCurrent}
             onClick={() => onSubscribe(selectedPlan.id)}
-            className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-xs font-black transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer ${
+            className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all active:scale-[0.985] disabled:opacity-60 cursor-pointer ${
               isCurrent
                 ? "border border-zinc-200 bg-zinc-100 text-zinc-500 cursor-default"
-                : "bg-[#0c831f] hover:bg-[#0a701a] text-white shadow-xs"
+                : "bg-[#0c831f] hover:bg-[#0a701a] text-white"
             }`}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
@@ -393,7 +261,9 @@ function PlanSelectorSection({
               "Current Active Plan"
             ) : pricing.price > 0 ? (
               <span>
-                Activate {selectedPlan.name} · {formatMembershipPrice(pricing.price)} →
+                Join {selectedPlan.name.replace(/\s*VIP$/i, "")} ·{" "}
+                {formatMembershipPrice(pricing.price)}
+                {pricing.unitSuffix}
               </span>
             ) : (
               "Switch to Free"
@@ -402,7 +272,7 @@ function PlanSelectorSection({
           {!isCurrent && pricing.price > 0 ? (
             <p className="flex items-center justify-center gap-1 text-[10px] font-medium text-zinc-400">
               <ShieldCheck className="size-3 text-[#0c831f]" />
-              <span>Secure via Razorpay UPI, Cards &amp; NetBanking</span>
+              <span>Secure payment via Razorpay UPI &amp; Cards</span>
             </p>
           ) : null}
         </div>
@@ -610,41 +480,17 @@ function MembershipScreen() {
             {!isActiveMember ? (
               /* ===================== NON-MEMBER (JOIN FLOW) ===================== */
               <>
-                {/* 1. Clean White Value Hero (No 3D Icon, No Description) */}
-                <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xs space-y-3.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#0c831f]">
-                        <Sparkles className="size-3" />
-                        <span>Quick+ Membership</span>
-                      </span>
-                      <h2 className="mt-2 text-lg font-black leading-snug tracking-tight text-zinc-950">
-                        Save up to ₹4,200/year on laundry &amp; dry clean
-                      </h2>
-                    </div>
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-emerald-100 bg-emerald-50 text-[#0c831f]">
-                      <Crown className="size-5 stroke-[2.2]" />
-                    </span>
+                {/* 1. Clean Editorial Wordmark Hero */}
+                <section className="rounded-2xl border border-zinc-200/80 bg-white px-4 py-4">
+                  <div className="text-[22px] font-extrabold tracking-tight text-zinc-950">
+                    Quick<span className="text-[#0c831f]">+</span>
                   </div>
-
-                  {/* 3 Clean Value Chips */}
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="rounded-xl border border-zinc-100 bg-zinc-50/90 p-2 text-center">
-                      <p className="text-xs font-black text-zinc-950">₹0</p>
-                      <p className="text-[10px] font-medium text-zinc-500">Delivery</p>
-                    </div>
-                    <div className="rounded-xl border border-zinc-100 bg-zinc-50/90 p-2 text-center">
-                      <p className="text-xs font-black text-zinc-950">10–25%</p>
-                      <p className="text-[10px] font-medium text-zinc-500">Extra Off</p>
-                    </div>
-                    <div className="rounded-xl border border-zinc-100 bg-zinc-50/90 p-2 text-center">
-                      <p className="text-xs font-black text-zinc-950">Zero</p>
-                      <p className="text-[10px] font-medium text-zinc-500">Surge Fee</p>
-                    </div>
-                  </div>
+                  <p className="mt-1 text-[13px] text-zinc-500">
+                    Free doorstep pickup and priority laundry turnaround on every order.
+                  </p>
                 </section>
 
-                {/* 2. Billing Switcher + Tier Pills + Selected Plan Card + CTA */}
+                {/* 2. Billing Switcher + Tier Grid + Included Benefits + CTA */}
                 <PlanSelectorSection
                   plans={plans.plans}
                   cycle={cycle}
@@ -655,10 +501,7 @@ function MembershipScreen() {
                   onSubscribe={(id) => void handleSubscribe(id)}
                 />
 
-                {/* 3. Compact Interactive Savings Check */}
-                <CompactSavingsEstimator />
-
-                {/* 4. Compact FAQ Accordion */}
+                {/* 3. Compact FAQ Accordion */}
                 <section className="space-y-2 pb-2">
                   <div className="flex items-center gap-1.5 px-1">
                     <HelpCircle className="size-3.5 text-zinc-500" />
@@ -701,10 +544,10 @@ function MembershipScreen() {
                 <section className="rounded-2xl border-2 border-[#0c831f]/75 bg-white p-4 shadow-2xs space-y-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#0c831f]">
-                        ● Active Quick+ Member
-                      </span>
-                      <h2 className="mt-2 truncate text-lg font-black text-zinc-950">
+                      <p className="text-[11px] font-bold text-[#0c831f]">
+                        Active Membership
+                      </p>
+                      <h2 className="mt-0.5 truncate text-lg font-extrabold text-zinc-950">
                         {membership.planName}
                       </h2>
                       <p className="text-xs font-medium text-zinc-500">

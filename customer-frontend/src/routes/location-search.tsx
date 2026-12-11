@@ -85,6 +85,51 @@ function LocationSearchScreen() {
   const [checkingLabel, setCheckingLabel] = useState<string | null>(null);
   const [remote, setRemote] = useState<PlaceSuggestion[]>([]);
   const [detectingModal, setDetectingModal] = useState<LocationDetectionState | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualArea, setManualArea] = useState("");
+  const [manualCity, setManualCity] = useState("");
+  const [manualPincode, setManualPincode] = useState("");
+
+  const buildManualLocation = (rawText: string): Place => {
+    const clean = rawText.trim();
+    const pinMatch = clean.match(/\b(\d{6})\b/);
+    const pincode = pinMatch ? pinMatch[1] : undefined;
+    const withoutPin = clean.replace(/\b\d{6}\b/g, "").replace(/,\s*$/, "").trim();
+    const parts = withoutPin.split(",").map((p) => p.trim()).filter(Boolean);
+    const area = parts[0] || clean;
+    const city = parts.length >= 2 ? parts[parts.length - 1] : area;
+    const state = (parts.length >= 3 ? parts[parts.length - 1] : "") || "";
+    const resolvedCity = parts.length >= 3 ? parts[parts.length - 2] : city;
+    return {
+      id: `manual:${clean.toLowerCase()}`,
+      area,
+      city: resolvedCity || area,
+      state,
+      ...(pincode ? { pincode } : {}),
+      formattedAddress: clean,
+    };
+  };
+
+  const handleConfirmManualForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const area = manualArea.trim();
+    const city = manualCity.trim() || area;
+    const pin = manualPincode.trim();
+    if (!area || !city) {
+      toast.error("Please enter both area and city");
+      return;
+    }
+    const loc: Place = {
+      id: `manual:${area}:${city}`.toLowerCase(),
+      area,
+      city,
+      state: "",
+      ...(pin ? { pincode: pin } : {}),
+      formattedAddress: [area, city, pin].filter(Boolean).join(", "),
+    };
+    setSelected(loc);
+    await processLocationSelection(loc);
+  };
 
   // GET /api/locations
   useEffect(() => {
@@ -362,10 +407,31 @@ function LocationSearchScreen() {
                 />
               ))
             ) : (
-              <p className="px-1 py-3 text-sm text-muted-foreground">
-                No matching area found. Try a different street or landmark.
+              <p className="px-1 py-2 text-xs text-muted-foreground">
+                No Google suggestion found — select your typed address below to check availability.
               </p>
             )}
+            {query.trim().length >= 3 ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void processLocationSelection(buildManualLocation(query))}
+                className="card-soft mt-2 flex w-full items-center gap-3.5 border border-emerald-500/40 bg-emerald-500/5 p-3.5 text-left transition-all hover:border-emerald-600 active:scale-[0.985] disabled:opacity-60"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white">
+                  <MapPin className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold text-foreground">
+                    Use entered address: “{query.trim()}”
+                  </span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Check service & partner availability at this address
+                  </span>
+                </span>
+                <ArrowRight className="size-4 shrink-0 text-emerald-600" />
+              </button>
+            ) : null}
           </Section>
         ) : (
           <>
@@ -393,6 +459,62 @@ function LocationSearchScreen() {
               </span>
               <ArrowRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
             </button>
+
+            {/* Manual Address Entry Card */}
+            <div className="mt-3 rounded-2xl border border-border bg-card">
+              <button
+                type="button"
+                onClick={() => setManualOpen((prev) => !prev)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-bold text-foreground"
+              >
+                <span className="flex items-center gap-2.5">
+                  <MapPin className="size-4 text-muted-foreground" />
+                  Enter address manually
+                </span>
+                <span className="text-[11px] font-semibold text-emerald-600">
+                  {manualOpen ? "Close" : "Add"}
+                </span>
+              </button>
+              {manualOpen ? (
+                <form onSubmit={(e) => void handleConfirmManualForm(e)} className="space-y-2.5 border-t border-border px-4 py-3.5">
+                  <input
+                    type="text"
+                    value={manualArea}
+                    onChange={(e) => setManualArea(e.target.value)}
+                    placeholder="Area, street or locality *"
+                    className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground outline-none focus:border-emerald-600"
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={manualCity}
+                      onChange={(e) => setManualCity(e.target.value)}
+                      placeholder="City *"
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground outline-none focus:border-emerald-600"
+                      required
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={manualPincode}
+                      onChange={(e) => setManualPincode(e.target.value.replace(/\D/g, ""))}
+                      placeholder="Pincode (optional)"
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-zinc-950 dark:bg-white text-xs font-bold text-white dark:text-zinc-950 transition-all active:scale-[0.985] disabled:opacity-50"
+                  >
+                    {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                    Check Availability & Confirm
+                  </button>
+                </form>
+              ) : null}
+            </div>
 
             {/* User Saved Addresses */}
             {userAddresses.length > 0 ? (

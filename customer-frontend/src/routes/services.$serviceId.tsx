@@ -176,13 +176,40 @@ function ServiceListingScreen() {
   }, [load]);
 
   /**
-   * The backend already filtered and sorted the response; re-running the pure
-   * pipeline keeps the list correct while a request is still in flight.
+   * Prioritize partners offering the selected category (e.g. Wash & Fold) at the top
+   * while preserving active filter/sort criteria within each tier.
    */
-  const partners = useMemo(
-    () => (data ? applyListingFilters(data.partners, filters) : []),
-    [data, filters],
-  );
+  const partners = useMemo(() => {
+    if (!data) return [];
+    const base = applyListingFilters(data.partners, filters);
+    const targetTitle = (data.service.title || fallbackCategory.title || serviceId || "").toLowerCase().trim();
+    if (!targetTitle || targetTitle === "laundry services") return base;
+
+    const tokens = targetTitle
+      .split(/[\s&,/+-]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 3 && t !== "cleaning" && t !== "service" && t !== "services");
+
+    const offersCategory = (p: (typeof base)[number]) => {
+      const haystacks = [
+        ...(Array.isArray(p.services) ? p.services : []),
+        p.tagline || "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!haystacks) return false;
+      if (haystacks.includes(targetTitle) || haystacks.includes(serviceId.toLowerCase())) return true;
+      return tokens.length > 0 && tokens.every((tk) => haystacks.includes(tk));
+    };
+
+    const matched: typeof base = [];
+    const others: typeof base = [];
+    for (const p of base) {
+      if (offersCategory(p)) matched.push(p);
+      else others.push(p);
+    }
+    return [...matched, ...others];
+  }, [data, filters, fallbackCategory.title, serviceId]);
 
 
   const [saved, setSaved] = useState(false);
@@ -210,8 +237,20 @@ function ServiceListingScreen() {
   };
 
   const openPartner = useCallback(
-    (partnerId: string) => navigate({ to: "/partner/$partnerId", params: { partnerId }, search: { highlightService: undefined } }),
-    [navigate],
+    (partnerId: string) =>
+      navigate({
+        to: "/partner/$partnerId",
+        params: { partnerId },
+        search: {
+          highlightService:
+            data?.service.title && data.service.title !== "Laundry Services"
+              ? data.service.title
+              : fallbackCategory.title !== "Laundry Services"
+                ? fallbackCategory.title
+                : serviceId,
+        },
+      }),
+    [navigate, data?.service.title, fallbackCategory.title, serviceId],
   );
 
   return (

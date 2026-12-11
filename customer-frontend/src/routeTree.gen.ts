@@ -39,6 +39,7 @@ import { Route as InvoicesInvoiceIdRouteImport } from './routes/invoices.$invoic
 import { Route as LegalDocSlugRouteImport } from './routes/legal.$docSlug'
 import { Route as OrderSuccessOrderIdRouteImport } from './routes/order-success.$orderId'
 import { Route as PartnerPartnerIdRouteImport } from './routes/partner.$partnerId'
+import { Route as RateOrderIdRouteImport } from './routes/rate.$orderId'
 import { Route as ServicesServiceIdRouteImport } from './routes/services.$serviceId'
 import { Route as TrackOrderIdRouteImport } from './routes/track.$orderId'
 
@@ -192,6 +193,11 @@ const PartnerPartnerIdRoute = PartnerPartnerIdRouteImport.update({
   path: '/partner/$partnerId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RateOrderIdRoute = RateOrderIdRouteImport.update({
+  id: '/rate/$orderId',
+  path: '/rate/$orderId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ServicesServiceIdRoute = ServicesServiceIdRouteImport.update({
   id: '/services/$serviceId',
   path: '/services/$serviceId',
@@ -233,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/legal/$docSlug': typeof LegalDocSlugRoute
   '/order-success/$orderId': typeof OrderSuccessOrderIdRoute
   '/partner/$partnerId': typeof PartnerPartnerIdRoute
+  '/rate/$orderId': typeof RateOrderIdRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
   '/track/$orderId': typeof TrackOrderIdRoute
   '/invoices/': typeof InvoicesIndexRoute
@@ -267,6 +274,7 @@ export interface FileRoutesByTo {
   '/legal/$docSlug': typeof LegalDocSlugRoute
   '/order-success/$orderId': typeof OrderSuccessOrderIdRoute
   '/partner/$partnerId': typeof PartnerPartnerIdRoute
+  '/rate/$orderId': typeof RateOrderIdRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
   '/track/$orderId': typeof TrackOrderIdRoute
   '/invoices': typeof InvoicesIndexRoute
@@ -302,6 +310,7 @@ export interface FileRoutesById {
   '/legal/$docSlug': typeof LegalDocSlugRoute
   '/order-success/$orderId': typeof OrderSuccessOrderIdRoute
   '/partner/$partnerId': typeof PartnerPartnerIdRoute
+  '/rate/$orderId': typeof RateOrderIdRoute
   '/services/$serviceId': typeof ServicesServiceIdRoute
   '/track/$orderId': typeof TrackOrderIdRoute
   '/invoices/': typeof InvoicesIndexRoute
@@ -338,6 +347,7 @@ export interface FileRouteTypes {
     | '/legal/$docSlug'
     | '/order-success/$orderId'
     | '/partner/$partnerId'
+    | '/rate/$orderId'
     | '/services/$serviceId'
     | '/track/$orderId'
     | '/invoices/'
@@ -372,6 +382,7 @@ export interface FileRouteTypes {
     | '/legal/$docSlug'
     | '/order-success/$orderId'
     | '/partner/$partnerId'
+    | '/rate/$orderId'
     | '/services/$serviceId'
     | '/track/$orderId'
     | '/invoices'
@@ -406,6 +417,7 @@ export interface FileRouteTypes {
     | '/legal/$docSlug'
     | '/order-success/$orderId'
     | '/partner/$partnerId'
+    | '/rate/$orderId'
     | '/services/$serviceId'
     | '/track/$orderId'
     | '/invoices/'
@@ -441,6 +453,7 @@ export interface RootRouteChildren {
   LegalDocSlugRoute: typeof LegalDocSlugRoute
   OrderSuccessOrderIdRoute: typeof OrderSuccessOrderIdRoute
   PartnerPartnerIdRoute: typeof PartnerPartnerIdRoute
+  RateOrderIdRoute: typeof RateOrderIdRoute
   ServicesServiceIdRoute: typeof ServicesServiceIdRoute
   TrackOrderIdRoute: typeof TrackOrderIdRoute
   InvoicesIndexRoute: typeof InvoicesIndexRoute
@@ -658,6 +671,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PartnerPartnerIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rate/$orderId': {
+      id: '/rate/$orderId'
+      path: '/rate/$orderId'
+      fullPath: '/rate/$orderId'
+      preLoaderRoute: typeof RateOrderIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/services/$serviceId': {
       id: '/services/$serviceId'
       path: '/services/$serviceId'
@@ -705,6 +725,7 @@ const rootRouteChildren: RootRouteChildren = {
   LegalDocSlugRoute: LegalDocSlugRoute,
   OrderSuccessOrderIdRoute: OrderSuccessOrderIdRoute,
   PartnerPartnerIdRoute: PartnerPartnerIdRoute,
+  RateOrderIdRoute: RateOrderIdRoute,
   ServicesServiceIdRoute: ServicesServiceIdRoute,
   TrackOrderIdRoute: TrackOrderIdRoute,
   InvoicesIndexRoute: InvoicesIndexRoute,
