@@ -23,6 +23,15 @@ import {
   type PaymentMethod,
 } from "@/api/customer/payments-api";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
+import {
+  AmazonPayLogo,
+  BankLogo,
+  FamAppLogo,
+  MobikwikLogo,
+  PhonePeLogo,
+  PluxeeLogo,
+  SuperMoneyLogo,
+} from "@/components/payment/UpiLogos";
 
 export const Route = createFileRoute("/payment-methods")({
   head: () => ({
@@ -450,11 +459,7 @@ function PaymentMethodsScreen() {
                 className="flex w-full items-center justify-between p-3.5 sm:p-4 hover:bg-slate-50/70 dark:hover:bg-zinc-800/50 transition-colors text-left cursor-pointer"
               >
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white dark:border-zinc-700 dark:bg-zinc-800 shadow-2xs px-1">
-                    <span className="font-extrabold text-[10.5px] tracking-tight text-[#1a1c3d] dark:text-white">
-                      plux<span className="text-[#f7c800]">e</span>e
-                    </span>
-                  </div>
+                  <PluxeeLogo className="size-9" />
                   <span className="text-sm font-semibold text-foreground">
                     Add Pluxee
                   </span>
@@ -482,33 +487,12 @@ function PaymentMethodsScreen() {
                     className="flex w-full items-center justify-between p-3.5 sm:p-4 hover:bg-slate-50/70 dark:hover:bg-zinc-800/50 transition-colors text-left cursor-pointer"
                   >
                     <div className="flex items-center gap-3.5">
-                      {/* Real Brand Logos */}
                       {app.id === "phonepe" ? (
-                        <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white dark:border-zinc-700 dark:bg-zinc-800 shadow-2xs">
-                          <div className="size-6 rounded-full bg-[#5f259f] flex items-center justify-center text-white font-black text-xs shadow-2xs">
-                            पे
-                          </div>
-                        </div>
+                        <PhonePeLogo className="size-9" />
                       ) : app.id === "supermoney" ? (
-                        /* Authentic Flipkart Super.money logo matching reference screenshot */
-                        <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white dark:border-zinc-700 dark:bg-zinc-800 shadow-2xs px-1 gap-1">
-                          <div className="size-4 shrink-0 rounded-[3.5px] bg-[#3237d6] flex items-center justify-center shadow-2xs">
-                            <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 fill-white">
-                              <path d="M12 2C12 7.5 7.5 12 2 12C7.5 12 12 16.5 12 22C12 16.5 16.5 12 22 12C16.5 12 12 7.5 12 2Z" />
-                            </svg>
-                          </div>
-                          <div className="flex flex-col text-left font-black text-[8px] leading-[8px] tracking-tight text-[#16173d] dark:text-white">
-                            <span>super.</span>
-                            <span>money</span>
-                          </div>
-                        </div>
+                        <SuperMoneyLogo className="size-9" />
                       ) : (
-                        /* Exact FamApp logo matching reference screenshot: full orange rectangle with white bird */
-                        <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg bg-gradient-to-r from-[#ea7a1e] to-[#f49322] shadow-2xs p-1">
-                          <svg viewBox="0 0 24 24" className="w-5 h-5 fill-white">
-                            <path d="M2.5 12.5c4.5-3.5 10-6 19-8.5-4 4.5-7 10-9 16-1-3-3-5.5-6-7.5-1.5 1.5-2.5 1-4 0z" />
-                          </svg>
-                        </div>
+                        <FamAppLogo className="size-9" />
                       )}
 
                       <span className="text-sm font-semibold text-foreground">
@@ -608,14 +592,7 @@ function PaymentMethodsScreen() {
                 className="flex w-full items-center justify-between p-3.5 sm:p-4 hover:bg-slate-50/70 dark:hover:bg-zinc-800/50 transition-colors text-left cursor-pointer"
               >
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white dark:border-zinc-700 dark:bg-zinc-800 shadow-2xs">
-                    <div className="size-6 rounded-full bg-zinc-950 flex flex-col items-center justify-center text-white leading-none relative shadow-2xs">
-                      <span className="font-black text-[8px] tracking-tighter">pay</span>
-                      <svg className="w-3.5 h-1 text-amber-400 -mt-0.5" viewBox="0 0 24 8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-                        <path d="M2 2c6 4 14 4 20 0" />
-                      </svg>
-                    </div>
-                  </div>
+                  <AmazonPayLogo className="size-9" />
                   <span className="text-sm font-semibold text-foreground">
                     Amazon Pay Balance
                   </span>
@@ -633,11 +610,7 @@ function PaymentMethodsScreen() {
                 className="flex w-full items-center justify-between p-3.5 sm:p-4 hover:bg-slate-50/70 dark:hover:bg-zinc-800/50 transition-colors text-left cursor-pointer"
               >
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white dark:border-zinc-700 dark:bg-zinc-800 shadow-2xs">
-                    <div className="size-6 rounded-full bg-[#0077c8] flex items-center justify-center text-white font-black text-[10px] shadow-2xs">
-                      M!
-                    </div>
-                  </div>
+                  <MobikwikLogo className="size-9" />
                   <span className="text-sm font-semibold text-foreground">
                     Mobikwik
                   </span>
@@ -663,14 +636,7 @@ function PaymentMethodsScreen() {
                 className="flex w-full items-center justify-between p-3.5 sm:p-4 hover:bg-slate-50/70 dark:hover:bg-zinc-800/50 transition-colors text-left cursor-pointer"
               >
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white dark:border-zinc-700 dark:bg-zinc-800 shadow-2xs">
-                    <div className="size-6 rounded-full bg-zinc-950 flex flex-col items-center justify-center text-white leading-none relative shadow-2xs">
-                      <span className="font-black text-[8px] tracking-tighter">pay</span>
-                      <svg className="w-3.5 h-1 text-amber-400 -mt-0.5" viewBox="0 0 24 8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-                        <path d="M2 2c6 4 14 4 20 0" />
-                      </svg>
-                    </div>
-                  </div>
+                  <AmazonPayLogo className="size-9" />
                   <span className="text-sm font-semibold text-foreground">
                     Amazon Pay Later
                   </span>
@@ -949,9 +915,7 @@ function PaymentMethodsScreen() {
                   onClick={() => void handleSelectBank(bank)}
                   className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 hover:border-emerald-500 transition-colors text-left cursor-pointer"
                 >
-                  <div className="size-8 rounded-lg bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-black text-xs flex items-center justify-center border border-emerald-200 dark:border-emerald-800 shrink-0">
-                    <Building2 className="size-4" />
-                  </div>
+                  <BankLogo code={bank.code} className="size-8 shrink-0" />
                   <div className="min-w-0">
                     <span className="block truncate text-xs font-bold text-foreground">
                       {bank.name}

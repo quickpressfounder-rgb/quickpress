@@ -44,7 +44,8 @@ export type UpiAppTarget = "phonepe" | "supermoney" | "famapp" | "gpay" | "paytm
 export type InstalledUpiApp = {
   packageName: string;
   appName: string;
-  appId?: string;
+  appId?: string | undefined;
+  icon?: string | undefined;
 };
 
 declare global {

@@ -405,12 +405,12 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
                                 {"com.google.android.apps.nbu.paisa.user", "Google Pay", "gpay"},
                                 {"com.phonepe.app", "PhonePe", "phonepe"},
                                 {"net.one97.paytm", "Paytm", "paytm"},
-                                {"in.supermoney.android", "Supermoney", "supermoney"},
-                                {"com.famorganizer", "FamApp", "famapp"},
                                 {"com.dreamplug.androidapp", "CRED", "cred"},
+                                {"in.supermoney.android", "super.money", "supermoney"},
+                                {"com.famorganizer", "FamApp", "famapp"},
                                 {"in.amazon.mShop.android.shopping", "Amazon Pay", "amazonpay"},
                                 {"in.org.npci.upiapp", "BHIM", "bhim"},
-                                {"com.whatsapp", "WhatsApp", "whatsapp"},
+                                {"com.whatsapp", "WhatsApp Pay", "whatsapp"},
                                 {"com.naviapp", "Navi UPI", "navi"}
                             };
 
@@ -424,6 +424,8 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
                                         obj.put("packageName", pkg);
                                         obj.put("appName", upi[1]);
                                         obj.put("appId", upi[2]);
+                                        String iconB64 = encodeAppIconBase64(pm, pkg);
+                                        if (iconB64 != null) obj.put("icon", iconB64);
                                         appList.put(obj);
                                     }
                                 } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
@@ -439,6 +441,8 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
                                             obj.put("packageName", pkg);
                                             obj.put("appName", info.loadLabel(pm).toString());
                                             obj.put("appId", pkg.toLowerCase());
+                                            String iconB64 = encodeAppIconBase64(pm, pkg);
+                                            if (iconB64 != null) obj.put("icon", iconB64);
                                             appList.put(obj);
                                         }
                                     }
@@ -447,6 +451,27 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
                             return appList.toString();
                         } catch (Exception e) {
                             return "[]";
+                        }
+                    }
+
+                    private String encodeAppIconBase64(android.content.pm.PackageManager pm, String packageName) {
+                        try {
+                            android.graphics.drawable.Drawable drawable = pm.getApplicationIcon(packageName);
+                            int size = 96;
+                            android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(
+                                size, size, android.graphics.Bitmap.Config.ARGB_8888
+                            );
+                            android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+                            drawable.setBounds(0, 0, size, size);
+                            drawable.draw(canvas);
+                            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, out);
+                            bitmap.recycle();
+                            return "data:image/png;base64," + android.util.Base64.encodeToString(
+                                out.toByteArray(), android.util.Base64.NO_WRAP
+                            );
+                        } catch (Throwable ignored) {
+                            return null;
                         }
                     }
                 }, "AndroidUpiLauncher");
