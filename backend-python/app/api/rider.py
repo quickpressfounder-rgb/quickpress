@@ -4717,15 +4717,309 @@ async def arrived_at_customer(order_id: str, user: User = Depends(current_user))
     return {"ok": True, "status": "ARRIVED_AT_CUSTOMER", "orderId": target_order_id}
 
 
+@router.post("/orders/{order_id}/razorpay-qr")
+async def create_order_razorpay_qr(
+    order_id: str, user: User = Depends(current_user)
+) -> dict:
+    """Auto-generate (or reuse) a single-use exact-amount Razorpay UPI QR for doorstep payment."""
+    import time
+    from app.db import payment_repositories as payment_repo
+    from app.services import razorpay_client
+    from app.services.smart_2ride_engine import RIDES_COLLECTION
+
+    rider_id = await _rider_id(user)
+    ride = await database.find_one(RIDES_COLLECTION, {"_id": order_id})
+    target_order_id = ride.get("orderId") if ride else order_id
+    target_order = await lifecycle.find_order(target_order_id)
+    if not target_order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Order {order_id} not found")
+
+    try:
+        lifecycle.assert_rider(target_order, rider_id)
+    except lifecycle.OrderAuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    canonical_id = lifecycle.order_id_of(target_order)
+    due_amount = round(
+        float(
+            (target_order.get("totals") or {}).get("grandTotal")
+            or (target_order.get("pricing") or {}).get("finalTotal")
+            or target_order.get("total_amount")
+            or target_order.get("amount")
+            or 0.0
+        ),
+        2,
+    )
+    if due_amount <= 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Order payable amount must be positive")
+
+    pay_block = target_order.get("payment") or {}
+    if str(target_order.get("paymentStatus") or "").lower() == "paid" or pay_block.get("paid"):
+        return {
+            "ok": True,
+            "alreadyPaid": True,
+            "orderId": canonical_id,
+            "qrId": target_order.get("qrId") or pay_block.get("qrId") or "",
+            "paymentId": target_order.get("qrPaymentId") or pay_block.get("gatewayPaymentId") or "",
+            "utr": target_order.get("qrUtr") or pay_block.get("utr") or "",
+            "method": "razorpay_upi",
+            "amount": due_amount,
+            "status": "paid",
+        }
+
+    now_ts = int(time.time())
+    existing_qr = await database.find_one(
+        payment_repo.DOORSTEP_QRS,
+        {"orderId": canonical_id, "status": "active", "amount": due_amount},
+    )
+    if existing_qr and int(existing_qr.get("expiresAt") or 0) > now_ts + 60:
+        return {
+            "ok": True,
+            "alreadyPaid": False,
+            "orderId": canonical_id,
+            "qrId": existing_qr["_id"],
+            "entity": existing_qr.get("entity") or "qr_code",
+            "qrString": existing_qr.get("qrString") or "",
+            "qrImageUrl": existing_qr.get("qrImageUrl") or "",
+            "amount": due_amount,
+            "expiresAt": int(existing_qr["expiresAt"]),
+            "status": existing_qr.get("status") or "active",
+            "mode": existing_qr.get("mode") or "test",
+        }
+
+    close_by_ts = now_ts + 1200  # 20 minutes (safely exceeds Razorpay minimum 15m expire_by)
+    order_code = str(target_order.get("code") or canonical_id[-6:]).upper()
+    try:
+        qr_res = await razorpay_client.create_dynamic_qr_code(
+            amount=due_amount,
+            name=f"QuickPress #{order_code}",
+            description=f"QuickPress Order #{order_code} Doorstep UPI",
+            close_by_ts=close_by_ts,
+            notes={
+                "orderId": canonical_id,
+                "orderCode": order_code,
+                "riderId": rider_id,
+                "qrFlow": "rider_doorstep",
+            },
+        )
+    except razorpay_client.RazorpayError as err:
+        raise HTTPException(status_code=err.status_code, detail=err.message) from err
+
+    qr_id = str(qr_res.get("id") or f"qr_{canonical_id}")
+    qr_doc = {
+        "_id": qr_id,
+        "orderId": canonical_id,
+        "orderCode": order_code,
+        "riderId": rider_id,
+        "entity": qr_res.get("entity") or "qr_code",
+        "qrString": qr_res.get("qr_string") or "",
+        "qrImageUrl": qr_res.get("image_url") or "",
+        "amount": due_amount,
+        "amountInPaise": qr_res.get("payment_amount") or round(due_amount * 100),
+        "status": "active",
+        "mode": qr_res.get("mode") or "test",
+        "expiresAt": int(qr_res.get("close_by") or close_by_ts),
+        "createdAt": lifecycle.now_iso(),
+        "updatedAt": lifecycle.now_iso(),
+    }
+    await database.collection(payment_repo.DOORSTEP_QRS).update_one(
+        {"_id": qr_id}, {"$set": qr_doc}, upsert=True
+    )
+
+    return {
+        "ok": True,
+        "alreadyPaid": False,
+        "orderId": canonical_id,
+        "qrId": qr_id,
+        "entity": qr_doc["entity"],
+        "qrString": qr_doc["qrString"],
+        "qrImageUrl": qr_doc["qrImageUrl"],
+        "amount": due_amount,
+        "expiresAt": qr_doc["expiresAt"],
+        "status": "active",
+        "mode": qr_doc["mode"],
+    }
+
+
+@router.get("/orders/{order_id}/razorpay-qr/status")
+async def get_order_razorpay_qr_status(
+    order_id: str,
+    qrId: Optional[str] = Query(None),
+    user: User = Depends(current_user),
+) -> dict:
+    """Automatic background status check (queries DB + live Razorpay QR payments API)."""
+    from app.db import payment_repositories as payment_repo
+    from app.services import razorpay_client
+    from app.services.smart_2ride_engine import RIDES_COLLECTION
+
+    rider_id = await _rider_id(user)
+    ride = await database.find_one(RIDES_COLLECTION, {"_id": order_id})
+    target_order_id = ride.get("orderId") if ride else order_id
+    target_order = await lifecycle.find_order(target_order_id)
+    if not target_order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Order {order_id} not found")
+
+    try:
+        lifecycle.assert_rider(target_order, rider_id)
+    except lifecycle.OrderAuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    canonical_id = lifecycle.order_id_of(target_order)
+    due_amount = round(
+        float(
+            (target_order.get("totals") or {}).get("grandTotal")
+            or (target_order.get("pricing") or {}).get("finalTotal")
+            or target_order.get("total_amount")
+            or target_order.get("amount")
+            or 0.0
+        ),
+        2,
+    )
+    pay_block = target_order.get("payment") or {}
+    if str(target_order.get("paymentStatus") or "").lower() == "paid" or pay_block.get("paid"):
+        p_mode = str(target_order.get("paymentMode") or pay_block.get("mode") or "razorpay_qr").lower()
+        return {
+            "ok": True,
+            "paid": True,
+            "orderId": canonical_id,
+            "method": "cash" if p_mode in ("cash", "cod") else "razorpay_upi",
+            "paymentMode": p_mode,
+            "paymentId": target_order.get("qrPaymentId") or pay_block.get("gatewayPaymentId") or "",
+            "utr": target_order.get("qrUtr") or pay_block.get("utr") or "",
+            "qrId": target_order.get("qrId") or pay_block.get("qrId") or qrId or "",
+            "amount": due_amount,
+        }
+
+    qr_doc = None
+    if qrId:
+        qr_doc = await database.find_one(payment_repo.DOORSTEP_QRS, {"_id": qrId})
+    if not qr_doc:
+        qr_docs = await database.find_many(payment_repo.DOORSTEP_QRS, {"orderId": canonical_id})
+        if qr_docs:
+            qr_doc = sorted(qr_docs, key=lambda d: str(d.get("createdAt") or ""), reverse=True)[0]
+
+    resolved_qr_id = (qr_doc or {}).get("_id") or qrId or ""
+    entity_type = (qr_doc or {}).get("entity") or "qr_code"
+
+    if resolved_qr_id:
+        live = await razorpay_client.fetch_qr_payments(resolved_qr_id, entity_type=entity_type)
+        if live.get("paid"):
+            pay_entity = live.get("payment") or {}
+            acquirer = pay_entity.get("acquirer_data") or {}
+            utr = acquirer.get("rrn") or acquirer.get("upi_transaction_id") or pay_entity.get("vpa")
+            gw_pay_id = pay_entity.get("id") or pay_entity.get("payment_id") or f"pay_{resolved_qr_id}"
+            confirmed = await payment_repo.mark_order_qr_paid(
+                canonical_id,
+                qr_id=resolved_qr_id,
+                gateway_payment_id=gw_pay_id,
+                utr=utr,
+                amount=due_amount,
+                rider_id=rider_id,
+            )
+            return {
+                "ok": True,
+                "paid": True,
+                "orderId": canonical_id,
+                "method": "razorpay_upi",
+                "paymentMode": "razorpay_qr",
+                "paymentId": (confirmed or {}).get("paymentId") or gw_pay_id,
+                "utr": (confirmed or {}).get("utr") or utr or "",
+                "qrId": resolved_qr_id,
+                "amount": due_amount,
+            }
+
+        return {
+            "ok": True,
+            "paid": False,
+            "orderId": canonical_id,
+            "qrId": resolved_qr_id,
+            "status": live.get("status") or (qr_doc or {}).get("status") or "active",
+            "amount": due_amount,
+        }
+
+    return {"ok": True, "paid": False, "orderId": canonical_id, "qrId": "", "status": "none", "amount": due_amount}
+
+
+@router.post("/orders/{order_id}/razorpay-qr/simulate")
+async def simulate_order_razorpay_qr_paid(
+    order_id: str,
+    body: dict | None = None,
+    user: User = Depends(current_user),
+) -> dict:
+    """TEST-MODE ONLY simulator for verifying doorstep QR auto-confirmation without live banking."""
+    from app.config import get_settings
+    from app.db import payment_repositories as payment_repo
+    from app.services.smart_2ride_engine import RIDES_COLLECTION
+
+    settings = get_settings()
+    if settings.app_env.lower() in ("production", "prod") or settings.razorpay_is_production():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="QR payment simulation is disabled in live production mode.",
+        )
+
+    rider_id = await _rider_id(user)
+    ride = await database.find_one(RIDES_COLLECTION, {"_id": order_id})
+    target_order_id = ride.get("orderId") if ride else order_id
+    target_order = await lifecycle.find_order(target_order_id)
+    if not target_order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Order {order_id} not found")
+
+    try:
+        lifecycle.assert_rider(target_order, rider_id)
+    except lifecycle.OrderAuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    canonical_id = lifecycle.order_id_of(target_order)
+    qr_id = str((body or {}).get("qrId") or target_order.get("qrId") or f"qr_sim_{canonical_id[-6:]}")
+    gw_pay_id = f"pay_sim_{uuid.uuid4().hex[:10]}"
+    utr = f"4346{uuid.uuid4().hex[:8].upper()}"
+
+    confirmed = await payment_repo.mark_order_qr_paid(
+        canonical_id,
+        qr_id=qr_id,
+        gateway_payment_id=gw_pay_id,
+        utr=utr,
+        rider_id=rider_id,
+    )
+    return {"ok": True, "paid": True, **(confirmed or {})}
+
+
 @router.post("/orders/{order_id}/collect-cash")
 async def collect_cash_order(order_id: str, user: User = Depends(current_user)) -> dict:
     rider_id = await _rider_id(user)
+    from app.db import payment_repositories as payment_repo
+    from app.services import razorpay_client
     from app.services.smart_2ride_engine import RIDES_COLLECTION, RIDERS_COLLECTION
     ride = await database.find_one(RIDES_COLLECTION, {"_id": order_id})
     target_order_id = ride.get("orderId") if ride else order_id
     now_iso = lifecycle.now_iso()
 
     target_order = await database.find_one("customer_orders", {"_id": target_order_id}) or {}
+    pay_block = target_order.get("payment") or {}
+    pay_mode = str(target_order.get("paymentMode") or pay_block.get("mode") or "").lower()
+    if (
+        str(target_order.get("paymentStatus") or "").lower() == "paid" or pay_block.get("paid")
+    ) and pay_mode in ("razorpay_qr", "online", "upi", "wallet"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Customer already paid digitally via Razorpay UPI.",
+        )
+
+    # Close any open doorstep Razorpay QR before recording physical cash
+    active_qrs = await database.find_many(
+        payment_repo.DOORSTEP_QRS, {"orderId": target_order_id, "status": "active"}
+    )
+    for qr_doc in active_qrs:
+        try:
+            await razorpay_client.close_qr_code(qr_doc["_id"], entity_type=qr_doc.get("entity") or "qr_code")
+            await database.collection(payment_repo.DOORSTEP_QRS).update_one(
+                {"_id": qr_doc["_id"]},
+                {"$set": {"status": "closed_cash", "updatedAt": now_iso}},
+            )
+        except Exception:
+            pass
+
     already_collected = bool(target_order.get("cashCollectedByRider"))
     collected_amount = float(
         (target_order.get("totals") or {}).get("grandTotal")

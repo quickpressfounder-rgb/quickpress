@@ -471,6 +471,64 @@ export async function collectCashPayment(orderId: string) {
   return apiPostJson<{ ok: boolean; message: string; orderId: string }>(`/api/rider/orders/${orderId}/collect-cash`);
 }
 
+export interface RazorpayQrResponse {
+  ok: boolean;
+  alreadyPaid?: boolean;
+  orderId: string;
+  qrId: string;
+  entity?: string;
+  qrString: string;
+  qrImageUrl?: string;
+  amount: number;
+  expiresAt?: number;
+  status: string;
+  mode?: "live" | "test" | string;
+  paymentId?: string;
+  utr?: string;
+}
+
+export interface RazorpayQrStatusResponse {
+  ok: boolean;
+  paid: boolean;
+  orderId: string;
+  method?: "razorpay_upi" | "cash" | string;
+  paymentMode?: string;
+  paymentId?: string;
+  utr?: string;
+  qrId?: string;
+  status?: string;
+  amount?: number;
+}
+
+/** POST /api/rider/orders/{id}/razorpay-qr — auto-generate single-use Razorpay Dynamic QR */
+export async function generateOrderRazorpayQr(orderId: string): Promise<RazorpayQrResponse> {
+  return apiPostJson<RazorpayQrResponse>(
+    `/api/rider/orders/${encodeURIComponent(orderId)}/razorpay-qr`
+  );
+}
+
+/** GET /api/rider/orders/{id}/razorpay-qr/status — live Razorpay QR payment polling */
+export async function checkOrderRazorpayQrStatus(
+  orderId: string,
+  qrId?: string
+): Promise<RazorpayQrStatusResponse> {
+  const qs = qrId ? `?qrId=${encodeURIComponent(qrId)}` : "";
+  return apiGetJson<RazorpayQrStatusResponse>(
+    `/api/rider/orders/${encodeURIComponent(orderId)}/razorpay-qr/status${qs}`
+  );
+}
+
+/** POST /api/rider/orders/{id}/razorpay-qr/simulate — TEST-MODE ONLY simulation */
+export async function simulateOrderRazorpayQrPaid(
+  orderId: string,
+  qrId?: string
+): Promise<RazorpayQrStatusResponse> {
+  return apiPostJson<RazorpayQrStatusResponse>(
+    `/api/rider/orders/${encodeURIComponent(orderId)}/razorpay-qr/simulate`,
+    { qrId }
+  );
+}
+
 /** POST /api/rider/orders/{id}/rate-customer — rider rates customer */
 export async function rateCustomerOrder(orderId: string, rating: number, tags: string[] = [], comment = "") {
   return apiPostJson<{ ok: boolean; message: string; orderId: string }>(`/api/rider/orders/${orderId}/rate-customer`, {

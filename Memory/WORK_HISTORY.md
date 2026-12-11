@@ -7965,3 +7965,15 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `NITRO_PRESET=node-server npm run build` (`partner-frontend`): exited 0 (`✓ 2159 modules transformed`, `✓ built in 1.79s`), static `.output/public/index.html` (`7.5K`) captured & synced via `npx cap sync android` (`Sync finished in 1.829s`).
   - `./gradlew assembleRelease` (`partner-frontend/android`): `BUILD SUCCESSFUL in 28s`, signed APK copied to `apks/QuickPress-Partner.apk` (`18M`).
 - **Commit Hash:** `d0fbb50e`
+
+### 2026-12-11 — Customer App Clean Designer V2 Payment Flow, Real Brand Logos & APK Release
+- **Files Modified:**
+  - `customer-frontend/android/app/src/main/java/com/quickpress/customer/MainActivity.java`: Extended `AndroidUpiLauncher.getInstalledUpiApps()` to extract live base64 launcher icons via `PackageManager.getApplicationIcon()` for every installed UPI app on the Android device.
+  - `customer-frontend/src/lib/upi-intent.ts`: Added optional `icon?: string | undefined` to `InstalledUpiApp` and aligned `appId?: string | undefined` with strict TS compiler settings.
+  - `customer-frontend/src/components/payment/UpiLogos.tsx`: Added pixel-perfect official SVG vector logos (`GooglePayLogo`, `PhonePeLogo`, `PaytmLogo`, `CredLogo`, `BhimUpiLogo`, `SuperMoneyLogo`, `AmazonPayLogo`, `WhatsAppPayLogo`, `FamAppLogo`, `NaviLogo`, `MobikwikLogo`, `PluxeeLogo`, `VisaNetworkBadge`, `MastercardNetworkBadge`, `RuPayNetworkBadge`, `AmexNetworkBadge`, `BankLogo`, and `UpiBrandIcon` supporting live native Android icon fallback).
+  - `customer-frontend/src/components/payment/BlinkitPaymentDrawer.tsx`: Redesigned checkout drawer to V2 Modern Designer Clean UI — unified sticky header with tabular payable amount, interactive QuickPress Wallet toggle supporting full and partial server `walletAmount` splits, 4-column UPI Quick Dock with expandable `All Apps` grid, clean radio rows with inline saved-card CVV drawer, single unified sticky Primary Bottom CTA bar across Main / UPI ID & QR / Card / NetBanking views, and real Razorpay + Cash on Delivery wiring.
+  - `customer-frontend/src/routes/payment-methods.tsx`: Upgraded account payment settings icons (`PhonePeLogo`, `SuperMoneyLogo`, `FamAppLogo`, `PluxeeLogo`, `AmazonPayLogo`, `MobikwikLogo`, `BankLogo`) so real logos render consistently.
+- **Build Verification:**
+  - `npx tsc --noEmit` & `NITRO_PRESET=node-server npm run build` (`customer-frontend`): exited 0 (`✓ 2172 modules transformed`, `✓ built in 1.17s`), static `.output/public/index.html` (`19K`) captured & synced via `npx cap sync android` (`Sync finished in 0.811s`).
+  - `./gradlew assembleRelease` (`customer-frontend/android`): `BUILD SUCCESSFUL in 37s`, signed APK copied to `apks/QuickPress-Customer.apk` (`19M`).
+- **Commit Hash:** `b3629a3e`

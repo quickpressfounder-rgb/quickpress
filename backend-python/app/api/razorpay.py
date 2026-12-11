@@ -172,15 +172,44 @@ async def razorpay_webhook(
 
     logger.info("Processing Razorpay webhook event: %s (%s)", event_type, event_id)
 
-    # Handle payment events
-    entity = (payload.get("payload") or {}).get("payment", {}).get("entity", {})
-    if not entity:
-        entity = (payload.get("payload") or {}).get("order", {}).get("entity", {})
+    # Handle payment, QR Code, and UPI Payment Link events
+    payload_data = payload.get("payload") or {}
+    entity = payload_data.get("payment", {}).get("entity", {}) or {}
+    order_entity = payload_data.get("order", {}).get("entity", {}) or {}
+    qr_entity = payload_data.get("qr_code", {}).get("entity", {}) or {}
+    plink_entity = payload_data.get("payment_link", {}).get("entity", {}) or {}
 
     rzp_payment_id = entity.get("id")
-    rzp_order_id = entity.get("order_id")
+    rzp_order_id = entity.get("order_id") or order_entity.get("id")
+    rzp_qr_id = qr_entity.get("id") or entity.get("qr_code_id") or plink_entity.get("id")
+    notes = (
+        qr_entity.get("notes")
+        or plink_entity.get("notes")
+        or entity.get("notes")
+        or {}
+    )
+    acquirer = entity.get("acquirer_data") or {}
+    utr = acquirer.get("rrn") or acquirer.get("upi_transaction_id") or entity.get("vpa")
+    captured_amount = (
+        float(entity["amount"]) / 100.0
+        if entity.get("amount")
+        else (float(qr_entity["payments_amount_received"]) / 100.0 if qr_entity.get("payments_amount_received") else None)
+    )
 
-    if event_type in ("payment.captured", "order.paid") and rzp_order_id:
+    if event_type in ("qr_code.credited", "payment_link.paid") or (
+        event_type == "payment.captured" and (rzp_qr_id or notes.get("qrFlow") == "rider_doorstep")
+    ):
+        await repo.mark_order_qr_paid(
+            notes.get("orderId"),
+            qr_id=rzp_qr_id,
+            gateway_payment_id=rzp_payment_id,
+            utr=utr,
+            amount=captured_amount,
+            rider_id=notes.get("riderId"),
+        )
+        logger.info("Razorpay webhook confirmed doorstep QR payment for order=%s qr=%s", notes.get("orderId"), rzp_qr_id)
+
+    elif event_type in ("payment.captured", "order.paid") and rzp_order_id:
         link = await database.find_one(repo.ORDER_SECRETS, {"_id": rzp_order_id})
         if link:
             payment_doc = await repo._payment_doc(link["paymentId"])

@@ -79,6 +79,7 @@ import { isGoogleMapsConfigured, loadGoogleMaps } from "../../shared/lib/google-
 import { RiderCancelTripModal } from "../orders/RiderCancelTripModal";
 import { RiderUnableToDeliverModal } from "../orders/RiderUnableToDeliverModal";
 import { RiderHandoverWaitingCard } from "../orders/RiderHandoverWaitingCard";
+import { DoorstepRazorpayQrCard } from "../orders/DoorstepRazorpayQrCard";
 import { CaptainReviewModal } from "./CaptainReviewModal";
 import { pushRiderLocation } from "../../api/rider/rider-dashboard-api";
 import { RiderCustomerOtpInput, RiderStoreDispatchDisplay } from "./RiderOtpCard";
@@ -241,16 +242,25 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [handoverVerifyOtpDigits, setHandoverVerifyOtpDigits] = useState<string[]>(["", "", "", ""]);
 
   // COD and Doorstep Razorpay / Cash Payment States
+  const isPrepaidOrQrSettled = Boolean(
+    (order as any).isPaid ||
+    String((order as any).paymentStatus || "").toLowerCase() === "paid" ||
+    ["online", "upi", "razorpay", "razorpay_qr", "razorpay_upi"].includes(
+      String(order.paymentMode || "").toLowerCase()
+    )
+  );
   const isCodOrder = Boolean(
-    (order as any).isCod ||
-    order.paymentMode === "cash" ||
-    order.paymentMode === "cod" ||
-    (order as any).paymentMethod === "cash" ||
-    (order as any).paymentMethod === "cod"
+    !isPrepaidOrQrSettled &&
+    ((order as any).isCod ||
+      order.paymentMode === "cash" ||
+      order.paymentMode === "cod" ||
+      (order as any).paymentMethod === "cash" ||
+      (order as any).paymentMethod === "cod")
   );
   const [isPaymentConfirmed, setIsPaymentConfirmed] = useState<boolean>(!isCodOrder);
-  const [paymentMethodUsed, setPaymentMethodUsed] = useState<"razorpay_upi" | "cash">("razorpay_upi");
-  const [isCheckingPayment, setIsCheckingPayment] = useState<boolean>(false);
+  const [paymentMethodUsed, setPaymentMethodUsed] = useState<"razorpay_upi" | "cash">(
+    isPrepaidOrQrSettled ? "razorpay_upi" : "cash"
+  );
   const [isCollectingCash, setIsCollectingCash] = useState<boolean>(false);
   const [isSheetCollapsed, setIsSheetCollapsed] = useState<boolean>(false);
   const [isNetworkOffline, setIsNetworkOffline] = useState<boolean>(
@@ -996,6 +1006,18 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         }
       }
     };
+    const handlePaymentConfirmedEvent = (data: any) => {
+      if (!data?.paid) return;
+      const evtOrderId = String(data?.orderId || "");
+      const evtOrderCode = String(data?.orderCode || "");
+      const matches =
+        (evtOrderId && (evtOrderId === order.orderId || evtOrderId === (order as any).canonicalOrderId)) ||
+        (order.orderCode && evtOrderCode && evtOrderCode.toLowerCase() === order.orderCode.toLowerCase());
+      if (matches) {
+        setPaymentMethodUsed("razorpay_upi");
+        setIsPaymentConfirmed(true);
+      }
+    };
     try {
       const socket = initRiderSocket();
       socket?.on("order.processing", handleOrderEvent);
@@ -1003,6 +1025,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       socket?.on("order.status_changed", handleOrderEvent);
       socket?.on("order.out_for_delivery", handleOrderEvent);
       socket?.on("order.dispatch_verified", handleOrderEvent);
+      socket?.on("order.payment_confirmed", handlePaymentConfirmedEvent);
       socket?.on("order.cancelled", handleOrderEvent);
       socket?.on("ride.cancelled", handleOrderEvent);
       return () => {
@@ -1011,6 +1034,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         socket?.off("order.status_changed", handleOrderEvent);
         socket?.off("order.out_for_delivery", handleOrderEvent);
         socket?.off("order.dispatch_verified", handleOrderEvent);
+        socket?.off("order.payment_confirmed", handlePaymentConfirmedEvent);
         socket?.off("order.cancelled", handleOrderEvent);
         socket?.off("ride.cancelled", handleOrderEvent);
       };
@@ -2000,7 +2024,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         const alreadyPaid = Boolean(
           (order as any).isPaid ||
           (order as any).paymentStatus === "paid" ||
-          ["online", "upi", "razorpay"].includes(String(order.paymentMode || "").toLowerCase()) ||
+          ["online", "upi", "razorpay", "razorpay_qr", "razorpay_upi"].includes(
+            String(order.paymentMode || "").toLowerCase()
+          ) ||
           isPaymentConfirmed
         );
 
@@ -2641,71 +2667,27 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     </div>
                   </div>
 
-                  {/* Clean UPI QR Card */}
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center gap-2.5">
-                    <div className="w-full flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-900">{t("Scan & Pay via UPI")}</span>
-                      <span className="text-slate-500">Razorpay</span>
-                    </div>
+                  {/* Razorpay Auto-Generated QR + Animated Auto-Confirmation -> Auto-Redirects to Delivery OTP */}
+                  <DoorstepRazorpayQrCard
+                    compact
+                    orderId={order.orderId}
+                    orderCode={order.orderCode}
+                    amount={codPayableAmount}
+                    onPaymentConfirmed={({ paymentId }) => {
+                      setPaymentMethodUsed("razorpay_upi");
+                      setIsPaymentConfirmed(true);
+                      toast.success(
+                        t("Payment Verified: ₹{amount} via Razorpay UPI ({id})", {
+                          amount: codPayableAmount.toFixed(2),
+                          id: paymentId,
+                        })
+                      );
+                      handleReachedAtCustomer();
+                    }}
+                    t={t}
+                  />
 
-                    <div className="w-32 h-32 rounded-xl bg-white border border-slate-200 p-2 flex items-center justify-center">
-                      <img
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
-                          `upi://pay?pa=quickpress.rzp@icici&pn=QuickPress&am=${codPayableAmount.toFixed(2)}&cu=INR&tn=QuickPress-${order.orderCode || order.orderId}`
-                        )}`}
-                        alt={t("Razorpay Dynamic UPI QR")}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={isCheckingPayment}
-                      onClick={async () => {
-                        setIsCheckingPayment(true);
-                        triggerHaptic(40);
-                        toast.info(t("Checking live Razorpay payment status..."));
-                        try {
-                          if (order.orderId && !order.orderId.startsWith("TEST-")) {
-                            const liveOrder = await fetchRiderOrder(order.orderId);
-                            const pStatus = String(
-                              liveOrder?.paymentStatus || (liveOrder as any)?.payment?.status || ""
-                            ).toLowerCase();
-                            const isPaid = pStatus === "paid" || pStatus === "captured" || pStatus === "success";
-                            if (isPaid) {
-                              setIsPaymentConfirmed(true);
-                              setPaymentMethodUsed("razorpay_upi");
-                              unlockAudioContext();
-                              playSuccessChime();
-                              toast.success(
-                                t("Payment Verified: ₹{amount} received via Razorpay UPI!", {
-                                  amount: codPayableAmount.toFixed(2),
-                                })
-                              );
-                              return;
-                            }
-                          }
-                          toast.warning(
-                            t("Payment not detected yet. Ask customer to complete UPI payment, or tap Confirm Cash Received.")
-                          );
-                        } catch {
-                          toast.info(
-                            t("Status check: Please confirm with customer or tap Confirm Cash Received.")
-                          );
-                        } finally {
-                          setIsCheckingPayment(false);
-                        }
-                      }}
-                      className="w-full h-9 rounded-full bg-white border border-slate-200 text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-50 disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 shrink-0 ${isCheckingPayment ? "animate-spin" : ""}`} />
-                      <span>
-                        {isCheckingPayment ? t("Verifying...") : t("Check UPI Status")}
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* Green Confirm Cash Received + Yellow Reached at Customer (Zero Black Fill, Zero Ticks) */}
+                  {/* Cash Fallback + Reached at Customer CTA */}
                   <div className="space-y-2 pt-1">
                     <button
                       type="button"
@@ -2728,19 +2710,27 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                               amount: codPayableAmount.toFixed(2),
                             })
                           );
-                        } catch {
-                          setIsPaymentConfirmed(true);
-                          setPaymentMethodUsed("cash");
-                          unlockAudioContext();
-                          playSuccessChime();
+                        } catch (err: any) {
+                          if (err?.status === 409) {
+                            setPaymentMethodUsed("razorpay_upi");
+                            setIsPaymentConfirmed(true);
+                            playSuccessChime();
+                            toast.success(t("Customer already paid via Razorpay UPI."));
+                            handleReachedAtCustomer();
+                          } else {
+                            setIsPaymentConfirmed(true);
+                            setPaymentMethodUsed("cash");
+                            unlockAudioContext();
+                            playSuccessChime();
+                          }
                         } finally {
                           isActionLockedRef.current = false;
                           setIsCollectingCash(false);
                         }
                       }}
-                      className="w-full h-11 rounded-full bg-[#16A34A] hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center cursor-pointer shadow-xs disabled:opacity-60"
+                      className="w-full h-11 rounded-full bg-white border border-zinc-300 hover:bg-slate-50 text-slate-900 font-bold text-sm flex items-center justify-center cursor-pointer transition disabled:opacity-60"
                     >
-                      {t("Confirm Cash Received (₹{amount})", {
+                      {t("Collect ₹{amount} in Cash Instead", {
                         amount: codPayableAmount.toFixed(2),
                       })}
                     </button>
@@ -4071,47 +4061,24 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center gap-3">
-                  <div className="w-full flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-900">{t("Scan & Pay via UPI")}</span>
-                    <span className="text-slate-500">Razorpay</span>
-                  </div>
-                  <div className="w-40 h-40 bg-white p-2 border border-slate-200 rounded-xl flex items-center justify-center">
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
-                        `upi://pay?pa=quickpress.rzp@icici&pn=QuickPress&am=${codPayableAmount.toFixed(2)}&cu=INR&tn=Order-${order.orderCode || order.orderId}`
-                      )}`}
-                      alt={t("Payment UPI QR")}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      triggerHaptic(40);
-                      try {
-                        if (order.orderId && !order.orderId.startsWith("TEST-")) {
-                          const liveOrder = await fetchRiderOrder(order.orderId);
-                          const pStatus = String(
-                            liveOrder?.paymentStatus || (liveOrder as any)?.payment?.status || ""
-                          ).toLowerCase();
-                          if (pStatus !== "paid" && pStatus !== "captured") {
-                            toast.warning(t("UPI payment still pending on customer phone."));
-                            return;
-                          }
-                        }
-                      } catch {}
-                      setPaymentMethodUsed("razorpay_upi");
-                      setIsPaymentConfirmed(true);
-                      setIsPaymentSuccessStep(true);
-                      playSuccessChime();
-                    }}
-                    className="w-full h-10 rounded-full bg-white border border-slate-200 text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-50"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>{t("Check UPI Status")}</span>
-                  </button>
-                </div>
+                <DoorstepRazorpayQrCard
+                  orderId={order.orderId}
+                  orderCode={order.orderCode}
+                  amount={codPayableAmount}
+                  onPaymentConfirmed={() => {
+                    setPaymentMethodUsed("razorpay_upi");
+                    setIsPaymentConfirmed(true);
+                    setIsPaymentSuccessStep(false);
+                    setShowPaymentScreen(false);
+                    speakTripComplete(safeFare);
+                    setStage("completed");
+                    setCompletedTime(
+                      new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                    );
+                    setShowOrderCompleteRatingScreen(true);
+                  }}
+                  t={t}
+                />
               </div>
 
               <div className="pt-4 pb-2">
@@ -4123,17 +4090,31 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       if (order.orderId && !order.orderId.startsWith("TEST-")) {
                         await collectCashPayment(order.orderId);
                       }
-                    } catch {}
-                    setIsCashCollected(true);
-                    setPaymentMethodUsed("cash");
-                    setIsPaymentConfirmed(true);
-                    setIsPaymentSuccessStep(true);
-                    playSuccessChime();
-                    toast.success(t("Cash collected successfully!"));
+                      setIsCashCollected(true);
+                      setPaymentMethodUsed("cash");
+                      setIsPaymentConfirmed(true);
+                      setIsPaymentSuccessStep(true);
+                      playSuccessChime();
+                      toast.success(t("Cash collected successfully!"));
+                    } catch (err: any) {
+                      if (err?.status === 409) {
+                        setPaymentMethodUsed("razorpay_upi");
+                        setIsPaymentConfirmed(true);
+                        setIsPaymentSuccessStep(true);
+                        playSuccessChime();
+                        toast.success(t("Customer already paid via Razorpay UPI."));
+                      } else {
+                        setIsCashCollected(true);
+                        setPaymentMethodUsed("cash");
+                        setIsPaymentConfirmed(true);
+                        setIsPaymentSuccessStep(true);
+                        playSuccessChime();
+                      }
+                    }
                   }}
-                  className="w-full h-12 rounded-full bg-[#16A34A] hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+                  className="w-full h-12 rounded-full bg-white border border-zinc-300 hover:bg-slate-50 text-slate-900 font-bold text-sm flex items-center justify-center transition-all cursor-pointer"
                 >
-                  <span>{t("Confirm Cash Received (₹{amount})", { amount: codPayableAmount.toFixed(2) })}</span>
+                  <span>{t("Collect ₹{amount} in Cash Instead", { amount: codPayableAmount.toFixed(2) })}</span>
                 </button>
               </div>
             </div>

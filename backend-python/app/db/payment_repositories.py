@@ -38,6 +38,7 @@ REFUNDS = "gateway_refunds"
 SETTLEMENTS = "settlements"
 WITHDRAWALS = "withdrawals"
 ORDER_SECRETS = "gateway_order_secrets"
+DOORSTEP_QRS = "gateway_qr_codes"
 ORDERS = "customer_orders"
 # TEST-MODE ONLY fallback signing secret (never used in production / live mode).
 LOCAL_TEST_SECRET = "rzp_test_local_secret"
@@ -138,6 +139,161 @@ async def mark_order_paid(order_id: Optional[str], payment: Dict[str, Any]) -> N
     await database.collection(ORDERS).update_one(
         {"_id": order["_id"]}, {"$set": {"payment": block, "updatedAt": now_iso()}}
     )
+
+
+async def mark_order_qr_paid(
+    order_id: Optional[str],
+    *,
+    qr_id: Optional[str] = None,
+    gateway_payment_id: Optional[str] = None,
+    utr: Optional[str] = None,
+    amount: Optional[float] = None,
+    rider_id: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Idempotently confirm a Razorpay Dynamic QR / UPI Link doorstep payment.
+
+    Sets paymentStatus='paid', paymentMode='razorpay_qr', and cashCollectedByRider=False
+    so delivery settlement never adds digital UPI funds into Rider COD Cash-in-Hand.
+    Emits real-time Socket.IO 'order.payment_confirmed' to the Rider & Customer rooms.
+    """
+    if not order_id and not qr_id:
+        return None
+
+    qr_doc = None
+    if qr_id:
+        qr_doc = await database.find_one(DOORSTEP_QRS, {"_id": qr_id})
+        if not order_id and qr_doc:
+            order_id = qr_doc.get("orderId")
+
+    if not order_id:
+        return None
+
+    order = (
+        await database.find_one(ORDERS, {"_id": order_id})
+        or await database.find_one(ORDERS, {"id": order_id})
+        or await database.find_one(ORDERS, {"code": str(order_id).replace("ord-", "")})
+    )
+    if not order:
+        return None
+
+    canonical_id = str(order["_id"])
+    resolved_rider = rider_id or order.get("riderId") or (qr_doc or {}).get("riderId")
+    now = now_iso()
+
+    existing_block = dict(order.get("payment") or {})
+    if (
+        str(order.get("paymentStatus") or "").lower() == "paid"
+        and str(order.get("paymentMode") or "").lower() == "razorpay_qr"
+        and existing_block.get("gatewayPaymentId") == gateway_payment_id
+        and gateway_payment_id
+    ):
+        return {
+            "orderId": canonical_id,
+            "paymentId": gateway_payment_id,
+            "utr": existing_block.get("utr") or utr,
+            "qrId": existing_block.get("qrId") or qr_id,
+            "amount": amount or existing_block.get("amount"),
+            "alreadyPaid": True,
+        }
+
+    resolved_amount = float(
+        amount
+        or (qr_doc or {}).get("amount")
+        or (order.get("totals") or {}).get("grandTotal")
+        or (order.get("pricing") or {}).get("finalTotal")
+        or order.get("total_amount")
+        or order.get("amount")
+        or 0.0
+    )
+
+    payment_block = {
+        **existing_block,
+        "paid": True,
+        "mode": "razorpay_qr",
+        "method": "razorpay_upi",
+        "qrId": qr_id or existing_block.get("qrId"),
+        "gatewayPaymentId": gateway_payment_id or existing_block.get("gatewayPaymentId") or f"pay_{qr_id or canonical_id}",
+        "utr": utr or existing_block.get("utr"),
+        "amount": resolved_amount,
+        "paidAt": now,
+    }
+
+    await database.collection(ORDERS).update_one(
+        {"_id": canonical_id},
+        {
+            "$set": {
+                "paymentStatus": "paid",
+                "paymentMode": "razorpay_qr",
+                "cashCollectedByRider": False,
+                "qrId": payment_block["qrId"],
+                "qrPaymentId": payment_block["gatewayPaymentId"],
+                "qrUtr": payment_block.get("utr"),
+                "payment": payment_block,
+                "updatedAt": now,
+            }
+        },
+    )
+
+    if payment_block.get("qrId"):
+        await database.collection(DOORSTEP_QRS).update_one(
+            {"_id": payment_block["qrId"]},
+            {
+                "$set": {
+                    "status": "paid",
+                    "gatewayPaymentId": payment_block["gatewayPaymentId"],
+                    "utr": payment_block.get("utr"),
+                    "paidAt": now,
+                    "updatedAt": now,
+                }
+            },
+            upsert=False,
+        )
+
+    await database.collection("order_financials").update_one(
+        {"_id": canonical_id},
+        {
+            "$set": {
+                "paymentStatus": "PAID",
+                "paymentGateway": "razorpay_qr",
+                "qrPaymentId": payment_block["gatewayPaymentId"],
+                "qrId": payment_block["qrId"],
+                "utr": payment_block.get("utr"),
+                "collectedAt": now,
+                "updatedAt": now,
+            }
+        },
+        upsert=False,
+    )
+
+    event_payload = {
+        "orderId": canonical_id,
+        "orderCode": order.get("code"),
+        "riderId": resolved_rider,
+        "paid": True,
+        "method": "razorpay_upi",
+        "paymentMode": "razorpay_qr",
+        "paymentId": payment_block["gatewayPaymentId"],
+        "qrId": payment_block["qrId"],
+        "utr": payment_block.get("utr"),
+        "amount": resolved_amount,
+        "paidAt": now,
+    }
+
+    try:
+        from app.services.socket_service import sio
+
+        await sio.emit("order.payment_confirmed", event_payload, room=f"order:{canonical_id}")
+        if resolved_rider:
+            await sio.emit("order.payment_confirmed", event_payload, room=f"rider:{resolved_rider}")
+            await sio.emit("order.payment_confirmed", event_payload, room=f"rider_{resolved_rider}")
+        customer_id = order.get("customerId")
+        if customer_id:
+            await sio.emit("order.payment_confirmed", event_payload, room=f"customer:{customer_id}")
+        await sio.emit("order.payment_confirmed", event_payload, room="admins")
+    except Exception:
+        pass
+
+    return event_payload
 
 
 def _payment_out(document: Dict[str, Any]) -> Dict[str, Any]:
