@@ -8006,3 +8006,19 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `NITRO_PRESET=node-server npm run build` (`rider-frontend`): exited `0` (`✓ 2152 modules transformed`, `✓ built in 2.51s`).
   - `./gradlew assembleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 15s`, signed APK copied to `apks/QuickPress-Captain.apk` (`18M`), uploaded to EC2 `https://withquickpress.com/apks/QuickPress-Captain.apk` (`19M`).
 - **Commit Hash:** `e53c657d`
+
+## 2026-12-11 — Order Cancel Bell, Dispatch Guards & Zomato-Model Partner Background Ring
+
+- **Summary:**
+  - Built the **Order Cancellation Bell & Alert System** with strict accepted-only & `<= 120s` stale-replay guards, persistent one-time offer locks in Rider App, strict post-pickup Customer cancel block (`picked_up` -> `409 Conflict`), and dedicated Android `qp_cancel_bell.wav` / `quickpress_order_cancelled` FCM channel so cancellations never misfire the New-Order siren.
+  - Built the **Zomato-Model Partner Background Ringing & Global Overlay System** across Web, Backend, and Android 14–16 (`targetSdkVersion 36`): re-enabled `order-alarm.ts`, mounted global `<IncomingOrderModal />` in `PartnerOrdersContext`, removed the unsafe `partners[0]` anonymous FCM binding bug, wired authenticated token sync, and added native `PartnerOrderRingService`, `PartnerStoreOnlineService`, and lockscreen `IncomingPartnerOrderActivity`.
+- **Files Modified & Added:**
+  - `backend-python/app/db/order_repositories.py`, `backend-python/app/services/order_lifecycle.py`, `backend-python/app/services/socket_service.py`, `backend-python/app/services/order_notifications.py`, `backend-python/app/core/fcm.py`, `backend-python/app/api/notifications.py`
+  - `customer-frontend/src/api/customer/order-api.ts`, `customer-frontend/src/routes/track.$orderId.tsx`
+  - `rider-frontend/src/lib/captain-audio.ts`, `rider-frontend/src/components/orders/CancelledOrderAlertBanner.tsx`, `rider-frontend/src/components/orders/GlobalOrderDispatchListener.tsx`, `rider-frontend/src/screens/RiderOrdersScreen.tsx`, `rider-frontend/android/app/src/main/res/raw/qp_cancel_bell.wav`, `rider-frontend/android/app/src/main/java/com/quickpress/rider/MainActivity.java`, `rider-frontend/android/app/src/main/java/com/quickpress/rider/QuickPressFirebaseService.java`
+  - `partner-frontend/src/lib/order-alarm.ts`, `partner-frontend/src/lib/partner-order-alert-sound.ts`, `partner-frontend/src/api/core/native-push.ts`, `partner-frontend/src/components/orders/PartnerOrderCancelledAlertModal.tsx`, `partner-frontend/src/context/PartnerContext.tsx`, `partner-frontend/src/context/PartnerOrdersContext.tsx`, `partner-frontend/src/screens/OrdersScreen.tsx`, `partner-frontend/android/app/src/main/AndroidManifest.xml`, `partner-frontend/android/app/src/main/res/raw/qp_cancel_bell.wav`, `partner-frontend/android/app/src/main/java/com/quickpress/partner/MainActivity.java`, `partner-frontend/android/app/src/main/java/com/quickpress/partner/QuickPressFirebaseService.java`, `partner-frontend/android/app/src/main/java/com/quickpress/partner/PartnerOrderRingService.java`, `partner-frontend/android/app/src/main/java/com/quickpress/partner/PartnerStoreOnlineService.java`, `partner-frontend/android/app/src/main/java/com/quickpress/partner/IncomingPartnerOrderActivity.java`
+  - `backend-python/tests/test_order_cancel_bell_notifications.py`, `backend-python/tests/test_partner_background_ring.py`
+- **Verification:**
+  - `pytest tests/test_partner_background_ring.py tests/test_order_cancel_bell_notifications.py tests/test_order_resilience_matrix.py -v`: `12 passed in 121.70s`.
+  - `python3 build_all_apks.py all` & `python3 build_all_apks.py partner`: exited `0`, uploaded updated `QuickPress-Customer.apk` (`19605007` B), `QuickPress-Partner.apk` (`18980311` B), and `QuickPress-Captain.apk` (`19046397` B) to EC2 `/var/www/quickpress/website/apks/` (`HTTP/2 200`).
+- **Commit Hash:** `4cdf5b54`
