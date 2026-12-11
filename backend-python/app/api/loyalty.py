@@ -1,11 +1,12 @@
-"""Loyalty Program API Router — Sprint 2.15.
+"""Loyalty Program API Router — Admin-Governed Scratch Cards & Wallet Conversion.
 
 Endpoints:
-  GET  /api/loyalty/dashboard          Customer loyalty dashboard (balance, ₹ worth, cards)
-  POST /api/loyalty/scratch/{card_id}  Customer scratches a card
-  POST /api/loyalty/redeem             Customer transfers loyalty points to wallet cash (100 pts = ₹10)
-  GET  /api/loyalty/admin/config       Admin reads campaign budget & metrics
-  PUT  /api/loyalty/admin/config       Admin updates budget & targets
+  GET  /api/loyalty/dashboard             Customer loyalty balance, ₹ worth, rate & cards
+  GET  /api/loyalty/order-card/{order_id} Customer scratch card earned for a specific order
+  POST /api/loyalty/scratch/{card_id}     Customer scratches a card (atomic reveal)
+  POST /api/loyalty/redeem                Convert loyalty points to real Wallet Cash (default 10 pts = ₹1)
+  GET  /api/loyalty/admin/config          Admin reads campaign budget, rules & live metrics
+  PUT  /api/loyalty/admin/config          Admin updates budget, generation mode & limits
 """
 
 from __future__ import annotations
@@ -22,10 +23,27 @@ router = APIRouter(prefix="/loyalty", tags=["loyalty"])
 
 
 class RedeemPointsPayload(BaseModel):
-    points: int = Field(ge=10, description="Number of points to redeem (min 10)")
+    points: int = Field(ge=1, description="Number of loyalty points to convert into real wallet cash")
 
 
 class CampaignConfigPayload(BaseModel):
+    # Canonical Admin Finance Engine fields
+    isActive: Optional[bool] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    totalBudgetRupees: Optional[float] = None
+    targetOrdersCount: Optional[int] = None
+    pointsPerRupee: Optional[int] = None
+    minPointsPerCard: Optional[int] = None
+    maxPointsPerCard: Optional[int] = None
+    rewardMode: Optional[str] = None
+    orderRewardPercent: Optional[float] = None
+    fixedPointsPerCard: Optional[int] = None
+    minOrderValueRupees: Optional[float] = None
+    minRedeemPoints: Optional[int] = None
+    issueTrigger: Optional[str] = None
+    unlockPolicy: Optional[str] = None
+    # Backward-compatible aliases
     enabled: Optional[bool] = None
     campaignName: Optional[str] = None
     totalBudget: Optional[float] = None
@@ -36,13 +54,29 @@ class CampaignConfigPayload(BaseModel):
 
 @router.get("/dashboard")
 async def get_loyalty_dashboard(user: User = Depends(current_user)) -> Dict[str, Any]:
-    """Fetch customer's loyalty balance, ₹ worth, and scratch cards."""
+    """Fetch customer's loyalty balance, ₹ worth, conversion ratio, and scratch cards."""
     return await loyalty_repository.get_dashboard(user)
+
+
+@router.get("/order-card/{order_id}")
+async def get_order_scratch_card(
+    order_id: str, user: User = Depends(current_user)
+) -> Dict[str, Any]:
+    """Fetch the scratch card associated with a customer's order."""
+    card = await loyalty_repository.get_order_card(user.id, order_id)
+    config = await loyalty_repository.get_campaign_config()
+    return {
+        "ok": True,
+        "card": card,
+        "pointsPerRupee": config["pointsPerRupee"],
+        "conversionRateLabel": config["conversionRateLabel"],
+        "campaignActive": config["isActive"],
+    }
 
 
 @router.post("/scratch/{card_id}")
 async def scratch_card(card_id: str, user: User = Depends(current_user)) -> Dict[str, Any]:
-    """Customer scratches a card to reveal points."""
+    """Customer scratches a card to reveal & credit points atomically."""
     try:
         return await loyalty_repository.scratch_card(user.id, card_id)
     except ValueError as err:
@@ -53,7 +87,7 @@ async def scratch_card(card_id: str, user: User = Depends(current_user)) -> Dict
 async def redeem_to_wallet(
     payload: RedeemPointsPayload, user: User = Depends(current_user)
 ) -> Dict[str, Any]:
-    """Convert customer loyalty points to real QuickPress Wallet money at 100 points = ₹10."""
+    """Convert customer loyalty points to real QuickPress Wallet cash at Admin-configured rate."""
     try:
         return await loyalty_repository.redeem_points_to_wallet(user, payload.points)
     except ValueError as err:
@@ -64,7 +98,7 @@ async def redeem_to_wallet(
 async def get_admin_campaign_config(
     user: Optional[User] = Depends(optional_user),
 ) -> Dict[str, Any]:
-    """Admin endpoint to fetch loyalty budget and distribution economics."""
+    """Admin endpoint to fetch loyalty budget, rule engine & live distribution telemetry."""
     config = await loyalty_repository.get_campaign_config()
     return {"ok": True, "config": config}
 
@@ -74,7 +108,13 @@ async def update_admin_campaign_config(
     payload: CampaignConfigPayload,
     user: Optional[User] = Depends(optional_user),
 ) -> Dict[str, Any]:
-    """Admin endpoint to update total budget, target user count, and min/max points."""
+    """Admin endpoint to update budget, reward generation mode, conversion ratio, and triggers."""
     admin_id = getattr(user, "id", None) or getattr(user, "email", None) or "super_admin"
-    updated = await loyalty_repository.update_campaign_config(payload.model_dump(exclude_unset=True), admin_id=str(admin_id))
-    return {"ok": True, "config": updated, "message": "Loyalty campaign configuration updated successfully"}
+    updated = await loyalty_repository.update_campaign_config(
+        payload.model_dump(exclude_unset=True), admin_id=str(admin_id)
+    )
+    return {
+        "ok": True,
+        "config": updated,
+        "message": "Loyalty campaign configuration updated successfully",
+    }

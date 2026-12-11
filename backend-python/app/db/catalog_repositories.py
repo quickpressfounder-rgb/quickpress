@@ -1035,6 +1035,15 @@ class CatalogRepository:
                             id=c["id"],
                             reward=c["reward"],
                             caption=c["caption"],
+                            orderId=c.get("orderId", ""),
+                            orderCode=c.get("orderCode", ""),
+                            status=c.get("status", "unscratched"),
+                            scratched=bool(c.get("scratched")),
+                            points=c.get("points"),
+                            worthRupees=c.get("worthRupees"),
+                            unlockedForRedemption=bool(c.get("unlockedForRedemption", True)),
+                            createdAt=c.get("createdAt", ""),
+                            scratchedAt=c.get("scratchedAt"),
                         )
                     )
             except Exception as err:

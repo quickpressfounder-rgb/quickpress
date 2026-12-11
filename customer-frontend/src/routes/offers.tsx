@@ -32,6 +32,7 @@ import {
   type ScratchCard as ScratchCardData,
   type SpecialOffer,
 } from "@/api/customer/offers-api";
+import { fetchLoyaltyDashboard } from "@/api/customer/loyalty-api";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 
 export const Route = createFileRoute("/offers")({
@@ -76,6 +77,8 @@ function OffersScreen() {
   const [specialOffers, setSpecialOffers] = useState<SpecialOffer[]>([]);
   const [scratchCards, setScratchCards] = useState<ScratchCardData[]>([]);
   const [rewardPoints, setRewardPoints] = useState(0);
+  const [pointsPerRupee, setPointsPerRupee] = useState(10);
+  const [minRedeemPoints, setMinRedeemPoints] = useState(10);
   const [coupons, setCoupons] = useState<Coupon[] | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [applying, setApplying] = useState<string | null>(null);
@@ -87,21 +90,14 @@ function OffersScreen() {
     try {
       const res = await scratchLoyaltyCard(card.id);
       if (res.ok) {
-        setRewardPoints(res.newTotalPoints);
+        setRewardPoints(res.totalPointsBalance);
         setScratchCards((prev) =>
-          prev.map((c) =>
-            c.id === card.id
-              ? {
-                  ...c,
-                  scratched: true,
-                  reward: `${res.points} Points`,
-                  caption: `Worth ₹${res.rupeeValue.toFixed(2)} cash`,
-                }
-              : c,
-          ),
+          prev.map((c) => (c.id === card.id ? res.card : c)),
         );
-        toast.success(`You won ${res.points} Loyalty Points (₹${res.rupeeValue.toFixed(2)})!`, {
-          description: "Added to your points balance. Transfer anytime into real wallet money.",
+        toast.success(`Won ${res.pointsAwarded} Loyalty Points (₹${res.worthRupees.toFixed(2)})`, {
+          description: res.unlockedForRedemption
+            ? "Added to your redeemable points balance."
+            : "Unlocks automatically when your order is delivered.",
         });
       }
     } catch (err: any) {
@@ -112,13 +108,15 @@ function OffersScreen() {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([fetchOffers(), fetchCoupons()])
-      .then(([offers, couponList]) => {
+    void Promise.all([fetchOffers(), fetchCoupons(), fetchLoyaltyDashboard().catch(() => null)])
+      .then(([offers, couponList, loyaltyDash]) => {
         if (!active) return;
         setBanners(offers.banners || []);
         setSpecialOffers(offers.specialOffers || []);
-        setScratchCards(offers.scratchCards || []);
-        setRewardPoints(offers.rewardPoints || 0);
+        setScratchCards(loyaltyDash?.scratchCards ?? offers.scratchCards ?? []);
+        setRewardPoints(loyaltyDash?.pointsBalance ?? offers.rewardPoints ?? 0);
+        if (loyaltyDash?.pointsPerRupee) setPointsPerRupee(loyaltyDash.pointsPerRupee);
+        if (loyaltyDash?.minRedeemPoints) setMinRedeemPoints(loyaltyDash.minRedeemPoints);
         setCoupons(couponList || []);
       })
       .catch((err) => {
@@ -337,13 +335,13 @@ function OffersScreen() {
               </div>
 
               {scratchCards.length === 0 ? (
-                <div className="card-soft mt-3 border border-dashed border-border p-5 text-center space-y-2">
-                  <div className="mx-auto flex size-10 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600">
-                    <Gift className="size-5" />
+                <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-center space-y-2">
+                  <div className="mx-auto flex size-10 items-center justify-center rounded-full bg-slate-100 text-slate-700">
+                    <Gift className="size-4.5 stroke-[2]" />
                   </div>
-                  <p className="text-xs font-black text-foreground">No scratch cards yet</p>
-                  <p className="text-[0.7rem] text-muted-foreground leading-relaxed">
-                    Complete your laundry order to automatically unlock a scratch card upon delivery!
+                  <p className="text-xs font-bold text-slate-900">No scratch cards yet</p>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Place a laundry order to unlock a scratch card right on order confirmation!
                   </p>
                 </div>
               ) : (
@@ -354,6 +352,7 @@ function OffersScreen() {
                       reward={card.reward}
                       caption={card.caption}
                       isScratched={Boolean(card.scratched)}
+                      unlockedForRedemption={card.unlockedForRedemption !== false}
                       onRevealed={() => void handleScratch(card)}
                     />
                   ))}
@@ -362,33 +361,32 @@ function OffersScreen() {
             </section>
 
             {/* Loyalty rewards */}
-            <section className="card-soft mt-7 border border-border p-5 bg-gradient-to-br from-amber-500/5 via-transparent to-emerald-500/5">
-              <div className="flex items-start gap-3">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-brand-dark">
-                  <Gift className="size-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-black tracking-tight text-foreground">
+            <section className="mt-7 rounded-2xl border border-slate-200 bg-white p-4 space-y-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-900">
+                    <Gift className="size-4 stroke-[2]" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold tracking-tight text-slate-900">
                       Loyalty Rewards
                     </p>
-                    <span className="text-[10px] font-black uppercase text-brand-green bg-brand-green/15 px-2 py-0.5 rounded-full">
-                      100 pts = ₹10
-                    </span>
+                    <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                      You have <strong className="text-slate-900">{rewardPoints.toLocaleString("en-IN")} points</strong>{" "}
+                      (worth <strong className="text-[#0c831f]">₹{(rewardPoints / pointsPerRupee).toFixed(2)}</strong> wallet cash).
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    You have <strong className="text-foreground font-black">{rewardPoints.toLocaleString("en-IN")} points</strong>{" "}
-                    (worth <strong className="text-brand-green font-black">₹{(rewardPoints / 10).toFixed(2)}</strong> real wallet cash).
-                  </p>
                 </div>
+                <span className="shrink-0 text-[11px] font-semibold text-[#0c831f] bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full tabular-nums">
+                  {pointsPerRupee} pts = ₹1
+                </span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsRedeemOpen(true)}
-                className="ripple mt-4 w-full rounded-full bg-gradient-to-r from-brand-green to-primary py-3.5 text-sm font-black tracking-tight text-background shadow-cta transition-transform duration-300 active:scale-[0.97] flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full h-11 rounded-xl bg-[#0c831f] hover:bg-[#096b18] text-xs font-bold text-white transition-colors cursor-pointer"
               >
-                <Sparkles className="size-4" />
-                <span>Transfer Points to Wallet (Real Money)</span>
+                Convert Points to Wallet Cash
               </button>
             </section>
           </div>
@@ -399,6 +397,8 @@ function OffersScreen() {
         isOpen={isRedeemOpen}
         onClose={() => setIsRedeemOpen(false)}
         currentPoints={rewardPoints}
+        pointsPerRupee={pointsPerRupee}
+        minRedeemPoints={minRedeemPoints}
         onRedeemSuccess={(_redeemed, _rupees, remaining) => {
           setRewardPoints(remaining);
         }}

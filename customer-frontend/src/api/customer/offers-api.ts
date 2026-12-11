@@ -1,14 +1,19 @@
 /**
  * Offers data layer — every function is one backend endpoint:
  *
- *   GET  /api/offers/page      → banners, special offers, scratch cards, points
- *   GET  /api/offers           → offers + coupons catalogue
+ *   GET  /api/offers/page      -> banners, special offers, scratch cards, points
+ *   GET  /api/offers           -> offers + coupons catalogue
  *   POST /api/offers/{code}/apply
  */
 
-import type { CouponEntity, OfferEntity } from "@/shared/types";
-
 import { apiGetJson, apiPostJson } from "../core/transport";
+import {
+  redeemLoyaltyPoints,
+  scratchLoyaltyCard,
+  type LoyaltyScratchCard,
+  type RedeemPointsResult,
+  type ScratchRevealResult,
+} from "./loyalty-api";
 
 export const OFFERS_API_ENDPOINTS = {
   page: "/api/offers/page",
@@ -41,42 +46,15 @@ export type SpecialOffer = {
   highlight: string;
 };
 
-export type ScratchCard = {
-  id: string;
-  reward: string;
-  caption: string;
-  scratched?: boolean;
-  points?: number;
-  orderId?: string;
-};
+export type ScratchCard = LoyaltyScratchCard;
+export type ScratchResult = ScratchRevealResult;
+export type RedeemResult = RedeemPointsResult;
 
 export type OffersPage = {
   banners: OfferBanner[];
   specialOffers: SpecialOffer[];
   scratchCards: ScratchCard[];
   rewardPoints: number;
-};
-
-export type ScratchResult = {
-  ok: boolean;
-  card: {
-    id: string;
-    points: number;
-    scratched: boolean;
-    scratchedAt?: string;
-    orderId?: string;
-  };
-  points: number;
-  newTotalPoints: number;
-  rupeeValue: number;
-};
-
-export type RedeemResult = {
-  ok: boolean;
-  redeemedPoints: number;
-  creditedRupees: number;
-  remainingPoints: number;
-  walletBalance: number;
 };
 
 /** GET /api/offers/page */
@@ -104,12 +82,4 @@ export async function applyCoupon(code: string) {
   return { ok: true as const, code };
 }
 
-/** POST /api/loyalty/scratch/{cardId} — scratch a card to reveal & claim loyalty points */
-export async function scratchLoyaltyCard(cardId: string): Promise<ScratchResult> {
-  return apiPostJson<ScratchResult>(`/api/loyalty/scratch/${encodeURIComponent(cardId)}`, {});
-}
-
-/** POST /api/loyalty/redeem — convert loyalty points into real wallet cash (100 pts = ₹10) */
-export async function redeemLoyaltyPoints(points: number): Promise<RedeemResult> {
-  return apiPostJson<RedeemResult>("/api/loyalty/redeem", { points });
-}
+export { scratchLoyaltyCard, redeemLoyaltyPoints };

@@ -31,6 +31,14 @@ import { toast } from "sonner";
 
 import { BottomNav } from "@/components/home/BottomNav";
 import { WalletSkeleton } from "@/components/rewards/RewardsSkeletons";
+import { ScratchCard } from "@/components/rewards/ScratchCard";
+import { RedeemPointsModal } from "@/components/rewards/RedeemPointsModal";
+import {
+  fetchLoyaltyDashboard,
+  scratchLoyaltyCard,
+  type LoyaltyDashboard,
+  type LoyaltyScratchCard,
+} from "@/api/customer/loyalty-api";
 import { Toaster } from "@/shared/ui/sonner";
 import {
   addFunds,
@@ -275,6 +283,11 @@ function WalletScreen() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [selectedTxn, setSelectedTxn] = useState<WalletTransaction | null>(null);
 
+  // Loyalty Points & Scratch Card integration state
+  const [loyaltyDash, setLoyaltyDash] = useState<LoyaltyDashboard | null>(null);
+  const [isRedeemOpen, setIsRedeemOpen] = useState(false);
+  const [showCardsSheet, setShowCardsSheet] = useState(false);
+
   // Load wallet & transaction history
   const load = useCallback(async (forceRefresh = false) => {
     setError(null);
@@ -287,12 +300,14 @@ function WalletScreen() {
       setTransactions(history.items);
       setOffline(walletResult.fromCache || history.fromCache);
 
-      const [paymentsResult, refundsResult] = await Promise.allSettled([
+      const [paymentsResult, refundsResult, loyaltyResult] = await Promise.allSettled([
         fetchPayments({ forceRefresh }),
         fetchRefunds({ forceRefresh }),
+        fetchLoyaltyDashboard(),
       ]);
       if (paymentsResult.status === "fulfilled") setPayments(paymentsResult.value.items);
       if (refundsResult.status === "fulfilled") setRefunds(refundsResult.value.items);
+      if (loyaltyResult.status === "fulfilled") setLoyaltyDash(loyaltyResult.value);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load Quick Money balance.");
     }
@@ -379,7 +394,8 @@ function WalletScreen() {
             t.kind === "recharge" ||
             t.kind === "order-cashback" ||
             t.kind === "referral-bonus" ||
-            t.kind === "reward-credit"
+            t.kind === "reward-credit" ||
+            t.kind === "loyalty-redemption"
         );
       case "deductions":
         return transactions.filter(
@@ -511,6 +527,67 @@ function WalletScreen() {
                 </button>
               </div>
             </section>
+
+            {/* ========================================================
+                2.5 LOYALTY POINTS & SCRATCH CARDS CONVERTER (10 pts = ₹1)
+            ======================================================== */}
+            {loyaltyDash && (
+              <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-bold text-slate-900 tracking-tight">
+                        Loyalty Points
+                      </h2>
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-[#0c831f] border border-emerald-200 tabular-nums">
+                        {loyaltyDash.pointsPerRupee} pts = ₹1
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">
+                      {loyaltyDash.pointsBalance.toLocaleString("en-IN")} pts{" "}
+                      <span className="text-xs font-semibold text-[#0c831f]">
+                        (Worth ₹{loyaltyDash.worthRupees.toFixed(2)})
+                      </span>
+                    </p>
+                    {loyaltyDash.pendingPoints > 0 && (
+                      <p className="text-[11px] font-medium text-slate-500 tabular-nums mt-0.5">
+                        +{loyaltyDash.pendingPoints} pts pending delivery unlock
+                      </p>
+                    )}
+                  </div>
+
+                  {loyaltyDash.unscratchedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCardsSheet(true)}
+                      className="shrink-0 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-900 cursor-pointer tabular-nums"
+                    >
+                      {loyaltyDash.unscratchedCount} Scratch Card{loyaltyDash.unscratchedCount > 1 ? "s" : ""}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={loyaltyDash.pointsBalance < (loyaltyDash.minRedeemPoints || 10)}
+                    onClick={() => setIsRedeemOpen(true)}
+                    className="flex-1 h-10 rounded-xl bg-[#0c831f] hover:bg-[#096b18] disabled:opacity-45 text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Convert to Wallet Cash
+                  </button>
+                  {loyaltyDash.scratchCards.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCardsSheet(true)}
+                      className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      View Cards
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
 
             {/* ========================================================
                 3. TRANSACTION HISTORY SECTION
@@ -871,6 +948,76 @@ function WalletScreen() {
           </div>
         </div>
       )}
+
+      {/* Scratch Cards Modal Sheet inside Wallet */}
+      {showCardsSheet && loyaltyDash && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCardsSheet(false);
+          }}
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4 border border-slate-200 shadow-xl max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Your Scratch Cards</h3>
+                <p className="text-xs text-slate-500">
+                  {loyaltyDash.pointsPerRupee} points = ₹1 real wallet cash
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCardsSheet(false)}
+                className="flex size-7 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {loyaltyDash.scratchCards.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">
+                Place an order to receive your first scratch card.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                {loyaltyDash.scratchCards.map((card: LoyaltyScratchCard) => (
+                  <ScratchCard
+                    key={card.id}
+                    reward={card.reward}
+                    caption={card.caption}
+                    isScratched={card.scratched}
+                    unlockedForRedemption={card.unlockedForRedemption}
+                    onRevealed={async () => {
+                      try {
+                        const res = await scratchLoyaltyCard(card.id);
+                        if (res.ok) {
+                          toast.success(`Won ${res.pointsAwarded} pts (₹${res.worthRupees.toFixed(2)})`);
+                          const fresh = await fetchLoyaltyDashboard();
+                          setLoyaltyDash(fresh);
+                        }
+                      } catch (err: any) {
+                        toast.error(err?.message || "Could not reveal card.");
+                      }
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Loyalty Points to Wallet Cash Converter Modal */}
+      <RedeemPointsModal
+        isOpen={isRedeemOpen}
+        onClose={() => setIsRedeemOpen(false)}
+        currentPoints={loyaltyDash?.pointsBalance ?? 0}
+        pointsPerRupee={loyaltyDash?.pointsPerRupee ?? 10}
+        minRedeemPoints={loyaltyDash?.minRedeemPoints ?? 10}
+        onRedeemSuccess={() => {
+          void load(true);
+        }}
+      />
 
       {/* Bottom Navigation */}
       <BottomNav active="wallet" />

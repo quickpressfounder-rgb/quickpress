@@ -1110,12 +1110,19 @@ export function FinanceEnginePage() {
   const [loyaltyForm, setLoyaltyForm] = useState<Partial<LoyaltyCampaignConfig>>({
     isActive: true,
     title: "Order Loyalty Delight",
-    description: "Earn scratch cards on every delivered order and convert points to real wallet cash!",
+    description: "Earn scratch cards on laundry orders and convert points to real wallet cash!",
     totalBudgetRupees: 50000,
     targetOrdersCount: 5000,
     pointsPerRupee: 10,
     minPointsPerCard: 10,
-    maxPointsPerCard: 200,
+    maxPointsPerCard: 100,
+    rewardMode: "random_range",
+    orderRewardPercent: 5,
+    fixedPointsPerCard: 30,
+    minOrderValueRupees: 99,
+    minRedeemPoints: 10,
+    issueTrigger: "on_order_placed",
+    unlockPolicy: "prepaid_instant_cod_on_delivery",
   });
 
   useEffect(() => {
@@ -1823,7 +1830,7 @@ export function FinanceEnginePage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-black text-amber-950">
-                      Customer Post-Delivery Loyalty Program
+                      Customer Order Scratch Card &amp; Loyalty Engine
                     </h2>
                     <span
                       className={
@@ -1836,7 +1843,8 @@ export function FinanceEnginePage() {
                     </span>
                   </div>
                   <p className="text-xs text-amber-800/90 font-medium mt-0.5">
-                    Orders trigger scratch cards for customers upon delivery. Points convert into real QuickPress wallet cash at <strong>100 Points = ₹10</strong>.
+                    Control how scratch cards &amp; loyalty points are generated after orders. Points convert into QuickPress Wallet Cash at{" "}
+                    <strong>{loyaltyForm.pointsPerRupee || 10} Points = ₹1</strong>.
                   </p>
                 </div>
               </div>
@@ -1879,14 +1887,14 @@ export function FinanceEnginePage() {
               />
               <KpiCard
                 title="Calculated Avg / Card"
-                value={`~${loyaltyQuery.data?.avgPointsPerCard ?? Math.round(((loyaltyForm.totalBudgetRupees || 1) / (loyaltyForm.targetOrdersCount || 1)) * 10)} pts`}
-                hint={`Worth ₹${(((loyaltyQuery.data?.avgPointsPerCard ?? Math.round(((loyaltyForm.totalBudgetRupees || 1) / (loyaltyForm.targetOrdersCount || 1)) * 10))) / 10).toFixed(2)} real wallet cash`}
+                value={`~${loyaltyQuery.data?.avgPointsPerCard ?? Math.round(((loyaltyForm.totalBudgetRupees || 1) / (loyaltyForm.targetOrdersCount || 1)) * (loyaltyForm.pointsPerRupee || 10))} pts`}
+                hint={`Worth ₹${(((loyaltyQuery.data?.avgPointsPerCard ?? Math.round(((loyaltyForm.totalBudgetRupees || 1) / (loyaltyForm.targetOrdersCount || 1)) * (loyaltyForm.pointsPerRupee || 10)))) / (loyaltyQuery.data?.pointsPerRupee || loyaltyForm.pointsPerRupee || 10)).toFixed(2)} real wallet cash`}
                 icon={<Sparkles className="size-4 text-emerald-600" />}
               />
               <KpiCard
                 title="Remaining Budget"
                 value={`₹${(loyaltyQuery.data?.remainingBudgetRupees ?? (loyaltyForm.totalBudgetRupees || 0)).toLocaleString("en-IN")}`}
-                hint={`₹${(loyaltyQuery.data?.spentBudgetRupees ?? 0).toLocaleString("en-IN")} claimed & scratched`}
+                hint={`₹${(loyaltyQuery.data?.spentBudgetRupees ?? 0).toLocaleString("en-IN")} redeemed · ₹${(loyaltyQuery.data?.committedBudgetRupees ?? 0).toLocaleString("en-IN")} issued`}
                 icon={<Scale className="size-4 text-purple-600" />}
               />
             </div>
@@ -1895,7 +1903,7 @@ export function FinanceEnginePage() {
               <KpiCard
                 title="Cards Issued"
                 value={`${loyaltyQuery.data?.totalCardsIssued ?? 0}`}
-                hint="Scratch cards auto-issued on completed orders"
+                hint="Scratch cards issued per Admin trigger rules"
                 icon={<Layers className="size-4 text-indigo-600" />}
               />
               <KpiCard
@@ -1906,7 +1914,7 @@ export function FinanceEnginePage() {
               />
               <KpiCard
                 title="Real Cash Redeemed"
-                value={`₹${(((loyaltyQuery.data?.totalPointsRedeemed ?? 0) / 10)).toLocaleString("en-IN")}`}
+                value={`₹${(((loyaltyQuery.data?.totalPointsRedeemed ?? 0) / (loyaltyQuery.data?.pointsPerRupee || loyaltyForm.pointsPerRupee || 10))).toLocaleString("en-IN")}`}
                 hint={`From ${(loyaltyQuery.data?.totalPointsRedeemed ?? 0).toLocaleString("en-IN")} points converted to wallet`}
                 icon={<CreditCard className="size-4 text-emerald-600" />}
               />
@@ -2000,46 +2008,173 @@ export function FinanceEnginePage() {
                       );
                     })()}
 
-                    {/* Min & Max Points Randomization Range */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-zinc-100">
+                    {/* Min & Max Points Randomization Range + Generation Rule Controls */}
+                    <div className="space-y-4 pt-2 border-t border-zinc-100">
                       <div>
-                        <Label className="text-xs font-bold text-zinc-700">Minimum Points per Card</Label>
-                        <Input
-                          type="number"
-                          min="1"
-                          value={loyaltyForm.minPointsPerCard ?? ""}
-                          onChange={(e) =>
-                            setLoyaltyForm((p) => ({
-                              ...p,
-                              minPointsPerCard: Number(e.target.value) || 0,
-                            }))
-                          }
-                          className="mt-1 font-bold"
-                          placeholder="10"
-                        />
-                        <p className="text-[11px] text-zinc-500 mt-1 font-medium">
-                          Guaranteed minimum points on any scratch card.
-                        </p>
+                        <Label className="text-xs font-bold text-zinc-700">Reward Generation Mode</Label>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-1.5">
+                          {[
+                            { id: "random_range", label: "Random (Min – Max)", desc: "Lucky draw between Min & Max pts" },
+                            { id: "order_percent", label: "% of Order Amount", desc: "Dynamic % scaled by bill value" },
+                            { id: "fixed", label: "Fixed Points", desc: "Same points on every eligible order" },
+                          ].map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => setLoyaltyForm((p) => ({ ...p, rewardMode: m.id as any }))}
+                              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                                (loyaltyForm.rewardMode || "random_range") === m.id
+                                  ? "border-amber-600 bg-amber-50/70"
+                                  : "border-zinc-200 bg-white hover:border-zinc-300"
+                              }`}
+                            >
+                              <p className="text-xs font-black text-zinc-900">{m.label}</p>
+                              <p className="text-[10.5px] text-zinc-500 mt-0.5">{m.desc}</p>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <Label className="text-xs font-bold text-zinc-700">Minimum Points per Card</Label>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={loyaltyForm.minPointsPerCard ?? ""}
+                            onChange={(e) =>
+                              setLoyaltyForm((p) => ({
+                                ...p,
+                                minPointsPerCard: Number(e.target.value) || 0,
+                              }))
+                            }
+                            className="mt-1 font-bold"
+                            placeholder="10"
+                          />
+                          <p className="text-[11px] text-zinc-500 mt-1 font-medium">
+                            Guaranteed minimum points (10 pts = ₹1.00).
+                          </p>
+                        </div>
+
+                        <div>
+                          <Label className="text-xs font-bold text-zinc-700">Maximum Points per Card</Label>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={loyaltyForm.maxPointsPerCard ?? ""}
+                            onChange={(e) =>
+                              setLoyaltyForm((p) => ({
+                                ...p,
+                                maxPointsPerCard: Number(e.target.value) || 0,
+                              }))
+                            }
+                            className="mt-1 font-bold"
+                            placeholder="100"
+                          />
+                          <p className="text-[11px] text-zinc-500 mt-1 font-medium">
+                            Upper cap per card (clamped to remaining budget).
+                          </p>
+                        </div>
+                      </div>
+
+                      {loyaltyForm.rewardMode === "order_percent" && (
+                        <div>
+                          <Label className="text-xs font-bold text-zinc-700">Order Bill Reward (%)</Label>
+                          <Input
+                            type="number"
+                            min="0.5"
+                            max="50"
+                            step="0.5"
+                            value={loyaltyForm.orderRewardPercent ?? ""}
+                            onChange={(e) =>
+                              setLoyaltyForm((p) => ({
+                                ...p,
+                                orderRewardPercent: Number(e.target.value) || 0,
+                              }))
+                            }
+                            className="mt-1 font-bold max-w-xs"
+                            placeholder="5"
+                          />
+                          <p className="text-[11px] text-zinc-500 mt-1 font-medium">
+                            E.g. 5% on ₹200 order = ₹10 = {(loyaltyForm.pointsPerRupee || 10) * 10} pts (clamped between Min &amp; Max).
+                          </p>
+                        </div>
+                      )}
+
+                      {loyaltyForm.rewardMode === "fixed" && (
+                        <div>
+                          <Label className="text-xs font-bold text-zinc-700">Fixed Points per Eligible Order</Label>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={loyaltyForm.fixedPointsPerCard ?? ""}
+                            onChange={(e) =>
+                              setLoyaltyForm((p) => ({
+                                ...p,
+                                fixedPointsPerCard: Number(e.target.value) || 0,
+                              }))
+                            }
+                            className="mt-1 font-bold max-w-xs"
+                            placeholder="30"
+                          />
+                          <p className="text-[11px] text-zinc-500 mt-1 font-medium">
+                            Every eligible scratch card awards this exact points count.
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-zinc-100">
+                        <div>
+                          <Label className="text-xs font-bold text-zinc-700">Min Order Value to Earn Card (₹)</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            value={loyaltyForm.minOrderValueRupees ?? 0}
+                            onChange={(e) =>
+                              setLoyaltyForm((p) => ({
+                                ...p,
+                                minOrderValueRupees: Number(e.target.value) || 0,
+                              }))
+                            }
+                            className="mt-1 font-bold"
+                            placeholder="99"
+                          />
+                        </div>
+
+                        <div>
+                          <Label className="text-xs font-bold text-zinc-700">When Scratch Card Triggers</Label>
+                          <select
+                            value={loyaltyForm.issueTrigger || "on_order_placed"}
+                            onChange={(e) =>
+                              setLoyaltyForm((p) => ({ ...p, issueTrigger: e.target.value as any }))
+                            }
+                            className="mt-1 w-full h-9 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-900"
+                          >
+                            <option value="on_order_placed">Immediately After Order Placed</option>
+                            <option value="on_delivered">Only After Order Delivered</option>
+                          </select>
+                        </div>
                       </div>
 
                       <div>
-                        <Label className="text-xs font-bold text-zinc-700">Maximum Points per Card</Label>
-                        <Input
-                          type="number"
-                          min="1"
-                          value={loyaltyForm.maxPointsPerCard ?? ""}
+                        <Label className="text-xs font-bold text-zinc-700">Wallet Cash Unlock &amp; Anti-Fraud Policy</Label>
+                        <select
+                          value={loyaltyForm.unlockPolicy || "prepaid_instant_cod_on_delivery"}
                           onChange={(e) =>
-                            setLoyaltyForm((p) => ({
-                              ...p,
-                              maxPointsPerCard: Number(e.target.value) || 0,
-                            }))
+                            setLoyaltyForm((p) => ({ ...p, unlockPolicy: e.target.value as any }))
                           }
-                          className="mt-1 font-bold"
-                          placeholder="200"
-                        />
-                        <p className="text-[11px] text-zinc-500 mt-1 font-medium">
-                          Upper ceiling for jackpot / lucky scratch cards.
-                        </p>
+                          className="mt-1 w-full h-9 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-900"
+                        >
+                          <option value="prepaid_instant_cod_on_delivery">
+                            Prepaid Instant + COD Unlocks on Delivery (Recommended)
+                          </option>
+                          <option value="after_delivery">
+                            All Orders Pending Until Delivered
+                          </option>
+                          <option value="instant_with_cancel_clawback">
+                            Instant Unlock + Auto-Reverse on Cancel
+                          </option>
+                        </select>
                       </div>
                     </div>
                   </div>
@@ -2078,35 +2213,64 @@ export function FinanceEnginePage() {
               <div className="space-y-6">
                 <SectionCard title="Wallet Conversion Rule">
                   <div className="space-y-4 text-xs">
-                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-3">
                       <div className="flex items-center gap-2 text-emerald-800 font-black text-sm">
                         <CheckCircle2 className="size-4" />
-                        <span>Fixed Currency Rate</span>
+                        <span>Conversion Rate &amp; Min Redeem</span>
                       </div>
-                      <p className="mt-1.5 text-xs text-emerald-900 font-bold">
-                        100 Loyalty Points = ₹10.00 Real Wallet Cash
+                      <p className="text-xs text-emerald-900 font-bold">
+                        {loyaltyForm.pointsPerRupee || 10} Loyalty Points = ₹1.00 Real Wallet Cash
                       </p>
-                      <p className="text-[11px] text-emerald-700 mt-0.5">
-                        (Exact rate: 1 point = ₹0.10)
-                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label className="text-[11px] font-bold text-emerald-900">Points per ₹1</Label>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={loyaltyForm.pointsPerRupee ?? 10}
+                            onChange={(e) =>
+                              setLoyaltyForm((p) => ({
+                                ...p,
+                                pointsPerRupee: Math.max(1, Number(e.target.value) || 10),
+                              }))
+                            }
+                            className="mt-1 h-8 bg-white font-bold text-xs"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-[11px] font-bold text-emerald-900">Min Redeem (pts)</Label>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={loyaltyForm.minRedeemPoints ?? 10}
+                            onChange={(e) =>
+                              setLoyaltyForm((p) => ({
+                                ...p,
+                                minRedeemPoints: Math.max(1, Number(e.target.value) || 10),
+                              }))
+                            }
+                            className="mt-1 h-8 bg-white font-bold text-xs"
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     <div className="space-y-2 text-zinc-600 font-medium">
                       <div className="flex items-start gap-2">
                         <div className="size-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                        <p>Delivered orders instantly receive a scratch card in their Offers section.</p>
+                        <p>Eligible orders receive a scratch card right on Order Confirmation (or Delivery, per trigger setting).</p>
                       </div>
                       <div className="flex items-start gap-2">
                         <div className="size-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                        <p>Customer scratches to reveal points within the budget distribution curve.</p>
+                        <p>Points calculate dynamically using your chosen mode and hard-stop at Remaining Budget.</p>
                       </div>
                       <div className="flex items-start gap-2">
                         <div className="size-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                        <p>Customer can click &ldquo;Redeem to Wallet&rdquo; anytime to transfer points into spendable balance.</p>
+                        <p>Cancelled orders automatically void unredeemed rewards &amp; release committed budget.</p>
                       </div>
                       <div className="flex items-start gap-2">
                         <div className="size-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                        <p>Points debited, and funds are credited directly to QuickPress Wallet balance.</p>
+                        <p>Wallet redemptions log atomically as promotional loyalty entries in the ledger.</p>
                       </div>
                     </div>
 

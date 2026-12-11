@@ -24,6 +24,7 @@ export type WalletTransactionKind =
   | "order-cashback"
   | "referral-bonus"
   | "reward-credit"
+  | "loyalty-redemption"
   | "membership-credit"
   | "recharge";
 

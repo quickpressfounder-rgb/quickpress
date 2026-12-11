@@ -147,6 +147,15 @@ class ScratchCard(BaseModel):
     id: str
     reward: str
     caption: str
+    orderId: str = ""
+    orderCode: str = ""
+    status: str = "unscratched"
+    scratched: bool = False
+    points: Optional[int] = None
+    worthRupees: Optional[float] = None
+    unlockedForRedemption: bool = True
+    createdAt: str = ""
+    scratchedAt: Optional[str] = None
 
 
 class OffersPageResponse(BaseModel):

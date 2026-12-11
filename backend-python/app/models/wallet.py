@@ -24,6 +24,7 @@ TransactionKind = Literal[
     "order-cashback",
     "referral-bonus",
     "reward-credit",
+    "loyalty-redemption",
     "membership-credit",
     "recharge",
 ]

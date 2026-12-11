@@ -542,6 +542,13 @@ export async function processRefund(payload: {
   }>("/api/finance-engine/refunds/create", payload);
 }
 
+export type LoyaltyRewardMode = "random_range" | "order_percent" | "fixed";
+export type LoyaltyIssueTrigger = "on_order_placed" | "on_delivered";
+export type LoyaltyUnlockPolicy =
+  | "prepaid_instant_cod_on_delivery"
+  | "after_delivery"
+  | "instant_with_cancel_clawback";
+
 export interface LoyaltyCampaignConfig {
   campaignId: string;
   title: string;
@@ -552,13 +559,22 @@ export interface LoyaltyCampaignConfig {
   pointsPerRupee: number;
   minPointsPerCard: number;
   maxPointsPerCard: number;
+  rewardMode: LoyaltyRewardMode;
+  orderRewardPercent: number;
+  fixedPointsPerCard: number;
+  minOrderValueRupees: number;
+  minRedeemPoints: number;
+  issueTrigger: LoyaltyIssueTrigger;
+  unlockPolicy: LoyaltyUnlockPolicy;
   spentBudgetRupees: number;
+  committedBudgetRupees: number;
   totalCardsIssued: number;
   totalCardsScratched: number;
   totalPointsAwarded: number;
   totalPointsRedeemed: number;
   remainingBudgetRupees: number;
   avgPointsPerCard: number;
+  conversionRateLabel?: string;
 }
 
 export async function fetchLoyaltyCampaignConfig(): Promise<LoyaltyCampaignConfig> {

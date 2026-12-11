@@ -359,7 +359,7 @@ class WalletRepository:
                 account_id=user.id,
                 role="customer",
                 direction="credit",
-                reason=kind if kind in ("add-funds", "wallet-topup", "refund", "referral-bonus") else "wallet-topup",
+                reason=kind if kind in ("add-funds", "wallet-topup", "refund", "referral-bonus", "loyalty-redemption", "reward-credit") else "wallet-topup",
                 amount=amount,
                 note=description or title,
                 reference=reference or transaction.id,

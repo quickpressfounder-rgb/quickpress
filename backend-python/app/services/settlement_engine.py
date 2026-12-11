@@ -1234,6 +1234,13 @@ class SettlementEngine:
         except Exception as ref_err:
             logger.warning(f"Failed to process referral milestone for order {canonical_id}: {ref_err}")
 
+        # 13. Unlock / issue customer loyalty scratch card upon order delivery
+        try:
+            from app.db.loyalty_repositories import loyalty_repository
+            await loyalty_repository.handle_order_delivered(order)
+        except Exception as loy_err:
+            logger.warning(f"Failed to process delivery loyalty reward for order {canonical_id}: {loy_err}")
+
         return settlement_doc
 
     settle_order = settle_order_on_completion

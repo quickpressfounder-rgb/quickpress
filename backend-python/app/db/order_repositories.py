@@ -986,6 +986,14 @@ class OrderRepository:
 
         # The cart belongs to the order now.
         await cart_repository.clear(user.id)
+
+        # Issue post-order Scratch Card per Admin Panel campaign rules (on_order_placed)
+        try:
+            from app.db.loyalty_repositories import loyalty_repository
+            await loyalty_repository.issue_order_scratch_card(document, trigger_source="on_order_placed")
+        except Exception as loyalty_err:
+            logger.warning("Post-order scratch card trigger skipped for %s: %s", code, loyalty_err)
+
         order_resp = self._to_order_response(document)
 
         if payload.idempotencyKey:
@@ -1146,6 +1154,13 @@ class OrderRepository:
                     )
                 except Exception as rev_err:
                     logger.warning("Error rolling back coupon redemption for %s: %s", applied_coupon, rev_err)
+
+            # Void & reverse order's loyalty scratch card / pending points on cancellation
+            try:
+                from app.db.loyalty_repositories import loyalty_repository
+                await loyalty_repository.void_order_scratch_card(order.id, order.code)
+            except Exception as loy_err:
+                logger.warning("Error reversing loyalty card on order cancel %s: %s", order.id, loy_err)
 
             res = await self.by_id(user_id, order_id)
             await idempotency_engine.complete("order_cancel", f"{user_id}:{order_id}", {"ok": True})

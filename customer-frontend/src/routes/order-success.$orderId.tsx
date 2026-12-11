@@ -20,9 +20,18 @@ import {
 import { useEffect, useState } from "react";
 
 import { OrderSuccessSkeleton } from "@/components/order/OrderSkeleton";
+import { ScratchCard } from "@/components/rewards/ScratchCard";
+import { RedeemPointsModal } from "@/components/rewards/RedeemPointsModal";
 import { fetchOrder, type OrderSummary } from "@/api/customer/order-api";
 import { fetchInvoiceForOrder } from "@/api/customer/invoice-api";
+import {
+  fetchLoyaltyDashboard,
+  fetchOrderScratchCard,
+  scratchLoyaltyCard,
+  type LoyaltyScratchCard,
+} from "@/api/customer/loyalty-api";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
+import { toast } from "sonner";
 
 
 export const Route = createFileRoute("/order-success/$orderId")({
@@ -55,6 +64,52 @@ function OrderSuccessScreen() {
   const [copied, setCopied] = useState(false);
   const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
+  const [orderCard, setOrderCard] = useState<LoyaltyScratchCard | null>(null);
+  const [pointsPerRupee, setPointsPerRupee] = useState(10);
+  const [availablePoints, setAvailablePoints] = useState(0);
+  const [isRedeemOpen, setIsRedeemOpen] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchOrderScratchCard(orderId)
+      .then((res) => {
+        if (!alive) return;
+        if (res.card) setOrderCard(res.card);
+        if (res.pointsPerRupee) setPointsPerRupee(res.pointsPerRupee);
+      })
+      .catch(() => {});
+    void fetchLoyaltyDashboard()
+      .then((dash) => {
+        if (!alive) return;
+        setAvailablePoints(dash.pointsBalance || 0);
+        if (dash.pointsPerRupee) setPointsPerRupee(dash.pointsPerRupee);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [orderId]);
+
+  const handleScratchOrderCard = async () => {
+    if (!orderCard) return;
+    try {
+      const res = await scratchLoyaltyCard(orderCard.id);
+      if (res.ok) {
+        setOrderCard(res.card);
+        setAvailablePoints(res.totalPointsBalance);
+        toast.success(
+          `Won ${res.pointsAwarded} Loyalty Points (₹${res.worthRupees.toFixed(2)})`,
+          {
+            description: res.unlockedForRedemption
+              ? "Ready to convert into real Wallet Cash."
+              : "Unlocks for Wallet Cash conversion once your order is delivered.",
+          },
+        );
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Could not reveal scratch card.");
+    }
+  };
 
   // GET /api/orders/{orderId}/invoice → open the itemised invoice screen.
   const openInvoice = async () => {
@@ -236,6 +291,60 @@ function OrderSuccessScreen() {
               </div>
             </section>
 
+            {/* Post-Order Scratch Card Reward */}
+            {orderCard && (
+              <section className="mt-6">
+                <div className="flex items-center justify-between mb-2.5">
+                  <div>
+                    <SectionHeading title="Order Reward" />
+                    <p className="text-[11px] text-muted-foreground">
+                      Scratch to earn loyalty points ({pointsPerRupee} pts = ₹1 wallet cash)
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#0c831f] border border-emerald-200 tabular-nums">
+                    {orderCard.scratched ? "Revealed" : "1 New Card"}
+                  </span>
+                </div>
+
+                <ScratchCard
+                  reward={orderCard.reward}
+                  caption={orderCard.caption}
+                  isScratched={orderCard.scratched}
+                  unlockedForRedemption={orderCard.unlockedForRedemption}
+                  onRevealed={handleScratchOrderCard}
+                />
+
+                {orderCard.scratched && (
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 tabular-nums">
+                        Redeemable Balance: {availablePoints.toLocaleString("en-IN")} pts
+                      </p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        Worth ₹{(availablePoints / pointsPerRupee).toFixed(2)} in QuickPress Wallet
+                      </p>
+                    </div>
+                    {availablePoints >= pointsPerRupee ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsRedeemOpen(true)}
+                        className="shrink-0 rounded-xl bg-[#0c831f] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#096b18] cursor-pointer"
+                      >
+                        Convert
+                      </button>
+                    ) : (
+                      <Link
+                        to="/wallet"
+                        className="shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                      >
+                        Wallet
+                      </Link>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
             {/* Partner */}
             <section className="mt-6">
               <SectionHeading title="Laundry partner" />
@@ -377,6 +486,15 @@ function OrderSuccessScreen() {
           </div>
         </div>
       ) : null}
+      <RedeemPointsModal
+        isOpen={isRedeemOpen}
+        onClose={() => setIsRedeemOpen(false)}
+        currentPoints={availablePoints}
+        pointsPerRupee={pointsPerRupee}
+        onRedeemSuccess={(_redeemed, _rupees, remaining) => {
+          setAvailablePoints(remaining);
+        }}
+      />
     </main>
   );
 }
