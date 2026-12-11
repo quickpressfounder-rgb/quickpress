@@ -1,5 +1,22 @@
 # QuickPress — Engineering Work History
 
+## Session: December 11, 2026 (Part 161)
+
+### Authentic Blinkit-Style Live Order Tracking, Delivery Instructions & Quick Tip (`ac1ce0fc`)
+
+1. **Blinkit-Style Live Tracking UI ([track.$orderId.tsx](customer-frontend/src/routes/track.$orderId.tsx)):**
+   - Replaced white top header with Blinkit's signature `#0c831f` solid sticky ETA header (Help button, status kicker, large live countdown headline, live ETA pill, and hairline progress bar).
+   - Converted map into edge-to-edge collapsible viewport with floating `Expand / Compact` + `Minimize` controls and a compact `"Live delivery map hidden · Show Map"` strip when minimized.
+   - Positioned the Admin-managed Ad / Promo Banner card cleanly below the map, streamlined OTP digits & Captain card (circular avatar, verified tick, rating/plate metadata, circular Chat & green Call buttons), added interactive Delivery Instructions chips (`Avoid ringing bell`, `Leave at door`, `Drop with security`, `Call on arrival`) + Captain Quick-Tip pills (`₹10 / ₹20 / ₹30 / ₹50`), and kept sticky footer (`Arriving in X min` + `My Orders`).
+2. **Backend Delivery Preferences Persistence & Rate Page Integration ([order.py](backend-python/app/models/order.py), [order_repositories.py](backend-python/app/db/order_repositories.py), [orders.py](backend-python/app/api/orders.py), [order-api.ts](customer-frontend/src/api/customer/order-api.ts), [rate.$orderId.tsx](customer-frontend/src/routes/rate.$orderId.tsx)):**
+   - Added `deliveryInstructions`, `instructions`, and `tipAmount` fields on `OrderResponse` plus owner-verified `PATCH /api/orders/{order_id}/delivery-preferences`.
+   - Added `updateOrderDeliveryPreferences()` client helper and forwarded selected `tipAmount` seamlessly into `/rate/$orderId` search params.
+3. **Verification & APK Release:**
+   - `python3 -m py_compile`, `backend-python/venv/bin/pytest tests/test_unified_order_status_parity.py tests/test_quickpress_all_flows_e2e.py` (`2 passed in 22.01s`), `npx tsc --noEmit` (0 errors), and `NITRO_PRESET=node-server npm run build` (`vite v8.2.1`, 2174 modules) all passed.
+   - Built, signed, and deployed `apks/QuickPress-Customer.apk` (`19,609,139` bytes) + `apks/QuickPress-Customer.aab` (`19,165,941` bytes) to `https://withquickpress.com/apks/QuickPress-Customer.apk` (`HTTP/2 200`, `content-length: 19609139`).
+
+---
+
 ## Session: December 11, 2026 (Part 160)
 
 ### Customer Checkout 1-Tap Online Payment Memory & No-COD-Save Rule (`e5c0223d`)
