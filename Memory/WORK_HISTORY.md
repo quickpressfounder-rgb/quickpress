@@ -7991,3 +7991,18 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `NITRO_PRESET=node-server npm run build` (`rider-frontend`): exited 0 (`✓ 2152 modules transformed`, `✓ built in 2.01s`).
   - `./gradlew assembleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 16s`, signed APK copied to `apks/QuickPress-Captain.apk` (`18M`).
 - **Commit Hash:** `ccc036a9`
+
+## 2026-12-11 — Rider App Official Google Maps JS SDK, Blinkit Navigation HUD & Real 3-Party Coordinates
+
+- **Summary:**
+  - Replaced Rider navigation Leaflet/OpenStreetMap primary rendering with the **Official Google Maps JS SDK** (`new google.maps.Map(...)` + `TrafficLayer`), matching Blinkit's clean emerald navigation HUD and enforcing strict real 3-party coordinates (Customer, Partner Store, Captain GPS) without synthetic Delhi or coincident fallback offsets.
+- **Files Modified:**
+  - `backend-python/app/services/order_lifecycle.py` (`to_rider_delivery`, `_valid_pair`, QR payment status fields)
+  - `backend-python/app/db/rider_repositories.py` (`RiderDeliveryRepository._enrich_real_locations` hydrating `partnerCoords` from `partner_profiles` & `customerCoords` via `app.core.maps.geocode`)
+  - `rider-frontend/src/components/map/LiveDeliveryMap.tsx` (Official Google Maps JS SDK + `TrafficLayer` primary engine, offline Leaflet fallback)
+  - `rider-frontend/src/components/dashboard/GoToPickupHUD.tsx` (`liveCustomerCoords`/`livePartnerCoords` hydration, `TrafficLayer`, rotating SVG Captain arrow, `<150m` Geofence circle, `>45m` off-route auto-rerouting, `Follow` vs `3-Pin Overview` camera toggle, floating Blinkit Emerald turn banner + voice mute + `"Then ..."` secondary pill + bottom ETA strip, `<DoorstepRazorpayQrCard />` in both payment surfaces)
+- **Verification:**
+  - `pytest tests/test_rider_razorpay_qr_flow.py tests/test_order_resilience_matrix.py -v`: `8 passed in 84.11s`.
+  - `NITRO_PRESET=node-server npm run build` (`rider-frontend`): exited `0` (`✓ 2152 modules transformed`, `✓ built in 2.51s`).
+  - `./gradlew assembleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 15s`, signed APK copied to `apks/QuickPress-Captain.apk` (`18M`), uploaded to EC2 `https://withquickpress.com/apks/QuickPress-Captain.apk` (`19M`).
+- **Commit Hash:** `e53c657d`
