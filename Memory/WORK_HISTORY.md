@@ -7951,3 +7951,17 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `NITRO_PRESET=node-server npm run build` (`rider-frontend`): `✓ 2123 modules transformed`, static `.output/public/index.html` captured & synced via `npx cap sync android`.
   - `./gradlew assembleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 55s`, signed APK copied to `apks/QuickPress-Captain.apk` (`18M`).
 - **Commit Hash:** `e12116e6`
+
+### 2026-12-11 — Partner App Clean Expert Order Flow UI/UX & APK Release
+- **Files Modified:**
+  - `partner-frontend/src/components/ui/SwipeSlider.tsx`: Created tactile pointer-capture swipe slider (`blue` / `green` variants, clean white handle + arrow stroke, zero checkmarks).
+  - `partner-frontend/src/components/orders/IncomingOrderModal.tsx`: Replaced prep-time chips (`15m/20m/30m/45m`) and cluttered headers with Clean Expert layout (single-line `Order Total` + inline `Express`, garment breakdown rows, pickup area card without customer phone, circular SVG countdown `-` reject ring, and Emerald `Accept Order` pill calling `onAccept(order.id, 20)`).
+  - `partner-frontend/src/screens/OrderDetailsScreen.tsx`: Clean circular back button, removed `Delivered ✓` tick & extra `Express` badge, 4-step dot progress bar (without `bg-zinc-900` fills or ticks), 3-column `Placed / Payment / Bag Tag` metadata strip, Blue `SwipeSlider` (`Confirm Shop Handover`), clean White/Emerald `Enter 4-Digit Captain Dispatch OTP` input + Green `SwipeSlider` (`Swipe to Handover Bag`), clean `Order Total` billing summary (zero service-fee deduction split or payment badges), `Assigned Captain` card with Emerald Call button (customer phone/address/call card removed), and Emerald action buttons (`bg-zinc-900` removed).
+  - `partner-frontend/src/components/orders/PartnerBagIntakeCard.tsx`: Clean Expert Custody summary (zero badges/ticks) and `Confirm Handover` intake card (`Bag Code` input, `- / +` Garments Received stepper, `All Clear / Report Issue` toggle, and Blue `SwipeSlider` wired to `verifyPartnerBagIntake`).
+  - `partner-frontend/src/components/orders/OrderQuickTools.tsx`: Cleaned `CardHandoverOtpInput` (removed ticks/Hindi badge clutter, Emerald `Verify & Dispatch` pill).
+  - `partner-frontend/src/components/orders/OrderSuccessOverlay.tsx`: Replaced checkmark icon with clean flat stroke `<Package />` inside soft Emerald circle.
+  - **Partner Home Preserved:** `PartnerDashboardScreen.tsx`, `ZomatoHubView.tsx`, and `PartnerBottomNav.tsx` intentionally left untouched per user confirmation.
+- **Build Verification:**
+  - `NITRO_PRESET=node-server npm run build` (`partner-frontend`): exited 0 (`✓ 2159 modules transformed`, `✓ built in 1.79s`), static `.output/public/index.html` (`7.5K`) captured & synced via `npx cap sync android` (`Sync finished in 1.829s`).
+  - `./gradlew assembleRelease` (`partner-frontend/android`): `BUILD SUCCESSFUL in 28s`, signed APK copied to `apks/QuickPress-Partner.apk` (`18M`).
+- **Commit Hash:** `d0fbb50e`
