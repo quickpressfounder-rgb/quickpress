@@ -7933,3 +7933,21 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `NITRO_PRESET=node-server npm run build` (`✓ 2116 modules transformed`), native shell synced via `npx cap sync android`.
   - `./gradlew clean assembleRelease bundleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 58s`; `zipalign -c -v 4` OK; `apksigner verify --verbose` verified v2+v3 (`Number of signers: 1`); mirrored to `apks/QuickPress-Captain.apk`, `apks/QuickPress-Captain.aab`, and `website/public/apks/QuickPress-Captain.apk`.
 - **Commit Hash:** `3fa8c188`
+
+### 2026-12-11 — Rider Clean Expert UI Overhaul, Real-Data Wiring & Financial/COD Bug Fixes
+- **Modified & Added Files (`e12116e6`):**
+  - **Backend Financial & COD Accuracy Fixes (`backend-python/`):**
+    - `app/db/rider_repositories.py`: Added `reference_id` and `(riderId, orderId/orderCode, leg)` idempotency checks inside `RiderWalletRepository.credit` preventing duplicate pickup/delivery/trip payouts.
+    - `app/api/rider.py`, `app/db/partner_repositories.py`, `app/services/rider_dispatch.py`, `app/services/smart_2ride_engine.py`, `app/services/settlement_engine.py`: Standardized `pickup_fare` / `delivery_fare` `reference_id` values and prevented duplicate trip credits across Pickup, Handover, and Settlement.
+    - `app/services/order_lifecycle.py` & `app/services/smart_2ride_engine.py`: Included real `totalAmount` / `payableAmount` alongside `amount` across Ride 1, Ride 2, and `to_rider_delivery` payloads so COD cash collection shows the actual customer bill instead of falling back to rider fare.
+    - `tests/test_order_resilience_matrix.py`: Added `test_financial_no_duplicate_wallet_payout_and_real_cod_amount`.
+  - **Rider App Clean Expert UI & Real-Data Wiring (`rider-frontend/src/`):**
+    - `components/ui/SwipeSlider.tsx`: Created tactile pointer-capture swipe slider pill (`yellow` / `blue` / `green` variants, zero checkmarks, clean white handle + arrow stroke).
+    - `components/dashboard/GoToPickupHUD.tsx` & `components/orders/FlashTripOfferModal.tsx` & `screens/RiderOrdersScreen.tsx`: Wired full Clean Expert active trip HUD (full-bleed free-size map, removed top headers/Google Maps/Message customer buttons/badges/ticks/black fills, Swipe to Arrived [Yellow], Swipe to Handover [Blue], compact White & Green Dispatch Code, real COD total amount & OTP/Payments/Success flow, clean 3-tab Available/Waiting/Active switcher).
+    - `components/layout/CaptainTopBar.tsx`, `components/home/CaptainHomeOfflineScreen.tsx`, `components/map/CaptainOnlineMapView.tsx`, `components/RiderBottomNav.tsx`, `screens/RiderDashboardScreen.tsx`: Removed top `OFF DUTY / ON DUTY` toggle switch so Home top bar has ONLY Menu & Notifications; wired bottom `Swipe to Go Online`, full-bleed free-size Online map with `Go Offline` control, and emerald/white bottom nav.
+    - `screens/RiderMenuScreen.tsx` & `screens/RiderNotificationsScreen.tsx`: Redesigned Menu (`Work & Earnings` + `Captain & Settings`, monochrome circular stroke icons, live Today/Wallet tiles, interactive Alert Siren check, clean outlined Sign Out) and Notifications (redesigned editorial header without search box, clean underline tabs, chronological feed, live read/mark-all-read wiring).
+- **Build & Test Verification:**
+  - `pytest` across 8 suites (`test_order_resilience_matrix.py`, `test_zomato_wave_dispatch.py`, `test_quickpress_all_flows_e2e.py`, `test_unified_order_status_parity.py`, `test_defect_inspection_engine.py`, `test_partner_auto_schedule_engine.py`, `test_partner_offline_schedule_fix.py`, `test_rating_payout_commission_engine.py`): `47 passed in 80.12s`.
+  - `NITRO_PRESET=node-server npm run build` (`rider-frontend`): `✓ 2123 modules transformed`, static `.output/public/index.html` captured & synced via `npx cap sync android`.
+  - `./gradlew assembleRelease` (`rider-frontend/android`): `BUILD SUCCESSFUL in 55s`, signed APK copied to `apks/QuickPress-Captain.apk` (`18M`).
+- **Commit Hash:** `e12116e6`
