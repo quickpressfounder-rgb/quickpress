@@ -144,7 +144,7 @@ class CatalogRepository:
         lat: Optional[float] = None,
         lng: Optional[float] = None,
     ) -> List[ServiceCardResponse]:
-        cache_key = f"catalog:services:{city or ''}:{area or ''}:{category_id or ''}:{popular_only}"
+        cache_key = f"catalog:v2:services:{city or ''}:{area or ''}:{category_id or ''}:{popular_only}"
         cached = await hybrid_cache.get(cache_key)
         if cached is not None and isinstance(cached, list):
             try:
@@ -157,18 +157,20 @@ class CatalogRepository:
         if not all_approved:
             all_approved = await database.find_many("partner_profiles")
 
-        # Filter by customer city / area if requested
+        # Strictly scope to partners in the requested customer city / area
         approved_partners = list(all_approved)
         city_clean = str(city or area or "").strip().lower()
         if city_clean:
             scoped = [
                 p for p in all_approved
-                if city_clean in str(p.get("city") or "").lower()
-                or city_clean in str(p.get("area") or "").lower()
-                or city_clean in str(p.get("address") or "").lower()
+                if (p.get("city") and (city_clean in str(p.get("city")).lower() or str(p.get("city")).strip().lower() in city_clean))
+                or (p.get("area") and city_clean in str(p.get("area")).lower())
+                or (p.get("address") and city_clean in str(p.get("address")).lower())
             ]
-            if scoped:
-                approved_partners = scoped
+            approved_partners = scoped
+            if not approved_partners:
+                await hybrid_cache.set(cache_key, [], ttl_seconds=60)
+                return []
 
         total_partners = len(approved_partners) or 1
         approved_ids = {str(p["_id"]) for p in approved_partners}
@@ -183,11 +185,10 @@ class CatalogRepository:
             and s.get("approvalStatus", "approved") == "approved"
         ]
 
-        # Prioritize services offered by partners in this city
         if approved_ids:
-            city_services = [s for s in active_partner_services if str(s.get("partnerId")) in approved_ids]
-            if city_services:
-                active_partner_services = city_services
+            active_partner_services = [
+                s for s in active_partner_services if str(s.get("partnerId")) in approved_ids
+            ]
 
         cards: List[ServiceCardResponse] = []
 
@@ -363,7 +364,7 @@ class CatalogRepository:
         sort: str = "recommended",
     ) -> List[PartnerCardResponse]:
         """GET /api/partners — filtered, sorted and searched live partner cards."""
-        cache_key = f"catalog:partner_cards:{city or ''}:{area or ''}:{q or ''}:{sort}:{open_now}:{offers_only}:{round(lat, 2) if lat else ''}:{round(lng, 2) if lng else ''}"
+        cache_key = f"catalog:v2:partner_cards:{city or ''}:{area or ''}:{q or ''}:{sort}:{open_now}:{offers_only}:{round(lat, 2) if lat else ''}:{round(lng, 2) if lng else ''}"
         cached = await hybrid_cache.get(cache_key)
         if cached is not None and isinstance(cached, list):
             try:
@@ -497,24 +498,20 @@ class CatalogRepository:
             ]
         if city:
             c_low = city.strip().lower()
-            city_matched = [
+            cards = [
                 card
                 for card in cards
                 if (card.city and (c_low in card.city.lower() or card.city.lower() in c_low))
                 or (card.area and c_low in card.area.lower())
             ]
-            if city_matched:
-                cards = city_matched
         elif area:
             a_low = area.strip().lower()
-            area_matched = [
+            cards = [
                 card
                 for card in cards
                 if (card.area and a_low in card.area.lower())
                 or (card.city and a_low in card.city.lower())
             ]
-            if area_matched:
-                cards = area_matched
         if min_rating > 0:
             cards = [card for card in cards if card.rating >= min_rating]
         if max_distance > 0:

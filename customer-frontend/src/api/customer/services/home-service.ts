@@ -108,27 +108,27 @@ export function initialSections(): HomeSections {
   }
   const currentLoc = readLocation();
   const cachedProfile = readStaleCache<Profile>(CACHE_KEYS.profile);
-  const rawLoc = readStaleCache<SavedLocation>(CACHE_KEYS.location) || currentLoc;
+  const rawLoc = currentLoc || readStaleCache<SavedLocation>(CACHE_KEYS.location);
   const cachedLocation = (rawLoc && rawLoc.city && rawLoc.area !== "Current Location") ? rawLoc : null;
   const cachedBanners = readStaleCache<Banner[]>(CACHE_KEYS.banners);
   const cachedCategories = readStaleCache<Category[]>(CACHE_KEYS.categories) || DEFAULT_CATEGORIES;
 
-  // City-scoped cache keys for partners and popular services
+  // City-scoped cache keys for partners and popular services (never leak another city's stale partners)
   const cityKey = cachedLocation?.city ? cachedLocation.city.trim().toLowerCase() : "none";
   const areaKey = cachedLocation?.area ? cachedLocation.area.trim().toLowerCase() : "none";
   const partnerCacheKey = `${CACHE_KEYS.partners}:${cityKey}:${areaKey}`;
-  const cachedPartners =
-    readStaleCache<Partner[]>(partnerCacheKey as any) ||
-    readStaleCache<Partner[]>(CACHE_KEYS.partners);
+  const cachedPartners = cachedLocation?.city
+    ? readStaleCache<Partner[]>(partnerCacheKey as any)
+    : readStaleCache<Partner[]>(CACHE_KEYS.partners);
 
   const popParams = new URLSearchParams();
   if (cachedLocation?.city) popParams.set("city", cachedLocation.city);
   if (cachedLocation?.area) popParams.set("area", cachedLocation.area);
   const popQuery = popParams.toString();
   const popCacheKey = popQuery ? `${CACHE_KEYS.popular}:${popQuery}` : CACHE_KEYS.popular;
-  const cachedPopular =
-    readStaleCache<PopularService[]>(popCacheKey as any) ||
-    readStaleCache<PopularService[]>(CACHE_KEYS.popular);
+  const cachedPopular = cachedLocation?.city
+    ? readStaleCache<PopularService[]>(popCacheKey as any)
+    : readStaleCache<PopularService[]>(CACHE_KEYS.popular);
 
   const cachedRecommendations = readStaleCache<Recommendation[]>(CACHE_KEYS.recommendations);
   const cachedOffers = readStaleCache<Offer[]>(CACHE_KEYS.offers);

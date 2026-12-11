@@ -121,8 +121,9 @@ export function useHomeData(): UseHomeData {
 
   const setLocation = useCallback(
     (location: SavedLocation) => {
-      changeLocation(location);
-      applySection("location", { data: location, loading: false, error: null });
+      const tagged: SavedLocation = { ...location, source: location.source || "manual" };
+      changeLocation(tagged);
+      applySection("location", { data: tagged, loading: false, error: null });
       void load({ forceRefresh: true });
     },
     [applySection, load],

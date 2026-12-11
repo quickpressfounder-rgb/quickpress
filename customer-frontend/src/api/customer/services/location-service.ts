@@ -31,19 +31,21 @@ export function changeLocation(location: SavedLocation) {
   writeCache(CACHE_KEYS.location, location);
 }
 
-/** Resolve the customer's current location: saved address, then cached, then live device GPS / IP. */
+/** Resolve the customer's current location: saved address (manual choices always preserved), then cached, then live device GPS / IP. */
 export async function fetchLocation(options: { forceRefresh?: boolean | undefined; signal?: AbortSignal | undefined } = {}): Promise<SavedLocation | null> {
   const saved = readLocation();
-  if (saved && !options.forceRefresh) return saved;
+  if (saved && (saved.source === "manual" || !options.forceRefresh)) return saved;
 
   const stale = readStaleCache<SavedLocation>(CACHE_KEYS.location);
-  if (stale && stale.city && stale.area !== "Current Location" && !options.forceRefresh) return stale;
+  if (stale && stale.city && stale.area !== "Current Location" && (stale.source === "manual" || !options.forceRefresh)) {
+    return stale;
+  }
 
   // 1. Detect live real device GPS or real IP geolocation directly!
   try {
     const live = await detectDeviceLocation({ allowFallback: true, timeoutMs: 2500 });
     if (live && live.city && live.area !== "Current Location") {
-      changeLocation(live);
+      changeLocation({ ...live, source: live.source || "gps" });
       return live;
     }
   } catch {}
@@ -60,17 +62,19 @@ export async function fetchLocation(options: { forceRefresh?: boolean | undefine
   // 3. Fallback to instant IP location detection
   const ipLoc = await detectIpLocation().catch(() => null);
   if (ipLoc && (ipLoc.city || ipLoc.area)) {
-    changeLocation(ipLoc);
-    return ipLoc;
+    const tagged = { ...ipLoc, source: "ip" as const };
+    changeLocation(tagged);
+    return tagged;
   }
 
   // Zero mock/fake location: Return null so the UI prompts the user to enable location or retry.
-  return null;
+  return saved ?? null;
 }
 
 /** Location refresh strictly via real device GPS, then reverse geocoding. Falls back gracefully without hanging. */
 export async function refreshLocationFromGps(options: { allowFallback?: boolean } = {}): Promise<SavedLocation> {
   const location = await detectDeviceLocation({ allowFallback: options.allowFallback ?? true });
-  changeLocation(location);
-  return location;
+  const tagged: SavedLocation = { ...location, source: location.source || "gps" };
+  changeLocation(tagged);
+  return tagged;
 }

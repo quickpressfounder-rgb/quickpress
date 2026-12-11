@@ -107,6 +107,7 @@ function LocationSearchScreen() {
       state,
       ...(pincode ? { pincode } : {}),
       formattedAddress: clean,
+      source: "manual",
     };
   };
 
@@ -126,6 +127,7 @@ function LocationSearchScreen() {
       state: "",
       ...(pin ? { pincode: pin } : {}),
       formattedAddress: [area, city, pin].filter(Boolean).join(", "),
+      source: "manual",
     };
     setSelected(loc);
     await processLocationSelection(loc);
@@ -191,29 +193,37 @@ function LocationSearchScreen() {
   }, [query]);
 
   const suggestions: Place[] = useMemo(() => {
-    const fromGoogle = remote.map((item) => ({
-      id: `place:${item.placeId}`,
-      area: item.primaryText || item.description,
-      city: item.secondaryText,
-      state: "",
-    }));
+    const fromGoogle = remote.map((item) => {
+      const secondaryParts = (item.secondaryText || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s && !/^india$/i.test(s));
+      const inferredCity = secondaryParts[0] || item.primaryText || item.description;
+      return {
+        id: `place:${item.placeId}`,
+        area: item.primaryText || item.description,
+        city: inferredCity,
+        state: secondaryParts[1] || "",
+      };
+    });
     const seen = new Set(fromGoogle.map((item) => `${item.area}|${item.city}`));
     return [...fromGoogle, ...localMatches.filter((p) => !seen.has(`${p.area}|${p.city}`))];
   }, [remote, localMatches]);
 
   /** Google suggestions are resolved to coordinates before being selected. */
   const handleSelect = (place: Place) => {
-    setSelected(place);
+    setSelected({ ...place, source: "manual" });
     if (!place.id.startsWith("place:")) return;
     void fetchPlaceDetails(place.id.slice("place:".length))
       .then((details) =>
         setSelected({
           id: place.id,
           area: details.area || details.name || place.area,
-          city: details.city || place.city,
-          state: details.state ?? "",
+          city: details.city || details.area || details.name || place.city,
+          state: details.state ?? place.state ?? "",
           latitude: details.latitude,
           longitude: details.longitude,
+          source: "manual",
         }),
       )
       .catch(() => undefined);

@@ -10,6 +10,7 @@ export type SavedLocation = {
   formattedAddress?: string;
   latitude?: number;
   longitude?: number;
+  source?: "manual" | "gps" | "ip" | undefined;
 };
 
 const KEY = "quickpress:location";
@@ -277,8 +278,10 @@ function triggerBackgroundRefinement(): void {
       isRefiningBackgroundGps = false;
       if (pos?.coords?.latitude && pos?.coords?.longitude) {
         try {
+          const existing = readLocation();
+          if (existing?.source === "manual") return;
           const refined = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
-          saveLocation(refined);
+          saveLocation({ ...refined, source: "gps" });
         } catch {}
       }
     },
@@ -489,15 +492,16 @@ export async function detectDeviceLocation(
   const timeoutMs = options.timeoutMs ?? 9000;
   try {
     const fix = await getCurrentDeviceLocation({ timeoutMs });
-    const location = await reverseGeocode(fix.latitude, fix.longitude);
+    const location = { ...(await reverseGeocode(fix.latitude, fix.longitude)), source: "gps" as const };
     saveLocation(location);
     return location;
   } catch (err) {
     if (options.allowFallback) {
       const ipLoc = await detectIpLocation();
       if (ipLoc) {
-        saveLocation(ipLoc);
-        return ipLoc;
+        const tagged = { ...ipLoc, source: "ip" as const };
+        saveLocation(tagged);
+        return tagged;
       }
       const saved = readLocation();
       if (saved && (saved.city || saved.area)) {

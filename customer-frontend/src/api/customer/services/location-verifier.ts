@@ -1,4 +1,5 @@
-import { detectDeviceLocation, saveLocation, type SavedLocation, GeoError } from "../location";
+import { detectDeviceLocation, type SavedLocation, GeoError } from "../location";
+import { changeLocation } from "./location-service";
 import { checkLocationAvailability } from "./partner-service";
 
 export type LocationDetectionState = {
@@ -60,7 +61,7 @@ export async function detectAndVerifyLiveLocation(options: {
     ""
   );
 
-  saveLocation(location);
+  changeLocation({ ...location, source: location.source || "gps" });
 
   let isAvailable = false;
   try {
@@ -112,7 +113,7 @@ export async function verifySelectedLocation(
     statusBadge: "",
   });
 
-  saveLocation(location);
+  changeLocation({ ...location, source: "manual" });
 
   const startTime = Date.now();
   let isAvailable = false;
