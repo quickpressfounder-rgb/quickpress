@@ -1,5 +1,21 @@
 # QuickPress — Engineering Work History
 
+## Session: December 11, 2026 (Part 160)
+
+### Customer Checkout 1-Tap Online Payment Memory & No-COD-Save Rule (`e5c0223d`)
+
+1. **Online-Only Payment Memory Helper ([payment-preference.ts](customer-frontend/src/api/customer/payment-preference.ts)):**
+   - Added customer-scoped `readRememberedPaymentMethod()`, `saveRememberedPaymentMethod()`, and `formatPaymentPreferenceLabel()` supporting `upi_app`, `saved_upi`, `upi_id`, `qp_wallet`, `wallet`, `netbanking`, and `saved_card`.
+   - Enforced strict exclusion of Cash on Delivery (`cod`) and `free_promo` so COD is never auto-saved or auto-selected on subsequent orders.
+2. **Checkout 1st-Order Select vs. 2nd-Order Auto-Pay ([checkout.tsx](customer-frontend/src/routes/checkout.tsx), [CheckoutStickyBottomBar.tsx](customer-frontend/src/components/checkout/CheckoutStickyBottomBar.tsx), [BlinkitPaymentDrawer.tsx](customer-frontend/src/components/payment/BlinkitPaymentDrawer.tsx)):**
+   - **First Order / COD-only history:** Bottom bar displays `"Select Payment Method"` and tapping `"PROCEED TO PAY"` opens `BlinkitPaymentDrawer` for manual choice.
+   - **Subsequent Orders after successful Online Payment:** Checkout automatically selects the last used online method (e.g., Google Pay, PhonePe, Wallet, UPI ID, NetBanking), displays it on the left toggle (`Pay via ...` to change anytime), and executes 1-tap `payWithRazorpay` / Wallet deduction directly on Proceed without re-opening the payment drawer (`saved_card` still opens drawer for PCI CVV confirmation; failed/cancelled payments fall back gracefully to the drawer).
+3. **Verification & APK Release:**
+   - `npx tsc --noEmit` (0 errors) and `NITRO_PRESET=node-server npm run build` (`vite v8.2.1`, 2174 modules) passed.
+   - Built, signed, and deployed `apks/QuickPress-Customer.apk` (`19,609,090` bytes) + `apks/QuickPress-Customer.aab` (`19,165,911` bytes) to `https://withquickpress.com/apks/QuickPress-Customer.apk` (`HTTP/2 200`, `content-length: 19609090`).
+
+---
+
 ## Session: December 11, 2026 (Part 159)
 
 ### Customer App Fixes & UI/UX Upgrades (`d26cd358`)
