@@ -1125,69 +1125,39 @@ class SettlementEngine:
         for cand in _partner_cands(partner_id):
             _FINANCE_OVERVIEW_CACHE.pop(cand, None)
 
-        # 8. Update rider profile wallet & balance + rider_wallets collection & transaction ledger
+        # 8. Update rider profile wallet & balance + rider_wallets collection & transaction ledger (idempotent per leg)
+        order_code = order.get("code") or canonical_id[:8].upper()
         for rp in ride_payouts:
             rid = rp.get("riderId")
             fare = float(rp.get("fare", 0.0))
-            if not rid:
+            if not rid or fare <= 0:
                 continue
-            r_prof = await database.find_one("rider_profiles", {"_id": rid}) or await database.find_one("rider_profiles", {"riderId": rid})
-            if r_prof:
-                r_wallet = r_prof.get("wallet") or {}
-                r_bal = float(r_wallet.get("balance") or 0.0)
-                r_earned = float(r_wallet.get("totalEarned") or 0.0)
-                await database.collection("rider_profiles").update_one(
-                    {"_id": r_prof["_id"]},
-                    {
-                        "$set": {
-                            "wallet.balance": round(r_bal + fare, 2),
-                            "wallet.totalEarned": round(r_earned + fare, 2),
-                            "wallet.lastTripCredit": fare,
-                            "wallet.lastSettledAt": now_iso,
-                        }
-                    }
-                )
-            
-            # Direct credit to rider_wallets collection
-            w_doc = await database.find_one("rider_wallets", {"$or": [{"_id": rid}, {"riderId": rid}, {"rider_id": rid}]})
-            if not w_doc:
-                from app.db.rider_repositories import rider_wallet_repository
-                w_doc = await rider_wallet_repository.get(rid)
+            r_type = str(rp.get("rideType") or "delivery").lower()
+            is_pickup_leg = "pickup" in r_type
+            ref_id = f"{'pickup_fare' if is_pickup_leg else 'delivery_fare'}_{canonical_id}_{rid}"
 
-            if w_doc:
-                curr_w_bal = float(w_doc.get("balance", 0.0))
-                curr_w_life = float(w_doc.get("lifetimeEarnings", 0.0))
-                curr_w_today = float(w_doc.get("todayEarned", 0.0))
-                await database.update(
-                    "rider_wallets",
-                    {"$or": [{"_id": rid}, {"riderId": rid}, {"rider_id": rid}]},
-                    {
-                        "balance": round(curr_w_bal + fare, 2),
-                        "lifetimeEarnings": round(curr_w_life + fare, 2),
-                        "todayEarned": round(curr_w_today + fare, 2),
-                        "lastSettledAt": now_iso,
-                        "updatedAt": now_iso,
-                    }
-                )
-            
-            # Record Trip Credit Transaction in rider_wallet_transactions
-            order_code = order.get("code") or canonical_id[:8].upper()
-            await database.insert(
+            existing_rider_txns = await database.find_many(
                 "rider_wallet_transactions",
-                {
-                    "_id": f"rwtx-{rid}-{canonical_id}-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
-                    "rider_id": rid,
-                    "riderId": rid,
-                    "title": f"Trip Fare Payout · Order #{order_code}",
-                    "date": now_iso,
-                    "amount": fare,
-                    "direction": "credit",
-                    "status": "success",
-                    "kind": "trip",
-                    "orderId": canonical_id,
-                    "orderCode": order_code,
-                    "customerName": order.get("customerName") or "Customer",
-                }
+                {"riderId": rid, "$or": [{"orderId": canonical_id}, {"orderCode": order_code}]},
+            )
+            already_paid_leg = any(
+                str(tx.get("referenceId") or tx.get("reference_id") or "") == ref_id
+                or (is_pickup_leg and (str(tx.get("kind") or "").lower() == "pickup_fare" or "pickup" in str(tx.get("title") or "").lower()))
+                or ((not is_pickup_leg) and (str(tx.get("kind") or "").lower() in ("delivery_fare", "trip") or "delivery leg" in str(tx.get("title") or "").lower() or "trip fare payout" in str(tx.get("title") or "").lower()))
+                for tx in (existing_rider_txns or [])
+            )
+            if already_paid_leg:
+                continue
+
+            from app.db.rider_repositories import rider_wallet_repository
+            await rider_wallet_repository.credit(
+                rider_id=rid,
+                amount=fare,
+                title=f"Trip Fare Payout · Order #{order_code}",
+                kind="trip",
+                order_code=order_code,
+                order_id=canonical_id,
+                reference_id=ref_id,
             )
 
         # 9. Also record in unified SETTLEMENTS collection for partner and rider

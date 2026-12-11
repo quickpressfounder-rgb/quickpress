@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  Bell,
   Crosshair,
   Headphones,
+  Menu,
+  Power,
   Sparkles,
   Wallet,
 } from "lucide-react";
@@ -25,9 +28,15 @@ interface CaptainOnlineMapViewProps {
   currentCoords: { lat: number; lng: number } | null;
   todayEarnings?: number;
   todayDeliveries?: number;
+  walletBalance?: number;
   captainName?: string;
   pendingOrdersCount?: number;
+  notificationCount?: number;
+  loading?: boolean;
   onRecenter?: () => void;
+  onOpenDrawer?: () => void;
+  onOpenNotifications?: () => void;
+  onGoOffline?: () => void;
   onOpenWorkZoneInfo?: () => void;
   onOpenOrders?: () => void;
   onOpenRateCard?: () => void;
@@ -37,9 +46,15 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
   currentCoords,
   todayEarnings = 0,
   todayDeliveries = 0,
+  walletBalance = 0,
   captainName = "Captain",
   pendingOrdersCount = 0,
+  notificationCount = 0,
+  loading = false,
   onRecenter,
+  onOpenDrawer,
+  onOpenNotifications,
+  onGoOffline,
   onOpenWorkZoneInfo,
   onOpenOrders,
   onOpenRateCard,
@@ -187,28 +202,62 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
         />
       </div>
 
-      {/* 2. FLOATING TOP ALERT (Only if Pending Dispatches Exist) */}
-      {pendingOrdersCount > 0 && (
-        <div className="absolute top-3 left-3 right-3 z-20 flex flex-col gap-2 pointer-events-none">
+      {/* 2. FLOATING CLEAN TOP BAR: ONLY MENU & NOTIFICATION (FREE-SIZE MAP) */}
+      <div
+        className="absolute top-0 left-0 right-0 z-20 px-4 flex flex-col gap-2.5 pointer-events-none"
+        style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 44px)" }}
+      >
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(25);
+              onOpenDrawer?.();
+            }}
+            aria-label={t("Open Navigation Menu")}
+            className="pointer-events-auto flex items-center justify-center size-10 rounded-full bg-white/95 shadow-sm border border-slate-200/80 text-slate-900 active:scale-95 transition-all cursor-pointer"
+          >
+            <Menu className="size-5 stroke-[2.2]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(25);
+              onOpenNotifications?.();
+            }}
+            aria-label={t("Notifications")}
+            className="pointer-events-auto relative flex items-center justify-center size-10 rounded-full bg-white/95 shadow-sm border border-slate-200/80 text-slate-900 active:scale-95 transition-all cursor-pointer"
+          >
+            <Bell className="size-5 stroke-[2.1]" />
+            {notificationCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[17px] h-[17px] px-1 text-[10px] font-bold text-white bg-emerald-600 rounded-full border-2 border-white tabular-nums">
+                {notificationCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Floating Live Dispatch Alert (if pending orders exist) */}
+        {pendingOrdersCount > 0 && (
           <div
             onClick={onOpenOrders}
-            className="pointer-events-auto cursor-pointer animate-in slide-in-from-top-2 duration-200 flex items-center justify-between px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl shadow-lg shadow-emerald-600/30 font-bold text-xs active:scale-98 transition-all"
+            className="pointer-events-auto cursor-pointer animate-in slide-in-from-top-2 duration-200 flex items-center justify-between px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl shadow-lg font-bold text-xs active:scale-98 transition-all"
           >
             <div className="flex items-center gap-2">
               <span className="flex size-2 rounded-full bg-white animate-ping" />
-              <span className="font-black">
+              <span className="font-bold">
                 {pendingOrdersCount > 1
                   ? t("{count} New Dispatch Offers Available!", { count: pendingOrdersCount })
                   : t("{count} New Dispatch Offer Available!", { count: pendingOrdersCount })}
               </span>
             </div>
-            <span className="flex items-center gap-1 bg-white/20 px-2 py-0.5 rounded-lg text-[11px] font-black">
-              <span>{t("View")}</span>
-              <span>➔</span>
+            <span className="bg-white/20 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
+              {t("View")}
             </span>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* 3. FLOATING MAP CONTROLS (Right Edge: Recenter & SOS) */}
 
@@ -296,22 +345,60 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
           </>
         )}
 
+        {/* Online Radar Status Row + Go Offline Button */}
+        <div className="px-4 pt-1 pb-2.5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="size-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className="text-sm font-bold text-slate-950 truncate">
+                {t("Looking for nearby orders")}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+              {t("Today: {trips} trips • ₹{earned}", {
+                trips: todayDeliveries,
+                earned: Number(todayEarnings || 0).toFixed(0),
+              })}
+            </p>
+          </div>
+
+          {onGoOffline && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                triggerHaptic(30);
+                onGoOffline();
+              }}
+              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold active:scale-95 transition cursor-pointer"
+            >
+              <Power className="size-3.5" />
+              <span>{loading ? t("Updating...") : t("Go Offline")}</span>
+            </button>
+          )}
+        </div>
+
         {/* Quick Actions Header & Card */}
         <div className="px-4 pb-2">
-          <p className="text-[13px] font-bold text-zinc-800 mb-2">{t("Quick actions")}</p>
-
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
-                navigate({ to: "/language" });
+                navigate({ to: "/wallet" });
               }}
-              className="flex items-center justify-center w-[86px] h-[52px] rounded-[18px] bg-[#F4F6F8] hover:bg-zinc-200/70 active:scale-95 transition-all cursor-pointer border border-zinc-200/60 shrink-0"
-              aria-label={t("Change Language")}
+              className="flex items-center gap-2.5 px-3.5 h-[52px] rounded-2xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 active:scale-95 transition-all cursor-pointer flex-1 min-w-0"
+              aria-label={t("Wallet Balance")}
             >
-              <span className="text-[17px] font-bold text-[#38BDF8]">आ</span>
-              <span className="text-[19px] font-extrabold text-[#1D4ED8] -ml-0.5">A</span>
+              <div className="size-8 rounded-full bg-white border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                <Wallet className="w-4 h-4" />
+              </div>
+              <div className="text-left min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 truncate">{t("Wallet")}</p>
+                <p className="text-xs font-bold text-slate-950 font-mono truncate tabular-nums">
+                  ₹{Number(walletBalance || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                </p>
+              </div>
             </button>
 
             <button
@@ -324,15 +411,15 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                   navigate({ to: "/wallet" });
                 }
               }}
-              className="flex items-center gap-3 px-3.5 h-[52px] rounded-[18px] bg-[#F4F6F8] hover:bg-zinc-200/70 active:scale-95 transition-all cursor-pointer border border-zinc-200/60 flex-1 min-w-0"
+              className="flex items-center gap-2.5 px-3.5 h-[52px] rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 active:scale-95 transition-all cursor-pointer flex-1 min-w-0"
               aria-label={t("Rate Card")}
             >
-              <div className="size-8 rounded-xl bg-zinc-900 text-white flex items-center justify-center shrink-0">
-                <Wallet className="w-4 h-4" />
+              <div className="size-8 rounded-full bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0 font-bold text-xs">
+                ₹
               </div>
               <div className="text-left min-w-0">
-                <p className="text-xs font-extrabold text-zinc-900 truncate">{t("Rate Card")}</p>
-                <p className="text-[10px] text-zinc-500 font-medium truncate">{t("View payout rates")}</p>
+                <p className="text-xs font-bold text-slate-950 truncate">{t("Rate Card")}</p>
+                <p className="text-[11px] text-slate-500 font-medium truncate">{t("View rates")}</p>
               </div>
             </button>
           </div>
@@ -534,7 +621,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                 setRewardScratched(false);
                 navigate({ to: "/incentives" });
               }}
-              className="w-full py-3 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-black text-xs transition-all cursor-pointer shadow-md"
+              className="w-full py-3 rounded-2xl bg-[#16A34A] hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer"
             >
               {t("View Live Quests & Claim")}
             </button>

@@ -848,8 +848,45 @@ class RiderWalletRepository:
             wallet = await self.get(rider_id)
         if wallet is None:
             wallet = {"_id": rider_id, "riderId": rider_id, "balance": 0.0, "lifetimeEarnings": 0.0, "todayEarned": 0.0}
-        
+
         curr_balance = float(wallet.get("balance", 0.0))
+        ord_id = str(order_id or kwargs.get("orderId") or "").strip()
+        ref_id = str(kwargs.get("reference_id") or kwargs.get("referenceId") or "").strip()
+        norm_kind = str(kind or "").lower()
+
+        # Idempotency guard: prevent double/triple crediting same reference or same order leg payout
+        if ref_id:
+            dup_ref = await database.find_one(
+                WALLET_TXNS,
+                {"riderId": rider_id, "$or": [{"referenceId": ref_id}, {"reference_id": ref_id}]},
+            )
+            if dup_ref:
+                return {"ok": True, "amount": 0.0, "balance": curr_balance, "duplicateSkipped": True}
+
+        if norm_kind in ("pickup_fare", "delivery_fare", "payout", "trip") and (ord_id or order_code):
+            id_clauses = []
+            if ord_id:
+                id_clauses.append({"orderId": ord_id})
+            if order_code:
+                id_clauses.append({"orderCode": order_code})
+            existing_txns = await database.find_many(
+                WALLET_TXNS,
+                {"riderId": rider_id, "$or": id_clauses} if len(id_clauses) > 1 else {"riderId": rider_id, **id_clauses[0]},
+            )
+            for ex in existing_txns or []:
+                ex_kind = str(ex.get("kind") or "").lower()
+                ex_title = str(ex.get("title") or "").lower()
+                is_ex_pickup = ex_kind == "pickup_fare" or "pickup" in ex_title
+                is_ex_delivery = ex_kind == "delivery_fare" or "delivery leg" in ex_title or "delivery fare" in ex_title
+                if norm_kind == "pickup_fare" and is_ex_pickup:
+                    return {"ok": True, "amount": 0.0, "balance": curr_balance, "duplicateSkipped": True}
+                if norm_kind == "delivery_fare" and is_ex_delivery:
+                    return {"ok": True, "amount": 0.0, "balance": curr_balance, "duplicateSkipped": True}
+                if norm_kind == "payout" and ("pickup" in (title or "").lower()) and is_ex_pickup:
+                    return {"ok": True, "amount": 0.0, "balance": curr_balance, "duplicateSkipped": True}
+                if norm_kind == "trip" and (is_ex_pickup or is_ex_delivery or ex_kind == "trip"):
+                    return {"ok": True, "amount": 0.0, "balance": curr_balance, "duplicateSkipped": True}
+
         curr_lifetime = float(wallet.get("lifetimeEarnings", 0.0))
         curr_today = float(wallet.get("todayEarned", 0.0))
         
@@ -870,8 +907,7 @@ class RiderWalletRepository:
             upsert=True,
         )
         
-        ord_id = order_id or kwargs.get("orderId") or ""
-        txn_type = kwargs.get("type") or ("ORDER_PAYOUT" if kind == "payout" or ord_id else "CREDIT")
+        txn_type = kwargs.get("type") or ("ORDER_PAYOUT" if norm_kind in ("payout", "pickup_fare", "delivery_fare") or ord_id else "CREDIT")
         txn_doc = {
             "_id": f"rwtx-{rider_id}-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
             "rider_id": rider_id,
@@ -885,6 +921,7 @@ class RiderWalletRepository:
             "type": txn_type,
             "orderCode": order_code,
             "orderId": ord_id,
+            "referenceId": ref_id or None,
             "reason": kwargs.get("reason") or title,
         }
         await database.insert(WALLET_TXNS, txn_doc)

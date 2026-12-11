@@ -598,3 +598,43 @@ def test_pillar5_anti_break_security_concurrency_and_tampering(client, matrix_en
     # 5.4 Fake GPS teleportation blocked
     assert client.post("/api/rider/location", headers=_auth(winner), json={"lat": 27.8135, "lng": 78.6475, "isMock": False}).status_code == 200
     assert client.post("/api/rider/location", headers=_auth(winner), json={"lat": 28.6139, "lng": 77.2090, "isMock": False}).status_code == 403
+
+
+def test_financial_no_duplicate_wallet_payout_and_real_cod_amount(client, matrix_env):
+    """Verify pickup + delivery legs credit EXACTLY ONCE each (never double/triple on settle)
+    and Rider order serializer preserves real COD order totalAmount separately from fare.
+    """
+    env = matrix_env
+    cust1, pa, pa_id, r1, r1_id = env["customer1"], env["partner_a"], env["partner_a_id"], env["rider1"], env["rider1_id"]
+    from app.services.settlement_engine import settlement_engine
+
+    ord_doc = _create_cod_order(client, env, cust1, pa_id, "Store Alpha")
+    oid = ord_doc["id"]
+    _accept_and_advance_to_at_store(client, env, oid, pa, r1, r1_id)
+
+    # Mark Ready -> triggers Continuous Ride 2 + Dispatch OTP
+    assert client.post(f"/api/partner/orders/{oid}/ready", headers=_auth(pa)).status_code == 200
+    anyio.run(lambda: smart_2ride_engine.create_ride_2_delivery(oid))
+
+    # Verify serialized rider order exposes real bill amount != rider fare
+    r_detail = client.get(f"/api/rider/orders/{oid}", headers=_auth(r1))
+    assert r_detail.status_code == 200, r_detail.text
+    rj = r_detail.json()
+    assert rj["totalAmount"] == rj["amount"] == rj["payableAmount"] > 0
+    assert rj["totalAmount"] >= 300
+
+    # Complete delivery + run settlement engine explicitly to prove idempotency
+    live_doc = anyio.run(lambda: database.find_one("customer_orders", {"_id": oid}))
+    disp_otp = live_doc["otp"]["dispatch"]["code"]
+    del_otp = live_doc["otp"]["delivery"]["code"]
+    assert client.post(f"/api/partner/orders/{oid}/verify-dispatch-otp", headers=_auth(pa), json={"otp": disp_otp}).status_code == 200
+    assert client.post(f"/api/rider/orders/{oid}/collect-cash", headers=_auth(r1), json={"amount": rj["totalAmount"]}).status_code == 200
+    assert client.post(f"/api/rider/orders/{oid}/deliver", headers=_auth(r1), json={"otp": del_otp, "garmentVerified": True}).status_code == 200
+
+    final_doc = anyio.run(lambda: database.find_one("customer_orders", {"_id": oid}))
+    anyio.run(lambda: settlement_engine.settle_order_on_completion(final_doc))
+
+    txns = anyio.run(lambda: database.find_many("rider_wallet_transactions", {"riderId": r1_id, "orderId": oid}))
+    fare_txns = [t for t in txns if str(t.get("kind") or "") in ("pickup_fare", "delivery_fare", "payout", "trip")]
+    assert len(fare_txns) == 2, f"Expected exact 1 pickup + 1 delivery txn, got {len(fare_txns)}: {fare_txns}"
+

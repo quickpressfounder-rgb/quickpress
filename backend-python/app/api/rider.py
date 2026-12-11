@@ -4363,7 +4363,9 @@ async def drop_at_partner(
                 amount=payout,
                 title=f"Pickup Leg Payout · Order #{code}",
                 order_code=code,
+                order_id=target_order_id,
                 kind="pickup_fare",
+                reference_id=f"pickup_fare_{target_order_id}_{rider_id}",
             )
         except Exception as err:
             logger.warning(f"Failed to credit wallet on drop_at_partner: {err}")

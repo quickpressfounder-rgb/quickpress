@@ -403,60 +403,54 @@ export function RiderDashboardScreen() {
         }}
       />
 
-      {/* 2. Top Header Bar (Hamburger, Duty Switch, MapPin, Bell Badge, Sky-Blue Earnings Strip) */}
-      <CaptainTopBar
-        isOnline={isOnline}
-        onToggleDuty={() => handleToggleDuty(!isOnline)}
-        onOpenDrawer={() => {
-          triggerHaptic(20);
-          navigate({ to: "/menu" });
-        }}
-        onOpenNotifications={() => navigate({ to: "/notifications" })}
-        onOpenEarnings={() => navigate({ to: "/wallet" })}
-        onOpenLocation={() => {
-          triggerHaptic(20);
-          if (isOnline) {
-            window.dispatchEvent(new CustomEvent("qp:recenter_rider_map"));
-            toast.success(t("Map centered on your live GPS location"));
-          } else {
-            riderLocationEngine.start?.();
-            toast.info(
-              currentCoords
-                ? t("GPS Ready ({lat}, {lng})", {
-                    lat: currentCoords.lat.toFixed(3),
-                    lng: currentCoords.lng.toFixed(3),
-                  })
-                : t("Go ON DUTY to start live zone radar")
-            );
-          }
-        }}
-        onOpenRateCard={() => setIsRateCardOpen(true)}
-        todayEarnings={todayEarnings}
-        walletBalance={walletBalance}
-        lastOrderEarnings={lastOrderEarnings}
-        notificationCount={unreadNotifCount}
-        loading={dutyLoading}
-      />
+      {/* 2. Top Header Bar ONLY when Offline (Online uses full-bleed free-size map with floating Menu + Bell) */}
+      {!isOnline && (
+        <CaptainTopBar
+          isOnline={isOnline}
+          onToggleDuty={() => handleToggleDuty(!isOnline)}
+          onOpenDrawer={() => {
+            triggerHaptic(20);
+            navigate({ to: "/menu" });
+          }}
+          onOpenNotifications={() => navigate({ to: "/notifications" })}
+          onOpenEarnings={() => navigate({ to: "/wallet" })}
+          onOpenRateCard={() => setIsRateCardOpen(true)}
+          todayEarnings={todayEarnings}
+          walletBalance={walletBalance}
+          lastOrderEarnings={lastOrderEarnings}
+          notificationCount={unreadNotifCount}
+          loading={dutyLoading}
+        />
+      )}
 
-      {/* 3. Screen Switcher: Offline Home vs Online Map */}
+      {/* 3. Screen Switcher: Offline Home vs Online Free-Size Map */}
       {!isOnline ? (
-        // Offline Home View (Exact match to uploaded screenshot)
         <CaptainHomeOfflineScreen
           todayEarnings={todayEarnings}
           todayDeliveries={todayDeliveries}
+          walletBalance={walletBalance}
           captainName={captainName}
+          loading={dutyLoading}
           onGoOnline={() => handleToggleDuty(true)}
           onOpenReferralModal={() => setIsReferralModalOpen(true)}
           onOpenRateCard={() => setIsRateCardOpen(true)}
         />
       ) : (
-        // Online Rapido Captain Full-Bleed Map View
         <CaptainOnlineMapView
           currentCoords={currentCoords}
           todayEarnings={todayEarnings}
           todayDeliveries={todayDeliveries}
+          walletBalance={walletBalance}
           captainName={captainName}
           pendingOrdersCount={pendingOrdersCount}
+          notificationCount={unreadNotifCount}
+          loading={dutyLoading}
+          onOpenDrawer={() => {
+            triggerHaptic(20);
+            navigate({ to: "/menu" });
+          }}
+          onOpenNotifications={() => navigate({ to: "/notifications" })}
+          onGoOffline={() => handleToggleDuty(false)}
           onOpenOrders={() => navigate({ to: "/orders" })}
           onOpenRateCard={() => setIsRateCardOpen(true)}
           onRecenter={() => {

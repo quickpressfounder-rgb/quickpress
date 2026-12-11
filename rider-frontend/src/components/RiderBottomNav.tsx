@@ -118,24 +118,28 @@ export function RiderBottomNav({ active = "dashboard", ordersBadgeCount }: Rider
           }}
           aria-current={isHomeActive ? "page" : undefined}
           aria-label={t("nav.dashboard", "Home")}
-          className="flex flex-col items-center justify-center py-1 px-4 cursor-pointer active:scale-95 transition-transform"
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-full transition-all cursor-pointer active:scale-95 ${
+            isHomeActive
+              ? "bg-emerald-50 border border-emerald-200 text-emerald-700"
+              : "bg-transparent text-slate-500 hover:text-slate-900"
+          }`}
         >
           <Home
-            className={`size-[22px] transition-colors ${
-              isHomeActive ? "text-zinc-950 fill-zinc-950" : "text-zinc-400 fill-none"
+            className={`size-[18px] transition-colors ${
+              isHomeActive ? "text-emerald-700" : "text-slate-400"
             }`}
-            strokeWidth={isHomeActive ? 2.5 : 2}
+            strokeWidth={isHomeActive ? 2.4 : 2}
           />
           <span
-            className={`text-[11px] leading-tight mt-1 transition-colors ${
-              isHomeActive ? "font-bold text-zinc-950" : "font-medium text-zinc-500"
+            className={`text-[13px] tracking-tight transition-colors ${
+              isHomeActive ? "font-bold text-emerald-800" : "font-semibold text-slate-500"
             }`}
           >
             {t("nav.dashboard", "Home")}
           </span>
         </Link>
 
-        {/* 2. Orders Tab (Capsule Pill Button [ Orders ]) - Screenshot Match */}
+        {/* 2. Trips / Orders Tab (Zero Black Fill · Clean Emerald Active State) */}
         <Link
           to="/orders"
           preload="intent"
@@ -152,29 +156,29 @@ export function RiderBottomNav({ active = "dashboard", ordersBadgeCount }: Rider
             }
           }}
           aria-current={isOrdersActive ? "page" : undefined}
-          aria-label={t("nav.orders", "Orders")}
+          aria-label={t("nav.orders", "Trips")}
           className={`relative flex items-center gap-2 px-5 py-2.5 rounded-full transition-all cursor-pointer active:scale-95 ${
             isOrdersActive
-              ? "bg-zinc-950 text-white shadow-xs"
-              : "bg-[#F0F2F5] text-zinc-800 hover:bg-[#E5E7EB]"
+              ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
+              : "bg-slate-100 text-slate-700 hover:bg-slate-200/70"
           }`}
         >
           <div className="relative flex items-center justify-center">
             <ClipboardList
-              className={`size-[17px] ${isOrdersActive ? "text-white" : "text-zinc-800"}`}
+              className={`size-[17px] ${isOrdersActive ? "text-emerald-700" : "text-slate-600"}`}
               strokeWidth={2.2}
             />
 
             {/* Orders Pending Count Badge */}
             {liveOrdersCount > 0 && (
-              <span className="absolute -top-2 -right-2.5 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9px] font-extrabold text-white bg-red-600 rounded-full border border-white shadow-xs tabular-nums">
+              <span className="absolute -top-2 -right-2.5 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9px] font-bold text-white bg-emerald-600 rounded-full border border-white tabular-nums">
                 {liveOrdersCount}
               </span>
             )}
           </div>
 
-          <span className="text-[13px] font-semibold tracking-tight">
-            {t("nav.orders", "Orders")}
+          <span className="text-[13px] font-bold tracking-tight">
+            {t("nav.orders", "Trips")}
           </span>
         </Link>
       </div>

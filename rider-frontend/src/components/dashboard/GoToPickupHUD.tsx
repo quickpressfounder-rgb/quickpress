@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { SwipeSlider } from "../ui/SwipeSlider";
 import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -137,6 +138,10 @@ export interface ActiveOrderData {
   custody?: string;
   paymentMode?: string;
   amount?: number;
+  totalAmount?: number;
+  payableAmount?: number;
+  grandTotal?: number;
+  codAmount?: number;
   placedAt?: string;
   items?: any[];
   garmentVerification?: any;
@@ -170,7 +175,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
   // Guard safe defaults if order is incomplete or missing
   const safeOrder = order || ({} as ActiveOrderData);
-  const safeFare = Number(safeOrder.fare ?? (safeOrder as any).amount ?? (safeOrder as any).estimatedEarning ?? (safeOrder as any).delivery_fee ?? 45) || 45;
+  const [liveFare, setLiveFare] = useState<number>(0);
+  const [liveBillAmount, setLiveBillAmount] = useState<number>(0);
+  const safeFare =
+    liveFare > 0
+      ? liveFare
+      : Number(safeOrder.fare ?? (safeOrder as any).estimatedEarning ?? (safeOrder as any).delivery_fee ?? 0) || 0;
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -210,7 +220,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     return s === "out_for_delivery" || s === "ready-for-delivery" || s === "in_trip" || s === "picked_up";
   });
   const [customerDeliveryOtpDigits, setCustomerDeliveryOtpDigits] = useState<string[]>(["", "", "", ""]);
-  // Initial doorstep pieces calculation
+  // Initial doorstep pieces calculation from real order items
   const initialDoorstepPieces = (() => {
     const intakePieces = (order as any)?.garmentVerification?.storeIntake?.totalReceivedPieces;
     if (typeof intakePieces === "number" && intakePieces > 0) return intakePieces;
@@ -218,7 +228,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       const sum = order.items.reduce((acc: number, it: any) => acc + Number(it.quantity || it.qty || 1), 0);
       if (sum > 0) return sum;
     }
-    return 5;
+    return 1;
   })();
   const [doorstepPieces, setDoorstepPieces] = useState<number>(initialDoorstepPieces);
   const [isGarmentVerified, setIsGarmentVerified] = useState<boolean>(true);
@@ -257,13 +267,17 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     };
   }, []);
   const isActionLockedRef = useRef<boolean>(false);
-  const codPayableAmount = Number(
-    (order as any).payableAmount ||
-    (order as any).grandTotal ||
-    (order as any).totalAmount ||
-    order.fare ||
-    280
-  );
+  const codPayableAmount =
+    liveBillAmount > 0
+      ? liveBillAmount
+      : Number(
+          (order as any).payableAmount ||
+            (order as any).grandTotal ||
+            (order as any).totalAmount ||
+            (order as any).codAmount ||
+            (order as any).amount ||
+            0
+        );
 
   const [handoverData, setHandoverData] = useState<{
     handoverOtp: string;
@@ -445,9 +459,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [isQrGenerated, setIsQrGenerated] = useState(false);
   const [quickMessageText, setQuickMessageText] = useState(() => t("I am on my way to your pickup location"));
 
-  // Option 4: Doorstep Garment Intake & Security Bag Tagging
+  // Option 4: Doorstep Garment Intake & Security Bag Tagging (Deterministic real tag)
   const [bagTagCode, setBagTagCode] = useState<string>(
-    order.bagTag || order.bag_tag || `QP-BAG-${Math.floor(1000 + Math.random() * 9000)}`
+    order.bagTag ||
+      order.bag_tag ||
+      (order as any)?.garmentVerification?.doorstepPickup?.bagTag ||
+      (order.orderCode ? `QP-BAG-${order.orderCode.slice(-4).toUpperCase()}` : "")
   );
   const [showRouteBatchModal, setShowRouteBatchModal] = useState<boolean>(false);
 
@@ -698,6 +715,28 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       try {
         const liveOrder = await fetchRiderOrder(targetId);
         if (!isMounted) return;
+        const liveBill = Number(
+          (liveOrder as any)?.payableAmount ??
+            (liveOrder as any)?.grandTotal ??
+            (liveOrder as any)?.totalAmount ??
+            (liveOrder as any)?.codAmount ??
+            (liveOrder as any)?.amount ??
+            0
+        );
+        if (liveBill > 0) setLiveBillAmount(liveBill);
+        const liveEarning = Number((liveOrder as any)?.estimatedEarning ?? (liveOrder as any)?.fare ?? 0);
+        if (liveEarning > 0) setLiveFare(liveEarning);
+        const liveDispOtp =
+          (liveOrder as any)?.dispatchOtp ||
+          (liveOrder as any)?.otp?.dispatch?.code ||
+          (liveOrder as any)?.otp?.dispatch;
+        if (liveDispOtp) setCaptainDispatchOtp(String(liveDispOtp));
+        const liveBag =
+          (liveOrder as any)?.bagTag ||
+          (liveOrder as any)?.garmentVerification?.doorstepPickup?.bagTag;
+        if (liveBag) setBagTagCode(String(liveBag));
+        if ((liveOrder as any)?.partnerName) setPartnerStoreName(String((liveOrder as any).partnerName));
+        if ((liveOrder as any)?.partnerAddress) setPartnerStoreAddress(String((liveOrder as any).partnerAddress));
         const s = String((liveOrder as any)?.canonicalStatus || liveOrder?.status || "").toLowerCase();
         const isPickupHandedOff =
           currentLeg === "pickup_to_store" &&
@@ -2007,11 +2046,6 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     setStartTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
     toast.success(t("Package Collected! Heading to Customer Doorstep..."));
 
-    // Real Google Maps Turn-by-Turn Navigation Intent (keeping overlay HUD screen active)
-    setTimeout(() => {
-      launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName);
-    }, 600);
-
     const updatedOrder: ActiveOrderData = {
       ...order,
       currentLeg: "store_to_customer",
@@ -2142,207 +2176,134 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const progressPercentage = Math.round(((activeStepIndex - 1) / 5) * 100);
 
   return (
-    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-slate-900 shadow-2xl overflow-hidden text-neutral-900 select-none">
-      {/* 1. Top Navigation Bar (Back Button + Title + Help Button) - Notch Safe */}
-      <header
-        className="shrink-0 z-30 flex items-center justify-between px-3.5 pb-2.5 bg-white border-b border-slate-200/80 text-slate-950 shadow-2xs"
-        style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
-      >
-        {stage === "completed" ? (
-          <div className="flex items-center justify-between w-full">
-            <h1 className="text-base font-black tracking-tight text-slate-950">
-              {t("Order Complete")}
-            </h1>
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(20);
-                setShowUnableModal(true);
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 transition-all cursor-pointer shadow-2xs"
-            >
-              <Headphones className="size-3.5 text-slate-700" />
-              <span>{t("Help")}</span>
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between w-full">
-            {/* Back Button */}
-            <button
-              type="button"
-              onClick={handleBack}
-              className="flex items-center justify-center size-9 text-slate-800 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
-              aria-label={t("Back to Trips")}
-              title={t("Back to Trips")}
-            >
-              <ArrowLeft className="size-5 stroke-[2.2]" />
-            </button>
-
-            {/* Screen Title & Live Pulse */}
-            <div className="flex items-center gap-1.5 min-w-0 px-2 text-center">
-              <span className="relative flex size-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FACC15] opacity-75" />
-                <span className="relative inline-flex rounded-full size-2 bg-yellow-500" />
-              </span>
-              <h1 className="text-sm font-black tracking-tight truncate max-w-[200px] sm:max-w-xs text-slate-950">
-                {stage === "en_route_pickup" && t("Inside the Pickup Zone")}
-                {stage === "arrived_pickup" && t("Meet the Customer")}
-                {stage === "in_trip" && (currentLeg === "pickup_to_store" ? t("Go to Partner Store") : t("Go to Customer Drop"))}
-                {stage === "arrived_store" && t("Handover at Partner Store")}
-                {stage === "store_processing" && t("Store Laundry Processing")}
-                {stage === "ready_pickup_store" && t("Collect from Partner Store")}
-                {stage === "handover_waiting" && t("Handover in Progress")}
-              </h1>
-            </div>
-
-            {/* Help Button */}
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(20);
-                setShowUnableModal(true);
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 transition-all cursor-pointer shadow-2xs shrink-0"
-            >
-              <Headphones className="size-3.5 text-slate-700" />
-              <span>{t("Help")}</span>
-            </button>
-          </div>
-        )}
-      </header>
-
-      {/* TRIP ROUTE BANNER (Clean White Style: Customer to Store) */}
-      <div className="shrink-0 z-20 bg-white border-b border-slate-200/80 px-4 py-2.5 flex items-center justify-between text-xs font-bold shadow-2xs">
-        <div className="flex items-center gap-2">
-          <div className="size-6 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
-            {isDeliveryRide ? <Package className="size-3.5" /> : <Shirt className="size-3.5" />}
-          </div>
-          <span className="text-slate-900 font-black">
-            {isDeliveryRide ? t("Store to Customer") : t("Customer to Store")}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-black text-slate-700 bg-slate-100 px-2 py-0.5 rounded font-mono">
-            #{order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : t("LIVE"))}
-          </span>
-          <span className="text-xs font-black text-emerald-700 font-mono bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-            ₹{safeFare.toFixed(2)}
-          </span>
-        </div>
-      </div>
+    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-white overflow-hidden text-slate-900 select-none">
+      {/* Top Bar kept ONLY on non-map processing stage; completed/success uses its own clean header */}
+      {stage === "store_processing" && (
+        <header
+          className="shrink-0 z-30 flex items-center justify-between px-4 pb-3 bg-white border-b border-slate-100 text-slate-950"
+          style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 48px)" }}
+        >
+          <button
+            type="button"
+            onClick={handleBack}
+            className="flex items-center justify-center w-9 h-9 text-slate-900 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
+            aria-label={t("Back to Trips")}
+          >
+            <ArrowLeft className="w-4 h-4 stroke-[2.2]" />
+          </button>
+          <span className="text-sm font-bold text-slate-950">{t("Store Processing")}</span>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(20);
+              setShowUnableModal(true);
+            }}
+            className="px-3 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-semibold border border-slate-200 flex items-center cursor-pointer shrink-0"
+          >
+            {t("Help")}
+          </button>
+        </header>
+      )}
 
       {/* Non-Intrusive Offline Network Banner */}
       {isNetworkOffline && (
-        <div className="shrink-0 z-20 bg-amber-600 text-white px-4 py-1.5 flex items-center justify-between text-xs font-bold border-b border-amber-700 shadow-sm animate-pulse">
+        <div className="shrink-0 z-30 bg-amber-600 text-white px-4 py-1.5 flex items-center justify-between text-xs font-semibold">
           <div className="flex items-center gap-2">
-            <WifiOff className="size-3.5 shrink-0" />
+            <WifiOff className="w-3.5 h-3.5 shrink-0" />
             <span>{t("Offline GPS Active · Turn-by-Turn Navigation Intact")}</span>
           </div>
-          <span className="text-[10px] bg-black/25 px-2 py-0.5 rounded-full font-mono">{t("Auto-syncing")}</span>
+          <span className="text-xs font-mono">{t("Auto-syncing")}</span>
         </div>
       )}
 
-      {/* 2. Locked Large Map Box Card */}
-      {stage !== "store_processing" && (
-        <div className="relative flex-1 w-full min-h-[350px] p-2.5 sm:p-3 overflow-hidden bg-slate-100 flex flex-col">
-          <div className="relative w-full h-full rounded-3xl overflow-hidden border-2 border-slate-300/80 shadow-md bg-white">
+      {/* Full-Bleed Free-Size Map (No Box Borders, No Top White Header) */}
+      {stage !== "store_processing" && stage !== "completed" && (
+        <div className="relative flex-1 w-full min-h-[380px] overflow-hidden bg-[#eef5f0] flex flex-col">
+          <div className="relative w-full h-full overflow-hidden">
             <div ref={mapContainerRef} className="w-full h-full z-0" style={{ touchAction: "none" }} />
 
-            {/* Top Floating Turn-by-Turn Maneuver Pill with Speedometer */}
-            {(stage === "en_route_pickup" || stage === "in_trip") && (
-              <div className="absolute top-2.5 left-2.5 right-2.5 z-20 pointer-events-auto flex items-center gap-2">
-                {/* Speedometer Badge */}
-                <div className="size-11 rounded-full bg-white text-slate-950 font-black border-2 border-slate-950 shadow-md flex flex-col items-center justify-center shrink-0">
-                  <span className="text-xs leading-none font-mono">0</span>
-                  <span className="text-[7.5px] uppercase tracking-tighter -mt-0.5 font-bold text-slate-500">{t("km/h")}</span>
-                </div>
+            {/* Floating Translucent Navigation Header Strip Over Free Map */}
+            <div
+              className="absolute inset-x-3.5 z-20 pointer-events-auto flex items-center justify-between gap-2"
+              style={{ top: "max(calc(env(safe-area-inset-top, 0px) + 12px), 44px)" }}
+            >
+              <button
+                type="button"
+                onClick={handleBack}
+                className="flex items-center justify-center w-9 h-9 text-slate-900 rounded-full bg-white/95 hover:bg-white shadow-sm border border-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
+                aria-label={t("Back to Trips")}
+                title={t("Back to Trips")}
+              >
+                <ArrowLeft className="w-4 h-4 stroke-[2.2]" />
+              </button>
 
-                <div className="flex-1 flex items-center justify-between gap-2 p-2 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200 text-slate-950 shadow-md min-w-0">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="size-8.5 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                      {nextTurnManeuver === "turn-right" || nextTurnManeuver === "slight-right" ? (
-                        <CornerUpRight className="size-4.5 text-emerald-600 stroke-[2.2]" />
-                      ) : nextTurnManeuver === "turn-left" || nextTurnManeuver === "slight-left" ? (
-                        <CornerUpLeft className="size-4.5 text-emerald-600 stroke-[2.2]" />
-                      ) : (
-                        <Navigation className="size-4.5 text-emerald-600 -rotate-45 stroke-[2.2]" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-sm font-black font-mono tracking-tight text-slate-950">
-                          {nextTurnDistanceM > 1000
-                            ? t("{km} km", { km: (nextTurnDistanceM / 1000).toFixed(1) })
-                            : t("{m} m", { m: nextTurnDistanceM })}
-                        </span>
-                        <span className="text-[8.5px] font-bold text-slate-700 uppercase tracking-wider bg-slate-100 px-1 py-0.2 rounded">
-                          {stage === "en_route_pickup" ? t("To Pickup") : t("In-Trip")}
-                        </span>
-                      </div>
-                      <p className="text-[10.5px] font-medium text-slate-500 truncate mt-0.5">
-                        {nextTurnInstruction || t("Proceed towards {dest}", { dest: activeDestTitle })}
-                      </p>
-                    </div>
-                  </div>
+              {(stage === "en_route_pickup" || stage === "in_trip") ? (
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200 text-slate-900 shadow-sm min-w-0 max-w-[215px]">
+                  {nextTurnManeuver === "turn-right" || nextTurnManeuver === "slight-right" ? (
+                    <CornerUpRight className="w-3.5 h-3.5 text-emerald-600 stroke-[2.2] shrink-0" />
+                  ) : nextTurnManeuver === "turn-left" || nextTurnManeuver === "slight-left" ? (
+                    <CornerUpLeft className="w-3.5 h-3.5 text-emerald-600 stroke-[2.2] shrink-0" />
+                  ) : (
+                    <Navigation className="w-3.5 h-3.5 text-emerald-600 stroke-[2.2] shrink-0" />
+                  )}
+                  <span className="text-xs font-bold font-mono text-slate-900 shrink-0">
+                    {nextTurnDistanceM > 1000
+                      ? t("{km} km", { km: (nextTurnDistanceM / 1000).toFixed(1) })
+                      : t("{m} m", { m: nextTurnDistanceM })}
+                  </span>
+                  <span className="text-xs text-slate-500 truncate">
+                    {nextTurnInstruction || (currentLeg === "pickup_to_store" && stage === "in_trip" ? t("To Store") : currentLeg === "store_to_customer" ? t("Customer Drop") : t("Turn ahead"))}
+                  </span>
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="w-2" />
+              )}
 
-            {/* Floating Geofence Speech Bubble ("Pick up here" tooltip - Rapido Video Style) */}
-            {stage === "en_route_pickup" && (
-              <div className="absolute top-[46%] left-1/2 -translate-x-1/2 -translate-y-12 z-20 pointer-events-none animate-bounce duration-1000">
-                <div className="relative flex flex-col items-center">
-                  <div className="flex items-center gap-1.5 px-3 py-1 bg-[#16A34A] text-white font-black text-[11px] rounded-full shadow-lg border border-emerald-400">
-                    <span className="size-1.5 rounded-full bg-white animate-ping" />
-                    <span>{t("Pick up here")}</span>
-                    <span className="text-[10px] font-mono opacity-90">({distanceMeters}m)</span>
-                  </div>
-                  <div className="w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-[#16A34A] -mt-0.5" />
-                </div>
-              </div>
-            )}
-
-            {/* Official Google Maps Watermark Badge (Bottom Left) */}
-            <div className="absolute bottom-3 left-3 z-20 flex items-center gap-1 px-2 py-0.5 bg-white/95 backdrop-blur-xs rounded-md shadow-md border border-slate-300 pointer-events-none text-[10px] font-black">
-              <span className="text-[#4285F4]">G</span>
-              <span className="text-[#EA4335]">o</span>
-              <span className="text-[#FBBC05]">o</span>
-              <span className="text-[#4285F4]">g</span>
-              <span className="text-[#34A853]">l</span>
-              <span className="text-[#EA4335]">e</span>
-              <span className="text-slate-800 font-bold ml-0.5">Maps</span>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(20);
+                  setShowUnableModal(true);
+                }}
+                className="px-3 h-9 rounded-full bg-white/95 hover:bg-white text-slate-900 text-xs font-semibold border border-slate-200 shadow-sm flex items-center cursor-pointer shrink-0"
+              >
+                {t("Help")}
+              </button>
             </div>
 
-            {/* Floating Yellow Action Button (Rapido Video Style: "▲ Go to pickup" / "▲ Go to drop") */}
+            {/* Subtle Bottom Map Overlays */}
+            <div className="absolute bottom-5 left-3.5 z-20 px-2 py-0.5 bg-white/90 rounded-md shadow-xs text-xs font-medium text-slate-500 pointer-events-none">
+              Google
+            </div>
+
             {(stage === "en_route_pickup" || stage === "in_trip") && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+              <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
                 <button
                   type="button"
                   onClick={() => {
                     triggerHaptic(20);
-                    if (stage === "in_trip") {
+                    if (stage === "in_trip" && currentLeg === "pickup_to_store") {
                       launchTurnByTurnGoogleMaps(storeCoords, captainCoords, partnerStoreName);
                     } else {
                       launchTurnByTurnGoogleMaps(activeDestCoords, captainCoords, activeDestTitle);
                     }
                   }}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-xs rounded-full shadow-lg border border-yellow-500 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                  className="flex items-center gap-1.5 px-4 h-9 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-xs rounded-full shadow-md active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                 >
-                  <Navigation className="size-3.5 fill-slate-950 stroke-none" />
+                  <Navigation className="w-3.5 h-3.5 stroke-[2.2] shrink-0" />
                   <span>{stage === "en_route_pickup" ? t("Go to pickup") : t("Go to drop")}</span>
                 </button>
               </div>
             )}
 
-            {/* Floating Map Controls (Bottom Right GPS Recenter Button + SOS) */}
-            <div className="absolute right-3 bottom-3 z-20 flex flex-col gap-2 pointer-events-auto">
+            <div className="absolute right-3.5 bottom-5 z-20 flex flex-col gap-2 pointer-events-auto">
               <button
                 type="button"
                 onClick={() => {
                   triggerHaptic(50);
                   toast.error(t("Emergency SOS Beacon Dispatched to Safety Team"));
                 }}
-                className="flex items-center justify-center size-9 bg-rose-600 text-white rounded-xl shadow-lg border border-rose-700 active:scale-90 transition-transform hover:bg-rose-700 cursor-pointer text-xs font-black"
+                className="flex items-center justify-center w-9 h-9 bg-white/95 text-rose-600 rounded-full shadow-md border border-slate-200 active:scale-90 transition-transform cursor-pointer text-xs font-bold"
                 aria-label={t("SOS Emergency")}
                 title={t("Emergency SOS")}
               >
@@ -2351,199 +2312,99 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               <button
                 type="button"
                 onClick={handleRecenter}
-                className="flex items-center justify-center size-9 bg-white text-slate-900 rounded-xl shadow-xl border border-slate-300 active:scale-90 transition-transform hover:bg-slate-50 cursor-pointer"
+                className="flex items-center justify-center w-9 h-9 bg-white/95 text-slate-900 rounded-full shadow-md border border-slate-200 active:scale-90 transition-transform cursor-pointer"
                 aria-label={t("Recenter Map")}
               >
-                <Crosshair className="size-4.5 text-[#00C853]" />
+                <Crosshair className="w-4 h-4 text-slate-900" />
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 3. Bottom Sheet Card (Locked at bottom, scrollable internally if needed) */}
-      <div className={`relative z-20 bg-white transition-all duration-300 ${stage === "store_processing" ? "flex-1 max-h-none overflow-y-auto p-4 space-y-4" : isSheetCollapsed ? "border-t border-slate-200/90 shadow-2xl shrink-0 flex flex-col max-h-24 overflow-hidden" : "border-t border-slate-200/90 shadow-2xl shrink-0 flex flex-col max-h-[46vh] overflow-y-auto"}`}>
-        {/* Peek / Full Map View Toggle Bar on Small Screens */}
-        {stage !== "store_processing" && (
-          <div className="flex items-center justify-between px-4 py-1.5 border-b border-slate-100 bg-slate-50/90">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-              {isSheetCollapsed ? t("Peek Mode (Full Map Visible)") : t("Order & Navigation Sheet")}
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsSheetCollapsed((prev) => !prev)}
-              className="flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
-              aria-label={isSheetCollapsed ? t("Expand sheet details") : t("Collapse sheet for full map route")}
-            >
-              <span>{isSheetCollapsed ? t("Expand Sheet") : t("Peek Map")}</span>
-              <ChevronDown className={`size-3.5 transition-transform ${isSheetCollapsed ? "rotate-180" : ""}`} />
-            </button>
-          </div>
+      {/* Sleek Bottom Sheet Card Over Free Map */}
+      <div
+        className={`relative z-30 bg-white transition-all duration-300 ${
+          stage === "store_processing" || stage === "completed"
+            ? "flex-1 max-h-none overflow-y-auto"
+            : isSheetCollapsed
+              ? "rounded-t-[26px] -mt-3 shadow-[0_-8px_28px_rgba(15,23,42,0.08)] shrink-0 flex flex-col max-h-20 overflow-hidden"
+              : "rounded-t-[26px] -mt-3 shadow-[0_-8px_28px_rgba(15,23,42,0.08)] shrink-0 flex flex-col max-h-[54vh] overflow-y-auto"
+        }`}
+      >
+        {stage !== "store_processing" && stage !== "completed" && (
+          <button
+            type="button"
+            onClick={() => setIsSheetCollapsed((prev) => !prev)}
+            className="w-full pt-2.5 pb-1 flex items-center justify-center cursor-pointer"
+            aria-label={isSheetCollapsed ? t("Expand sheet") : t("Peek map")}
+          >
+            <span className="w-9 h-1 rounded-full bg-slate-200 block" />
+          </button>
         )}
-        {/* Customer / Store Information Card */}
-        {stage !== "store_processing" && (
-          <div className="px-4 py-3 border-b border-zinc-100">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3 flex-1 min-w-0">
-                {/* Visual Icon Badge */}
-                <div
-                  className={`flex items-center justify-center w-11 h-11 rounded-2xl shrink-0 border shadow-xs ${stage === "in_trip" && currentLeg === "pickup_to_store"
-                      ? "bg-emerald-50 border-emerald-300 text-emerald-600"
-                      : isStorePickupForDelivery || stage === "ready_pickup_store"
-                        ? "bg-amber-50 border-amber-300 text-amber-600"
-                        : "bg-blue-50 border-blue-300 text-blue-600"
-                    }`}
-                >
-                  {stage === "in_trip" && currentLeg === "pickup_to_store" ? (
-                    <Package className="w-5 h-5" />
-                  ) : isStorePickupForDelivery || stage === "ready_pickup_store" ? (
-                    <Package className="w-5 h-5" />
-                  ) : (
-                    <MapPin className="w-5 h-5 fill-blue-600 text-white" />
+
+        {/* Clean Destination / Customer Header Row (Zero Extra Badges, Zero Black Circles) */}
+        {stage !== "store_processing" && stage !== "completed" && !(stage === "in_trip" && currentLeg === "store_to_customer" && isCodOrder && !isPaymentConfirmed) && (
+          <div className="px-4 py-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-bold text-slate-950 leading-tight truncate">
+                    {stage === "in_trip" && currentLeg === "pickup_to_store"
+                      ? partnerStoreName
+                      : (order.customerName || t("Customer"))}
+                  </h2>
+                  {order.orderCode && (
+                    <span className="text-xs font-medium text-slate-500 font-mono shrink-0">
+                      #{order.orderCode.slice(-6).toUpperCase()}
+                    </span>
                   )}
                 </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h2 className="text-base font-black text-zinc-950 leading-tight truncate">
-                      {stage === "in_trip" && currentLeg === "pickup_to_store"
-                        ? partnerStoreName
-                        : (order.customerName || t("Customer"))}
-                    </h2>
-                    {order.orderCode && (
-                      <span className="text-[10px] font-black font-mono px-1.5 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200">
-                        #{order.orderCode.slice(-4).toUpperCase()}
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      <Star className="size-3 fill-amber-400 text-amber-400" />
-                      <span>4.9</span>
-                    </span>
-                  </div>
-
-                  {/* Address with One-Tap Copy Button */}
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <p className="text-xs font-semibold text-zinc-600 leading-snug line-clamp-1 flex-1">
-                      {activeDestAddress}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyAddress(activeDestAddress)}
-                      className="flex items-center gap-1 text-[10px] font-bold text-zinc-600 hover:text-emerald-700 bg-zinc-100 hover:bg-emerald-50 border border-zinc-200 hover:border-emerald-300 px-1.5 py-0.5 rounded transition-all active:scale-95 shrink-0"
-                      title={t("Copy address")}
-                    >
-                      {isAddressCopied ? (
-                        <>
-                          <Check className="w-3 h-3 text-emerald-600" />
-                          <span className="text-emerald-700">{t("Copied")}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>{t("Copy")}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Status pills row */}
-                  <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                    {distanceRemainingKm !== null && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-700 bg-zinc-100 px-2 py-0.5 rounded-md">
-                        <Navigation className="w-3 h-3 text-blue-600" />
-                        <span>{t("{km} km", { km: distanceRemainingKm.toFixed(1) })}</span>
-                      </span>
-                    )}
-                    {stage === "in_trip" && currentLeg === "pickup_to_store" && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                        <Check className="size-3 text-emerald-600" />
-                        <span>
-                          {t("Sealed Bag: {tag} • {count} pcs", {
-                            tag: bagTagCode || "QP-BAG",
-                            count: doorstepPieces,
-                          })}
-                        </span>
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setShowRouteBatchModal(true)}
-                      className="inline-flex items-center gap-1 text-[11px] font-black text-blue-700 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded-md border border-blue-300 active:scale-95 transition-all cursor-pointer"
-                      title={t("View Route Batch & Bike Inventory")}
-                    >
-                      <Package className="w-3 h-3 text-blue-600" />
-                      <span>{t("Batch & Bags")}</span>
-                    </button>
-                  </div>
-                </div>
+                <p className="text-xs text-slate-500 truncate mt-0.5">
+                  {stage === "in_trip" && currentLeg === "pickup_to_store"
+                    ? `${partnerStoreAddress}${bagTagCode ? ` · ${bagTagCode} · ${doorstepPieces} pc` : ""}`
+                    : `${activeDestAddress}${distanceRemainingKm !== null ? ` · ${distanceRemainingKm.toFixed(1)} km` : ""}`}
+                </p>
               </div>
 
-              {/* Quick Contact Action: Call and In-App Chat */}
               <div className="flex items-center gap-2 shrink-0">
-                {/* 1. Phone Call */}
                 <button
                   type="button"
                   onClick={() => setShowCallModal(true)}
-                  className="flex items-center justify-center size-10 rounded-full bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-xs active:scale-95 transition-all cursor-pointer"
+                  className="flex items-center justify-center w-10 h-10 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 active:scale-95 transition-all cursor-pointer"
                   aria-label={t("Call Customer / Store")}
-                  title={t("Call")}
                 >
-                  <Phone className="size-4.5 fill-current" />
+                  <Phone className="w-4 h-4" />
                 </button>
-
-                {/* 2. In-App Chat */}
-                <button
-                  type="button"
-                  onClick={() => setShowChatModal(true)}
-                  className="relative flex items-center justify-center size-10 rounded-full bg-slate-950 hover:bg-slate-800 text-white shadow-xs active:scale-95 transition-all cursor-pointer"
-                  aria-label={t("Open In-App Chat")}
-                  title={t("In-App Chat")}
-                >
-                  <MessageSquare className="size-4.5" />
-                  <span className="absolute -top-0.5 -right-0.5 size-2.5 bg-rose-500 rounded-full border-2 border-white animate-pulse" />
-                </button>
+                {(stage === "en_route_pickup" || currentLeg === "store_to_customer") && (
+                  <button
+                    type="button"
+                    onClick={() => setShowChatModal(true)}
+                    className="flex items-center justify-center w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-200 active:scale-95 transition-all cursor-pointer"
+                    aria-label={t("Open In-App Chat")}
+                  >
+                    <MessageSquare className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
         )}
 
         {/* Bottom Action Controls depending on Stage */}
-        <div className={`p-4 pt-2 space-y-2 ${stage === "store_processing" ? "p-0 pt-0" : ""}`}>
-          {/* STAGE 1: Heading to Pickup */}
+        <div className={`px-4 pt-1 pb-5 space-y-3 ${stage === "store_processing" || stage === "completed" ? "p-0" : ""}`}>
+          {/* STAGE 1: Inside Pickup Zone -> Swipable Yellow Arrived Slider */}
           {stage === "en_route_pickup" && (
-            <div className="space-y-2.5 animate-in fade-in duration-200">
-              {/* Action Buttons: Message customer button (Video Frame 00:23) */}
-              <button
-                type="button"
-                onClick={() => setShowChatModal(true)}
-                className="w-full h-11 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-2xs active:scale-95 transition-all cursor-pointer"
-              >
-                <MessageSquare className="size-4 text-slate-700" />
-                <span>{t("Message customer")}</span>
-              </button>
-
-              {/* Quick Google Maps Navigation Button */}
-              <button
-                type="button"
-                onClick={() => launchTurnByTurnGoogleMaps(activeDestCoords, captainCoords, activeDestTitle)}
-                className="w-full py-2.5 px-3 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-98 transition-all shadow-2xs cursor-pointer"
-              >
-                <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                <span>{t("Navigate with Google Maps")}</span>
-              </button>
-
-              {/* Primary Tactile CTA: Arrived at Pickup */}
-              <button
-                type="button"
-                onClick={() => {
+            <div className="pt-1 animate-in fade-in duration-200">
+              <SwipeSlider
+                variant="yellow"
+                label={t("Swipe to Arrived")}
+                doneLabel={t("Arrived")}
+                onComplete={() => {
                   triggerHaptic(30);
-                  setShowArrivedConfirmModal(true);
+                  handleMarkArrived();
                 }}
-                className="w-full h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-              >
-                <span>{t("Arrived")}</span>
-                <ArrowRight className="size-4" />
-              </button>
+              />
             </div>
           )}
 
@@ -2744,204 +2605,108 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           {/* STAGE 3: In Trip -> Drop at Store (Leg 1) OR Complete Delivery (Leg 2) */}
           {stage === "in_trip" && (
             <div className="space-y-3 animate-in fade-in duration-200">
-              {/* Perfect Pick-up Celebration Banner (Video Frame 00:56) */}
-              {showPerfectPickupBanner && (
-                <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-300 rounded-2xl text-emerald-950 text-xs font-bold animate-in fade-in duration-300">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="size-4 text-emerald-600 shrink-0" />
-                    <span>{t("Perfect Pick-up! You started the ride at the right location.")}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowPerfectPickupBanner(false)}
-                    className="p-1 text-emerald-800 hover:text-emerald-950 cursor-pointer"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                </div>
-              )}
-
               {currentLeg === "pickup_to_store" ? (
-                <>
-                  {/* Destination Store Banner (Clean White Theme) */}
-                  <div className="p-3.5 bg-white border border-slate-200/90 rounded-3xl flex items-center justify-between gap-3 shadow-xs">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="size-10 rounded-2xl bg-amber-50 border border-amber-200 text-slate-900 flex items-center justify-center shrink-0 shadow-2xs">
-                        <Package className="size-5 text-amber-600" />
-                      </div>
-                      <div className="min-w-0">
-                        <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
-                          {t("Drop Clothes at Partner Store")}
-                        </span>
-                        <p className="text-sm font-black text-slate-950 truncate">
-                          {partnerStoreName}
-                        </p>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                            <Check className="size-3 text-emerald-600" />
-                            <span>
-                              {t("Sealed Bag: {tag} • {count} pcs", {
-                                tag: bagTagCode || "QP-BAG",
-                                count: doorstepPieces,
-                              })}
-                            </span>
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-black text-slate-700 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200 shrink-0">
-                      {t("Leg 1 Active")}
-                    </span>
-                  </div>
-
-                  {/* In-Trip Google Maps Navigation Button */}
-                  <button
-                    type="button"
-                    onClick={() => launchTurnByTurnGoogleMaps(storeCoords, captainCoords, partnerStoreName)}
-                    className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
-                  >
-                    <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                    <span>{t("Navigate to Store with Google Maps")}</span>
-                  </button>
-
-                  {/* Crisp 52px Tactile CTA: Handover at Store (Moves to Waiting Tab + Live Timer) */}
-                  <button
-                    type="button"
-                    onClick={() => {
+                <div className="pt-1">
+                  <SwipeSlider
+                    variant="blue"
+                    label={t("Swipe to Handover")}
+                    doneLabel={t("Handover")}
+                    onComplete={() => {
                       triggerHaptic(30);
                       setShowHandoverConfirmModal(true);
                     }}
-                    className="w-full h-13 rounded-2xl bg-zinc-950 hover:bg-zinc-800 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                  >
-                    <Package className="size-4 text-amber-400" />
-                    <span>{t("Handover")}</span>
-                  </button>
-                </>
+                  />
+                </div>
               ) : isCodOrder && !isPaymentConfirmed ? (
-                <div className="space-y-3.5 animate-in fade-in duration-200">
-                  {/* 1. Bill Amount to Collect Card */}
-                  <div className="p-4 bg-white rounded-3xl border border-slate-200/90 shadow-xs space-y-3 text-center">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                        {t("Total Bill to Collect")}
+                <div className="space-y-3 animate-in fade-in duration-200">
+                  {/* Amount Due Header (Real Order Bill, Zero Black Boxes/Badges) */}
+                  <div className="flex items-center justify-between px-1">
+                    <div>
+                      <span className="text-xs text-slate-500 block">
+                        {t("Collect From Customer")}
                       </span>
-                      <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-black text-amber-800">
-                        {t("COD • PAYMENT PENDING")}
-                      </span>
-                    </div>
-
-                    <div className="py-1">
-                      <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-slate-950">
+                      <span className="text-2xl font-bold font-mono text-slate-950 tabular-nums">
                         ₹{codPayableAmount.toFixed(2)}
-                      </div>
-                      <p className="text-[11px] font-medium text-slate-500 mt-1">
-                        {t("Cash on Delivery • Collect before handing clothes")}
-                      </p>
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs font-semibold text-slate-900 block truncate max-w-[140px]">
+                        {order.customerName || t("Customer")}
+                      </span>
+                      {order.orderCode && (
+                        <span className="text-xs text-slate-500 font-mono">
+                          #{order.orderCode.slice(-6).toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Clean UPI QR Card */}
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center gap-2.5">
+                    <div className="w-full flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-900">{t("Scan & Pay via UPI")}</span>
+                      <span className="text-slate-500">Razorpay</span>
                     </div>
 
-                    {/* 2. Razorpay Dynamic UPI QR Card */}
-                    <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/90 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs font-black text-slate-900">
-                          <QrCode className="size-4 text-slate-700" />
-                          <span>{t("Scan & Pay via UPI")}</span>
-                        </div>
-                        <span className="text-[10px] font-bold text-slate-500">
-                          {t("Razorpay Verified")}
-                        </span>
-                      </div>
+                    <div className="w-32 h-32 rounded-xl bg-white border border-slate-200 p-2 flex items-center justify-center">
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
+                          `upi://pay?pa=quickpress.rzp@icici&pn=QuickPress&am=${codPayableAmount.toFixed(2)}&cu=INR&tn=QuickPress-${order.orderCode || order.orderId}`
+                        )}`}
+                        alt={t("Razorpay Dynamic UPI QR")}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
 
-                      {/* Centered QR Box */}
-                      <div className="size-48 mx-auto bg-white p-2.5 border border-slate-200/90 rounded-2xl flex items-center justify-center shadow-2xs">
-                        <img
-                          src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(
-                            `upi://pay?pa=quickpress.rzp@icici&pn=QuickPress&am=${codPayableAmount.toFixed(2)}&cu=INR&tn=QuickPress-${order.orderCode || order.orderId}`
-                          )}`}
-                          alt={t("Razorpay Dynamic UPI QR")}
-                          className="size-full object-contain"
-                        />
-                      </div>
-
-                      <p className="text-[11px] font-medium text-slate-600">
-                        {t("Customer scans with Google Pay, PhonePe, Paytm, CRED or BHIM")}
-                      </p>
-
-                      {/* 1-Tap Check Live Payment Status Button */}
-                      <button
-                        type="button"
-                        disabled={isCheckingPayment}
-                        onClick={async () => {
-                          setIsCheckingPayment(true);
-                          triggerHaptic(40);
-                          toast.info(t("Checking live Razorpay payment status..."));
-                          try {
-                            if (order.orderId && !order.orderId.startsWith("TEST-")) {
-                              const liveOrder = await fetchRiderOrder(order.orderId);
-                              const pStatus = String(
-                                liveOrder?.paymentStatus || (liveOrder as any)?.payment?.status || ""
-                              ).toLowerCase();
-                              const isPaid = pStatus === "paid" || pStatus === "captured" || pStatus === "success";
-                              if (isPaid) {
-                                setIsPaymentConfirmed(true);
-                                setPaymentMethodUsed("razorpay_upi");
-                                unlockAudioContext();
-                                playSuccessChime();
-                                speakText("भुगतान प्राप्त हुआ।");
-                                toast.success(
-                                  t("✓ Payment Verified: ₹{amount} received via Razorpay UPI!", {
-                                    amount: codPayableAmount.toFixed(2),
-                                  })
-                                );
-                                return;
-                              }
-                            }
-                            // If test order or preview mode
-                            if (order.orderId && order.orderId.startsWith("TEST-")) {
+                    <button
+                      type="button"
+                      disabled={isCheckingPayment}
+                      onClick={async () => {
+                        setIsCheckingPayment(true);
+                        triggerHaptic(40);
+                        toast.info(t("Checking live Razorpay payment status..."));
+                        try {
+                          if (order.orderId && !order.orderId.startsWith("TEST-")) {
+                            const liveOrder = await fetchRiderOrder(order.orderId);
+                            const pStatus = String(
+                              liveOrder?.paymentStatus || (liveOrder as any)?.payment?.status || ""
+                            ).toLowerCase();
+                            const isPaid = pStatus === "paid" || pStatus === "captured" || pStatus === "success";
+                            if (isPaid) {
                               setIsPaymentConfirmed(true);
                               setPaymentMethodUsed("razorpay_upi");
                               unlockAudioContext();
                               playSuccessChime();
-                              speakText("भुगतान प्राप्त हुआ।");
                               toast.success(
-                                t("✓ [Test Mode] Payment verified: ₹{amount}!", {
+                                t("Payment Verified: ₹{amount} received via Razorpay UPI!", {
                                   amount: codPayableAmount.toFixed(2),
                                 })
                               );
                               return;
                             }
-                            toast.warning(
-                              t("Payment not detected yet. Ask customer to complete UPI payment, or tap 'Confirm Cash Received'.")
-                            );
-                          } catch {
-                            toast.info(
-                              t("Status check: Please confirm with customer or tap 'Confirm Cash Received'.")
-                            );
-                          } finally {
-                            setIsCheckingPayment(false);
                           }
-                        }}
-                        className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer disabled:opacity-50"
-                      >
-                        <RefreshCw className={`size-3.5 text-slate-700 ${isCheckingPayment ? "animate-spin" : ""}`} />
-                        <span>
-                          {isCheckingPayment
-                            ? t("Verifying with Razorpay...")
-                            : t("Check Live Payment Status (Razorpay)")}
-                        </span>
-                      </button>
-                    </div>
+                          toast.warning(
+                            t("Payment not detected yet. Ask customer to complete UPI payment, or tap Confirm Cash Received.")
+                          );
+                        } catch {
+                          toast.info(
+                            t("Status check: Please confirm with customer or tap Confirm Cash Received.")
+                          );
+                        } finally {
+                          setIsCheckingPayment(false);
+                        }
+                      }}
+                      className="w-full h-9 rounded-full bg-white border border-slate-200 text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 shrink-0 ${isCheckingPayment ? "animate-spin" : ""}`} />
+                      <span>
+                        {isCheckingPayment ? t("Verifying...") : t("Check UPI Status")}
+                      </span>
+                    </button>
+                  </div>
 
-                    {/* Divider */}
-                    <div className="relative py-1">
-                      <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-slate-200" />
-                      </div>
-                      <div className="relative flex justify-center text-[10px] font-bold text-slate-400 uppercase">
-                        <span className="bg-white px-2">{t("OR Physical Cash")}</span>
-                      </div>
-                    </div>
-
-                    {/* Confirm Cash Received CTA */}
+                  {/* Green Confirm Cash Received + Yellow Reached at Customer (Zero Black Fill, Zero Ticks) */}
+                  <div className="space-y-2 pt-1">
                     <button
                       type="button"
                       disabled={isCollectingCash || isPaymentConfirmed}
@@ -2959,233 +2724,105 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           unlockAudioContext();
                           playSuccessChime();
                           toast.success(
-                            t("✓ Cash collected: ₹{amount} recorded in database!", {
+                            t("Cash collected: ₹{amount} recorded.", {
                               amount: codPayableAmount.toFixed(2),
                             })
                           );
-                        } catch (err: any) {
+                        } catch {
                           setIsPaymentConfirmed(true);
                           setPaymentMethodUsed("cash");
                           unlockAudioContext();
                           playSuccessChime();
-                          toast.success(
-                            t("✓ Cash collected: ₹{amount} recorded.", {
-                              amount: codPayableAmount.toFixed(2),
-                            })
-                          );
                         } finally {
                           isActionLockedRef.current = false;
                           setIsCollectingCash(false);
                         }
                       }}
-                      className="w-full h-12 rounded-full bg-slate-950 hover:bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-xs cursor-pointer disabled:opacity-60 disabled:pointer-events-none disabled:cursor-not-allowed"
+                      className="w-full h-11 rounded-full bg-[#16A34A] hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center cursor-pointer shadow-xs disabled:opacity-60"
                     >
-                      <CheckCircle2 className="size-4 text-emerald-400" />
-                      <span>
-                        {t("Confirm Cash Received (₹{amount})", {
-                          amount: codPayableAmount.toFixed(2),
-                        })}
-                      </span>
+                      {t("Confirm Cash Received (₹{amount})", {
+                        amount: codPayableAmount.toFixed(2),
+                      })}
                     </button>
 
-                    <p className="text-[10px] font-bold text-slate-400">
-                      {t("Step 1 of 2: Customer Delivery OTP unlocks after payment")}
-                    </p>
-                  </div>
-
-                  {/* 1-Tap Google Maps Button */}
-                  <button
-                    type="button"
-                    onClick={() => launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName)}
-                    className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
-                  >
-                    <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                    <span>{t("Navigate to Customer with Google Maps")}</span>
-                  </button>
-
-                  {/* Secondary Call Customer Button */}
-                  <button
-                    type="button"
-                    onClick={() => setShowCallModal(true)}
-                    className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
-                  >
-                    <Phone className="size-4 text-slate-700" />
-                    <span>
-                      {t("Call Customer ({name})", {
-                        name: order.customerName || t("Customer"),
-                      })}
-                    </span>
-                  </button>
-
-                  {/* Crisp 52px CTA: Reached at Customer -> Opens Delivery OTP */}
-                  <button
-                    type="button"
-                    onClick={handleReachedAtCustomer}
-                    className="w-full h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                  >
-                    <span>{t("Reached at Customer")}</span>
-                    <ArrowRight className="size-4" />
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3.5 animate-in fade-in duration-200">
-                  {/* 1. Payment Confirmation Badge */}
-                  {isCodOrder ? (
-                    <div className="flex items-center justify-between p-2.5 bg-emerald-50 border border-emerald-200 rounded-2xl">
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
-                        <span className="text-xs font-bold text-emerald-950">
-                          {t("Payment Verified: ₹{amount} ({method})", {
-                            amount: codPayableAmount.toFixed(2),
-                            method: paymentMethodUsed === "razorpay_upi" ? t("Razorpay UPI") : t("Cash"),
-                          })}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                        {t("Paid ✓")}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between p-2.5 bg-emerald-50 border border-emerald-200 rounded-2xl">
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
-                        <span className="text-xs font-bold text-emerald-950">
-                          {t("Prepaid Order • Paid Online (No Cash to Collect)")}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                        {t("Paid Online ✓")}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* 2. Customer Destination Card */}
-                  <div className="p-3.5 bg-white rounded-3xl border border-slate-200/90 flex items-center justify-between gap-3 shadow-xs">
-                    <div className="min-w-0">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                        {t("Customer Doorstep")}
-                      </span>
-                      <p className="text-xs font-black text-slate-950 truncate">
-                        {order.customerName || t("Customer")}
-                      </p>
-                      <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
-                        {order.dropAddress || order.pickupAddress}
-                      </p>
-                    </div>
                     <button
                       type="button"
-                      onClick={() => setShowCallModal(true)}
-                      className="size-9 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 hover:bg-slate-100 active:scale-95 flex items-center justify-center shrink-0 shadow-2xs cursor-pointer"
-                      aria-label={t("Call Customer")}
-                      title={t("Call Customer")}
+                      onClick={handleReachedAtCustomer}
+                      className="w-full h-11 rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      <Phone className="size-4 text-slate-800" />
+                      <span>{t("Reached at Customer")}</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
                     </button>
                   </div>
-
-                  {/* 3. 1-Tap Google Maps Button */}
-                  <button
-                    type="button"
-                    onClick={() => launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName)}
-                    className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
-                  >
-                    <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                    <span>{t("Navigate to Customer with Google Maps")}</span>
-                  </button>
-
-                  {/* 4. Doorstep Cloth Verification Stepper Card */}
-                  <div className="p-3.5 bg-white rounded-3xl border border-slate-200/90 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="size-8 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-900 shadow-2xs">
-                          <Shirt className="size-4" />
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-black text-slate-950 tracking-tight">
-                            {t("Doorstep Cloth Verification")}
-                          </h4>
-                          <p className="text-[10px] font-medium text-slate-500">
-                            {t("Verify cleaned garments before handing over")}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                        {t("Expected: {count} pcs", { count: initialDoorstepPieces })}
-                      </span>
-                    </div>
-
-                    {/* Quantity Stepper */}
-                    <div className="flex items-center justify-between bg-slate-50 p-2.5 rounded-2xl border border-slate-200/90">
-                      <span className="text-xs font-bold text-slate-700">
-                        {t("Delivered Pieces:")}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setDoorstepPieces((p) => Math.max(1, p - 1))}
-                          className="size-8 rounded-xl bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 font-black text-base flex items-center justify-center active:scale-95 transition-all shadow-2xs cursor-pointer"
-                          aria-label={t("Decrease cloth count")}
-                        >
-                          -
-                        </button>
-                        <span className="w-10 text-center font-black text-base text-slate-950 font-mono">
-                          {doorstepPieces}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setDoorstepPieces((p) => p + 1)}
-                          className="size-8 rounded-xl bg-slate-950 text-white hover:bg-black font-black text-base flex items-center justify-center active:scale-95 transition-all shadow-2xs cursor-pointer"
-                          aria-label={t("Increase cloth count")}
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Checkbox verification confirmation */}
-                    <label className="flex items-start gap-2.5 cursor-pointer pt-0.5">
-                      <input
-                        type="checkbox"
-                        checked={isGarmentVerified}
-                        onChange={(e) => setIsGarmentVerified(e.target.checked)}
-                        className="mt-0.5 size-4 rounded text-slate-950 focus:ring-slate-900 border-slate-300"
-                      />
-                      <span className="text-[11px] font-bold text-slate-700 leading-snug">
-                        {t("I have verified and handed over all cleaned garments to customer.")}
-                      </span>
-                    </label>
+                </div>
+              ) : (
+                <div className="space-y-3 animate-in fade-in duration-200">
+                  {/* Clean White & Green Payment Verified Strip (Zero Ticks, Zero Badges) */}
+                  <div className="px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-emerald-900">
+                      {isCodOrder
+                        ? `${t("Payment Verified")} · ${paymentMethodUsed === "razorpay_upi" ? t("UPI") : t("Cash")}`
+                        : t("Prepaid Order · Paid Online")}
+                    </span>
+                    <span className="text-xs font-bold font-mono text-emerald-800">
+                      ₹{codPayableAmount.toFixed(2)}
+                    </span>
                   </div>
 
-                  {/* 5. 4-Digit Customer Delivery OTP Input with Instant Auto-Accept */}
+                  {/* Clean Garment Count Stepper (Zero Black Button) */}
+                  <div className="px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-900">
+                      {t("Delivered Pieces")}
+                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setDoorstepPieces((p) => Math.max(1, p - 1))}
+                        className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-900 font-bold text-base flex items-center justify-center cursor-pointer"
+                        aria-label={t("Decrease cloth count")}
+                      >
+                        -
+                      </button>
+                      <span className="w-5 text-center font-bold text-sm font-mono text-slate-950">
+                        {doorstepPieces}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDoorstepPieces((p) => p + 1)}
+                        className="w-8 h-8 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-700 font-bold text-base flex items-center justify-center cursor-pointer"
+                        aria-label={t("Increase cloth count")}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 4-Digit Customer Delivery OTP Input */}
                   <RiderCustomerOtpInput
                     otpDigits={customerDeliveryOtpDigits}
                     setOtpDigits={setCustomerDeliveryOtpDigits}
                     title={t("Customer Delivery OTP")}
-                    subtitle={t("Ask 4-digit code from customer")}
+                    subtitle={t("Ask 4-digit delivery code from customer")}
                     hint={t("Ask customer for 4-digit delivery code")}
                     onAutoSubmit={(code) => {
                       handleCompleteTrip(code);
                     }}
                   />
 
-                  {/* Crisp 52px CTA: Reached at Customer */}
                   <button
                     type="button"
-                    onClick={handleReachedAtCustomer}
-                    className="w-full h-13 rounded-2xl bg-zinc-950 hover:bg-zinc-800 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                    onClick={() => {
+                      const code = customerDeliveryOtpDigits.join("");
+                      if (code.length === 4) {
+                        handleCompleteTrip(code);
+                      } else {
+                        handleReachedAtCustomer();
+                      }
+                    }}
+                    className="w-full h-12 rounded-full bg-[#16A34A] hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                   >
-                    <span>{t("Reached at Customer")}</span>
-                    <ArrowRight className="size-4" />
-                  </button>
-
-                  {/* 7. Need Help / Emergency */}
-                  <button
-                    type="button"
-                    onClick={() => setShowUnableModal(true)}
-                    className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
-                  >
-                    <AlertTriangle className="size-4 text-amber-600" />
-                    <span>{t("Need Help / Doorstep Issue")}</span>
+                    <span>{t("Complete Delivery")}</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
                 </div>
               )}
@@ -3511,131 +3148,64 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
           )}
 
-          {/* STAGE: Ready for Store Pickup -> Captain at Store, Shows Dispatch OTP to Partner */}
+          {/* STAGE: Ready for Store Pickup -> Compact White & Green Dispatch Code + Start Delivery */}
           {stage === "ready_pickup_store" && (
             <div className="space-y-3 animate-in fade-in duration-200">
-              <div className="p-4 bg-white rounded-3xl border border-slate-200/90 shadow-xs space-y-3.5">
-                {/* Header with status pill */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="size-8 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 shadow-2xs">
-                      <Package className="size-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-xs font-black text-slate-950 tracking-tight leading-tight">
-                        {t("Clothes Ready • Store Dispatch")}
-                      </h3>
-                      <p className="text-[10.5px] font-medium text-slate-500">
-                        {t("Show Dispatch OTP to Store Partner")}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-black text-emerald-800">
-                    {t("DISPATCH OTP")}
+              {/* Compact White & Green Dispatch OTP Card */}
+              <div className="px-3.5 py-2.5 rounded-2xl bg-white border border-emerald-500 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-slate-900 block">
+                    {t("Dispatch Code")}
                   </span>
-                </div>
-
-                {/* 1. Big Prominent Golden Monospace Dispatch OTP Card */}
-                <div className="p-4 sm:p-5 bg-slate-950 rounded-3xl border-2 border-yellow-500 shadow-lg text-center space-y-3">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-[10px] font-black text-yellow-400 uppercase tracking-widest block">
-                      {t("CAPTAIN DISPATCH OTP")}
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-300">
-                      {t("Tell to Partner")}
-                    </span>
-                  </div>
-
-                  {/* 4 Large Golden Digit Monospace Blocks */}
-                  <div className="flex items-center justify-center gap-2.5 pt-0.5">
-                    {(captainDispatchOtp || order.dispatchOtp || "4821")
-                      .slice(0, 4)
-                      .split("")
-                      .map((digit, idx) => (
-                        <div
-                          key={idx}
-                          className="size-13 flex items-center justify-center text-3xl font-black font-mono text-[#FACC15] bg-slate-900 rounded-2xl border-2 border-yellow-400 shadow-inner"
-                        >
-                          {digit}
-                        </div>
-                      ))}
-                  </div>
-
-                  <div className="flex items-center justify-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic(20);
-                        const code = (captainDispatchOtp || order.dispatchOtp || "4821").slice(0, 4);
-                        navigator.clipboard.writeText(code);
-                        toast.success(t("Copied Dispatch OTP: {code}", { code }));
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-yellow-400 text-xs font-bold border border-yellow-500/40 transition-all cursor-pointer"
-                    >
-                      <Copy className="size-3" />
-                      <span>{t("Copy Code")}</span>
-                    </button>
-                  </div>
-
-                  <p className="text-[11px] text-slate-300 font-medium max-w-xs mx-auto leading-relaxed pt-1">
-                    {t("Partner will enter this 4-digit code in their Partner Console to release packed clothes and dispatch the order.")}
-                  </p>
-                </div>
-
-                {/* 2. Partner Store Collection Card */}
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/90 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                      {t("Partner Store")}
-                    </span>
-                    <p className="text-xs font-black text-slate-950 truncate">
-                      {partnerStoreName}
-                    </p>
-                    <p className="text-[11px] font-medium text-slate-600 truncate mt-0.5">
-                      {partnerStoreAddress}
-                    </p>
-                  </div>
                   <button
                     type="button"
-                    onClick={() => setShowCallModal(true)}
-                    className="size-9 rounded-xl bg-white border border-slate-200 text-slate-800 hover:bg-slate-100 active:scale-95 flex items-center justify-center shrink-0 shadow-2xs cursor-pointer"
-                    aria-label={t("Call Store")}
-                    title={t("Call Store")}
+                    onClick={() => {
+                      triggerHaptic(20);
+                      const code = (captainDispatchOtp || order.dispatchOtp || "").slice(0, 4);
+                      if (!code) {
+                        toast.info(t("Dispatch OTP syncing from store..."));
+                        return;
+                      }
+                      navigator.clipboard.writeText(code);
+                      toast.success(t("Copied Dispatch OTP: {code}", { code }));
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 mt-0.5 cursor-pointer hover:underline"
                   >
-                    <Phone className="size-4 text-slate-800" />
+                    <Copy className="w-3 h-3 shrink-0" />
+                    <span>{t("Copy")}</span>
                   </button>
                 </div>
 
-                {/* 3. 1-Tap Google Maps Navigation */}
-                <button
-                  type="button"
-                  onClick={() => launchTurnByTurnGoogleMaps(storeCoords, captainCoords, partnerStoreName)}
-                  className="w-full h-11 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
-                >
-                  <ExternalLink className="size-4 text-[#4285F4] shrink-0" />
-                  <span>{t("Navigate to Store with Google Maps")}</span>
-                </button>
-
-                {/* 4. Action Button: Tactile 52px Start Delivery */}
-                <button
-                  type="button"
-                  onClick={handleStartCustomerDelivery}
-                  className="w-full h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                >
-                  <CheckCircle2 className="size-4 text-zinc-950" />
-                  <span>{t("Dispatch Verified • Start Customer Delivery →")}</span>
-                </button>
-
-                {/* Emergency Exit Gate */}
-                <button
-                  type="button"
-                  onClick={() => setShowUnableModal(true)}
-                  className="w-full py-2.5 px-3 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 active:scale-98 transition-all shadow-2xs cursor-pointer"
-                >
-                  <AlertTriangle className="size-4 text-amber-600" />
-                  <span>{t("Unable to Deliver / Reassign")}</span>
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {((captainDispatchOtp || order.dispatchOtp || "----").slice(0, 4).padEnd(4, "-"))
+                    .split("")
+                    .map((digit, idx) => (
+                      <span
+                        key={idx}
+                        className="w-8 h-9 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold font-mono text-base flex items-center justify-center"
+                      >
+                        {digit}
+                      </span>
+                    ))}
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={handleStartCustomerDelivery}
+                className="w-full h-12 rounded-full bg-[#16A34A] hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              >
+                <span>{t("Start Customer Delivery")}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowUnableModal(true)}
+                className="w-full py-1.5 text-center text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                {t("Unable to Deliver / Reassign")}
+              </button>
             </div>
           )}
 
@@ -3654,123 +3224,145 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             </div>
           )}
 
-          {/* STAGE 4: Trip Completed (Rapido Yellow Theme - Screenshot WhatsApp Image 2026-10-30 at 11.06.20 (1).jpeg) */}
-          {stage === "completed" && (
-            <div className="space-y-4 animate-in zoom-in-95 duration-200">
-              {/* Card 1: Estimated Earning with Blue Ink Stamp */}
-              <div className="p-4 bg-white rounded-3xl border border-slate-200/90 shadow-xs flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">
-                    {t("Estimated Earning")}
-                  </span>
-                  <div className="text-3xl sm:text-4xl font-black font-mono text-emerald-600 tracking-tight mt-0.5">
-                    ₹{safeFare.toFixed(2)}
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-600 mt-1">
-                    {t("100% Payout Received · No Commission")}
-                  </p>
-                </div>
-
-                {/* Blue Circular Ink Stamp (Rapido / QuickPress Guarantee Stamp) */}
-                <div className="relative flex items-center justify-center size-24 rounded-full border-2 border-dashed border-[#1E40AF] bg-[#EFF6FF] text-[#1E40AF] p-2 rotate-[-8deg] shadow-xs shrink-0">
-                  <div className="flex flex-col items-center justify-center text-center">
-                    <ShieldCheck className="size-5 text-[#1E40AF]" />
-                    <span className="text-[7.5px] font-black uppercase tracking-tight leading-tight">
-                      {t("0% Commission")}
-                    </span>
-                    <span className="text-[6.5px] font-bold">{t("Lifetime Guarantee")}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 2: Rate your Customer */}
-              <div className="p-4 bg-white rounded-3xl border border-slate-200/90 shadow-xs space-y-3 text-center">
-                <h3 className="text-sm font-black text-slate-950">
-                  {t("Rate your Customer")}
-                </h3>
-
-                {/* 5 Big Gold Stars */}
-                <div className="flex justify-center gap-2 py-1">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => handleRatingChange(star)}
-                      className="p-1 active:scale-125 transition-transform cursor-pointer"
-                      title={t("{count} Star", { count: star })}
-                    >
-                      <Star
-                        className={`size-8 ${star <= customerRating
-                            ? "fill-amber-400 text-amber-400"
-                            : "text-slate-200"
-                          }`}
-                      />
-                    </button>
-                  ))}
-                </div>
-
-                {/* Reaction Badge */}
-                <div className="inline-block px-3 py-1 bg-amber-50 text-amber-900 font-black text-xs rounded-full border border-amber-300">
-                  {ratingReaction === "EXCELLENT"
-                    ? t("EXCELLENT")
-                    : ratingReaction === "VERY GOOD"
-                      ? t("VERY GOOD")
-                      : ratingReaction === "GOOD"
-                        ? t("GOOD")
-                        : ratingReaction === "AVERAGE"
-                          ? t("AVERAGE")
-                          : t("POOR")}
-                </div>
-
-                {/* Quick Feedback Chips */}
-                <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-                  {[
-                    { value: "Timely", label: t("Timely") },
-                    { value: "Polite", label: t("Polite") },
-                    { value: "Professional", label: t("Professional") },
-                    { value: "Other", label: t("Other") },
-                  ].map((tag) => {
-                    const isSelected = selectedRatingTags.includes(tag.value);
-                    return (
-                      <button
-                        key={tag.value}
-                        type="button"
-                        onClick={() => {
-                          if (isSelected) {
-                            setSelectedRatingTags(selectedRatingTags.filter((t) => t !== tag.value));
-                          } else {
-                            setSelectedRatingTags([...selectedRatingTags, tag.value]);
-                          }
-                          triggerHaptic(20);
-                        }}
-                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all active:scale-95 cursor-pointer ${isSelected
-                            ? "bg-slate-900 text-white"
-                            : "bg-slate-50 text-slate-700 border border-slate-200"
-                          }`}
-                      >
-                        {tag.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Bottom Full-Width Solid Bright Yellow Done Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(40);
-                  if (onTripCompleted) {
-                    onTripCompleted();
-                  } else {
-                    navigate({ to: "/orders" });
-                  }
-                }}
-                className="w-full h-13 rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-base flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer border border-yellow-500"
+          {/* STAGE 4: Trip Completed -> Clean Success Page */}
+          {stage === "completed" && !showOrderCompleteRatingScreen && (
+            <div className="min-h-[100dvh] flex flex-col bg-white text-slate-900 animate-in fade-in duration-200">
+              <div
+                className="px-5 pb-3 flex items-center justify-between border-b border-slate-100"
+                style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 48px)" }}
               >
-                <span>{t("Done")}</span>
-                <Check className="size-5 stroke-[2.5]" />
-              </button>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-950 tracking-tight">{t("Order Complete")}</h2>
+                  <span className="text-xs text-slate-500 font-mono">
+                    #{order.orderCode || order.orderId?.slice(-6)?.toUpperCase()} · {t("Delivered")}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(20);
+                    setShowUnableModal(true);
+                  }}
+                  className="px-3 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-900 flex items-center cursor-pointer"
+                >
+                  {t("Help")}
+                </button>
+              </div>
+
+              <div className="flex-1 px-5 py-5 flex flex-col justify-between gap-4">
+                <div className="space-y-4">
+                  <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-600">{t("Trip Earning")}</span>
+                      <span className="text-xs font-medium text-emerald-700">{t("0% Commission")}</span>
+                    </div>
+                    <div className="text-3xl font-bold font-mono text-emerald-700 tracking-tight">
+                      ₹{safeFare.toFixed(2)}
+                    </div>
+                    <p className="text-xs text-slate-600">{t("Credited directly to your Captain Wallet")}</p>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-50 border border-slate-200 divide-y divide-slate-200 text-xs">
+                    <div className="px-4 py-2.5 flex items-center justify-between">
+                      <span className="text-slate-500">{t("Customer")}</span>
+                      <span className="font-bold text-slate-950">{order.customerName || t("Customer")}</span>
+                    </div>
+                    <div className="px-4 py-2.5 flex items-center justify-between">
+                      <span className="text-slate-500">{t("Partner Store")}</span>
+                      <span className="font-bold text-slate-950">{partnerStoreName}</span>
+                    </div>
+                    <div className="px-4 py-2.5 flex items-center justify-between">
+                      <span className="text-slate-500">{isCodOrder ? t("Cash Collected") : t("Order Total")}</span>
+                      <span className="font-bold font-mono text-slate-950">₹{codPayableAmount.toFixed(2)}</span>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200 text-center space-y-3">
+                    <h3 className="text-sm font-bold text-slate-950">
+                      {t("Rate {name}", { name: order.customerName || t("Customer") })}
+                    </h3>
+                    <div className="flex justify-center gap-2 py-1">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => handleRatingChange(star)}
+                          className="p-1 active:scale-110 transition-transform cursor-pointer"
+                          title={t("{count} Star", { count: star })}
+                        >
+                          <Star
+                            className={`w-7 h-7 ${
+                              star <= customerRating
+                                ? "fill-amber-400 text-amber-400"
+                                : "fill-transparent text-slate-300"
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {[
+                        { value: "Timely", label: t("Timely") },
+                        { value: "Polite", label: t("Polite") },
+                        { value: "Safe Drop", label: t("Safe Drop") },
+                      ].map((tag) => {
+                        const isSelected = selectedRatingTags.includes(tag.value);
+                        return (
+                          <button
+                            key={tag.value}
+                            type="button"
+                            onClick={() => {
+                              if (isSelected) {
+                                setSelectedRatingTags(selectedRatingTags.filter((x) => x !== tag.value));
+                              } else {
+                                setSelectedRatingTags([...selectedRatingTags, tag.value]);
+                              }
+                              triggerHaptic(20);
+                            }}
+                            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                              isSelected
+                                ? "bg-emerald-50 text-emerald-800 border border-emerald-400"
+                                : "bg-slate-50 text-slate-700 border border-slate-200"
+                            }`}
+                          >
+                            {tag.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    triggerHaptic(40);
+                    try {
+                      const targetId = order.orderId || (order as any).id;
+                      if (targetId && !String(targetId).startsWith("TEST-")) {
+                        await submitRiderOrderReview(targetId, {
+                          customerRating,
+                          customerFeedback: ratingReaction,
+                          customerTags: selectedRatingTags,
+                          storeRating: 5,
+                          storeFeedback: "Fast handover at laundry store",
+                          storeTags: ["Fast Handover", "Ready on Time"],
+                        });
+                      }
+                    } catch {}
+                    if (onTripCompleted) {
+                      onTripCompleted();
+                    } else {
+                      navigate({ to: "/orders" });
+                    }
+                  }}
+                  className="w-full h-[52px] rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <span>{t("Done")}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -4067,38 +3659,54 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         </div>
       )}
 
-      {/* Handover at Store Confirmation Modal */}
+      {/* Store Handover Confirmation Bottom Sheet (Screen 5 · Clean Blue Swipe) */}
       {showHandoverConfirmModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl border border-slate-200 text-center space-y-4 animate-in slide-in-from-bottom-6 duration-300">
-            <div className="size-14 rounded-full bg-amber-50 border-2 border-amber-200 flex items-center justify-center mx-auto text-amber-600 shadow-inner">
-              <Package className="size-7 text-amber-600" />
-            </div>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white rounded-t-[28px] sm:rounded-[28px] shadow-[0_-12px_36px_rgba(15,23,42,0.14)] px-5 pt-3 pb-6 space-y-4 animate-in slide-in-from-bottom-6 duration-300">
+            <div className="w-9 h-1 rounded-full bg-slate-200 mx-auto" />
 
             <div className="space-y-1">
-              <h3 className="text-base font-black text-slate-900">{t("Store Handover Confirmation")}</h3>
-              <p className="text-xs text-slate-600 font-medium">
-                {t("Have you arrived at {storeName} to handover clothes?", { storeName: partnerStoreName })}
+              <h3 className="text-lg font-bold text-slate-950">{t("Store Handover")}</h3>
+              <p className="text-xs text-slate-500">
+                {t("Hand over sealed bag to {storeName} staff", { storeName: partnerStoreName })}
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowHandoverConfirmModal(false)}
-                className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-              >
-                {t("No")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
+            <div className="rounded-2xl bg-slate-50 border border-slate-200 divide-y divide-slate-200 text-xs">
+              <div className="px-4 py-3 flex items-center justify-between">
+                <span className="text-slate-500">{t("Partner Store")}</span>
+                <span className="font-bold text-slate-950">{partnerStoreName}</span>
+              </div>
+              <div className="px-4 py-3 flex items-center justify-between">
+                <span className="text-slate-500">{t("Sealed Bag Tag")}</span>
+                <span className="font-bold font-mono text-slate-950">
+                  {bagTagCode || t("Sealed Bag")}
+                </span>
+              </div>
+              <div className="px-4 py-3 flex items-center justify-between">
+                <span className="text-slate-500">{t("Garments & Payout")}</span>
+                <span className="font-bold text-emerald-700 font-mono">
+                  {doorstepPieces} pc · ₹{safeFare.toFixed(2)}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <SwipeSlider
+                variant="blue"
+                label={t("Swipe to Handover")}
+                doneLabel={t("Handed Over")}
+                onComplete={() => {
                   setShowHandoverConfirmModal(false);
                   handleStoreIntakeVerified();
                 }}
-                className="w-full h-11 bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-xs rounded-full flex items-center justify-center active:scale-95 transition-all cursor-pointer shadow-md border border-yellow-500"
+              />
+              <button
+                type="button"
+                onClick={() => setShowHandoverConfirmModal(false)}
+                className="w-full h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 font-semibold text-sm flex items-center justify-center cursor-pointer"
               >
-                {t("Yes, Handover")}
+                {t("Not Yet")}
               </button>
             </div>
           </div>
@@ -4154,13 +3762,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         </div>
       )}
 
-      {/* 2. Dedicated 4-Digit OTP Screen (Video Frame 00:54 - 00:55, Screenshot WhatsApp Image 2026-10-30 at 11.06.19.jpeg) */}
+      {/* Dedicated 4-Digit OTP Screen (Screen 3 · Clean White, Zero Black Boxes) */}
       {showDedicatedOtpScreen && (
-        <div className="fixed inset-0 z-[100] flex flex-col bg-white animate-in fade-in duration-200">
-          {/* Top Bar matching video: Left "← Start Ride", Right Black circle with Yellow phone */}
+        <div className="fixed inset-0 z-[100] flex flex-col bg-white text-slate-900 animate-in fade-in duration-200">
           <div
-            className="flex items-center justify-between px-4 pb-3 border-b border-slate-200 bg-white"
-            style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 52px)" }}
+            className="flex items-center justify-between px-4 pb-3 border-b border-slate-100 bg-white"
+            style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 48px)" }}
           >
             <button
               type="button"
@@ -4174,73 +3781,78 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   setShowDedicatedOtpScreen(false);
                 }
               }}
-              className="flex items-center gap-2 text-slate-900 font-black text-sm active:scale-95 cursor-pointer"
+              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-900 cursor-pointer"
+              aria-label={t("Back")}
             >
-              <ArrowLeft className="size-5 stroke-[2.5]" />
-              <span>{dedicatedOtpMode === "pickup" ? t("Start Ride") : t("Complete Ride")}</span>
+              <ArrowLeft className="w-4 h-4 stroke-[2.2]" />
             </button>
+
+            <span className="text-sm font-bold text-slate-950">
+              {dedicatedOtpMode === "pickup" ? t("Start Ride") : t("Complete Ride")}
+            </span>
 
             <button
               type="button"
               onClick={() => setShowCallModal(true)}
-              className="flex items-center justify-center size-9 rounded-full bg-black text-[#FACC15] hover:bg-neutral-800 active:scale-95 transition-all cursor-pointer shadow-xs"
+              className="flex items-center justify-center w-9 h-9 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 active:scale-95 transition-all cursor-pointer"
               aria-label={t("Call Customer")}
               title={t("Call Customer")}
             >
-              <Phone className="size-4 fill-[#FACC15] text-[#FACC15]" />
+              <Phone className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Loading Overlay: Updating Status... (Frame 00:55) */}
           {isOtpUpdatingStatus ? (
             <div className="flex-1 flex flex-col items-center justify-center p-6 space-y-4">
               <div className="relative">
-                <div className="size-16 rounded-full border-4 border-amber-200 border-t-[#FACC15] animate-spin" />
+                <div className="w-16 h-16 rounded-full border-4 border-emerald-200 border-t-emerald-600 animate-spin" />
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <KeyRound className="size-6 text-yellow-600" />
+                  <KeyRound className="w-6 h-6 text-emerald-700" />
                 </div>
               </div>
               <div className="text-center space-y-1">
-                <h3 className="text-lg font-black text-slate-900">{t("Updating Status...")}</h3>
-                <p className="text-xs text-slate-500 font-medium">
+                <h3 className="text-lg font-bold text-slate-950">{t("Updating Status...")}</h3>
+                <p className="text-xs text-slate-500">
                   {t("Verifying OTP and securing custody with cloud ledger")}
                 </p>
               </div>
             </div>
           ) : (
             <div className="flex-1 flex flex-col justify-between p-5 overflow-y-auto">
-              <div className="space-y-5 pt-2">
-                {/* 1. Black Order ID Bar (Screenshot Reference) */}
-                <div className="flex items-center justify-between px-3.5 py-2.5 bg-black text-white rounded-xl text-xs font-mono font-bold shadow-xs">
-                  <span>
-                    {t("Order ID: {code}", {
-                      code: order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : t("LIVE")),
-                    })}
-                  </span>
-                  <span className="text-[#FACC15] font-black">₹{safeFare.toFixed(2)}</span>
-                </div>
-
-                {/* 2. Customer Pill (Screenshot Reference: [Auto]  Customer Name) */}
-                <div className="flex justify-center">
-                  <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 text-white rounded-full text-xs font-bold shadow-xs">
-                    <span className="text-[#FACC15] font-black">{t("[Auto]")}</span>
-                    <User className="size-3.5 text-white" />
-                    <span>{order.customerName || t("Customer")}</span>
+              <div className="space-y-6 pt-2">
+                {/* Clean White/Slate Summary Card (Zero Black Bar / Zero [Auto] Badge) */}
+                <div className="px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-medium text-slate-500 font-mono">
+                      #{order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : "")}
+                    </div>
+                    <div className="text-sm font-bold text-slate-950 mt-0.5">
+                      {order.customerName || t("Customer")}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs text-slate-500">
+                      {dedicatedOtpMode === "pickup" ? t("Pickup") : t("Delivery")}
+                    </div>
+                    <div className="text-sm font-bold font-mono text-emerald-700">
+                      ₹{safeFare.toFixed(2)}
+                    </div>
                   </div>
                 </div>
 
-                {/* 3. Heading & Subtitle */}
-                <div className="space-y-1 text-center pt-2">
-                  <h2 className="text-2xl font-black text-slate-950 tracking-tight">{t("Enter OTP")}</h2>
-                  <p className="text-xs font-bold text-slate-500">
+                <div className="space-y-1.5 text-center pt-2">
+                  <h2 className="text-2xl font-bold text-slate-950 tracking-tight">
+                    {dedicatedOtpMode === "pickup" ? t("Enter Pickup OTP") : t("Enter Delivery OTP")}
+                  </h2>
+                  <p className="text-xs text-slate-500">
                     {dedicatedOtpMode === "pickup"
-                      ? t("Please ask customer for OTP")
+                      ? t("Ask the customer for their 4-digit code")
                       : t("Please ask customer for Delivery OTP")}
                   </p>
                 </div>
 
-                {/* 4. 4 Large Square Digit Input Boxes */}
-                <div className="flex justify-center gap-3 pt-2">
+                {/* 4 Clean White OTP Boxes */}
+                <div className="flex justify-center gap-3 pt-1">
                   {[0, 1, 2, 3].map((idx) => (
                     <input
                       key={idx}
@@ -4267,19 +3879,21 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           prevInput?.focus();
                         }
                       }}
-                      className="w-[54px] h-[60px] shrink-0 text-center font-extrabold text-2xl font-mono tabular-nums bg-[#F8F9FA] rounded-2xl border-2 border-zinc-300 focus:border-zinc-950 focus:bg-white focus:ring-2 focus:ring-zinc-950/15 focus:outline-none shadow-xs transition-all"
+                      className={`w-14 h-[60px] shrink-0 text-center font-bold text-2xl font-mono tabular-nums rounded-2xl border-2 focus:outline-none transition-all ${
+                        dedicatedOtpDigits[idx]
+                          ? "border-emerald-500 bg-white text-slate-950"
+                          : "border-slate-300 bg-slate-50 text-slate-950 focus:border-emerald-600 focus:bg-white"
+                      }`}
                       autoFocus={idx === 0}
                     />
                   ))}
                 </div>
 
-                {/* 5. Instruction text */}
-                <p className="text-center text-[11px] text-slate-500 font-medium max-w-xs mx-auto leading-relaxed pt-2">
-                  {t("Ask the customer for the 4 digit OTP shown on their screen to start the ride")}
+                <p className="text-center text-xs text-slate-400 max-w-[240px] mx-auto leading-relaxed">
+                  {t("Ride continues automatically once all 4 digits are verified")}
                 </p>
               </div>
 
-              {/* Bottom Confirm Button (Solid Yellow Rapido Style) */}
               <div className="pt-6 pb-4">
                 <button
                   type="button"
@@ -4292,10 +3906,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     }
                   }}
                   disabled={dedicatedOtpDigits.some((d) => !d)}
-                  className="w-full h-13 rounded-full bg-[#FACC15] hover:bg-yellow-400 disabled:bg-slate-200 disabled:text-slate-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer border border-yellow-500"
+                  className="w-full h-[52px] rounded-full bg-[#FACC15] hover:bg-yellow-400 disabled:bg-slate-200 disabled:text-slate-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all cursor-pointer"
                 >
                   <span>{t("Submit OTP")}</span>
-                  <ArrowRight className="size-4 text-slate-950 stroke-[2.5]" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
               </div>
             </div>
@@ -4388,32 +4002,40 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         </div>
       )}
 
-      {/* 5. Post-Delivery-OTP Payment Screen -> Payment Success -> Final Order Success */}
+      {/* 5. Post-Delivery-OTP Payment Screen -> Clean Payments Modal */}
       {showPaymentScreen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-white animate-in fade-in duration-200">
-          {/* Top Bar */}
-          <div className="flex items-center justify-between p-4 border-b border-zinc-100">
-            <div className="w-10" />
-            <h2 className="text-base font-extrabold text-zinc-950">
-              {isPaymentSuccessStep ? t("Payment Successful") : t("Payments")}
+        <div className="fixed inset-0 z-50 flex flex-col bg-white text-slate-900 animate-in fade-in duration-200">
+          <div
+            className="flex items-center justify-between px-4 pb-3 border-b border-slate-100"
+            style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 48px)" }}
+          >
+            <div className="w-9" />
+            <h2 className="text-base font-bold text-slate-950">
+              {isPaymentSuccessStep ? t("Payment Settled") : t("Collect From Customer")}
             </h2>
-            <div className="w-10" />
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                setShowUnableModal(true);
+              }}
+              className="px-3 h-8 rounded-full bg-slate-100 text-xs font-semibold text-slate-900 cursor-pointer"
+            >
+              {t("Help")}
+            </button>
           </div>
 
           {isPaymentSuccessStep ? (
             <div className="flex-1 flex flex-col justify-center items-center p-6 text-center space-y-5">
-              <div className="size-20 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                <CheckCircle2 className="size-10 stroke-[2.2]" />
-              </div>
               <div className="space-y-1.5">
-                <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
+                <span className="text-xs font-semibold text-emerald-700 block">
                   {paymentMethodUsed === "razorpay_upi" ? t("Razorpay UPI") : t("Cash Collected")}
                 </span>
-                <h3 className="text-2xl font-extrabold text-zinc-950 pt-2">
-                  {t("Payment Successful!")}
+                <h3 className="text-2xl font-bold text-slate-950 pt-1">
+                  ₹{codPayableAmount.toFixed(2)}
                 </h3>
-                <p className="text-xs text-zinc-500 font-medium tabular-nums">
-                  ₹{codPayableAmount.toFixed(2)} · #{order.orderCode || order.orderId?.slice(-6)?.toUpperCase()}
+                <p className="text-xs text-slate-500 font-mono">
+                  #{order.orderCode || order.orderId?.slice(-6)?.toUpperCase()}
                 </p>
               </div>
               <button
@@ -4425,91 +4047,73 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   setCompletedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
                   setShowOrderCompleteRatingScreen(true);
                 }}
-                className="w-full max-w-sm h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+                className="w-full max-w-sm h-[52px] rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
               >
-                <span>{t("Continue to Order Success")}</span>
-                <ArrowRight className="size-4" />
+                <span>{t("Continue to Order Complete")}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
           ) : (
             <div className="flex-1 flex flex-col justify-between p-5 overflow-y-auto">
-              <div className="space-y-5 text-center">
-                {/* Exact Bill Amount Pending Card (codPayableAmount) */}
-                <div className="p-5 rounded-3xl bg-[#F8F9FA] border border-zinc-200/80 space-y-1.5">
-                  <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider block">
-                    {t("Total Fare to Collect")}
-                  </span>
-                  <div className="text-4xl font-extrabold font-mono text-zinc-950 tabular-nums">
-                    ₹{codPayableAmount.toFixed(2)}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between px-1">
+                  <div>
+                    <span className="text-xs text-slate-500 block">{t("Collect From Customer")}</span>
+                    <span className="text-3xl font-bold font-mono text-slate-950 tabular-nums">
+                      ₹{codPayableAmount.toFixed(2)}
+                    </span>
                   </div>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold">
-                    <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
-                    <span>{t("COD • PAYMENT PENDING")}</span>
+                  <div className="text-right">
+                    <span className="text-xs font-semibold text-slate-900 block">{order.customerName || t("Customer")}</span>
+                    <span className="text-xs text-slate-500 font-mono">
+                      #{order.orderCode || order.orderId?.slice(-6)?.toUpperCase()}
+                    </span>
                   </div>
                 </div>
 
-                {/* Dynamic UPI QR Section */}
-                {isQrGenerated && (
-                  <div className="p-4 bg-white rounded-3xl border-2 border-emerald-400 shadow-sm space-y-3 animate-in zoom-in-95 duration-200">
-                    <span className="text-xs font-extrabold text-zinc-900 block">
-                      {t("Scan with any UPI App (GPay, PhonePe, Paytm)")}
-                    </span>
-                    <div className="w-44 h-44 mx-auto bg-white p-2 border border-zinc-200 rounded-2xl flex items-center justify-center">
-                      <img
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
-                          `upi://pay?pa=quickpress@icici&pn=QuickPress&am=${codPayableAmount.toFixed(2)}&cu=INR&tn=Order-${order.orderId}`
-                        )}`}
-                        alt={t("Payment UPI QR")}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center gap-3">
+                  <div className="w-full flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-900">{t("Scan & Pay via UPI")}</span>
+                    <span className="text-slate-500">Razorpay</span>
                   </div>
-                )}
-
-                <div className="space-y-2.5 pt-1">
+                  <div className="w-40 h-40 bg-white p-2 border border-slate-200 rounded-xl flex items-center justify-center">
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
+                        `upi://pay?pa=quickpress.rzp@icici&pn=QuickPress&am=${codPayableAmount.toFixed(2)}&cu=INR&tn=Order-${order.orderCode || order.orderId}`
+                      )}`}
+                      alt={t("Payment UPI QR")}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsQrGenerated(!isQrGenerated);
-                      triggerHaptic(30);
-                    }}
-                    className="w-full h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
-                  >
-                    <QrCode className="w-4 h-4" />
-                    <span>{isQrGenerated ? t("Hide QR Code") : t("Generate QR Code")}</span>
-                  </button>
-
-                  {isQrGenerated && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        triggerHaptic(40);
-                        try {
-                          if (order.orderId && !order.orderId.startsWith("TEST-")) {
-                            const liveOrder = await fetchRiderOrder(order.orderId);
-                            const pStatus = String(
-                              liveOrder?.paymentStatus || (liveOrder as any)?.payment?.status || ""
-                            ).toLowerCase();
-                            if (pStatus !== "paid" && pStatus !== "captured") {
-                              toast.warning(t("UPI payment still pending on customer phone."));
-                              return;
-                            }
+                    onClick={async () => {
+                      triggerHaptic(40);
+                      try {
+                        if (order.orderId && !order.orderId.startsWith("TEST-")) {
+                          const liveOrder = await fetchRiderOrder(order.orderId);
+                          const pStatus = String(
+                            liveOrder?.paymentStatus || (liveOrder as any)?.payment?.status || ""
+                          ).toLowerCase();
+                          if (pStatus !== "paid" && pStatus !== "captured") {
+                            toast.warning(t("UPI payment still pending on customer phone."));
+                            return;
                           }
-                        } catch {}
-                        setPaymentMethodUsed("razorpay_upi");
-                        setIsPaymentConfirmed(true);
-                        setIsPaymentSuccessStep(true);
-                        playSuccessChime();
-                      }}
-                      className="w-full h-12 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <span>{t("Verify UPI Paid")}</span>
-                    </button>
-                  )}
+                        }
+                      } catch {}
+                      setPaymentMethodUsed("razorpay_upi");
+                      setIsPaymentConfirmed(true);
+                      setIsPaymentSuccessStep(true);
+                      playSuccessChime();
+                    }}
+                    className="w-full h-10 rounded-full bg-white border border-slate-200 text-slate-900 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-50"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{t("Check UPI Status")}</span>
+                  </button>
                 </div>
               </div>
 
-              {/* Collect Cash Primary CTA */}
               <div className="pt-4 pb-2">
                 <button
                   type="button"
@@ -4527,10 +4131,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     playSuccessChime();
                     toast.success(t("Cash collected successfully!"));
                   }}
-                  className="w-full h-13 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+                  className="w-full h-12 rounded-full bg-[#16A34A] hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center shadow-sm active:scale-[0.98] transition-all cursor-pointer"
                 >
-                  <Check className="w-4 h-4" />
-                  <span>{t("Collected Cash (₹{amount})", { amount: codPayableAmount.toFixed(2) })}</span>
+                  <span>{t("Confirm Cash Received (₹{amount})", { amount: codPayableAmount.toFixed(2) })}</span>
                 </button>
               </div>
             </div>
@@ -4538,99 +4141,89 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         </div>
       )}
 
-      {/* 6. Order Complete Rating Screen (Video Frame 01:19 - 01:32, Screenshots 11.06.20 (1) & (2)) */}
+      {/* 6. Order Complete Success Screen -> Clean Expert Design */}
       {showOrderCompleteRatingScreen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 animate-in fade-in duration-200">
-          {/* Top Bar: Left "Order Complete", Right "[ Help]" button */}
-          <div className="flex items-center justify-between p-4 bg-white border-b border-slate-200 shadow-2xs">
-            <h2 className="text-base font-black text-slate-950">{t("Order Complete")}</h2>
+        <div className="fixed inset-0 z-50 flex flex-col bg-white text-slate-900 animate-in fade-in duration-200">
+          <div
+            className="px-5 pb-3 flex items-center justify-between bg-white border-b border-slate-100"
+            style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 48px)" }}
+          >
+            <div>
+              <h2 className="text-lg font-bold text-slate-950 tracking-tight">{t("Order Complete")}</h2>
+              <span className="text-xs text-slate-500 font-mono">
+                #{order.orderCode || order.orderId?.slice(-6)?.toUpperCase()} · {t("Delivered")}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
                 setShowUnableModal(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-200 transition-all cursor-pointer shadow-2xs"
+              className="px-3 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-semibold flex items-center cursor-pointer"
             >
-              <Headphones className="size-3.5 text-slate-700" />
-              <span>{t("Help")}</span>
+              {t("Help")}
             </button>
           </div>
 
           <div className="flex-1 flex flex-col justify-between p-5 overflow-y-auto space-y-4">
-            <div className="space-y-4 pt-2">
-              {/* Card 1: Estimated Earning with Blue Ink Stamp */}
-              <div className="p-4 bg-white rounded-3xl border border-slate-200 shadow-sm flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-xs font-black text-slate-500 uppercase tracking-wider block">
-                    {t("Estimated Earning")}
-                  </span>
-                  <div className="text-3xl sm:text-4xl font-black font-mono text-emerald-600 tracking-tight mt-0.5">
-                    ₹{safeFare.toFixed(2)}
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-600 mt-1">
-                    {t("100% Payout Received · No Commission")}
-                  </p>
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-600">{t("Trip Earning")}</span>
+                  <span className="text-xs font-medium text-emerald-700">{t("0% Commission")}</span>
                 </div>
+                <div className="text-3xl font-bold font-mono text-emerald-700 tracking-tight">
+                  ₹{safeFare.toFixed(2)}
+                </div>
+                <p className="text-xs text-slate-600">{t("Credited directly to your Captain Wallet")}</p>
+              </div>
 
-                {/* Blue Circular Ink Stamp (Rapido / QuickPress Guarantee Stamp) */}
-                <div className="relative flex items-center justify-center size-24 rounded-full border-2 border-dashed border-[#1E40AF] bg-[#EFF6FF] text-[#1E40AF] p-2 rotate-[-8deg] shadow-xs shrink-0">
-                  <div className="flex flex-col items-center justify-center text-center">
-                    <ShieldCheck className="size-5 text-[#1E40AF]" />
-                    <span className="text-[7.5px] font-black uppercase tracking-tight leading-tight">
-                      {t("0% Commission")}
-                    </span>
-                    <span className="text-[6.5px] font-bold">{t("Lifetime Guarantee")}</span>
-                  </div>
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 divide-y divide-slate-200 text-xs">
+                <div className="px-4 py-2.5 flex items-center justify-between">
+                  <span className="text-slate-500">{t("Customer")}</span>
+                  <span className="font-bold text-slate-950">{order.customerName || t("Customer")}</span>
+                </div>
+                <div className="px-4 py-2.5 flex items-center justify-between">
+                  <span className="text-slate-500">{t("Partner Store")}</span>
+                  <span className="font-bold text-slate-950">{partnerStoreName}</span>
+                </div>
+                <div className="px-4 py-2.5 flex items-center justify-between">
+                  <span className="text-slate-500">{isCodOrder ? t("Cash Collected") : t("Order Total")}</span>
+                  <span className="font-bold font-mono text-slate-950">₹{codPayableAmount.toFixed(2)}</span>
                 </div>
               </div>
 
-              {/* Card 2: Rate your Customer */}
-              <div className="p-4 bg-white rounded-3xl border border-slate-200 shadow-sm space-y-3 text-center">
-                <h3 className="text-sm font-black text-slate-950">
-                  {t("Rate your Customer")}
+              <div className="p-4 rounded-2xl bg-white border border-slate-200 text-center space-y-3">
+                <h3 className="text-sm font-bold text-slate-950">
+                  {t("Rate {name}", { name: order.customerName || t("Customer") })}
                 </h3>
 
-                {/* 5 Big Gold Stars */}
                 <div className="flex justify-center gap-2 py-1">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
                       type="button"
                       onClick={() => handleRatingChange(star)}
-                      className="p-1 active:scale-125 transition-transform cursor-pointer"
+                      className="p-1 active:scale-110 transition-transform cursor-pointer"
                       title={t("{count} Star", { count: star })}
                     >
                       <Star
-                        className={`size-8.5 ${star <= customerRating
+                        className={`w-7 h-7 ${
+                          star <= customerRating
                             ? "fill-amber-400 text-amber-400"
-                            : "text-slate-200"
-                          }`}
+                            : "fill-transparent text-slate-300"
+                        }`}
                       />
                     </button>
                   ))}
                 </div>
 
-                {/* Reaction Badge */}
-                <div className="inline-block px-3 py-1 bg-amber-50 text-amber-900 font-black text-xs rounded-full border border-amber-300">
-                  {ratingReaction === "EXCELLENT"
-                    ? t("EXCELLENT")
-                    : ratingReaction === "VERY GOOD"
-                      ? t("VERY GOOD")
-                      : ratingReaction === "GOOD"
-                        ? t("GOOD")
-                        : ratingReaction === "AVERAGE"
-                          ? t("AVERAGE")
-                          : t("POOR")}
-                </div>
-
-                {/* Quick Feedback Chips */}
-                <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+                <div className="flex flex-wrap justify-center gap-1.5">
                   {[
                     { value: "Timely", label: t("Timely") },
                     { value: "Polite", label: t("Polite") },
-                    { value: "Professional", label: t("Professional") },
-                    { value: "Other", label: t("Other") },
+                    { value: "Safe Drop", label: t("Safe Drop") },
                   ].map((tag) => {
                     const isSelected = selectedRatingTags.includes(tag.value);
                     return (
@@ -4639,16 +4232,17 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         type="button"
                         onClick={() => {
                           if (isSelected) {
-                            setSelectedRatingTags(selectedRatingTags.filter((t) => t !== tag.value));
+                            setSelectedRatingTags(selectedRatingTags.filter((x) => x !== tag.value));
                           } else {
                             setSelectedRatingTags([...selectedRatingTags, tag.value]);
                           }
                           triggerHaptic(20);
                         }}
-                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all active:scale-95 cursor-pointer ${isSelected
-                            ? "bg-slate-900 text-white"
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-emerald-50 text-emerald-800 border border-emerald-400"
                             : "bg-slate-50 text-slate-700 border border-slate-200"
-                          }`}
+                        }`}
                       >
                         {tag.label}
                       </button>
@@ -4658,30 +4252,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               </div>
             </div>
 
-            {/* Option to open full 360 review modal for Store + Customer */}
-            <div className="pt-2 text-center">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(25);
-                  setShowOrderCompleteRatingScreen(false);
-                  setShowCaptainReviewModal(true);
-                }}
-                className="text-xs font-black text-amber-700 hover:text-amber-800 underline decoration-amber-400 underline-offset-4 cursor-pointer"
-              >
-                {t("Detailed 360° Review (Rate Store & Customer)")}
-              </button>
-            </div>
-
-            {/* Bottom Full-Width Solid Bright Yellow Done Button */}
-            <div className="pt-2 pb-2">
+            <div className="pt-2 pb-2 space-y-2">
               <button
                 type="button"
                 onClick={async () => {
                   triggerHaptic(40);
                   try {
                     const targetId = order.orderId || (order as any).id;
-                    if (targetId) {
+                    if (targetId && !String(targetId).startsWith("TEST-")) {
                       await submitRiderOrderReview(targetId, {
                         customerRating,
                         customerFeedback: ratingReaction,
@@ -4690,11 +4268,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         storeFeedback: "Fast handover at laundry store",
                         storeTags: ["Fast Handover", "Ready on Time"],
                       });
-                      toast.success(t("Ratings submitted! Customer & Store reputations updated."));
+                      toast.success(t("Ratings submitted!"));
                     }
-                  } catch (e) {
-                    console.warn("Rider quick review submission failed", e);
-                  }
+                  } catch {}
                   setShowOrderCompleteRatingScreen(false);
                   if (onTripCompleted) {
                     onTripCompleted();
@@ -4702,10 +4278,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     navigate({ to: "/orders" });
                   }
                 }}
-                className="w-full h-13 rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-black text-base flex items-center justify-center gap-2 shadow-lg active:scale-98 transition-all cursor-pointer border border-yellow-500"
+                className="w-full h-[52px] rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
               >
                 <span>{t("Done")}</span>
-                <Check className="size-5 stroke-[2.5]" />
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
           </div>

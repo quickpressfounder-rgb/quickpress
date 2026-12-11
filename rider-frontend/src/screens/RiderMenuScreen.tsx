@@ -2,30 +2,23 @@ import { useNavigate } from "@tanstack/react-router";
 import React, { useEffect, useState, useMemo } from "react";
 import {
   ArrowLeft,
-  Award,
   BarChart3,
   Bike,
-  CheckCircle2,
+  BookOpen,
   ChevronRight,
   Gift,
   Headphones,
   History,
-  Info,
-  Layers,
+  Languages,
   LogOut,
-  MapPin,
-  QrCode,
   RefreshCw,
   ShieldCheck,
-  Smartphone,
+  Star,
   Tag,
   TrendingUp,
   Trophy,
-  User,
   Volume2,
   VolumeX,
-  Wallet,
-  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useRiderContext } from "../context/RiderContext";
@@ -40,7 +33,6 @@ import { formatCaptainId } from "../lib/format-ids";
 import { CaptainRateCardModal } from "../components/home/CaptainRateCardModal";
 import { CaptainReferralModal } from "../components/layout/CaptainReferralModal";
 import { CaptainGuidelinesModal } from "../components/support/CaptainGuidelinesModal";
-import { RiderLanguageSettingsCard } from "../components/profile/RiderLanguageSettingsCard";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 
 export function RiderMenuScreen() {
@@ -194,10 +186,10 @@ export function RiderMenuScreen() {
   const lifetimeTotal = Number(wallet?.lifetimeEarnings ?? 0).toFixed(2);
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-zinc-900 select-none font-sans pb-32">
-      {/* 1. CLEAN WHITE TOP HEADER */}
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 select-none font-sans pb-28">
+      {/* 1. CLEAN EXPERT TOP HEADER */}
       <header
-        className="sticky top-0 z-40 bg-white border-b border-zinc-100 px-4 pb-3"
+        className="sticky top-0 z-40 bg-white border-b border-slate-100 px-4 pb-3"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
       >
         <div className="mx-auto max-w-lg flex items-center justify-between">
@@ -208,26 +200,26 @@ export function RiderMenuScreen() {
                 triggerHaptic(20);
                 navigate({ to: "/dashboard" });
               }}
-              className="flex size-8 items-center justify-center rounded-xl hover:bg-zinc-100 text-zinc-900 active:scale-95 transition cursor-pointer"
+              className="flex size-9 items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-900 active:scale-95 transition cursor-pointer"
               aria-label={t("Back to Dashboard")}
             >
-              <ArrowLeft className="size-5 stroke-[2.2]" />
+              <ArrowLeft className="size-4.5 stroke-[2.2]" />
             </button>
-            <h1 className="text-[18px] font-extrabold tracking-tight text-zinc-950">
+            <h1 className="text-base font-bold tracking-tight text-slate-950">
               {t("Menu")}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(20);
                 navigate({ to: "/help" });
               }}
-              className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50 active:scale-95 transition cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full bg-slate-100 hover:bg-slate-200/70 px-3 h-8.5 text-xs font-semibold text-slate-800 active:scale-95 transition cursor-pointer"
             >
-              <Headphones className="size-3.5 stroke-[2.2] text-zinc-700" />
+              <Headphones className="size-3.5 text-slate-600" />
               <span>{t("Help")}</span>
             </button>
 
@@ -235,21 +227,19 @@ export function RiderMenuScreen() {
               type="button"
               onClick={() => void loadData(true)}
               disabled={loading}
-              className={`flex size-8 items-center justify-center rounded-full hover:bg-zinc-100 text-zinc-700 active:scale-95 transition cursor-pointer ${
-                loading ? "animate-spin text-amber-600" : ""
-              }`}
+              className="flex size-8.5 items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-700 active:scale-95 transition cursor-pointer"
               title={t("Refresh Menu")}
               aria-label={t("Refresh Menu")}
             >
-              <RefreshCw className="size-4 stroke-[2.2]" />
+              <RefreshCw className={`size-3.5 ${loading ? "animate-spin text-emerald-700" : ""}`} />
             </button>
           </div>
         </div>
       </header>
 
       {/* 2. MAIN SCROLLABLE CONTENT */}
-      <main className="mx-auto max-w-lg px-4 pt-3 space-y-3.5">
-        {/* CAPTAIN PROFILE HERO CARD (Zero Badge Clutter) */}
+      <main className="mx-auto max-w-lg px-4 pt-4 space-y-4">
+        {/* CAPTAIN PROFILE BANNER (Pure White, Zero Ticks, Zero Badges) */}
         <div
           role="button"
           tabIndex={0}
@@ -257,39 +247,44 @@ export function RiderMenuScreen() {
             triggerHaptic(20);
             navigate({ to: "/profile" });
           }}
-          className="w-full flex items-center justify-between p-3.5 bg-white rounded-2xl border border-zinc-200/80 hover:bg-zinc-50 active:scale-99 transition-all cursor-pointer text-left"
+          className="w-full flex items-center justify-between p-3.5 bg-white rounded-2xl border border-slate-200/90 hover:bg-slate-50 active:scale-[0.99] transition-all cursor-pointer text-left"
         >
           <div className="flex items-center gap-3 min-w-0">
             {photoUrl ? (
               <img
                 src={photoUrl}
                 alt={captainName}
-                className="size-12 rounded-full object-cover border-2 border-amber-400 shrink-0"
+                className="size-11 rounded-full object-cover border border-emerald-200 shrink-0"
               />
             ) : (
-              <div className="flex size-12 items-center justify-center rounded-full bg-amber-400 text-zinc-950 font-extrabold text-lg shrink-0">
-                {captainName.slice(0, 1).toUpperCase()}
+              <div className="flex size-11 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-sm shrink-0">
+                {captainName.slice(0, 2).toUpperCase()}
               </div>
             )}
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-extrabold text-zinc-950 truncate leading-tight">
+                <h2 className="text-sm font-bold text-slate-950 truncate leading-tight">
                   {captainName}
                 </h2>
-                <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                {typeof profile?.rating === "number" && profile.rating > 0 && (
+                  <span className="text-xs font-semibold text-amber-600 inline-flex items-center gap-0.5 shrink-0">
+                    <Star className="size-3 fill-amber-500 text-amber-500" />
+                    {Number(profile.rating).toFixed(1)}
+                  </span>
+                )}
               </div>
 
-              <p className="text-[11px] font-semibold text-zinc-500 mt-0.5 tabular-nums truncate">
+              <p className="text-xs font-mono text-slate-500 mt-0.5 truncate">
                 {captainId ? `${formatCaptainId(captainId)}${captainPhone ? ` · ${captainPhone}` : ""}` : captainPhone}
               </p>
             </div>
           </div>
 
-          <ChevronRight className="size-4 text-zinc-400 shrink-0" />
+          <ChevronRight className="size-4 text-slate-400 shrink-0" />
         </div>
 
-        {/* 2-COLUMN FINANCE TILES (Smooth Sky-Blue + Crisp White) */}
+        {/* DUAL FINANCE CARDS (Clean Emerald & White · Text-Only Dark) */}
         <div className="grid grid-cols-2 gap-2.5">
           <div
             role="button"
@@ -298,10 +293,13 @@ export function RiderMenuScreen() {
               triggerHaptic(20);
               navigate({ to: "/wallet" });
             }}
-            className="p-3.5 bg-[#E8F0FE]/75 hover:bg-[#E8F0FE] rounded-2xl border border-[#D2E3FC] active:scale-98 transition cursor-pointer text-left"
+            className="p-3.5 bg-emerald-50/70 hover:bg-emerald-50 rounded-2xl border border-emerald-200 active:scale-[0.98] transition cursor-pointer text-left"
           >
-            <p className="text-[11px] font-semibold text-zinc-600">{t("dash.todayEarnings", "Today's Earnings")}</p>
-            <p className="text-xl font-extrabold text-zinc-950 mt-1 tabular-nums">₹{todayEarned}</p>
+            <p className="text-xs font-medium text-slate-600">{t("dash.todayEarnings", "Today's Earnings")}</p>
+            <p className="text-lg font-bold font-mono text-slate-950 mt-0.5 tabular-nums">₹{todayEarned}</p>
+            <span className="text-xs font-semibold text-emerald-700 mt-1 inline-flex items-center gap-0.5">
+              {t("Details")} <ChevronRight className="size-3" />
+            </span>
           </div>
 
           <div
@@ -311,288 +309,265 @@ export function RiderMenuScreen() {
               triggerHaptic(20);
               navigate({ to: "/wallet" });
             }}
-            className="p-3.5 bg-white hover:bg-zinc-50 rounded-2xl border border-zinc-200/80 active:scale-98 transition cursor-pointer text-left"
+            className="p-3.5 bg-white hover:bg-slate-50 rounded-2xl border border-slate-200/90 active:scale-[0.98] transition cursor-pointer text-left"
           >
-            <p className="text-[11px] font-semibold text-zinc-600">{t("Wallet Balance")}</p>
-            <p className="text-xl font-extrabold text-zinc-950 mt-1 tabular-nums">₹{walletBalance}</p>
+            <p className="text-xs font-medium text-slate-600">{t("Wallet Balance")}</p>
+            <p className="text-lg font-bold font-mono text-slate-950 mt-0.5 tabular-nums">₹{walletBalance}</p>
+            <span className="text-xs font-semibold text-slate-700 mt-1 inline-flex items-center gap-0.5">
+              {t("Withdraw")} <ChevronRight className="size-3" />
+            </span>
           </div>
         </div>
 
-        {/* CARD GROUP 1: OPERATIONAL HUB (ALL ORDERS, EARNINGS, RATE CARD) */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          {/* Row 1: All Orders */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/orders" });
-            }}
-            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
-                <Bike className="size-5 stroke-[2.2]" />
+        {/* SECTION 1: WORK & EARNINGS (Monochrome Circular Stroke Icons · Zero Badges) */}
+        <div className="space-y-1.5">
+          <p className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            {t("Work & Earnings")}
+          </p>
+          <div className="bg-white rounded-2xl border border-slate-200/90 divide-y divide-slate-100 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                navigate({ to: "/orders" });
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <Bike className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("All Trips")}</span>
               </div>
-              <span className="text-sm font-black text-slate-950">{t("All Orders")}</span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {pendingOrdersCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">
-                  {t("{count} Active", { count: pendingOrdersCount })}
-                </span>
-              )}
-              <ChevronRight className="size-4 text-slate-400" />
-            </div>
-          </button>
-
-          <div className="border-t border-slate-100 mx-4" />
-
-          {/* Row 2: View Rate Card (Exact Match to Screenshot 1) */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              setIsRateCardOpen(true);
-            }}
-            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
-                <Tag className="size-5 stroke-[2.2]" />
+              <div className="flex items-center gap-1.5">
+                {pendingOrdersCount > 0 && (
+                  <span className="text-xs font-semibold text-emerald-700 tabular-nums">
+                    {t("{count} Active", { count: pendingOrdersCount })}
+                  </span>
+                )}
+                <ChevronRight className="size-4 text-slate-400" />
               </div>
-              <span className="text-sm font-black text-slate-950">{t("View Rate Card")}</span>
-            </div>
-
-            <ChevronRight className="size-4 text-slate-400" />
-          </button>
-
-          <div className="border-t border-slate-100 mx-4" />
-
-          {/* Row 3: Trip History */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/history" });
-            }}
-            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
-                <History className="size-5 stroke-[2.2]" />
-              </div>
-              <span className="text-sm font-black text-slate-950">{t("Trip History & Receipts")}</span>
-            </div>
-
-            <ChevronRight className="size-4 text-slate-400" />
-          </button>
-
-          <div className="border-t border-slate-100 mx-4" />
-
-          {/* Row 4: Performance & Analytics */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/analytics" });
-            }}
-            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-900">
-                <BarChart3 className="size-5 stroke-[2.2]" />
-              </div>
-              <span className="text-sm font-black text-slate-950">{t("Performance & Analytics")}</span>
-            </div>
-
-            <ChevronRight className="size-4 text-slate-400" />
-          </button>
-        </div>
-
-        {/* CARD GROUP 2: GROWTH & INCENTIVES */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          {/* Row 1: Incentives & Milestone Quests */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/incentives" });
-            }}
-            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                <TrendingUp className="size-5 stroke-[2.2]" />
-              </div>
-              <span className="text-sm font-black text-slate-950">{t("Incentives & Milestone Quests")}</span>
-            </div>
-
-            <ChevronRight className="size-4 text-slate-400" />
-          </button>
-
-          <div className="border-t border-slate-100 mx-4" />
-
-          {/* Row 2: City Leaderboard */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/leaderboard" });
-            }}
-            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                <Trophy className="size-5 stroke-[2.2]" />
-              </div>
-              <span className="text-sm font-black text-slate-950">{t("leaderboard.title", "City Leaderboard")}</span>
-            </div>
-
-            <ChevronRight className="size-4 text-slate-400" />
-          </button>
-
-          <div className="border-t border-slate-100 mx-4" />
-
-          {/* Row 3: Refer & Earn (₹300) */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              setIsReferralOpen(true);
-            }}
-            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
-                <Gift className="size-5 stroke-[2.2]" />
-              </div>
-              <span className="text-sm font-black text-slate-950">{t("Refer Captain & Earn")}</span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800">
-                {referralReward && referralReward > 0
-                  ? t("₹{amount} Bonus", { amount: referralReward })
-                  : t("Invite & Earn")}
-              </span>
-              <ChevronRight className="size-4 text-slate-400" />
-            </div>
-          </button>
-        </div>
-
-        {/* CARD GROUP 3: DEVICE HEALTH & INSTANT SOUND DIAGNOSTICS */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          {/* Row 1: Duty Permissions */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/permissions" });
-            }}
-            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                <ShieldCheck className="size-5 stroke-[2.2]" />
-              </div>
-              <div>
-                <span className="text-sm font-black text-slate-950">{t("Duty & Device Permissions")}</span>
-                <p className="text-[11px] text-slate-500 font-medium">{t("Battery, Overlay & Background Alerts")}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                  permissionsGranted
-                    ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                    : "bg-amber-100 text-amber-800 border border-amber-200"
-                }`}
-              >
-                {permissionsGranted ? t("Active") : t("Action Needed")}
-              </span>
-              <ChevronRight className="size-4 text-slate-400" />
-            </div>
-          </button>
-
-          <div className="border-t border-slate-100 mx-4" />
-
-          {/* Row 2: Live Sound & Siren Test Toggle */}
-          <div className="w-full flex items-center justify-between p-4">
-            <div className="flex items-center gap-3">
-              <div
-                className={`flex size-9 items-center justify-center rounded-xl transition-colors ${
-                  isTestingSound ? "bg-red-500 text-white animate-bounce" : "bg-slate-100 text-slate-900"
-                }`}
-              >
-                {isTestingSound ? <Volume2 className="size-5" /> : <VolumeX className="size-5 text-slate-600" />}
-              </div>
-              <div>
-                <span className="text-sm font-black text-slate-950">{t("Test Order Siren & Alarm")}</span>
-                <p className="text-[11px] text-slate-500 font-medium">{t("Plays emergency sound & tests vibration")}</p>
-              </div>
-            </div>
+            </button>
 
             <button
               type="button"
-              onClick={handleToggleSoundTest}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition active:scale-95 cursor-pointer ${
-                isTestingSound
-                  ? "bg-red-600 text-white shadow-2xs"
-                  : "bg-slate-900 text-white hover:bg-slate-800"
-              }`}
+              onClick={() => {
+                triggerHaptic(20);
+                navigate({ to: "/history" });
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
             >
-              {isTestingSound ? t("Stop Siren") : t("Test Sound")}
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <History className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("Trip History & Receipts")}</span>
+              </div>
+              <ChevronRight className="size-4 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                navigate({ to: "/incentives" });
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <TrendingUp className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("Incentives & Bonuses")}</span>
+              </div>
+              <ChevronRight className="size-4 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                setIsRateCardOpen(true);
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <Tag className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("Rate Card")}</span>
+              </div>
+              <ChevronRight className="size-4 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                navigate({ to: "/analytics" });
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <BarChart3 className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("Performance & Analytics")}</span>
+              </div>
+              <ChevronRight className="size-4 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                navigate({ to: "/leaderboard" });
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <Trophy className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("leaderboard.title", "City Leaderboard")}</span>
+              </div>
+              <ChevronRight className="size-4 text-slate-400" />
             </button>
           </div>
         </div>
 
-        {/* CARD GROUP 4: SUPPORT & LOGOUT */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          {/* Row 1: Language (Opens dedicated /language page) */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              navigate({ to: "/language" });
-            }}
-            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-sm font-bold text-slate-900">
-                {t("common.language", "Language")}
-              </span>
-              <span
-                data-no-i18n
-                className="text-xs font-black text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200 truncate"
+        {/* SECTION 2: CAPTAIN & SETTINGS */}
+        <div className="space-y-1.5">
+          <p className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            {t("Captain & Settings")}
+          </p>
+          <div className="bg-white rounded-2xl border border-slate-200/90 divide-y divide-slate-100 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                setIsReferralOpen(true);
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <Gift className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("Refer Captain & Earn")}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {referralReward && referralReward > 0 && (
+                  <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                    ₹{referralReward}
+                  </span>
+                )}
+                <ChevronRight className="size-4 text-slate-400" />
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                navigate({ to: "/permissions" });
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <ShieldCheck className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("Duty Permissions")}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className={`text-xs font-semibold ${permissionsGranted ? "text-emerald-700" : "text-amber-600"}`}>
+                  {permissionsGranted ? t("Active") : t("Action Needed")}
+                </span>
+                <ChevronRight className="size-4 text-slate-400" />
+              </div>
+            </button>
+
+            <div className="w-full flex items-center justify-between px-3.5 py-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className={`flex size-8 items-center justify-center rounded-full border transition-colors ${
+                    isTestingSound
+                      ? "bg-rose-50 border-rose-200 text-rose-600"
+                      : "bg-slate-50 border-slate-200 text-slate-700"
+                  }`}
+                >
+                  {isTestingSound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("Order Alert Siren")}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleSoundTest}
+                className={`px-3 py-1 rounded-full border text-xs font-bold transition active:scale-95 cursor-pointer ${
+                  isTestingSound
+                    ? "bg-rose-50 border-rose-200 text-rose-700"
+                    : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                }`}
               >
-                {selectedLanguageObj
-                  ? `${selectedLanguageObj.nativeName} (${selectedLanguageObj.englishName})`
-                  : "English"}
-              </span>
+                {isTestingSound ? t("Stop Siren") : t("Test Sound")}
+              </button>
             </div>
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 shrink-0">
-              {t("common.change", "Change")}
-            </span>
-          </button>
 
-          <div className="border-t border-slate-100 mx-4" />
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                setIsGuidelinesOpen(true);
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <BookOpen className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("Safety Guidelines")}</span>
+              </div>
+              <ChevronRight className="size-4 text-slate-400" />
+            </button>
 
-          {/* Row 2: Logout Button */}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 p-4 text-sm font-bold text-red-600 hover:bg-red-50 active:bg-red-100 transition cursor-pointer"
-          >
-            <LogOut className="size-4" />
-            <span>{t("profile.logout", "Logout Captain Account")}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                navigate({ to: "/language" });
+              }}
+              className="w-full flex items-center justify-between px-3.5 py-3 hover:bg-slate-50 active:bg-slate-100 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex size-8 items-center justify-center rounded-full bg-slate-50 border border-slate-200 text-slate-700">
+                  <Languages className="size-4" />
+                </div>
+                <span className="text-xs font-semibold text-slate-950">{t("App Language")}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span data-no-i18n className="text-xs text-slate-500 font-medium truncate">
+                  {selectedLanguageObj ? selectedLanguageObj.nativeName : "English"}
+                </span>
+                <ChevronRight className="size-4 text-slate-400" />
+              </div>
+            </button>
+          </div>
         </div>
 
-        {/* APP VERSION FOOTER */}
-        <div className="text-center pt-2 pb-4">
-          <p className="text-xs font-semibold text-slate-400">
+        {/* CLEAN OUTLINED SIGN OUT BUTTON */}
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full h-11 rounded-2xl bg-white border border-rose-200 text-rose-700 font-semibold text-xs flex items-center justify-center gap-2 hover:bg-rose-50 active:scale-[0.99] transition cursor-pointer"
+        >
+          <LogOut className="size-4" />
+          <span>{t("Sign Out")}</span>
+        </button>
+
+        {/* APP HUB FOOTER */}
+        <div className="text-center pt-1 pb-4">
+          <p className="text-xs font-medium text-slate-400">
             {profile?.city
               ? t("QuickPress Captain • {city} Service Hub", { city: profile.city })
               : t("QuickPress Captain Partner Fleet")}

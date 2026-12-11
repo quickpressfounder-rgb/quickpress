@@ -8,9 +8,7 @@ import {
   MessageSquare,
   Package,
   RefreshCw,
-  Search,
   ShieldCheck,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -312,7 +310,6 @@ export const RiderNotificationsScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
-  const [searchQuery, setSearchQuery] = useState("");
 
   const loadNotifications = useCallback(async (isSilent = false) => {
     if (!isSilent) setLoading(true);
@@ -388,16 +385,11 @@ export const RiderNotificationsScreen: React.FC = () => {
   }, [notifications]);
 
   const filteredNotifications = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return notifications.filter((item) => {
       if (activeTab !== "all" && classifyCategory(item) !== activeTab) return false;
-      if (q) {
-        const hay = `${item.title} ${item.body} ${item.orderId || ""} ${item.ticketId || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
       return true;
     });
-  }, [notifications, activeTab, searchQuery]);
+  }, [notifications, activeTab]);
 
   const groupedNotifications = useMemo(() => {
     const buckets: Record<DateGroup, RiderNotification[]> = {
@@ -414,41 +406,35 @@ export const RiderNotificationsScreen: React.FC = () => {
   }, [filteredNotifications]);
 
   return (
-    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-white shadow-xl overflow-hidden text-zinc-950 select-none font-sans">
-      {/* 1. Clean White Sticky Header */}
+    <div className="relative flex flex-col w-full h-[100dvh] max-w-md mx-auto bg-white shadow-xl overflow-hidden text-slate-900 select-none font-sans">
+      {/* 1. Redesigned Editorial Header (Zero Search Box · Zero Pill Clutter) */}
       <header
-        className="sticky top-0 z-30 bg-white border-b border-zinc-100 shrink-0 select-none"
+        className="sticky top-0 z-30 bg-white border-b border-slate-100 shrink-0 select-none"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 48px)" }}
       >
-        <div className="flex items-center justify-between px-4 pb-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(20);
-                if (window.history.length > 1) window.history.back();
-                else navigate({ to: "/dashboard" });
-              }}
-              className="size-9 rounded-xl border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50 flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
-              aria-label={t("common.back", "Back")}
-            >
-              <ArrowLeft className="size-4.5 stroke-[2.2]" />
-            </button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-[17px] font-extrabold tracking-tight text-zinc-950 truncate">
-                  {t("Notifications")}
-                </h1>
-                {unreadCount > 0 ? (
-                  <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-extrabold text-[#0c831f] tabular-nums">
-                    {unreadCount} {t("Unread")}
-                  </span>
-                ) : null}
-              </div>
-              <p className="text-[11px] font-medium text-zinc-500 truncate">
-                {t("Live order, wallet & support updates")}
-              </p>
-            </div>
+        <div className="flex items-center justify-between px-4 pb-3 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(20);
+              if (window.history.length > 1) window.history.back();
+              else navigate({ to: "/dashboard" });
+            }}
+            className="size-9 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-900 flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
+            aria-label={t("common.back", "Back")}
+          >
+            <ArrowLeft className="size-4.5 stroke-[2.2]" />
+          </button>
+
+          <div className="text-center min-w-0">
+            <h1 className="text-base font-bold tracking-tight text-slate-950 truncate">
+              {t("Notifications")}
+            </h1>
+            <p className={`text-xs font-medium truncate ${unreadCount > 0 ? "text-emerald-700" : "text-slate-400"}`}>
+              {unreadCount > 0
+                ? t("{count} new updates", { count: unreadCount })
+                : t("All caught up")}
+            </p>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -456,9 +442,9 @@ export const RiderNotificationsScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                className="text-[11px] font-bold text-zinc-900 border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1.5 rounded-xl active:scale-95 transition-all cursor-pointer"
+                className="text-xs font-bold text-emerald-700 hover:bg-emerald-50 px-2.5 py-1.5 rounded-full active:scale-95 transition-all cursor-pointer"
               >
-                {t("Mark all read")}
+                {t("Mark read")}
               </button>
             )}
 
@@ -469,47 +455,22 @@ export const RiderNotificationsScreen: React.FC = () => {
                 void loadNotifications(true);
               }}
               disabled={refreshing}
-              className="size-9 rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:text-zinc-950 hover:bg-zinc-50 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+              className="size-8 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-700 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               title={t("Refresh Notifications")}
               aria-label={t("Refresh Notifications")}
             >
-              <RefreshCw className={`size-4 ${refreshing ? "animate-spin text-zinc-950" : ""}`} />
+              <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin text-emerald-700" : ""}`} />
             </button>
           </div>
         </div>
 
-        {/* Search Input */}
-        <div className="px-4 pb-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-zinc-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("Search order ID, payout or update...")}
-              aria-label={t("Search notifications")}
-              className="h-9.5 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 focus:bg-white focus:border-zinc-950 pl-9 pr-8 text-xs font-semibold text-zinc-900 placeholder:text-zinc-400 outline-none transition-colors"
-            />
-            {searchQuery ? (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label={t("Clear search")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-zinc-400 hover:text-zinc-700 cursor-pointer"
-              >
-                <X className="size-3.5" />
-              </button>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Clean Vector Filter Pills */}
-        <div className="flex items-center gap-1.5 px-4 pb-3 overflow-x-auto no-scrollbar">
+        {/* Clean Underline Segmented Filter Tabs */}
+        <div className="flex items-center justify-between px-4 border-t border-slate-50 text-xs">
           {[
             { id: "all" as const, label: t("All"), count: counts.all },
-            { id: "orders" as const, label: t("Orders"), count: counts.orders },
-            { id: "earnings" as const, label: t("Earnings"), count: counts.earnings },
-            { id: "system" as const, label: t("System"), count: counts.system },
+            { id: "orders" as const, label: t("Trips"), count: counts.orders },
+            { id: "earnings" as const, label: t("Payouts"), count: counts.earnings },
+            { id: "system" as const, label: t("Alerts"), count: counts.system },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -520,10 +481,10 @@ export const RiderNotificationsScreen: React.FC = () => {
                   triggerHaptic(15);
                   setActiveTab(tab.id);
                 }}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+                className={`flex-1 py-2.5 border-b-2 transition-colors cursor-pointer text-center ${
                   active
-                    ? "border-zinc-950 bg-zinc-950 text-white"
-                    : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950"
+                    ? "border-emerald-600 text-emerald-700 font-bold"
+                    : "border-transparent text-slate-500 font-semibold hover:text-slate-900"
                 }`}
               >
                 {tab.label} ({tab.count})
@@ -539,39 +500,35 @@ export const RiderNotificationsScreen: React.FC = () => {
         style={{ paddingBottom: "max(env(safe-area-inset-bottom, 0px) + 88px, 104px)" }}
       >
         {loading ? (
-          <div className="py-16 flex flex-col items-center justify-center text-zinc-400 gap-3">
-            <div className="size-6 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-semibold text-zinc-500">
+          <div className="py-16 flex flex-col items-center justify-center text-slate-400 gap-3">
+            <div className="size-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs font-semibold text-slate-500">
               {t("Connecting to notification pipeline...")}
             </span>
           </div>
         ) : groupedNotifications.length === 0 ? (
           <div className="py-16 px-4 flex flex-col items-center justify-center text-center space-y-3">
-            <div className="size-12 rounded-2xl border border-zinc-200 bg-zinc-50 flex items-center justify-center text-zinc-400">
+            <div className="size-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
               <BellOff className="size-5 stroke-[1.8]" />
             </div>
             <div>
-              <p className="text-sm font-extrabold text-zinc-950">
-                {searchQuery
-                  ? t("No matching notifications")
-                  : t("No Notifications Available")}
+              <p className="text-sm font-bold text-slate-950">
+                {t("No Notifications Available")}
               </p>
-              <p className="text-xs text-zinc-500 max-w-xs mt-1 leading-relaxed">
-                {searchQuery
-                  ? t("Try clearing your search or switching notification tabs.")
-                  : t("You are all caught up! Live delivery dispatches, surge bonuses, and wallet settlements will appear here.")}
+              <p className="text-xs text-slate-500 max-w-xs mt-1 leading-relaxed">
+                {t("You are all caught up! Live delivery dispatches, surge bonuses, and wallet settlements will appear here.")}
               </p>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
             {groupedNotifications.map((group) => (
-              <section key={group.label} className="space-y-2.5">
+              <section key={group.label} className="space-y-2">
                 <div className="flex items-center justify-between px-0.5">
-                  <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-zinc-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     {t(group.label)}
                   </span>
-                  <span className="text-[10.5px] font-bold text-zinc-400 tabular-nums">
+                  <span className="text-xs font-semibold text-slate-400 tabular-nums">
                     {group.items.length}
                   </span>
                 </div>
@@ -582,19 +539,12 @@ export const RiderNotificationsScreen: React.FC = () => {
 
                   const iconBoxClass =
                     category === "orders"
-                      ? "border-emerald-200 bg-emerald-50 text-[#0c831f]"
+                      ? "border-blue-200 bg-blue-50 text-blue-600"
                       : category === "earnings"
-                      ? "border-amber-200 bg-amber-50 text-amber-700"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                       : target.isSupport
-                      ? "border-blue-200 bg-blue-50 text-blue-700"
-                      : "border-zinc-200 bg-zinc-50 text-zinc-700";
-
-                  const badgeClass =
-                    category === "orders"
-                      ? "border-emerald-200 bg-emerald-50 text-[#0c831f]"
-                      : category === "earnings"
-                      ? "border-amber-200 bg-amber-50 text-amber-800"
-                      : "border-zinc-200 bg-zinc-50 text-zinc-700";
+                      ? "border-blue-200 bg-blue-50 text-blue-600"
+                      : "border-slate-200 bg-slate-100 text-slate-700";
 
                   return (
                     <article
@@ -602,19 +552,19 @@ export const RiderNotificationsScreen: React.FC = () => {
                       onClick={() => void handleNotificationClick(item)}
                       className={`relative rounded-2xl border p-3.5 flex items-start gap-3 transition-all cursor-pointer active:scale-[0.99] ${
                         item.unread
-                          ? "border-emerald-200 bg-[#fcfffd] shadow-2xs"
-                          : "border-zinc-200/90 bg-white hover:border-zinc-300"
+                          ? "border-emerald-200 bg-emerald-50/40"
+                          : "border-slate-200 bg-white hover:border-slate-300"
                       }`}
                     >
                       {item.unread && (
                         <span
                           aria-hidden="true"
-                          className="absolute left-0 top-3.5 bottom-3.5 w-[3px] rounded-r-full bg-[#0c831f]"
+                          className="absolute left-0 top-3.5 bottom-3.5 w-[3px] rounded-r-full bg-emerald-600"
                         />
                       )}
 
                       <div
-                        className={`size-9.5 rounded-xl border flex items-center justify-center shrink-0 ${iconBoxClass}`}
+                        className={`size-9 rounded-full border flex items-center justify-center shrink-0 ${iconBoxClass}`}
                       >
                         {category === "orders" ? (
                           <Package className="size-4" />
@@ -629,34 +579,33 @@ export const RiderNotificationsScreen: React.FC = () => {
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
-                          <h2
-                            className={`text-[13px] tracking-tight leading-snug ${
-                              item.unread ? "font-extrabold text-zinc-950" : "font-bold text-zinc-900"
-                            }`}
-                          >
-                            {cleanText(item.title)}
-                          </h2>
-                          <span className="text-[10.5px] font-semibold text-zinc-400 tabular-nums shrink-0 mt-0.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {item.unread && (
+                              <span className="size-2 rounded-full bg-emerald-600 shrink-0" />
+                            )}
+                            <h2
+                              className={`text-[13px] tracking-tight leading-snug truncate ${
+                                item.unread ? "font-bold text-slate-950" : "font-semibold text-slate-900"
+                              }`}
+                            >
+                              {cleanText(item.title)}
+                            </h2>
+                          </div>
+                          <span className="text-xs font-medium text-slate-400 tabular-nums shrink-0">
                             {item.time}
                           </span>
                         </div>
 
                         {cleanText(item.body) ? (
-                          <p className="text-xs text-zinc-500 mt-1 leading-relaxed break-words">
+                          <p className="text-xs text-slate-600 mt-1 leading-relaxed break-words">
                             {cleanText(item.body)}
                           </p>
                         ) : null}
 
-                        <div className="mt-2.5 flex items-center justify-between gap-2">
-                          <span
-                            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold ${badgeClass}`}
-                          >
-                            {target.badgeText}
-                          </span>
-
-                          <span className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-zinc-950">
+                        <div className="mt-2 flex items-center justify-end">
+                          <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-emerald-700">
                             <span>{target.label}</span>
-                            <ChevronRight className="size-3.5 text-zinc-500" />
+                            <ChevronRight className="size-3.5" />
                           </span>
                         </div>
                       </div>

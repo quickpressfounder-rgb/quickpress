@@ -907,19 +907,25 @@ class RiderDispatchEngine:
                 from app.db.rider_repositories import rider_wallet_repository, rider_notification_repository
                 existing_txns = await database.find_many(
                     "rider_wallet_transactions",
-                    {"riderId": str(rider_id), "orderId": order_id, "type": "ORDER_PAYOUT"}
+                    {"riderId": str(rider_id), "$or": [{"orderId": order_id}, {"orderCode": str(order.get("code") or "")}]},
                 )
-                if not existing_txns:
+                has_pickup_payout = any(
+                    str(tx.get("kind") or "").lower() in ("pickup_fare", "payout")
+                    or str(tx.get("type") or "").upper() == "ORDER_PAYOUT"
+                    or "pickup" in str(tx.get("title") or "").lower()
+                    for tx in (existing_txns or [])
+                )
+                if not has_pickup_payout:
                     pickup_leg_payout = float(order.get("pickupLegPayout") or 35.0)
                     await rider_wallet_repository.credit(
                         str(rider_id),
                         pickup_leg_payout,
-                        title=f"Pickup leg payout for order #{order.get('code') or order_id[:8]}",
-                        kind="payout",
+                        title=f"Pickup Leg Payout · Order #{order.get('code') or order_id[:8]}",
+                        kind="pickup_fare",
                         order_code=str(order.get("code") or ""),
                         order_id=order_id,
                         reason=f"Pickup leg payout for order #{order.get('code') or order_id[:8]}",
-                        reference_id=f"payout_pk_{order_id}_{rider_id}",
+                        reference_id=f"pickup_fare_{order_id}_{rider_id}",
                     )
                     await rider_notification_repository.push(
                         str(rider_id),

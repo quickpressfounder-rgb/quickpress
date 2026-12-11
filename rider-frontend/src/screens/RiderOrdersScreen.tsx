@@ -217,8 +217,32 @@ function buildActiveOrderFromPayload(payload: any, orderId: string, forceDeliver
     distanceMeters: Math.round(Number(payload?.pickupDistanceKm || payload?.distanceKm || 1.2) * 1000),
     pickupDistanceKm: Number(payload?.pickupDistanceKm || payload?.distanceKm || 1.2),
     dropDistanceKm: Number(payload?.dropDistanceKm || 2.5),
-    fare: Number(payload?.estimatedEarning || payload?.fare || 45.0),
-    amount: Number(payload?.amount || payload?.totalAmount || payload?.fare || 45.0),
+    fare: Number(payload?.estimatedEarning || payload?.fare || 0),
+    amount: Number(
+      payload?.totalAmount ??
+        payload?.payableAmount ??
+        payload?.grandTotal ??
+        payload?.codAmount ??
+        payload?.amount ??
+        0
+    ),
+    totalAmount: Number(
+      payload?.totalAmount ??
+        payload?.payableAmount ??
+        payload?.grandTotal ??
+        payload?.codAmount ??
+        payload?.amount ??
+        0
+    ),
+    payableAmount: Number(
+      payload?.payableAmount ??
+        payload?.totalAmount ??
+        payload?.grandTotal ??
+        payload?.codAmount ??
+        payload?.amount ??
+        0
+    ),
+    bagTag: payload?.bagTag || payload?.bag_tag || payload?.garmentVerification?.doorstepPickup?.bagTag || "",
     paymentMode: payload?.paymentMode || payload?.payment?.mode || "cod",
     items: payload?.items || [],
     placedAt: payload?.placedAt || new Date().toISOString(),
@@ -933,7 +957,33 @@ export function RiderOrdersScreen() {
           pickupAddress: ord.pickupAddress || newActiveOrder.pickupAddress,
           dropAddress: ord.deliveryAddress || ord.dropAddress || newActiveOrder.dropAddress,
           paymentMode: ord.paymentMode || ord.payment?.mode || newActiveOrder.paymentMode,
-          amount: Number(ord.amount ?? ord.totalAmount ?? newActiveOrder.amount),
+          amount: Number(
+            ord.totalAmount ??
+              ord.payableAmount ??
+              ord.grandTotal ??
+              ord.codAmount ??
+              ord.amount ??
+              newActiveOrder.amount
+          ),
+          totalAmount: Number(
+            ord.totalAmount ??
+              ord.payableAmount ??
+              ord.grandTotal ??
+              ord.codAmount ??
+              ord.amount ??
+              newActiveOrder.totalAmount ??
+              newActiveOrder.amount
+          ),
+          payableAmount: Number(
+            ord.payableAmount ??
+              ord.totalAmount ??
+              ord.grandTotal ??
+              ord.codAmount ??
+              ord.amount ??
+              newActiveOrder.payableAmount ??
+              newActiveOrder.amount
+          ),
+          bagTag: ord.bagTag || ord.bag_tag || newActiveOrder.bagTag || "",
           fare: Number(ord.estimatedEarning ?? ord.fare ?? newActiveOrder.fare),
         };
         setActiveOrder(updatedActiveOrder);
@@ -1055,11 +1105,11 @@ export function RiderOrdersScreen() {
       >
         <div className="flex items-center justify-between px-4 pb-2.5">
           <div className="flex items-center gap-2">
-            <h1 className="text-[18px] font-extrabold text-zinc-950 tracking-tight">
-              {t("nav.orders", "Orders")}
+            <h1 className="text-base font-bold text-slate-950 tracking-tight">
+              {t("nav.orders", "Trips")}
             </h1>
             {totalOrders > 0 && headerTab === "available" && (
-              <span className="px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 text-[11px] font-bold tabular-nums">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold tabular-nums">
                 {totalOrders} {t("Available")}
               </span>
             )}
@@ -1072,31 +1122,31 @@ export function RiderOrdersScreen() {
               void syncWaitingOrders();
             }}
             disabled={isLoading}
-            className="flex size-8 items-center justify-center text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 rounded-full active:scale-95 transition-all cursor-pointer"
+            className="flex size-8 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200/70 active:scale-95 transition-all cursor-pointer"
             title={t("Refresh Orders")}
           >
-            <RotateCw className={`size-4 ${isLoading ? "animate-spin text-zinc-900" : ""}`} />
+            <RotateCw className={`size-4 ${isLoading ? "animate-spin text-emerald-700" : ""}`} />
           </button>
         </div>
 
-        {/* Orders Header Slider: Available | Waiting | Active */}
-        <div className="px-4 pb-2.5">
-          <div className="grid grid-cols-3 bg-[#F4F6F8] p-1 rounded-2xl border border-zinc-200/70 text-xs font-bold">
+        {/* Clean 3-Tab Segmented Slider (Zero Black Fill): Available | Waiting | Active */}
+        <div className="px-4 pb-3">
+          <div className="grid grid-cols-3 bg-slate-100 p-1 rounded-full text-xs font-semibold">
             <button
               type="button"
               onClick={() => {
                 triggerHaptic(15);
                 setHeaderTab("available");
               }}
-              className={`py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                headerTab === "available" ? "bg-zinc-950 text-white shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
+              className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                headerTab === "available"
+                  ? "bg-white text-emerald-700 font-bold shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <span>{t("Available")}</span>
               {totalOrders > 0 && (
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold tabular-nums ${
-                  headerTab === "available" ? "bg-amber-400 text-zinc-950" : "bg-zinc-200 text-zinc-800"
-                }`}>
+                <span className="px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold tabular-nums">
                   {totalOrders}
                 </span>
               )}
@@ -1109,13 +1159,15 @@ export function RiderOrdersScreen() {
                 setHeaderTab("waiting");
                 void syncWaitingOrders();
               }}
-              className={`py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                headerTab === "waiting" ? "bg-zinc-950 text-white shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
+              className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                headerTab === "waiting"
+                  ? "bg-white text-emerald-700 font-bold shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <span>{t("Waiting")}</span>
               {waitingOrders.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold tabular-nums">
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-50 text-amber-700 text-[10px] font-bold tabular-nums">
                   {waitingOrders.length}
                 </span>
               )}
@@ -1127,13 +1179,15 @@ export function RiderOrdersScreen() {
                 triggerHaptic(15);
                 setHeaderTab("active");
               }}
-              className={`py-2 rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                headerTab === "active" ? "bg-zinc-950 text-white shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
+              className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                headerTab === "active"
+                  ? "bg-white text-emerald-700 font-bold shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
             >
               <span>{t("Active")}</span>
               {activeOrder && (
-                <span className="size-2 rounded-full bg-emerald-400" />
+                <span className="size-2 rounded-full bg-emerald-600" />
               )}
             </button>
           </div>
@@ -1189,20 +1243,22 @@ export function RiderOrdersScreen() {
         )}
       </div>
 
-      {/* 3. Active Trip In-Progress Card (Shown when HUD is minimized) */}
+      {/* 3. Active Trip In-Progress Card (Shown when HUD is minimized · Zero Black Fill) */}
       {activeOrder && (
-        <div className="px-4 pt-2">
+        <div className="px-4 pt-2.5">
           <div
             onClick={() => setIsHudMinimized(false)}
-            className="p-3.5 rounded-2xl bg-zinc-900 text-white border border-zinc-700 shadow-md flex items-center justify-between cursor-pointer active:scale-98 transition-all"
+            className="p-3.5 rounded-2xl bg-emerald-50/70 text-slate-900 border border-emerald-200 flex items-center justify-between cursor-pointer active:scale-[0.98] transition-all"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <Bike className="size-5 shrink-0 text-amber-400" />
+              <div className="size-9 rounded-full bg-white border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                <Bike className="size-4.5" />
+              </div>
               <div className="min-w-0">
-                <p className="text-xs font-black truncate">
+                <p className="text-xs font-bold text-slate-950 truncate">
                   {t("Active Trip #{code}", { code: activeOrder.orderCode || "" })}
                 </p>
-                <p className="text-[11px] text-zinc-400 truncate">{activeOrder.dropTitle || activeOrder.dropAddress}</p>
+                <p className="text-xs text-slate-600 truncate">{activeOrder.dropTitle || activeOrder.dropAddress}</p>
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1213,7 +1269,7 @@ export function RiderOrdersScreen() {
                   handleTripEnd();
                   toast.info(t("Trip #{code} dismissed.", { code: activeOrder.orderCode || "" }));
                 }}
-                className="px-2 py-1 bg-zinc-800 hover:bg-rose-900/60 text-zinc-300 text-xs font-bold rounded-lg"
+                className="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-rose-50 text-slate-600 text-xs font-semibold rounded-full cursor-pointer"
               >
                 {t("Clear")}
               </button>
@@ -1223,9 +1279,9 @@ export function RiderOrdersScreen() {
                   e.stopPropagation();
                   setIsHudMinimized(false);
                 }}
-                className="px-3 py-1 bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs rounded-lg flex items-center gap-1"
+                className="px-3.5 py-1.5 bg-[#16A34A] hover:bg-emerald-700 text-white font-bold text-xs rounded-full cursor-pointer"
               >
-                {t("Resume ➔")}
+                {t("Resume")}
               </button>
             </div>
           </div>
@@ -1442,7 +1498,7 @@ export function RiderOrdersScreen() {
                     {/* Drop Point */}
                     <div className="flex items-start gap-2.5">
                       <div className="flex flex-col items-center pt-1">
-                        <span className="size-2.5 rounded-[3px] bg-zinc-900 shrink-0" />
+                        <span className="size-2.5 rounded-full border-2 border-slate-700 bg-white shrink-0" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">

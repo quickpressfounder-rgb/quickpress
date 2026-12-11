@@ -364,6 +364,11 @@ class Smart2RideEngine:
             "fare": pickup_earning,
             "baseFare": base_pickup_earning,
             "fareBreakdown": fare_calc.to_dict(),
+            "amount": float((order.get("pricing") or {}).get("finalTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("total_amount") or order.get("totalAmount") or order.get("amount") or 0),
+            "totalAmount": float((order.get("pricing") or {}).get("finalTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("total_amount") or order.get("totalAmount") or order.get("amount") or 0),
+            "payableAmount": float((order.get("pricing") or {}).get("finalTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("total_amount") or order.get("totalAmount") or order.get("amount") or 0),
+            "paymentMode": (order.get("payment") or {}).get("mode") or order.get("paymentMode") or "cod",
+            "bagTag": order.get("bagTag") or "",
             "otp": {
                 "pickup": pickup_otp,
                 "handover": handover_otp,
@@ -625,6 +630,11 @@ class Smart2RideEngine:
             "estimatedEarning": delivery_earning,
             "fare": delivery_earning,
             "fareBreakdown": fare_calc.to_dict(),
+            "amount": float((order.get("pricing") or {}).get("finalTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("total_amount") or order.get("totalAmount") or order.get("amount") or 0),
+            "totalAmount": float((order.get("pricing") or {}).get("finalTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("total_amount") or order.get("totalAmount") or order.get("amount") or 0),
+            "payableAmount": float((order.get("pricing") or {}).get("finalTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("total_amount") or order.get("totalAmount") or order.get("amount") or 0),
+            "paymentMode": (order.get("payment") or {}).get("mode") or order.get("paymentMode") or "cod",
+            "bagTag": order.get("bagTag") or "",
             "isReassigned": is_reassigned,
             "isReassignedBonus": has_opted_out,
             "extraBonusPercent": extra_bonus_percent,
@@ -2554,7 +2564,9 @@ class Smart2RideEngine:
                     amount=final_delivery_payout,
                     title=payout_title,
                     order_code=code_str,
+                    order_id=canonical_id,
                     kind="delivery_fare",
+                    reference_id=f"delivery_fare_{canonical_id}_{rider_id}",
                 )
                 await rider_earnings_ledger.record_entry(
                     order_id=canonical_id,

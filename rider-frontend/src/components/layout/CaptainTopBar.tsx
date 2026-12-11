@@ -49,13 +49,13 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
   };
 
   return (
-    <div className="sticky top-0 z-40 w-full select-none shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
-      {/* 1. Main White Header Bar */}
+    <div className="sticky top-0 z-40 w-full select-none bg-white border-b border-slate-100">
+      {/* 1. Clean Top Header Bar: ONLY Menu Left & Notifications Right */}
       <header
-        className="flex items-center justify-between px-3.5 pb-2.5 bg-white border-b border-zinc-100"
+        className="flex items-center justify-between px-4 pb-2.5 bg-white"
         style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 14px), 52px)" }}
       >
-        {/* Left: Hamburger Menu */}
+        {/* Left: Circular Menu Button */}
         <button
           type="button"
           onClick={() => {
@@ -63,75 +63,32 @@ export const CaptainTopBar: React.FC<CaptainTopBarProps> = ({
             onOpenDrawer();
           }}
           aria-label={t("Open Navigation Menu")}
-          className="flex items-center justify-center size-9 -ml-1 text-zinc-900 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
+          className="flex items-center justify-center size-10 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-900 active:scale-95 transition-all cursor-pointer"
         >
-          <Menu className="size-5.5 stroke-[2.4]" />
+          <Menu className="size-5 stroke-[2.2]" />
         </button>
 
-        {/* Center: Duty Toggle Pill (OFF DUTY / ON DUTY) - Exact Screenshot Match */}
+        {/* Right: Circular Notifications Button */}
         <button
           type="button"
-          disabled={loading}
-          onClick={handleDutyClick}
-          className={`relative flex items-center justify-between h-8.5 px-3.5 min-w-[136px] rounded-full transition-all duration-300 border ${
-            isOnline
-              ? "bg-[#E8F5E9] border-[#A5D6A7] text-[#1B5E20]"
-              : "bg-white border-zinc-300 text-zinc-700 shadow-2xs hover:bg-zinc-50"
-          } ${loading ? "opacity-75 cursor-not-allowed" : "active:scale-95 cursor-pointer"}`}
+          onClick={() => {
+            triggerHaptic(25);
+            if (onOpenNotifications) onOpenNotifications();
+          }}
+          aria-label={t("Notifications")}
+          className="relative flex items-center justify-center size-10 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-900 active:scale-95 transition-all cursor-pointer"
         >
-          <span className="text-[11px] font-bold tracking-wider uppercase">
-            {loading ? t("Updating...") : isOnline ? t("dash.onDuty", "ON DUTY") : t("dash.offDuty", "OFF DUTY")}
-          </span>
-
-          {/* Toggle Switch Capsule */}
-          <div
-            className={`w-9 h-5 rounded-full p-0.5 flex items-center transition-colors duration-200 ml-2.5 ${
-              isOnline ? "bg-emerald-500 justify-end" : "bg-zinc-200 justify-start"
-            }`}
-          >
-            <div className="size-4 rounded-full bg-white shadow-xs transition-transform duration-200" />
-          </div>
+          <Bell className="size-5 text-slate-900 stroke-[2.1]" />
+          {notificationCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[17px] h-[17px] px-1 text-[10px] font-bold text-white bg-emerald-600 rounded-full border-2 border-white tabular-nums">
+              {notificationCount}
+            </span>
+          )}
         </button>
-
-        {/* Right: Map Pin & Notifications Bell - Exact Screenshot Match */}
-        <div className="flex items-center gap-1.5 -mr-1">
-          {/* Location Pin */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(20);
-              if (onOpenLocation) onOpenLocation();
-            }}
-            aria-label={t("Current Location")}
-            className="flex items-center justify-center size-9 text-zinc-900 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
-          >
-            <MapPin className="size-5.5 text-zinc-900 fill-zinc-900" />
-          </button>
-
-          {/* Notifications Bell with Badge */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(25);
-              if (onOpenNotifications) onOpenNotifications();
-            }}
-            aria-label={t("Notifications")}
-            className="relative flex items-center justify-center size-9 text-zinc-900 rounded-xl hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
-          >
-            <Bell className="size-5.5 text-zinc-900 stroke-[2.1]" />
-            {notificationCount > 0 ? (
-              <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[16px] h-4 px-1 text-[9px] font-extrabold text-white bg-rose-600 rounded-full border border-white shadow-xs tabular-nums">
-                {notificationCount}
-              </span>
-            ) : (
-              <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-rose-600 ring-2 ring-white" />
-            )}
-          </button>
-        </div>
       </header>
 
-      {/* 2. Attached Sky-Blue Strip: Today's Earnings */}
-      <div className="w-full bg-[#E8F0FE] border-b border-[#D6E4FD]">
+      {/* 2. Clean Today's Earnings Strip */}
+      <div className="w-full bg-slate-50/80 border-t border-slate-100">
         <button
           type="button"
           onClick={() => {
