@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Crosshair, ExternalLink, Flame, Layers, Moon, Navigation, Sun, Zap, ZoomIn, ZoomOut } from "lucide-react";
+import { Crosshair, ExternalLink, Layers, Moon, Navigation, Sun, ZoomIn, ZoomOut } from "lucide-react";
 import { triggerHaptic } from "../../lib/captain-audio";
 import { riderLocationEngine } from "../../lib/rider-location-service";
 import { useLanguage } from "../../lib/i18n";
 import { fetchStreetRoute } from "../../lib/voice-navigation-engine";
+import { isGoogleMapsConfigured, loadGoogleMaps } from "../../shared/lib/google-maps-loader";
 
 export type MapCoordinate = {
   lat: number;
@@ -106,6 +107,11 @@ export function LiveDeliveryMap({
 }: LiveDeliveryMapProps) {
   const { t } = useLanguage();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapBackendRef = useRef<"google" | "leaflet" | null>(null);
+  const googleMapRef = useRef<any>(null);
+  const googleTrafficRef = useRef<any>(null);
+  const googleOverlaysRef = useRef<any[]>([]);
+  const googleRiderMarkerRef = useRef<any>(null);
   const mapInstanceRef = useRef<any>(null);
   const tileLayerRef = useRef<any>(null);
   const markersRef = useRef<{ [key: string]: any }>({});
@@ -119,12 +125,12 @@ export function LiveDeliveryMap({
   const [mapReady, setMapReady] = useState(false);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   const [etaMins, setEtaMins] = useState<number | null>(null);
-  const [internalLayer, setInternalLayer] = useState<GoogleMapLayerType>("roadmap");
+  const [internalLayer, setInternalLayer] = useState<GoogleMapLayerType>("traffic");
 
   const activeLayer = activeLayerOverride || internalLayer;
 
-  // Default coordinate if no coordinates available
-  const defaultCenter = { lat: 28.6139, lng: 77.2090 };
+  // Fallback coordinate only if GPS is completely unavailable before first fix
+  const defaultCenter = riderLocation || destinationLocation || storeLocation || { lat: 27.813, lng: 78.647 };
 
   // Fallback straight-line ETA only until street route ETA arrives
   useEffect(() => {
@@ -148,12 +154,59 @@ export function LiveDeliveryMap({
     }
   }, [riderLocation, destinationLocation, storeLocation]);
 
-  // Initialize Leaflet map
+  // Initialize Official Google Maps JS SDK primarily (with automatic Leaflet fallback if offline)
   useEffect(() => {
     let isMounted = true;
 
     async function initMap() {
       if (typeof window === "undefined" || !mapContainerRef.current) return;
+
+      if (isGoogleMapsConfigured()) {
+        try {
+          const ok = await loadGoogleMaps();
+          const google = (window as any).google;
+          if (isMounted && ok && google?.maps?.Map && mapContainerRef.current) {
+            const initialCenter = riderLocation || destinationLocation || storeLocation || defaultCenter;
+            const gMap = new google.maps.Map(mapContainerRef.current, {
+              center: { lat: initialCenter.lat, lng: initialCenter.lng },
+              zoom: 15,
+              disableDefaultUI: true,
+              gestureHandling: "greedy",
+              clickableIcons: false,
+              streetViewControl: false,
+              mapTypeControl: false,
+              fullscreenControl: false,
+              zoomControl: false,
+              styles: [
+                { featureType: "poi.business", stylers: [{ visibility: "off" }] },
+                { featureType: "transit", elementType: "labels.icon", stylers: [{ visibility: "off" }] },
+              ],
+            });
+            try {
+              const tLayer = new google.maps.TrafficLayer();
+              tLayer.setMap(gMap);
+              googleTrafficRef.current = tLayer;
+            } catch {}
+
+            googleMapRef.current = gMap;
+            mapBackendRef.current = "google";
+            setMapReady(true);
+
+            setTimeout(() => {
+              if (isMounted && gMap) google.maps.event.trigger(gMap, "resize");
+            }, 150);
+            if (typeof ResizeObserver !== "undefined" && mapContainerRef.current) {
+              const ro = new ResizeObserver(() => {
+                if (isMounted && gMap) google.maps.event.trigger(gMap, "resize");
+              });
+              ro.observe(mapContainerRef.current);
+            }
+            return;
+          }
+        } catch (err) {
+          console.warn("[LiveDeliveryMap] Google Maps load fallback:", err);
+        }
+      }
 
       const L = (await import("leaflet")).default;
       await import("leaflet/dist/leaflet.css");
@@ -161,7 +214,7 @@ export function LiveDeliveryMap({
       if (!isMounted || !mapContainerRef.current) return;
 
       if (!mapInstanceRef.current) {
-        const initialCenter = riderLocation || destinationLocation || defaultCenter;
+        const initialCenter = riderLocation || destinationLocation || storeLocation || defaultCenter;
 
         const map = L.map(mapContainerRef.current, {
           center: [initialCenter.lat, initialCenter.lng],
@@ -178,24 +231,19 @@ export function LiveDeliveryMap({
 
         tileLayerRef.current = tile;
         mapInstanceRef.current = map;
+        mapBackendRef.current = "leaflet";
         setMapReady(true);
 
         setTimeout(() => {
-          if (isMounted && map) {
-            map.invalidateSize();
-          }
+          if (isMounted && map) map.invalidateSize();
         }, 150);
         setTimeout(() => {
-          if (isMounted && map) {
-            map.invalidateSize();
-          }
+          if (isMounted && map) map.invalidateSize();
         }, 500);
 
         if (typeof ResizeObserver !== "undefined" && mapContainerRef.current) {
           const ro = new ResizeObserver(() => {
-            if (isMounted && map) {
-              map.invalidateSize();
-            }
+            if (isMounted && map) map.invalidateSize();
           });
           ro.observe(mapContainerRef.current);
         }
@@ -206,6 +254,13 @@ export function LiveDeliveryMap({
 
     return () => {
       isMounted = false;
+      for (const ov of googleOverlaysRef.current) ov?.setMap?.(null);
+      googleOverlaysRef.current = [];
+      googleTrafficRef.current?.setMap?.(null);
+      googleTrafficRef.current = null;
+      googleRiderMarkerRef.current?.setMap?.(null);
+      googleRiderMarkerRef.current = null;
+      googleMapRef.current = null;
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
@@ -213,8 +268,24 @@ export function LiveDeliveryMap({
     };
   }, []);
 
-  // Update Tile Layer when layer type toggles
+  // Update Layer (Google Maps mapTypeId/Traffic OR Leaflet Tile Layer)
   useEffect(() => {
+    if (mapBackendRef.current === "google" && googleMapRef.current) {
+      const gMap = googleMapRef.current;
+      const google = (window as any).google;
+      if (activeLayer === "satellite") {
+        gMap.setMapTypeId("hybrid");
+        googleTrafficRef.current?.setMap?.(null);
+      } else {
+        gMap.setMapTypeId("roadmap");
+        if (google?.maps?.TrafficLayer) {
+          if (!googleTrafficRef.current) googleTrafficRef.current = new google.maps.TrafficLayer();
+          googleTrafficRef.current.setMap(activeLayer === "traffic" ? gMap : null);
+        }
+      }
+      return;
+    }
+
     if (!mapInstanceRef.current) return;
     void (async () => {
       const L = (await import("leaflet")).default;
@@ -233,6 +304,11 @@ export function LiveDeliveryMap({
   // Handle Recenter Event from Captain Crosshair Button
   useEffect(() => {
     const handleRecenter = () => {
+      if (mapBackendRef.current === "google" && googleMapRef.current && riderLocation?.lat && riderLocation?.lng) {
+        googleMapRef.current.panTo({ lat: riderLocation.lat, lng: riderLocation.lng });
+        googleMapRef.current.setZoom(17);
+        return;
+      }
       if (mapInstanceRef.current && riderLocation?.lat && riderLocation?.lng) {
         mapInstanceRef.current.flyTo([riderLocation.lat, riderLocation.lng], 17, {
           animate: true,
@@ -246,9 +322,145 @@ export function LiveDeliveryMap({
     };
   }, [riderLocation?.lat, riderLocation?.lng]);
 
-  // Update Markers, Polyline, and Rapido Surge Pins
+  // Update Markers, Polyline, and Surge Pins (supports BOTH Official Google Maps SDK & Leaflet)
   useEffect(() => {
-    if (!mapReady || !mapInstanceRef.current) return;
+    if (!mapReady) return;
+
+    if (mapBackendRef.current === "google" && googleMapRef.current) {
+      void (async () => {
+        try {
+          const google = (window as any).google;
+          const gMap = googleMapRef.current;
+          if (!google?.maps || !gMap) return;
+
+          for (const ov of googleOverlaysRef.current) ov?.setMap?.(null);
+          googleOverlaysRef.current = [];
+          const bounds = new google.maps.LatLngBounds();
+          let bounded = false;
+
+          if (riderLocation?.lat && riderLocation?.lng) {
+            const pos = { lat: riderLocation.lat, lng: riderLocation.lng };
+            bounds.extend(pos);
+            bounded = true;
+            if (googleRiderMarkerRef.current) {
+              googleRiderMarkerRef.current.setPosition(pos);
+            } else {
+              googleRiderMarkerRef.current = new google.maps.Marker({
+                map: gMap,
+                position: pos,
+                title: riderLocation.label || t("You (Captain)"),
+                zIndex: 1000,
+                icon: {
+                  url: `data:image/svg+xml;utf-8,${encodeURIComponent(
+                    `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+                      <circle cx="22" cy="22" r="20" fill="#2563EB" fill-opacity="0.18"/>
+                      <circle cx="22" cy="22" r="11" fill="#2563EB" stroke="#FFFFFF" stroke-width="3"/>
+                    </svg>`
+                  )}`,
+                  scaledSize: new google.maps.Size(44, 44),
+                  anchor: new google.maps.Point(22, 22),
+                },
+              });
+            }
+          }
+
+          if (destinationLocation?.lat && destinationLocation?.lng) {
+            const pos = { lat: destinationLocation.lat, lng: destinationLocation.lng };
+            bounds.extend(pos);
+            bounded = true;
+            googleOverlaysRef.current.push(
+              new google.maps.Marker({
+                map: gMap,
+                position: pos,
+                title: destinationLocation.label || t("Customer"),
+                zIndex: 900,
+                icon: {
+                  path: google.maps.SymbolPath.CIRCLE,
+                  scale: 10,
+                  fillColor: "#E11D48",
+                  fillOpacity: 1,
+                  strokeColor: "#FFFFFF",
+                  strokeWeight: 3,
+                },
+              })
+            );
+          }
+
+          if (storeLocation?.lat && storeLocation?.lng) {
+            const pos = { lat: storeLocation.lat, lng: storeLocation.lng };
+            bounds.extend(pos);
+            bounded = true;
+            googleOverlaysRef.current.push(
+              new google.maps.Marker({
+                map: gMap,
+                position: pos,
+                title: storeLocation.label || t("Partner Store"),
+                zIndex: 890,
+                icon: {
+                  path: google.maps.SymbolPath.CIRCLE,
+                  scale: 10,
+                  fillColor: "#0c831f",
+                  fillOpacity: 1,
+                  strokeColor: "#FFFFFF",
+                  strokeWeight: 3,
+                },
+              })
+            );
+          }
+
+          const targetPoint = destinationLocation || storeLocation;
+          if (riderLocation && targetPoint) {
+            const routeData = await fetchStreetRoute(
+              { lat: riderLocation.lat, lng: riderLocation.lng },
+              { lat: targetPoint.lat, lng: targetPoint.lng },
+              targetAddressName || "Target"
+            );
+            hasRealRouteEtaRef.current = true;
+            setDistanceKm(Number(routeData.totalDistanceKm.toFixed(1)));
+            setEtaMins(routeData.totalDurationMins);
+            riderLocationEngine.reportNavEta(routeData.totalDurationMins, routeData.totalDistanceKm);
+            const pathLatLngs =
+              routeData.coordinates.length >= 2
+                ? routeData.coordinates.map(([lat, lng]) => ({ lat, lng }))
+                : [
+                    { lat: riderLocation.lat, lng: riderLocation.lng },
+                    { lat: targetPoint.lat, lng: targetPoint.lng },
+                  ];
+            googleOverlaysRef.current.push(
+              new google.maps.Polyline({
+                map: gMap,
+                path: pathLatLngs,
+                geodesic: true,
+                strokeColor: "#065F46",
+                strokeOpacity: 0.9,
+                strokeWeight: 9,
+              }),
+              new google.maps.Polyline({
+                map: gMap,
+                path: pathLatLngs,
+                geodesic: true,
+                strokeColor: "#10B981",
+                strokeOpacity: 1,
+                strokeWeight: 5.5,
+              })
+            );
+          }
+
+          if (bounded && lastFittedPhaseRef.current !== phase) {
+            lastFittedPhaseRef.current = phase;
+            if ((destinationLocation || storeLocation) && riderLocation) {
+              gMap.fitBounds(bounds, { top: 40, right: 40, bottom: 40, left: 40 });
+            } else if (riderLocation) {
+              gMap.panTo({ lat: riderLocation.lat, lng: riderLocation.lng });
+              gMap.setZoom(15);
+            }
+          }
+        } catch {}
+      })();
+      return;
+    }
+
+    if (!mapInstanceRef.current) return;
 
     void (async () => {
       try {
@@ -506,8 +718,13 @@ export function LiveDeliveryMap({
   // Recenter on Rider
   const handleRecenter = () => {
     triggerHaptic(40);
-    if (!mapInstanceRef.current) return;
     const focus = riderLocation || destinationLocation || storeLocation || defaultCenter;
+    if (mapBackendRef.current === "google" && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat: focus.lat, lng: focus.lng });
+      googleMapRef.current.setZoom(16);
+      return;
+    }
+    if (!mapInstanceRef.current) return;
     mapInstanceRef.current.flyTo([focus.lat, focus.lng], 16, { animate: true, duration: 1 });
   };
 
@@ -524,10 +741,18 @@ export function LiveDeliveryMap({
   // Zoom In / Out
   const handleZoomIn = () => {
     triggerHaptic(30);
+    if (mapBackendRef.current === "google" && googleMapRef.current) {
+      googleMapRef.current.setZoom((googleMapRef.current.getZoom() || 15) + 1);
+      return;
+    }
     mapInstanceRef.current?.zoomIn();
   };
   const handleZoomOut = () => {
     triggerHaptic(30);
+    if (mapBackendRef.current === "google" && googleMapRef.current) {
+      googleMapRef.current.setZoom(Math.max(3, (googleMapRef.current.getZoom() || 15) - 1));
+      return;
+    }
     mapInstanceRef.current?.zoomOut();
   };
 

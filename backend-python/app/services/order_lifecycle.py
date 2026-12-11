@@ -1382,25 +1382,45 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         or "QuickPress Partner Store Hub"
     )
 
-    p_lat = float(
-        (order.get("partner") or {}).get("latitude")
-        or (order.get("partner") or {}).get("lat")
-        or 0.0
+    def _valid_pair(*candidates: tuple[Any, Any]) -> tuple[float, float]:
+        for lat_raw, lng_raw in candidates:
+            if lat_raw is None or lng_raw is None:
+                continue
+            try:
+                fla = float(lat_raw)
+                flo = float(lng_raw)
+            except (TypeError, ValueError):
+                continue
+            if (abs(fla) > 0.001 or abs(flo) > 0.001) and -90.0 <= fla <= 90.0 and -180.0 <= flo <= 180.0:
+                return fla, flo
+        return 0.0, 0.0
+
+    p_obj = order.get("partner") or {}
+    p_loc = p_obj.get("location") if isinstance(p_obj.get("location"), dict) else {}
+    pl_obj = order.get("partnerLocation") or order.get("storeLocation") or {}
+    p_coords_obj = order.get("partnerCoords") or {}
+    p_lat, p_lng = _valid_pair(
+        (p_obj.get("latitude"), p_obj.get("longitude")),
+        (p_obj.get("lat"), p_obj.get("lng")),
+        (p_loc.get("latitude"), p_loc.get("longitude")),
+        (p_loc.get("lat"), p_loc.get("lng")),
+        (pl_obj.get("latitude"), pl_obj.get("longitude")),
+        (pl_obj.get("lat"), pl_obj.get("lng")),
+        (p_coords_obj.get("lat"), p_coords_obj.get("lng")),
     )
-    p_lng = float(
-        (order.get("partner") or {}).get("longitude")
-        or (order.get("partner") or {}).get("lng")
-        or 0.0
-    )
-    c_lat = float(
-        (order.get("address") or {}).get("latitude")
-        or (order.get("address") or {}).get("lat")
-        or 0.0
-    )
-    c_lng = float(
-        (order.get("address") or {}).get("longitude")
-        or (order.get("address") or {}).get("lng")
-        or 0.0
+
+    addr_obj = order.get("address") or {}
+    daddr_obj = order.get("deliveryAddress") if isinstance(order.get("deliveryAddress"), dict) else {}
+    cloc_obj = order.get("pickupLocation") or order.get("customerLocation") or order.get("deliveryLocation") or {}
+    c_coords_obj = order.get("customerCoords") or {}
+    c_lat, c_lng = _valid_pair(
+        (addr_obj.get("latitude"), addr_obj.get("longitude")),
+        (addr_obj.get("lat"), addr_obj.get("lng")),
+        (daddr_obj.get("latitude"), daddr_obj.get("longitude")),
+        (daddr_obj.get("lat"), daddr_obj.get("lng")),
+        (cloc_obj.get("latitude"), cloc_obj.get("longitude")),
+        (cloc_obj.get("lat"), cloc_obj.get("lng")),
+        (c_coords_obj.get("lat"), c_coords_obj.get("lng")),
     )
 
     order_amount = int(
@@ -1476,7 +1496,12 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         "items": items,
         "slot": (order.get("pickup") or {}).get("slot", "") or "Standard Slot",
         "placedAt": placed_at,
-        "paymentMode": payment.get("mode", "cod"),
+        "paymentMode": order.get("paymentMode") or payment.get("mode", "cod"),
+        "paymentStatus": order.get("paymentStatus") or ("paid" if payment.get("paid") else "pending"),
+        "isPaid": bool(payment.get("paid") or str(order.get("paymentStatus") or "").lower() == "paid"),
+        "qrId": order.get("qrId") or payment.get("qrId"),
+        "qrPaymentId": order.get("qrPaymentId") or payment.get("gatewayPaymentId"),
+        "qrUtr": order.get("qrUtr") or payment.get("utr"),
         "amount": order_amount,
         "totalAmount": order_amount,
         "payableAmount": order_amount,

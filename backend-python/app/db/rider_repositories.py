@@ -282,6 +282,63 @@ class RiderDeliveryRepository:
         return combined
 
 
+    async def _enrich_real_locations(
+        self, order: Dict[str, Any], task: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Guarantee real Partner Store & Customer Drop coordinates (zero fake fallbacks)."""
+        p_coords = task.get("partnerCoords") or {}
+        if abs(float(p_coords.get("lat") or 0.0)) < 0.001 and abs(float(p_coords.get("lng") or 0.0)) < 0.001:
+            partner_id = str(
+                (order.get("partner") or {}).get("id")
+                or order.get("partnerId")
+                or ""
+            ).strip()
+            if partner_id:
+                prof = await database.find_one(
+                    "partner_profiles",
+                    {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]},
+                )
+                if prof:
+                    ploc = prof.get("location") if isinstance(prof.get("location"), dict) else {}
+                    plat = prof.get("latitude") or prof.get("lat") or ploc.get("latitude") or ploc.get("lat")
+                    plng = prof.get("longitude") or prof.get("lng") or ploc.get("longitude") or ploc.get("lng")
+                    if plat is not None and plng is not None and (abs(float(plat)) > 0.001 or abs(float(plng)) > 0.001):
+                        f_plat, f_plng = float(plat), float(plng)
+                        task["partnerCoords"] = {"lat": f_plat, "lng": f_plng}
+                        task["partnerLocation"] = {"latitude": f_plat, "longitude": f_plng}
+                        if task.get("taskType") == "delivery":
+                            task["pickupCoords"] = {"lat": f_plat, "lng": f_plng}
+                        else:
+                            task["dropCoords"] = {"lat": f_plat, "lng": f_plng}
+                    p_addr = prof.get("address") or prof.get("formattedAddress") or ploc.get("address")
+                    if p_addr and (not task.get("partnerAddress") or task.get("partnerAddress") == "QuickPress Partner Store Hub"):
+                        task["partnerAddress"] = str(p_addr)
+
+        c_coords = task.get("customerCoords") or {}
+        if abs(float(c_coords.get("lat") or 0.0)) < 0.001 and abs(float(c_coords.get("lng") or 0.0)) < 0.001:
+            cust_addr_text = str(task.get("pickupAddress") or task.get("deliveryAddress") or "").strip()
+            if cust_addr_text and len(cust_addr_text) >= 5 and cust_addr_text not in (
+                "Customer Pickup Location",
+                "Customer Delivery Address",
+            ):
+                try:
+                    from app.core import maps as maps_svc
+
+                    geo = await maps_svc.geocode(cust_addr_text)
+                    g_lat, g_lng = geo.get("latitude"), geo.get("longitude")
+                    if g_lat is not None and g_lng is not None and (abs(float(g_lat)) > 0.001 or abs(float(g_lng)) > 0.001):
+                        f_clat, f_clng = float(g_lat), float(g_lng)
+                        task["customerCoords"] = {"lat": f_clat, "lng": f_clng}
+                        task["pickupLocation"] = {"latitude": f_clat, "longitude": f_clng}
+                        task["deliveryLocation"] = {"latitude": f_clat, "longitude": f_clng}
+                        if task.get("taskType") == "delivery":
+                            task["dropCoords"] = {"lat": f_clat, "lng": f_clng}
+                        else:
+                            task["pickupCoords"] = {"lat": f_clat, "lng": f_clng}
+                except Exception:
+                    pass
+        return task
+
     async def list(
         self,
         rider_id: str,
@@ -291,7 +348,8 @@ class RiderDeliveryRepository:
         page: int = 1,
         page_size: int = 20,
     ) -> Dict[str, Any]:
-        items = [lifecycle.to_rider_delivery(d) for d in await self._orders_for(rider_id)]
+        raw_orders = await self._orders_for(rider_id)
+        items = [await self._enrich_real_locations(d, lifecycle.to_rider_delivery(d)) for d in raw_orders]
         if status and status != "all":
             items = [item for item in items if item["status"] == status]
         if q:
@@ -321,7 +379,8 @@ class RiderDeliveryRepository:
             return None
         if rider_id is not None:
             lifecycle.assert_rider(order, rider_id)
-        return lifecycle.to_rider_delivery(order)
+        task = lifecycle.to_rider_delivery(order)
+        return await self._enrich_real_locations(order, task)
 
     async def _transition(
         self,
