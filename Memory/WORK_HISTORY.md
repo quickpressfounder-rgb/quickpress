@@ -1,5 +1,20 @@
 # QuickPress — Engineering Work History
 
+## Session: December 11, 2026 (Part 163)
+
+### Remove Floating Animated Overlays, Radar Rings & Map Telemetry Badges (`91c39280`)
+
+1. **Location Detecting Cleanup ([LocationDetecting.tsx](customer-frontend/src/components/LocationDetecting.tsx), [styles.css](customer-frontend/src/styles.css), [location-search.tsx](customer-frontend/src/routes/location-search.tsx), [services-unavailable.tsx](customer-frontend/src/routes/services-unavailable.tsx)):**
+   - Replaced the sonar radar rings, ground shadow, blur glow, and bobbing pin (`locate-ring` / `locate-bob` / `locate-shadow`) in `LocationDetecting` with a minimal static loading box, and removed the full-screen modal popup overlay from `location-search.tsx` and `services-unavailable.tsx`.
+2. **Order Tracking & Map Floating Badges Removed ([track.$orderId.tsx](customer-frontend/src/routes/track.$orderId.tsx), [LiveDeliveryMap.tsx](customer-frontend/src/components/map/LiveDeliveryMap.tsx), [referral.tsx](customer-frontend/src/routes/referral.tsx)):**
+   - Replaced the `"Searching Nearby Captain"` pulsing radar/glow card and SLA/reassignment `animate-spin`/`animate-pulse` badges with clean static cards, preserving `FloatingCartBar` and `BottomNav`.
+   - Removed top-left floating telemetry pill (`animate-ping` dot), floating captain name tag pill, and marker sonar pulse waves from `LiveDeliveryMap.tsx`, and removed `animate-pulse` from the referral SVG coin.
+3. **Verification & APK Release:**
+   - `npx tsc --noEmit` (0 errors) and `NITRO_PRESET=node-server npm run build` (`vite v8.2.1`, 2174 modules) passed.
+   - Deployed `apks/QuickPress-Customer.apk` (`19,607,659` bytes) + `apks/QuickPress-Customer.aab` (`19,164,467` bytes) to `https://withquickpress.com/apks/QuickPress-Customer.apk` (`HTTP/2 200`).
+
+---
+
 ## Session: December 11, 2026 (Part 162)
 
 ### Manual Location Refresh Lock & Strict City-Only Partner Isolation (`128f5ffd`)
