@@ -41,19 +41,19 @@ export function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: nu
 type MapTheme = "voyager" | "dark" | "google";
 
 const TILE_CONFIGS: Record<MapTheme, { url: string; subdomains: string[]; maxZoom: number; attribution: string }> = {
-  // Blinkit / Zomato Signature Muted Pastel Theme (CartoDB Voyager)
+  // Google Roadmap Muted Light Theme (zero API-key-required watermark tiles)
   voyager: {
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    subdomains: ["a", "b", "c", "d"],
+    url: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+    subdomains: ["mt0", "mt1", "mt2", "mt3"],
     maxZoom: 20,
-    attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+    attribution: "&copy; Google Maps",
   },
-  // Sleek Dark Matter Theme for Night Mode
+  // Google Roadmap with Dark Tile CSS Filter for Night Mode
   dark: {
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    subdomains: ["a", "b", "c", "d"],
+    url: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+    subdomains: ["mt0", "mt1", "mt2", "mt3"],
     maxZoom: 20,
-    attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+    attribution: "&copy; Google Maps",
   },
   // Classic High-Res Google Roadmap
   google: {
@@ -84,7 +84,7 @@ export function LiveDeliveryMap({
   const [mapReady, setMapReady] = useState(false);
   const [distanceKm, setDistanceKm] = useState<number | null>(null);
   const [etaMins, setEtaMins] = useState<number | null>(null);
-  const [currentTheme, setCurrentTheme] = useState<MapTheme>("voyager");
+  const [currentTheme, setCurrentTheme] = useState<MapTheme>("google");
 
   // Default coordinate if no rider or destination coordinates are available
   const defaultCenter = { lat: 28.6139, lng: 77.209 };
@@ -94,7 +94,7 @@ export function LiveDeliveryMap({
     if (typeof document !== "undefined" && document.documentElement.classList.contains("dark")) {
       setCurrentTheme("dark");
     } else {
-      setCurrentTheme("voyager");
+      setCurrentTheme("google");
     }
   }, []);
 
@@ -138,12 +138,13 @@ export function LiveDeliveryMap({
           attributionControl: false,
         });
 
-        // Set Blinkit/Zomato Carto Voyager Muted Theme
+        // Google Roadmap Layer (dark-filtered in night mode)
         const themeConfig = TILE_CONFIGS[currentTheme];
         const tileLayer = L.tileLayer(themeConfig.url, {
           maxZoom: themeConfig.maxZoom,
           subdomains: themeConfig.subdomains,
           attribution: themeConfig.attribution,
+          className: currentTheme === "dark" ? "qp-dark-map-tiles" : "",
         }).addTo(map);
 
         tileLayerRef.current = tileLayer;
@@ -177,6 +178,7 @@ export function LiveDeliveryMap({
         maxZoom: themeConfig.maxZoom,
         subdomains: themeConfig.subdomains,
         attribution: themeConfig.attribution,
+        className: currentTheme === "dark" ? "qp-dark-map-tiles" : "",
       }).addTo(mapInstanceRef.current);
 
       newLayer.bringToBack();
@@ -621,6 +623,9 @@ export function LiveDeliveryMap({
           background: linear-gradient(135deg, #6366f1, #4338ca);
           border: 2px solid #ffffff;
           box-shadow: 0 4px 10px rgba(79, 70, 229, 0.35);
+        }
+        .qp-dark-map-tiles {
+          filter: invert(90%) hue-rotate(180deg) brightness(95%) contrast(90%);
         }
       `}</style>
     </div>

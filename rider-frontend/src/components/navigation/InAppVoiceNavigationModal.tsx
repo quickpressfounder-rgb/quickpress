@@ -357,16 +357,15 @@ export function InAppVoiceNavigationModal({
           zoomControl: false,
           attributionControl: false,
         });
-        const tileUrl =
-          mapTheme === "dark"
-            ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            : trafficOn
-              ? "https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}"
-              : "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
+        const tileUrl = trafficOn
+          ? "https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}"
+          : "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
 
-        const tileOpts: any = tileUrl.includes("mt1.google.com")
-          ? { maxZoom: 20, subdomains: ["mt0", "mt1", "mt2", "mt3"] }
-          : { maxZoom: 20, subdomains: "abcd" };
+        const tileOpts: any = {
+          maxZoom: 20,
+          subdomains: ["mt0", "mt1", "mt2", "mt3"],
+          ...(mapTheme === "dark" ? { className: "qp-dark-map-tiles" } : {}),
+        };
 
         leafletTileRef.current = L.tileLayer(tileUrl, tileOpts).addTo(map);
         leafletMapRef.current = map;
@@ -521,15 +520,14 @@ export function InAppVoiceNavigationModal({
     if (leafletMapRef.current && leafletTileRef.current) {
       const L = (await import("leaflet")).default;
       leafletMapRef.current.removeLayer(leafletTileRef.current);
-      const tileUrl =
-        mapTheme === "dark"
-          ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          : nextTraffic
-            ? "https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}"
-            : "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
-      const opts: any = tileUrl.includes("mt1.google.com")
-        ? { maxZoom: 20, subdomains: ["mt0", "mt1", "mt2", "mt3"] }
-        : { maxZoom: 20, subdomains: "abcd" };
+      const tileUrl = nextTraffic
+        ? "https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}"
+        : "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
+      const opts: any = {
+        maxZoom: 20,
+        subdomains: ["mt0", "mt1", "mt2", "mt3"],
+        ...(mapTheme === "dark" ? { className: "qp-dark-map-tiles" } : {}),
+      };
       leafletTileRef.current = L.tileLayer(tileUrl, opts).addTo(leafletMapRef.current);
       leafletTileRef.current.bringToBack();
     }
@@ -542,15 +540,14 @@ export function InAppVoiceNavigationModal({
     if (mapBackendRef.current === "leaflet" && leafletMapRef.current && leafletTileRef.current) {
       const L = (await import("leaflet")).default;
       leafletMapRef.current.removeLayer(leafletTileRef.current);
-      const tileUrl =
-        nextTheme === "dark"
-          ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          : trafficOn
-            ? "https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}"
-            : "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
-      const opts: any = tileUrl.includes("mt1.google.com")
-        ? { maxZoom: 20, subdomains: ["mt0", "mt1", "mt2", "mt3"] }
-        : { maxZoom: 20, subdomains: "abcd" };
+      const tileUrl = trafficOn
+        ? "https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}"
+        : "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
+      const opts: any = {
+        maxZoom: 20,
+        subdomains: ["mt0", "mt1", "mt2", "mt3"],
+        ...(nextTheme === "dark" ? { className: "qp-dark-map-tiles" } : {}),
+      };
       leafletTileRef.current = L.tileLayer(tileUrl, opts).addTo(leafletMapRef.current);
       leafletTileRef.current.bringToBack();
     }

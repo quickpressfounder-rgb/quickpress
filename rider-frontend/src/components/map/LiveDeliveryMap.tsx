@@ -61,8 +61,8 @@ const MAP_TILE_CONFIGS: Record<GoogleMapLayerType, { url: string; subdomains: st
     subdomains: ["mt0", "mt1", "mt2", "mt3"],
   },
   night: {
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    subdomains: ["a", "b", "c", "d"],
+    url: "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+    subdomains: ["mt0", "mt1", "mt2", "mt3"],
   },
   satellite: {
     url: "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
