@@ -95,3 +95,14 @@ async def test_customer_storefront_shows_only_partner_selected_services_with_cus
         assert result[0].category == "leather-care"
         assert result[0].categoryId == "c9"
         assert result[1].basePrice == 199
+
+
+def test_partner_catalog_route_path_registered():
+    from app.api.partner import public_router, router
+
+    public_paths = {route.path for route in public_router.routes}
+    authed_paths = {route.path for route in router.routes}
+    assert "/partner/catalog" in public_paths
+    assert "/partner/catalog" in authed_paths
+
+

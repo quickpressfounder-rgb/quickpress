@@ -909,7 +909,8 @@ async def dashboard(partner_id: str = Depends(_verified_partner_id)) -> PartnerD
 # --------------------------------------------------------------------------
 
 
-@public_router.get("/partner/catalog")
+@public_router.get("/catalog")
+@router.get("/catalog")
 async def get_partner_master_catalog() -> dict:
     """Category-wise master service catalog for Partner onboarding & service management."""
     from app.api.public import get_public_services_by_category
