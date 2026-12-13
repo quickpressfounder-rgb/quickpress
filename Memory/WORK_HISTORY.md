@@ -8206,3 +8206,15 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `admin-frontend`: `ZERO TS errors in modified admin-frontend files`; `NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2733 modules transformed`).
   - Live EC2 (`65.0.127.43`): `quickpress-backend` + `quickpress-admin` restarted & verified.
 - **Commit Hash:** `5b132468`
+
+## 2026-12-13 — Remove Architecture Diagram & All Hardcoded Seed Categories/Services + Wire Real Order GMV/Adoption KPIs
+
+- **Summary:**
+  - Removed `<ServiceArchitectureDiagram />` (`-service-architecture-diagram.tsx`) from `admin-frontend/src/routes/services.index.tsx`.
+  - Removed all hardcoded seed categories & services (`MASTER_CATEGORIES`, `MASTER_SERVICES`, `_SEED_CATEGORIES`, `_SEED_SERVICES`, `admin_seed.py` auto-seeding, `catalog_seed.py` category/service fallbacks) and cleaned seeded rows from live EC2 DB (`admin_categories`, `categories`, `admin_services`, `services`).
+  - Updated `AdminServiceRepository.dashboard_stats()` & `get_intelligence()` in `backend-python/app/db/admin_repositories.py` to compute GMV (`totalServiceRevenue`), total order count (`totalOrdersDelivered`), `topCategory`, and `averageAdoptionRate` directly from live Supabase `customer_orders` & `partner_services` collections.
+- **Verification & Live Deployment:**
+  - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `10 passed in 6.37s`.
+  - `admin-frontend`: `ZERO TS errors in modified admin-frontend files`; `NITRO_PRESET=node-server npm run build` exited `0`.
+  - Live EC2 (`1c517e44`): `dashboard_stats` verified returning `{'totalServices': 0, 'totalCategories': 0, 'totalServiceRevenue': 5734.0, 'totalOrdersDelivered': 33, 'averageAdoptionRate': 100.0, 'topCategory': 'Shoe Care', 'activePartnerStores': 3}` and `/api/partner/catalog` returning `{"ok": true, "categories": [], "services": [], "totalCategories": 0, "totalServices": 0}`.
+- **Commit Hash:** `1c517e44`
