@@ -94,8 +94,8 @@ async def ensure_admin_operational_seed() -> None:
         "distanceKm": 1.2,
         "minPrice": 15,
         "minOrderValue": 99,
-        "services": ["Wash & Fold", "Steam Ironing", "Dry Cleaning", "Shoe Care"],
-        "servicesCount": 4,
+        "services": [],
+        "servicesCount": 0,
         "offerLabel": "20% OFF",
         "joinedDaysAgo": 45,
         "tier": "Gold",
@@ -103,19 +103,18 @@ async def ensure_admin_operational_seed() -> None:
         "createdAt": _iso(now - timedelta(days=45)),
         "updatedAt": _iso(now),
     }
-    await database.update_one("partner_profiles", {"_id": kasganj_partner_id}, {"$set": kasganj_partner_doc}, upsert=True)
-    await database.update_one("admin_partners", {"_id": kasganj_partner_id}, {"$set": kasganj_partner_doc}, upsert=True)
-    await database.update_one("catalog_partners", {"_id": kasganj_partner_id}, {"$set": kasganj_partner_doc}, upsert=True)
+    await database.update_one("partner_profiles", {"_id": kasganj_partner_id}, {"$setOnInsert": kasganj_partner_doc}, upsert=True)
+    await database.update_one("admin_partners", {"_id": kasganj_partner_id}, {"$setOnInsert": kasganj_partner_doc}, upsert=True)
+    await database.update_one("catalog_partners", {"_id": kasganj_partner_id}, {"$setOnInsert": kasganj_partner_doc}, upsert=True)
 
-    # Seed services for PRT-KAS-01
-    kasganj_services = [
-        {"_id": "srv_kas_1", "partnerId": kasganj_partner_id, "name": "Wash & Fold", "category": "Wash & Fold", "price": 60, "unit": "per kg", "active": True, "available": True},
-        {"_id": "srv_kas_2", "partnerId": kasganj_partner_id, "name": "Steam Ironing", "category": "Steam Ironing", "price": 15, "unit": "per piece", "active": True, "available": True},
-        {"_id": "srv_kas_3", "partnerId": kasganj_partner_id, "name": "Dry Cleaning", "category": "Dry Cleaning", "price": 350, "unit": "per suit", "active": True, "available": True},
-        {"_id": "srv_kas_4", "partnerId": kasganj_partner_id, "name": "Shoe Care", "category": "Shoe Care", "price": 299, "unit": "per pair", "active": True, "available": True},
-    ]
-    for s in kasganj_services:
-        await database.update_one("partner_services", {"_id": s["_id"]}, {"$set": s}, upsert=True)
+    # Purge legacy hardcoded srv_kas_* rows so Popular Services stays 100% live Admin/Partner-managed
+    for legacy_service_id in ("srv_kas_1", "srv_kas_2", "srv_kas_3", "srv_kas_4"):
+        await database.delete_one("partner_services", {"_id": legacy_service_id})
+    try:
+        from app.core.redis_cache import hybrid_cache
+        await hybrid_cache.delete_pattern("catalog:*")
+    except Exception:
+        pass
 
     # 5. Master Corporate Legal Identity Seed (Single Source of Truth)
     official_company_profile = {

@@ -8240,3 +8240,12 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
 - **Verification:**
   - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `10 passed in 5.26s`.
   - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).
+- **Commit Hash:** `4f997b01`
+
+## 2026-12-13 — Remove Startup Seed `srv_kas_1..4` Re-Injection on Backend Boot
+
+- **Summary:**
+  - Updated `backend-python/app/db/admin_seed.py` (`ensure_admin_operational_seed`): stopped upserting legacy `srv_kas_1..4` (`Wash & Fold`, `Steam Ironing`, `Dry Cleaning`, `Shoe Care`) into `partner_services` on container boot, switched `PRT-KAS-01` seed writes to `$setOnInsert` with empty `services: []` so live partner data is never overwritten on restart, and purged leftover `srv_kas_1..4` rows + flushed `catalog:*` from `hybrid_cache` on boot.
+  - Added `test_operational_seed_never_seeds_hardcoded_partner_services` in `backend-python/tests/test_master_catalog_and_partner_services.py`.
+- **Verification:**
+  - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `11 passed in 4.84s`.

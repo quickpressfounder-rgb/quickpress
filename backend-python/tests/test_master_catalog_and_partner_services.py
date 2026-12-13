@@ -96,3 +96,33 @@ def test_partner_catalog_route_path_registered():
     authed_paths = {route.path for route in router.routes}
     assert "/partner/catalog" in public_paths
     assert "/partner/catalog" in authed_paths
+
+
+@pytest.mark.asyncio
+async def test_operational_seed_never_seeds_hardcoded_partner_services():
+    from app.db.admin_seed import ensure_admin_operational_seed
+
+    partner_service_writes: list[tuple[str, dict]] = []
+    deleted_ids: list[str] = []
+
+    async def _fake_update_one(coll, query, update, upsert=False):
+        if coll == "partner_services":
+            partner_service_writes.append((coll, update))
+        if coll in ("partner_profiles", "admin_partners", "catalog_partners"):
+            assert "$setOnInsert" in update
+            assert update["$setOnInsert"].get("services") == []
+        return None
+
+    async def _fake_delete_one(coll, query):
+        if coll == "partner_services" and "_id" in query:
+            deleted_ids.append(query["_id"])
+        return 1
+
+    with (
+        patch("app.db.admin_seed.database.update_one", AsyncMock(side_effect=_fake_update_one)),
+        patch("app.db.admin_seed.database.delete_one", AsyncMock(side_effect=_fake_delete_one)),
+    ):
+        await ensure_admin_operational_seed()
+
+    assert partner_service_writes == []
+    assert deleted_ids == ["srv_kas_1", "srv_kas_2", "srv_kas_3", "srv_kas_4"]
