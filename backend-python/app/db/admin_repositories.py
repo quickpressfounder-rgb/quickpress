@@ -6010,32 +6010,33 @@ class AdminServiceRepository:
     async def list(self) -> List[Dict[str, Any]]:
         services = await database.find_many(self.collection) or []
         deleted = await self._deleted_keys()
-        if not services and not deleted:
-            seed_flag = await database.find_one("admin_catalog_meta", {"_id": "master_seed_v2"})
-            if not seed_flag:
-                from app.db.master_service_catalog import MASTER_SERVICES
-
-                services = list(MASTER_SERVICES)
         filtered = [
             s for s in services
             if str(s.get("_id") or s.get("id") or "").lower() not in deleted
             and str(s.get("name") or "").strip().lower() not in deleted
         ]
-        filtered.sort(key=lambda s: (str(s.get("categoryId") or "c99"), str(s.get("name") or "").lower()))
+        filtered.sort(key=lambda s: (str(s.get("categoryId") or "general"), str(s.get("name") or "").lower()))
         return filtered
 
     async def create(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        from app.db.master_service_catalog import resolve_master_category
-
         name = str(payload.get("name") or "New Service").strip()
-        raw_cat = str(payload.get("categoryId") or payload.get("category") or "c1").strip()
-        cat_meta = resolve_master_category(raw_cat)
-        cat_id = payload.get("categoryId") or (cat_meta["id"] if cat_meta else raw_cat or "c1")
-        cat_name = payload.get("category") or (cat_meta["title"] if cat_meta else "Wash & Fold")
+        raw_cat = str(payload.get("categoryId") or payload.get("category") or "").strip()
+        cats = await category_repository.list()
+        matched_cat = next(
+            (
+                c
+                for c in cats
+                if str(c.get("_id") or c.get("id") or "").lower() == raw_cat.lower()
+                or str(c.get("name") or c.get("title") or "").strip().lower() == raw_cat.lower()
+            ),
+            None,
+        )
+        cat_id = payload.get("categoryId") or (str(matched_cat.get("_id") or matched_cat.get("id")) if matched_cat else raw_cat or "general")
+        cat_name = payload.get("category") or (str(matched_cat.get("name") or matched_cat.get("title")) if matched_cat else "General")
         turnaround_hours = _parse_sla_hours(payload.get("turnaroundHours") or payload.get("sla"), 24)
         base_price = float(payload.get("price") or 0)
         express_price = float(payload.get("expressPrice") or round(base_price * 1.4)) if base_price > 0 else 0.0
-        raw_icon = str(payload.get("icon") or (cat_meta.get("icon") if cat_meta else "layers") or "layers")
+        raw_icon = str(payload.get("icon") or (matched_cat.get("icon") if matched_cat else "layers") or "layers")
         if raw_icon.lower() == "sparkles":
             raw_icon = "layers"
         sid = new_id("s")
@@ -6048,7 +6049,7 @@ class AdminServiceRepository:
             "unit": payload.get("unit") or "pc",
             "price": base_price,
             "expressPrice": express_price,
-            "image": payload.get("image") or (cat_meta.get("image") if cat_meta else ""),
+            "image": payload.get("image") or (matched_cat.get("image") if matched_cat else ""),
             "icon": raw_icon,
             "description": payload.get("description") or f"Professional {name} with doorstep pickup & delivery.",
             "status": payload.get("status") or "Active",
@@ -6067,16 +6068,7 @@ class AdminServiceRepository:
         return doc
 
     async def find(self, service_id: str) -> Optional[Dict[str, Any]]:
-        doc = await database.find_one(self.collection, {"_id": service_id}) or await database.find_one(self.collection, {"id": service_id})
-        if not doc:
-            from app.db.master_service_catalog import resolve_master_service
-
-            master = resolve_master_service(service_id)
-            if master:
-                deleted = await self._deleted_keys()
-                if str(master["id"]).lower() not in deleted and master["name"].lower() not in deleted:
-                    return master
-        return doc
+        return await database.find_one(self.collection, {"_id": service_id}) or await database.find_one(self.collection, {"id": service_id})
 
     async def update(self, service_id: str, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         existing = await self.find(service_id)
@@ -6272,40 +6264,36 @@ class AdminServiceRepository:
                 if k:
                     deleted_keys.add(str(k).strip().lower())
 
-        master_services = list(master_services or [])
-        if not master_services and not deleted_keys:
-            seed_flag = await database.find_one("admin_catalog_meta", {"_id": "master_seed_v2"})
-            if not seed_flag:
-                from app.db.master_service_catalog import MASTER_SERVICES
-
-                master_services = list(MASTER_SERVICES)
-
         master_services = [
-            s for s in master_services
+            s for s in (master_services or [])
             if str(s.get("_id") or s.get("id") or "").lower() not in deleted_keys
             and str(s.get("name") or "").strip().lower() not in deleted_keys
         ]
-        if not categories:
-            from app.db.master_service_catalog import MASTER_CATEGORIES
+        categories = list(categories or [])
 
-            categories = list(MASTER_CATEGORIES)
-
-        cat_map = {str(c.get("_id") or c.get("id")): (c.get("name") or c.get("title") or "Laundry") for c in categories}
+        cat_map = {str(c.get("_id") or c.get("id")): (c.get("name") or c.get("title") or "General") for c in categories}
         partners_map = {str(p.get("_id") or p.get("id") or p.get("partnerId")): p for p in (partners or [])}
 
-        # Group real orders by service name / item name
+        # Group real orders by service name / item name / item serviceId
         orders_by_service: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
         for o in orders:
-            matched_names: set[str] = set()
+            matched_keys: set[str] = set()
             s_label = o.get("serviceLabel") or (o.get("service") if isinstance(o.get("service"), str) else (o.get("service") or {}).get("name"))
             if s_label:
-                matched_names.add(str(s_label).strip().lower())
+                matched_keys.add(str(s_label).strip().lower())
             for item in (o.get("items") or []):
-                iname = item.get("name") or item.get("service") or item.get("serviceName")
-                if iname:
-                    matched_names.add(str(iname).strip().lower())
-            for mn in matched_names:
-                orders_by_service[mn].append(o)
+                for cand in (
+                    item.get("name"),
+                    item.get("service"),
+                    item.get("serviceName"),
+                    item.get("masterServiceId"),
+                    item.get("serviceId"),
+                    item.get("partnerServiceId"),
+                ):
+                    if cand:
+                        matched_keys.add(str(cand).strip().lower())
+            for mk in matched_keys:
+                orders_by_service[mk].append(o)
 
         # Map riders
         riders_by_key: Dict[str, Dict[str, Any]] = {}
@@ -6345,7 +6333,13 @@ class AdminServiceRepository:
             s_cat_id = srv.get("categoryId", "cat-1")
             s_cat_name = srv.get("category") or cat_map.get(s_cat_id, "Laundry")
 
-            s_ords = orders_by_service.get(s_name.lower(), [])
+            s_ords_seen: set[str] = set()
+            s_ords: List[Dict[str, Any]] = []
+            for o in (orders_by_service.get(s_id.lower(), []) + orders_by_service.get(s_name.lower(), [])):
+                oid = str(o.get("_id") or o.get("id") or id(o))
+                if oid not in s_ords_seen:
+                    s_ords_seen.add(oid)
+                    s_ords.append(o)
 
             completed = [o for o in s_ords if o.get("status") == "delivered"]
             active_ords = [o for o in s_ords if o.get("status") in ("placed", "pending_partner_acceptance", "partner_accepted", "rider_searching", "rider_assigned", "picked_up", "processing", "ready", "out_for_delivery")]
@@ -6522,22 +6516,79 @@ class AdminServiceRepository:
 
     async def dashboard_stats(self) -> Dict[str, Any]:
         intel = await self.get_intelligence()
-        orders = await database.find_many("customer_orders")
-        partners = await database.find_many("partner_profiles")
+        orders = await database.find_many("customer_orders") or []
+        partners = await database.find_many("partner_profiles") or []
+        categories = await category_repository.list()
+        partner_services = await database.find_many("partner_services") or []
 
         total_services = len(intel)
         active_services = sum(1 for s in intel if s.get("status") == "Active")
         inactive_services = total_services - active_services
-        categories_count = len(set(s.get("category") for s in intel))
-        total_revenue = sum(s["financials"]["grossRevenue"] for s in intel)
-        total_orders = sum(s["financials"]["totalOrders"] for s in intel)
+        categories_count = len(categories)
+
+        # Aggregate GMV & total orders directly from ALL real Supabase orders
+        delivered_orders = [o for o in orders if o.get("status") == "delivered"]
+        total_revenue = round(
+            sum(float((o.get("totals") or {}).get("grandTotal", 0)) for o in delivered_orders),
+            2,
+        )
+        total_orders = len(orders)
+
+        # Compute top grossing & top volume service directly from live orders when available
+        svc_rev_map: Dict[str, float] = defaultdict(float)
+        svc_cnt_map: Dict[str, int] = defaultdict(int)
+        for o in orders:
+            label = str(
+                o.get("serviceLabel")
+                or (o.get("service") if isinstance(o.get("service"), str) else (o.get("service") or {}).get("name"))
+                or ""
+            ).strip()
+            if not label and o.get("items"):
+                label = str((o.get("items") or [{}])[0].get("name") or "").strip()
+            if label:
+                svc_cnt_map[label] += 1
+                if o.get("status") == "delivered":
+                    svc_rev_map[label] += float((o.get("totals") or {}).get("grandTotal", 0))
+
         top_service = max(intel, key=lambda s: s["financials"]["grossRevenue"]) if intel else None
         top_order_service = max(intel, key=lambda s: s["financials"]["totalOrders"]) if intel else None
 
+        top_grossing_name = (
+            top_service.get("name")
+            if (top_service and top_service["financials"]["grossRevenue"] > 0)
+            else (max(svc_rev_map.items(), key=lambda x: x[1])[0] if svc_rev_map else "—")
+        )
+        top_grossing_rev = (
+            top_service["financials"]["grossRevenue"]
+            if (top_service and top_service["financials"]["grossRevenue"] > 0)
+            else (max(svc_rev_map.values()) if svc_rev_map else 0.0)
+        )
+        top_vol_name = (
+            top_order_service.get("name")
+            if (top_order_service and top_order_service["financials"]["totalOrders"] > 0)
+            else (max(svc_cnt_map.items(), key=lambda x: x[1])[0] if svc_cnt_map else "—")
+        )
+        top_vol_count = (
+            top_order_service["financials"]["totalOrders"]
+            if (top_order_service and top_order_service["financials"]["totalOrders"] > 0)
+            else (max(svc_cnt_map.values()) if svc_cnt_map else 0)
+        )
+
+        # Real rider count & real partner adoption percentage
         all_riders_set = set()
-        for s in intel:
-            for r in s.get("assignedRiders", []):
-                all_riders_set.add(r.get("riderId"))
+        for o in orders:
+            r_id = (o.get("rider") or {}).get("id") or o.get("riderId") or o.get("rider_id")
+            if r_id:
+                all_riders_set.add(str(r_id))
+
+        total_partners = len(partners)
+        ps_partner_ids = {str(ps.get("partnerId")) for ps in partner_services if ps.get("partnerId") and ps.get("enabled", True) is not False}
+        if intel:
+            average_adoption = round(sum(float(s.get("partnerAdoptionRate") or 0) for s in intel) / len(intel), 1)
+        elif total_partners > 0:
+            average_adoption = round((len(ps_partner_ids) / total_partners) * 100, 1)
+        else:
+            average_adoption = 0.0
 
         # Area-Wise Service Analytics (100% real data — zero synthetic fallback cities)
         area_orders: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
@@ -6554,7 +6605,7 @@ class AdminServiceRepository:
             city_srv_counts: Dict[str, int] = defaultdict(int)
             city_srv_rev: Dict[str, float] = defaultdict(float)
             for o in c_ords:
-                s_name = o.get("serviceLabel") or (o.get("service") if isinstance(o.get("service"), str) else (o.get("service") or {}).get("name")) or "Wash & Fold"
+                s_name = o.get("serviceLabel") or (o.get("service") if isinstance(o.get("service"), str) else (o.get("service") or {}).get("name")) or "—"
                 city_srv_counts[s_name] += 1
                 if o.get("status") == "delivered":
                     city_srv_rev[s_name] += float((o.get("totals") or {}).get("grandTotal", 0))
@@ -6579,7 +6630,12 @@ class AdminServiceRepository:
         cat_rev_totals: Dict[str, float] = defaultdict(float)
         for s in intel:
             cat_rev_totals[str(s.get("category") or "Other")] += float((s.get("financials") or {}).get("grossRevenue") or 0)
-        top_cat = max(cat_rev_totals.items(), key=lambda kv: kv[1]) if cat_rev_totals else ("Wash & Fold", 0.0)
+        if any(v > 0 for v in cat_rev_totals.values()):
+            top_cat = max(cat_rev_totals.items(), key=lambda kv: kv[1])
+        elif svc_rev_map:
+            top_cat = max(svc_rev_map.items(), key=lambda kv: kv[1])
+        else:
+            top_cat = ("—", 0.0)
 
         return {
             "totalServices": total_services,
@@ -6588,14 +6644,15 @@ class AdminServiceRepository:
             "totalCategories": categories_count,
             "totalServiceRevenue": total_revenue,
             "totalOrdersDelivered": total_orders,
-            "topGrossingService": top_service.get("name") if top_service else "—",
-            "topGrossingRevenue": top_service["financials"]["grossRevenue"] if top_service else 0.0,
-            "topOrderService": top_order_service.get("name") if top_order_service else "—",
-            "topOrderServiceOrders": top_order_service["financials"]["totalOrders"] if top_order_service else 0,
+            "topGrossingService": top_grossing_name,
+            "topGrossingRevenue": round(top_grossing_rev, 2),
+            "topOrderService": top_vol_name,
+            "topOrderServiceOrders": top_vol_count,
             "topCategory": top_cat[0],
             "topCategoryRevenue": round(top_cat[1], 2),
+            "averageAdoptionRate": average_adoption,
             "activeRidersDispatching": len(all_riders_set),
-            "activePartnerStores": len(partners or []),
+            "activePartnerStores": total_partners,
             "areaWiseStats": area_stats,
         }
 
@@ -8528,25 +8585,7 @@ class CategoryRepository:
     collection = "admin_categories"
 
     async def list(self) -> List[Dict[str, Any]]:
-        rows = await database.find_sorted(self.collection, sort=[("sortOrder", 1), ("_id", 1)]) or []
-        if not rows:
-            from app.db.master_service_catalog import MASTER_CATEGORIES
-
-            rows = [
-                {
-                    "_id": c["id"],
-                    "id": c["id"],
-                    "name": c["title"],
-                    "title": c["title"],
-                    "slug": c["slug"],
-                    "description": c["description"],
-                    "icon": c["icon"],
-                    "status": "Active",
-                    "sortOrder": c["sortOrder"],
-                }
-                for c in MASTER_CATEGORIES
-            ]
-        return rows
+        return await database.find_sorted(self.collection, sort=[("sortOrder", 1), ("_id", 1)]) or []
 
     async def find(self, category_id: str) -> Optional[Dict[str, Any]]:
         return await database.find_one(self.collection, {"_id": category_id}) or await database.find_one(self.collection, {"id": category_id})
@@ -9002,48 +9041,9 @@ analytics_repository = AnalyticsRepository()
 
 _SEED_CITIES: List[Dict[str, Any]] = []
 
-_SEED_CATEGORIES = [
-    {"_id": "cat-1", "name": "Wash & Fold", "description": "Everyday laundry washed, dried & neatly folded by weight.", "icon": "WashingMachine", "status": "Active"},
-    {"_id": "cat-2", "name": "Steam Iron", "description": "Crisp wrinkle-free hanger finish and steam pressing.", "icon": "Flame", "status": "Active"},
-    {"_id": "cat-3", "name": "Dry Clean", "description": "Eco-friendly solvent stain removal and formal wear care.", "icon": "Shirt", "status": "Active"},
-    {"_id": "cat-4", "name": "Premium Saree & Silk", "description": "Delicate pure silk, roll polish, bridal lehenga and zari care.", "icon": "Crown", "status": "Active"},
-    {"_id": "cat-5", "name": "Shoes & Footwear Spa", "description": "Deep foam scrubbing, deodorizing, sole whitening and leather mirror shine.", "icon": "Footprints", "status": "Active"},
-    {"_id": "cat-6", "name": "Blankets & Home Care", "description": "Winter quilts, rajai, curtains, bedding and carpet deep shampoo.", "icon": "Bed", "status": "Active"},
-    {"_id": "cat-7", "name": "Bag & Leather Cleaning", "description": "Leather jackets, coats, luxury handbags and purse spa.", "icon": "Briefcase", "status": "Active"},
-]
+_SEED_CATEGORIES: List[Dict[str, Any]] = []
 
-_SEED_SERVICES = [
-    # Wash & Fold
-    {"_id": "s1", "name": "Wash & Fold (Per Kg)", "categoryId": "cat-1", "category": "Wash & Fold", "unit": "kg", "price": 79, "turnaroundHours": 24, "image": "https://images.unsplash.com/photo-1517677208171-0bc6725a3e60?auto=format&fit=crop&w=300&q=80", "description": "Daily wear clothes washed, dried & neatly folded.", "status": "Active", "popular": True, "minQuantity": 1, "expressAvailable": True},
-    {"_id": "s2", "name": "Wash & Steam Iron (Per Kg)", "categoryId": "cat-1", "category": "Wash & Fold", "unit": "kg", "price": 99, "turnaroundHours": 24, "image": "https://images.unsplash.com/photo-1489274495757-95c7c837b101?auto=format&fit=crop&w=300&q=80", "description": "Wash with fabric conditioner & professional steam ironing.", "status": "Active", "popular": True, "minQuantity": 1, "expressAvailable": True},
-    {"_id": "s3", "name": "Bed Sheet Wash & Fold", "categoryId": "cat-1", "category": "Wash & Fold", "unit": "pc", "price": 59, "turnaroundHours": 24, "image": "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=300&q=80", "description": "Hygienic warm water sanitization and neat folding.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    # Steam Iron
-    {"_id": "s4", "name": "Shirt Steam Iron", "categoryId": "cat-2", "category": "Steam Iron", "unit": "pc", "price": 15, "turnaroundHours": 12, "image": "https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=300&q=80", "description": "Crisp wrinkle-free hanger finish for formal and casual shirts.", "status": "Active", "popular": True, "minQuantity": 1, "expressAvailable": True},
-    {"_id": "s5", "name": "T-Shirt Steam Iron", "categoryId": "cat-2", "category": "Steam Iron", "unit": "pc", "price": 12, "turnaroundHours": 12, "image": "https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=300&q=80", "description": "Gentle temperature-controlled steam press for cotton and polo tees.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": True},
-    {"_id": "s6", "name": "Trouser / Jeans Steam Iron", "categoryId": "cat-2", "category": "Steam Iron", "unit": "pc", "price": 15, "turnaroundHours": 12, "image": "https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?auto=format&fit=crop&w=300&q=80", "description": "Sharp razor creases and flat line press for pants and denim.", "status": "Active", "popular": True, "minQuantity": 1, "expressAvailable": True},
-    {"_id": "s7", "name": "Kurta / Pyjama Steam Iron", "categoryId": "cat-2", "category": "Steam Iron", "unit": "pc", "price": 25, "turnaroundHours": 12, "image": "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=300&q=80", "description": "Traditional ethnic wear wrinkle-free steam pressing.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s8", "name": "Blazer / Coat Steam Iron", "categoryId": "cat-2", "category": "Steam Iron", "unit": "pc", "price": 69, "turnaroundHours": 12, "image": "https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=300&q=80", "description": "Form-retaining 3D vertical steam pressing for coats.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s9", "name": "Saree Steam Press", "categoryId": "cat-2", "category": "Steam Iron", "unit": "pc", "price": 59, "turnaroundHours": 12, "image": "https://images.unsplash.com/photo-1610030469668-935cb1778912?auto=format&fit=crop&w=300&q=80", "description": "Delicate temperature steam finish with roller packaging.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    # Dry Clean
-    {"_id": "s10", "name": "Shirt Dry Clean", "categoryId": "cat-3", "category": "Dry Clean", "unit": "pc", "price": 79, "turnaroundHours": 36, "image": "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=300&q=80", "description": "Eco-friendly solvent stain removal and crisp collar finish.", "status": "Active", "popular": True, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s11", "name": "Trouser / Jeans Dry Clean", "categoryId": "cat-3", "category": "Dry Clean", "unit": "pc", "price": 79, "turnaroundHours": 36, "image": "https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&w=300&q=80", "description": "Deep solvent cleaning, spot treatment and sharp creasing.", "status": "Active", "popular": True, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s12", "name": "2-Piece Suit Dry Clean", "categoryId": "cat-3", "category": "Dry Clean", "unit": "set", "price": 249, "turnaroundHours": 48, "image": "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=300&q=80", "description": "Blazer + Trouser tailored luxury solvent care and hanger pack.", "status": "Active", "popular": True, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s13", "name": "3-Piece Suit Dry Clean", "categoryId": "cat-3", "category": "Dry Clean", "unit": "set", "price": 349, "turnaroundHours": 48, "image": "https://images.unsplash.com/photo-1593030761757-71fae45fa0e7?auto=format&fit=crop&w=300&q=80", "description": "Jacket + Waistcoat + Trouser complete executive dry clean.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s14", "name": "Winter Jacket / Bomber Dry Clean", "categoryId": "cat-3", "category": "Dry Clean", "unit": "pc", "price": 199, "turnaroundHours": 48, "image": "https://images.unsplash.com/photo-1544022613-e87ca75a784a?auto=format&fit=crop&w=300&q=80", "description": "Padded and down jacket deep soil and grime extraction.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    # Premium Saree & Silk
-    {"_id": "s15", "name": "Silk Saree Dry Clean & Roll Polish", "categoryId": "cat-4", "category": "Premium Saree & Silk", "unit": "pc", "price": 249, "turnaroundHours": 48, "image": "https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=300&q=80", "description": "Delicate pure silk wash, stain removal and roll polish finish.", "status": "Active", "popular": True, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s16", "name": "Heavy Zari / Bridal Lehenga Spa", "categoryId": "cat-4", "category": "Premium Saree & Silk", "unit": "pc", "price": 499, "turnaroundHours": 72, "image": "https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=300&q=80", "description": "Delicate stone and zari embroidery protection with hand finishing.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    # Shoes & Footwear Spa
-    {"_id": "s17", "name": "Sneakers & Sports Shoes Deep Clean", "categoryId": "cat-5", "category": "Shoes & Footwear Spa", "unit": "pair", "price": 249, "turnaroundHours": 48, "image": "https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=300&q=80", "description": "Deep sonic foam scrubbing, deodorizing and sole whitening.", "status": "Active", "popular": True, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s18", "name": "Leather Shoes Cleaning & Polish", "categoryId": "cat-5", "category": "Shoes & Footwear Spa", "unit": "pair", "price": 299, "turnaroundHours": 48, "image": "https://images.unsplash.com/photo-1533867617858-e7b97e060509?auto=format&fit=crop&w=300&q=80", "description": "Wax buffing, leather cream nourishment and mirror shine.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    # Blankets & Home Care
-    {"_id": "s19", "name": "Single Blanket / Quilt Wash", "categoryId": "cat-6", "category": "Blankets & Home Care", "unit": "pc", "price": 249, "turnaroundHours": 48, "image": "https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?auto=format&fit=crop&w=300&q=80", "description": "Winter comforter sanitized, washed & sun fluff-dried.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s20", "name": "Double Blanket / Heavy Rajai Wash", "categoryId": "cat-6", "category": "Blankets & Home Care", "unit": "pc", "price": 349, "turnaroundHours": 48, "image": "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=300&q=80", "description": "Heavy double winter quilt deep allergen extraction.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s21", "name": "Curtain Cleaning (Per Panel)", "categoryId": "cat-6", "category": "Blankets & Home Care", "unit": "pc", "price": 199, "turnaroundHours": 36, "image": "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=300&q=80", "description": "Dust-free steam extraction and anti-shrink washing.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    # Bag & Leather Cleaning
-    {"_id": "s22", "name": "Leather Jacket & Coat Spa", "categoryId": "cat-7", "category": "Bag & Leather Cleaning", "unit": "pc", "price": 499, "turnaroundHours": 72, "image": "https://images.unsplash.com/photo-1544022613-e87ca75a784a?auto=format&fit=crop&w=300&q=80", "description": "Deep conditioning, stain removal and leather nourishment.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-    {"_id": "s23", "name": "Luxury Handbag & Purse Spa", "categoryId": "cat-7", "category": "Bag & Leather Cleaning", "unit": "pc", "price": 399, "turnaroundHours": 48, "image": "https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=300&q=80", "description": "Interior sanitization, strap conditioning and hardware polish.", "status": "Active", "popular": False, "minQuantity": 1, "expressAvailable": False},
-]
+_SEED_SERVICES: List[Dict[str, Any]] = []
 
 _SEED_SETTINGS = [
     {"_id": "platform", "defaultCity": "", "defaultCommission": "18%", "supportEmail": "support@quickpress.app", "supportPhone": "+91 90000 90000"}

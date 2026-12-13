@@ -43,9 +43,9 @@ BANNERS: List[Dict[str, Any]] = [
     },
 ]
 
-CATEGORIES: List[Dict[str, Any]] = MASTER_CATEGORIES
+CATEGORIES: List[Dict[str, Any]] = []
 
-SERVICES: List[Dict[str, Any]] = MASTER_SERVICES
+SERVICES: List[Dict[str, Any]] = []
 
 OFFERS: List[Dict[str, Any]] = [
     {"_id": "o1", "code": "CASH50", "title": "₹50 Cashback", "description": "On orders above ₹499 paid via wallet", "kind": "cashback", "discountLabel": "₹50 back", "expiresAt": None, "banner": None},

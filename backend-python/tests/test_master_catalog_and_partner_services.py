@@ -1,4 +1,4 @@
-"""Verify complete category-wise Master Service Catalog & Partner onboarding -> profile/storefront sync."""
+"""Verify 100% DB-driven Service Catalog (Zero Hardcoded Seeds) & Partner -> Storefront sync."""
 
 from __future__ import annotations
 
@@ -8,46 +8,40 @@ import pytest
 
 from app.api.public import get_public_services, get_public_services_by_category
 from app.db.catalog_repositories import CatalogRepository
-from app.db.master_service_catalog import (
-    MASTER_CATEGORIES,
-    MASTER_SERVICES,
-    get_grouped_master_catalog,
-    resolve_master_service,
-)
+from app.db.master_service_catalog import MASTER_CATEGORIES, MASTER_SERVICES, get_grouped_master_catalog
 
 
-def test_master_catalog_covers_all_9_categories_without_empty_groups():
+def test_zero_hardcoded_master_categories_or_services():
+    assert MASTER_CATEGORIES == []
+    assert MASTER_SERVICES == []
     grouped = get_grouped_master_catalog()
-    assert grouped["totalCategories"] == 9
-    assert grouped["totalServices"] == len(MASTER_SERVICES)
-    assert grouped["totalServices"] >= 50
-
-    seen_ids = set()
-    for cat in grouped["categories"]:
-        assert cat["count"] >= 3, f"Category {cat['title']} should have at least 3 services"
-        for s in cat["services"]:
-            assert s["id"] not in seen_ids
-            seen_ids.add(s["id"])
-            assert s["categoryId"] == cat["id"]
-            assert s["category"] == cat["slug"]
-            assert s["price"] > 0
-
-    # Resolver matches both exact names and IDs
-    assert resolve_master_service("Leather Jacket & Coat Conditioning Spa")["categoryId"] == "c9"
-    assert resolve_master_service("s-curt-door")["category"] == "curtain-care"
+    assert grouped["totalCategories"] == 0
+    assert grouped["totalServices"] == 0
 
 
 @pytest.mark.asyncio
-async def test_public_services_category_api_returns_all_categories():
+async def test_public_services_category_api_returns_only_real_db_rows():
+    # Empty DB -> strictly 0 categories & 0 services (no fake fallbacks)
     with patch("app.api.public.database.find_many", AsyncMock(return_value=[])):
-        cat_payload = await get_public_services_by_category()
-        assert cat_payload["ok"] is True
-        assert cat_payload["totalCategories"] == 9
-        assert len(cat_payload["categories"]) == 9
-        assert cat_payload["totalServices"] == len(MASTER_SERVICES)
+        empty_payload = await get_public_services_by_category()
+        assert empty_payload["ok"] is True
+        assert empty_payload["totalCategories"] == 0
+        assert empty_payload["totalServices"] == 0
+        assert await get_public_services() == []
 
-        flat_list = await get_public_services()
-        assert len(flat_list) == len(MASTER_SERVICES)
+    # Admin-created category & service appear cleanly
+    async def _fake_find_many(coll, query=None):
+        if coll == "admin_categories":
+            return [{"_id": "cat-real-1", "name": "Wash & Fold", "slug": "wash", "status": "Active", "sortOrder": 1}]
+        if coll == "admin_services":
+            return [{"_id": "svc-real-1", "name": "Wash & Fold", "categoryId": "cat-real-1", "price": 60, "unit": "kg", "turnaroundHours": 24, "status": "Active"}]
+        return []
+
+    with patch("app.api.public.database.find_many", AsyncMock(side_effect=_fake_find_many)):
+        cat_payload = await get_public_services_by_category()
+        assert cat_payload["totalCategories"] == 1
+        assert cat_payload["totalServices"] == 1
+        assert cat_payload["categories"][0]["services"][0]["name"] == "Wash & Fold"
 
 
 @pytest.mark.asyncio
@@ -58,10 +52,10 @@ async def test_customer_storefront_shows_only_partner_selected_services_with_cus
         {
             "_id": "svc-1",
             "partnerId": "PRT-TEST-99",
-            "name": "Leather Jacket & Coat Conditioning Spa",
+            "name": "Leather Jacket Care",
             "category": "leather-care",
-            "categoryId": "c9",
-            "price": 555,  # custom partner price overriding master ₹499
+            "categoryId": "cat-leather",
+            "price": 555,
             "unit": "pc",
             "turnaroundHours": 72,
             "isActive": True,
@@ -71,9 +65,9 @@ async def test_customer_storefront_shows_only_partner_selected_services_with_cus
         {
             "_id": "svc-2",
             "partnerId": "PRT-TEST-99",
-            "name": "Sneakers & Sports Shoes Deep Clean",
+            "name": "Shoe Care",
             "category": "shoe-care",
-            "categoryId": "c5",
+            "categoryId": "cat-shoe",
             "price": 199,
             "unit": "pair",
             "turnaroundHours": 48,
@@ -90,10 +84,8 @@ async def test_customer_storefront_shows_only_partner_selected_services_with_cus
         result = await repo.partner_services("PRT-TEST-99")
         assert result is not None
         assert len(result) == 2
-        assert result[0].name == "Leather Jacket & Coat Conditioning Spa"
+        assert result[0].name == "Leather Jacket Care"
         assert result[0].basePrice == 555
-        assert result[0].category == "leather-care"
-        assert result[0].categoryId == "c9"
         assert result[1].basePrice == 199
 
 
@@ -104,5 +96,3 @@ def test_partner_catalog_route_path_registered():
     authed_paths = {route.path for route in router.routes}
     assert "/partner/catalog" in public_paths
     assert "/partner/catalog" in authed_paths
-
-

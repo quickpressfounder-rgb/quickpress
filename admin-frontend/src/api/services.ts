@@ -155,6 +155,7 @@ export type ServiceStats = {
   topOrderServiceOrders?: number;
   topCategory?: string;
   topCategoryRevenue?: number;
+  averageAdoptionRate?: number;
   activeRidersDispatching: number;
   activePartnerStores: number;
   areaWiseStats?: AreaWiseServiceStat[];

@@ -72,7 +72,6 @@ import { adminHead } from "../lib/head";
 import { requireAdminSession } from "../lib/require-admin-session";
 import { CategoryManagementGrid, CategoryTrackerStrip } from "./-category-tracker-panel";
 import { Service360Workspace } from "./-service-360-workspace";
-import { ServiceArchitectureDiagram } from "./-service-architecture-diagram";
 import {
   CreateOrEditCategoryDialog,
   CreateServiceDialog,
@@ -267,7 +266,7 @@ export function ServicesPage() {
       totalOrders: stats?.totalOrdersDelivered ?? totalOrds,
       topCategory: stats?.topCategory || topCategoryRow?.name || "—",
       topCategoryRevenue: stats?.topCategoryRevenue ?? topCategoryRow?.grossRevenue ?? 0,
-      averageAdoption: avgAdoption,
+      averageAdoption: Math.round(stats?.averageAdoptionRate ?? avgAdoption),
       activeStores: stats?.activePartnerStores ?? allPartners.length,
       areaWiseStats: stats?.areaWiseStats ?? [],
     };
@@ -485,18 +484,7 @@ export function ServicesPage() {
           />
         </div>
 
-        {/* 2. INTERACTIVE CATALOG ARCHITECTURE DIAGRAM */}
-        <ServiceArchitectureDiagram
-          categoriesCount={categoryIntelligence.length || allCategories.length}
-          servicesCount={allIntelligence.length}
-          activeServicesCount={metrics.activeServices}
-          partnerRatesCount={allPartnerServices.length}
-          activePartnersCount={metrics.activeStores}
-          pendingApprovalsCount={serviceApprovals.length}
-          onJumpTab={(tab) => setActiveTab(tab)}
-        />
-
-        {/* 3. AREA-WISE REAL SALES & DEMAND */}
+        {/* 2. AREA-WISE REAL SALES & DEMAND */}
         <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-[0_4px_20px_rgba(0,0,0,0.03)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
