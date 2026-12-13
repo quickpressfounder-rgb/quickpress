@@ -1465,6 +1465,20 @@ class Smart2RideEngine:
                 {"$set": {"status": "accepted", "updatedAt": now}},
             )
 
+            # Notify all competing pending wave captains via FCM to stop background alarm/overlay immediately
+            competing_docs = await asyncio.gather(
+                database.find_many(RIDE_ASSIGNMENTS_COLLECTION, {"rideId": ride_id, "riderId": {"$ne": rider_id}, "status": "pending"}),
+                database.find_many("rider_offers", {"rideId": ride_id, "riderId": {"$ne": rider_id}, "status": "pending"}),
+                return_exceptions=True,
+            )
+            competing_rider_ids = list({
+                str(doc.get("riderId"))
+                for batch in competing_docs
+                if isinstance(batch, list)
+                for doc in batch
+                if doc.get("riderId") and str(doc.get("riderId")) != str(rider_id)
+            })
+
             # Mark all other competing pending offers as claimed_by_other across both collections
             await asyncio.gather(
                 database.collection(RIDE_ASSIGNMENTS_COLLECTION).update_many(
@@ -1479,6 +1493,27 @@ class Smart2RideEngine:
             )
 
             order_id = ride.get("orderId")
+            if competing_rider_ids:
+                try:
+                    from app.core.fcm import send_fcm_push
+                    asyncio.create_task(
+                        send_fcm_push(
+                            competing_rider_ids,
+                            title="",
+                            body="",
+                            data={
+                                "orderId": str(order_id or ""),
+                                "orderCode": str(ride.get("orderCode") or ""),
+                                "rideId": str(ride_id),
+                                "role": "rider",
+                                "kind": "order-stop-ring",
+                                "type": "order.stop_ring",
+                            },
+                            role="rider",
+                        )
+                    )
+                except Exception:
+                    pass
             if ride.get("rideType") == "handover_delivery":
                 target_status = lifecycle.HANDOVER_RIDER_ASSIGNED
             elif ride.get("rideType") == "pickup":

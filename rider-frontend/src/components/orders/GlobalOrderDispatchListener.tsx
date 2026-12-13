@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useRiderContext } from "../../context/RiderContext";
 import { subscribeRiderOffers, subscribeRiderOrders } from "../../lib/rider-socket";
-import { fetchRiderOffers } from "../../api/rider/rider-orders-api";
+import { acceptRiderOrder, fetchRiderOffers } from "../../api/rider/rider-orders-api";
+import { consumePendingOfferAction, stopBackgroundOrderRing } from "../../lib/captain-device-opt";
 import {
   playTripAssignedBell,
   playOrderAlertSound,
@@ -540,7 +541,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
       }
     });
 
-    // 3. Initial check
+    // 3. Initial check + Native Lockscreen Accept / View Intent Handling
     fetchRiderOffers()
       .then((offers) => {
         if (Array.isArray(offers) && offers.length > 0) {
@@ -549,6 +550,70 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         }
       })
       .catch(() => { });
+
+    const processNativeOfferAction = async (
+      actionType: "accept_offer" | "view_offer",
+      code: string,
+      offerId: string
+    ) => {
+      stopOrderAlertSound();
+      stopBackgroundOrderRing();
+      try {
+        const offers = await fetchRiderOffers();
+        const match = (Array.isArray(offers) ? offers : []).find(
+          (o: any) =>
+            (code && (o.orderCode === code || o.orderId === code || o.id === code || o.rideId === code)) ||
+            (offerId && (o.offerId === offerId || o.id === offerId))
+        ) || (Array.isArray(offers) && offers.length > 0 ? offers[0] : null);
+
+        if (actionType === "view_offer") {
+          if (match) {
+            handleIncomingOffer(match);
+          } else {
+            void navigate({ to: "/orders" as any }).catch(() => {});
+          }
+          return;
+        }
+
+        const targetAcceptId = String(match?.orderId || match?.id || code || offerId || "").trim();
+        if (!targetAcceptId) return;
+        await acceptRiderOrder(targetAcceptId);
+        if (match) rememberSeenOffer(match);
+        activeFlashOfferRef.current = null;
+        setActiveFlashOffer(null);
+        toast.success(tRef.current("Trip Offer Accepted!"));
+        try {
+          void navigate({ to: "/orders" as any }).catch(() => {
+            window.location.href = "/orders";
+          });
+        } catch {
+          window.location.href = "/orders";
+        }
+      } catch (err: any) {
+        toast.error(err?.message || tRef.current("Could not accept offer — it may have been claimed."));
+      }
+    };
+
+    const handleAcceptOfferEvent = (e: any) => {
+      const code = String(e?.detail?.code || "").trim();
+      const offerId = String(e?.detail?.offerId || "").trim();
+      void processNativeOfferAction("accept_offer", code, offerId);
+    };
+
+    const handleViewOfferEvent = (e: any) => {
+      const code = String(e?.detail?.code || "").trim();
+      const offerId = String(e?.detail?.offerId || "").trim();
+      void processNativeOfferAction("view_offer", code, offerId);
+    };
+
+    (window as any).__qpRiderOrdersReady = true;
+    window.addEventListener("qp:rider:accept_offer", handleAcceptOfferEvent);
+    window.addEventListener("qp:rider:view_offer", handleViewOfferEvent);
+
+    const pendingNative = consumePendingOfferAction();
+    if (pendingNative) {
+      void processNativeOfferAction(pendingNative.action, pendingNative.code, pendingNative.offerId);
+    }
 
     // 4. Visibility-aware fallback polling (Socket.IO handles instant push)
     const pollInterval = setInterval(async () => {
@@ -569,6 +634,9 @@ export const GlobalOrderDispatchListener: React.FC = () => {
     }, 12000);
 
     return () => {
+      (window as any).__qpRiderOrdersReady = false;
+      window.removeEventListener("qp:rider:accept_offer", handleAcceptOfferEvent);
+      window.removeEventListener("qp:rider:view_offer", handleViewOfferEvent);
       unsubscribeOffers();
       unsubscribeOrders();
       clearInterval(pollInterval);

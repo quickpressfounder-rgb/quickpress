@@ -442,6 +442,32 @@ async def dispatch_order_created_notifications(order: Dict[str, Any]) -> None:
         print(f"[Notifications] Error dispatching order created: {e}")
 
 
+async def _push_stop_ring(
+    recipient_id: str,
+    *,
+    role: str,
+    order_id: str,
+    order_code: str,
+) -> None:
+    if not recipient_id:
+        return
+    deep_link = "/orders"
+    await _dispatch_external_pushes(
+        recipient_id,
+        title="",
+        body="",
+        deep_link=deep_link,
+        data={
+            "orderId": str(order_id or ""),
+            "orderCode": str(order_code or ""),
+            "role": role,
+            "kind": "order-stop-ring",
+            "type": "order.stop_ring",
+        },
+        role=role,
+    )
+
+
 async def dispatch_order_transition_notifications(
     order: Dict[str, Any],
     target: str,
@@ -499,22 +525,7 @@ async def dispatch_order_transition_notifications(
         # ---------------- PARTNER_ACCEPTED ----------------
         if target == "partner_accepted":
             if partner_id:
-                tasks.append(
-                    _dispatch_external_pushes(
-                        partner_id,
-                        title="",
-                        body="",
-                        deep_link="/orders",
-                        data={
-                            "orderId": str(order_id or ""),
-                            "orderCode": str(code or ""),
-                            "role": "partner",
-                            "kind": "order-stop-ring",
-                            "type": "order.stop_ring",
-                        },
-                        role="partner",
-                    )
-                )
+                tasks.append(_push_stop_ring(partner_id, role="partner", order_id=order_id, order_code=code))
             if user_id:
                 tasks.append(
                     send_customer_notification(
@@ -883,6 +894,8 @@ async def dispatch_order_transition_notifications(
                         extra_data=cancel_extra,
                     )
                 )
+            elif partner_id:
+                tasks.append(_push_stop_ring(partner_id, role="partner", order_id=order_id, order_code=code))
             # Only ring/notify Captains who had accepted or been assigned to this order
             for target_rid in accepted_rider_ids:
                 tasks.append(

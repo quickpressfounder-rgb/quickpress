@@ -1,12 +1,71 @@
 import { Capacitor } from "@capacitor/core";
 import { apiPostJson } from "./transport";
+import { readSession } from "./session-store";
 
 let isInitialized = false;
+const NATIVE_FCM_TOKEN_KEY = "qp.rider.nativeFcmToken";
+
+function getBridge(): any {
+  if (typeof window === "undefined") return null;
+  return (window as any).QuickPressNativeBridge || (window as any).QuickPressRiderBridge || null;
+}
+
+function getStoredOrBridgeFcmToken(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const bridgeTok = String(getBridge()?.getNativeFcmToken?.() || "").trim();
+    if (bridgeTok) {
+      window.localStorage.setItem(NATIVE_FCM_TOKEN_KEY, bridgeTok);
+      return bridgeTok;
+    }
+  } catch {}
+  try {
+    return String(window.localStorage.getItem(NATIVE_FCM_TOKEN_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+export async function syncRiderFcmTokenWithIdentity(sessionLike?: any): Promise<void> {
+  if (typeof window === "undefined") return;
+  const storedSession = sessionLike || readSession("rider") || readSession();
+  const riderId = String(
+    storedSession?.riderId || storedSession?.account?.linkedId || storedSession?.account?.id || ""
+  ).trim();
+  const userId = String(storedSession?.userId || storedSession?.account?.id || "").trim();
+  const phone = String(storedSession?.phone || storedSession?.account?.phone || "").trim();
+
+  if (!riderId && !userId && !phone) return;
+
+  try {
+    getBridge()?.setRiderIdentity?.(riderId, userId, phone);
+  } catch {}
+
+  const token = getStoredOrBridgeFcmToken();
+  if (!token) return;
+
+  try {
+    const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform() : "android";
+    await apiPostJson("/api/notifications/fcm-token", {
+      token,
+      device: platform,
+      deviceType: platform,
+      role: "rider",
+      ...(riderId ? { riderId } : {}),
+      ...(userId ? { userId } : {}),
+      ...(phone ? { phone } : {}),
+    });
+  } catch (err) {
+    console.debug("[NativePush] Rider identity token sync notice:", err);
+  }
+}
 
 export async function initCapacitorPush(role: "customer" | "partner" | "rider" = "rider"): Promise<void> {
   if (typeof window === "undefined" || !Capacitor.isNativePlatform()) {
     return;
   }
+
+  void syncRiderFcmTokenWithIdentity();
 
   if (isInitialized) {
     return;
@@ -29,20 +88,13 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
     // Register with Apple APNs / Google FCM
     await PushNotifications.register();
 
-    // On registration success, sync device token to FastAPI backend
+    // On registration success, persist & sync device token with authenticated captain identity
     await PushNotifications.addListener("registration", async (token) => {
       console.log(`[NativePush] Rider device token registered (${Capacitor.getPlatform()}):`, token.value);
       try {
-        await apiPostJson("/api/notifications/fcm-token", {
-          token: token.value,
-          device: Capacitor.getPlatform(),
-          deviceType: Capacitor.getPlatform(),
-          role: "rider",
-        });
-        console.log("[NativePush] Rider device token synced to backend successfully.");
-      } catch (err) {
-        console.debug("[NativePush] Backend token sync notice:", err);
-      }
+        window.localStorage.setItem(NATIVE_FCM_TOKEN_KEY, token.value);
+      } catch {}
+      await syncRiderFcmTokenWithIdentity();
     });
 
     // On registration error
@@ -52,9 +104,16 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
 
     // When a notification is received in foreground
     await PushNotifications.addListener("pushNotificationReceived", async (notification) => {
+      const data = (notification?.data || {}) as Record<string, any>;
+      if (data["kind"] === "order-stop-ring" || data["type"] === "order.stop_ring") {
+        try {
+          getBridge()?.stopBackgroundOrderRing?.();
+        } catch {}
+        return;
+      }
       console.log("[NativePush] Notification received in foreground:", notification);
       try {
-        const { playOrderAlertSound } = await import("@/lib/order-alert-sound");
+        const { playOrderAlertSound } = await import("@/lib/captain-audio");
         playOrderAlertSound();
       } catch {}
       try {
@@ -69,9 +128,13 @@ export async function initCapacitorPush(role: "customer" | "partner" | "rider" =
     await PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
       console.log("[NativePush] Notification action performed:", action);
       const data = action.notification.data || {};
-      const targetUrl = data.url || (data.orderId ? `/active-order` : "/");
+      const targetUrl = data.url || (data.orderId ? `/orders` : "/");
       if (typeof window !== "undefined" && targetUrl) {
-        window.location.href = targetUrl;
+        if ((window as any).__qpNavigate) {
+          (window as any).__qpNavigate(targetUrl);
+        } else {
+          window.location.href = targetUrl;
+        }
       }
     });
   } catch (err) {

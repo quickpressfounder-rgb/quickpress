@@ -351,3 +351,50 @@ export function registerGlobalNavigationHook(navigateFn: (route: string) => void
     delete window.__qpNavigate;
   };
 }
+
+export function canUseFullScreenIntent(): boolean {
+  if (typeof window === "undefined") return true;
+  const bridge = getBridge();
+  if (bridge && typeof bridge.canUseFullScreenIntent === "function") {
+    try {
+      return Boolean(bridge.canUseFullScreenIntent());
+    } catch {
+      return true;
+    }
+  }
+  return true;
+}
+
+export function requestFullScreenIntentPermission(): void {
+  if (typeof window === "undefined") return;
+  const bridge = getBridge();
+  if (bridge && typeof bridge.requestFullScreenIntentPermission === "function") {
+    try {
+      bridge.requestFullScreenIntentPermission();
+    } catch {}
+  }
+}
+
+export function consumePendingOfferAction(): {
+  action: "accept_offer" | "view_offer";
+  code: string;
+  offerId: string;
+} | null {
+  if (typeof window === "undefined") return null;
+  const bridge = getBridge();
+  if (bridge && typeof bridge.consumePendingOfferAction === "function") {
+    try {
+      const raw = String(bridge.consumePendingOfferAction() || "").trim();
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed?.action && (parsed?.code || parsed?.offerId)) {
+        return {
+          action: parsed.action === "accept_offer" ? "accept_offer" : "view_offer",
+          code: String(parsed.code || ""),
+          offerId: String(parsed.offerId || ""),
+        };
+      }
+    } catch {}
+  }
+  return null;
+}

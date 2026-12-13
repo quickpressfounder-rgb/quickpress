@@ -1,6 +1,7 @@
 package com.quickpress.partner;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -234,6 +235,33 @@ public class IncomingPartnerOrderActivity extends Activity {
         mainIntent.setFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP
         );
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+                if (km != null && km.isKeyguardLocked()) {
+                    km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                        @Override
+                        public void onDismissSucceeded() {
+                            startActivity(mainIntent);
+                            finish();
+                        }
+
+                        @Override
+                        public void onDismissCancelled() {
+                            startActivity(mainIntent);
+                            finish();
+                        }
+
+                        @Override
+                        public void onDismissError() {
+                            startActivity(mainIntent);
+                            finish();
+                        }
+                    });
+                    return;
+                }
+            } catch (Exception ignored) {}
+        }
         startActivity(mainIntent);
         finish();
     }

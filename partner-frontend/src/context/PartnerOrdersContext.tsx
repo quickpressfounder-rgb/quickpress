@@ -1048,8 +1048,21 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener("qp:partner:accept_order", handleAcceptFromNotification);
     window.addEventListener("qp:partner:view_order", handleViewFromNotification);
+    (window as any).__qpPartnerOrdersReady = true;
+
+    // Consume any pending lockscreen Accept / View action queued before React mounted (cold start)
+    void import("@/lib/merchant-device-opt").then(({ consumePendingOrderAction }) => {
+      const pending = consumePendingOrderAction();
+      if (!pending) return;
+      if (pending.action === "accept_order") {
+        handleAcceptFromNotification({ detail: { code: pending.code } });
+      } else {
+        handleViewFromNotification({ detail: { code: pending.code } });
+      }
+    }).catch(() => {});
 
     return () => {
+      (window as any).__qpPartnerOrdersReady = false;
       window.removeEventListener("qp:partner:accept_order", handleAcceptFromNotification);
       window.removeEventListener("qp:partner:view_order", handleViewFromNotification);
       if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {

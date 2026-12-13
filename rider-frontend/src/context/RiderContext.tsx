@@ -27,6 +27,7 @@ import { apiGetJson } from "@/api/core/transport";
 import { initRiderSocket, subscribeRiderStatus } from "@/lib/rider-socket";
 import { onesignalLogin, onesignalLogout } from "@/api/core/onesignal";
 import { setCaptainOnlineStatus, stopFloatingBubble } from "@/lib/captain-device-opt";
+import { syncRiderFcmTokenWithIdentity } from "@/api/core/native-push";
 
 type RiderContextValue = {
   session: RiderSession | null;
@@ -179,6 +180,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
           if (restored.riderId) {
             void onesignalLogin(restored.riderId);
           }
+          void syncRiderFcmTokenWithIdentity(restored);
         } else {
           // If backend session restore returned null (token expired/invalidated), clear stale React state
           const localSess = readSession("rider") || readSession();
@@ -345,6 +347,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
           },
           "rider"
         );
+        void syncRiderFcmTokenWithIdentity(next);
       }
     },
     [setPhone],

@@ -8266,3 +8266,17 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
 - **Verification:**
   - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `12 passed in 10.87s`.
   - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).
+
+## 2026-12-13 — End-to-End Partner & Rider Locked-Screen / Background Order Alert Integration
+
+- **Summary:**
+  - **Partner App Hardening (`partner-frontend`):**
+    - Fixed Java compile errors in `android/app/src/main/java/com/quickpress/partner/QuickPressFirebaseService.java` (unclosed `startOrderAlarmDirectly` call, duplicate `customerName` arg, duplicate `input` byte array) so `PartnerOrderRingService` (`FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`) launches reliably.
+    - Added `KeyguardManager.requestDismissKeyguard()` on lockscreen action tap in `IncomingPartnerOrderActivity.java` and cold-start pending intent queue (`consumePendingOrderAction()` + `window.__qpPartnerOrdersReady` retry loop) across `MainActivity.java`, `merchant-device-opt.ts`, and `PartnerOrdersContext.tsx`.
+    - Exposed and wired Android 14+ `canUseFullScreenIntent()` / `requestFullScreenIntentPermission()` in `MerchantPermissionsScreen.tsx`.
+  - **Rider App Foreground Ring & Lockscreen Parity (`rider-frontend`):**
+    - Added `RiderOrderRingService.java` (`FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`, WakeLock, looping `USAGE_ALARM`, repeating vibration, `CATEGORY_CALL` `setFullScreenIntent`) and `IncomingRiderOfferActivity.java` (lockscreen trip card with timer, Keyguard unlock, `Mute / Open`, and `Accept Ride`) plus registered them in `android/app/src/main/AndroidManifest.xml` (`showWhenLocked`, `turnScreenOn`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`).
+    - Updated Rider `QuickPressFirebaseService.java`, `MainActivity.java`, `rider-frontend/src/api/core/native-push.ts`, `rider-frontend/src/lib/captain-device-opt.ts`, `rider-frontend/src/context/RiderContext.tsx`, `CaptainPermissionsScreen.tsx`, and `GlobalOrderDispatchListener.tsx` to bind `riderId`/`userId`/`phone` on FCM token sync (`setRiderIdentity`), handle `order.stop_ring`, prompt Android 14+ `canUseFullScreenIntent`, and consume cold-start lockscreen Accept/View actions reliably.
+  - **Backend Stop-Ring Closure (`backend-python`):**
+    - Extracted shared `_push_stop_ring` helper in `app/services/order_notifications.py` (`partner_accepted` & partner-actor `cancelled`), dispatched `order.stop_ring` FCM to competing wave captains on claim in `app/services/smart_2ride_engine.py`, and dispatched `order.stop_ring` to declining captain in `app/services/zomato_dispatch_engine.py`.
+    - Added `test_partner_stop_ring_on_accept_and_partner_cancel` and `test_rider_stop_ring_on_reject` in `tests/test_fcm_notifications.py`.

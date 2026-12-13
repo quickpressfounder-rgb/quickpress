@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import {
   areNotificationsEnabled,
   canDrawOverlays,
+  canUseFullScreenIntent,
   isBackgroundLocationGranted,
   isBatteryOptimizationIgnored,
   isCameraGranted,
@@ -25,6 +26,7 @@ import {
   requestAllCaptainPermissions,
   requestBackgroundLocationPermission,
   requestCameraPermission,
+  requestFullScreenIntentPermission,
   requestIgnoreBatteryOptimization,
   requestOverlayPermission,
   setCaptainPermissionsCompleted,
@@ -47,8 +49,8 @@ export function CaptainPermissionsScreen() {
     // 1. Native bridge / Sync checks
     const bgLoc = isBackgroundLocationGranted() || isLocationGranted();
     const battery = isBatteryOptimizationIgnored();
-    const overlays = canDrawOverlays();
-    const notifs = areNotificationsEnabled();
+    const overlays = canDrawOverlays() && canUseFullScreenIntent();
+    const notifs = areNotificationsEnabled() && canUseFullScreenIntent();
     const cam = isCameraGranted();
 
     setBgLocationGranted(bgLoc);
@@ -304,7 +306,13 @@ export function CaptainPermissionsScreen() {
                   type="button"
                   onClick={() => {
                     triggerHaptic(20);
-                    requestOverlayPermission();
+                    if (!canDrawOverlays()) {
+                      requestOverlayPermission();
+                    } else if (!canUseFullScreenIntent()) {
+                      requestFullScreenIntentPermission();
+                    } else {
+                      requestOverlayPermission();
+                    }
                     setTimeout(refreshPermissions, 1000);
                   }}
                   className="rounded-full bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs px-4 py-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"

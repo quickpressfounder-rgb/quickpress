@@ -140,13 +140,16 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
     }
 
     private boolean isFreshCancel(String cancelledAtIso) {
-        if (cancelledAtIso == null || cancelledAtIso.trim().isEmpty()) return true;
+        if (cancelledAtIso == null || cancelledAtIso.trim().isEmpty())
+            return true;
         try {
             String clean = cancelledAtIso.trim().replaceFirst("(\\.\\d+)?(Z|[+-]\\d\\d:?\\d\\d)$", "");
-            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US);
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",
+                    java.util.Locale.US);
             sdf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
             java.util.Date parsed = sdf.parse(clean);
-            if (parsed == null) return true;
+            if (parsed == null)
+                return true;
             long ageMs = System.currentTimeMillis() - parsed.getTime();
             return ageMs <= 120_000L;
         } catch (Exception e) {
@@ -155,14 +158,16 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
     }
 
     private boolean hasAlertedCancel(String key) {
-        if (key == null || key.isEmpty()) return false;
+        if (key == null || key.isEmpty())
+            return false;
         SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         long exp = prefs.getLong("cancel_alert_" + key, 0L);
         return exp > System.currentTimeMillis();
     }
 
     private void rememberAlertedCancel(String key) {
-        if (key == null || key.isEmpty()) return;
+        if (key == null || key.isEmpty())
+            return;
         SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         prefs.edit().putLong("cancel_alert_" + key, System.currentTimeMillis() + 86_400_000L).apply();
     }
@@ -193,9 +198,12 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 json.put("device", "android");
                 json.put("deviceType", "android");
                 json.put("role", "partner");
-                if (!partnerId.isEmpty()) json.put("partnerId", partnerId);
-                if (!userId.isEmpty()) json.put("userId", userId);
-                if (!phone.isEmpty()) json.put("phone", phone);
+                if (!partnerId.isEmpty())
+                    json.put("partnerId", partnerId);
+                if (!userId.isEmpty())
+                    json.put("userId", userId);
+                if (!phone.isEmpty())
+                    json.put("phone", phone);
 
                 try (OutputStream os = conn.getOutputStream()) {
                     byte[] input = json.toString().getBytes(StandardCharsets.UTF_8);

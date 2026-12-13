@@ -630,6 +630,26 @@ class ZomatoDispatchEngine:
             return_exceptions=True,
         )
 
+        if rider_id:
+            try:
+                from app.core.fcm import send_fcm_push
+                asyncio.create_task(
+                    send_fcm_push(
+                        str(rider_id),
+                        title="",
+                        body="",
+                        data={
+                            "rideId": str(ride_id),
+                            "role": "rider",
+                            "kind": "order-stop-ring",
+                            "type": "order.stop_ring",
+                        },
+                        role="rider",
+                    )
+                )
+            except Exception:
+                pass
+
         if not self.is_dispatch_active(ride_id):
             return False
 

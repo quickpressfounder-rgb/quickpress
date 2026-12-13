@@ -197,3 +197,51 @@ async def test_order_notification_helpers_trigger_push():
         )
         assert r_doc["_id"]
 
+
+@pytest.mark.asyncio
+async def test_partner_stop_ring_on_accept_and_partner_cancel():
+    """Verify order.stop_ring push fires on partner accept and partner-side cancel/reject."""
+    from app.services.order_notifications import dispatch_order_transition_notifications
+
+    sample_order = {
+        "_id": "ord-ring-1",
+        "code": "QP901",
+        "userId": "cust-1",
+        "partner": {"id": "PRT-RING-1", "name": "Ring Hub"},
+        "customer": {"id": "cust-1", "name": "Test Cust"},
+    }
+    sent_payloads: list[dict] = []
+
+    async def _fake_push(recipient_id, **kwargs):
+        sent_payloads.append({"recipient_id": recipient_id, **kwargs})
+        return 1
+
+    with patch("app.core.fcm.send_fcm_push", side_effect=_fake_push):
+        await dispatch_order_transition_notifications(sample_order, "partner_accepted", actor_role="partner")
+        await dispatch_order_transition_notifications(sample_order, "cancelled", actor_role="partner")
+
+    stop_pushes = [
+        p for p in sent_payloads
+        if p.get("recipient_id") == "PRT-RING-1"
+        and (p.get("data") or {}).get("type") == "order.stop_ring"
+    ]
+    assert len(stop_pushes) >= 2
+
+
+@pytest.mark.asyncio
+async def test_rider_stop_ring_on_reject():
+    """Verify declining a wave offer dispatches order.stop_ring push to that rider."""
+    import asyncio
+    from unittest.mock import AsyncMock
+    from app.services.zomato_dispatch_engine import zomato_dispatch_engine
+
+    with patch("app.core.fcm.send_fcm_push", AsyncMock(return_value=1)) as mock_push:
+        await zomato_dispatch_engine.on_rider_rejected("ride-stop-1", "rdr-stop-1")
+        await asyncio.sleep(0.05)
+
+    assert mock_push.called
+    call_kwargs = mock_push.call_args.kwargs
+    assert call_kwargs["role"] == "rider"
+    assert call_kwargs["data"]["type"] == "order.stop_ring"
+    assert call_kwargs["data"]["rideId"] == "ride-stop-1"
+

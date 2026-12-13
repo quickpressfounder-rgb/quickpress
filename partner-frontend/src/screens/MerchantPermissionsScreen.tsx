@@ -18,12 +18,14 @@ import { toast } from "sonner";
 import {
   areNotificationsEnabled,
   canDrawOverlays,
+  canUseFullScreenIntent,
   isBatteryOptimizationIgnored,
   isCameraGranted,
   isLocationGranted,
   openAppSettings,
   openNotificationSettings,
   requestCameraPermission,
+  requestFullScreenIntentPermission,
   requestIgnoreBatteryOptimization,
   requestLocationPermission,
   requestOverlayPermission,
@@ -107,13 +109,17 @@ export function MerchantPermissionsScreen() {
       setBatteryIgnored(true);
       localStorage.setItem(STORAGE_KEYS.battery, "true");
     }
-    if (areNotificationsEnabled()) {
+    if (areNotificationsEnabled() && canUseFullScreenIntent()) {
       setNotificationsAllowed(true);
       localStorage.setItem(STORAGE_KEYS.notifications, "true");
+    } else if (areNotificationsEnabled() && !canUseFullScreenIntent()) {
+      setNotificationsAllowed(false);
     }
-    if (canDrawOverlays()) {
+    if (canDrawOverlays() && canUseFullScreenIntent()) {
       setOverlaysAllowed(true);
       localStorage.setItem(STORAGE_KEYS.overlay, "true");
+    } else if (canDrawOverlays() && !canUseFullScreenIntent()) {
+      setOverlaysAllowed(false);
     }
     if (isLocationGranted()) {
       setLocationAllowed(true);
@@ -178,25 +184,38 @@ export function MerchantPermissionsScreen() {
   };
 
   const handleAllowNotifications = () => {
-    setNotificationsAllowed(true);
-    localStorage.setItem(STORAGE_KEYS.notifications, "true");
-    toast.success(
-      t(
-        "Order siren & push notifications enabled",
-        "Order siren & push notifications enabled"
-      )
-    );
+    const fsiAllowed = canUseFullScreenIntent();
+    if (fsiAllowed) {
+      setNotificationsAllowed(true);
+      localStorage.setItem(STORAGE_KEYS.notifications, "true");
+      toast.success(
+        t(
+          "Order siren & push notifications enabled",
+          "Order siren & push notifications enabled"
+        )
+      );
+    } else {
+      toast.info(t("Allow Full Screen Lockscreen Alerts in settings", "Allow Full Screen Lockscreen Alerts in settings"));
+    }
     try {
       if (typeof window !== "undefined" && "Notification" in window) {
         Notification.requestPermission();
       }
-      openNotificationSettings();
+      if (!fsiAllowed) {
+        requestFullScreenIntentPermission();
+      } else {
+        openNotificationSettings();
+      }
     } catch {}
   };
 
   const handleAllowOverlay = () => {
-    setOverlaysAllowed(true);
-    localStorage.setItem(STORAGE_KEYS.overlay, "true");
+    const drawOk = canDrawOverlays();
+    const fsiOk = canUseFullScreenIntent();
+    if (drawOk && fsiOk) {
+      setOverlaysAllowed(true);
+      localStorage.setItem(STORAGE_KEYS.overlay, "true");
+    }
     toast.success(
       t(
         "Order screen popup overlay enabled",
@@ -204,7 +223,13 @@ export function MerchantPermissionsScreen() {
       )
     );
     try {
-      requestOverlayPermission();
+      if (!drawOk) {
+        requestOverlayPermission();
+      } else if (!fsiOk) {
+        requestFullScreenIntentPermission();
+      } else {
+        requestOverlayPermission();
+      }
     } catch {}
   };
 

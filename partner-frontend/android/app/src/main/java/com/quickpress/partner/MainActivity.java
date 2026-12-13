@@ -51,11 +51,12 @@ public class MainActivity extends BridgeActivity {
     private static MediaPlayer cancelBellPlayer = null;
     private static PowerManager.WakeLock orderAlarmWakeLock = null;
     public static boolean isAlarmRinging = false;
+    private static String pendingOrderAction = null;
+    private static String pendingOrderCode = null;
     private GoogleSignInClient googleSignInClient = null;
     private ActivityResultLauncher<Intent> googleSignInLauncher = null;
 
-    private static final String FALLBACK_WEB_CLIENT_ID =
-        "153431888504-e58kaqdpq7mggegdcnn3181j27a0ssei.apps.googleusercontent.com";
+    private static final String FALLBACK_WEB_CLIENT_ID = "153431888504-e58kaqdpq7mggegdcnn3181j27a0ssei.apps.googleusercontent.com";
 
     private void initNativeGoogleSignIn() {
         try {
@@ -65,55 +66,58 @@ public class MainActivity extends BridgeActivity {
                 clientId = FALLBACK_WEB_CLIENT_ID;
             }
             GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestIdToken(clientId.trim())
-                .requestEmail()
-                .build();
+                    .requestIdToken(clientId.trim())
+                    .requestEmail()
+                    .build();
             googleSignInClient = GoogleSignIn.getClient(this, gso);
             googleSignInLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(),
-                result -> {
-                    try {
-                        Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(result.getData());
-                        GoogleSignInAccount account = task.getResult(ApiException.class);
-                        String idToken = account != null ? account.getIdToken() : null;
-                        if (idToken != null && !idToken.isEmpty()) {
-                            JSONObject detail = new JSONObject();
-                            detail.put("idToken", idToken);
-                            if (account.getEmail() != null) {
-                                detail.put("email", account.getEmail());
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        try {
+                            Task<GoogleSignInAccount> task = GoogleSignIn
+                                    .getSignedInAccountFromIntent(result.getData());
+                            GoogleSignInAccount account = task.getResult(ApiException.class);
+                            String idToken = account != null ? account.getIdToken() : null;
+                            if (idToken != null && !idToken.isEmpty()) {
+                                JSONObject detail = new JSONObject();
+                                detail.put("idToken", idToken);
+                                if (account.getEmail() != null) {
+                                    detail.put("email", account.getEmail());
+                                }
+                                dispatchGoogleAuthEvent(detail);
+                            } else {
+                                JSONObject err = new JSONObject();
+                                err.put("error", "Google Sign-In did not return an ID token.");
+                                dispatchGoogleAuthEvent(err);
                             }
-                            dispatchGoogleAuthEvent(detail);
-                        } else {
+                        } catch (ApiException e) {
                             JSONObject err = new JSONObject();
-                            err.put("error", "Google Sign-In did not return an ID token.");
+                            try {
+                                int code = e.getStatusCode();
+                                err.put("code", code);
+                                if (code == GoogleSignInStatusCodes.SIGN_IN_CANCELLED || code == 16) {
+                                    err.put("cancelled", true);
+                                    err.put("error", "Sign in was cancelled.");
+                                } else if (code == GoogleSignInStatusCodes.DEVELOPER_ERROR) {
+                                    err.put("error",
+                                            "Google Sign-In configuration error (SHA-1 missing in Firebase Console).");
+                                } else if (code == GoogleSignInStatusCodes.NETWORK_ERROR) {
+                                    err.put("error", "Network error connecting to Google Play Services.");
+                                } else {
+                                    err.put("error", "Google Sign-In failed (" + code + ").");
+                                }
+                            } catch (Exception ignored) {
+                            }
+                            dispatchGoogleAuthEvent(err);
+                        } catch (Exception e) {
+                            JSONObject err = new JSONObject();
+                            try {
+                                err.put("error", e.getMessage() != null ? e.getMessage() : "Google Sign-In failed.");
+                            } catch (Exception ignored) {
+                            }
                             dispatchGoogleAuthEvent(err);
                         }
-                    } catch (ApiException e) {
-                        JSONObject err = new JSONObject();
-                        try {
-                            int code = e.getStatusCode();
-                            err.put("code", code);
-                            if (code == GoogleSignInStatusCodes.SIGN_IN_CANCELLED || code == 16) {
-                                err.put("cancelled", true);
-                                err.put("error", "Sign in was cancelled.");
-                            } else if (code == GoogleSignInStatusCodes.DEVELOPER_ERROR) {
-                                err.put("error", "Google Sign-In configuration error (SHA-1 missing in Firebase Console).");
-                            } else if (code == GoogleSignInStatusCodes.NETWORK_ERROR) {
-                                err.put("error", "Network error connecting to Google Play Services.");
-                            } else {
-                                err.put("error", "Google Sign-In failed (" + code + ").");
-                            }
-                        } catch (Exception ignored) {}
-                        dispatchGoogleAuthEvent(err);
-                    } catch (Exception e) {
-                        JSONObject err = new JSONObject();
-                        try {
-                            err.put("error", e.getMessage() != null ? e.getMessage() : "Google Sign-In failed.");
-                        } catch (Exception ignored) {}
-                        dispatchGoogleAuthEvent(err);
-                    }
-                }
-            );
+                    });
         } catch (Throwable t) {
             android.util.Log.w("MainActivity", "Native Google Sign-In init notice: " + t.getMessage());
         }
@@ -123,7 +127,8 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
             if (webView != null) {
-                String js = "window.dispatchEvent(new CustomEvent('qp:google-auth-result', { detail: " + detail.toString() + " }));";
+                String js = "window.dispatchEvent(new CustomEvent('qp:google-auth-result', { detail: "
+                        + detail.toString() + " }));";
                 webView.evaluateJavascript(js, null);
             }
         });
@@ -133,23 +138,23 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // 1. Enable Hardware Acceleration at the Window level and Keep Screen On for Merchant Orders
+        // 1. Enable Hardware Acceleration at the Window level and Keep Screen On for
+        // Merchant Orders
         getWindow().setFlags(
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-        );
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        // Turn Screen On & Show Over Lockscreen for Incoming Orders (Zomato / Swiggy style)
+        // Turn Screen On & Show Over Lockscreen for Incoming Orders (Zomato / Swiggy
+        // style)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         } else {
             getWindow().addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON |
-                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-            );
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                            WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON |
+                            WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         }
 
         // 2. Unlock Highest Supported Display Refresh Rate (90Hz / 120Hz / 144Hz)
@@ -163,14 +168,14 @@ public class MainActivity extends BridgeActivity {
         // 4. Initialize FCM Push Registration
         try {
             com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
-                .addOnCompleteListener(task -> {
-                    if (task.isSuccessful() && task.getResult() != null) {
-                        String token = task.getResult();
-                        android.util.Log.d("MainActivity", "FCM token retrieved: " + token);
-                        getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
-                            .edit().putString("fcm_token", token).apply();
-                    }
-                });
+                    .addOnCompleteListener(task -> {
+                        if (task.isSuccessful() && task.getResult() != null) {
+                            String token = task.getResult();
+                            android.util.Log.d("MainActivity", "FCM token retrieved: " + token);
+                            getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
+                                    .edit().putString("fcm_token", token).apply();
+                        }
+                    });
         } catch (Throwable t) {
             android.util.Log.w("MainActivity", "FCM init notice: " + t.getMessage());
         }
@@ -182,31 +187,31 @@ public class MainActivity extends BridgeActivity {
                 WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                 if (webView != null) {
                     webView.evaluateJavascript(
-                        "(function() {" +
-                        "  var evt = new CustomEvent('qp:android-back', { cancelable: true });" +
-                        "  var notCancelled = window.dispatchEvent(evt);" +
-                        "  if (notCancelled) {" +
-                        "    var path = window.location.pathname;" +
-                        "    if (path === '/' || path === '/dashboard' || path === '/auth') {" +
-                        "      return 'EXIT';" +
-                        "    } else {" +
-                        "      window.history.back();" +
-                        "      return 'NAVIGATED_BACK';" +
-                        "    }" +
-                        "  }" +
-                        "  return 'HANDLED';" +
-                        "})()",
-                        value -> {
-                            if ("\"EXIT\"".equals(value)) {
-                                if (System.currentTimeMillis() - lastBackPressTime < 2000) {
-                                    finish();
-                                } else {
-                                    lastBackPressTime = System.currentTimeMillis();
-                                    Toast.makeText(MainActivity.this, "Press back again to exit", Toast.LENGTH_SHORT).show();
+                            "(function() {" +
+                                    "  var evt = new CustomEvent('qp:android-back', { cancelable: true });" +
+                                    "  var notCancelled = window.dispatchEvent(evt);" +
+                                    "  if (notCancelled) {" +
+                                    "    var path = window.location.pathname;" +
+                                    "    if (path === '/' || path === '/dashboard' || path === '/auth') {" +
+                                    "      return 'EXIT';" +
+                                    "    } else {" +
+                                    "      window.history.back();" +
+                                    "      return 'NAVIGATED_BACK';" +
+                                    "    }" +
+                                    "  }" +
+                                    "  return 'HANDLED';" +
+                                    "})()",
+                            value -> {
+                                if ("\"EXIT\"".equals(value)) {
+                                    if (System.currentTimeMillis() - lastBackPressTime < 2000) {
+                                        finish();
+                                    } else {
+                                        lastBackPressTime = System.currentTimeMillis();
+                                        Toast.makeText(MainActivity.this, "Press back again to exit",
+                                                Toast.LENGTH_SHORT).show();
+                                    }
                                 }
-                            }
-                        }
-                    );
+                            });
                 } else {
                     finish();
                 }
@@ -233,43 +238,65 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void handleActionIntent(Intent intent) {
-        if (intent == null) return;
+        if (intent == null)
+            return;
         final String action = intent.getStringExtra("qp_action");
-        if (action == null) return;
+        if (action == null)
+            return;
+
+        final String code = intent.getStringExtra("order_code");
+        if ("accept_order".equals(action) || "view_order".equals(action)) {
+            pendingOrderAction = action;
+            pendingOrderCode = code != null ? code : "";
+        }
+        if ("accept_order".equals(action)) {
+            stopBackgroundOrderRingNative();
+        }
 
         android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
-        handler.postDelayed(() -> {
-            try {
-                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                if (webView == null) return;
+        Runnable dispatchTask = new Runnable() {
+            int attempts = 0;
 
-                if ("go_online".equals(action)) {
+            @Override
+            public void run() {
+                try {
+                    WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                    if (webView == null) {
+                        if (attempts++ < 15) handler.postDelayed(this, 350);
+                        return;
+                    }
+
+                    if ("go_online".equals(action)) {
+                        webView.evaluateJavascript(
+                                "(function(){window.dispatchEvent(new CustomEvent('qp:partner:go_online'));})();",
+                                null);
+                        return;
+                    }
+
+                    final String safeCode = (code != null ? code : "").replace("'", "");
+                    final String eventName = "accept_order".equals(action)
+                            ? "qp:partner:accept_order"
+                            : "qp:partner:view_order";
                     webView.evaluateJavascript(
-                        "(function() {" +
-                        "  window.dispatchEvent(new CustomEvent('qp:partner:go_online'));" +
-                        "})();",
-                        null
-                    );
-                } else if ("accept_order".equals(action)) {
-                    final String code = intent.getStringExtra("order_code");
-                    stopBackgroundOrderRingNative();
-                    webView.evaluateJavascript(
-                        "(function() {" +
-                        "  window.dispatchEvent(new CustomEvent('qp:partner:accept_order', { detail: { code: '" + (code != null ? code : "") + "' } }));" +
-                        "})();",
-                        null
-                    );
-                } else if ("view_order".equals(action)) {
-                    final String code = intent.getStringExtra("order_code");
-                    webView.evaluateJavascript(
-                        "(function() {" +
-                        "  window.dispatchEvent(new CustomEvent('qp:partner:view_order', { detail: { code: '" + (code != null ? code : "") + "' } }));" +
-                        "})();",
-                        null
-                    );
-                }
-            } catch (Exception ignored) {}
-        }, 300);
+                            "(function(){"
+                                    + "if(window.__qpPartnerOrdersReady){"
+                                    + "  window.dispatchEvent(new CustomEvent('" + eventName + "',{detail:{code:'" + safeCode + "'}}));"
+                                    + "  return 'READY';"
+                                    + "}"
+                                    + "return 'WAIT';"
+                                    + "})()",
+                            res -> {
+                                if ("\"READY\"".equals(res)) {
+                                    pendingOrderAction = null;
+                                    pendingOrderCode = null;
+                                } else if (attempts++ < 15) {
+                                    handler.postDelayed(this, 350);
+                                }
+                            });
+                } catch (Exception ignored) {}
+            }
+        };
+        handler.postDelayed(dispatchTask, 250);
     }
 
     public static synchronized void stopBackgroundOrderRingDirectly(final Context context) {
@@ -282,7 +309,8 @@ public class MainActivity extends BridgeActivity {
                         backgroundAlarmPlayer.stop();
                     }
                     backgroundAlarmPlayer.release();
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
                 backgroundAlarmPlayer = null;
             }
 
@@ -291,12 +319,14 @@ public class MainActivity extends BridgeActivity {
                 if (v != null) {
                     v.cancel();
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
 
             if (orderAlarmWakeLock != null && orderAlarmWakeLock.isHeld()) {
                 try {
                     orderAlarmWakeLock.release();
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
                 orderAlarmWakeLock = null;
             }
 
@@ -304,29 +334,32 @@ public class MainActivity extends BridgeActivity {
             if (manager != null) {
                 manager.cancel(NOTIFICATION_ID_URGENT_ORDER);
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
     }
 
-    public static synchronized void startOrderAlarmDirectly(final Context context, final String orderCode, final String amount, final String customerName) {
+    public static synchronized void startOrderAlarmDirectly(final Context context, final String orderCode,
+            final String amount, final String customerName) {
         try {
-            if (isAlarmRinging) return;
+            if (isAlarmRinging)
+                return;
             isAlarmRinging = true;
             PartnerOrderRingService.startRing(
-                context,
-                orderCode != null ? orderCode : "NEW",
-                amount != null ? amount : "",
-                customerName != null ? customerName : "QuickPress Customer",
-                "",
-                "1",
-                "Laundry Care",
-                "false"
-            );
+                    context,
+                    orderCode != null ? orderCode : "NEW",
+                    amount != null ? amount : "",
+                    customerName != null ? customerName : "QuickPress Customer",
+                    "",
+                    "1",
+                    "Laundry Care",
+                    "false");
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
 
-    public static synchronized void triggerCancelBellNotification(final Context context, final String orderCode, final String reason, final String cancelledBy) {
+    public static synchronized void triggerCancelBellNotification(final Context context, final String orderCode,
+            final String reason, final String cancelledBy) {
         try {
             stopBackgroundOrderRingDirectly(context);
 
@@ -334,21 +367,23 @@ public class MainActivity extends BridgeActivity {
                 PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
                 if (pm != null) {
                     PowerManager.WakeLock wl = pm.newWakeLock(
-                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
-                        PowerManager.ACQUIRE_CAUSES_WAKEUP |
-                        PowerManager.ON_AFTER_RELEASE,
-                        "quickpress:merchant_cancel_wakeup"
-                    );
+                            PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
+                                    PowerManager.ACQUIRE_CAUSES_WAKEUP |
+                                    PowerManager.ON_AFTER_RELEASE,
+                            "quickpress:merchant_cancel_wakeup");
                     wl.acquire(5000);
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
 
             try {
                 if (cancelBellPlayer != null) {
                     try {
-                        if (cancelBellPlayer.isPlaying()) cancelBellPlayer.stop();
+                        if (cancelBellPlayer.isPlaying())
+                            cancelBellPlayer.stop();
                         cancelBellPlayer.release();
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    }
                     cancelBellPlayer = null;
                 }
                 Uri bellUri = Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.qp_cancel_bell);
@@ -356,18 +391,21 @@ public class MainActivity extends BridgeActivity {
                 cancelBellPlayer.setDataSource(context, bellUri);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     cancelBellPlayer.setAudioAttributes(
-                        new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    );
+                            new AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                    .build());
                 } else {
                     cancelBellPlayer.setAudioStreamType(AudioManager.STREAM_NOTIFICATION);
                 }
                 cancelBellPlayer.setLooping(false);
                 cancelBellPlayer.setOnCompletionListener(mp -> {
-                    try { mp.release(); } catch (Exception ignored) {}
-                    if (cancelBellPlayer == mp) cancelBellPlayer = null;
+                    try {
+                        mp.release();
+                    } catch (Exception ignored) {
+                    }
+                    if (cancelBellPlayer == mp)
+                        cancelBellPlayer = null;
                 });
                 cancelBellPlayer.prepare();
                 cancelBellPlayer.start();
@@ -378,14 +416,15 @@ public class MainActivity extends BridgeActivity {
             try {
                 Vibrator v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
                 if (v != null) {
-                    long[] pattern = new long[]{0, 320, 140, 420};
+                    long[] pattern = new long[] { 0, 320, 140, 420 };
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         v.vibrate(VibrationEffect.createWaveform(pattern, -1));
                     } else {
                         v.vibrate(pattern, -1);
                     }
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
 
             NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager != null) {
@@ -397,24 +436,28 @@ public class MainActivity extends BridgeActivity {
                 viewIntent.setAction("com.quickpress.partner.ACTION_VIEW_ORDER");
                 viewIntent.putExtra("qp_action", "view_order");
                 viewIntent.putExtra("order_code", orderCode);
-                viewIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+                viewIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_NEW_TASK);
                 PendingIntent viewPendingIntent = PendingIntent.getActivity(context, 209, viewIntent, flags);
 
                 String displayCode = (orderCode != null && !orderCode.trim().isEmpty()) ? orderCode.trim() : "";
                 String actorLabel = "admin".equalsIgnoreCase(cancelledBy)
-                    ? "Admin"
-                    : ("system".equalsIgnoreCase(cancelledBy) ? "System" : "Customer");
-                String msgBody = "Cancelled by " + actorLabel + (reason != null && !reason.trim().isEmpty() ? (" · " + reason.trim()) : "");
+                        ? "Admin"
+                        : ("system".equalsIgnoreCase(cancelledBy) ? "System" : "Customer");
+                String msgBody = "Cancelled by " + actorLabel
+                        + (reason != null && !reason.trim().isEmpty() ? (" · " + reason.trim()) : "");
 
-                NotificationCompat.Builder builder = new NotificationCompat.Builder(context, "quickpress_order_cancelled")
-                    .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle(displayCode.isEmpty() ? "Order Cancelled" : ("Order #" + displayCode + " Cancelled"))
-                    .setContentText(msgBody)
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setCategory(NotificationCompat.CATEGORY_STATUS)
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .setContentIntent(viewPendingIntent)
-                    .setAutoCancel(true);
+                NotificationCompat.Builder builder = new NotificationCompat.Builder(context,
+                        "quickpress_order_cancelled")
+                        .setSmallIcon(R.mipmap.ic_launcher)
+                        .setContentTitle(
+                                displayCode.isEmpty() ? "Order Cancelled" : ("Order #" + displayCode + " Cancelled"))
+                        .setContentText(msgBody)
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setCategory(NotificationCompat.CATEGORY_STATUS)
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                        .setContentIntent(viewPendingIntent)
+                        .setAutoCancel(true);
 
                 manager.notify(NOTIFICATION_ID_CANCELLED_ORDER, builder.build());
             }
@@ -448,53 +491,57 @@ public class MainActivity extends BridgeActivity {
             if (webView != null) {
                 String apiBaseUrl = getString(R.string.api_base_url).trim().replaceAll("/+$", "");
                 String hostOnly = apiBaseUrl.replaceFirst("^https?://", "");
-                String script = 
-                    "(function() {" +
-                    "  var _base = '" + apiBaseUrl + "';" +
-                    "  window.__QUICKPRESS_CONFIG__ = { API_BASE_URL: _base };" +
-                    "  if (!window.__qp_fetch_patched) {" +
-                    "    window.__qp_fetch_patched = true;" +
-                    "    var _origFetch = window.fetch;" +
-                    "    window.fetch = function(input, init) {" +
-                    "      if (typeof input === 'string') {" +
-                    "        input = input.replace(/quickpress-api-production-3292\\.up\\.railway\\.app/g, '" + hostOnly + "');" +
-                    "        if (input.startsWith('/api/')) {" +
-                    "          input = _base + input;" +
-                    "        }" +
-                    "      } else if (input && input.url) {" +
-                    "        try {" +
-                    "          var newUrl = input.url.replace(/quickpress-api-production-3292\\.up\\.railway\\.app/g, '" + hostOnly + "');" +
-                    "          if (newUrl.startsWith('/api/')) { newUrl = _base + newUrl; }" +
-                    "          input = new Request(newUrl, input);" +
-                    "        } catch(e) {}" +
-                    "      }" +
-                    "      return _origFetch.call(this, input, init);" +
-                    "    };" +
-                    "    var _origOpen = XMLHttpRequest.prototype.open;" +
-                    "    XMLHttpRequest.prototype.open = function(method, url) {" +
-                    "      if (typeof url === 'string') {" +
-                    "        url = url.replace(/quickpress-api-production-3292\\.up\\.railway\\.app/g, '" + hostOnly + "');" +
-                    "        if (url.startsWith('/api/')) { url = _base + url; }" +
-                    "      }" +
-                    "      return _origOpen.apply(this, arguments);" +
-                    "    };" +
-                    "  }" +
-                    "})();";
+                String script = "(function() {" +
+                        "  var _base = '" + apiBaseUrl + "';" +
+                        "  window.__QUICKPRESS_CONFIG__ = { API_BASE_URL: _base };" +
+                        "  if (!window.__qp_fetch_patched) {" +
+                        "    window.__qp_fetch_patched = true;" +
+                        "    var _origFetch = window.fetch;" +
+                        "    window.fetch = function(input, init) {" +
+                        "      if (typeof input === 'string') {" +
+                        "        input = input.replace(/quickpress-api-production-3292\\.up\\.railway\\.app/g, '"
+                        + hostOnly + "');" +
+                        "        if (input.startsWith('/api/')) {" +
+                        "          input = _base + input;" +
+                        "        }" +
+                        "      } else if (input && input.url) {" +
+                        "        try {" +
+                        "          var newUrl = input.url.replace(/quickpress-api-production-3292\\.up\\.railway\\.app/g, '"
+                        + hostOnly + "');" +
+                        "          if (newUrl.startsWith('/api/')) { newUrl = _base + newUrl; }" +
+                        "          input = new Request(newUrl, input);" +
+                        "        } catch(e) {}" +
+                        "      }" +
+                        "      return _origFetch.call(this, input, init);" +
+                        "    };" +
+                        "    var _origOpen = XMLHttpRequest.prototype.open;" +
+                        "    XMLHttpRequest.prototype.open = function(method, url) {" +
+                        "      if (typeof url === 'string') {" +
+                        "        url = url.replace(/quickpress-api-production-3292\\.up\\.railway\\.app/g, '" + hostOnly
+                        + "');" +
+                        "        if (url.startsWith('/api/')) { url = _base + url; }" +
+                        "      }" +
+                        "      return _origOpen.apply(this, arguments);" +
+                        "    };" +
+                        "  }" +
+                        "})();";
                 webView.evaluateJavascript(script, null);
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
     }
 
     private void startPeriodicApiFix() {
         android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
-        int[] delays = new int[]{50, 150, 300, 600, 1000, 1500, 2500, 4000, 6000, 9000, 15000};
+        int[] delays = new int[] { 50, 150, 300, 600, 1000, 1500, 2500, 4000, 6000, 9000, 15000 };
         for (int delay : delays) {
             handler.postDelayed(this::injectApiUrlFix, delay);
         }
     }
 
     /**
-     * Configures the Android display manager to run at 120Hz / highest available FPS.
+     * Configures the Android display manager to run at 120Hz / highest available
+     * FPS.
      */
     private void unlockHighRefreshRate() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -524,7 +571,8 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Configures Android WebView for 120 FPS compositor pipeline, pre-rasterization,
+     * Configures Android WebView for 120 FPS compositor pipeline,
+     * pre-rasterization,
      * and zero touch jitter.
      */
     private void optimizeWebView() {
@@ -560,7 +608,10 @@ public class MainActivity extends BridgeActivity {
                         runOnUiThread(() -> {
                             if (googleSignInClient == null || googleSignInLauncher == null) {
                                 JSONObject err = new JSONObject();
-                                try { err.put("error", "Native Google Sign-In is unavailable on this device."); } catch (Exception ignored) {}
+                                try {
+                                    err.put("error", "Native Google Sign-In is unavailable on this device.");
+                                } catch (Exception ignored) {
+                                }
                                 dispatchGoogleAuthEvent(err);
                                 return;
                             }
@@ -569,7 +620,11 @@ public class MainActivity extends BridgeActivity {
                                     googleSignInLauncher.launch(googleSignInClient.getSignInIntent());
                                 } catch (Exception e) {
                                     JSONObject err = new JSONObject();
-                                    try { err.put("error", e.getMessage() != null ? e.getMessage() : "Unable to launch Google Sign-In."); } catch (Exception ignored) {}
+                                    try {
+                                        err.put("error", e.getMessage() != null ? e.getMessage()
+                                                : "Unable to launch Google Sign-In.");
+                                    } catch (Exception ignored) {
+                                    }
                                     dispatchGoogleAuthEvent(err);
                                 }
                             });
@@ -583,16 +638,19 @@ public class MainActivity extends BridgeActivity {
                                 if (googleSignInClient != null) {
                                     googleSignInClient.signOut();
                                 }
-                            } catch (Exception ignored) {}
+                            } catch (Exception ignored) {
+                            }
                         });
                     }
                 }, "QuickPressGoogleAuth");
 
-                // Safely enable offscreen pre-rasterization via reflection if supported by Chromium engine
+                // Safely enable offscreen pre-rasterization via reflection if supported by
+                // Chromium engine
                 try {
                     java.lang.reflect.Method m = webView.getClass().getMethod("setOffscreenPreRaster", boolean.class);
                     m.invoke(webView, true);
-                } catch (Throwable ignored) {}
+                } catch (Throwable ignored) {
+                }
             }
         } catch (Exception ignored) {
             // Best effort webview tuning
@@ -602,14 +660,17 @@ public class MainActivity extends BridgeActivity {
     private void requestDevicePermissions() {
         List<String> perms = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            if (checkSelfPermission(
+                    android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 perms.add(android.Manifest.permission.POST_NOTIFICATIONS);
             }
         }
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(
+                android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             perms.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
         }
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(
+                android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             perms.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
         }
         if (!perms.isEmpty()) {
@@ -620,17 +681,18 @@ public class MainActivity extends BridgeActivity {
     private void createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager == null) return;
+            if (manager == null)
+                return;
 
-            // 1. High-Priority Urgent Dispatch Channel for Partner (Locksceen + Alarm Sound + Vibration)
+            // 1. High-Priority Urgent Dispatch Channel for Partner (Locksceen + Alarm Sound
+            // + Vibration)
             NotificationChannel urgentChannel = new NotificationChannel(
-                "quickpress_urgent_dispatch",
-                "QuickPress Urgent Order Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            );
+                    "quickpress_urgent_dispatch",
+                    "QuickPress Urgent Order Alerts",
+                    NotificationManager.IMPORTANCE_HIGH);
             urgentChannel.setDescription("Loud alerts for incoming orders requiring store acceptance");
             urgentChannel.enableVibration(true);
-            urgentChannel.setVibrationPattern(new long[]{0, 1000, 500, 1000, 500, 1000});
+            urgentChannel.setVibrationPattern(new long[] { 0, 1000, 500, 1000, 500, 1000 });
             urgentChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
             urgentChannel.setBypassDnd(true);
 
@@ -639,18 +701,17 @@ public class MainActivity extends BridgeActivity {
                 defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
             }
             AudioAttributes audioAttributes = new AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .build();
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .build();
             urgentChannel.setSound(defaultSoundUri, audioAttributes);
             manager.createNotificationChannel(urgentChannel);
 
             // 2. Standard Orders Channel
             NotificationChannel ordersChannel = new NotificationChannel(
-                "quickpress_orders",
-                "QuickPress Order Updates",
-                NotificationManager.IMPORTANCE_HIGH
-            );
+                    "quickpress_orders",
+                    "QuickPress Order Updates",
+                    NotificationManager.IMPORTANCE_HIGH);
             ordersChannel.setDescription("Status updates for store orders");
             ordersChannel.enableVibration(true);
             ordersChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
@@ -658,10 +719,9 @@ public class MainActivity extends BridgeActivity {
 
             // 3. Persistent Store Status Channel (Silent, low priority, lockscreen public)
             NotificationChannel statusChannel = new NotificationChannel(
-                "quickpress_store_status",
-                "QuickPress Store Status",
-                NotificationManager.IMPORTANCE_LOW
-            );
+                    "quickpress_store_status",
+                    "QuickPress Store Status",
+                    NotificationManager.IMPORTANCE_LOW);
             statusChannel.setDescription("Persistent status notification when store is online or offline");
             statusChannel.setShowBadge(false);
             statusChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
@@ -671,19 +731,18 @@ public class MainActivity extends BridgeActivity {
 
             // 4. Dedicated Order Cancelled Bell Channel
             NotificationChannel cancelChannel = new NotificationChannel(
-                "quickpress_order_cancelled",
-                "QuickPress Order Cancellations",
-                NotificationManager.IMPORTANCE_HIGH
-            );
+                    "quickpress_order_cancelled",
+                    "QuickPress Order Cancellations",
+                    NotificationManager.IMPORTANCE_HIGH);
             cancelChannel.setDescription("Distinct cancel bell alert when a store order is cancelled");
             cancelChannel.enableVibration(true);
-            cancelChannel.setVibrationPattern(new long[]{0, 320, 140, 420});
+            cancelChannel.setVibrationPattern(new long[] { 0, 320, 140, 420 });
             cancelChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
             Uri cancelUri = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.qp_cancel_bell);
             AudioAttributes cancelAttrs = new AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-                .build();
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .build();
             cancelChannel.setSound(cancelUri, cancelAttrs);
             manager.createNotificationChannel(cancelChannel);
         }
@@ -691,7 +750,8 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * Native Android Merchant Bridge:
-     * Handles Lockscreen Wakeup, Battery Optimization Whitelisting, and Overlay Permissions.
+     * Handles Lockscreen Wakeup, Battery Optimization Whitelisting, and Overlay
+     * Permissions.
      */
     public class QuickPressMerchantBridge {
         @JavascriptInterface
@@ -701,14 +761,14 @@ public class MainActivity extends BridgeActivity {
                     PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                     if (pm != null) {
                         PowerManager.WakeLock wl = pm.newWakeLock(
-                            PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
-                            PowerManager.ACQUIRE_CAUSES_WAKEUP |
-                            PowerManager.ON_AFTER_RELEASE,
-                            "quickpress:merchant_order_wakeup"
-                        );
+                                PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
+                                        PowerManager.ACQUIRE_CAUSES_WAKEUP |
+                                        PowerManager.ON_AFTER_RELEASE,
+                                "quickpress:merchant_order_wakeup");
                         wl.acquire(20000); // 20 seconds bright wakeup
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             });
         }
 
@@ -736,7 +796,8 @@ public class MainActivity extends BridgeActivity {
                         try {
                             Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
                             startActivity(intent);
-                        } catch (Exception ignored) {}
+                        } catch (Exception ignored) {
+                        }
                     }
                 }
             });
@@ -757,12 +818,12 @@ public class MainActivity extends BridgeActivity {
                     try {
                         if (!Settings.canDrawOverlays(MainActivity.this)) {
                             Intent intent = new Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:" + getPackageName())
-                            );
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:" + getPackageName()));
                             startActivity(intent);
                         }
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    }
                 }
             });
         }
@@ -770,7 +831,8 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean areNotificationsEnabled() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                return checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+                return checkSelfPermission(
+                        android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                 return manager != null && manager.areNotificationsEnabled();
@@ -791,22 +853,25 @@ public class MainActivity extends BridgeActivity {
                         intent.setData(Uri.parse("package:" + getPackageName()));
                     }
                     startActivity(intent);
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             });
         }
 
         @JavascriptInterface
         public boolean isLocationGranted() {
-            return checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                   checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            return checkSelfPermission(
+                    android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(
+                            android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         }
 
         @JavascriptInterface
         public void requestLocationPermission() {
             runOnUiThread(() -> {
-                requestPermissions(new String[]{
-                    android.Manifest.permission.ACCESS_FINE_LOCATION,
-                    android.Manifest.permission.ACCESS_COARSE_LOCATION
+                requestPermissions(new String[] {
+                        android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        android.Manifest.permission.ACCESS_COARSE_LOCATION
                 }, 1002);
             });
         }
@@ -819,7 +884,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void requestCameraPermission() {
             runOnUiThread(() -> {
-                requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 1003);
+                requestPermissions(new String[] { android.Manifest.permission.CAMERA }, 1003);
             });
         }
 
@@ -830,7 +895,8 @@ public class MainActivity extends BridgeActivity {
                     Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                     intent.setData(Uri.parse("package:" + getPackageName()));
                     startActivity(intent);
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             });
         }
 
@@ -845,7 +911,8 @@ public class MainActivity extends BridgeActivity {
                             Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
                             intent.setData(Uri.parse("package:" + getPackageName()));
                             startActivity(intent);
-                        } catch (Exception ignored) {}
+                        } catch (Exception ignored) {
+                        }
                     }
                 }
             });
@@ -856,7 +923,8 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 try {
                     NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                    if (manager == null) return;
+                    if (manager == null)
+                        return;
 
                     Intent openIntent = new Intent(MainActivity.this, MainActivity.class);
                     openIntent.setAction(Intent.ACTION_MAIN);
@@ -868,26 +936,26 @@ public class MainActivity extends BridgeActivity {
                         flags |= PendingIntent.FLAG_IMMUTABLE;
                     }
                     PendingIntent openPendingIntent = PendingIntent.getActivity(
-                        MainActivity.this, 100, openIntent, flags
-                    );
+                            MainActivity.this, 100, openIntent, flags);
 
                     String notifTitle = (title != null && !title.trim().isEmpty())
-                        ? title.trim()
-                        : (isOffline ? "🔴 Your store is temporarily offline" : "🟢 Your store is Online");
+                            ? title.trim()
+                            : (isOffline ? "🔴 Your store is temporarily offline" : "🟢 Your store is Online");
                     String notifBody = (body != null && !body.trim().isEmpty())
-                        ? body.trim()
-                        : (isOffline ? "Go online now to receive orders" : "Accepting incoming customer orders");
+                            ? body.trim()
+                            : (isOffline ? "Go online now to receive orders" : "Accepting incoming customer orders");
 
-                    NotificationCompat.Builder builder = new NotificationCompat.Builder(MainActivity.this, "quickpress_store_status")
-                        .setSmallIcon(R.mipmap.ic_launcher)
-                        .setContentTitle(notifTitle)
-                        .setContentText(notifBody)
-                        .setPriority(NotificationCompat.PRIORITY_LOW)
-                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                        .setContentIntent(openPendingIntent)
-                        .setOngoing(isOffline)
-                        .setAutoCancel(!isOffline)
-                        .setOnlyAlertOnce(true);
+                    NotificationCompat.Builder builder = new NotificationCompat.Builder(MainActivity.this,
+                            "quickpress_store_status")
+                            .setSmallIcon(R.mipmap.ic_launcher)
+                            .setContentTitle(notifTitle)
+                            .setContentText(notifBody)
+                            .setPriority(NotificationCompat.PRIORITY_LOW)
+                            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                            .setContentIntent(openPendingIntent)
+                            .setOngoing(isOffline)
+                            .setAutoCancel(!isOffline)
+                            .setOnlyAlertOnce(true);
 
                     if (isOffline) {
                         Intent goOnlineIntent = new Intent(MainActivity.this, MainActivity.class);
@@ -896,8 +964,7 @@ public class MainActivity extends BridgeActivity {
                         goOnlineIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
 
                         PendingIntent goOnlinePendingIntent = PendingIntent.getActivity(
-                            MainActivity.this, 101, goOnlineIntent, flags
-                        );
+                                MainActivity.this, 101, goOnlineIntent, flags);
 
                         builder.addAction(R.mipmap.ic_launcher, "Go Online", goOnlinePendingIntent);
                     }
@@ -917,7 +984,8 @@ public class MainActivity extends BridgeActivity {
                     if (manager != null) {
                         manager.cancel(NOTIFICATION_ID_STORE_STATUS);
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             });
         }
 
@@ -935,7 +1003,7 @@ public class MainActivity extends BridgeActivity {
         public String getNativeFcmToken() {
             try {
                 return getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
-                    .getString("fcm_token", "");
+                        .getString("fcm_token", "");
             } catch (Exception e) {
                 return "";
             }
@@ -945,12 +1013,13 @@ public class MainActivity extends BridgeActivity {
         public void setPartnerIdentity(final String partnerId, final String userId, final String phone) {
             try {
                 getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
-                    .edit()
-                    .putString("partner_id", partnerId != null ? partnerId : "")
-                    .putString("user_id", userId != null ? userId : "")
-                    .putString("phone", phone != null ? phone : "")
-                    .apply();
-            } catch (Exception ignored) {}
+                        .edit()
+                        .putString("partner_id", partnerId != null ? partnerId : "")
+                        .putString("user_id", userId != null ? userId : "")
+                        .putString("phone", phone != null ? phone : "")
+                        .apply();
+            } catch (Exception ignored) {
+            }
         }
 
         @JavascriptInterface
@@ -964,12 +1033,32 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public String consumePendingOrderAction() {
+            String act = pendingOrderAction;
+            String code = pendingOrderCode;
+            pendingOrderAction = null;
+            pendingOrderCode = null;
+            if (act == null || code == null || code.isEmpty()) {
+                return "";
+            }
+            try {
+                JSONObject json = new JSONObject();
+                json.put("action", act);
+                json.put("code", code);
+                return json.toString();
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
         public boolean canUseFullScreenIntent() {
             if (Build.VERSION.SDK_INT >= 34) {
                 try {
                     NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                     return manager == null || manager.canUseFullScreenIntent();
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             }
             return true;
         }
@@ -979,13 +1068,15 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT >= 34) {
                     try {
-                        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                        NotificationManager manager = (NotificationManager) getSystemService(
+                                Context.NOTIFICATION_SERVICE);
                         if (manager != null && !manager.canUseFullScreenIntent()) {
                             Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
                             intent.setData(Uri.parse("package:" + getPackageName()));
                             startActivity(intent);
                         }
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    }
                 }
             });
         }

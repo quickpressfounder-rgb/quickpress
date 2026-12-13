@@ -50,6 +50,9 @@ public class MainActivity extends BridgeActivity {
     private static MediaPlayer cancelBellPlayer = null;
     private static PowerManager.WakeLock orderAlarmWakeLock = null;
     private static boolean isAlarmRinging = false;
+    private static String pendingOfferAction = null;
+    private static String pendingOfferCode = null;
+    private static String pendingOfferId = null;
     private TextToSpeech navTts = null;
     private volatile boolean navTtsReady = false;
     private BroadcastReceiver locationUpdateReceiver = null;
@@ -185,11 +188,20 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // 1. Enable Hardware Acceleration at the Window level
+        // 1. Enable Hardware Acceleration & Lockscreen Wakeup
         getWindow().setFlags(
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         );
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            );
+        }
 
         // 2. Unlock Highest Supported Display Refresh Rate (90Hz / 120Hz / 144Hz)
         unlockHighRefreshRate();
@@ -256,6 +268,58 @@ public class MainActivity extends BridgeActivity {
 
     private void handleIncomingRoute(Intent intent) {
         if (intent == null) return;
+        final String action = intent.getStringExtra("qp_action");
+        final String code = intent.getStringExtra("order_code");
+        final String ordId = intent.getStringExtra("order_id");
+        final String offId = intent.getStringExtra("offer_id");
+        final String targetCode = (code != null && !code.isEmpty()) ? code : (ordId != null ? ordId : "");
+
+        if ("accept_offer".equals(action) || "view_offer".equals(action)) {
+            pendingOfferAction = action;
+            pendingOfferCode = targetCode;
+            pendingOfferId = offId != null ? offId : "";
+            if ("accept_offer".equals(action)) {
+                stopBackgroundOrderRingDirectly(this);
+            }
+            android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+            Runnable dispatchOffer = new Runnable() {
+                int attempts = 0;
+
+                @Override
+                public void run() {
+                    WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                    if (webView == null) {
+                        if (attempts++ < 15) handler.postDelayed(this, 350);
+                        return;
+                    }
+                    final String safeCode = targetCode.replace("'", "");
+                    final String safeOffer = (offId != null ? offId : "").replace("'", "");
+                    final String evtName = "accept_offer".equals(action)
+                        ? "qp:rider:accept_offer"
+                        : "qp:rider:view_offer";
+                    webView.evaluateJavascript(
+                        "(function(){"
+                        + "if(window.__qpRiderOrdersReady){"
+                        + "  window.dispatchEvent(new CustomEvent('" + evtName + "',{detail:{code:'" + safeCode + "',offerId:'" + safeOffer + "'}}));"
+                        + "  return 'READY';"
+                        + "}"
+                        + "return 'WAIT';"
+                        + "})()",
+                        res -> {
+                            if ("\"READY\"".equals(res)) {
+                                pendingOfferAction = null;
+                                pendingOfferCode = null;
+                                pendingOfferId = null;
+                            } else if (attempts++ < 15) {
+                                handler.postDelayed(this, 350);
+                            }
+                        }
+                    );
+                }
+            };
+            handler.postDelayed(dispatchOffer, 250);
+        }
+
         final String route = intent.getStringExtra("route");
         if (route != null && !route.isEmpty()) {
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
@@ -342,6 +406,7 @@ public class MainActivity extends BridgeActivity {
     public static synchronized void stopBackgroundOrderRingDirectly(final Context context) {
         try {
             isAlarmRinging = false;
+            RiderOrderRingService.stopRing(context);
             if (backgroundAlarmPlayer != null) {
                 try {
                     if (backgroundAlarmPlayer.isPlaying()) {
@@ -377,112 +442,15 @@ public class MainActivity extends BridgeActivity {
         try {
             if (isAlarmRinging) return;
             isAlarmRinging = true;
-
-            // 1. Wake screen up and keep active for 25 seconds
-            try {
-                PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-                if (pm != null) {
-                    if (orderAlarmWakeLock == null) {
-                        orderAlarmWakeLock = pm.newWakeLock(
-                            PowerManager.SCREEN_BRIGHT_WAKE_LOCK |
-                            PowerManager.ACQUIRE_CAUSES_WAKEUP |
-                            PowerManager.ON_AFTER_RELEASE,
-                            "quickpress:captain_order_wakeup"
-                        );
-                    }
-                    if (!orderAlarmWakeLock.isHeld()) {
-                        orderAlarmWakeLock.acquire(25000);
-                    }
-                }
-            } catch (Exception ignored) {}
-
-            // 2. Play continuous loud looping alarm via MediaPlayer on STREAM_ALARM
-            try {
-                Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-                if (alarmUri == null) {
-                    alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                }
-                if (alarmUri == null) {
-                    alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                }
-
-                if (backgroundAlarmPlayer != null) {
-                    try {
-                        if (backgroundAlarmPlayer.isPlaying()) {
-                            backgroundAlarmPlayer.stop();
-                        }
-                        backgroundAlarmPlayer.release();
-                    } catch (Exception ignored) {}
-                    backgroundAlarmPlayer = null;
-                }
-
-                backgroundAlarmPlayer = new MediaPlayer();
-                backgroundAlarmPlayer.setDataSource(context, alarmUri);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    backgroundAlarmPlayer.setAudioAttributes(
-                        new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    );
-                } else {
-                    backgroundAlarmPlayer.setAudioStreamType(AudioManager.STREAM_ALARM);
-                }
-                backgroundAlarmPlayer.setLooping(true);
-                backgroundAlarmPlayer.prepare();
-                backgroundAlarmPlayer.start();
-            } catch (Exception audioErr) {
-                audioErr.printStackTrace();
-            }
-
-            // 3. Continuous repeating vibration
-            try {
-                Vibrator v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
-                if (v != null) {
-                    long[] pattern = new long[]{0, 800, 400, 800, 400};
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        v.vibrate(VibrationEffect.createWaveform(pattern, 0));
-                    } else {
-                        v.vibrate(pattern, 0);
-                    }
-                }
-            } catch (Exception ignored) {}
-
-            // 4. Post Urgent Heads-Up Order Notification over Lockscreen with FullScreenIntent
-            NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager != null) {
-                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    flags |= PendingIntent.FLAG_IMMUTABLE;
-                }
-
-                Intent viewIntent = new Intent(context, MainActivity.class);
-                viewIntent.setAction("com.quickpress.rider.ACTION_VIEW_OFFER");
-                viewIntent.putExtra("route", "/orders");
-                viewIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
-                PendingIntent viewPendingIntent = PendingIntent.getActivity(
-                    context, 201, viewIntent, flags
-                );
-
-                String displayCode = (orderCode != null && !orderCode.trim().isEmpty()) ? orderCode.trim() : "NEW";
-                String priceText = (amount != null && !amount.trim().isEmpty()) ? ("₹" + amount.trim() + " · ") : "";
-                String descText = priceText + (pickupAddress != null ? pickupAddress : "Kasganj Hub") + " • Tap to accept";
-
-                NotificationCompat.Builder builder = new NotificationCompat.Builder(context, "quickpress_urgent_dispatch")
-                    .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle("🚨 NEW TRIP OFFER #" + displayCode)
-                    .setContentText(descText)
-                    .setPriority(NotificationCompat.PRIORITY_MAX)
-                    .setCategory(NotificationCompat.CATEGORY_ALARM)
-                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                    .setFullScreenIntent(viewPendingIntent, true)
-                    .setContentIntent(viewPendingIntent)
-                    .setOngoing(true)
-                    .setAutoCancel(false)
-                    .addAction(R.mipmap.ic_launcher, "OPEN OFFER", viewPendingIntent);
-
-                manager.notify(NOTIFICATION_ID_URGENT_ORDER, builder.build());
-            }
+            RiderOrderRingService.startRing(
+                context,
+                orderCode != null ? orderCode : "OFFER",
+                "",
+                "",
+                amount != null ? amount : "50",
+                customerName != null ? customerName : "Customer",
+                pickupAddress != null ? pickupAddress : "Pickup Hub"
+            );
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -1091,6 +1059,67 @@ public class MainActivity extends BridgeActivity {
                 });
             } catch (Exception ignored) {}
             return "";
+        }
+
+        @JavascriptInterface
+        public void setRiderIdentity(final String riderId, final String userId, final String phone) {
+            try {
+                getSharedPreferences(QuickPressFirebaseService.PREF_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("rider_id", riderId != null ? riderId : "")
+                    .putString("user_id", userId != null ? userId : "")
+                    .putString("phone", phone != null ? phone : "")
+                    .apply();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public String consumePendingOfferAction() {
+            String act = pendingOfferAction;
+            String code = pendingOfferCode;
+            String offId = pendingOfferId;
+            pendingOfferAction = null;
+            pendingOfferCode = null;
+            pendingOfferId = null;
+            if (act == null || ((code == null || code.isEmpty()) && (offId == null || offId.isEmpty()))) {
+                return "";
+            }
+            try {
+                org.json.JSONObject json = new org.json.JSONObject();
+                json.put("action", act);
+                json.put("code", code != null ? code : "");
+                json.put("offerId", offId != null ? offId : "");
+                return json.toString();
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean canUseFullScreenIntent() {
+            if (Build.VERSION.SDK_INT >= 34) {
+                try {
+                    NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    return manager == null || manager.canUseFullScreenIntent();
+                } catch (Exception ignored) {}
+            }
+            return true;
+        }
+
+        @JavascriptInterface
+        public void requestFullScreenIntentPermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    try {
+                        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                        if (manager != null && !manager.canUseFullScreenIntent()) {
+                            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                            intent.setData(Uri.parse("package:" + getPackageName()));
+                            startActivity(intent);
+                        }
+                    } catch (Exception ignored) {}
+                }
+            });
         }
 
         @JavascriptInterface

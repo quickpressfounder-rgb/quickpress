@@ -207,3 +207,45 @@ export function setPermissionsOnboardingCompleted(): void {
     localStorage.setItem("qp_permissions_onboarded", "true");
   } catch {}
 }
+
+export function canUseFullScreenIntent(): boolean {
+  if (typeof window === "undefined") return true;
+  const bridge = (window as any).QuickPressNativeBridge;
+  if (bridge && typeof bridge.canUseFullScreenIntent === "function") {
+    try {
+      return Boolean(bridge.canUseFullScreenIntent());
+    } catch {
+      return true;
+    }
+  }
+  return true;
+}
+
+export function requestFullScreenIntentPermission(): void {
+  if (typeof window === "undefined") return;
+  const bridge = (window as any).QuickPressNativeBridge;
+  if (bridge && typeof bridge.requestFullScreenIntentPermission === "function") {
+    try {
+      bridge.requestFullScreenIntentPermission();
+    } catch {}
+  }
+}
+
+export function consumePendingOrderAction(): { action: "accept_order" | "view_order"; code: string } | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (window as any).QuickPressNativeBridge;
+  if (bridge && typeof bridge.consumePendingOrderAction === "function") {
+    try {
+      const raw = String(bridge.consumePendingOrderAction() || "").trim();
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed?.action && parsed?.code) {
+        return {
+          action: parsed.action === "accept_order" ? "accept_order" : "view_order",
+          code: String(parsed.code),
+        };
+      }
+    } catch {}
+  }
+  return null;
+}

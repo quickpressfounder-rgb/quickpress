@@ -83,7 +83,14 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
             String cancelledBy = data.get("cancelledBy");
             String reason = data.get("reason");
             String orderId = data.get("orderId");
+            String offerId = data.get("offerId");
             String riderAccepted = data.get("riderAccepted");
+
+            boolean isStopRing = "order-stop-ring".equals(kind) || "order.stop_ring".equals(type);
+            if (isStopRing) {
+                MainActivity.stopBackgroundOrderRingDirectly(getApplicationContext());
+                return;
+            }
 
             boolean isCancelEvent = "order-cancelled".equals(kind)
                 || "order.cancelled".equals(type)
@@ -115,13 +122,15 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 || (orderCode != null && !orderCode.isEmpty());
 
             if (isUrgentOrder) {
-                Log.d(TAG, "⚡ Triggering background order ring natively for captain: " + orderCode);
-                MainActivity.startOrderAlarmDirectly(
+                Log.d(TAG, "⚡ Starting foreground RiderOrderRingService for captain: " + orderCode);
+                RiderOrderRingService.startRing(
                     getApplicationContext(),
                     orderCode != null ? orderCode : "OFFER",
+                    orderId != null ? orderId : "",
+                    offerId != null ? offerId : "",
                     amount != null ? amount : "50",
                     customerName != null ? customerName : "Customer",
-                    pickupAddress != null ? pickupAddress : "Kasganj Hub"
+                    pickupAddress != null ? pickupAddress : "Pickup Hub"
                 );
             }
         }
@@ -158,6 +167,15 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
     private void syncTokenToBackend(final String token) {
         new Thread(() -> {
             try {
+                SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                String riderId = prefs.getString("rider_id", "");
+                String userId = prefs.getString("user_id", "");
+                String phone = prefs.getString("phone", "");
+                if (riderId.isEmpty() && userId.isEmpty() && phone.isEmpty()) {
+                    Log.d(TAG, "Skipping native rider token sync until Captain logs in.");
+                    return;
+                }
+
                 String apiBaseUrl = getString(R.string.api_base_url).trim().replaceAll("/+$", "");
                 URL url = new URL(apiBaseUrl + "/api/notifications/fcm-token");
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -167,9 +185,17 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 conn.setReadTimeout(8000);
                 conn.setDoOutput(true);
 
-                String payload = "{\"token\":\"" + token + "\",\"device\":\"android\",\"deviceType\":\"android\",\"role\":\"rider\"}";
+                org.json.JSONObject json = new org.json.JSONObject();
+                json.put("token", token);
+                json.put("device", "android");
+                json.put("deviceType", "android");
+                json.put("role", "rider");
+                if (!riderId.isEmpty()) json.put("riderId", riderId);
+                if (!userId.isEmpty()) json.put("userId", userId);
+                if (!phone.isEmpty()) json.put("phone", phone);
+
                 try (OutputStream os = conn.getOutputStream()) {
-                    byte[] input = payload.getBytes(StandardCharsets.UTF_8);
+                    byte[] input = json.toString().getBytes(StandardCharsets.UTF_8);
                     os.write(input, 0, input.length);
                 }
 
