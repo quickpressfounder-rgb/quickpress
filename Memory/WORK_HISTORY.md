@@ -8218,3 +8218,15 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `admin-frontend`: `ZERO TS errors in modified admin-frontend files`; `NITRO_PRESET=node-server npm run build` exited `0`.
   - Live EC2 (`1c517e44`): `dashboard_stats` verified returning `{'totalServices': 0, 'totalCategories': 0, 'totalServiceRevenue': 5734.0, 'totalOrdersDelivered': 33, 'averageAdoptionRate': 100.0, 'topCategory': 'Shoe Care', 'activePartnerStores': 3}` and `/api/partner/catalog` returning `{"ok": true, "categories": [], "services": [], "totalCategories": 0, "totalServices": 0}`.
 - **Commit Hash:** `1c517e44`
+
+## 2026-12-13 — Remove Customer Panel Hardcoded Categories/Addons & Legacy Partner Service Seeds
+
+- **Summary:**
+  - Cleared hardcoded fallback `DEFAULT_CATEGORIES` (9 categories) in `customer-frontend/src/api/customer/services/category-service.ts`, removed `DEFAULT_CATEGORIES` pre-fill from `home-service.ts` and `service-listing-api.ts`, and removed hardcoded `SUGGESTED_ADDONS` from `customer-frontend/src/routes/cart.tsx`.
+  - Updated `backend-python/app/db/catalog_repositories.py` (`categories()`, `services()`, `partner_cards()`) to read live `admin_categories` & `admin_services`, filter out tombstoned (`admin_deleted_services`) and `Inactive` entries, remove the `["Wash & Fold", "Steam Ironing", "Dry Cleaning"]` fallback, and updated `/api/recommendations` (`backend-python/app/api/home.py`) to serve live services instead of 4 static placeholders.
+  - Cleaned 12 legacy unlinked `srv_*` rows (`Wash & Fold`, `Steam Ironing`, `Dry Cleaning`, `Shoe Care`) from `partner_services` on EC2, recomputed partner summaries, and flushed `hybrid_cache`.
+- **Verification & Live Deployment:**
+  - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `10 passed in 5.53s`.
+  - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).
+  - Live EC2 (`/api/home` & `/api/categories` verified after `860a9554`): `categories: ['Dry Clean', 'Wash & Fold']`, `services: ['Shirt Wash & Fold', 'Shirt hai']`, matching all 3 partner stores (`QuickPress Express Cleaners`, `Star White Laundry & Dry Cleaners`, `LUNDARY KING`).
+- **Commit Hash:** `860a9554`
