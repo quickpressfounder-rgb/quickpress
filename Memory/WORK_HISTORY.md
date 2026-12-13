@@ -8193,3 +8193,16 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).
   - Live EC2 (`65.0.127.43`): Rebuilt `quickpress-api` Docker container (`quickpress-backend`) & restarted `quickpress-partner` via PM2; verified `GET /api/public/services/categories` and `GET /api/partner/catalog` both returned `{'ok': True, 'totalCategories': 9, 'totalServices': 62}`.
 - **Commit Hashes:** `8e893437`, `7d29710c`
+
+## 2026-12-13 — Admin Services Hub, Category Live Tracker, Service 360° Detail & Global Cascade Sync
+
+- **Summary:**
+  - Replaced the monolithic `admin-frontend/src/routes/services.tsx` with clean modular routes & components strictly locked to the **QuickPress light Admin theme** (`bg-white` cards, `zinc-50` bands, dark ink `#111827`/`zinc-900` text on light surfaces, `#059669` emerald CTAs — zero black background boxes, zero AI/Sparkles icons, zero 3D icons):
+    - `/services` ([services.index.tsx](file:///Users/himanshupal/Documents/Source%20Code/Scource%20Code%20/Officall-main/admin-frontend/src/routes/services.index.tsx)): 6 real KPIs, collapsible **4-Node Catalog Architecture & Cascade Flow Diagram** (`-service-architecture-diagram.tsx`), interactive **Category-Wise Live Tracker** + CRUD grid (`-category-tracker-panel.tsx`), multi-select bulk actions (`Activate`, `Pause`, `Sync Stores`, `Delete Everywhere`), inline status toggles, and zero hardcoded city fallbacks.
+    - `/services/$serviceId` ([services.$serviceId.tsx](file:///Users/himanshupal/Documents/Source%20Code/Scource%20Code%20/Officall-main/admin-frontend/src/routes/services.$serviceId.tsx)) & shared `-service-360-workspace.tsx`: dedicated 360° detail page + drawer with **5-Stage Order Lifecycle Funnel**, real **City-Wise Demand**, **Platform/Partner/Rider Revenue Split**, inline **Partner Store Rate Card Editor / Toggle / Remove**, **Assigned Fleet**, **Orders Feed**, and **Global Cascade Delete**.
+  - Upgraded `backend-python` (`admin_repositories.py`, `admin.py`, `public.py`, `admin_seed.py`, `master_service_catalog.py`, `models/admin.py`) to support idempotent 9-category/58-service seeding (`admin_catalog_meta`), `admin_deleted_services` tombstones preventing resurrected deletions, true **Global Delete Cascade** across `admin_services` + `services` + `partner_services` + `partner_profiles` + `hybrid_cache`, fixed `sync_master_to_partners()` (`admin_services` lookup), category intelligence (`/api/admin/services/categories/intelligence`), bulk actions, status toggles, and removed fake fallback cities/riders/100% adoption counts.
+- **Verification:**
+  - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `10 passed in 19.38s`.
+  - `admin-frontend`: `ZERO TS errors in modified admin-frontend files`; `NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2733 modules transformed`).
+  - Live EC2 (`65.0.127.43`): `quickpress-backend` + `quickpress-admin` restarted & verified.
+- **Commit Hash:** `5b132468`
