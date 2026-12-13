@@ -8164,3 +8164,32 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `pytest tests/test_partner_background_ring.py tests/test_order_cancel_bell_notifications.py tests/test_order_resilience_matrix.py -v`: `12 passed in 121.70s`.
   - `python3 build_all_apks.py all` & `python3 build_all_apks.py partner`: exited `0`, uploaded updated `QuickPress-Customer.apk` (`19605007` B), `QuickPress-Partner.apk` (`18980311` B), and `QuickPress-Captain.apk` (`19046397` B) to EC2 `/var/www/quickpress/website/apks/` (`HTTP/2 200`).
 - **Commit Hash:** `4cdf5b54`
+
+## 2026-12-13 — Category-Wise Master Service Catalog (9 Categories / 58 Services) & Partner Registration Rate Card -> Profile/Storefront Sync
+
+- **Summary:**
+  - Built a centralized **9-category, 58-service Master Laundry & Garment-Care Catalog** in `backend-python/app/db/master_service_catalog.py` (`c1` Wash & Fold, `c2` Dry Cleaning, `c3` Steam Iron, `c4` Premium & Bridal Care, `c5` Shoe Cleaning, `c6` Curtain Cleaning, `c7` Blanket Cleaning, `c8` Carpet Cleaning, `c9` Bag & Leather Cleaning) and wired `catalog_seed.py`, `/api/public/services/categories`, `/api/public/services`, and `/api/partner/catalog` (`@public_router.get("/catalog")`).
+  - Removed the `if not existing_services:` registration guard in `backend-python/app/api/partner.py` so custom partner selections and prices (`servicePrices`, `serviceTurnarounds`, `serviceUnits`, `serviceConfigs`) persist to `partner_services`, `partner_profiles`, `partners`, and `catalog_partners`, added optional `serviceUnits`/`serviceConfigs` fields on the registration request model, and enriched `CatalogRepository.partner_services()` with category metadata (`category`, `categoryId`) so `PartnerProfileScreen` (`My Services & Rate Card`) and Customer Storefront show the exact partner-selected services and prices.
+  - Updated `BusinessRegistrationScreen.tsx` to load categories dynamically from `/api/partner/catalog` with empty initial selection, category tabs, inline `₹` price inputs, and `Select All in View` / `Clear` actions; updated `QuickAddCatalogModal.tsx`, `PartnerServicesContext.tsx`, and `partner-services-mock.ts` to support all 9 categories and expanded units (`set`, `bag`, `panel`).
+- **Files Modified & Added:**
+  - `backend-python/app/db/master_service_catalog.py` (new)
+  - `backend-python/app/db/catalog_seed.py`
+  - `backend-python/app/db/catalog_repositories.py`
+  - `backend-python/app/api/public.py`
+  - `backend-python/app/api/partner.py`
+  - `backend-python/app/models/catalog.py`
+  - `backend-python/app/models/partner.py`
+  - `backend-python/tests/test_master_catalog_and_partner_services.py` (new)
+  - `partner-frontend/src/shared/types/partner.ts`
+  - `partner-frontend/src/data/partner-services-mock.ts`
+  - `partner-frontend/src/context/PartnerServicesContext.tsx`
+  - `partner-frontend/src/api/partner/partner-services-api.ts`
+  - `partner-frontend/src/screens/BusinessRegistrationScreen.tsx`
+  - `partner-frontend/src/screens/PartnerProfileScreen.tsx`
+  - `partner-frontend/src/components/services/QuickAddCatalogModal.tsx`
+- **Verification & Live Deployment:**
+  - `venv/bin/pytest tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `8 passed in 7.88s`.
+  - `partner-frontend`: 0 TypeScript errors across modified files; `NITRO_PRESET=node-server npm run build` succeeded (`✓ 2160 modules transformed`). (`python3 build_all_apks.py partner` stopped on pre-existing syntax error in unrelated dirty file `partner-frontend/android/app/src/main/java/com/quickpress/partner/QuickPressFirebaseService.java`.)
+  - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).
+  - Live EC2 (`65.0.127.43`): Rebuilt `quickpress-api` Docker container (`quickpress-backend`) & restarted `quickpress-partner` via PM2; verified `GET /api/public/services/categories` and `GET /api/partner/catalog` both returned `{'ok': True, 'totalCategories': 9, 'totalServices': 62}`.
+- **Commit Hashes:** `8e893437`, `7d29710c`
