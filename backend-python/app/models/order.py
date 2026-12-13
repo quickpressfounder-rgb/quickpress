@@ -21,6 +21,8 @@ class OrderLine(BaseModel):
     name: str
     qty: int
     price: int
+    categoryName: str = ""
+    unit: str = ""
 
 
 class OrderAddress(BaseModel):

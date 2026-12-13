@@ -355,7 +355,13 @@ async def get_recommendations(
         {
             "id": str(s.id),
             "title": s.name,
-            "reason": f"{s.partnerCount} partner store(s)" if s.partnerCount else "Available near you",
+            "categoryId": s.categoryId,
+            "categoryName": s.categoryName or "",
+            "reason": (
+                f"{s.categoryName} · {s.partnerCount} partner(s)"
+                if s.categoryName
+                else (f"{s.partnerCount} partner store(s)" if s.partnerCount else "Available near you")
+            ),
             "price": int(s.finalPrice or s.basePrice or s.price or 0),
             "icon": s.icon or "layers",
         }

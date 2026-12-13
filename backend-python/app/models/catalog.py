@@ -62,6 +62,7 @@ class ServiceCardResponse(BaseModel):
     icon: str
     image: Optional[str] = None
     categoryId: str
+    categoryName: Optional[str] = None
     unit: str
     price: int
     basePrice: int
@@ -208,6 +209,7 @@ class PartnerServiceResponse(BaseModel):
     name: str
     category: str = ""
     categoryId: str = ""
+    categoryName: str = ""
     description: str
     image: str
     icon: str = "sparkles"

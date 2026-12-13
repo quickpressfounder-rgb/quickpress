@@ -244,6 +244,7 @@ class CartRepository:
             verified_price = raw_price
         verified_unit = str(catalog.get("unit") or payload.unit or "kg")
         verified_name = str(catalog.get("name") or payload.name or "Laundry Service")
+        verified_cat_name = str(payload.categoryName or catalog.get("categoryName") or "").strip()
 
         document = {
             "_id": line_id,
@@ -251,6 +252,7 @@ class CartRepository:
             "itemId": item_id,
             "serviceId": payload.serviceId or item_id,
             "partnerId": payload.partnerId or catalog.get("partnerId", ""),
+            "categoryName": verified_cat_name,
             "name": verified_name,
             "description": payload.description or catalog.get("description", ""),
             "image": payload.image or catalog.get("image", ""),
@@ -362,8 +364,15 @@ class CartRepository:
             svc = await database.find_one("partner_services", {"name": {"$regex": f"^{item_id}$", "$options": "i"}})
         if svc and not svc.get("pendingApproval", False) and svc.get("approvalStatus", "approved") == "approved" and bool(svc.get("enabled", svc.get("isActive", True))):
             turnaround = svc.get("turnaroundHours") or 24
+            cat_name = str(svc.get("categoryName") or svc.get("category") or "").strip()
+            cat_id = str(svc.get("categoryId") or "").strip()
+            if cat_id:
+                cat_doc = await database.find_one("admin_categories", {"_id": cat_id}) or await database.find_one("categories", {"_id": cat_id})
+                if cat_doc and (cat_doc.get("title") or cat_doc.get("name")):
+                    cat_name = str(cat_doc.get("title") or cat_doc.get("name"))
             return {
                 "partnerId": svc.get("partnerId") or payload.partnerId or "",
+                "categoryName": cat_name,
                 "name": svc.get("name", "Laundry Service"),
                 "description": svc.get("description", ""),
                 "image": svc.get("image", ""),
@@ -427,6 +436,7 @@ def _line(document: Dict[str, Any]) -> CartLineResponse:
         itemId=str(document.get("itemId") or document["_id"]),
         serviceId=document.get("serviceId", ""),
         partnerId=document.get("partnerId", ""),
+        categoryName=document.get("categoryName", ""),
         name=document.get("name", ""),
         description=document.get("description", ""),
         image=document.get("image", ""),

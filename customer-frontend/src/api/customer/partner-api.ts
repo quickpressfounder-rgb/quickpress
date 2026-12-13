@@ -78,6 +78,9 @@ export type PartnerProfile = {
 export type PartnerService = {
   id: string;
   name: string;
+  category?: string;
+  categoryId?: string;
+  categoryName?: string;
   description: string;
   image: string;
   startingPrice: number;

@@ -126,3 +126,42 @@ async def test_operational_seed_never_seeds_hardcoded_partner_services():
 
     assert partner_service_writes == []
     assert deleted_ids == ["srv_kas_1", "srv_kas_2", "srv_kas_3", "srv_kas_4"]
+
+
+@pytest.mark.asyncio
+async def test_identical_service_names_in_different_categories_stay_distinct():
+    repo = CatalogRepository()
+    cats = [
+        {"_id": "cat-wash", "title": "Wash & Fold", "status": "Active", "sortOrder": 1},
+        {"_id": "cat-dry", "title": "Dry Clean", "status": "Active", "sortOrder": 2},
+    ]
+    partners = [{"_id": "PRT-1", "partnerId": "PRT-1", "businessName": "Test Hub", "city": "Kasganj", "status": "active", "isVerified": True, "isApproved": True}]
+    ps_rows = [
+        {"_id": "ps-1", "partnerId": "PRT-1", "name": "Shirt", "categoryId": "cat-wash", "category": "Wash & Fold", "price": 29, "unit": "pc", "isActive": True, "enabled": True, "approvalStatus": "approved"},
+        {"_id": "ps-2", "partnerId": "PRT-1", "name": "Shirt", "categoryId": "cat-dry", "category": "Dry Clean", "price": 79, "unit": "pc", "isActive": True, "enabled": True, "approvalStatus": "approved"},
+    ]
+
+    async def _fake_find_many(coll, query=None, sort_key=None):
+        if coll == "admin_categories":
+            return cats
+        if coll == "partner_services":
+            return ps_rows
+        if coll == "admin_services":
+            return []
+        if coll == "admin_deleted_services":
+            return []
+        return []
+
+    with (
+        patch.object(repo, "_approved_partner_profiles", AsyncMock(return_value=partners)),
+        patch("app.db.catalog_repositories.database.find_many", AsyncMock(side_effect=_fake_find_many)),
+        patch("app.db.catalog_repositories.hybrid_cache.get", AsyncMock(return_value=None)),
+        patch("app.db.catalog_repositories.hybrid_cache.set", AsyncMock(return_value=None)),
+    ):
+        cards = await repo.services(popular_only=True, city="Kasganj")
+        assert len(cards) == 2
+        by_cat = {c.categoryName: c for c in cards}
+        assert "Wash & Fold" in by_cat
+        assert "Dry Clean" in by_cat
+        assert by_cat["Wash & Fold"].price == 29
+        assert by_cat["Dry Clean"].price == 79

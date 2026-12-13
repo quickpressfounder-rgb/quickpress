@@ -59,7 +59,7 @@ export function CheckoutBasketReview({
                   {item.name}
                 </p>
                 <p className="text-xs font-medium text-slate-500 tabular-nums mt-0.5">
-                  ₹{item.price} / {item.unit || "item"}
+                  {item.categoryName ? `${item.categoryName} · ` : ""}₹{item.price} / {item.unit || "item"}
                 </p>
               </div>
 

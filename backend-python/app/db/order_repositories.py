@@ -646,6 +646,7 @@ class OrderRepository:
                     "id": item.id,
                     "partnerServiceId": str(svc.get("_id") or item.itemId or item.id),
                     "masterServiceId": str(svc.get("masterServiceId") or item.serviceId or ""),
+                    "categoryName": str(getattr(item, "categoryName", "") or svc.get("categoryName") or svc.get("category") or "").strip(),
                     "name": item.name,
                     "qty": item.qty,
                     "price": item.price,

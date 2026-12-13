@@ -8248,4 +8248,21 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - Updated `backend-python/app/db/admin_seed.py` (`ensure_admin_operational_seed`): stopped upserting legacy `srv_kas_1..4` (`Wash & Fold`, `Steam Ironing`, `Dry Cleaning`, `Shoe Care`) into `partner_services` on container boot, switched `PRT-KAS-01` seed writes to `$setOnInsert` with empty `services: []` so live partner data is never overwritten on restart, and purged leftover `srv_kas_1..4` rows + flushed `catalog:*` from `hybrid_cache` on boot.
   - Added `test_operational_seed_never_seeds_hardcoded_partner_services` in `backend-python/tests/test_master_catalog_and_partner_services.py`.
 - **Verification:**
-  - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `11 passed in 4.84s`.
+  - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `11 passed in 5.18s`.
+- **Commit Hash:** `a257e65e`
+
+## 2026-12-13 — Category-Grouped Service Discovery, Distinct Multi-Category Grouping & Cart Category Labels
+
+- **Summary:**
+  - **Backend Category Disambiguation & Grouping (`backend-python`):**
+    - Added `categoryName` to `ServiceCardResponse`, `PartnerServiceResponse` (`app/models/catalog.py`), `CartItemPayload`, `CartLineResponse` (`app/models/cart.py`), and `OrderLine` (`app/models/order.py`).
+    - Updated `CatalogRepository` (`app/db/catalog_repositories.py`) with `_category_lookup()` / `_resolve_doc_category()` to resolve canonical category names from `admin_categories`, group `services()` by `(normalized_name, resolved_category)` instead of name alone so duplicate garment names across categories stay distinct, enrich `partner_services()` with `categoryName`, and format search subtitles cleanly as `"<Category> · ₹<price> <unit>"`.
+    - Updated `CartRepository` (`app/db/cart_repositories.py`), `OrderRepository` (`app/db/order_repositories.py`), and `/api/recommendations` (`app/api/home.py`) to persist and return `categoryName`.
+    - Added regression test `test_identical_service_names_in_different_categories_stay_distinct` in `backend-python/tests/test_master_catalog_and_partner_services.py`.
+  - **Customer Storefront & Cart UI (`customer-frontend`):**
+    - Updated Popular Services (`src/routes/home.tsx`) and `/services/$serviceId` (`src/routes/services.$serviceId.tsx`) to display clean `categoryName` labels and forward `category` into `/partner/$partnerId`.
+    - Upgraded Partner Store menu (`src/routes/partner.$partnerId.tsx`) with horizontal category filter tabs (`All`, plus live store categories), crisp category section headings, deep-link category pre-selection & targeted highlight matching, clean category subtitle per item + detail modal, and forwarding `categoryName` into cart lines.
+    - Updated `cart-api.ts`, `cart-store.ts`, `routes/cart.tsx`, `components/cart/CartPopup.tsx`, `components/checkout/CheckoutBasketReview.tsx`, and `routes/checkout.tsx` to carry and display `categoryName` cleanly alongside pricing.
+- **Verification:**
+  - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `12 passed in 10.87s`.
+  - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).

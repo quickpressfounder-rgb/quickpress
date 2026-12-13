@@ -96,6 +96,7 @@ export type PopularService = {
   partnerCount?: number;
   popular?: boolean;
   categoryId?: string;
+  categoryName?: string | null;
 };
 
 export type Offer = {

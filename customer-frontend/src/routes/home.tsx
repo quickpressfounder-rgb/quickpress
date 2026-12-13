@@ -656,7 +656,10 @@ function HomeScreen() {
                               void navigate({
                                 to: "/partner/$partnerId",
                                 params: { partnerId: targetPartnerId },
-                                search: { highlightService: service.id || service.title },
+                                search: {
+                                  highlightService: service.id || service.title,
+                                  category: service.categoryName || undefined,
+                                },
                               });
                             } else {
                               void navigate({
@@ -683,6 +686,11 @@ function HomeScreen() {
                               <p className="truncate text-sm font-black text-foreground group-hover:text-zinc-950 dark:group-hover:text-zinc-100 transition-colors">
                                 {service.title}
                               </p>
+                              {service.categoryName ? (
+                                <p className="mt-0.5 truncate text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                  {service.categoryName}
+                                </p>
+                              ) : null}
                               <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
                                 {service.description ?? service.unit}
                               </p>

@@ -518,6 +518,7 @@ export function CheckoutPage() {
         items: cart.lines.map((l) => ({
           id: l.id,
           name: l.name,
+          categoryName: l.categoryName || "",
           price: l.price,
           unit: l.unit,
           qty: l.qty,
@@ -602,6 +603,7 @@ export function CheckoutPage() {
         items: cart.lines.map((l) => ({
           id: l.id,
           name: l.name,
+          categoryName: l.categoryName || "",
           price: l.price,
           unit: l.unit,
           qty: l.qty,

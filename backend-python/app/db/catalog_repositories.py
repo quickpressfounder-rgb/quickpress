@@ -124,6 +124,42 @@ class CatalogRepository:
         await hybrid_cache.set("catalog:categories", [c.model_dump() for c in res], ttl_seconds=600)
         return res
 
+    async def _category_lookup(self) -> Dict[str, tuple[str, str]]:
+        """Map category id, slug, and lowercase title -> (canonicalId, canonicalTitle)."""
+        lookup: Dict[str, tuple[str, str]] = {}
+        try:
+            cats = await self.categories()
+        except Exception:
+            cats = []
+        for cat in cats or []:
+            pair = (cat.id, cat.title)
+            for token in (cat.id, cat.title, cat.title.lower().replace("&", "and").replace(" ", "-")):
+                k = str(token or "").strip().lower()
+                if k:
+                    lookup[k] = pair
+        return lookup
+
+    @staticmethod
+    def _resolve_doc_category(
+        doc: Dict[str, Any],
+        lookup: Dict[str, tuple[str, str]],
+        fallback_fn: Any,
+    ) -> tuple[str, str]:
+        """Resolve canonical (categoryId, categoryName) from live admin_categories first."""
+        raw_cat_id = str(doc.get("categoryId") or "").strip()
+        raw_cat_name = str(doc.get("categoryName") or doc.get("category") or "").strip()
+        for candidate in (raw_cat_id, raw_cat_name):
+            key = candidate.lower()
+            if key and key in lookup:
+                return lookup[key]
+        resolved_id = raw_cat_id or fallback_fn(str(doc.get("name") or doc.get("title") or ""), None)
+        if resolved_id.lower() in lookup:
+            return lookup[resolved_id.lower()]
+        display_name = raw_cat_name
+        if display_name and ("-" in display_name or display_name.islower()):
+            display_name = display_name.replace("-", " ").title()
+        return resolved_id, display_name
+
     async def services(
         self,
         *,
@@ -248,16 +284,23 @@ class CatalogRepository:
                 return 60
             return 50
 
+        cat_lookup = await self._category_lookup()
+
         if active_partner_services:
-            # Group services by normalized name
-            grouped: Dict[str, List[Dict[str, Any]]] = {}
+            # Group services by (normalized name, resolved category) so identical garment names
+            # under different categories (e.g. Shirt in Wash & Fold vs Dry Clean) stay distinct.
+            grouped: Dict[tuple[str, str], List[Dict[str, Any]]] = {}
+            resolved_meta: List[tuple[Dict[str, Any], tuple[str, str], str, str]] = []
             for s in active_partner_services:
-                key = str(s.get("name") or s.get("title") or s.get("_id")).strip().lower()
-                grouped.setdefault(key, []).append(s)
+                cat_id_val, cat_name_val = self._resolve_doc_category(s, cat_lookup, _resolve_category)
+                name_key = str(s.get("name") or s.get("title") or s.get("_id")).strip().lower()
+                cat_key = (cat_id_val or cat_name_val or "default").strip().lower()
+                gkey = (name_key, cat_key)
+                grouped.setdefault(gkey, []).append(s)
+                resolved_meta.append((s, gkey, cat_id_val, cat_name_val))
 
             seen_keys = set()
-            for s in active_partner_services:
-                key = str(s.get("name") or s.get("title") or s.get("_id")).strip().lower()
+            for s, key, cat_id, cat_name in resolved_meta:
                 if key in seen_keys:
                     continue
                 seen_keys.add(key)
@@ -271,7 +314,6 @@ class CatalogRepository:
                 discount = int(s.get("discountPercent") or 0)
                 final_price = round(min_price * (100 - discount) / 100) if discount else min_price
                 service_name = str(s.get("name") or s.get("title"))
-                cat_id = _resolve_category(service_name, s.get("categoryId"))
 
                 badge = None
                 rank = _sales_rank(service_name)
@@ -295,6 +337,7 @@ class CatalogRepository:
                     icon=_ICONS.get(cat_id, "sparkles"),
                     image=s.get("image") or s.get("imageUrl"),
                     categoryId=cat_id,
+                    categoryName=cat_name or None,
                     unit=str(s.get("unit") or "piece"),
                     price=min_price,
                     basePrice=min_price,
@@ -317,7 +360,10 @@ class CatalogRepository:
         if not cards:
             docs = await database.find_many("admin_services") or []
             cards = [
-                _service_card(d, total_partners)
+                _service_card(
+                    {**d, "categoryName": self._resolve_doc_category(d, cat_lookup, _resolve_category)[1]},
+                    total_partners,
+                )
                 for d in docs
                 if str(d.get("status", "Active")).lower() == "active"
                 and str(d.get("_id") or d.get("id") or "").lower() not in deleted_keys
@@ -601,6 +647,7 @@ class CatalogRepository:
         ]
         from app.db.master_service_catalog import resolve_master_service
 
+        cat_lookup = await self._category_lookup()
         services: List[PartnerServiceResponse] = []
         for s in active_services:
             price = int(s.get("price") or 0)
@@ -608,13 +655,19 @@ class CatalogRepository:
             turnaround = int(s.get("turnaroundHours") or 24)
             resolved = resolve_master_service(str(s.get("name") or ""))
             cat_slug = str(s.get("category") or (resolved.get("category") if resolved else "") or "")
-            cat_id = str(s.get("categoryId") or (resolved.get("categoryId") if resolved else "") or "")
+            raw_cat_id = str(s.get("categoryId") or (resolved.get("categoryId") if resolved else "") or "")
+            cat_id, cat_name = self._resolve_doc_category(
+                {**s, "category": cat_slug, "categoryId": raw_cat_id},
+                cat_lookup,
+                lambda _n, existing: existing or "",
+            )
             services.append(
                 PartnerServiceResponse(
                     id=str(s.get("_id") or s.get("id")),
                     name=s.get("name", "Laundry Service"),
-                    category=cat_slug,
+                    category=cat_name or cat_slug,
                     categoryId=cat_id,
+                    categoryName=cat_name or cat_slug,
                     description=s.get("description", ""),
                     image=s.get("image") or (resolved.get("image") if resolved else "") or "",
                     icon=s.get("icon") or (resolved.get("icon") if resolved else "sparkles"),
@@ -904,13 +957,19 @@ class CatalogRepository:
                     )
         if "services" in wanted:
             for service in await self.services():
-                if needle in service.name.lower() or needle in service.description.lower():
+                cat_label = (service.categoryName or "").strip()
+                searchable = f"{service.name} {cat_label} {service.description}".lower()
+                if needle in searchable:
                     results.append(
                         SearchResultResponse(
                             id=service.id,
                             scope="services",
                             title=service.name,
-                            subtitle=f"₹{service.price} {service.unit}",
+                            subtitle=(
+                                f"{cat_label} · ₹{service.price} {service.unit}"
+                                if cat_label
+                                else f"₹{service.price} {service.unit}"
+                            ),
                             image=service.image,
                         )
                     )
@@ -1312,6 +1371,7 @@ def _service_card(document: Dict[str, Any], partner_count: int) -> ServiceCardRe
         icon=_ICONS.get(document["categoryId"], "sparkles"),
         image=document.get("image"),
         categoryId=document["categoryId"],
+        categoryName=document.get("categoryName") or None,
         unit=document.get("unit", ""),
         price=price,
         basePrice=price,

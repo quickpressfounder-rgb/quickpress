@@ -248,6 +248,12 @@ function ServiceListingScreen() {
               : fallbackCategory.title !== "Laundry Services"
                 ? fallbackCategory.title
                 : serviceId,
+          category:
+            data?.service.title && data.service.title !== "Laundry Services"
+              ? data.service.title
+              : fallbackCategory.title !== "Laundry Services"
+                ? fallbackCategory.title
+                : undefined,
         },
       }),
     [navigate, data?.service.title, fallbackCategory.title, serviceId],

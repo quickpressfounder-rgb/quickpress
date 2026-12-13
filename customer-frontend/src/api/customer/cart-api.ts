@@ -52,6 +52,7 @@ export type CartItem = {
   itemId?: string;
   serviceId?: string;
   partnerId?: string;
+  categoryName?: string;
   name: string;
   description: string;
   price: number;
@@ -214,6 +215,7 @@ export type CartItemPayload = {
   image?: string;
   serviceId?: string;
   partnerId?: string;
+  categoryName?: string;
   processingTime?: string;
   discountPercent?: number;
 };

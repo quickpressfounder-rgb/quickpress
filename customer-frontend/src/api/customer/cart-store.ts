@@ -35,6 +35,7 @@ export type CartLine = {
   serviceId?: string | undefined;
   partnerId?: string | undefined;
   partnerName?: string | undefined;
+  categoryName?: string | undefined;
 };
 
 export type CartSnapshot = {
@@ -119,6 +120,7 @@ function toLine(item: CartItem): CartLine {
     description: item.description,
     serviceId: item.serviceId,
     partnerId: item.partnerId,
+    categoryName: item.categoryName,
   };
 }
 
@@ -323,6 +325,7 @@ export function addCartLine(input: Omit<CartLine, "qty">, qty = 1) {
         ...(input.description === undefined ? {} : { description: input.description }),
         ...(input.serviceId === undefined ? {} : { serviceId: input.serviceId }),
         ...(input.partnerId === undefined ? {} : { partnerId: input.partnerId }),
+        ...(input.categoryName === undefined ? {} : { categoryName: input.categoryName }),
       });
     } catch {
       // Local state remains authoritative

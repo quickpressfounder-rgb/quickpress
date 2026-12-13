@@ -21,7 +21,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { PartnerDetailSkeleton } from "@/components/partner/PartnerDetailSkeleton";
@@ -168,8 +168,9 @@ function formatReviewTimeAgo(dateInput?: string | null): string {
 }
 
 export const Route = createFileRoute("/partner/$partnerId")({
-  validateSearch: (search: Record<string, unknown>): { highlightService?: string | undefined } => ({
+  validateSearch: (search: Record<string, unknown>): { highlightService?: string | undefined; category?: string | undefined } => ({
     highlightService: typeof search["highlightService"] === "string" ? String(search["highlightService"]) : undefined,
+    category: typeof search["category"] === "string" ? String(search["category"]) : undefined,
   }),
   head: () => ({
     meta: [
@@ -227,10 +228,13 @@ function PartnerDetailScreen() {
   const { partnerId } = Route.useParams();
   const search = Route.useSearch();
   const highlightService = search.highlightService;
+  const requestedCategory = search.category;
   const cart = useCart();
   const [data, setData] = useState<PartnerDetailData | null>(() => {
     return readStaleScopedCache<PartnerDetailData>("partner-detail", partnerId);
   });
+  const [activeCategory, setActiveCategory] = useState<string>("All");
+  const categoryInitRef = useRef<string | undefined>(undefined);
   const [favorite, setFavorite] = useState(false);
   const [shared, setShared] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -289,17 +293,31 @@ function PartnerDetailScreen() {
     return unsub;
   }, [partnerId]);
 
+  const getCategoryLabel = useCallback((service: PartnerService) => {
+    return (service.categoryName || service.category || "Laundry Services").trim();
+  }, []);
+
   const isServiceMatch = useCallback(
     (service: PartnerService, needleRaw?: string) => {
       if (!needleRaw) return false;
+      const needleClean = needleRaw.toLowerCase().trim();
+      if (requestedCategory) {
+        const reqClean = requestedCategory.toLowerCase().trim();
+        const sCat = getCategoryLabel(service).toLowerCase();
+        const sCatId = (service.categoryId || "").toLowerCase().trim();
+        if (sCat !== reqClean && sCatId !== reqClean && !sCat.includes(reqClean)) {
+          return false;
+        }
+      }
       const resolvedCat = DEFAULT_CATEGORIES.find(
-        (c) => c.id.toLowerCase() === needleRaw.toLowerCase().trim(),
+        (c) => c.id.toLowerCase() === needleClean,
       );
       const needle = (resolvedCat?.title ?? needleRaw).toLowerCase().trim();
       const sName = service.name.toLowerCase();
       const sDesc = (service.description || "").toLowerCase();
       if (
         service.id === needleRaw ||
+        service.categoryId?.toLowerCase() === needleClean ||
         sName.includes(needle) ||
         needle.includes(sName)
       ) {
@@ -314,7 +332,7 @@ function PartnerDetailScreen() {
       }
       return false;
     },
-    [],
+    [requestedCategory, getCategoryLabel],
   );
 
   const sortedServices = useMemo(() => {
@@ -328,6 +346,55 @@ function PartnerDetailScreen() {
     }
     return [...matched, ...rest];
   }, [data?.services, highlightService, isServiceMatch]);
+
+  const categoryTabs = useMemo(() => {
+    if (!sortedServices.length) return [];
+    const seen = new Set<string>();
+    const tabs: string[] = [];
+    for (const svc of sortedServices) {
+      const label = getCategoryLabel(svc);
+      if (label && !seen.has(label.toLowerCase())) {
+        seen.add(label.toLowerCase());
+        tabs.push(label);
+      }
+    }
+    return tabs;
+  }, [sortedServices, getCategoryLabel]);
+
+  // Pre-select category when navigated from a specific category or category-tagged service
+  useEffect(() => {
+    if (!data?.services?.length) return;
+    if (categoryInitRef.current === `${partnerId}:${requestedCategory || ""}`) return;
+    categoryInitRef.current = `${partnerId}:${requestedCategory || ""}`;
+    if (!requestedCategory) {
+      setActiveCategory("All");
+      return;
+    }
+    const reqClean = requestedCategory.toLowerCase().trim();
+    const matchedSvc = data.services.find(
+      (s) =>
+        getCategoryLabel(s).toLowerCase() === reqClean ||
+        (s.categoryId || "").toLowerCase().trim() === reqClean,
+    );
+    setActiveCategory(matchedSvc ? getCategoryLabel(matchedSvc) : "All");
+  }, [data?.services, partnerId, requestedCategory, getCategoryLabel]);
+
+  const groupedServices = useMemo(() => {
+    const filtered =
+      activeCategory === "All"
+        ? sortedServices
+        : sortedServices.filter(
+            (s) => getCategoryLabel(s).toLowerCase() === activeCategory.toLowerCase(),
+          );
+    const map = new Map<string, PartnerService[]>();
+    for (const s of filtered) {
+      const cat = getCategoryLabel(s);
+      const list = map.get(cat) ?? [];
+      list.push(s);
+      map.set(cat, list);
+    }
+    return Array.from(map.entries()).map(([category, items]) => ({ category, items }));
+  }, [sortedServices, activeCategory, getCategoryLabel]);
 
   // Auto-scroll to highlighted service when opened from home screen popular services or category listing
   useEffect(() => {
@@ -416,6 +483,7 @@ function PartnerDetailScreen() {
               {
                 id: svc.id,
                 name: svc.name,
+                categoryName: getCategoryLabel(svc),
                 price: svc.startingPrice,
                 unit: svc.unit,
                 image: resolveServiceImage(svc.name, svc.image),
@@ -430,7 +498,7 @@ function PartnerDetailScreen() {
         return updated;
       });
     },
-    [data, partnerId, cart, isPartnerClosed],
+    [data, partnerId, cart, isPartnerClosed, getCategoryLabel],
   );
 
   const summary = useMemo(() => {
@@ -645,93 +713,138 @@ function PartnerDetailScreen() {
               <section className="mt-8">
                 <SectionHeading title="Available services" />
 
-                <div className="stagger-children mt-4 space-y-3">
-                  {sortedServices.map((service, index) => {
-                    const qty = quantities[service.id] ?? 0;
-                    const isHighlighted = isServiceMatch(service, highlightService);
-                    return (
-                      <div
-                        id={`service-card-${service.id}`}
-                        key={service.id}
-                        className={`card-soft flex gap-3 border p-3 transition-all duration-500 ${
-                          isHighlighted
-                            ? "border-primary ring-4 ring-primary/25 bg-primary/5 shadow-lg scale-[1.015]"
-                            : "border-border hover:border-primary/60"
-                        }`}
-                      >
-                        <img
-                          src={resolveServiceImage(service.name, service.image)}
-                          alt={service.name}
-                          width={640}
-                          height={640}
-                          loading="lazy"
-                          className="size-24 shrink-0 rounded-2xl object-cover"
-                          decoding="async"
-                        />
-                        <div className="flex min-w-0 flex-1 flex-col">
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-sm font-bold leading-tight text-foreground">
-                              {service.name}
-                            </p>
-                            <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                service.available
-                                  ? "bg-secondary/12 text-brand-green"
-                                  : "bg-muted text-muted-foreground"
+                {categoryTabs.length > 1 ? (
+                  <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
+                    {["All", ...categoryTabs].map((cat) => {
+                      const active = activeCategory.toLowerCase() === cat.toLowerCase();
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setActiveCategory(cat)}
+                          className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-[0.96] ${
+                            active
+                              ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-400 dark:bg-emerald-950/40 dark:text-emerald-300"
+                              : "border-border bg-white text-zinc-700 hover:bg-muted/60 dark:bg-zinc-900 dark:text-zinc-300"
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                <div className="mt-4 space-y-6">
+                  {groupedServices.map(({ category, items }) => (
+                    <div key={category} className="space-y-3">
+                      <div className="flex items-center justify-between border-b border-border/70 pb-1.5">
+                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
+                          {category}
+                        </h3>
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          {items.length} {items.length === 1 ? "item" : "items"}
+                        </span>
+                      </div>
+
+                      <div className="stagger-children space-y-3">
+                        {items.map((service) => {
+                          const qty = quantities[service.id] ?? 0;
+                          const isHighlighted = isServiceMatch(service, highlightService);
+                          const catLabel = getCategoryLabel(service);
+                          return (
+                            <div
+                              id={`service-card-${service.id}`}
+                              key={service.id}
+                              className={`card-soft flex gap-3 border p-3 transition-all duration-500 ${
+                                isHighlighted
+                                  ? "border-primary ring-4 ring-primary/25 bg-primary/5 shadow-lg scale-[1.015]"
+                                  : "border-border hover:border-primary/60"
                               }`}
                             >
-                              {service.available ? "Available" : "Unavailable"}
-                            </span>
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
-                            {service.description}
-                          </p>
-                          <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
-                            <span className="font-bold text-foreground">
-                              ₹{service.startingPrice}
-                            </span>
-                            <span>{service.unit}</span>
-                            <span className="size-1 rounded-full bg-border" />
-                            <span className="flex items-center gap-1">
-                              <Clock className="size-3" /> {service.deliveryEta}
-                            </span>
-                          </div>
+                              <img
+                                src={resolveServiceImage(service.name, service.image)}
+                                alt={service.name}
+                                width={640}
+                                height={640}
+                                loading="lazy"
+                                className="size-24 shrink-0 rounded-2xl object-cover"
+                                decoding="async"
+                              />
+                              <div className="flex min-w-0 flex-1 flex-col">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-bold leading-tight text-foreground">
+                                      {service.name}
+                                    </p>
+                                    {catLabel ? (
+                                      <p className="mt-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                        {catLabel}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                  <span
+                                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                      service.available
+                                        ? "bg-secondary/12 text-brand-green"
+                                        : "bg-muted text-muted-foreground"
+                                    }`}
+                                  >
+                                    {service.available ? "Available" : "Unavailable"}
+                                  </span>
+                                </div>
+                                <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                                  {service.description}
+                                </p>
+                                <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+                                  <span className="font-bold text-foreground">
+                                    ₹{service.startingPrice}
+                                  </span>
+                                  <span>{service.unit}</span>
+                                  <span className="size-1 rounded-full bg-border" />
+                                  <span className="flex items-center gap-1">
+                                    <Clock className="size-3" /> {service.deliveryEta}
+                                  </span>
+                                </div>
 
-                          <div className="mt-auto flex items-center gap-2 pt-2.5">
-                            <button
-                              type="button"
-                              onClick={() => setDetailService(service)}
-                              className="ripple h-9 rounded-2xl border border-border px-3 text-[11px] font-bold text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.96]"
-                            >
-                              View details
-                            </button>
-                            {qty > 0 ? (
-                              <div className="ml-auto w-28">
-                                <Stepper qty={qty} onStep={(delta) => step(service.id, delta)} />
+                                <div className="mt-auto flex items-center gap-2 pt-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setDetailService(service)}
+                                    className="ripple h-9 rounded-2xl border border-border px-3 text-[11px] font-bold text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.96]"
+                                  >
+                                    View details
+                                  </button>
+                                  {qty > 0 ? (
+                                    <div className="ml-auto w-28">
+                                      <Stepper qty={qty} onStep={(delta) => step(service.id, delta)} />
+                                    </div>
+                                  ) : isPartnerClosed ? (
+                                    <button
+                                      type="button"
+                                      disabled
+                                      className="ml-auto flex h-9 items-center gap-1 rounded-2xl bg-zinc-100 text-zinc-400 border border-zinc-200 px-3.5 text-[11px] font-bold cursor-not-allowed opacity-80"
+                                    >
+                                      Closed
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={!service.available}
+                                      onClick={() => step(service.id, 1)}
+                                      className="ripple ml-auto flex h-9 items-center gap-1 rounded-2xl bg-primary px-4 text-[11px] font-bold text-primary-foreground shadow-cta transition-all duration-300 hover:brightness-[1.03] active:scale-[0.96] disabled:opacity-50"
+                                    >
+                                      <Plus className="size-3.5" /> Add
+                                    </button>
+                                  )}
+                                </div>
                               </div>
-                            ) : isPartnerClosed ? (
-                              <button
-                                type="button"
-                                disabled
-                                className="ml-auto flex h-9 items-center gap-1 rounded-2xl bg-zinc-100 text-zinc-400 border border-zinc-200 px-3.5 text-[11px] font-bold cursor-not-allowed opacity-80"
-                              >
-                                Closed
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={!service.available}
-                                onClick={() => step(service.id, 1)}
-                                className="ripple ml-auto flex h-9 items-center gap-1 rounded-2xl bg-primary px-4 text-[11px] font-bold text-primary-foreground shadow-cta transition-all duration-300 hover:brightness-[1.03] active:scale-[0.96] disabled:opacity-50"
-                              >
-                                <Plus className="size-3.5" /> Add
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
               </section>
 
@@ -968,6 +1081,11 @@ function PartnerDetailScreen() {
                 />
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-foreground">{detailService.name}</p>
+                  {getCategoryLabel(detailService) ? (
+                    <p className="mt-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      {getCategoryLabel(detailService)}
+                    </p>
+                  ) : null}
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     ₹{detailService.startingPrice} {detailService.unit}
                   </p>

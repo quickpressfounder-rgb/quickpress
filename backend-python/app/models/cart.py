@@ -111,6 +111,7 @@ class CartItemPayload(BaseModel):
     itemId: Optional[str] = None
     serviceId: Optional[str] = None
     partnerId: Optional[str] = None
+    categoryName: Optional[str] = None
     name: Optional[str] = None
     description: Optional[str] = None
     image: Optional[str] = None
@@ -132,6 +133,7 @@ class CartLineResponse(BaseModel):
     itemId: str
     serviceId: str = ""
     partnerId: str = ""
+    categoryName: str = ""
     name: str
     description: str = ""
     image: str = ""
