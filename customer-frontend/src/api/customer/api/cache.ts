@@ -50,12 +50,12 @@ export type CacheKey = (typeof CACHE_KEYS)[keyof typeof CACHE_KEYS] | (string & 
 export const CACHE_TTL: Record<string, number> = {
   profile: 10 * 60_000,
   location: 30 * 60_000,
-  banners: 5 * 60_000,
-  categories: 60 * 60_000,
+  banners: 30_000,
+  categories: 5_000,
   partners: 5_000,
-  offers: 10 * 60_000,
-  popular: 30 * 60_000,
-  recommendations: 10 * 60_000,
+  offers: 60_000,
+  popular: 5_000,
+  recommendations: 5_000,
   "recent-orders": 60_000,
   orders: 45_000,
   "order-history": 60_000,
@@ -79,7 +79,10 @@ export const CACHE_TTL: Record<string, number> = {
   "help-tickets": 60_000,
 };
 
-export function readCache<T>(key: CacheKey, ttlMs = CACHE_TTL[key] ?? 5 * 60_000): T | null {
+export function readCache<T>(
+  key: CacheKey,
+  ttlMs = CACHE_TTL[key] ?? CACHE_TTL[String(key).split(":")[0] ?? ""] ?? 60_000,
+): T | null {
   return readCacheEntry<T>(key, ttlMs);
 }
 
@@ -99,8 +102,8 @@ export function writeCache<T>(key: CacheKey, value: T) {
  * ---------------------------------------------------------------------- */
 
 export const SCOPED_CACHE_TTL = {
-  "partner-detail": 3 * 60_000,
-  "partner-list": 60_000,
+  "partner-detail": 10_000,
+  "partner-list": 5_000,
   "partner-reviews": 5 * 60_000,
   "filter-options": 30 * 60_000,
   "order-detail": 45_000,

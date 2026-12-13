@@ -215,14 +215,14 @@ export async function loadHome(options: LoadHomeOptions): Promise<void> {
 
   const popularPromise = settle(
     "popular",
-    fetchPopularServices({ ...shared, location: currentLoc }),
+    fetchPopularServices({ ...shared, forceRefresh: true, location: currentLoc }),
     onSection,
   );
 
   const recentOrdersPromise = settle("recentOrders", fetchRecentOrders(shared), onSection);
   const bannersPromise = settle("banners", fetchBanners(shared), onSection);
-  const categoriesPromise = settle("categories", fetchCategories(shared), onSection);
-  const recommendationsPromise = settle("recommendations", fetchRecommendations(shared), onSection);
+  const categoriesPromise = settle("categories", fetchCategories({ ...shared, forceRefresh: true }), onSection);
+  const recommendationsPromise = settle("recommendations", fetchRecommendations({ ...shared, forceRefresh: true }), onSection);
   const offersPromise = settle("offers", fetchOffers(shared), onSection);
   const notificationsPromise = settle("notifications", fetchUnreadNotificationCount(shared), onSection);
 

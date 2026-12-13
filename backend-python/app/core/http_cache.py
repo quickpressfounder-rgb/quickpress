@@ -6,11 +6,11 @@ from typing import Optional
 from fastapi import Response
 
 # Pre-defined Cache Profiles:
-# 1. STATIC_CATALOG: Banners, Categories, FAQs, Popular Services, Recommendations (5m fresh, 10m SWR)
-CACHE_STATIC_CATALOG = "public, max-age=300, stale-while-revalidate=600"
+# 1. STATIC_CATALOG: Categories, Popular Services, Recommendations — always revalidate so Admin add/delete is instant
+CACHE_STATIC_CATALOG = "no-cache, must-revalidate"
 
-# 2. SHORT_LIVED: Services list, nearby partners, guest home payload (60s fresh, 120s SWR)
-CACHE_SHORT_LIVED = "public, max-age=60, stale-while-revalidate=120"
+# 2. SHORT_LIVED: Services list, nearby partners, guest home payload — zero stale CDN edge retention
+CACHE_SHORT_LIVED = "no-cache, must-revalidate"
 
 # 3. LONG_LIVED: App metadata, system terms, immutable configs (1 hour fresh, 24h SWR)
 CACHE_LONG_LIVED = "public, max-age=3600, stale-while-revalidate=86400"

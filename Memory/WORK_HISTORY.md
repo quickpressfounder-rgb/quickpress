@@ -8230,3 +8230,13 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).
   - Live EC2 (`/api/home` & `/api/categories` verified after `860a9554`): `categories: ['Dry Clean', 'Wash & Fold']`, `services: ['Shirt Wash & Fold', 'Shirt hai']`, matching all 3 partner stores (`QuickPress Express Cleaners`, `Star White Laundry & Dry Cleaners`, `LUNDARY KING`).
 - **Commit Hash:** `860a9554`
+
+## 2026-12-13 — Fix Stale 30-Min Client & CDN Cache on Popular Services / Categories After Admin Deletion
+
+- **Summary:**
+  - Lowered `customer-frontend/src/api/customer/api/cache.ts` TTLs for `categories` (`60m` -> `5s`), `popular` (`30m` -> `5s`), `recommendations` (`10m` -> `5s`), and scoped `partner-detail` / `partner-list` keys (`10s` / `5s`), plus made `readCache()` match base keys (fixing scoped `popular:city=...` falling back to 5 minutes).
+  - Updated `loadHome()` in `customer-frontend/src/api/customer/services/home-service.ts` to always pass `forceRefresh: true` for live `popular`, `categories`, and `recommendations` fetches while retaining stale fallback strictly for offline resilience.
+  - Updated `backend-python/app/core/http_cache.py` `CACHE_STATIC_CATALOG` and `CACHE_SHORT_LIVED` to `"no-cache, must-revalidate"` so Cloudflare CDN and browsers never keep deleted services in Popular Services.
+- **Verification:**
+  - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `10 passed in 5.26s`.
+  - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).
