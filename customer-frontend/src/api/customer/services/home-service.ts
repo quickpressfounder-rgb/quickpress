@@ -92,7 +92,7 @@ export function emptySections(): HomeSections {
     profile: { data: null, loading: true, error: null },
     location: { data: readLocation(), loading: false, error: null },
     banners: { data: null, loading: true, error: null },
-    categories: { data: DEFAULT_CATEGORIES, loading: false, error: null },
+    categories: { data: [], loading: true, error: null },
     partners: { data: null, loading: true, error: null },
     popular: { data: null, loading: true, error: null },
     recommendations: { data: null, loading: true, error: null },
@@ -111,7 +111,7 @@ export function initialSections(): HomeSections {
   const rawLoc = currentLoc || readStaleCache<SavedLocation>(CACHE_KEYS.location);
   const cachedLocation = (rawLoc && rawLoc.city && rawLoc.area !== "Current Location") ? rawLoc : null;
   const cachedBanners = readStaleCache<Banner[]>(CACHE_KEYS.banners);
-  const cachedCategories = readStaleCache<Category[]>(CACHE_KEYS.categories) || DEFAULT_CATEGORIES;
+  const cachedCategories = readStaleCache<Category[]>(CACHE_KEYS.categories) || [];
 
   // City-scoped cache keys for partners and popular services (never leak another city's stale partners)
   const cityKey = cachedLocation?.city ? cachedLocation.city.trim().toLowerCase() : "none";

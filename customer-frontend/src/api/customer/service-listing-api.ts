@@ -281,7 +281,7 @@ export async function fetchServiceListing(
 
   try {
     const [categoriesRes, popularServicesRes, partnersRes] = await Promise.allSettled([
-      apiGetJson<Category[]>("/api/categories", { signal: options.signal }).catch(() => DEFAULT_CATEGORIES),
+      apiGetJson<Category[]>("/api/categories", { signal: options.signal }).catch(() => [] as Category[]),
       apiGetJson<PopularService[]>("/api/services/popular", { signal: options.signal }).catch(() => []),
       fetchPartnerCards(query, options).catch((err) => {
         const homePartners = (readStaleCache<Partner[]>(CACHE_KEYS.partners) || []) as any[];
@@ -293,7 +293,7 @@ export async function fetchServiceListing(
     const categories =
       categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value)
         ? categoriesRes.value
-        : DEFAULT_CATEGORIES;
+        : ([] as Category[]);
     const popularServices =
       popularServicesRes.status === "fulfilled" && Array.isArray(popularServicesRes.value)
         ? popularServicesRes.value

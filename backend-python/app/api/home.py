@@ -345,13 +345,21 @@ async def get_home(
 
 
 @router.get("/recommendations")
-async def get_recommendations(response: Response) -> list[dict]:
+async def get_recommendations(
+    response: Response,
+    city: Optional[str] = Query(default=None),
+) -> list[dict]:
     apply_cache_headers(response, CACHE_STATIC_CATALOG)
+    live_services = await catalog_repository.services(city=city)
     return [
-        {"id": "rec-1", "title": "5-Shirt Steam Iron Combo", "reason": "Based on your recent dry cleaning", "price": 199, "icon": "shirt"},
-        {"id": "rec-2", "title": "Weekend Bedding Refresh", "reason": "Popular in your neighbourhood", "price": 449, "icon": "bed"},
-        {"id": "rec-3", "title": "Express Shoe Spa", "reason": "Monsoon essential", "price": 299, "icon": "footprints"},
-        {"id": "rec-4", "title": "Curtain Deep Clean", "reason": "Special 20% off", "price": 599, "icon": "home"},
+        {
+            "id": str(s.id),
+            "title": s.name,
+            "reason": f"{s.partnerCount} partner store(s)" if s.partnerCount else "Available near you",
+            "price": int(s.finalPrice or s.basePrice or s.price or 0),
+            "icon": s.icon or "layers",
+        }
+        for s in (live_services or [])[:4]
     ]
 
 

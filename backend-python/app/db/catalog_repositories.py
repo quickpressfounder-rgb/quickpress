@@ -93,44 +93,34 @@ class CatalogRepository:
                 pass
 
         try:
-            docs = await database.find_many("categories", sort_key="sortOrder")
+            docs = await database.find_many("admin_categories", sort_key="sortOrder")
+            if not docs:
+                docs = await database.find_many("categories", sort_key="sortOrder")
         except Exception:
             docs = []
-        if not docs:
-            docs = SEED.get("categories", [])
 
         res: List[CategoryResponse] = []
-        for d in docs:
-            if d.get("status", "active") == "inactive":
+        for d in (docs or []):
+            if str(d.get("status", "active")).lower() in ("inactive", "archived", "deleted"):
                 continue
             cat_id = str(d.get("_id") or d.get("id") or "")
             if not cat_id:
                 continue
+            icon_val = str(d.get("icon") or "layers")
+            if icon_val.lower() == "sparkles":
+                icon_val = "layers"
             res.append(
                 CategoryResponse(
                     id=cat_id,
-                    title=str(d.get("title") or d.get("name") or "Laundry Service"),
+                    title=str(d.get("title") or d.get("name") or "Category"),
                     description=str(d.get("description") or ""),
-                    icon=str(d.get("icon") or "sparkles"),
+                    icon=icon_val,
                     image=str(d.get("image") or d.get("imageUrl") or ""),
                     sortOrder=int(d.get("sortOrder") or 99),
                     status=str(d.get("status") or "active"),
                 )
             )
 
-        if not res:
-            res = [
-                CategoryResponse(
-                    id=str(c["_id"]),
-                    title=str(c.get("title") or "Laundry"),
-                    description=str(c.get("description") or ""),
-                    icon=str(c.get("icon") or "sparkles"),
-                    image=str(c.get("image") or ""),
-                    sortOrder=int(c.get("sortOrder") or 99),
-                    status="active",
-                )
-                for c in SEED.get("categories", [])
-            ]
         await hybrid_cache.set("catalog:categories", [c.model_dump() for c in res], ttl_seconds=600)
         return res
 
@@ -175,14 +165,34 @@ class CatalogRepository:
         total_partners = len(approved_partners) or 1
         approved_ids = {str(p["_id"]) for p in approved_partners}
 
-        # 2. Fetch active partner services
+        # 2. Fetch active partner services (exclude tombstoned / inactive Admin services)
         partner_services_docs = await database.find_many("partner_services")
+        admin_svcs = await database.find_many("admin_services") or []
+        deleted_docs = await database.find_many("admin_deleted_services") or []
+        deleted_keys = {
+            str(val).strip().lower()
+            for d in deleted_docs
+            for val in (d.get("_id"), d.get("serviceId"), d.get("nameLower"))
+            if val
+        }
+        inactive_admin_keys = {
+            str(val).strip().lower()
+            for a in admin_svcs
+            if str(a.get("status", "Active")).lower() in ("inactive", "archived", "deleted")
+            for val in (a.get("_id"), a.get("id"), a.get("name"))
+            if val
+        }
+
         active_partner_services = [
             s for s in partner_services_docs
             if s.get("isActive", True) is not False
             and s.get("enabled", True) is not False
             and not s.get("pendingApproval", False)
             and s.get("approvalStatus", "approved") == "approved"
+            and str(s.get("masterServiceId") or s.get("serviceId") or "").lower() not in deleted_keys
+            and str(s.get("name") or "").strip().lower() not in deleted_keys
+            and str(s.get("masterServiceId") or s.get("serviceId") or "").lower() not in inactive_admin_keys
+            and str(s.get("name") or "").strip().lower() not in inactive_admin_keys
         ]
 
         if approved_ids:
@@ -303,10 +313,16 @@ class CatalogRepository:
             # Sort cards by sales demand rank
             cards.sort(key=lambda c: -_sales_rank(c.title))
 
-        # Fallback to master catalog seed with real partner count
+        # Fallback strictly to live active admin_services (zero hardcoded seed fallback)
         if not cards:
-            docs = await database.find_many("services")
-            cards = [_service_card(d, total_partners) for d in docs]
+            docs = await database.find_many("admin_services") or []
+            cards = [
+                _service_card(d, total_partners)
+                for d in docs
+                if str(d.get("status", "Active")).lower() == "active"
+                and str(d.get("_id") or d.get("id") or "").lower() not in deleted_keys
+                and str(d.get("name") or "").strip().lower() not in deleted_keys
+            ]
 
         if category_id:
             cards = [card for card in cards if card.categoryId == category_id]
@@ -435,8 +451,6 @@ class CatalogRepository:
             card_logo = logo or image
             card_cover = banner or image
             service_names = [s.get("name") for s in active_services if s.get("name")]
-            if not service_names:
-                service_names = ["Wash & Fold", "Steam Ironing", "Dry Cleaning"]
             min_price = min([int(s.get("price", 0)) for s in active_services if int(s.get("price", 0)) > 0] or [49])
 
             distance_km = float(p.get("distanceKm") or 1.5)

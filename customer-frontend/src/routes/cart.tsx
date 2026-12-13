@@ -67,41 +67,7 @@ export const Route = createFileRoute("/cart")({
   component: CartPage,
 });
 
-// Fallback add-on suggestions
-const SUGGESTED_ADDONS = [
-  {
-    id: "s-iron-shirt",
-    name: "Shirt Steam Iron",
-    price: 15,
-    unit: "piece",
-    image: "/images/services/steam-iron.jpg",
-    description: "Crisp wrinkle-free hanger finish",
-  },
-  {
-    id: "s-wash-fold",
-    name: "Express Wash & Fold",
-    price: 49,
-    unit: "kg",
-    image: "/images/services/wash-fold.jpg",
-    description: "Anti-bacterial everyday wash and neat folding",
-  },
-  {
-    id: "addon-shoes",
-    name: "Sneakers Deep Clean",
-    price: 149,
-    unit: "pair",
-    image: "/images/services/shoe-cleaning.jpg",
-    description: "Antibacterial steam cleaning & sole scrub",
-  },
-  {
-    id: "addon-blanket",
-    name: "Heavy Blanket Wash",
-    price: 199,
-    unit: "piece",
-    image: "/images/services/blanket-cleaning.jpg",
-    description: "Deep anti-mite wash and odor neutralizer",
-  },
-];
+const SUGGESTED_ADDONS: any[] = [];
 
 function CartPage() {
   const navigate = useNavigate();
@@ -238,14 +204,7 @@ function CartPage() {
       partnerName: primaryPartnerName || addon.partnerName || "QuickPress Partner",
     }));
 
-  const addonsToShow =
-    displayedAddons.length > 0
-      ? displayedAddons
-      : SUGGESTED_ADDONS.map((a) => ({
-          ...a,
-          partnerId: primaryPartnerId || "partner-express-hub",
-          partnerName: primaryPartnerName || "QuickPress Partner",
-        }));
+  const addonsToShow = displayedAddons;
 
   if (cart.lines.length === 0) {
     return (
