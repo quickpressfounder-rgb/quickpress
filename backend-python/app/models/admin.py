@@ -271,11 +271,28 @@ class ServicePayload(BaseModel):
     icon: Optional[str] = None
     description: Optional[str] = None
     turnaroundHours: Optional[int] = None
+    sla: Optional[str] = None
     status: Optional[str] = None
     popular: Optional[bool] = None
     minQuantity: Optional[int] = None
     expressAvailable: Optional[bool] = None
+    expressPrice: Optional[float] = None
     syncToPartners: Optional[bool] = None
+
+
+class CategoryPayload(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    icon: Optional[str] = None
+    status: Optional[str] = None
+    sortOrder: Optional[int] = None
+    image: Optional[str] = None
+
+
+class BulkServiceActionPayload(BaseModel):
+    serviceIds: List[str]
+    action: str  # "activate" | "deactivate" | "sync" | "delete"
+    overridePrice: Optional[bool] = False
 
 
 class CreateSupportTicketPayload(BaseModel):

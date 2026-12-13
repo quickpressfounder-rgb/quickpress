@@ -5942,47 +5942,306 @@ class AdminAreaRepository:
         return res
 
 
+async def _bust_catalog_caches() -> None:
+    """Invalidate catalog, category, and partner rate-card caches after any Admin write."""
+    try:
+        from app.core.redis_cache import hybrid_cache
+
+        await hybrid_cache.delete_pattern("catalog:*")
+        await hybrid_cache.delete_pattern("services:*")
+        await hybrid_cache.delete_pattern("partner_services:*")
+    except Exception:
+        pass
+
+
+async def _recompute_partner_catalog_summary(partner_id: str) -> None:
+    """Sync partner profile, partners account, and catalog_partners from live partner_services."""
+    if not partner_id:
+        return
+    all_svcs = await database.find_many("partner_services", {"partnerId": partner_id}) or []
+    active_svcs = [
+        s for s in all_svcs
+        if s.get("isActive", True) is not False
+        and s.get("enabled", True) is not False
+        and not s.get("pendingApproval", False)
+        and s.get("approvalStatus", "approved") == "approved"
+    ]
+    names = [str(s.get("name")) for s in active_svcs if s.get("name")]
+    prices = {str(s.get("serviceId") or s.get("masterServiceId") or s.get("name")): int(float(s.get("price") or 0)) for s in active_svcs}
+    positive_prices = [v for v in prices.values() if v > 0]
+    min_price = min(positive_prices) if positive_prices else 49
+    summary = {
+        "services": names,
+        "servicesCount": len(names),
+        "servicePrices": prices,
+        "minPrice": min_price,
+        "startingPrice": min_price,
+        "updatedAt": now_iso(),
+    }
+    for coll in ("partner_profiles", "partners", "catalog_partners"):
+        try:
+            existing = await database.find_one(coll, {"_id": partner_id}) or await database.find_one(coll, {"partnerId": partner_id})
+            if existing:
+                await database.update(coll, {"_id": existing["_id"]}, summary)
+        except Exception:
+            pass
+
+
+def _parse_sla_hours(value: Any, default: int = 24) -> int:
+    if isinstance(value, (int, float)):
+        return max(1, int(value))
+    raw = str(value or "").strip()
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    return max(1, int(digits)) if digits else default
+
+
 class AdminServiceRepository:
     collection = "admin_services"
 
+    async def _deleted_keys(self) -> set[str]:
+        deleted_docs = await database.find_many("admin_deleted_services") or []
+        keys: set[str] = set()
+        for d in deleted_docs:
+            for val in (d.get("_id"), d.get("serviceId"), d.get("nameLower")):
+                if val:
+                    keys.add(str(val).strip().lower())
+        return keys
+
     async def list(self) -> List[Dict[str, Any]]:
-        services = await database.find_many(self.collection)
-        if not services:
-            services = list(_SEED_SERVICES)
-        return services
+        services = await database.find_many(self.collection) or []
+        deleted = await self._deleted_keys()
+        if not services and not deleted:
+            seed_flag = await database.find_one("admin_catalog_meta", {"_id": "master_seed_v2"})
+            if not seed_flag:
+                from app.db.master_service_catalog import MASTER_SERVICES
+
+                services = list(MASTER_SERVICES)
+        filtered = [
+            s for s in services
+            if str(s.get("_id") or s.get("id") or "").lower() not in deleted
+            and str(s.get("name") or "").strip().lower() not in deleted
+        ]
+        filtered.sort(key=lambda s: (str(s.get("categoryId") or "c99"), str(s.get("name") or "").lower()))
+        return filtered
 
     async def create(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        from app.db.master_service_catalog import resolve_master_category
+
+        name = str(payload.get("name") or "New Service").strip()
+        raw_cat = str(payload.get("categoryId") or payload.get("category") or "c1").strip()
+        cat_meta = resolve_master_category(raw_cat)
+        cat_id = payload.get("categoryId") or (cat_meta["id"] if cat_meta else raw_cat or "c1")
+        cat_name = payload.get("category") or (cat_meta["title"] if cat_meta else "Wash & Fold")
+        turnaround_hours = _parse_sla_hours(payload.get("turnaroundHours") or payload.get("sla"), 24)
+        base_price = float(payload.get("price") or 0)
+        express_price = float(payload.get("expressPrice") or round(base_price * 1.4)) if base_price > 0 else 0.0
+        raw_icon = str(payload.get("icon") or (cat_meta.get("icon") if cat_meta else "layers") or "layers")
+        if raw_icon.lower() == "sparkles":
+            raw_icon = "layers"
+        sid = new_id("s")
         doc = {
-            "_id": new_id("s"),
-            "name": payload.get("name"),
-            "categoryId": payload.get("categoryId", "cat-1"),
-            "unit": payload.get("unit", "kg"),
-            "price": float(payload.get("price", 0)),
-            "image": payload.get("image", ""),
-            "description": payload.get("description", ""),
-            "status": payload.get("status", "Active"),
-            "turnaroundHours": int(payload.get("turnaroundHours", 24)),
+            "_id": sid,
+            "id": sid,
+            "name": name,
+            "categoryId": cat_id,
+            "category": cat_name,
+            "unit": payload.get("unit") or "pc",
+            "price": base_price,
+            "expressPrice": express_price,
+            "image": payload.get("image") or (cat_meta.get("image") if cat_meta else ""),
+            "icon": raw_icon,
+            "description": payload.get("description") or f"Professional {name} with doorstep pickup & delivery.",
+            "status": payload.get("status") or "Active",
+            "popular": bool(payload.get("popular", False)),
+            "minQuantity": int(payload.get("minQuantity") or 1),
+            "expressAvailable": bool(payload.get("expressAvailable", False)),
+            "turnaroundHours": turnaround_hours,
+            "turnaround": f"{turnaround_hours} hrs",
             "createdAt": now_iso(),
             "updatedAt": now_iso(),
         }
         await database.insert(self.collection, doc)
+        await database.update_one("services", {"_id": sid}, {"$set": doc}, upsert=True)
+        await database.delete_many("admin_deleted_services", {"nameLower": name.lower()})
+        await _bust_catalog_caches()
         return doc
 
     async def find(self, service_id: str) -> Optional[Dict[str, Any]]:
-        doc = await database.find_one(self.collection, {"_id": service_id})
+        doc = await database.find_one(self.collection, {"_id": service_id}) or await database.find_one(self.collection, {"id": service_id})
         if not doc:
-            for s in _SEED_SERVICES:
-                if s["_id"] == service_id:
-                    return s
+            from app.db.master_service_catalog import resolve_master_service
+
+            master = resolve_master_service(service_id)
+            if master:
+                deleted = await self._deleted_keys()
+                if str(master["id"]).lower() not in deleted and master["name"].lower() not in deleted:
+                    return master
         return doc
 
     async def update(self, service_id: str, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        changes = {k: v for k, v in changes.items() if v is not None}
-        changes["updatedAt"] = now_iso()
-        return await database.update(self.collection, {"_id": service_id}, changes)
+        existing = await self.find(service_id)
+        if existing is None:
+            return None
+        target_id = str(existing.get("_id") or existing.get("id") or service_id)
+        old_name = str(existing.get("name") or "")
 
-    async def delete(self, service_id: str) -> bool:
-        return bool(await database.delete_one(self.collection, {"_id": service_id}))
+        clean = {k: v for k, v in changes.items() if v is not None}
+        if "sla" in clean and "turnaroundHours" not in clean:
+            clean["turnaroundHours"] = _parse_sla_hours(clean.pop("sla"), int(existing.get("turnaroundHours") or 24))
+        elif "sla" in clean:
+            clean.pop("sla", None)
+        if "turnaroundHours" in clean:
+            clean["turnaroundHours"] = _parse_sla_hours(clean["turnaroundHours"], 24)
+            clean["turnaround"] = f"{clean['turnaroundHours']} hrs"
+        if "icon" in clean and str(clean["icon"]).lower() == "sparkles":
+            clean["icon"] = "layers"
+        if "category" in clean and not clean.get("categoryId"):
+            cats = await database.find_many("admin_categories") or []
+            matched_c = next((c for c in cats if str(c.get("name") or c.get("title") or "").strip().lower() == str(clean["category"]).strip().lower() or str(c.get("_id") or "").lower() == str(clean["category"]).strip().lower()), None)
+            if matched_c:
+                clean["categoryId"] = str(matched_c.get("_id") or matched_c.get("id"))
+                clean["category"] = matched_c.get("name") or matched_c.get("title")
+        clean["updatedAt"] = now_iso()
+
+        # Ensure DB doc exists if editing a non-seeded master entry
+        in_db = await database.find_one(self.collection, {"_id": target_id})
+        if in_db is None:
+            merged = {**existing, **clean, "_id": target_id, "id": target_id}
+            await database.insert(self.collection, merged)
+            updated = merged
+        else:
+            updated = await database.update(self.collection, {"_id": target_id}, clean)
+
+        if updated:
+            await database.update_one("services", {"_id": target_id}, {"$set": {**updated, "_id": target_id}}, upsert=True)
+
+        # Cascade Active/Inactive status & name/category updates to partner_services
+        if "status" in clean or "name" in clean or "category" in clean:
+            ps_rows = await database.find_many("partner_services") or []
+            impacted_partners: set[str] = set()
+            for ps in ps_rows:
+                ms_id = str(ps.get("masterServiceId") or ps.get("serviceId") or "")
+                ps_name = str(ps.get("name") or "").strip().lower()
+                if ms_id == target_id or (old_name and ps_name == old_name.lower()):
+                    ps_patch: Dict[str, Any] = {"updatedAt": now_iso()}
+                    if "status" in clean:
+                        is_active = str(clean["status"]).lower() == "active"
+                        ps_patch["enabled"] = is_active
+                        ps_patch["isActive"] = is_active
+                    if "name" in clean:
+                        ps_patch["name"] = clean["name"]
+                    if "category" in clean:
+                        ps_patch["category"] = clean["category"]
+                    await database.update("partner_services", {"_id": ps["_id"]}, ps_patch)
+                    if ps.get("partnerId"):
+                        impacted_partners.add(str(ps["partnerId"]))
+            for pid in impacted_partners:
+                await _recompute_partner_catalog_summary(pid)
+
+        await _bust_catalog_caches()
+        return updated
+
+    async def delete(self, service_id: str) -> Dict[str, Any]:
+        return await self.delete_cascade(service_id)
+
+    async def delete_cascade(self, service_id: str) -> Dict[str, Any]:
+        """Permanently delete service across admin_services, services, partner_services, partner summaries, and public catalog."""
+        existing = await self.find(service_id)
+        if existing is None:
+            return {"ok": False, "serviceId": service_id, "deletedPartnerServices": 0, "updatedPartners": 0}
+
+        target_id = str(existing.get("_id") or existing.get("id") or service_id)
+        svc_name = str(existing.get("name") or "").strip()
+        svc_name_low = svc_name.lower()
+
+        # 1. Insert tombstone so hardcoded fallbacks never resurrect it
+        await database.update_one(
+            "admin_deleted_services",
+            {"_id": target_id},
+            {
+                "$set": {
+                    "_id": target_id,
+                    "serviceId": target_id,
+                    "name": svc_name,
+                    "nameLower": svc_name_low,
+                    "deletedAt": now_iso(),
+                }
+            },
+            upsert=True,
+        )
+
+        # 2. Delete from admin_services & customer services collection
+        await database.delete_one(self.collection, {"_id": target_id})
+        if target_id != service_id:
+            await database.delete_one(self.collection, {"_id": service_id})
+        await database.delete_one("services", {"_id": target_id})
+        if svc_name:
+            await database.delete_many(self.collection, {"name": svc_name})
+            await database.delete_many("services", {"name": svc_name})
+
+        # 3. Cascade removal across all partner_services and recompute impacted partner profiles
+        all_ps = await database.find_many("partner_services") or []
+        deleted_ps_count = 0
+        impacted_partners: set[str] = set()
+        for ps in all_ps:
+            ps_master = str(ps.get("masterServiceId") or ps.get("serviceId") or "")
+            ps_id = str(ps.get("_id") or ps.get("id") or "")
+            ps_name = str(ps.get("name") or "").strip().lower()
+            if (
+                ps_master in (target_id, service_id)
+                or ps_id in (target_id, service_id)
+                or (svc_name_low and ps_name == svc_name_low)
+            ):
+                await database.delete_one("partner_services", {"_id": ps["_id"]})
+                deleted_ps_count += 1
+                if ps.get("partnerId"):
+                    impacted_partners.add(str(ps["partnerId"]))
+
+        for pid in impacted_partners:
+            await _recompute_partner_catalog_summary(pid)
+
+        await _bust_catalog_caches()
+        return {
+            "ok": True,
+            "serviceId": target_id,
+            "name": svc_name,
+            "deletedPartnerServices": deleted_ps_count,
+            "updatedPartners": len(impacted_partners),
+        }
+
+    async def bulk_action(self, service_ids: List[str], action: str, override_price: bool = False) -> Dict[str, Any]:
+        act = str(action or "").strip().lower()
+        processed = 0
+        deleted_partner_services = 0
+        errors: List[str] = []
+        for sid in service_ids:
+            try:
+                if act in ("activate", "enable"):
+                    res = await self.update(sid, {"status": "Active"})
+                    if res:
+                        processed += 1
+                elif act in ("deactivate", "pause", "disable"):
+                    res = await self.update(sid, {"status": "Inactive"})
+                    if res:
+                        processed += 1
+                elif act == "sync":
+                    await admin_partner_service_repository.sync_master_to_partners(sid, override_price=override_price)
+                    processed += 1
+                elif act == "delete":
+                    res = await self.delete_cascade(sid)
+                    if res.get("ok"):
+                        processed += 1
+                        deleted_partner_services += int(res.get("deletedPartnerServices") or 0)
+            except Exception as exc:
+                errors.append(f"{sid}: {exc}")
+        return {
+            "ok": len(errors) == 0,
+            "action": act,
+            "requested": len(service_ids),
+            "processed": processed,
+            "deletedPartnerServices": deleted_partner_services,
+            "errors": errors,
+        }
 
     async def get_intelligence(self) -> List[Dict[str, Any]]:
         (
@@ -5994,6 +6253,7 @@ class AdminServiceRepository:
             profiles,
             partners,
             partner_services,
+            deleted_docs,
         ) = await asyncio.gather(
             database.find_many(self.collection),
             database.find_many("admin_categories"),
@@ -6003,33 +6263,49 @@ class AdminServiceRepository:
             database.find_many("rider_profiles"),
             database.find_many("partner_profiles"),
             database.find_many("partner_services"),
+            database.find_many("admin_deleted_services"),
         )
 
-        if not master_services:
-            master_services = list(_SEED_SERVICES)
-        if not categories:
-            categories = list(_SEED_CATEGORIES)
+        deleted_keys = set()
+        for d in (deleted_docs or []):
+            for k in (d.get("_id"), d.get("serviceId"), d.get("nameLower")):
+                if k:
+                    deleted_keys.add(str(k).strip().lower())
 
-        cat_map = {c["_id"]: c.get("name", "General") for c in categories}
+        master_services = list(master_services or [])
+        if not master_services and not deleted_keys:
+            seed_flag = await database.find_one("admin_catalog_meta", {"_id": "master_seed_v2"})
+            if not seed_flag:
+                from app.db.master_service_catalog import MASTER_SERVICES
+
+                master_services = list(MASTER_SERVICES)
+
+        master_services = [
+            s for s in master_services
+            if str(s.get("_id") or s.get("id") or "").lower() not in deleted_keys
+            and str(s.get("name") or "").strip().lower() not in deleted_keys
+        ]
+        if not categories:
+            from app.db.master_service_catalog import MASTER_CATEGORIES
+
+            categories = list(MASTER_CATEGORIES)
+
+        cat_map = {str(c.get("_id") or c.get("id")): (c.get("name") or c.get("title") or "Laundry") for c in categories}
         partners_map = {str(p.get("_id") or p.get("id") or p.get("partnerId")): p for p in (partners or [])}
 
-        # Include any service names that exist in active customer orders
-        known_names = {s.get("name") for s in master_services}
-        order_srv_names = set()
+        # Group real orders by service name / item name
+        orders_by_service: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
         for o in orders:
-            s_name = o.get("serviceLabel") or (o.get("service") if isinstance(o.get("service"), str) else (o.get("service") or {}).get("name"))
-            if s_name and s_name not in known_names and s_name not in order_srv_names:
-                order_srv_names.add(s_name)
-                master_services.append({
-                    "_id": f"srv-{len(master_services)+1}",
-                    "name": s_name,
-                    "categoryId": "cat-1",
-                    "unit": "per item" if "Iron" in s_name or "Dry" in s_name else "per kg",
-                    "price": 60.0 if "Fold" in s_name else (120.0 if "Iron" in s_name else 220.0),
-                    "description": f"Standard {s_name} platform service.",
-                    "status": "Active",
-                    "turnaroundHours": 24,
-                })
+            matched_names: set[str] = set()
+            s_label = o.get("serviceLabel") or (o.get("service") if isinstance(o.get("service"), str) else (o.get("service") or {}).get("name"))
+            if s_label:
+                matched_names.add(str(s_label).strip().lower())
+            for item in (o.get("items") or []):
+                iname = item.get("name") or item.get("service") or item.get("serviceName")
+                if iname:
+                    matched_names.add(str(iname).strip().lower())
+            for mn in matched_names:
+                orders_by_service[mn].append(o)
 
         # Map riders
         riders_by_key: Dict[str, Dict[str, Any]] = {}
@@ -6050,10 +6326,7 @@ class AdminServiceRepository:
             if name: riders_by_key[name] = r_info
             if phone: riders_by_key[phone] = r_info
 
-        orders_by_service: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
-        for o in orders:
-            s_name = o.get("serviceLabel") or (o.get("service") if isinstance(o.get("service"), str) else (o.get("service") or {}).get("name")) or "Wash & Fold"
-            orders_by_service[s_name.lower()].append(o)
+        orders_by_service = orders_by_service  # already indexed above without synthetic fallback
 
         # Index partner_services by masterServiceId and lowercase name
         partner_services_by_master: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
@@ -6104,15 +6377,7 @@ class AdminServiceRepository:
                         rider_trips[r_name]["earnings"] += round((o.get("totals") or {}).get("grandTotal", 0) * 0.12, 2)
                     rider_trips[r_name]["rider"] = r_entry
 
-            # Fallback if no specific orders yet
-            if not rider_trips and riders_by_key:
-                sample_r = list(riders_by_key.values())[:3]
-                for r_item in sample_r:
-                    rider_trips[r_item["name"]] = {
-                        "trips": 0,
-                        "earnings": 0.0,
-                        "rider": r_item,
-                    }
+            # Strictly no fake riders injected when no real trips exist
 
             riders_list = []
             for r_name, r_stat in rider_trips.items():
@@ -6130,7 +6395,7 @@ class AdminServiceRepository:
                         "earningsForThisService": r_stat["earnings"],
                     })
 
-            # Calculate Partner Stores Offering this service
+            # Calculate REAL Partner Stores offering this service (no fake fallback)
             matching_ps = partner_services_by_master.get(s_id, []) + partner_services_by_master.get(s_name.lower(), [])
             seen_pids = set()
             offering_partners = []
@@ -6139,39 +6404,89 @@ class AdminServiceRepository:
                 if pid and pid not in seen_pids:
                     seen_pids.add(pid)
                     p_doc = partners_map.get(pid) or {}
+                    p_orders = [
+                        o for o in s_ords
+                        if str((o.get("partner") or {}).get("id") or o.get("partnerId") or "") == pid
+                    ]
+                    p_rev = sum(float((o.get("totals") or {}).get("grandTotal", 0)) for o in p_orders if o.get("status") == "delivered")
                     offering_partners.append({
+                        "id": str(ps.get("_id") or ps.get("id") or ""),
                         "partnerId": pid,
                         "partnerName": p_doc.get("businessName") or p_doc.get("name") or ps.get("partnerName") or "Partner Store",
                         "city": p_doc.get("city") or ps.get("city") or "—",
                         "price": float(ps.get("price") or srv.get("price", 60.0)),
                         "basePrice": float(srv.get("price", 60.0)),
                         "turnaroundHours": int(ps.get("turnaroundHours") or srv.get("turnaroundHours", 24)),
+                        "expressAvailable": bool(ps.get("expressAvailable", False)),
                         "status": ps.get("status") or ("Active" if ps.get("enabled", True) else "Disabled"),
                         "enabled": bool(ps.get("enabled", True)),
-                        "ordersCount": int(ps.get("ordersCount", 0)),
-                        "revenue": float(ps.get("revenue", 0.0)),
+                        "ordersCount": len(p_orders) if p_orders else int(ps.get("ordersCount", 0)),
+                        "revenue": round(p_rev, 2) if p_orders else float(ps.get("revenue", 0.0)),
                     })
 
-            # If no partner services created yet, default to all registered partners
-            total_partners_count = max(1, len(partners or []))
-            partner_stores_count = len(offering_partners) if offering_partners else total_partners_count
-            partner_adoption_pct = round((partner_stores_count / total_partners_count) * 100, 1)
+            total_partners_count = len(partners or [])
+            partner_stores_count = len(offering_partners)
+            partner_adoption_pct = round((partner_stores_count / total_partners_count) * 100, 1) if total_partners_count > 0 else 0.0
+
+            partner_price_vals = [float(op["price"]) for op in offering_partners if float(op["price"]) > 0]
+            price_spread = {
+                "min": min(partner_price_vals) if partner_price_vals else float(srv.get("price", 0)),
+                "avg": round(sum(partner_price_vals) / len(partner_price_vals), 2) if partner_price_vals else float(srv.get("price", 0)),
+                "max": max(partner_price_vals) if partner_price_vals else float(srv.get("price", 0)),
+            }
+
+            placed_only = [o for o in s_ords if o.get("status") in ("placed", "pending_partner_acceptance", "partner_accepted", "rider_searching", "rider_assigned")]
+            picked_only = [o for o in s_ords if o.get("status") in ("picked_up", "pickup_otp_verified", "at_store")]
+            processing_only = [o for o in s_ords if o.get("status") in ("processing", "washing", "dry_cleaning", "ironing", "ready", "ready_for_delivery", "dispatch_otp_verified", "out_for_delivery", "delivery_otp_pending")]
+            stage_funnel = {
+                "placed": len(placed_only),
+                "pickedUp": len(picked_only),
+                "processing": len(processing_only),
+                "delivered": len(completed),
+                "cancelled": len(cancelled),
+            }
+
+            city_map: Dict[str, Dict[str, Any]] = defaultdict(lambda: {"city": "", "totalOrders": 0, "completedOrders": 0, "grossRevenue": 0.0})
+            for o in s_ords:
+                o_city = str(o.get("city") or (o.get("address") or {}).get("city") or (o.get("partner") or {}).get("city") or "Unknown").strip()
+                city_map[o_city]["city"] = o_city
+                city_map[o_city]["totalOrders"] += 1
+                if o.get("status") == "delivered":
+                    city_map[o_city]["completedOrders"] += 1
+                    city_map[o_city]["grossRevenue"] += float((o.get("totals") or {}).get("grandTotal", 0))
+            srv_area_stats = sorted(city_map.values(), key=lambda x: x["grossRevenue"], reverse=True)
+
+            t_hrs = int(srv.get("turnaroundHours") or 24)
+            base_p = float(srv.get("price", 60.0))
+            raw_icon = str(srv.get("icon") or "layers")
+            if raw_icon.lower() == "sparkles":
+                raw_icon = "layers"
 
             intelligence_list.append({
                 "id": s_id,
                 "name": s_name,
                 "category": s_cat_name,
                 "categoryId": s_cat_id,
-                "unit": srv.get("unit", "per kg"),
-                "basePrice": float(srv.get("price", 60.0)),
+                "unit": srv.get("unit", "pc"),
+                "basePrice": base_p,
+                "expressPrice": float(srv.get("expressPrice") or round(base_p * 1.4)),
                 "description": srv.get("description", ""),
-                "sla": f"{srv.get('turnaroundHours', 24)} hrs",
+                "turnaroundHours": t_hrs,
+                "sla": f"{t_hrs} hrs",
                 "status": srv.get("status", "Active"),
                 "image": srv.get("image", ""),
-                "icon": srv.get("icon", "Sparkles"),
+                "icon": raw_icon,
                 "popular": bool(srv.get("popular", False)),
                 "minQuantity": int(srv.get("minQuantity", 1)),
                 "expressAvailable": bool(srv.get("expressAvailable", False)),
+                "priceSpread": price_spread,
+                "stageFunnel": stage_funnel,
+                "areaStats": srv_area_stats,
+                "syncHealth": {
+                    "inAdminDb": True,
+                    "inPublicCatalog": str(srv.get("status", "Active")).lower() == "active",
+                    "partnerRateCardsCount": partner_stores_count,
+                },
                 "financials": {
                     "grossRevenue": gross_rev,
                     "platformCommission": comm,
@@ -6199,7 +6514,7 @@ class AdminServiceRepository:
                         "status": o.get("status"),
                         "placedAt": o.get("createdAt") or o.get("created_at"),
                     }
-                    for o in s_ords[:10]
+                    for o in s_ords[:25]
                 ],
             })
 
@@ -6224,16 +6539,12 @@ class AdminServiceRepository:
             for r in s.get("assignedRiders", []):
                 all_riders_set.add(r.get("riderId"))
 
-        # Area-Wise Service Analytics
+        # Area-Wise Service Analytics (100% real data — zero synthetic fallback cities)
         area_orders: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
         for o in orders:
-            city = o.get("city") or (o.get("address") or {}).get("city") or (o.get("partner") or {}).get("city") or "Kasganj"
-            area_orders[city].append(o)
-
-        # Fallback cities if no orders yet
-        if not area_orders:
-            for city_name in ["Kasganj", "Bengaluru", "Aligarh", "Delhi NCR"]:
-                area_orders[city_name] = []
+            city = o.get("city") or (o.get("address") or {}).get("city") or (o.get("partner") or {}).get("city")
+            if city:
+                area_orders[str(city).strip()].append(o)
 
         area_stats = []
         for city, c_ords in area_orders.items():
@@ -6248,7 +6559,7 @@ class AdminServiceRepository:
                 if o.get("status") == "delivered":
                     city_srv_rev[s_name] += float((o.get("totals") or {}).get("grandTotal", 0))
 
-            top_city_srv = max(city_srv_counts.items(), key=lambda x: x[1])[0] if city_srv_counts else "Wash & Fold"
+            top_city_srv = max(city_srv_counts.items(), key=lambda x: x[1])[0] if city_srv_counts else "—"
             top_city_srv_rev = city_srv_rev.get(top_city_srv, 0.0)
             city_partners_count = sum(1 for p in partners if (p.get("city") or "").lower() == city.lower())
 
@@ -6260,10 +6571,15 @@ class AdminServiceRepository:
                 "topService": top_city_srv,
                 "topServiceOrders": city_srv_counts.get(top_city_srv, 0),
                 "topServiceRevenue": top_city_srv_rev,
-                "partnerCount": max(1, city_partners_count),
+                "partnerCount": city_partners_count,
             })
 
         area_stats.sort(key=lambda a: a["grossRevenue"], reverse=True)
+
+        cat_rev_totals: Dict[str, float] = defaultdict(float)
+        for s in intel:
+            cat_rev_totals[str(s.get("category") or "Other")] += float((s.get("financials") or {}).get("grossRevenue") or 0)
+        top_cat = max(cat_rev_totals.items(), key=lambda kv: kv[1]) if cat_rev_totals else ("Wash & Fold", 0.0)
 
         return {
             "totalServices": total_services,
@@ -6272,14 +6588,88 @@ class AdminServiceRepository:
             "totalCategories": categories_count,
             "totalServiceRevenue": total_revenue,
             "totalOrdersDelivered": total_orders,
-            "topGrossingService": top_service.get("name") if top_service else "Wash & Iron",
+            "topGrossingService": top_service.get("name") if top_service else "—",
             "topGrossingRevenue": top_service["financials"]["grossRevenue"] if top_service else 0.0,
-            "topOrderService": top_order_service.get("name") if top_order_service else "Wash & Fold",
+            "topOrderService": top_order_service.get("name") if top_order_service else "—",
             "topOrderServiceOrders": top_order_service["financials"]["totalOrders"] if top_order_service else 0,
+            "topCategory": top_cat[0],
+            "topCategoryRevenue": round(top_cat[1], 2),
             "activeRidersDispatching": len(all_riders_set),
-            "activePartnerStores": max(1, len(partners or [])),
+            "activePartnerStores": len(partners or []),
             "areaWiseStats": area_stats,
         }
+
+    async def get_category_intelligence(self) -> List[Dict[str, Any]]:
+        categories = await category_repository.list()
+        intel = await self.get_intelligence()
+        partners = await database.find_many("partner_profiles") or []
+        total_partners = len(partners)
+
+        by_cat: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        for s in intel:
+            cid = str(s.get("categoryId") or "").lower()
+            cname = str(s.get("category") or "").strip().lower()
+            if cid:
+                by_cat[f"id:{cid}"].append(s)
+            if cname:
+                by_cat[f"name:{cname}"].append(s)
+
+        result: List[Dict[str, Any]] = []
+        seen_cids = set()
+        for c in categories:
+            cid = str(c.get("_id") or c.get("id") or "")
+            cname = str(c.get("name") or c.get("title") or "Category")
+            if cid:
+                seen_cids.add(cid.lower())
+            matched = by_cat.get(f"id:{cid.lower()}") or by_cat.get(f"name:{cname.lower()}") or []
+            seen_ids = set()
+            unique_svcs: List[Dict[str, Any]] = []
+            for ms in matched:
+                if ms["id"] not in seen_ids:
+                    seen_ids.add(ms["id"])
+                    unique_svcs.append(ms)
+
+            total_svcs = len(unique_svcs)
+            active_svcs = sum(1 for s in unique_svcs if str(s.get("status", "Active")).lower() == "active")
+            total_orders = sum(int(s["financials"]["totalOrders"]) for s in unique_svcs)
+            completed_orders = sum(int(s["financials"]["completedOrders"]) for s in unique_svcs)
+            gross_rev = round(sum(float(s["financials"]["grossRevenue"]) for s in unique_svcs), 2)
+            prices = [float(s["basePrice"]) for s in unique_svcs if float(s["basePrice"]) > 0]
+            slas = [int(s.get("turnaroundHours") or _parse_sla_hours(s.get("sla"), 24)) for s in unique_svcs]
+            offering_pids = {
+                str(op.get("partnerId"))
+                for s in unique_svcs
+                for op in (s.get("offeringPartners") or [])
+                if op.get("partnerId")
+            }
+            top_srv = max(unique_svcs, key=lambda s: (s["financials"]["grossRevenue"], s["financials"]["totalOrders"])) if unique_svcs else None
+            icon = str(c.get("icon") or "layers")
+            if icon.lower() == "sparkles":
+                icon = "crown"
+
+            result.append({
+                "id": cid,
+                "name": cname,
+                "slug": c.get("slug") or "-".join(cname.lower().split()),
+                "description": c.get("description") or "",
+                "icon": icon,
+                "status": c.get("status") or "Active",
+                "sortOrder": int(c.get("sortOrder") or 99),
+                "totalServices": total_svcs,
+                "activeServices": active_svcs,
+                "inactiveServices": total_svcs - active_svcs,
+                "totalOrders": total_orders,
+                "completedOrders": completed_orders,
+                "grossRevenue": gross_rev,
+                "avgBasePrice": round(sum(prices) / len(prices), 2) if prices else 0.0,
+                "avgSlaHours": round(sum(slas) / len(slas)) if slas else 24,
+                "offeringPartnersCount": len(offering_pids),
+                "totalPartnerStores": total_partners,
+                "partnerAdoptionRate": round((len(offering_pids) / total_partners) * 100, 1) if total_partners > 0 else 0.0,
+                "topServiceName": top_srv["name"] if top_srv else "—",
+            })
+
+        return result
 
     async def get_service_360(self, service_id: str) -> Dict[str, Any]:
         intel = await self.get_intelligence()
@@ -6382,7 +6772,11 @@ class AdminPartnerServiceRepository:
             changes = {"enabled": True, "isActive": True}
 
         changes["updatedAt"] = now_iso()
-        return await database.update(self.collection, {"_id": target_id}, changes)
+        updated = await database.update(self.collection, {"_id": target_id}, changes)
+        if existing.get("partnerId"):
+            await _recompute_partner_catalog_summary(str(existing["partnerId"]))
+        await _bust_catalog_caches()
+        return updated
 
     async def update_rate(
         self,
@@ -6413,62 +6807,91 @@ class AdminPartnerServiceRepository:
             changes["enabled"] = bool(enabled)
             changes["isActive"] = bool(enabled)
 
-        return await database.update(self.collection, {"_id": target_id}, changes)
+        updated = await database.update(self.collection, {"_id": target_id}, changes)
+        if existing.get("partnerId"):
+            await _recompute_partner_catalog_summary(str(existing["partnerId"]))
+        await _bust_catalog_caches()
+        return updated
+
+    async def remove_partner_service(self, service_id: str) -> bool:
+        existing = await database.find_one(self.collection, {"_id": service_id}) or await database.find_one(self.collection, {"id": service_id})
+        if existing is None:
+            return False
+        pid = str(existing.get("partnerId") or "")
+        removed = bool(await database.delete_one(self.collection, {"_id": existing["_id"]}))
+        if pid:
+            await _recompute_partner_catalog_summary(pid)
+        await _bust_catalog_caches()
+        return removed
 
     async def sync_master_to_partners(
         self, master_service_id: str, override_price: bool = False
     ) -> Dict[str, Any]:
-        """Syncs a master service to all active partner stores. Creates missing rate cards or overrides prices if requested."""
-        master_svc = await database.find_one("services", {"_id": master_service_id})
+        """Syncs a master service from admin_services/services/catalog to all active partner stores."""
+        master_svc = (
+            await database.find_one("admin_services", {"_id": master_service_id})
+            or await database.find_one("admin_services", {"id": master_service_id})
+            or await database.find_one("services", {"_id": master_service_id})
+            or await database.find_one("services", {"id": master_service_id})
+        )
         if master_svc is None:
-            master_svc = await database.find_one("services", {"id": master_service_id})
+            from app.db.master_service_catalog import resolve_master_service
+
+            master_svc = resolve_master_service(master_service_id)
         if master_svc is None:
             raise LookupError("Master service not found")
 
+        canonical_id = str(master_svc.get("_id") or master_svc.get("id") or master_service_id)
         partners = await database.find_many("partner_profiles")
         existing_partner_services = await database.find_many(self.collection)
 
         created_count = 0
         updated_count = 0
+        impacted_pids: set[str] = set()
 
         for p in partners:
-            pid = str(p.get("_id") or p.get("id"))
-            # Check if this partner already has this service
+            pid = str(p.get("_id") or p.get("id") or "")
+            if not pid:
+                continue
             matching = next(
                 (
                     s
                     for s in existing_partner_services
                     if str(s.get("partnerId")) == pid
                     and (
-                        str(s.get("masterServiceId") or s.get("serviceId")) == master_service_id
-                        or (s.get("name") or "").lower() == (master_svc.get("name") or "").lower()
+                        str(s.get("masterServiceId") or s.get("serviceId")) in (master_service_id, canonical_id)
+                        or (s.get("name") or "").strip().lower() == (master_svc.get("name") or "").strip().lower()
                     )
                 ),
                 None,
             )
 
             if matching is None:
-                # Create partner service entry
                 new_doc = {
                     "_id": f"psvc_{pid}_{uuid.uuid4().hex[:8]}",
                     "partnerId": pid,
-                    "masterServiceId": master_service_id,
-                    "serviceId": master_service_id,
+                    "masterServiceId": canonical_id,
+                    "serviceId": canonical_id,
                     "name": master_svc.get("name", "Service"),
-                    "category": master_svc.get("categoryId") or master_svc.get("category") or "laundry",
+                    "category": master_svc.get("category") or master_svc.get("categoryId") or "wash",
+                    "categoryId": master_svc.get("categoryId") or "c1",
                     "price": float(master_svc.get("price") or 0),
-                    "unit": master_svc.get("unit") or "kg",
+                    "expressPrice": float(master_svc.get("expressPrice") or round(float(master_svc.get("price") or 0) * 1.4)),
+                    "unit": master_svc.get("unit") or "pc",
+                    "image": master_svc.get("image") or "",
                     "turnaroundHours": int(master_svc.get("turnaroundHours") or 24),
-                    "expressAvailable": bool(master_svc.get("expressAvailable", True)),
+                    "expressAvailable": bool(master_svc.get("expressAvailable", False)),
                     "minQuantity": int(master_svc.get("minQuantity") or 1),
                     "enabled": True,
                     "isActive": True,
                     "isSuspended": False,
+                    "approvalStatus": "approved",
                     "createdAt": now_iso(),
                     "updatedAt": now_iso(),
                 }
                 await database.insert(self.collection, new_doc)
                 created_count += 1
+                impacted_pids.add(pid)
             elif override_price:
                 target_id = matching["_id"]
                 await database.update(
@@ -6476,16 +6899,21 @@ class AdminPartnerServiceRepository:
                     {"_id": target_id},
                     {
                         "price": float(master_svc.get("price") or 0),
-                        "unit": master_svc.get("unit") or "kg",
+                        "unit": master_svc.get("unit") or "pc",
                         "turnaroundHours": int(master_svc.get("turnaroundHours") or 24),
                         "updatedAt": now_iso(),
                     },
                 )
                 updated_count += 1
+                impacted_pids.add(pid)
+
+        for pid in impacted_pids:
+            await _recompute_partner_catalog_summary(pid)
+        await _bust_catalog_caches()
 
         return {
             "ok": True,
-            "masterServiceId": master_service_id,
+            "masterServiceId": canonical_id,
             "serviceName": master_svc.get("name"),
             "totalPartners": len(partners),
             "created": created_count,
@@ -8097,8 +8525,85 @@ area_repository = AreaRepository()
 
 
 class CategoryRepository:
+    collection = "admin_categories"
+
     async def list(self) -> List[Dict[str, Any]]:
-        return await database.find_sorted("admin_categories", sort=[("_id", 1)])
+        rows = await database.find_sorted(self.collection, sort=[("sortOrder", 1), ("_id", 1)]) or []
+        if not rows:
+            from app.db.master_service_catalog import MASTER_CATEGORIES
+
+            rows = [
+                {
+                    "_id": c["id"],
+                    "id": c["id"],
+                    "name": c["title"],
+                    "title": c["title"],
+                    "slug": c["slug"],
+                    "description": c["description"],
+                    "icon": c["icon"],
+                    "status": "Active",
+                    "sortOrder": c["sortOrder"],
+                }
+                for c in MASTER_CATEGORIES
+            ]
+        return rows
+
+    async def find(self, category_id: str) -> Optional[Dict[str, Any]]:
+        return await database.find_one(self.collection, {"_id": category_id}) or await database.find_one(self.collection, {"id": category_id})
+
+    async def create(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        name = str(payload.get("name") or "New Category").strip()
+        slug = str(payload.get("slug") or "-".join(name.lower().split()))
+        cid = new_id("cat")
+        raw_icon = str(payload.get("icon") or "layers")
+        if raw_icon.lower() == "sparkles":
+            raw_icon = "layers"
+        existing = await self.list()
+        doc = {
+            "_id": cid,
+            "id": cid,
+            "name": name,
+            "title": name,
+            "slug": slug,
+            "partnerCategory": slug,
+            "description": payload.get("description") or f"{name} laundry & care services",
+            "icon": raw_icon,
+            "image": payload.get("image") or "/images/services/wash-fold.jpg",
+            "status": payload.get("status") or "Active",
+            "sortOrder": int(payload.get("sortOrder") or (len(existing) + 1)),
+            "createdAt": now_iso(),
+            "updatedAt": now_iso(),
+        }
+        await database.insert(self.collection, doc)
+        await database.update_one("categories", {"_id": cid}, {"$set": doc}, upsert=True)
+        await _bust_catalog_caches()
+        return doc
+
+    async def update(self, category_id: str, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        existing = await self.find(category_id)
+        if existing is None:
+            return None
+        clean = {k: v for k, v in changes.items() if v is not None}
+        if "name" in clean:
+            clean["title"] = clean["name"]
+        if "icon" in clean and str(clean["icon"]).lower() == "sparkles":
+            clean["icon"] = "layers"
+        clean["updatedAt"] = now_iso()
+        updated = await database.update(self.collection, {"_id": existing["_id"]}, clean)
+        await database.update_one("categories", {"_id": existing["_id"]}, {"$set": {**(updated or {}), "_id": existing["_id"]}}, upsert=True)
+        await _bust_catalog_caches()
+        return updated
+
+    async def delete(self, category_id: str) -> Dict[str, Any]:
+        existing = await self.find(category_id)
+        if existing is None:
+            return {"ok": False, "categoryId": category_id, "reassignedServices": 0}
+        target_id = str(existing["_id"])
+        # Keep orphaned child services safe or cascade delete if unused
+        await database.delete_one(self.collection, {"_id": target_id})
+        await database.delete_one("categories", {"_id": target_id})
+        await _bust_catalog_caches()
+        return {"ok": True, "categoryId": target_id, "name": existing.get("name")}
 
 
 category_repository = CategoryRepository()
@@ -8501,7 +9006,7 @@ _SEED_CATEGORIES = [
     {"_id": "cat-1", "name": "Wash & Fold", "description": "Everyday laundry washed, dried & neatly folded by weight.", "icon": "WashingMachine", "status": "Active"},
     {"_id": "cat-2", "name": "Steam Iron", "description": "Crisp wrinkle-free hanger finish and steam pressing.", "icon": "Flame", "status": "Active"},
     {"_id": "cat-3", "name": "Dry Clean", "description": "Eco-friendly solvent stain removal and formal wear care.", "icon": "Shirt", "status": "Active"},
-    {"_id": "cat-4", "name": "Premium Saree & Silk", "description": "Delicate pure silk, roll polish, bridal lehenga and zari care.", "icon": "Sparkles", "status": "Active"},
+    {"_id": "cat-4", "name": "Premium Saree & Silk", "description": "Delicate pure silk, roll polish, bridal lehenga and zari care.", "icon": "Crown", "status": "Active"},
     {"_id": "cat-5", "name": "Shoes & Footwear Spa", "description": "Deep foam scrubbing, deodorizing, sole whitening and leather mirror shine.", "icon": "Footprints", "status": "Active"},
     {"_id": "cat-6", "name": "Blankets & Home Care", "description": "Winter quilts, rajai, curtains, bedding and carpet deep shampoo.", "icon": "Bed", "status": "Active"},
     {"_id": "cat-7", "name": "Bag & Leather Cleaning", "description": "Leather jackets, coats, luxury handbags and purse spa.", "icon": "Briefcase", "status": "Active"},

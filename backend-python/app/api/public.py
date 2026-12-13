@@ -199,60 +199,163 @@ async def get_public_legal_doc(doc_slug: str) -> Dict[str, Any]:
 
 @router.get("/services/categories")
 async def get_public_services_by_category() -> Dict[str, Any]:
-    """Return the complete category-wise Master Service Catalog for partner onboarding & website."""
+    """Return the complete category-wise Master Service Catalog synchronized with Admin DB & tombstones."""
     from app.db.master_service_catalog import MASTER_CATEGORIES, MASTER_SERVICES
 
     admin_svcs = await database.find_many("admin_services") or []
-    cat_title_to_id = {c["title"].lower(): c["id"] for c in MASTER_CATEGORIES}
-    cat_slug_to_id = {c["slug"].lower(): c["id"] for c in MASTER_CATEGORIES}
+    admin_cats = await database.find_many("admin_categories") or []
+    deleted_docs = await database.find_many("admin_deleted_services") or []
+
+    deleted_keys = set()
+    for d in deleted_docs:
+        for val in (d.get("_id"), d.get("serviceId"), d.get("nameLower")):
+            if val:
+                deleted_keys.add(str(val).strip().lower())
+
+    # Merge built-in categories + custom Admin categories cleanly
+    active_categories: List[Dict[str, Any]] = []
+    seen_cat_ids = set()
+    seen_cat_names = set()
+    admin_cat_by_key = {}
+    for c in admin_cats:
+        cid = str(c.get("_id") or c.get("id") or "")
+        cname = str(c.get("name") or c.get("title") or "").strip().lower()
+        if cid:
+            admin_cat_by_key[cid.lower()] = c
+        if cname:
+            admin_cat_by_key[cname] = c
+
+    for c in MASTER_CATEGORIES:
+        cid = str(c["id"])
+        override_cat = admin_cat_by_key.get(cid.lower()) or admin_cat_by_key.get(c["title"].lower())
+        if override_cat and str(override_cat.get("status", "Active")).lower() in ("inactive", "archived", "deleted"):
+            continue
+        merged_c = {
+            **c,
+            "title": (override_cat.get("name") or override_cat.get("title")) if override_cat else c["title"],
+            "description": (override_cat.get("description") if override_cat else None) or c["description"],
+            "icon": (override_cat.get("icon") if override_cat else None) or c["icon"],
+        }
+        active_categories.append(merged_c)
+        seen_cat_ids.add(cid.lower())
+        seen_cat_names.add(merged_c["title"].strip().lower())
+
+    for ac in admin_cats:
+        ac_id = str(ac.get("_id") or ac.get("id") or "")
+        ac_name = str(ac.get("name") or ac.get("title") or "").strip()
+        if not ac_id or not ac_name:
+            continue
+        if str(ac.get("status", "Active")).lower() in ("inactive", "archived", "deleted"):
+            continue
+        if ac_id.lower() in seen_cat_ids or ac_name.lower() in seen_cat_names:
+            continue
+        slug = ac.get("slug") or "-".join(ac_name.lower().split())
+        active_categories.append(
+            {
+                "id": ac_id,
+                "_id": ac_id,
+                "slug": slug,
+                "partnerCategory": ac.get("partnerCategory") or slug,
+                "title": ac_name,
+                "description": ac.get("description") or f"{ac_name} garment care services",
+                "icon": ac.get("icon") or "layers",
+                "image": ac.get("image") or "/images/services/wash-fold.jpg",
+                "sortOrder": int(ac.get("sortOrder") or (len(active_categories) + 1)),
+            }
+        )
+        seen_cat_ids.add(ac_id.lower())
+        seen_cat_names.add(ac_name.lower())
+
+    cat_title_to_id = {c["title"].lower(): c["id"] for c in active_categories}
+    cat_slug_to_id = {str(c.get("slug", "")).lower(): c["id"] for c in active_categories if c.get("slug")}
+    cat_id_to_meta = {str(c["id"]).lower(): c for c in active_categories}
+
+    admin_by_id = {str(a.get("_id") or a.get("id") or "").lower(): a for a in admin_svcs if (a.get("_id") or a.get("id"))}
     admin_by_name = {str(a.get("name", "")).strip().lower(): a for a in admin_svcs if a.get("name")}
 
     merged_services: List[Dict[str, Any]] = []
     seen = set()
+    seen_ids = set()
 
     for m in MASTER_SERVICES:
+        mid = str(m["id"]).lower()
         key = m["name"].strip().lower()
+        if mid in deleted_keys or key in deleted_keys:
+            continue
+        override = admin_by_id.get(mid) or admin_by_name.get(key)
+        if override and str(override.get("status", "Active")).lower() in ("inactive", "archived", "deleted"):
+            seen.add(key)
+            seen_ids.add(mid)
+            continue
+        cat_meta = cat_id_to_meta.get(str((override.get("categoryId") if override else None) or m["categoryId"]).lower())
+        if not cat_meta:
+            continue
         seen.add(key)
-        override = admin_by_name.get(key)
+        seen_ids.add(mid)
+        base_price = float(override["price"]) if override and override.get("price") is not None else float(m["price"])
+        hrs = int((override.get("turnaroundHours") if override else None) or m["turnaroundHours"])
         merged_services.append(
             {
                 **m,
-                "price": float(override["price"]) if override and override.get("price") is not None else m["price"],
+                "name": (override.get("name") if override else None) or m["name"],
+                "categoryId": cat_meta["id"],
+                "category": cat_meta["slug"],
+                "categoryTitle": cat_meta["title"],
+                "partnerCategory": cat_meta.get("partnerCategory", cat_meta["slug"]),
+                "price": base_price,
+                "expressPrice": float(override["expressPrice"]) if override and override.get("expressPrice") is not None else m.get("expressPrice"),
+                "expressAvailable": bool(override["expressAvailable"]) if override and override.get("expressAvailable") is not None else m.get("expressAvailable", False),
+                "unit": (override.get("unit") if override else None) or m["unit"],
+                "turnaroundHours": hrs,
+                "defaultHours": hrs,
+                "processingTime": f"{hrs} hrs",
+                "turnaround": f"{hrs} hrs",
                 "description": (override.get("description") if override else None) or m["description"],
                 "image": (override.get("image") if override else None) or m["image"],
                 "imageUrl": (override.get("image") if override else None) or m["image"],
-                "turnaround": m["processingTime"],
             }
         )
 
     for a in admin_svcs:
+        aid = str(a.get("_id") or a.get("id") or "").strip()
         a_name = str(a.get("name", "")).strip()
-        if not a_name or a_name.lower() in seen:
+        if not a_name:
+            continue
+        if aid.lower() in deleted_keys or a_name.lower() in deleted_keys:
+            continue
+        if str(a.get("status", "Active")).lower() in ("inactive", "archived", "deleted"):
+            continue
+        if a_name.lower() in seen or (aid and aid.lower() in seen_ids):
             continue
         seen.add(a_name.lower())
-        raw_cat = str(a.get("category") or a.get("categoryId") or "").strip().lower()
-        resolved_cid = (
-            cat_slug_to_id.get(raw_cat)
-            or cat_title_to_id.get(raw_cat)
-            or (raw_cat if raw_cat.startswith("c") and raw_cat[1:].isdigit() else "c1")
+        if aid:
+            seen_ids.add(aid.lower())
+        raw_cat = str(a.get("categoryId") or a.get("category") or "").strip().lower()
+        cat_meta = (
+            cat_id_to_meta.get(raw_cat)
+            or cat_id_to_meta.get(cat_title_to_id.get(str(a.get("category") or "").strip().lower(), "").lower())
+            or cat_id_to_meta.get(cat_slug_to_id.get(raw_cat, "").lower())
+            or (active_categories[0] if active_categories else MASTER_CATEGORIES[0])
         )
-        cat_meta = next((c for c in MASTER_CATEGORIES if c["id"] == resolved_cid), MASTER_CATEGORIES[0])
         hrs = int(a.get("turnaroundHours") or 24)
-        img = a.get("image") or cat_meta["image"]
+        img = a.get("image") or cat_meta.get("image") or "/images/services/wash-fold.jpg"
+        price_val = float(a.get("price") or 79)
         merged_services.append(
             {
-                "id": str(a.get("_id") or a_name),
-                "slug": str(a.get("_id") or a_name),
+                "id": aid or a_name,
+                "slug": aid or a_name,
                 "name": a_name,
                 "categoryId": cat_meta["id"],
                 "category": cat_meta["slug"],
                 "categoryTitle": cat_meta["title"],
-                "partnerCategory": cat_meta["partnerCategory"],
+                "partnerCategory": cat_meta.get("partnerCategory", cat_meta["slug"]),
                 "description": a.get("description") or f"Professional {a_name} with doorstep pickup & delivery.",
                 "image": img,
                 "imageUrl": img,
-                "icon": a.get("icon") or cat_meta["icon"],
-                "price": float(a.get("price") or 79),
+                "icon": a.get("icon") or cat_meta.get("icon") or "layers",
+                "price": price_val,
+                "expressPrice": float(a.get("expressPrice") or round(price_val * 1.4)),
+                "expressAvailable": bool(a.get("expressAvailable", False)),
                 "unit": a.get("unit") or "pc",
                 "turnaroundHours": hrs,
                 "defaultHours": hrs,
@@ -263,7 +366,7 @@ async def get_public_services_by_category() -> Dict[str, Any]:
         )
 
     grouped_categories: List[Dict[str, Any]] = []
-    for cat in MASTER_CATEGORIES:
+    for cat in active_categories:
         cat_svcs = [s for s in merged_services if s["categoryId"] == cat["id"]]
         grouped_categories.append({**cat, "count": len(cat_svcs), "services": cat_svcs})
 

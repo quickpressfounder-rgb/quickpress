@@ -48,28 +48,89 @@ async def ensure_admin_operational_seed() -> None:
     for c in cities:
         await database.update_one("admin_cities", {"_id": c["_id"]}, {"$set": c}, upsert=True)
 
-    # 2. Master Categories & Services
-    categories = [
-        {"_id": "cat_wash_fold", "id": "cat_wash_fold", "name": "Wash & Fold", "icon": "washing-machine", "description": "Everyday weight-based laundry wash, dry and fold"},
-        {"_id": "cat_dry_clean", "id": "cat_dry_clean", "name": "Dry Cleaning", "icon": "shirt", "description": "Delicate fabrics and formal wear professional dry clean"},
-        {"_id": "cat_steam_iron", "id": "cat_steam_iron", "name": "Steam Ironing", "icon": "flame", "description": "Crisp, wrinkle-free temperature-controlled steam press"},
-        {"_id": "cat_shoe_care", "id": "cat_shoe_care", "name": "Shoe & Sneaker Care", "icon": "footprints", "description": "Deep footwear cleaning, disinfection, and restoration"},
-        {"_id": "cat_bulky", "id": "cat_bulky", "name": "Home & Bulky Care", "icon": "bed-double", "description": "Curtains, heavy blankets, quilts, and sofa covers"},
-    ]
-    for cat in categories:
-        await database.update_one("admin_categories", {"_id": cat["_id"]}, {"$set": cat}, upsert=True)
+    # 2. Master Categories & Services (Idempotent one-time bootstrap from master_service_catalog)
+    from app.db.master_service_catalog import MASTER_CATEGORIES, MASTER_SERVICES
 
-    services = [
-        {"_id": "srv_wash_fold", "id": "srv_wash_fold", "name": "Wash & Fold (Standard)", "categoryId": "cat_wash_fold", "unit": "per kg", "price": 60, "turnaround": "24 hrs", "popular": True, "status": "Active", "description": "Everyday wear washed in RO water and neatly folded."},
-        {"_id": "srv_steam_shirt", "id": "srv_steam_shirt", "name": "Shirt Steam Iron", "categoryId": "cat_steam_iron", "unit": "per piece", "price": 15, "turnaround": "12 hrs", "popular": True, "status": "Active", "description": "Crisp hanger finish with razor precision."},
-        {"_id": "srv_steam_trouser", "id": "srv_steam_trouser", "name": "Trouser / Jeans Steam Iron", "categoryId": "cat_steam_iron", "unit": "per piece", "price": 15, "turnaround": "12 hrs", "popular": True, "status": "Active", "description": "Flat line crease press for cotton and denim."},
-        {"_id": "srv_dc_suit", "id": "srv_dc_suit", "name": "2-Piece Suit Dry Clean", "categoryId": "cat_dry_clean", "unit": "per suit", "price": 350, "turnaround": "48 hrs", "popular": True, "status": "Active", "description": "Hydrocarbon premium chemical wash with jacket shape retention."},
-        {"_id": "srv_dc_saree", "id": "srv_dc_saree", "name": "Silk / Designer Saree Dry Clean", "categoryId": "cat_dry_clean", "unit": "per piece", "price": 280, "turnaround": "48 hrs", "popular": True, "status": "Active", "description": "Zari and stone-safe specialized gentle dry cleaning."},
-        {"_id": "srv_shoe_deep", "id": "srv_shoe_deep", "name": "Sneaker & Leather Shoe Clean", "categoryId": "cat_shoe_care", "unit": "per pair", "price": 299, "turnaround": "36 hrs", "popular": True, "status": "Active", "description": "Sole whitening, interior deodorizing, and exterior revival."},
-        {"_id": "srv_quilt_clean", "id": "srv_quilt_clean", "name": "Double Bed Blanket / Quilt Clean", "categoryId": "cat_bulky", "unit": "per piece", "price": 350, "turnaround": "48 hrs", "popular": False, "status": "Active", "description": "Deep thermal wash and anti-bacterial hygiene drying."},
-    ]
-    for s in services:
-        await database.update_one("admin_services", {"_id": s["_id"]}, {"$set": s}, upsert=True)
+    seed_flag = await database.find_one("admin_catalog_meta", {"_id": "master_seed_v2"})
+    deleted_docs = await database.find_many("admin_deleted_services") or []
+    deleted_keys = set()
+    for d in deleted_docs:
+        for k in (d.get("_id"), d.get("serviceId"), d.get("nameLower")):
+            if k:
+                deleted_keys.add(str(k).strip().lower())
+
+    existing_cats = await database.find_many("admin_categories") or []
+    existing_svcs = await database.find_many("admin_services") or []
+
+    if not seed_flag or (not existing_cats and not existing_svcs and not deleted_keys):
+        existing_cat_ids = {str(c.get("_id") or c.get("id")) for c in existing_cats}
+        existing_svc_keys = set()
+        for s in existing_svcs:
+            if s.get("_id"):
+                existing_svc_keys.add(str(s["_id"]).strip().lower())
+            if s.get("name"):
+                existing_svc_keys.add(str(s["name"]).strip().lower())
+
+        for cat in MASTER_CATEGORIES:
+            cid = str(cat["id"])
+            if cid in deleted_keys:
+                continue
+            cat_doc = {
+                "_id": cid,
+                "id": cid,
+                "slug": cat["slug"],
+                "name": cat["title"],
+                "title": cat["title"],
+                "partnerCategory": cat.get("partnerCategory", cat["slug"]),
+                "icon": cat.get("icon", "layers"),
+                "image": cat.get("image", ""),
+                "description": cat.get("description", ""),
+                "sortOrder": int(cat.get("sortOrder") or 1),
+                "status": "Active",
+                "createdAt": _iso(now),
+                "updatedAt": _iso(now),
+            }
+            if cid not in existing_cat_ids:
+                await database.insert("admin_categories", cat_doc)
+                await database.update_one("categories", {"_id": cid}, {"$set": cat_doc}, upsert=True)
+
+        for srv in MASTER_SERVICES:
+            sid = str(srv["id"])
+            sname_low = str(srv["name"]).strip().lower()
+            if sid.lower() in deleted_keys or sname_low in deleted_keys:
+                continue
+            if sid.lower() in existing_svc_keys or sname_low in existing_svc_keys:
+                continue
+            srv_doc = {
+                "_id": sid,
+                "id": sid,
+                "name": srv["name"],
+                "categoryId": srv["categoryId"],
+                "category": srv.get("categoryTitle") or srv.get("category"),
+                "unit": srv.get("unit", "pc"),
+                "price": float(srv.get("price") or 0),
+                "expressPrice": float(srv.get("expressPrice") or round(float(srv.get("price") or 0) * 1.4)),
+                "turnaroundHours": int(srv.get("turnaroundHours") or 24),
+                "turnaround": srv.get("processingTime") or f"{int(srv.get('turnaroundHours') or 24)} hrs",
+                "image": srv.get("image", ""),
+                "icon": srv.get("icon", "layers"),
+                "description": srv.get("description", ""),
+                "status": "Active",
+                "popular": bool(srv.get("popular", False)),
+                "minQuantity": int(srv.get("minQuantity") or 1),
+                "expressAvailable": bool(srv.get("expressAvailable", False)),
+                "createdAt": _iso(now),
+                "updatedAt": _iso(now),
+            }
+            await database.insert("admin_services", srv_doc)
+            await database.update_one("services", {"_id": sid}, {"$set": srv_doc}, upsert=True)
+
+        await database.update_one(
+            "admin_catalog_meta",
+            {"_id": "master_seed_v2"},
+            {"$set": {"_id": "master_seed_v2", "seededAt": _iso(now), "totalCategories": len(MASTER_CATEGORIES), "totalServices": len(MASTER_SERVICES)}},
+            upsert=True,
+        )
 
     # 3. Promotional Coupons (Master Discount Engine)
     coupon_docs = [

@@ -52,7 +52,7 @@ MASTER_CATEGORIES: List[Dict[str, Any]] = [
         "partnerCategory": "premium",
         "title": "Premium & Bridal Care",
         "description": "Hand-finished silk sarees, lehengas, roll polish & stain spa",
-        "icon": "sparkles",
+        "icon": "crown",
         "image": "/images/services/premium-laundry.jpg",
         "sortOrder": 4,
     },
@@ -237,6 +237,21 @@ for _item in MASTER_SERVICES:
     _SVC_LOOKUP[_item["name"].strip().lower()] = _item
 
 
+def resolve_master_category(name_or_id: str) -> Optional[Dict[str, Any]]:
+    key = str(name_or_id or "").strip().lower()
+    if not key:
+        return None
+    for cat in MASTER_CATEGORIES:
+        if (
+            key == str(cat["id"]).lower()
+            or key == str(cat["slug"]).lower()
+            or key == str(cat["title"]).lower()
+            or key == str(cat.get("partnerCategory", "")).lower()
+        ):
+            return cat
+    return None
+
+
 def resolve_master_service(name_or_id: str) -> Optional[Dict[str, Any]]:
     key = str(name_or_id or "").strip().lower()
     if not key:
@@ -267,3 +282,4 @@ def get_grouped_master_catalog() -> Dict[str, Any]:
         "totalCategories": len(MASTER_CATEGORIES),
         "totalServices": len(MASTER_SERVICES),
     }
+

@@ -30,12 +30,13 @@ import { Route as PromotionsRouteImport } from './routes/promotions'
 import { Route as ReferralsRouteImport } from './routes/referrals'
 import { Route as ReviewsRouteImport } from './routes/reviews'
 import { Route as RidersRouteImport } from './routes/riders'
-import { Route as ServicesRouteImport } from './routes/services'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StaffRouteImport } from './routes/staff'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as UnauthorizedRouteImport } from './routes/unauthorized'
 import { Route as WalletRouteImport } from './routes/wallet'
+import { Route as ServicesIndexRouteImport } from './routes/services.index'
+import { Route as ServicesServiceIdRouteImport } from './routes/services.$serviceId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -142,11 +143,6 @@ const RidersRoute = RidersRouteImport.update({
   path: '/riders',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ServicesRoute = ServicesRouteImport.update({
-  id: '/services',
-  path: '/services',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -172,6 +168,16 @@ const WalletRoute = WalletRouteImport.update({
   path: '/wallet',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ServicesIndexRoute = ServicesIndexRouteImport.update({
+  id: '/services/',
+  path: '/services/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ServicesServiceIdRoute = ServicesServiceIdRouteImport.update({
+  id: '/services/$serviceId',
+  path: '/services/$serviceId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -195,12 +201,13 @@ export interface FileRoutesByFullPath {
   '/referrals': typeof ReferralsRoute
   '/reviews': typeof ReviewsRoute
   '/riders': typeof RidersRoute
-  '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
   '/staff': typeof StaffRoute
   '/support': typeof SupportRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
+  '/services/$serviceId': typeof ServicesServiceIdRoute
+  '/services/': typeof ServicesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -224,12 +231,13 @@ export interface FileRoutesByTo {
   '/referrals': typeof ReferralsRoute
   '/reviews': typeof ReviewsRoute
   '/riders': typeof RidersRoute
-  '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
   '/staff': typeof StaffRoute
   '/support': typeof SupportRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
+  '/services/$serviceId': typeof ServicesServiceIdRoute
+  '/services': typeof ServicesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -254,12 +262,13 @@ export interface FileRoutesById {
   '/referrals': typeof ReferralsRoute
   '/reviews': typeof ReviewsRoute
   '/riders': typeof RidersRoute
-  '/services': typeof ServicesRoute
   '/settings': typeof SettingsRoute
   '/staff': typeof StaffRoute
   '/support': typeof SupportRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/wallet': typeof WalletRoute
+  '/services/$serviceId': typeof ServicesServiceIdRoute
+  '/services/': typeof ServicesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -285,12 +294,13 @@ export interface FileRouteTypes {
     | '/referrals'
     | '/reviews'
     | '/riders'
-    | '/services'
     | '/settings'
     | '/staff'
     | '/support'
     | '/unauthorized'
     | '/wallet'
+    | '/services/$serviceId'
+    | '/services/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -314,12 +324,13 @@ export interface FileRouteTypes {
     | '/referrals'
     | '/reviews'
     | '/riders'
-    | '/services'
     | '/settings'
     | '/staff'
     | '/support'
     | '/unauthorized'
     | '/wallet'
+    | '/services/$serviceId'
+    | '/services'
   id:
     | '__root__'
     | '/'
@@ -343,12 +354,13 @@ export interface FileRouteTypes {
     | '/referrals'
     | '/reviews'
     | '/riders'
-    | '/services'
     | '/settings'
     | '/staff'
     | '/support'
     | '/unauthorized'
     | '/wallet'
+    | '/services/$serviceId'
+    | '/services/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -373,12 +385,13 @@ export interface RootRouteChildren {
   ReferralsRoute: typeof ReferralsRoute
   ReviewsRoute: typeof ReviewsRoute
   RidersRoute: typeof RidersRoute
-  ServicesRoute: typeof ServicesRoute
   SettingsRoute: typeof SettingsRoute
   StaffRoute: typeof StaffRoute
   SupportRoute: typeof SupportRoute
   UnauthorizedRoute: typeof UnauthorizedRoute
   WalletRoute: typeof WalletRoute
+  ServicesServiceIdRoute: typeof ServicesServiceIdRoute
+  ServicesIndexRoute: typeof ServicesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -530,13 +543,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RidersRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/services': {
-      id: '/services'
-      path: '/services'
-      fullPath: '/services'
-      preLoaderRoute: typeof ServicesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -572,6 +578,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WalletRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/services/': {
+      id: '/services/'
+      path: '/services'
+      fullPath: '/services/'
+      preLoaderRoute: typeof ServicesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/services/$serviceId': {
+      id: '/services/$serviceId'
+      path: '/services/$serviceId'
+      fullPath: '/services/$serviceId'
+      preLoaderRoute: typeof ServicesServiceIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -597,12 +617,13 @@ const rootRouteChildren: RootRouteChildren = {
   ReferralsRoute: ReferralsRoute,
   ReviewsRoute: ReviewsRoute,
   RidersRoute: RidersRoute,
-  ServicesRoute: ServicesRoute,
   SettingsRoute: SettingsRoute,
   StaffRoute: StaffRoute,
   SupportRoute: SupportRoute,
   UnauthorizedRoute: UnauthorizedRoute,
   WalletRoute: WalletRoute,
+  ServicesServiceIdRoute: ServicesServiceIdRoute,
+  ServicesIndexRoute: ServicesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

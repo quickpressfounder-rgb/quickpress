@@ -37,12 +37,14 @@ export type ServiceFinancials = {
 };
 
 export type OfferingPartnerInfo = {
+  id?: string;
   partnerId: string;
   partnerName: string;
   city: string;
   price: number;
   basePrice: number;
   turnaroundHours: number;
+  expressAvailable?: boolean;
   status: string;
   enabled: boolean;
   ordersCount: number;
@@ -56,7 +58,9 @@ export type ServiceIntelligence = {
   categoryId: string;
   unit: string;
   basePrice: number;
+  expressPrice?: number;
   description: string;
+  turnaroundHours?: number;
   sla: string;
   status: "Active" | "Inactive" | "Archived";
   image?: string;
@@ -64,6 +68,29 @@ export type ServiceIntelligence = {
   popular?: boolean;
   minQuantity?: number;
   expressAvailable?: boolean;
+  priceSpread?: {
+    min: number;
+    avg: number;
+    max: number;
+  };
+  stageFunnel?: {
+    placed: number;
+    pickedUp: number;
+    processing: number;
+    delivered: number;
+    cancelled: number;
+  };
+  areaStats?: Array<{
+    city: string;
+    totalOrders: number;
+    completedOrders: number;
+    grossRevenue: number;
+  }>;
+  syncHealth?: {
+    inAdminDb: boolean;
+    inPublicCatalog: boolean;
+    partnerRateCardsCount: number;
+  };
   financials: ServiceFinancials;
   assignedRiders: ServiceRider[];
   partnerStoresCount: number;
@@ -80,6 +107,28 @@ export type ServiceIntelligence = {
     status: string;
     placedAt: string;
   }>;
+};
+
+export type CategoryIntelligence = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  icon: string;
+  status: "Active" | "Inactive";
+  sortOrder: number;
+  totalServices: number;
+  activeServices: number;
+  inactiveServices: number;
+  totalOrders: number;
+  completedOrders: number;
+  grossRevenue: number;
+  avgBasePrice: number;
+  avgSlaHours: number;
+  offeringPartnersCount: number;
+  totalPartnerStores: number;
+  partnerAdoptionRate: number;
+  topServiceName: string;
 };
 
 export type AreaWiseServiceStat = {
@@ -104,6 +153,8 @@ export type ServiceStats = {
   topGrossingRevenue: number;
   topOrderService?: string;
   topOrderServiceOrders?: number;
+  topCategory?: string;
+  topCategoryRevenue?: number;
   activeRidersDispatching: number;
   activePartnerStores: number;
   areaWiseStats?: AreaWiseServiceStat[];
@@ -223,10 +274,13 @@ export async function fetchServiceStats(): Promise<ServiceStats> {
       totalServices: 0,
       totalServiceRevenue: 0,
       totalOrdersDelivered: 0,
-      topGrossingService: "Wash & Iron",
+      topGrossingService: "—",
       topGrossingRevenue: 0,
+      topCategory: "—",
+      topCategoryRevenue: 0,
       activeRidersDispatching: 0,
       activePartnerStores: 0,
+      areaWiseStats: [],
     };
   }
 }
@@ -276,7 +330,7 @@ export async function fetchServiceCategories(): Promise<ServiceCategory[]> {
       id: c._id,
       name: c.name,
       description: c.description || "",
-      icon: c.icon || "Sparkles",
+      icon: c.icon === "Sparkles" || c.icon === "sparkles" ? "Layers" : (c.icon || "Layers"),
       services: countByCategory.get(c._id) ?? 0,
       status: (c.status as any) || "Active",
     }));
@@ -302,6 +356,19 @@ export async function togglePartnerServiceStatus(serviceId: string, action: "act
   return await apiPatchJson<any>(`/api/admin/partner-services/${serviceId}/status`, { action });
 }
 
+export async function fetchCategoryIntelligence(): Promise<CategoryIntelligence[]> {
+  try {
+    const res = await apiGetJson<CategoryIntelligence[]>("/api/admin/services/categories/intelligence");
+    return Array.isArray(res) ? res : [];
+  } catch (err) {
+    console.error("fetchCategoryIntelligence error:", err);
+    return [];
+  }
+}
+
+export async function deletePartnerServiceRate(serviceId: string): Promise<{ ok: boolean }> {
+  return await apiDeleteJson<{ ok: boolean }>(`/api/admin/partner-services/${encodeURIComponent(serviceId)}`);
+}
 export async function updatePartnerServiceRate(
   serviceId: string,
   payload: {
@@ -330,6 +397,7 @@ export async function createService(payload: {
   category?: string;
   categoryId?: string;
   price?: number;
+  expressPrice?: number;
   unit?: string;
   description?: string;
   image?: string;
@@ -346,10 +414,11 @@ export async function createService(payload: {
     categoryId: payload.categoryId || payload.category,
     category: payload.category,
     price: payload.price || 0,
-    unit: payload.unit || "kg",
+    expressPrice: payload.expressPrice,
+    unit: payload.unit || "pc",
     description: payload.description || "",
     image: payload.image || "",
-    icon: payload.icon || "Sparkles",
+    icon: payload.icon || "Layers",
     turnaroundHours: payload.turnaroundHours || 24,
     status: payload.status || "Active",
     popular: Boolean(payload.popular),
@@ -366,6 +435,7 @@ export async function updateService(
     category?: string;
     categoryId?: string;
     price: number;
+    expressPrice?: number;
     unit: string;
     description: string;
     status: string;
@@ -376,17 +446,61 @@ export async function updateService(
     minQuantity?: number;
     expressAvailable?: boolean;
     popular?: boolean;
+    syncToPartners?: boolean;
   }>,
 ) {
   return await apiPutJson<BackendService>(`/api/admin/services/${encodeURIComponent(id)}`, payload);
 }
 
-export async function deleteService(id: string): Promise<{ ok: boolean }> {
-  return await apiDeleteJson<{ ok: boolean }>(`/api/admin/services/${encodeURIComponent(id)}`);
+export async function toggleServiceStatus(
+  id: string,
+  status: "Active" | "Inactive",
+): Promise<BackendService> {
+  return await apiPatchJson<BackendService>(`/api/admin/services/${encodeURIComponent(id)}/status`, { status });
 }
 
-export async function createCategory(payload: { name: string; description?: string }) {
+export async function bulkServiceAction(
+  serviceIds: string[],
+  action: "activate" | "deactivate" | "sync" | "delete",
+  overridePrice: boolean = false,
+): Promise<{
+  ok: boolean;
+  action: string;
+  requested: number;
+  processed: number;
+  deletedPartnerServices: number;
+  errors: string[];
+}> {
+  return await apiPostJson("/api/admin/services/bulk-action", {
+    serviceIds,
+    action,
+    overridePrice,
+  });
+}
+
+export async function deleteService(id: string): Promise<{
+  ok: boolean;
+  serviceId?: string;
+  name?: string;
+  deletedPartnerServices?: number;
+  updatedPartners?: number;
+}> {
+  return await apiDeleteJson(`/api/admin/services/${encodeURIComponent(id)}`);
+}
+
+export async function createCategory(payload: { name: string; description?: string; icon?: string; status?: string }) {
   return await apiPostJson<BackendCategory>("/api/admin/services/categories", payload);
+}
+
+export async function updateCategory(
+  id: string,
+  payload: Partial<{ name: string; description: string; icon: string; status: "Active" | "Inactive"; sortOrder: number }>,
+) {
+  return await apiPutJson<BackendCategory>(`/api/admin/services/categories/${encodeURIComponent(id)}`, payload);
+}
+
+export async function deleteCategory(id: string): Promise<{ ok: boolean; categoryId?: string; name?: string }> {
+  return await apiDeleteJson(`/api/admin/services/categories/${encodeURIComponent(id)}`);
 }
 
 export async function fetchPartnerApprovalRequests(status: string = "pending"): Promise<PartnerApprovalRequest[]> {

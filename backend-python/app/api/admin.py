@@ -42,7 +42,9 @@ from app.models.admin import (
     AssignRiderPayload,
     BlockPartnerPayload,
     BroadcastPayload,
+    BulkServiceActionPayload,
     CancelOrderPayload,
+    CategoryPayload,
     CityPayload,
     CouponPayload,
     CreatePartnerPayload,
@@ -1450,6 +1452,11 @@ async def list_categories(user: User = Depends(current_user)):
     return await category_repository.list()
 
 
+@router.get("/services/categories/intelligence")
+async def categories_intelligence(user: User = Depends(current_user)):
+    return await service_repository.get_category_intelligence()
+
+
 @router.get("/services/{service_id}/360")
 async def get_service_360(service_id: str, user: User = Depends(current_user)):
     try:
@@ -1479,7 +1486,7 @@ async def services_pricing(user: User = Depends(current_user)):
 async def create_service(payload: ServicePayload, user: User = Depends(current_user)):
     categories = await category_repository.list()
     cat_id = payload.categoryId
-    cat_name = payload.category or "Laundry"
+    cat_name = payload.category or "Wash & Fold"
     if cat_id:
         for c in categories:
             if str(c.get("_id")) == str(cat_id) or str(c.get("id")) == str(cat_id):
@@ -1487,7 +1494,7 @@ async def create_service(payload: ServicePayload, user: User = Depends(current_u
                 break
     elif payload.category:
         for c in categories:
-            if c.get("name", "").strip().lower() == payload.category.strip().lower():
+            if (c.get("name", "").strip().lower() == payload.category.strip().lower()) or (str(c.get("_id") or "").lower() == payload.category.strip().lower()):
                 cat_id = str(c.get("_id") or c.get("id"))
                 cat_name = c.get("name")
                 break
@@ -1495,21 +1502,21 @@ async def create_service(payload: ServicePayload, user: User = Depends(current_u
             cat_id = str(categories[0].get("_id") or categories[0].get("id"))
     elif categories:
         cat_id = str(categories[0].get("_id") or categories[0].get("id"))
-        cat_name = categories[0].get("name", "Laundry")
+        cat_name = categories[0].get("name", "Wash & Fold")
 
     service = await service_repository.create(
         {
             "name": payload.name or "New Service",
-            "categoryId": cat_id or "cat-1",
+            "categoryId": cat_id or "c1",
             "category": cat_name,
-            "unit": payload.unit or "per item",
+            "unit": payload.unit or "pc",
             "price": float(payload.price or 0),
-            "turnaroundHours": int(payload.turnaroundHours or 24),
+            "expressPrice": payload.expressPrice,
+            "turnaroundHours": payload.turnaroundHours or payload.sla or 24,
             "image": payload.image or "",
-            "icon": payload.icon or "Sparkles",
+            "icon": payload.icon or "Layers",
             "description": payload.description or "",
             "status": payload.status or "Active",
-            "badge": None,
             "popular": bool(payload.popular),
             "minQuantity": int(payload.minQuantity or 1),
             "expressAvailable": bool(payload.expressAvailable),
@@ -1531,37 +1538,85 @@ async def create_service(payload: ServicePayload, user: User = Depends(current_u
 @router.put("/services/{service_id}")
 async def update_service(service_id: str, payload: ServicePayload, user: User = Depends(current_user)):
     update_data = payload.model_dump(exclude_unset=True)
-    if "syncToPartners" in update_data:
-        update_data.pop("syncToPartners", None)
+    sync_flag = bool(update_data.pop("syncToPartners", False))
     service = await service_repository.update(service_id, update_data)
     if service is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service not found")
+    if sync_flag:
+        try:
+            await admin_partner_service_repository.sync_master_to_partners(
+                master_service_id=str(service.get("_id") or service.get("id") or service_id),
+                override_price=True,
+            )
+        except Exception as exc:
+            logging.getLogger("quickpress.admin").warning("Post-update sync failed: %s", exc)
     await audit_repository.log(await _actor(user), "service.update", service_id)
     return service
 
 
+@router.patch("/services/{service_id}/status")
+async def toggle_master_service_status(service_id: str, payload: dict, user: User = Depends(current_user)):
+    raw_status = str(payload.get("status") or ("Active" if payload.get("active", True) else "Inactive"))
+    service = await service_repository.update(service_id, {"status": raw_status})
+    if service is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service not found")
+    await audit_repository.log(await _actor(user), f"service.status.{raw_status.lower()}", service_id)
+    return service
+
+
+@router.post("/services/bulk-action")
+async def bulk_service_action(payload: BulkServiceActionPayload, user: User = Depends(current_user)):
+    res = await service_repository.bulk_action(
+        service_ids=payload.serviceIds,
+        action=payload.action,
+        override_price=bool(payload.overridePrice),
+    )
+    await audit_repository.log(await _actor(user), f"service.bulk.{payload.action}", ",".join(payload.serviceIds[:5]))
+    return res
+
+
 @router.delete("/services/{service_id}")
 async def delete_master_service(service_id: str, user: User = Depends(current_user)):
-    removed = await service_repository.delete(service_id)
-    if not removed:
+    res = await service_repository.delete_cascade(service_id)
+    if not res.get("ok"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service not found")
-    await audit_repository.log(await _actor(user), "service.delete", service_id)
-    return {"ok": True}
+    await audit_repository.log(await _actor(user), "service.delete_cascade", service_id)
+    return res
 
 
 @router.post("/services/categories", status_code=status.HTTP_201_CREATED)
-async def create_category(payload: dict, user: User = Depends(current_user)):
-    name = str(payload.get("name", "New Category")).strip()
+async def create_category(payload: CategoryPayload, user: User = Depends(current_user)):
+    name = str(payload.name or "New Category").strip()
     category = await category_repository.create(
         {
             "name": name,
-            "description": payload.get("description", ""),
-            "icon": payload.get("icon", "Sparkles"),
-            "status": payload.get("status", "Active"),
+            "description": payload.description or "",
+            "icon": payload.icon or "Layers",
+            "status": payload.status or "Active",
+            "sortOrder": payload.sortOrder,
+            "image": payload.image or "",
         }
     )
     await audit_repository.log(await _actor(user), "category.create", category["_id"])
     return category
+
+
+@router.put("/services/categories/{category_id}")
+async def update_category(category_id: str, payload: CategoryPayload, user: User = Depends(current_user)):
+    updated = await category_repository.update(category_id, payload.model_dump(exclude_unset=True))
+    if updated is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+    await audit_repository.log(await _actor(user), "category.update", category_id)
+    return updated
+
+
+@router.delete("/services/categories/{category_id}")
+async def delete_category(category_id: str, user: User = Depends(current_user)):
+    res = await category_repository.delete(category_id)
+    if not res.get("ok"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+    await audit_repository.log(await _actor(user), "category.delete", category_id)
+    return res
 
 
 @router.get("/partner-services")
@@ -1605,6 +1660,15 @@ async def update_partner_service_rate(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partner service not found")
     await audit_repository.log(await _actor(user), "partner_service.rate_update", service_id)
     return updated
+
+
+@router.delete("/partner-services/{service_id}")
+async def delete_partner_service_rate(service_id: str, user: User = Depends(current_user)):
+    removed = await admin_partner_service_repository.remove_partner_service(service_id)
+    if not removed:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Partner service not found")
+    await audit_repository.log(await _actor(user), "partner_service.delete", service_id)
+    return {"ok": True}
 
 
 @router.post("/services/{service_id}/sync-to-partners")
