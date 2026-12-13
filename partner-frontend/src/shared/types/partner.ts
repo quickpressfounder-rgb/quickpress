@@ -17,7 +17,18 @@ export type PartnerSession = {
   kycStatus?: string;
 };
 
-export type BusinessCategory = "laundry" | "dry-clean" | "premium" | "shoe-care";
+export type BusinessCategory =
+  | "laundry"
+  | "wash"
+  | "dry-clean"
+  | "iron"
+  | "premium"
+  | "shoe-care"
+  | "curtain-care"
+  | "blanket-care"
+  | "carpet-care"
+  | "leather-care"
+  | "home-care";
 
 export type BusinessRegistrationPayload = {
   businessName: string;

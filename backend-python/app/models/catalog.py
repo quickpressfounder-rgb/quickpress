@@ -206,6 +206,8 @@ class PartnerServiceResponse(BaseModel):
 
     id: str
     name: str
+    category: str = ""
+    categoryId: str = ""
     description: str
     image: str
     icon: str = "sparkles"

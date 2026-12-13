@@ -418,7 +418,7 @@ export const STANDARD_CATALOG: CatalogTemplate[] = [
   },
 ];
 
-import { fetchMasterCatalogServices } from "@/api/partner/partner-services-api";
+import { fetchCategoryWiseMasterCatalog, fetchMasterCatalogServices } from "@/api/partner/partner-services-api";
 
 export function QuickAddCatalogModal({
   open,
@@ -436,23 +436,30 @@ export function QuickAddCatalogModal({
 
   useEffect(() => {
     let alive = true;
-    fetchMasterCatalogServices().then((items) => {
+    fetchCategoryWiseMasterCatalog().then(({ services: items }) => {
       if (alive && items.length > 0) {
         const dynamicTemplates: CatalogTemplate[] = items.map((it) => {
+          const rawCat = String(it.category || "").toLowerCase();
           let category: ServiceCategoryId = "wash";
-          const lower = it.name.toLowerCase();
-          if (lower.includes("iron")) category = "iron";
-          else if (lower.includes("dry")) category = "dry-clean";
-          else if (lower.includes("shoe")) category = "shoe-care";
-          else if (lower.includes("curtain") || lower.includes("blanket")) category = "home-care";
-          else if (lower.includes("express")) category = "wash";
-          else if (lower.includes("saree") || lower.includes("silk")) category = "premium";
+          if (["wash", "dry-clean", "iron", "premium", "shoe-care", "curtain-care", "blanket-care", "carpet-care", "leather-care", "home-care"].includes(rawCat)) {
+            category = rawCat as ServiceCategoryId;
+          } else {
+            const lower = it.name.toLowerCase();
+            if (lower.includes("iron")) category = "iron";
+            else if (lower.includes("dry")) category = "dry-clean";
+            else if (lower.includes("shoe")) category = "shoe-care";
+            else if (lower.includes("curtain")) category = "curtain-care";
+            else if (lower.includes("blanket") || lower.includes("quilt") || lower.includes("rajai")) category = "blanket-care";
+            else if (lower.includes("carpet") || lower.includes("rug")) category = "carpet-care";
+            else if (lower.includes("bag") || lower.includes("leather") || lower.includes("wallet") || lower.includes("suitcase")) category = "leather-care";
+            else if (lower.includes("saree") || lower.includes("silk") || lower.includes("lehenga") || lower.includes("bridal")) category = "premium";
+          }
 
           return {
-            id: `admin-${it.id}`,
+            id: `master-${it.id}`,
             name: it.name,
             category,
-            categoryName: it.name,
+            categoryName: it.categoryTitle || it.category || "Wash & Fold",
             iconEmoji: "",
             price: it.price,
             unit: (it.unit as any) || "piece",
@@ -462,13 +469,12 @@ export function QuickAddCatalogModal({
           };
         });
 
-        // Merge keeping standard fallbacks for any missing items
         const map = new Map<string, CatalogTemplate>();
         for (const t of STANDARD_CATALOG) map.set(t.name.toLowerCase(), t);
         for (const t of dynamicTemplates) map.set(t.name.toLowerCase(), t);
         setCatalogList(Array.from(map.values()));
       }
-    });
+    }).catch(() => {});
     return () => {
       alive = false;
     };

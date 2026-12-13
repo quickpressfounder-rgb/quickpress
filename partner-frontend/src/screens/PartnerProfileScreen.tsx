@@ -922,7 +922,78 @@ export function PartnerProfileScreen() {
             </div>
           </section>
 
-          {/* 2. Section: Outlet & Operations (4-Tile Grid) */}
+          {/* 2. Section: My Services & Rate Card (Synced with Onboarding Selection) */}
+          <section>
+            <div className="flex items-center justify-between px-0.5 mb-2.5">
+              <div>
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                  My Services &amp; Rate Card ({services.length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate({ to: partnerRoutes.services })}
+                className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+              >
+                Edit Prices &amp; Services
+              </button>
+            </div>
+
+            {services.length === 0 ? (
+              <div className="rounded-2xl border border-zinc-200 bg-white p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-zinc-900">No active services configured</p>
+                  <p className="text-[11px] text-zinc-500 mt-0.5">
+                    Select services from the catalog and set your prices so customers can book your store.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate({ to: partnerRoutes.services })}
+                  className="shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                >
+                  Add Services
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100 overflow-hidden">
+                {services.map((svc) => (
+                  <div
+                    key={svc.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-zinc-50/70 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-xs font-bold text-zinc-950 truncate">{svc.name}</p>
+                        <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 capitalize">
+                          {svc.category.replace("-", " ")}
+                        </span>
+                        {!svc.enabled && (
+                          <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500">
+                            Paused
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">
+                        {svc.estimatedHours}h turnaround
+                        {svc.expressAvailable && svc.expressPrice
+                          ? ` • Express ₹${svc.expressPrice}`
+                          : ""}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-bold text-emerald-700 tabular-nums">
+                        ₹{svc.price}
+                      </p>
+                      <p className="text-[10px] text-zinc-400">per {svc.unit}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 3. Section: Outlet & Operations (4-Tile Grid) */}
           <section>
             <div className="flex items-center justify-between px-0.5 mb-2.5">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">

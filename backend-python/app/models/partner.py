@@ -444,8 +444,10 @@ class OnboardingPayload(BaseModel):
     gender: Optional[str] = None
     dob: Optional[str] = None
     alternatePhone: Optional[str] = None
-    servicePrices: Optional[Dict[str, int]] = Field(default_factory=dict)
+    servicePrices: Optional[Dict[str, Union[int, float]]] = Field(default_factory=dict)
     serviceTurnarounds: Optional[Dict[str, int]] = Field(default_factory=dict)
+    serviceUnits: Optional[Dict[str, str]] = Field(default_factory=dict)
+    serviceConfigs: Optional[Dict[str, Dict[str, Any]]] = Field(default_factory=dict)
     accountHolder: Optional[str] = ""
     bankName: Optional[str] = ""
     accountNumber: Optional[str] = ""

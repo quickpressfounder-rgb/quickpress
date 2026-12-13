@@ -5,7 +5,7 @@
  * mutation lives in `PartnerServicesContext` until the API is wired up.
  */
 
-export type ServiceUnit = "kg" | "piece" | "pair" | "fixed";
+export type ServiceUnit = "kg" | "piece" | "pair" | "set" | "bag" | "panel" | "fixed";
 
 export type ServiceCategoryId =
   | "wash"
@@ -13,6 +13,10 @@ export type ServiceCategoryId =
   | "iron"
   | "premium"
   | "shoe-care"
+  | "curtain-care"
+  | "blanket-care"
+  | "carpet-care"
+  | "leather-care"
   | "home-care";
 
 export type ServiceIconKey =
@@ -47,6 +51,8 @@ export type ManagedService = {
   unit: ServiceUnit;
   estimatedHours: number;
   minOrderValue: number;
+  expressAvailable?: boolean;
+  expressPrice?: number;
   enabled: boolean;
   /** Popularity signal used by the "Most Ordered" filter + sort. */
   ordersThisMonth: number;
@@ -60,18 +66,25 @@ export type ManagedService = {
 };
 
 export const SERVICE_CATEGORIES: { id: ServiceCategoryId; label: string }[] = [
-  { id: "wash", label: "Wash" },
+  { id: "wash", label: "Wash & Fold" },
   { id: "dry-clean", label: "Dry Cleaning" },
-  { id: "iron", label: "Ironing" },
-  { id: "premium", label: "Premium" },
-  { id: "shoe-care", label: "Shoe Care" },
+  { id: "iron", label: "Steam Iron" },
+  { id: "premium", label: "Premium & Bridal" },
+  { id: "shoe-care", label: "Shoe Cleaning" },
+  { id: "curtain-care", label: "Curtain Cleaning" },
+  { id: "blanket-care", label: "Blanket Cleaning" },
+  { id: "carpet-care", label: "Carpet Cleaning" },
+  { id: "leather-care", label: "Bag & Leather" },
   { id: "home-care", label: "Home Care" },
 ];
 
 export const SERVICE_UNITS: { id: ServiceUnit; label: string; suffix: string }[] = [
   { id: "kg", label: "Per Kg", suffix: "/kg" },
-  { id: "piece", label: "Per Piece", suffix: "/piece" },
+  { id: "piece", label: "Per Piece", suffix: "/pc" },
   { id: "pair", label: "Per Pair", suffix: "/pair" },
+  { id: "set", label: "Per Set", suffix: "/set" },
+  { id: "bag", label: "Per Bag", suffix: "/bag" },
+  { id: "panel", label: "Per Panel", suffix: "/panel" },
   { id: "fixed", label: "Fixed Price", suffix: " flat" },
 ];
 

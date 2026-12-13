@@ -197,79 +197,102 @@ async def get_public_legal_doc(doc_slug: str) -> Dict[str, Any]:
 #  2. Public Services Catalog
 # =========================================================================
 
+@router.get("/services/categories")
+async def get_public_services_by_category() -> Dict[str, Any]:
+    """Return the complete category-wise Master Service Catalog for partner onboarding & website."""
+    from app.db.master_service_catalog import MASTER_CATEGORIES, MASTER_SERVICES
+
+    admin_svcs = await database.find_many("admin_services") or []
+    cat_title_to_id = {c["title"].lower(): c["id"] for c in MASTER_CATEGORIES}
+    cat_slug_to_id = {c["slug"].lower(): c["id"] for c in MASTER_CATEGORIES}
+    admin_by_name = {str(a.get("name", "")).strip().lower(): a for a in admin_svcs if a.get("name")}
+
+    merged_services: List[Dict[str, Any]] = []
+    seen = set()
+
+    for m in MASTER_SERVICES:
+        key = m["name"].strip().lower()
+        seen.add(key)
+        override = admin_by_name.get(key)
+        merged_services.append(
+            {
+                **m,
+                "price": float(override["price"]) if override and override.get("price") is not None else m["price"],
+                "description": (override.get("description") if override else None) or m["description"],
+                "image": (override.get("image") if override else None) or m["image"],
+                "imageUrl": (override.get("image") if override else None) or m["image"],
+                "turnaround": m["processingTime"],
+            }
+        )
+
+    for a in admin_svcs:
+        a_name = str(a.get("name", "")).strip()
+        if not a_name or a_name.lower() in seen:
+            continue
+        seen.add(a_name.lower())
+        raw_cat = str(a.get("category") or a.get("categoryId") or "").strip().lower()
+        resolved_cid = (
+            cat_slug_to_id.get(raw_cat)
+            or cat_title_to_id.get(raw_cat)
+            or (raw_cat if raw_cat.startswith("c") and raw_cat[1:].isdigit() else "c1")
+        )
+        cat_meta = next((c for c in MASTER_CATEGORIES if c["id"] == resolved_cid), MASTER_CATEGORIES[0])
+        hrs = int(a.get("turnaroundHours") or 24)
+        img = a.get("image") or cat_meta["image"]
+        merged_services.append(
+            {
+                "id": str(a.get("_id") or a_name),
+                "slug": str(a.get("_id") or a_name),
+                "name": a_name,
+                "categoryId": cat_meta["id"],
+                "category": cat_meta["slug"],
+                "categoryTitle": cat_meta["title"],
+                "partnerCategory": cat_meta["partnerCategory"],
+                "description": a.get("description") or f"Professional {a_name} with doorstep pickup & delivery.",
+                "image": img,
+                "imageUrl": img,
+                "icon": a.get("icon") or cat_meta["icon"],
+                "price": float(a.get("price") or 79),
+                "unit": a.get("unit") or "pc",
+                "turnaroundHours": hrs,
+                "defaultHours": hrs,
+                "processingTime": f"{hrs} hrs",
+                "turnaround": f"{hrs} hrs",
+                "popular": bool(a.get("popular", False)),
+            }
+        )
+
+    grouped_categories: List[Dict[str, Any]] = []
+    for cat in MASTER_CATEGORIES:
+        cat_svcs = [s for s in merged_services if s["categoryId"] == cat["id"]]
+        grouped_categories.append({**cat, "count": len(cat_svcs), "services": cat_svcs})
+
+    return {
+        "ok": True,
+        "categories": grouped_categories,
+        "services": merged_services,
+        "totalCategories": len(grouped_categories),
+        "totalServices": len(merged_services),
+    }
+
+
 @router.get("/services")
 async def get_public_services() -> List[Dict[str, Any]]:
-    """Return all active master services for the public website and partner onboarding."""
-    admin_svcs = await database.find_many("admin_services")
-    categories = await database.find_many("admin_categories")
-    cat_map = {str(c.get("_id")): c.get("name") for c in (categories or [])}
-    admin_map = {str(a.get("name", "")).strip().lower(): a for a in (admin_svcs or [])}
-
-    services = await catalog.services()
-    results = []
-    seen = set()
-    for s in services:
-        s_name = s.name or getattr(s, "title", "Service")
-        s_key = s_name.strip().lower()
-        seen.add(s_key)
-        admin_match = admin_map.get(s_key)
-        img = (admin_match.get("image") if admin_match else None) or getattr(s, "image", None) or getattr(s, "imageUrl", "")
-        turnaround = getattr(s, "processingTime", None) or getattr(s, "turnaround", "24-48 hours")
-        cat_name = (admin_match.get("category") if admin_match else None) or (cat_map.get(admin_match.get("categoryId")) if admin_match else None) or getattr(s, "category", "Laundry")
-        results.append({
-            "id": s.id,
-            "slug": s.id,
-            "name": s_name,
-            "category": cat_name,
-            "categoryId": (admin_match.get("categoryId") if admin_match else None) or "cat-1",
-            "description": s.description or f"Professional {s_name} with door-to-door pickup & delivery.",
-            "tagline": getattr(s, "tagline", "Expert care for your garments"),
-            "icon": getattr(s, "icon", "sparkles"),
-            "image": img,
-            "imageUrl": img,
-            "price": getattr(s, "finalPrice", getattr(s, "price", 79)),
-            "turnaround": turnaround,
-            "defaultHours": int(getattr(s, "turnaroundHours", 24) or 24),
-            "popular": getattr(s, "popular", False),
-            "unit": getattr(s, "unit", "Item / Kg"),
+    """Return all active master services sorted category-wise for public website & partner onboarding."""
+    payload = await get_public_services_by_category()
+    return [
+        {
+            **s,
+            "tagline": s.get("categoryTitle", "Expert care for your garments"),
             "features": [
                 "Doorstep pickup & drop-off",
                 "Color-separated washing",
                 "Fabric-safe gentle detergent",
-                "Crisp steam finish & safe packaging"
-            ]
-        })
-
-    for a in (admin_svcs or []):
-        a_name = str(a.get("name", "")).strip()
-        if a_name and a_name.lower() not in seen:
-            seen.add(a_name.lower())
-            img = a.get("image", "")
-            cat_name = a.get("category") or cat_map.get(a.get("categoryId")) or "Laundry"
-            results.append({
-                "id": str(a.get("_id", a_name)),
-                "slug": str(a.get("_id", a_name)),
-                "name": a_name,
-                "category": cat_name,
-                "categoryId": a.get("categoryId") or "cat-1",
-                "description": a.get("description") or f"Professional {a_name} with door-to-door pickup & delivery.",
-                "tagline": "Expert care for your garments",
-                "icon": a.get("icon") or "sparkles",
-                "image": img,
-                "imageUrl": img,
-                "price": float(a.get("price", 79)),
-                "turnaround": f"{a.get('turnaroundHours', 24)} hours",
-                "defaultHours": int(a.get("turnaroundHours", 24) or 24),
-                "popular": bool(a.get("popular", False)),
-                "unit": a.get("unit", "Item / Kg"),
-                "features": [
-                    "Doorstep pickup & drop-off",
-                    "Color-separated washing",
-                    "Fabric-safe gentle detergent",
-                    "Crisp steam finish & safe packaging"
-                ]
-            })
-    return results
+                "Crisp steam finish & safe packaging",
+            ],
+        }
+        for s in payload["services"]
+    ]
 
 
 @router.get("/services/{slug}")

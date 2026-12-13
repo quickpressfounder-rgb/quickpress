@@ -96,19 +96,38 @@ export function sortServices(list: ManagedService[], sort: ServiceSortId) {
 const CATEGORY_TO_UI: Record<string, ServiceCategoryId> = {
   laundry: "wash",
   wash: "wash",
+  c1: "wash",
   "dry-clean": "dry-clean",
+  dryclean: "dry-clean",
+  c2: "dry-clean",
   iron: "iron",
+  c3: "iron",
   premium: "premium",
+  c4: "premium",
   "shoe-care": "shoe-care",
+  c5: "shoe-care",
+  "curtain-care": "curtain-care",
+  c6: "curtain-care",
+  "blanket-care": "blanket-care",
+  c7: "blanket-care",
+  "carpet-care": "carpet-care",
+  c8: "carpet-care",
+  "leather-care": "leather-care",
+  leather: "leather-care",
+  c9: "leather-care",
   "home-care": "home-care",
 };
 
 const UI_CATEGORY_TO_BACKEND: Record<ServiceCategoryId, string> = {
-  wash: "laundry",
+  wash: "wash",
   "dry-clean": "dry-clean",
   iron: "iron",
   premium: "premium",
   "shoe-care": "shoe-care",
+  "curtain-care": "curtain-care",
+  "blanket-care": "blanket-care",
+  "carpet-care": "carpet-care",
+  "leather-care": "leather-care",
   "home-care": "home-care",
 };
 
@@ -118,8 +137,23 @@ const CATEGORY_TO_ICON: Record<ServiceCategoryId, ServiceIconKey> = {
   iron: "iron",
   premium: "premium",
   "shoe-care": "shoe",
+  "curtain-care": "curtain",
+  "blanket-care": "blanket",
+  "carpet-care": "carpet",
+  "leather-care": "premium",
   "home-care": "blanket",
 };
+
+function normalizeUnit(raw: string): ManagedService["unit"] {
+  const u = String(raw || "kg").trim().toLowerCase();
+  if (u === "pc" || u === "per piece" || u === "piece") return "piece";
+  if (u === "per kg" || u === "kg") return "kg";
+  if (u === "per pair" || u === "pair") return "pair";
+  if (u === "per set" || u === "set") return "set";
+  if (u === "per bag" || u === "bag") return "bag";
+  if (u === "per panel" || u === "panel") return "panel";
+  return "fixed";
+}
 
 function toManagedService(rate: PartnerServiceRate): ManagedService {
   const categoryKey = String(rate.category || "wash").toLowerCase();
@@ -131,9 +165,11 @@ function toManagedService(rate: PartnerServiceRate): ManagedService {
     icon: CATEGORY_TO_ICON[category] ?? "wash",
     description: (rate as any).description ?? "",
     price: Number(rate.price || 0),
-    unit: (["kg", "piece", "pair", "fixed"].includes(rate.unit) ? rate.unit : "kg") as ManagedService["unit"],
+    unit: normalizeUnit(rate.unit),
     estimatedHours: Number(rate.turnaroundHours || 24),
     minOrderValue: (rate as any).minQuantity ? Number((rate as any).minQuantity) * Number(rate.price) : 0,
+    expressAvailable: Boolean(rate.expressAvailable),
+    ...(rate.expressPrice !== undefined ? { expressPrice: Number(rate.expressPrice) } : {}),
     enabled: rate.enabled !== false,
     ordersThisMonth: 0,
     updatedMinutesAgo: 0,

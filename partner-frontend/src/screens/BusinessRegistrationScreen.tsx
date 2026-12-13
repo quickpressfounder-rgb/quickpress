@@ -87,7 +87,9 @@ import {
   verifyPartnerPhoneOtp,
 } from "@/api/partner/partner-auth-api";
 import {
+  fetchCategoryWiseMasterCatalog,
   fetchMasterCatalogServices,
+  type MasterCatalogCategory,
   type MasterCatalogItem,
 } from "@/api/partner/partner-services-api";
 import {
@@ -173,12 +175,15 @@ const DEFAULT_SERVICES: (MasterCatalogItem & { category?: string })[] = [
 
 const SERVICE_CATEGORY_TABS = [
   { id: "all", label: "All Items" },
-  { id: "iron", label: "Steam Iron" },
-  { id: "dry-clean", label: "Dry Clean" },
   { id: "wash", label: "Wash & Fold" },
-  { id: "premium", label: "Saree & Silk" },
-  { id: "shoe-care", label: "Shoes & Care" },
-  { id: "home-care", label: "Blankets & Home" },
+  { id: "dry-clean", label: "Dry Cleaning" },
+  { id: "iron", label: "Steam Iron" },
+  { id: "premium", label: "Premium & Bridal" },
+  { id: "shoe-care", label: "Shoe Cleaning" },
+  { id: "curtain-care", label: "Curtain Cleaning" },
+  { id: "blanket-care", label: "Blanket Cleaning" },
+  { id: "carpet-care", label: "Carpet Cleaning" },
+  { id: "leather-care", label: "Bag & Leather" },
 ] as const;
 
 const DAYS = [
@@ -766,19 +771,12 @@ export function BusinessRegistrationScreen() {
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const [isUploadingGallery, setIsUploadingGallery] = useState(false);
 
-  // STEP 4: Services Specific
+  // STEP 4: Services Specific (Populated dynamically from Backend Category-Wise Master Catalog)
+  const [catalogCategories, setCatalogCategories] = useState<MasterCatalogCategory[]>([]);
   const [catalogServices, setCatalogServices] = useState<(MasterCatalogItem & { category?: string })[]>(DEFAULT_SERVICES);
   const [serviceCategoryTab, setServiceCategoryTab] = useState<string>("all");
   const [serviceSearchQuery, setServiceSearchQuery] = useState<string>("");
-  const [selectedServices, setSelectedServices] = useState<string[]>([
-    "Shirt Steam Iron",
-    "T-Shirt Steam Iron",
-    "Trouser / Jeans Steam Iron",
-    "Shirt Dry Clean",
-    "Trouser / Jeans Dry Clean",
-    "Wash & Fold (Per Kg)",
-    "Wash & Steam Iron (Per Kg)",
-  ]);
+  const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [servicePrices, setServicePrices] = useState<Record<string, number>>({
     "Wash & Fold (Per Kg)": 79,
     "Wash & Steam Iron (Per Kg)": 99,
@@ -1138,30 +1136,28 @@ export function BusinessRegistrationScreen() {
       if (names.length > 0) setApprovedCities(names);
     }).catch(() => {});
 
-    fetchMasterCatalogServices().then((items) => {
+    fetchCategoryWiseMasterCatalog().then(({ categories, services: items }) => {
       if (!alive || !Array.isArray(items) || items.length === 0) return;
+      if (Array.isArray(categories) && categories.length > 0) {
+        setCatalogCategories(categories);
+      }
       const mapped = items.map((s) => {
         const matchDefault = DEFAULT_SERVICES.find(
           (d) => d.id === s.id || d.name.toLowerCase() === s.name.toLowerCase()
         );
-        const rawCat = String((s as any).category || (s as any).categoryName || matchDefault?.category || "").toLowerCase();
-        let cat = "iron";
-        if (rawCat === "iron" || rawCat.includes("iron") || rawCat.includes("press")) cat = "iron";
-        else if (rawCat === "dry-clean" || rawCat.includes("dry")) cat = "dry-clean";
-        else if (rawCat === "wash" || rawCat.includes("wash") || rawCat.includes("fold") || rawCat.includes("laundry")) cat = "wash";
-        else if (rawCat === "premium" || rawCat.includes("saree") || rawCat.includes("silk") || rawCat.includes("lehenga") || rawCat.includes("bridal") || rawCat.includes("care")) cat = "premium";
-        else if (rawCat === "shoe-care" || rawCat.includes("shoe") || rawCat.includes("footwear")) cat = "shoe-care";
-        else if (rawCat === "home-care" || rawCat.includes("home") || rawCat.includes("blanket") || rawCat.includes("curtain") || rawCat.includes("carpet") || rawCat.includes("quilt") || rawCat.includes("rajai")) cat = "home-care";
-        else {
-          const lowerName = s.name.toLowerCase();
-          if (lowerName.includes("iron") || lowerName.includes("press")) cat = "iron";
-          else if (lowerName.includes("dry")) cat = "dry-clean";
-          else if (lowerName.includes("wash") || lowerName.includes("fold")) cat = "wash";
-          else if (lowerName.includes("saree") || lowerName.includes("silk") || lowerName.includes("lehenga")) cat = "premium";
-          else if (lowerName.includes("shoe")) cat = "shoe-care";
-          else if (lowerName.includes("blanket") || lowerName.includes("curtain") || lowerName.includes("quilt")) cat = "home-care";
-          else cat = "wash";
-        }
+        const rawCat = String(s.category || (s as any).categoryName || matchDefault?.category || "").toLowerCase();
+        let cat = "wash";
+        if (["wash", "dry-clean", "iron", "premium", "shoe-care", "curtain-care", "blanket-care", "carpet-care", "leather-care"].includes(rawCat)) {
+          cat = rawCat;
+        } else if (rawCat.includes("iron") || rawCat.includes("press")) cat = "iron";
+        else if (rawCat.includes("dry")) cat = "dry-clean";
+        else if (rawCat.includes("wash") || rawCat.includes("fold") || rawCat.includes("laundry")) cat = "wash";
+        else if (rawCat.includes("saree") || rawCat.includes("silk") || rawCat.includes("lehenga") || rawCat.includes("bridal") || rawCat.includes("premium")) cat = "premium";
+        else if (rawCat.includes("shoe") || rawCat.includes("footwear")) cat = "shoe-care";
+        else if (rawCat.includes("curtain")) cat = "curtain-care";
+        else if (rawCat.includes("blanket") || rawCat.includes("quilt") || rawCat.includes("rajai")) cat = "blanket-care";
+        else if (rawCat.includes("carpet") || rawCat.includes("rug")) cat = "carpet-care";
+        else if (rawCat.includes("leather") || rawCat.includes("bag") || rawCat.includes("purse")) cat = "leather-care";
 
         return {
           ...s,
@@ -1181,6 +1177,13 @@ export function BusinessRegistrationScreen() {
         const next = { ...prev };
         for (const it of mapped) {
           if (next[it.id] === undefined) next[it.id] = it.defaultHours;
+        }
+        return next;
+      });
+      setServiceUnits((prev) => {
+        const next = { ...prev };
+        for (const it of mapped) {
+          if (next[it.id] === undefined && it.unit) next[it.id] = it.unit;
         }
         return next;
       });
@@ -1339,6 +1342,18 @@ export function BusinessRegistrationScreen() {
           if (d.banner) setBannerUrl(d.banner);
           if (Array.isArray(d.gallery)) setGalleryUrls(d.gallery);
           if (Array.isArray(d.services) && d.services.length > 0) setSelectedServices(d.services);
+          if (d.servicePrices && typeof d.servicePrices === "object") {
+            setServicePrices((prev) => ({ ...prev, ...d.servicePrices }));
+          }
+          if (d.serviceTurnarounds && typeof d.serviceTurnarounds === "object") {
+            setServiceTurnarounds((prev) => ({ ...prev, ...d.serviceTurnarounds }));
+          }
+          if (d.serviceUnits && typeof d.serviceUnits === "object") {
+            setServiceUnits((prev) => ({ ...prev, ...d.serviceUnits }));
+          }
+          if (d.serviceConfigs && typeof d.serviceConfigs === "object") {
+            setServiceConfigs((prev) => ({ ...prev, ...d.serviceConfigs }));
+          }
           if (d.bankName) setBankName(d.bankName);
           if (d.accountHolder) setAccountHolder(d.accountHolder);
           if (d.accountNumber) {
@@ -1985,20 +2000,32 @@ export function BusinessRegistrationScreen() {
 
   /* ------------------- Filtered Services Catalog ------------------- */
 
+  const dynamicCategoryTabs = useMemo(() => {
+    if (catalogCategories.length > 0) {
+      return [
+        { id: "all", label: `All (${catalogServices.length})` },
+        ...catalogCategories.map((c) => ({
+          id: c.slug || c.id,
+          label: `${c.title} (${c.count})`,
+        })),
+      ];
+    }
+    return SERVICE_CATEGORY_TABS.map((c) => ({ id: c.id, label: c.label }));
+  }, [catalogCategories, catalogServices.length]);
+
   const filteredCatalogServices = useMemo(() => {
     return catalogServices.filter((s) => {
       const matchCat =
         serviceCategoryTab === "all" ||
         s.category === serviceCategoryTab ||
-        (serviceCategoryTab === "iron" && s.name.toLowerCase().includes("iron")) ||
-        (serviceCategoryTab === "dry-clean" && s.name.toLowerCase().includes("dry clean")) ||
-        (serviceCategoryTab === "wash" && s.name.toLowerCase().includes("wash")) ||
-        (serviceCategoryTab === "premium" && (s.name.toLowerCase().includes("saree") || s.name.toLowerCase().includes("lehenga"))) ||
-        (serviceCategoryTab === "shoe-care" && (s.name.toLowerCase().includes("shoe") || s.name.toLowerCase().includes("sneaker"))) ||
-        (serviceCategoryTab === "home-care" && (s.name.toLowerCase().includes("blanket") || s.name.toLowerCase().includes("curtain")));
+        s.categoryId === serviceCategoryTab;
 
       const q = serviceSearchQuery.trim().toLowerCase();
-      const matchSearch = !q || s.name.toLowerCase().includes(q) || (s.desc && s.desc.toLowerCase().includes(q));
+      const matchSearch =
+        !q ||
+        s.name.toLowerCase().includes(q) ||
+        (s.desc && s.desc.toLowerCase().includes(q)) ||
+        (s.categoryTitle && s.categoryTitle.toLowerCase().includes(q));
 
       return matchCat && matchSearch;
     });
@@ -3168,18 +3195,21 @@ export function BusinessRegistrationScreen() {
         {currentStep === 4 && (
           <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-200">
             <div className="p-4.5 bg-white border border-neutral-200 rounded-3xl space-y-4 shadow-xs">
-              <div className="pb-3 border-b border-neutral-100 flex items-start justify-between">
+              <div className="pb-3 border-b border-neutral-100 flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-black text-neutral-900">Step 4: Services &amp; Rate Card</h3>
+                  <p className="text-[11px] text-neutral-500 mt-0.5">
+                    Select only the services your store offers &amp; set your exact prices — these show on your Profile.
+                  </p>
                 </div>
-                <div className="p-2 rounded-2xl bg-emerald-50 text-emerald-700">
-                  <Sparkles className="w-5 h-5" />
-                </div>
+                <span className="shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-800 tabular-nums">
+                  {selectedServices.length} Selected
+                </span>
               </div>
 
-              {/* Category Filter Tabs */}
+              {/* Category Filter Tabs (All 9 Backend Categories) */}
               <div className="flex gap-2 overflow-x-auto pb-1.5 pt-0.5 px-0.5 scrollbar-none scroll-smooth">
-                {SERVICE_CATEGORY_TABS.map((cat) => (
+                {dynamicCategoryTabs.map((cat) => (
                   <button
                     key={cat.id}
                     type="button"
@@ -3193,6 +3223,36 @@ export function BusinessRegistrationScreen() {
                     {cat.label}
                   </button>
                 ))}
+              </div>
+
+              {/* Quick Select All / Clear visible category */}
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-neutral-500">
+                  Showing {filteredCatalogServices.length} services
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ids = filteredCatalogServices.map((s) => s.id);
+                      setSelectedServices((prev) => Array.from(new Set([...prev, ...ids])));
+                    }}
+                    className="font-bold text-emerald-700 hover:underline cursor-pointer"
+                  >
+                    Select All in View
+                  </button>
+                  <span className="text-neutral-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ids = new Set(filteredCatalogServices.map((s) => s.id));
+                      setSelectedServices((prev) => prev.filter((id) => !ids.has(id)));
+                    }}
+                    className="font-bold text-neutral-500 hover:text-neutral-800 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
               </div>
 
               {/* Search box */}
@@ -3289,29 +3349,42 @@ export function BusinessRegistrationScreen() {
                             {svc.desc}
                           </p>
 
-                          {/* Commercial Rates Summary Pills */}
+                          {/* Commercial Rates Summary + Inline Price Input when Selected */}
                           {isSelected ? (
-                            <div className="mt-1.5 space-y-1">
+                            <div className="mt-2 space-y-1.5" onClick={(e) => e.stopPropagation()}>
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600/10 text-emerald-800 font-black text-[11px]">
-                                  ₹{price} / {selectedUnit.toUpperCase()}
-                                </span>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-neutral-100 text-neutral-700 font-bold text-[10px]">
+                                <label className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1 text-xs font-bold text-emerald-900">
+                                  <span>₹</span>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={price}
+                                    onChange={(e) => {
+                                      const val = Math.max(1, Number(e.target.value) || 0);
+                                      setServicePrices((prev) => ({ ...prev, [svc.id]: val }));
+                                      setServiceConfigs((prev) => {
+                                        const existing = prev[svc.id];
+                                        return existing ? { ...prev, [svc.id]: { ...existing, price: val } } : prev;
+                                      });
+                                    }}
+                                    className="w-14 bg-transparent text-xs font-black text-neutral-900 focus:outline-hidden tabular-nums"
+                                    aria-label={`Price for ${svc.name}`}
+                                  />
+                                  <span className="text-[10px] font-semibold text-neutral-500">
+                                    / {selectedUnit}
+                                  </span>
+                                </label>
+                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-neutral-100 text-neutral-700 font-bold text-[10px]">
                                   <Clock className="size-2.5 text-neutral-500" />
-                                  <span>{turnaround}h SLA</span>
+                                  <span>{turnaround}h</span>
                                 </span>
                                 {cfg?.expressAvailable && (
-                                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 font-black text-[10px]">
+                                  <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-amber-500/15 text-amber-800 font-black text-[10px]">
                                     <Zap className="size-2.5" />
-                                    <span>Express: ₹{cfg.expressPrice} ({cfg.expressSlaHours}h)</span>
+                                    <span>Express: ₹{cfg.expressPrice}</span>
                                   </span>
                                 )}
                               </div>
-                              {cfg?.notes && (
-                                <p className="text-[10px] text-neutral-500 italic line-clamp-1">
-                                  Note: {cfg.notes}
-                                </p>
-                              )}
                             </div>
                           ) : (
                             <p className="text-[10px] text-neutral-400 font-semibold mt-1 flex items-center gap-1">

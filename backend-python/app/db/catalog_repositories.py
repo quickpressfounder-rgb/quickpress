@@ -585,18 +585,25 @@ class CatalogRepository:
             and not s.get("pendingApproval", False)
             and s.get("approvalStatus", "approved") == "approved"
         ]
+        from app.db.master_service_catalog import resolve_master_service
+
         services: List[PartnerServiceResponse] = []
         for s in active_services:
             price = int(s.get("price") or 0)
             discount = int(s.get("discountPercent") or 0)
             turnaround = int(s.get("turnaroundHours") or 24)
+            resolved = resolve_master_service(str(s.get("name") or ""))
+            cat_slug = str(s.get("category") or (resolved.get("category") if resolved else "") or "")
+            cat_id = str(s.get("categoryId") or (resolved.get("categoryId") if resolved else "") or "")
             services.append(
                 PartnerServiceResponse(
                     id=str(s.get("_id") or s.get("id")),
                     name=s.get("name", "Laundry Service"),
+                    category=cat_slug,
+                    categoryId=cat_id,
                     description=s.get("description", ""),
-                    image=s.get("image", ""),
-                    icon=s.get("icon", "sparkles"),
+                    image=s.get("image") or (resolved.get("image") if resolved else "") or "",
+                    icon=s.get("icon") or (resolved.get("icon") if resolved else "sparkles"),
                     basePrice=price,
                     discountPercent=discount,
                     discountLabel=f"{discount}% OFF" if discount else None,

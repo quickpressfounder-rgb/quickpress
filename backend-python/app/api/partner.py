@@ -909,6 +909,13 @@ async def dashboard(partner_id: str = Depends(_verified_partner_id)) -> PartnerD
 # --------------------------------------------------------------------------
 
 
+@public_router.get("/partner/catalog")
+async def get_partner_master_catalog() -> dict:
+    """Category-wise master service catalog for Partner onboarding & service management."""
+    from app.api.public import get_public_services_by_category
+    return await get_public_services_by_category()
+
+
 @public_router.get("/auth/check-registered")
 async def check_partner_registered(phone: str = Query(...)) -> dict:
     """Verifies whether a partner store account is registered before allowing login."""
@@ -1128,6 +1135,20 @@ async def get_partner_verification_status(
         services_list = [s.get("name") for s in partner_services if s.get("name")]
         service_prices = {s.get("name"): s.get("price") for s in partner_services if s.get("name") and s.get("price") is not None}
         service_turnarounds = {s.get("name"): s.get("turnaroundHours") for s in partner_services if s.get("name") and s.get("turnaroundHours") is not None}
+        service_units = {s.get("name"): s.get("unit") for s in partner_services if s.get("name") and s.get("unit")}
+        service_configs = {
+            s.get("name"): {
+                "price": s.get("price"),
+                "unit": s.get("unit") or "pc",
+                "slaHours": s.get("turnaroundHours") or 24,
+                "expressAvailable": bool(s.get("expressAvailable", False)),
+                "expressPrice": s.get("expressPrice") or int(float(s.get("price") or 0) * 1.5),
+                "expressSlaHours": s.get("expressSlaHours") or max(4, int((s.get("turnaroundHours") or 24) / 2)),
+                "notes": s.get("notes") or "",
+            }
+            for s in partner_services
+            if s.get("name")
+        }
 
         draft_data = {
             "shopName": prof.get("businessName") or prof.get("storeName") or "",
@@ -1165,6 +1186,8 @@ async def get_partner_verification_status(
             "services": services_list,
             "servicePrices": service_prices,
             "serviceTurnarounds": service_turnarounds,
+            "serviceUnits": service_units,
+            "serviceConfigs": service_configs,
         }
 
     agreement_status = (
@@ -2899,6 +2922,8 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         "dob": payload.dob,
         "servicePrices": payload.servicePrices or {},
         "serviceTurnarounds": payload.serviceTurnarounds or {},
+        "serviceUnits": getattr(payload, "serviceUnits", None) or {},
+        "serviceConfigs": getattr(payload, "serviceConfigs", None) or {},
         "experience": payload.experience,
         "address": payload.address,
         "city": payload.city,
@@ -3070,22 +3095,13 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         upsert=True,
     )
 
-    # Initialize partner rate card based on chosen services
+    # Sync partner rate card directly from services selected & priced during registration
     existing_services = await database.find_many("partner_services", {"partnerId": store_id_str})
-    if not existing_services:
-        _SERVICE_MAP = {
-            "Wash & Fold": {"price": 79, "unit": "kg", "category": "laundry", "turnaroundHours": 24, "desc": "Daily wear clothes washed, dried and neatly folded."},
-            "Wash & Iron": {"price": 99, "unit": "kg", "category": "laundry", "turnaroundHours": 24, "desc": "Complete wash, fabric conditioner and steam press."},
-            "Steam Ironing": {"price": 19, "unit": "pc", "category": "iron", "turnaroundHours": 12, "desc": "Crisp wrinkle-free finish with temperature-controlled steam."},
-            "Dry Cleaning": {"price": 149, "unit": "pc", "category": "dryclean", "turnaroundHours": 48, "desc": "Specialized eco-friendly dry clean for suits, blazers and silks."},
-            "Saree Care": {"price": 249, "unit": "pc", "category": "dryclean", "turnaroundHours": 48, "desc": "Specialized delicate wash, stain removal and roll polish for silk & designer sarees."},
-            "Shoe Cleaning": {"price": 249, "unit": "pair", "category": "shoe-care", "turnaroundHours": 48, "desc": "Deep cleaning, deodorizing and protection for sneakers and leather shoes."},
-            "Blanket Wash": {"price": 349, "unit": "pc", "category": "home-care", "turnaroundHours": 48, "desc": "Bulky winter blankets and comforters washed, sanitized and fluff-dried."},
-            "Curtain Cleaning": {"price": 199, "unit": "panel", "category": "home-care", "turnaroundHours": 48, "desc": "Specialized curtain and drape dust extraction and steaming."},
-            "Bag & Leather Cleaning": {"price": 399, "unit": "pc", "category": "leather", "turnaroundHours": 48, "desc": "Specialized deep restoration and conditioning for leather jackets, handbags and suede."},
-        }
-        chosen = payload.services if payload.services else ["Wash & Fold", "Steam Ironing", "Dry Cleaning"]
-        # Delete old partner services if resubmitting or replace with fresh configured rates
+    has_payload_services = bool(payload.services and len(payload.services) > 0)
+    if has_payload_services or not existing_services:
+        from app.db.master_service_catalog import resolve_master_service
+
+        chosen = payload.services if has_payload_services else ["Wash & Fold (Per Kg)", "Shirt Steam Iron", "Shirt Dry Clean"]
         if existing_services:
             try:
                 for s in existing_services:
@@ -3093,41 +3109,73 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
             except Exception:
                 pass
 
+        saved_names: list[str] = []
+        saved_prices: dict[str, int] = {}
+        payload_prices = getattr(payload, "servicePrices", None) or {}
+        payload_turnarounds = getattr(payload, "serviceTurnarounds", None) or {}
+        payload_units = getattr(payload, "serviceUnits", None) or {}
+        payload_configs = getattr(payload, "serviceConfigs", None) or {}
+
         for idx, svc_item in enumerate(chosen, 1):
             if isinstance(svc_item, dict):
-                svc_name = svc_item.get("name") or "Wash & Fold"
-                info = _SERVICE_MAP.get(
-                    svc_name,
-                    {"price": 80, "unit": "kg", "category": "laundry", "turnaroundHours": 24, "desc": "Laundry service."},
+                svc_name = str(svc_item.get("name") or svc_item.get("id") or "Wash & Fold (Per Kg)").strip()
+                master_info = resolve_master_service(svc_name) or {
+                    "price": 79,
+                    "unit": "pc",
+                    "category": "wash",
+                    "categoryId": "c1",
+                    "turnaroundHours": 24,
+                    "description": f"Professional {svc_name} with doorstep care.",
+                    "image": "/images/services/wash-fold.jpg",
+                }
+                cfg = payload_configs.get(svc_name) or payload_configs.get(str(svc_item.get("id") or "")) or {}
+                raw_price = (
+                    svc_item.get("price")
+                    if svc_item.get("price") is not None
+                    else cfg.get("price", payload_prices.get(svc_name, master_info["price"]))
                 )
-                price = svc_item.get("price") if svc_item.get("price") is not None else info["price"]
-                unit = svc_item.get("unit") or info["unit"]
-                turnaround = svc_item.get("turnaroundHours") or info["turnaroundHours"]
-                reg_price = svc_item.get("regularPrice") or price
-                reg_sla = svc_item.get("regularSlaHours") or turnaround
-                exp_avail = bool(svc_item.get("expressAvailable", False))
-                exp_price = svc_item.get("expressPrice") or int(float(price) * 1.5)
-                exp_sla = svc_item.get("expressSlaHours") or max(4, int(int(turnaround) / 2))
-                notes = str(svc_item.get("notes") or "")
-                image = str(svc_item.get("image") or "")
-                cat = str(svc_item.get("category") or info["category"])
+                price = max(1, int(round(float(raw_price))))
+                unit = str(svc_item.get("unit") or cfg.get("unit") or payload_units.get(svc_name) or master_info["unit"])
+                turnaround = int(svc_item.get("turnaroundHours") or cfg.get("slaHours") or payload_turnarounds.get(svc_name) or master_info["turnaroundHours"])
+                reg_price = int(round(float(svc_item.get("regularPrice") or price)))
+                reg_sla = int(svc_item.get("regularSlaHours") or turnaround)
+                exp_avail = bool(svc_item.get("expressAvailable", cfg.get("expressAvailable", False)))
+                exp_price = int(round(float(svc_item.get("expressPrice") or cfg.get("expressPrice") or int(float(price) * 1.5))))
+                exp_sla = int(svc_item.get("expressSlaHours") or cfg.get("expressSlaHours") or max(4, int(turnaround / 2)))
+                notes = str(svc_item.get("notes") or cfg.get("notes") or "")
+                image = str(svc_item.get("image") or master_info.get("image") or "")
+                cat = str(svc_item.get("category") or master_info.get("category") or "wash")
+                cat_id = str(svc_item.get("categoryId") or master_info.get("categoryId") or "c1")
+                desc = str(svc_item.get("description") or master_info.get("description") or f"Professional {svc_name}")
             else:
-                svc_name = str(svc_item)
-                info = _SERVICE_MAP.get(
-                    svc_name,
-                    {"price": 80, "unit": "kg", "category": "laundry", "turnaroundHours": 24, "desc": "Laundry service."},
-                )
-                price = info["price"]
-                unit = info["unit"]
-                turnaround = info["turnaroundHours"]
+                svc_name = str(svc_item).strip()
+                master_info = resolve_master_service(svc_name) or {
+                    "price": 79,
+                    "unit": "pc",
+                    "category": "wash",
+                    "categoryId": "c1",
+                    "turnaroundHours": 24,
+                    "description": f"Professional {svc_name} with doorstep care.",
+                    "image": "/images/services/wash-fold.jpg",
+                }
+                cfg = payload_configs.get(svc_name) or {}
+                raw_price = cfg.get("price", payload_prices.get(svc_name, master_info["price"]))
+                price = max(1, int(round(float(raw_price))))
+                unit = str(cfg.get("unit") or payload_units.get(svc_name) or master_info["unit"])
+                turnaround = int(cfg.get("slaHours") or payload_turnarounds.get(svc_name) or master_info["turnaroundHours"])
                 reg_price = price
                 reg_sla = turnaround
-                exp_avail = False
-                exp_price = int(price * 1.5)
-                exp_sla = max(4, int(turnaround / 2))
-                notes = ""
-                image = ""
-                cat = info["category"]
+                exp_avail = bool(cfg.get("expressAvailable", False))
+                exp_price = int(round(float(cfg.get("expressPrice") or int(price * 1.5))))
+                exp_sla = int(cfg.get("expressSlaHours") or max(4, int(turnaround / 2)))
+                notes = str(cfg.get("notes") or "")
+                image = str(master_info.get("image") or "")
+                cat = str(master_info.get("category") or "wash")
+                cat_id = str(master_info.get("categoryId") or "c1")
+                desc = str(master_info.get("description") or f"Professional {svc_name}")
+
+            saved_names.append(svc_name)
+            saved_prices[svc_name] = reg_price
 
             await database.insert(
                 "partner_services",
@@ -3136,9 +3184,10 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
                     "partnerId": store_id_str,
                     "name": svc_name,
                     "category": cat,
+                    "categoryId": cat_id,
                     "price": int(reg_price),
                     "regularPrice": int(reg_price),
-                    "unit": str(unit),
+                    "unit": unit,
                     "turnaroundHours": int(reg_sla),
                     "regularSlaHours": int(reg_sla),
                     "expressAvailable": exp_avail,
@@ -3150,9 +3199,26 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
                     "enabled": True,
                     "pendingApproval": False,
                     "approvalStatus": "approved",
-                    "description": info["desc"],
+                    "description": desc,
                 },
             )
+
+        min_price = min(saved_prices.values()) if saved_prices else 49
+        for coll_name in ("partner_profiles", "partners", "catalog_partners"):
+            try:
+                await database.update(
+                    coll_name,
+                    {"$or": [{"partnerId": store_id_str}, {"_id": store_id_str}]},
+                    {
+                        "services": saved_names,
+                        "servicesCount": len(saved_names),
+                        "servicePrices": saved_prices,
+                        "minPrice": min_price,
+                        "startingPrice": min_price,
+                    },
+                )
+            except Exception:
+                pass
 
     await users.update(
         user.id,

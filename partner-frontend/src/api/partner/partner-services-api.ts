@@ -94,32 +94,90 @@ export type MasterCatalogItem = {
   unit: string;
   desc: string;
   defaultHours: number;
+  category?: string;
+  categoryId?: string;
+  categoryTitle?: string;
   icon?: string;
   image?: string;
 };
+
+export type MasterCatalogCategory = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  icon?: string;
+  image?: string;
+  count: number;
+  services: MasterCatalogItem[];
+};
+
+function mapMasterItem(s: any): MasterCatalogItem {
+  let turnaroundHours = Number(s.turnaroundHours || s.defaultHours || 0);
+  if (!turnaroundHours) {
+    const rawTurnaround = String(s.turnaround || s.sla || s.processingTime || "");
+    if (rawTurnaround.includes("12")) turnaroundHours = 12;
+    else if (rawTurnaround.includes("36")) turnaroundHours = 36;
+    else if (rawTurnaround.includes("48")) turnaroundHours = 48;
+    else if (rawTurnaround.includes("72")) turnaroundHours = 72;
+    else turnaroundHours = 24;
+  }
+
+  return {
+    id: s.name || s.title || s.id,
+    name: s.name || s.title || s.id,
+    price: Number(s.price ?? s.basePrice ?? s.finalPrice ?? 79),
+    unit: s.unit || (s.name?.toLowerCase().includes("kg") ? "kg" : "pc"),
+    desc: s.description || s.tagline || "Professional laundry & care finish.",
+    defaultHours: turnaroundHours,
+    category: s.category || "wash",
+    categoryId: s.categoryId || "c1",
+    categoryTitle: s.categoryTitle || s.category || "Wash & Fold",
+    icon: s.icon || "sparkles",
+    image: s.image || s.imageUrl || "",
+  };
+}
+
+export async function fetchCategoryWiseMasterCatalog(): Promise<{
+  categories: MasterCatalogCategory[];
+  services: MasterCatalogItem[];
+}> {
+  for (const endpoint of ["/api/partner/catalog", "/api/public/services/categories"]) {
+    try {
+      const res = await apiGetJson<{
+        ok?: boolean;
+        categories?: any[];
+        services?: any[];
+      }>(endpoint);
+      if (res && Array.isArray(res.categories) && res.categories.length > 0) {
+        const categories: MasterCatalogCategory[] = res.categories.map((cat) => ({
+          id: String(cat.id || cat._id || cat.slug),
+          slug: String(cat.slug || cat.id),
+          title: String(cat.title || cat.name || "Services"),
+          description: String(cat.description || ""),
+          icon: cat.icon,
+          image: cat.image,
+          count: Number(cat.count ?? (Array.isArray(cat.services) ? cat.services.length : 0)),
+          services: Array.isArray(cat.services) ? cat.services.map(mapMasterItem) : [],
+        }));
+        const services: MasterCatalogItem[] = Array.isArray(res.services)
+          ? res.services.map(mapMasterItem)
+          : categories.flatMap((c) => c.services);
+        return { categories, services };
+      }
+    } catch {
+      // Fall through to next endpoint
+    }
+  }
+  const flat = await fetchMasterCatalogServices();
+  return { categories: [], services: flat };
+}
 
 export async function fetchMasterCatalogServices(): Promise<MasterCatalogItem[]> {
   try {
     const data = await apiGetJson<any[]>("/api/public/services");
     if (Array.isArray(data) && data.length > 0) {
-      return data.map((s) => {
-        let turnaroundHours = 24;
-        const rawTurnaround = String(s.turnaround || s.sla || s.processingTime || "");
-        if (rawTurnaround.includes("12")) turnaroundHours = 12;
-        else if (rawTurnaround.includes("48")) turnaroundHours = 48;
-        else if (rawTurnaround.includes("36")) turnaroundHours = 36;
-
-        return {
-          id: s.name || s.title || s.id,
-          name: s.name || s.title || s.id,
-          price: Number(s.price ?? s.basePrice ?? s.finalPrice ?? 79),
-          unit: s.unit || (s.name?.toLowerCase().includes("kg") ? "kg" : "pc"),
-          desc: s.description || s.tagline || "Professional laundry & care finish.",
-          defaultHours: turnaroundHours,
-          icon: s.icon || "sparkles",
-          image: s.image || s.imageUrl,
-        };
-      });
+      return data.map(mapMasterItem);
     }
   } catch (err) {
     console.warn("Could not fetch master catalog services from API, using defaults:", err);
