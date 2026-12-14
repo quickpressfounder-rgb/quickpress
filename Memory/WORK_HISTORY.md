@@ -1,5 +1,23 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 184)
+
+### Partner Analytics — Full Real-Data Wiring, Header Cleanup & Single-Line Filter Toolbar (`da813d11`)
+
+1. **Authoritative Backend & Frontend Real Data Wiring ([partner.py](backend-python/app/api/partner.py), [partner_repositories.py](backend-python/app/db/partner_repositories.py), [partner-analytics-api.ts](partner-frontend/src/api/partner/partner-analytics-api.ts), [AnalyticsScreen.tsx](partner-frontend/src/screens/AnalyticsScreen.tsx), [MultiMetricBreakdownGraph.tsx](partner-frontend/src/components/analytics/MultiMetricBreakdownGraph.tsx)):**
+   - Added real IST `period="month"` and `period="custom"` (`start_date` / `end_date`) filtering inside `PartnerAnalyticsRepository.get` and wired `fetchPartnerAnalytics` parameters to match.
+   - Unified `AnalyticsScreen` KPIs, spline/bar trends (`Today`/`Yesterday` 8-slot hourly buckets included instead of collapsing to 1 point), retention split (`Repeat` vs `New`), `Express` share, active queue count, `Top Services`, `Hourly Demand Slots`, and `MultiMetricBreakdownGraph` stage funnel/order counts to read live Supabase `backendData` authoritatively whenever sub-filters aren't overriding client context.
+
+2. **Header & Single-Line Filter Layout ([AnalyticsScreen.tsx](partner-frontend/src/screens/AnalyticsScreen.tsx)):**
+   - Removed the `Live` badge pill beside `"Analytics & Revenue"` and removed the top header Refresh (`RotateCw`) button.
+   - Consolidated period pills (`Today`..`Custom`), `Speed Tier`, `Service Category`, `Order Scope` selects, and `Reset` pill into a single scrollable horizontal row (`flex items-center gap-2 overflow-x-auto no-scrollbar`).
+
+3. **Verification:**
+   - Passed `python3 -m py_compile` on backend router & repository files.
+   - Passed `cd partner-frontend && npx tsc --noEmit && npm run build` (`2162` modules transformed, built in `2.40s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 183)
 
 ### Partner App — Background Session Validation, Laundry Header Photo & Icon-Only Floating Navbar (`b23df19f`)
