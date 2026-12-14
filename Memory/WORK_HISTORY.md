@@ -1,5 +1,22 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 177)
+
+### Customer v1.0.8, Partner v1.0.12 & Rider/Captain v1.0.17 — Signed APK & AAB Releases
+
+1. **Version Bumps:**
+   - **Customer (`com.quickpress.customer`):** Bumped `1.0.7 -> 1.0.8` (`versionCode 7 -> 8`) in [package.json](customer-frontend/package.json) and [build.gradle](customer-frontend/android/app/build.gradle).
+   - **Partner (`com.quickpress.partner`):** Bumped `1.0.11 -> 1.0.12` (`versionCode 11 -> 12`) in [package.json](partner-frontend/package.json) and [build.gradle](partner-frontend/android/app/build.gradle).
+   - **Rider / Captain (`com.quickpress.rider`):** Bumped `1.0.16 -> 1.0.17` (`versionCode 15 -> 16`) in [package.json](rider-frontend/package.json) and [build.gradle](rider-frontend/android/app/build.gradle).
+
+2. **Build, Sign, Upload & Verification (`python3 build_all_apks.py`):**
+   - **Customer:** [QuickPress-Customer.apk](apks/QuickPress-Customer.apk) (`18,540,512` bytes) & [QuickPress-Customer.aab](apks/QuickPress-Customer.aab) (`18,066,424` bytes); live `HTTP/2 200` at `https://withquickpress.com/apks/QuickPress-Customer.apk?v=108`.
+   - **Partner:** [QuickPress-Partner.apk](apks/QuickPress-Partner.apk) (`18,588,891` bytes) & [QuickPress-Partner.aab](apks/QuickPress-Partner.aab) (`18,102,153` bytes); live `HTTP/2 200` at `https://withquickpress.com/apks/QuickPress-Partner.apk?v=1012`.
+   - **Rider / Captain:** [QuickPress-Captain.apk](apks/QuickPress-Captain.apk) (`17,626,557` bytes) & [QuickPress-Captain.aab](apks/QuickPress-Captain.aab) (`17,144,424` bytes); live `HTTP/2 200` at `https://withquickpress.com/apks/QuickPress-Captain.apk?v=1017`.
+   - Verified all 3 APKs with Android SDK `aapt dump badging` (`sdkVersion:'24'`, `targetSdkVersion:'36'`) and `apksigner verify --verbose` (`Verifies`, v2 + v3 signature schemes, 1 signer).
+
+---
+
 ## Session: December 14, 2026 (Part 176)
 
 ### Customer, Partner & Rider Apps — Ultra-Crisp Matching Splash Screens (Zero-Flash Cold Launch)
