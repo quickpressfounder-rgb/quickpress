@@ -5,10 +5,10 @@ import {
   ChevronRight,
   CloudOff,
   CreditCard,
-  HelpCircle,
   Loader2,
   Package,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -32,7 +32,6 @@ import {
   formatMembershipPrice,
   payMembershipWithRazorpay,
   subscribeMembership,
-  DEFAULT_MEMBERSHIP_PLANS,
   type BillingCycle,
   type Membership,
   type MembershipHistory,
@@ -49,7 +48,7 @@ export const Route = createFileRoute("/membership")({
       {
         name: "description",
         content:
-          "Join Quick+ for ₹0 Delivery on every order, flat laundry discounts, and priority express wash queues.",
+          "Join Quick+ for ₹0 Pickup & Delivery, flat member discounts, and priority wash queues.",
       },
       { property: "og:title", content: "Quick+ — QuickPress" },
       { property: "og:type", content: "website" },
@@ -58,36 +57,56 @@ export const Route = createFileRoute("/membership")({
   component: MembershipScreen,
 });
 
-type MemberTabId = "perks" | "plans" | "orders" | "history";
+type MemberTabId = "overview" | "savings" | "switch" | "billing";
 
-const MEMBER_TABS: { id: MemberTabId; label: string }[] = [
-  { id: "perks", label: "Perks" },
-  { id: "plans", label: "Plans" },
-  { id: "orders", label: "Orders" },
-  { id: "history", label: "Billing" },
-];
+const TIER_ACCENT: Record<
+  string,
+  { borderTop: string; accentText: string; pillBg: string; pillBorder: string }
+> = {
+  silver: {
+    borderTop: "border-t-[#0284C7]",
+    accentText: "text-[#0284C7]",
+    pillBg: "bg-sky-50",
+    pillBorder: "border-sky-200",
+  },
+  gold: {
+    borderTop: "border-t-[#0C831F]",
+    accentText: "text-[#0C831F]",
+    pillBg: "bg-emerald-50",
+    pillBorder: "border-emerald-200",
+  },
+  platinum: {
+    borderTop: "border-t-[#4338CA]",
+    accentText: "text-[#4338CA]",
+    pillBg: "bg-indigo-50",
+    pillBorder: "border-indigo-200",
+  },
+  elite: {
+    borderTop: "border-t-[#B45309]",
+    accentText: "text-[#B45309]",
+    pillBg: "bg-amber-50",
+    pillBorder: "border-amber-200",
+  },
+};
 
-function getTierSavingsLabel(plan: MembershipPlan): string {
-  const id = plan.id.toLowerCase();
-  if (id === "silver") return "10% savings";
-  if (id === "gold") return "15% savings";
-  if (id === "platinum") return "20% savings";
-  if (id === "elite") return "25% savings";
-  return "Member tier";
+function tierAccentFor(planId: string) {
+  return TIER_ACCENT[planId.toLowerCase()] ?? TIER_ACCENT["gold"]!;
 }
 
 function getCyclePricing(plan: MembershipPlan, cycle: BillingCycle) {
   if (cycle === "yearly") {
     const price = plan.yearlyPrice;
-    const savings = plan.yearlySavings || Math.max(0, plan.monthlyPrice * 12 - price);
+    const baseline = plan.monthlyPrice * 12;
+    const savings = plan.yearlySavings || Math.max(0, baseline - price);
+    const savePct = baseline > 0 && savings > 0 ? Math.round((savings / baseline) * 100) : 0;
     return {
       price,
       savings,
-      periodLabel: "1 Year",
+      savePct,
+      periodLabel: "Annual",
       unitSuffix: "/yr",
-      validity: `${plan.yearlyValidityDays || 365} days`,
+      validityDays: plan.yearlyValidityDays || 365,
       perMonth: Math.round(price / 12),
-      discountBadge: savings > 0 ? `Save ₹${savings}` : null,
     };
   }
   if (cycle === "quarterly") {
@@ -95,26 +114,93 @@ function getCyclePricing(plan: MembershipPlan, cycle: BillingCycle) {
       plan.quarterlyPrice && plan.quarterlyPrice > 0
         ? plan.quarterlyPrice
         : Math.round(plan.monthlyPrice * 2.7);
-    const savings = Math.max(0, plan.monthlyPrice * 3 - qPrice);
+    const baseline = plan.monthlyPrice * 3;
+    const savings = Math.max(0, baseline - qPrice);
+    const savePct = baseline > 0 && savings > 0 ? Math.round((savings / baseline) * 100) : 0;
     return {
       price: qPrice,
       savings,
+      savePct,
       periodLabel: "3 Months",
-      unitSuffix: "/3 mos",
-      validity: "90 days",
+      unitSuffix: "/3 mo",
+      validityDays: 90,
       perMonth: Math.round(qPrice / 3),
-      discountBadge: savings > 0 ? `Save ₹${savings}` : "3 Months",
     };
   }
   return {
     price: plan.monthlyPrice,
     savings: 0,
+    savePct: 0,
     periodLabel: "Monthly",
     unitSuffix: "/mo",
-    validity: "30 days",
+    validityDays: plan.validityDays || 30,
     perMonth: plan.monthlyPrice,
-    discountBadge: null,
   };
+}
+
+function formatLimitLabel(value: number | undefined, suffix = ""): string {
+  const n = Number(value ?? 0);
+  if (n >= 999) return "Unlimited";
+  return suffix ? `${n}${suffix}` : String(n);
+}
+
+function PlanHeroBanner({ plan }: { plan: MembershipPlan }) {
+  const accent = tierAccentFor(plan.id);
+  const badgeText = plan.badge || (plan.popular ? "Most Popular" : "Quick+ Pass");
+  const deliveryCap = formatLimitLabel(plan.monthlyOrderLimit, "/mo");
+
+  return (
+    <section
+      className={`rounded-2xl border border-slate-200 border-t-[3px] ${accent.borderTop} bg-white p-4 shadow-2xs transition-colors`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className={`text-[11px] font-extrabold uppercase tracking-wider ${accent.accentText}`}>
+          Quick+ · {plan.name}
+        </span>
+        {badgeText ? (
+          <span
+            className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold ${accent.accentText} ${accent.pillBg} ${accent.pillBorder}`}
+          >
+            {badgeText}
+          </span>
+        ) : null}
+      </div>
+
+      <h1 className="mt-2 text-[22px] font-extrabold leading-tight tracking-tight text-slate-950">
+        Flat savings on every wash.
+      </h1>
+      <p className="mt-1 text-[12.5px] font-semibold text-slate-600">
+        ₹0 pickup, instant off &amp; priority slots.
+      </p>
+
+      <div className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+        <div>
+          <strong className="block text-[15px] font-extrabold tracking-tight text-slate-950 font-mono tabular-nums">
+            {plan.discountPercent}% OFF
+          </strong>
+          <span className="mt-0.5 block text-[10px] font-semibold text-slate-500">
+            Member discount
+          </span>
+        </div>
+        <div>
+          <strong className="block text-[15px] font-extrabold tracking-tight text-slate-950 font-mono tabular-nums">
+            {deliveryCap}
+          </strong>
+          <span className="mt-0.5 block text-[10px] font-semibold text-slate-500">
+            Free deliveries
+          </span>
+        </div>
+        <div>
+          <strong className="block text-[15px] font-extrabold tracking-tight text-slate-950 font-mono tabular-nums">
+            {plan.cashbackPercent > 0 ? `+${plan.cashbackPercent}%` : `₹${plan.freeDeliveryMinOrder}`}
+          </strong>
+          <span className="mt-0.5 block text-[10px] font-semibold text-slate-500">
+            {plan.cashbackPercent > 0 ? "Cashback" : "Min order"}
+          </span>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function PlanSelectorSection({
@@ -146,74 +232,88 @@ function PlanSelectorSection({
   if (!selectedPlan) return null;
 
   const pricing = getCyclePricing(selectedPlan, cycle);
+  const qSave = getCyclePricing(selectedPlan, "quarterly").savePct;
+  const ySave = getCyclePricing(selectedPlan, "yearly").savePct;
   const isCurrent = Boolean(activePlanId && activePlanId === selectedPlan.id && activeCycle === cycle);
   const busy = pendingPlan === selectedPlan.id;
 
   return (
-    <div className="space-y-3.5">
-      {/* Hairline Cycle Selector + Clean Tier Selector Card (Matches Clean Editorial Spec) */}
-      <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 space-y-3.5">
-        <div className="grid grid-cols-3 gap-1 rounded-xl border border-zinc-200/80 bg-zinc-100/80 p-1">
+    <div className="space-y-3">
+      {/* Cycle & Tier Grid Card */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-[13px] font-bold text-slate-950">Select Plan</h2>
+          <span className="text-[11px] font-medium text-slate-500">
+            {pricing.periodLabel} · {pricing.validityDays} days
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
           {(
             [
-              { id: "monthly", label: "Monthly" },
-              { id: "quarterly", label: "3 Months" },
-              { id: "yearly", label: "Annual" },
-            ] as { id: BillingCycle; label: string }[]
+              { id: "monthly", label: "Monthly", pct: 0 },
+              { id: "quarterly", label: "3 Months", pct: qSave },
+              { id: "yearly", label: "Annual", pct: ySave },
+            ] as { id: BillingCycle; label: string; pct: number }[]
           ).map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => onChangeCycle(item.id)}
-              className={`h-8 rounded-lg text-xs transition-all cursor-pointer ${
+              className={`flex h-8 items-center justify-center gap-1 rounded-lg text-[11.5px] transition-all cursor-pointer ${
                 cycle === item.id
-                  ? "bg-white font-bold text-zinc-950 shadow-2xs"
-                  : "font-semibold text-zinc-500 hover:text-zinc-900"
+                  ? "bg-white font-bold text-slate-950 shadow-2xs"
+                  : "font-semibold text-slate-500 hover:text-slate-900"
               }`}
             >
-              {item.label}
+              <span>{item.label}</span>
+              {item.pct > 0 ? (
+                <span className="text-[10px] font-bold text-[#0C831F]">-{item.pct}%</span>
+              ) : null}
             </button>
           ))}
         </div>
 
-        <div
-          className={`grid gap-2 ${
-            plans.length >= 4
-              ? "grid-cols-2 sm:grid-cols-4"
-              : plans.length === 3
-              ? "grid-cols-3"
-              : plans.length === 2
-              ? "grid-cols-2"
-              : "grid-cols-1"
-          }`}
-        >
+        <div className="grid grid-cols-2 gap-2">
           {plans.map((plan) => {
             const tierPricing = getCyclePricing(plan, cycle);
             const selected = plan.id === selectedPlan.id;
-            const shortName = plan.name.replace(/\s*VIP$/i, "");
             return (
               <button
                 key={plan.id}
                 type="button"
                 onClick={() => onSelectPlan(plan.id)}
-                className={`rounded-xl px-2 py-2.5 text-center transition-all cursor-pointer ${
+                className={`rounded-xl px-3 py-2.5 text-left transition-all cursor-pointer ${
                   selected
-                    ? "border-[1.5px] border-[#0c831f] bg-[#f0fdf4]"
-                    : "border border-zinc-200 bg-white hover:border-zinc-300"
+                    ? "border-[1.5px] border-[#0C831F] bg-emerald-50/70"
+                    : "border border-slate-200 bg-white hover:border-slate-300"
                 }`}
               >
-                <p
-                  className={`truncate text-[11px] font-semibold ${
-                    selected ? "text-[#0c831f]" : "text-zinc-500"
-                  }`}
-                >
-                  {shortName}
-                </p>
-                <p className="mt-1 text-[17px] font-extrabold text-zinc-950 tabular-nums tracking-tight">
-                  {formatMembershipPrice(tierPricing.price)}
-                </p>
-                <p className="mt-0.5 text-[10px] font-medium text-zinc-500">
-                  {getTierSavingsLabel(plan)}
+                <div className="flex items-center justify-between gap-1.5">
+                  <span
+                    className={`truncate text-xs font-bold ${
+                      selected ? "text-[#0C831F]" : "text-slate-900"
+                    }`}
+                  >
+                    {plan.name}
+                  </span>
+                  <span
+                    className={`shrink-0 text-[10px] font-bold font-mono tabular-nums ${
+                      selected ? "text-[#0C831F]" : "text-slate-500"
+                    }`}
+                  >
+                    {plan.discountPercent}% OFF
+                  </span>
+                </div>
+                <div className="mt-1 flex items-baseline gap-1">
+                  <span className="text-[17px] font-extrabold text-slate-950 font-mono tabular-nums tracking-tight">
+                    {formatMembershipPrice(tierPricing.price)}
+                  </span>
+                  <span className="text-[10.5px] text-slate-500">{tierPricing.unitSuffix}</span>
+                </div>
+                <p className="mt-0.5 truncate text-[10.5px] text-slate-600">
+                  {formatLimitLabel(plan.monthlyOrderLimit)} deliveries
+                  {plan.cashbackPercent > 0 ? ` · +${plan.cashbackPercent}% cash` : ""}
                 </p>
               </button>
             );
@@ -221,39 +321,85 @@ function PlanSelectorSection({
         </div>
       </section>
 
-      {/* Included Benefits (Clean Editorial Checkmark List) */}
-      <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-[13px] font-bold text-zinc-950">Included Benefits</h3>
-          <span className="text-[11px] font-semibold text-zinc-500">
-            {selectedPlan.name} ·{" "}
-            {selectedPlan.monthlyOrderLimit && selectedPlan.monthlyOrderLimit < 999
-              ? `${selectedPlan.monthlyOrderLimit} orders/mo`
-              : "Unlimited orders"}
+      {/* Specs Matrix + Short Benefits + Primary Razorpay CTA */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="text-[13px] font-bold text-slate-950">{selectedPlan.name} Plan</h3>
+          <span className="text-[11px] font-medium text-slate-500">
+            {selectedPlan.supportTier}
           </span>
         </div>
 
-        <ul className="divide-y divide-zinc-100">
-          {selectedPlan.benefits.map((benefit) => (
-            <li
-              key={benefit.id}
-              className="flex items-center gap-2.5 py-2.5 first:pt-1 last:pb-0 text-[12.5px] text-zinc-800"
-            >
-              <Check className="size-4 shrink-0 text-[#0c831f] stroke-[2.2]" />
-              <span className="truncate font-medium">{benefit.title}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
+          <div className="bg-white p-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              Monthly Quota
+            </p>
+            <p className="mt-0.5 text-xs font-bold text-slate-950 font-mono tabular-nums">
+              {(selectedPlan.monthlyOrderLimit ?? 0) >= 999
+                ? "Unlimited"
+                : `${selectedPlan.monthlyOrderLimit ?? 0} orders / ${selectedPlan.monthlyWeightLimitKg ?? 0} kg`}
+            </p>
+          </div>
+          <div className="bg-white p-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              Express Passes
+            </p>
+            <p className="mt-0.5 text-xs font-bold text-slate-950 font-mono tabular-nums">
+              {formatLimitLabel(selectedPlan.freeExpressCount, " / mo")}
+            </p>
+          </div>
+          <div className="bg-white p-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              Min Order &amp; Cash
+            </p>
+            <p className="mt-0.5 text-xs font-bold text-slate-950 font-mono tabular-nums">
+              ₹{selectedPlan.freeDeliveryMinOrder} · {selectedPlan.cashbackPercent}%
+            </p>
+          </div>
+          <div className="bg-white p-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              Surge Waiver
+            </p>
+            <p className="mt-0.5 text-xs font-bold text-slate-950">
+              {selectedPlan.surgeWaiver ? "100% Free" : "Standard"}
+            </p>
+          </div>
+        </div>
 
-        <div className="pt-2 space-y-1.5">
+        {selectedPlan.benefits.length > 0 ? (
+          <ul className="divide-y divide-slate-100">
+            {selectedPlan.benefits.map((benefit) => (
+              <li
+                key={benefit.id}
+                className="flex items-center justify-between gap-2 py-2 first:pt-0.5 last:pb-0"
+              >
+                <div className="flex min-w-0 items-start gap-2">
+                  <Check className="mt-0.5 size-3.5 shrink-0 text-[#0C831F] stroke-[2.5]" />
+                  <div className="min-w-0">
+                    <p className="truncate text-[12.5px] font-semibold text-slate-900">
+                      {benefit.title}
+                    </p>
+                    {benefit.description ? (
+                      <p className="truncate text-[11px] text-slate-500">{benefit.description}</p>
+                    ) : null}
+                  </div>
+                </div>
+                <span className="shrink-0 text-[10.5px] font-bold text-[#0C831F]">Included</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        <div className="pt-1 space-y-1.5">
           <button
             type="button"
             disabled={busy || isCurrent}
             onClick={() => onSubscribe(selectedPlan.id)}
             className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all active:scale-[0.985] disabled:opacity-60 cursor-pointer ${
               isCurrent
-                ? "border border-zinc-200 bg-zinc-100 text-zinc-500 cursor-default"
-                : "bg-[#0c831f] hover:bg-[#0a701a] text-white"
+                ? "border border-slate-200 bg-slate-100 text-slate-500 cursor-default"
+                : "bg-[#0C831F] hover:bg-[#0A6E1A] text-white"
             }`}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
@@ -261,8 +407,7 @@ function PlanSelectorSection({
               "Current Active Plan"
             ) : pricing.price > 0 ? (
               <span>
-                Join {selectedPlan.name.replace(/\s*VIP$/i, "")} ·{" "}
-                {formatMembershipPrice(pricing.price)}
+                Join {selectedPlan.name} · {formatMembershipPrice(pricing.price)}
                 {pricing.unitSuffix}
               </span>
             ) : (
@@ -270,9 +415,9 @@ function PlanSelectorSection({
             )}
           </button>
           {!isCurrent && pricing.price > 0 ? (
-            <p className="flex items-center justify-center gap-1 text-[10px] font-medium text-zinc-400">
-              <ShieldCheck className="size-3 text-[#0c831f]" />
-              <span>Secure payment via Razorpay UPI &amp; Cards</span>
+            <p className="flex items-center justify-center gap-1 text-[10.5px] font-medium text-slate-400">
+              <ShieldCheck className="size-3 text-[#0C831F]" />
+              <span>Razorpay UPI, Cards &amp; NetBanking · ₹{pricing.perMonth}/mo eq.</span>
             </p>
           ) : null}
         </div>
@@ -281,22 +426,202 @@ function PlanSelectorSection({
   );
 }
 
-const FAQS = [
+function SavingsCalculatorCard({ plan }: { plan: MembershipPlan }) {
+  const [ordersPerMonth, setOrdersPerMonth] = useState(4);
+  const avgOrder = 450;
+  const orderCap = Number(plan.monthlyOrderLimit ?? 0);
+  const applicableDeliveries =
+    orderCap >= 999 || orderCap === 0 ? ordersPerMonth : Math.min(ordersPerMonth, orderCap);
+  const deliverySaved = applicableDeliveries * 29;
+  const discountSaved = Math.round(ordersPerMonth * avgOrder * (plan.discountPercent / 100));
+  const cashbackEarned = Math.round(ordersPerMonth * avgOrder * (plan.cashbackPercent / 100));
+  const monthlyBenefit = deliverySaved + discountSaved + cashbackEarned;
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-[13px] font-bold text-slate-950">Savings Calculator</h3>
+        <span className="text-[11px] font-medium text-slate-500">Avg ₹{avgOrder} / order</span>
+      </div>
+
+      <div className="mt-2.5 flex items-center justify-between text-xs text-slate-700">
+        <span>Orders / month</span>
+        <strong className="font-mono text-slate-950 tabular-nums">
+          {ordersPerMonth} {ordersPerMonth === 1 ? "order" : "orders"}
+        </strong>
+      </div>
+      <input
+        type="range"
+        min={1}
+        max={15}
+        value={ordersPerMonth}
+        onChange={(e) => setOrdersPerMonth(Number(e.target.value))}
+        aria-label="Estimated monthly laundry orders"
+        className="mt-2 w-full accent-[#0C831F] cursor-pointer"
+      />
+
+      <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5 text-[11.5px] text-slate-600">
+        <div className="flex justify-between">
+          <span>Delivery saved ({applicableDeliveries} × ₹29)</span>
+          <span className="font-mono font-semibold text-slate-900 tabular-nums">
+            ₹{deliverySaved}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span>{plan.discountPercent}% instant off</span>
+          <span className="font-mono font-semibold text-slate-900 tabular-nums">
+            ₹{discountSaved}
+          </span>
+        </div>
+        {plan.cashbackPercent > 0 ? (
+          <div className="flex justify-between">
+            <span>{plan.cashbackPercent}% cashback</span>
+            <span className="font-mono font-semibold text-slate-900 tabular-nums">
+              ₹{cashbackEarned}
+            </span>
+          </div>
+        ) : null}
+        <div className="flex justify-between border-t border-dashed border-slate-300 pt-2 text-[12.5px] font-bold text-[#0C831F]">
+          <span>Estimated monthly value</span>
+          <span className="font-mono tabular-nums">
+            ₹{monthlyBenefit.toLocaleString("en-IN")}/mo
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function CompareTiersCard({
+  plans,
+  selectedPlanId,
+}: {
+  plans: MembershipPlan[];
+  selectedPlanId: MembershipPlanId;
+}) {
+  if (plans.length < 2) return null;
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+        <h3 className="text-[13px] font-bold text-slate-950">Compare Tiers</h3>
+        <span className="text-[11px] font-medium text-slate-500">Live plans</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[11px]">
+          <thead>
+            <tr className="border-b border-slate-200 text-slate-900">
+              <th className="py-1.5 pr-2 text-left font-semibold text-slate-500">Feature</th>
+              {plans.map((p) => (
+                <th
+                  key={p.id}
+                  className={`px-1.5 py-1.5 text-center font-bold ${
+                    p.id === selectedPlanId ? "bg-emerald-50 text-[#0C831F]" : ""
+                  }`}
+                >
+                  {p.name.replace(/\s*VIP$/i, "")}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            <tr>
+              <td className="py-1.5 pr-2 font-semibold text-slate-600">Discount</td>
+              {plans.map((p) => (
+                <td
+                  key={p.id}
+                  className={`px-1.5 py-1.5 text-center font-mono tabular-nums ${
+                    p.id === selectedPlanId ? "bg-emerald-50 font-bold text-[#0C831F]" : ""
+                  }`}
+                >
+                  {p.discountPercent}%
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <td className="py-1.5 pr-2 font-semibold text-slate-600">Cashback</td>
+              {plans.map((p) => (
+                <td
+                  key={p.id}
+                  className={`px-1.5 py-1.5 text-center font-mono tabular-nums ${
+                    p.id === selectedPlanId ? "bg-emerald-50 font-bold text-[#0C831F]" : ""
+                  }`}
+                >
+                  {p.cashbackPercent}%
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <td className="py-1.5 pr-2 font-semibold text-slate-600">Orders/mo</td>
+              {plans.map((p) => (
+                <td
+                  key={p.id}
+                  className={`px-1.5 py-1.5 text-center font-mono tabular-nums ${
+                    p.id === selectedPlanId ? "bg-emerald-50 font-bold text-[#0C831F]" : ""
+                  }`}
+                >
+                  {(p.monthlyOrderLimit ?? 0) >= 999 ? "∞" : (p.monthlyOrderLimit ?? 0)}
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <td className="py-1.5 pr-2 font-semibold text-slate-600">Express</td>
+              {plans.map((p) => (
+                <td
+                  key={p.id}
+                  className={`px-1.5 py-1.5 text-center font-mono tabular-nums ${
+                    p.id === selectedPlanId ? "bg-emerald-50 font-bold text-[#0C831F]" : ""
+                  }`}
+                >
+                  {(p.freeExpressCount ?? 0) >= 999 ? "∞" : (p.freeExpressCount ?? 0)}
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <td className="py-1.5 pr-2 font-semibold text-slate-600">Min Order</td>
+              {plans.map((p) => (
+                <td
+                  key={p.id}
+                  className={`px-1.5 py-1.5 text-center font-mono tabular-nums ${
+                    p.id === selectedPlanId ? "bg-emerald-50 font-bold text-[#0C831F]" : ""
+                  }`}
+                >
+                  ₹{p.freeDeliveryMinOrder}
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <td className="py-1.5 pr-2 font-semibold text-slate-600">Surge Free</td>
+              {plans.map((p) => (
+                <td
+                  key={p.id}
+                  className={`px-1.5 py-1.5 text-center ${
+                    p.id === selectedPlanId ? "bg-emerald-50 font-bold text-[#0C831F]" : ""
+                  }`}
+                >
+                  {p.surgeWaiver ? "Yes" : "—"}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+const SHORT_FAQS = [
   {
     q: "How does ₹0 Delivery work?",
-    a: "Delivery fees are automatically waived at checkout on eligible orders — no promo code needed.",
+    a: "Waived automatically at checkout above your tier's minimum order value.",
   },
   {
-    q: "Can I stack Quick+ with coupons?",
-    a: "Yes. Your Quick+ member discount applies on item totals alongside eligible promo codes.",
+    q: "Do discount & cashback stack?",
+    a: "Yes. Instant discount applies at checkout; cashback credits after delivery.",
   },
   {
     q: "Can I upgrade or cancel anytime?",
-    a: "Yes. Upgrades apply immediately and you can cancel anytime from your Quick+ screen.",
-  },
-  {
-    q: "How do Express Passes work?",
-    a: "Select 15-Min Express at checkout to use your complimentary monthly Express Pass.",
+    a: "Yes. Switch tiers or cancel anytime from Quick+ with zero penalty.",
   },
 ];
 
@@ -304,22 +629,20 @@ function MembershipScreen() {
   const { session } = useAuthGuard();
   const navigate = useNavigate();
   const [membership, setMembership] = useState<Membership | null>(null);
-  const [plans, setPlans] = useState<MembershipPlans>({
-    plans: DEFAULT_MEMBERSHIP_PLANS,
-    currentPlanId: "free",
-    fromCache: true,
-  });
+  const [plans, setPlans] = useState<MembershipPlans | null>(null);
   const [history, setHistory] = useState<MembershipHistory | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
-  const [memberTab, setMemberTab] = useState<MemberTabId>("perks");
+  const [memberTab, setMemberTab] = useState<MemberTabId>("overview");
   const [cycle, setCycle] = useState<BillingCycle>("quarterly");
   const [selectedPlanId, setSelectedPlanId] = useState<MembershipPlanId>("gold");
   const [pendingPlan, setPendingPlan] = useState<MembershipPlanId | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
+  const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("Too expensive");
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   const load = useCallback(async (options: { refresh?: boolean } = {}) => {
     setError(null);
@@ -346,11 +669,18 @@ function MembershipScreen() {
           const popular = list.find((p) => p.popular) || list[0];
           if (popular) setSelectedPlanId(popular.id);
         }
+      } else if (!plans) {
+        setError((prev) =>
+          prev ||
+          (isApiError(catalogueRes.reason)
+            ? catalogueRes.reason.userMessage
+            : "Couldn't load membership plans."),
+        );
       }
     } catch {
       /* handled per-settled */
     }
-  }, [selectedPlanId]);
+  }, [selectedPlanId, plans]);
 
   const loadHistory = useCallback(async (options: { refresh?: boolean } = {}) => {
     setHistoryLoading(true);
@@ -360,7 +690,7 @@ function MembershipScreen() {
       setHistory(data);
     } catch (caught) {
       setHistoryError(
-        isApiError(caught) ? caught.userMessage : "Couldn't load membership history.",
+        isApiError(caught) ? caught.userMessage : "Couldn't load billing history.",
       );
     } finally {
       setHistoryLoading(false);
@@ -375,44 +705,44 @@ function MembershipScreen() {
   }, [load]);
 
   useEffect(() => {
-    if (memberTab === "history" && !history && !historyLoading) {
+    if (memberTab === "billing" && !history && !historyLoading) {
       void loadHistory();
     }
   }, [memberTab, history, historyLoading, loadHistory]);
 
-  const handleSubscribe = async (planId: MembershipPlanId) => {
+  const handleSubscribe = async (planId: MembershipPlanId, targetCycle: BillingCycle = cycle) => {
     setPendingPlan(planId);
     try {
-      const selectedPlan = plans?.plans.find((p) => p.id === planId);
-      const pricing = selectedPlan ? getCyclePricing(selectedPlan, cycle) : { price: 0 };
+      const targetPlan = plans?.plans.find((p) => p.id === planId);
+      const pricing = targetPlan ? getCyclePricing(targetPlan, targetCycle) : { price: 0 };
 
       if (planId !== "free" && pricing.price > 0) {
         const outcome = await payMembershipWithRazorpay({
           planId,
-          billingCycle: cycle,
+          billingCycle: targetCycle,
           amount: pricing.price,
-          planName: selectedPlan?.name || "Quick+",
+          planName: targetPlan?.name || "Quick+",
           ...(session?.account?.name ? { customerName: session.account.name } : {}),
           ...(session?.account?.phone ? { customerPhone: session.account.phone } : {}),
           ...(session?.account?.email ? { customerEmail: session.account.email } : {}),
         });
 
         if (outcome.status === "success") {
-          toast.success(outcome.message || `Welcome to Quick+ ${selectedPlan?.name || ""}!`);
+          toast.success(outcome.message || `Quick+ ${targetPlan?.name || ""} activated!`);
           setHistory(null);
           await load({ refresh: true });
-          setMemberTab("perks");
+          setMemberTab("overview");
         } else if (outcome.status === "user_dropped") {
           toast.info("Payment cancelled.");
         } else {
           toast.error(outcome.message || "Payment failed. Please try again.");
         }
       } else {
-        const result = await subscribeMembership(planId, cycle);
+        const result = await subscribeMembership(planId, targetCycle);
         toast.success(result.message);
         setHistory(null);
         await load({ refresh: true });
-        setMemberTab("perks");
+        setMemberTab("overview");
       }
     } catch (caught) {
       toast.error(
@@ -423,11 +753,12 @@ function MembershipScreen() {
     }
   };
 
-  const handleCancel = async () => {
+  const handleConfirmCancel = async () => {
     setCancelling(true);
     try {
-      const result = await cancelMembership("Requested by customer from Quick+ portal");
+      const result = await cancelMembership(cancelReason || "Cancelled by customer in Quick+");
       toast.success(result.message);
+      setCancelSheetOpen(false);
       setHistory(null);
       await load({ refresh: true });
     } catch (caught) {
@@ -439,31 +770,66 @@ function MembershipScreen() {
     }
   };
 
+  const activePlans = plans?.plans ?? [];
+  const selectedJoinPlan = useMemo(
+    () => activePlans.find((p) => p.id === selectedPlanId) || activePlans[0] || null,
+    [activePlans, selectedPlanId],
+  );
+
   const isActiveMember = Boolean(membership?.active && membership.planId !== "free");
   const activePlan = membership?.plan ?? null;
+  const activeAccent = tierAccentFor(membership?.planId || "gold");
+  const activeBillingCycle: BillingCycle = membership?.billingCycle ?? "monthly";
+
   const totalOrdersQuota = membership?.quota.totalOrders ?? 0;
   const remainingOrdersQuota = membership?.quota.remainingOrders ?? 0;
-  const quotaPct =
-    totalOrdersQuota > 0
-      ? Math.min(100, Math.max(6, Math.round((remainingOrdersQuota / totalOrdersQuota) * 100)))
-      : 100;
+  const deliveryBarPct =
+    totalOrdersQuota >= 999 || totalOrdersQuota === 0
+      ? 100
+      : Math.min(100, Math.max(4, Math.round((remainingOrdersQuota / totalOrdersQuota) * 100)));
+
+  const expressTotal = membership?.quota.freeExpressTotal ?? 0;
+  const expressRemaining = membership?.quota.freeExpressRemaining ?? 0;
+  const expressBarPct =
+    expressTotal >= 999 || expressTotal === 0
+      ? 100
+      : Math.min(100, Math.max(4, Math.round((expressRemaining / expressTotal) * 100)));
+
+  const weightTotal = membership?.quota.totalWeightKg ?? 0;
+  const weightUsed = membership?.quota.usedWeightKg ?? 0;
+  const weightBarPct =
+    weightTotal >= 999 || weightTotal === 0
+      ? 100
+      : Math.min(100, Math.max(weightUsed > 0 ? 4 : 0, Math.round((weightUsed / weightTotal) * 100)));
+
+  const savingsBreakdown = useMemo(() => {
+    const orders = membership?.membershipOrders ?? [];
+    const discounts = orders.reduce((acc, o) => acc + Number(o.discountSaved || 0), 0);
+    const deliveries = orders.reduce((acc, o) => acc + Number(o.deliverySaved || 0), 0);
+    const totalSaved = Number(membership?.quota.totalSavings ?? discounts + deliveries);
+    const passCost = Number(membership?.amountPaid ?? 0);
+    const roiMultiple = passCost > 0 && totalSaved > 0 ? (totalSaved / passCost).toFixed(1) : null;
+    const netDelta = totalSaved - passCost;
+    const paybackPct =
+      passCost > 0 ? Math.min(100, Math.round((totalSaved / passCost) * 100)) : 100;
+    return { discounts, deliveries, totalSaved, passCost, roiMultiple, netDelta, paybackPct };
+  }, [membership]);
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#fafafa] text-zinc-950 font-sans pb-28">
+    <main className="relative min-h-screen overflow-x-hidden bg-[#F8FAFC] text-slate-950 font-sans pb-28">
       <div className="relative mx-auto w-full max-w-md">
-        {/* Existing Shared Top App Bar (Navbar Untouched) */}
         <ScreenTopBar title="quick+" action={<NotificationBellAction />} />
 
         {offline ? (
-          <div className="mx-4 mt-3 flex items-center gap-2 rounded-2xl border border-zinc-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-600 shadow-2xs">
-            <CloudOff className="size-4 shrink-0 text-zinc-500" />
+          <div className="mx-4 mt-3 flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-600 shadow-2xs">
+            <CloudOff className="size-4 shrink-0 text-slate-500" />
             <span>Offline — showing saved Quick+ status</span>
           </div>
         ) : null}
 
-        {!membership && !error ? <MembershipSkeleton /> : null}
+        {(!membership || !plans) && !error ? <MembershipSkeleton /> : null}
 
-        {!membership && error ? (
+        {(!membership || !plans) && error ? (
           <div className="px-4 pb-28 pt-6">
             <EmptyState
               icon={CloudOff}
@@ -475,132 +841,180 @@ function MembershipScreen() {
           </div>
         ) : null}
 
-        {membership ? (
-          <div className="px-4 pt-3.5 space-y-4">
+        {membership && plans ? (
+          <div className="px-4 pt-3.5 space-y-3.5">
             {!isActiveMember ? (
               /* ===================== NON-MEMBER (JOIN FLOW) ===================== */
-              <>
-                {/* 1. Clean Editorial Wordmark Hero */}
-                <section className="rounded-2xl border border-zinc-200/80 bg-white px-4 py-4">
-                  <div className="text-[22px] font-extrabold tracking-tight text-zinc-950">
-                    Quick<span className="text-[#0c831f]">+</span>
-                  </div>
-                  <p className="mt-1 text-[13px] text-zinc-500">
-                    Free doorstep pickup and priority laundry turnaround on every order.
-                  </p>
-                </section>
-
-                {/* 2. Billing Switcher + Tier Grid + Included Benefits + CTA */}
-                <PlanSelectorSection
-                  plans={plans.plans}
-                  cycle={cycle}
-                  onChangeCycle={setCycle}
-                  selectedPlanId={selectedPlanId}
-                  onSelectPlan={setSelectedPlanId}
-                  pendingPlan={pendingPlan}
-                  onSubscribe={(id) => void handleSubscribe(id)}
+              activePlans.length === 0 ? (
+                <EmptyState
+                  icon={Package}
+                  title="No active plans right now"
+                  description="Membership plans are currently paused. Check back soon."
                 />
+              ) : (
+                <>
+                  {selectedJoinPlan ? <PlanHeroBanner plan={selectedJoinPlan} /> : null}
 
-                {/* 3. Compact FAQ Accordion */}
-                <section className="space-y-2 pb-2">
-                  <div className="flex items-center gap-1.5 px-1">
-                    <HelpCircle className="size-3.5 text-zinc-500" />
-                    <h3 className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                      FAQs
-                    </h3>
-                  </div>
-                  <div className="space-y-2">
-                    {FAQS.map((faq, idx) => (
-                      <div
-                        key={idx}
-                        className="rounded-2xl border border-zinc-200/80 bg-white p-3.5 shadow-2xs"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setOpenFaqIndex(openFaqIndex === idx ? null : idx)}
-                          className="flex w-full items-center justify-between gap-3 text-left text-xs font-black text-zinc-950 cursor-pointer"
-                        >
-                          <span>{faq.q}</span>
-                          <ChevronDown
-                            className={`size-4 shrink-0 text-zinc-400 transition-transform duration-200 ${
-                              openFaqIndex === idx ? "rotate-180 text-[#0c831f]" : ""
-                            }`}
-                          />
-                        </button>
-                        {openFaqIndex === idx ? (
-                          <p className="mt-2 border-t border-zinc-100 pt-2 text-[11px] leading-relaxed text-zinc-600">
-                            {faq.a}
-                          </p>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              </>
+                  <PlanSelectorSection
+                    plans={activePlans}
+                    cycle={cycle}
+                    onChangeCycle={setCycle}
+                    selectedPlanId={selectedPlanId}
+                    onSelectPlan={setSelectedPlanId}
+                    pendingPlan={pendingPlan}
+                    onSubscribe={(id) => void handleSubscribe(id, cycle)}
+                  />
+
+                  {selectedJoinPlan ? <SavingsCalculatorCard plan={selectedJoinPlan} /> : null}
+
+                  <CompareTiersCard plans={activePlans} selectedPlanId={selectedPlanId} />
+
+                  <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+                    <h3 className="mb-1 text-[13px] font-bold text-slate-950">FAQs</h3>
+                    <div className="divide-y divide-slate-100">
+                      {SHORT_FAQS.map((faq, idx) => (
+                        <div key={faq.q} className="py-2 first:pt-1 last:pb-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setOpenFaqIndex(openFaqIndex === idx ? null : idx)}
+                            className="flex w-full items-center justify-between gap-3 text-left text-xs font-semibold text-slate-900 cursor-pointer"
+                          >
+                            <span>{faq.q}</span>
+                            <ChevronDown
+                              className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                                openFaqIndex === idx ? "rotate-180 text-[#0C831F]" : ""
+                              }`}
+                            />
+                          </button>
+                          {openFaqIndex === idx ? (
+                            <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-600">
+                              {faq.a}
+                            </p>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </>
+              )
             ) : (
-              /* ===================== ACTIVE MEMBER FLOW ===================== */
+              /* ===================== ADVANCED ACTIVE MEMBER CONSOLE ===================== */
               <>
-                {/* 1. Active Pass Card (Clean White + #0c831f Border) */}
-                <section className="rounded-2xl border-2 border-[#0c831f]/75 bg-white p-4 shadow-2xs space-y-3.5">
+                {/* 1. White Brand Active Pass Card + Live Quotas */}
+                <section
+                  className={`rounded-2xl border border-slate-200 border-t-[3px] ${activeAccent.borderTop} bg-white p-4 shadow-2xs`}
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-[11px] font-bold text-[#0c831f]">
-                        Active Membership
-                      </p>
-                      <h2 className="mt-0.5 truncate text-lg font-extrabold text-zinc-950">
-                        {membership.planName}
-                      </h2>
-                      <p className="text-xs font-medium text-zinc-500">
-                        Valid until {membership.expiresLabel} · {membership.remainingDays} days left
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0C831F]">
+                          <span className="size-1.5 rounded-full bg-[#0C831F]" />
+                          Active Pass
+                        </span>
+                        {savingsBreakdown.roiMultiple ? (
+                          <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[10px] font-bold text-slate-800 font-mono tabular-nums">
+                            {savingsBreakdown.roiMultiple}× Value Recovered
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <h1 className="mt-2 truncate text-[22px] font-extrabold leading-tight tracking-tight text-slate-950">
+                        {membership.planName} Member
+                      </h1>
+                      <p className="mt-0.5 text-xs font-semibold text-slate-600">
+                        Valid till {membership.expiresLabel} ·{" "}
+                        <span className="font-mono tabular-nums">{membership.remainingDays}d</span> left
                       </p>
                     </div>
 
-                    <div className="shrink-0 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-center">
-                      <span className="block text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+                    <div className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-right">
+                      <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[#0C831F]">
                         Saved
                       </span>
-                      <span className="text-sm font-black text-[#0c831f] tabular-nums font-mono">
-                        ₹{membership.quota.totalSavings.toLocaleString("en-IN")}
-                      </span>
+                      <strong className="text-base font-extrabold text-slate-950 font-mono tabular-nums">
+                        ₹{savingsBreakdown.totalSaved.toLocaleString("en-IN")}
+                      </strong>
                     </div>
                   </div>
 
-                  {/* Quota Progress Bars */}
-                  <div className="space-y-2 rounded-xl border border-zinc-100 bg-zinc-50/80 p-3">
-                    <div className="flex justify-between text-[11px] font-bold text-zinc-700">
-                      <span>Free Deliveries Left</span>
-                      <span className="font-mono text-zinc-950">
-                        {totalOrdersQuota > 0
-                          ? `${remainingOrdersQuota} / ${totalOrdersQuota}`
-                          : "Unlimited"}
-                      </span>
+                  {/* 3 Live Quota Meters */}
+                  <div className="mt-3.5 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div>
+                      <div className="mb-1 flex justify-between text-[11px] font-semibold text-slate-600">
+                        <span>Free Deliveries</span>
+                        <strong className="font-bold text-slate-950 font-mono tabular-nums">
+                          {totalOrdersQuota >= 999 || totalOrdersQuota === 0
+                            ? "Unlimited"
+                            : `${remainingOrdersQuota} / ${totalOrdersQuota} left`}
+                        </strong>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className="h-full rounded-full bg-[#0C831F] transition-all duration-500"
+                          style={{ width: `${deliveryBarPct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200">
-                      <div
-                        className="h-full rounded-full bg-[#0c831f] transition-all duration-500"
-                        style={{ width: `${quotaPct}%` }}
-                      />
+
+                    <div>
+                      <div className="mb-1 flex justify-between text-[11px] font-semibold text-slate-600">
+                        <span>Express Passes</span>
+                        <strong className="font-bold text-slate-950 font-mono tabular-nums">
+                          {expressTotal >= 999
+                            ? "Unlimited"
+                            : `${expressRemaining} / ${expressTotal} left`}
+                        </strong>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className="h-full rounded-full bg-[#0C831F] transition-all duration-500"
+                          style={{ width: `${expressBarPct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="flex justify-between pt-1 text-[11px] font-bold text-zinc-700">
-                      <span>Express Passes Left</span>
-                      <span className="font-mono text-zinc-950">
-                        {membership.quota.freeExpressRemaining} / {membership.quota.freeExpressTotal} Free
-                      </span>
-                    </div>
+
+                    {weightTotal > 0 ? (
+                      <div>
+                        <div className="mb-1 flex justify-between text-[11px] font-semibold text-slate-600">
+                          <span>Monthly Weight</span>
+                          <strong className="font-bold text-slate-950 font-mono tabular-nums">
+                            {weightTotal >= 999
+                              ? "Unlimited"
+                              : `${weightUsed} / ${weightTotal} kg used`}
+                          </strong>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full rounded-full bg-[#0C831F] transition-all duration-500"
+                            style={{ width: `${weightBarPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 </section>
 
-                {/* 2. Member Segmented Tabs */}
-                <div className="grid grid-cols-4 gap-1 rounded-2xl border border-zinc-200/80 bg-zinc-100/90 p-1">
-                  {MEMBER_TABS.map((item) => (
+                {/* 2. 4-Tab Member Workspace (Zero Quick-Action Boxes Row) */}
+                <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+                  {(
+                    [
+                      { id: "overview", label: "Overview" },
+                      {
+                        id: "savings",
+                        label: `Savings (${membership.membershipOrders.length})`,
+                      },
+                      { id: "switch", label: "Switch" },
+                      { id: "billing", label: "Pass & Bill" },
+                    ] as { id: MemberTabId; label: string }[]
+                  ).map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => setMemberTab(item.id)}
-                      className={`h-9 rounded-xl text-xs transition-all cursor-pointer ${
+                      className={`h-8 rounded-lg px-1 text-[11px] transition-all cursor-pointer truncate ${
                         memberTab === item.id
-                          ? "bg-white font-black text-zinc-950 shadow-2xs"
-                          : "font-bold text-zinc-500 hover:text-zinc-900"
+                          ? "bg-white font-bold text-slate-950 shadow-2xs"
+                          : "font-semibold text-slate-500 hover:text-slate-900"
                       }`}
                     >
                       {item.label}
@@ -608,172 +1022,304 @@ function MembershipScreen() {
                   ))}
                 </div>
 
-                {/* TAB: PERKS */}
-                {memberTab === "perks" ? (
-                  <div className="space-y-3.5">
-                    <section className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xs space-y-2.5">
-                      <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                        Included in Your Pass
-                      </p>
-                      <div className="divide-y divide-zinc-100">
-                        {membership.benefits.map((benefit) => (
-                          <div
-                            key={benefit.id}
-                            className="flex items-center justify-between gap-2 py-2.5 first:pt-1 last:pb-0 text-xs"
-                          >
-                            <span className="font-bold text-zinc-900">{benefit.title}</span>
-                            <span className="shrink-0 text-[11px] font-black text-[#0c831f]">
-                              Active
-                            </span>
-                          </div>
-                        ))}
+                {/* TAB 1: OVERVIEW (Savings ROI + Live Perks) */}
+                {memberTab === "overview" ? (
+                  <div className="space-y-3">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+                      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+                        <h2 className="text-[13px] font-bold text-slate-950">Savings Breakdown</h2>
+                        <span className="text-[11px] font-semibold text-slate-600 font-mono tabular-nums">
+                          {savingsBreakdown.passCost > 0
+                            ? savingsBreakdown.netDelta >= 0
+                              ? `Net +₹${Math.round(savingsBreakdown.netDelta).toLocaleString("en-IN")}`
+                              : `${savingsBreakdown.paybackPct}% recovered`
+                            : `₹${savingsBreakdown.totalSaved.toLocaleString("en-IN")} saved`}
+                        </span>
                       </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                          <span className="block text-[10px] text-slate-500">Discounts</span>
+                          <strong className="mt-0.5 block text-[13.5px] font-bold text-slate-950 font-mono tabular-nums">
+                            ₹{Math.round(savingsBreakdown.discounts).toLocaleString("en-IN")}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                          <span className="block text-[10px] text-slate-500">Delivery Saved</span>
+                          <strong className="mt-0.5 block text-[13.5px] font-bold text-slate-950 font-mono tabular-nums">
+                            ₹{Math.round(savingsBreakdown.deliveries).toLocaleString("en-IN")}
+                          </strong>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                          <span className="block text-[10px] text-slate-500">Pass Cost</span>
+                          <strong className="mt-0.5 block text-[13.5px] font-bold text-slate-950 font-mono tabular-nums">
+                            ₹{savingsBreakdown.passCost.toLocaleString("en-IN")}
+                          </strong>
+                        </div>
+                      </div>
+
+                      {savingsBreakdown.passCost > 0 ? (
+                        <div className="mt-2.5">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className="h-full rounded-full bg-[#0C831F] transition-all duration-500"
+                              style={{ width: `${savingsBreakdown.paybackPct}%` }}
+                            />
+                          </div>
+                          <p className="mt-1.5 text-[11px] font-semibold text-[#0C831F]">
+                            {savingsBreakdown.netDelta >= 0
+                              ? `Pass paid for itself · ₹${Math.round(savingsBreakdown.netDelta).toLocaleString("en-IN")} net profit`
+                              : membership.membershipOrders.length === 0
+                                ? "Place your next wash order to start recovering your pass cost."
+                                : `₹${Math.max(0, Math.round(savingsBreakdown.passCost - savingsBreakdown.totalSaved)).toLocaleString("en-IN")} left to break even`}
+                          </p>
+                        </div>
+                      ) : null}
                     </section>
 
-                    {/* Upgrade / Renew */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setMemberTab("plans")}
-                        className="h-10 rounded-xl bg-[#0c831f] hover:bg-[#0a701a] text-xs font-black text-white shadow-xs active:scale-[0.98] transition-all cursor-pointer"
-                      >
-                        Upgrade Plan
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pendingPlan !== null}
-                        onClick={() =>
-                          activePlan && activePlan.id !== "free"
-                            ? void handleSubscribe(activePlan.id)
-                            : setMemberTab("plans")
-                        }
-                        className="h-10 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-bold text-zinc-800 active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer"
-                      >
-                        {pendingPlan ? "Processing..." : "Renew Pass"}
-                      </button>
-                    </div>
-
-                    {membership.canCancel ? (
-                      <button
-                        type="button"
-                        disabled={cancelling}
-                        onClick={() => void handleCancel()}
-                        className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white text-xs font-bold text-zinc-500 hover:text-zinc-800 transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer"
-                      >
-                        {cancelling ? <Loader2 className="size-4 animate-spin" /> : null}
-                        Cancel Quick+ Membership
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {/* TAB: PLANS (Upgrade/Switch) */}
-                {memberTab === "plans" ? (
-                  <PlanSelectorSection
-                    plans={plans.plans}
-                    cycle={cycle}
-                    onChangeCycle={setCycle}
-                    selectedPlanId={selectedPlanId}
-                    onSelectPlan={setSelectedPlanId}
-                    activePlanId={membership.planId}
-                    activeCycle={membership.billingCycle}
-                    pendingPlan={pendingPlan}
-                    onSubscribe={(id) => void handleSubscribe(id)}
-                  />
-                ) : null}
-
-                {/* TAB: VIP ORDERS */}
-                {memberTab === "orders" ? (
-                  <section className="space-y-3">
-                    <div className="flex items-center justify-between px-1">
-                      <h2 className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                        Quick+ Orders
-                      </h2>
-                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-[#0c831f]">
-                        {membership.membershipOrders.length}{" "}
-                        {membership.membershipOrders.length === 1 ? "order" : "orders"}
-                      </span>
-                    </div>
-
-                    {membership.membershipOrders.length === 0 ? (
-                      <div className="rounded-2xl border border-zinc-200/80 bg-white p-7 text-center shadow-2xs space-y-3">
-                        <span className="mx-auto flex size-11 items-center justify-center rounded-2xl border border-emerald-100 bg-emerald-50 text-[#0c831f]">
-                          <Package className="size-5" />
-                        </span>
-                        <p className="text-sm font-black text-zinc-950">No Quick+ orders yet</p>
-                        <button
-                          type="button"
-                          onClick={() => navigate({ to: "/home" })}
-                          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0c831f] hover:bg-[#0a701a] px-5 text-xs font-black text-white shadow-xs active:scale-95 transition-all cursor-pointer"
-                        >
-                          Book Laundry Now
-                        </button>
+                    <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+                      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+                        <h2 className="text-[13px] font-bold text-slate-950">Your Live Perks</h2>
+                        <span className="text-[11px] font-medium text-slate-500">Auto-applied</span>
                       </div>
-                    ) : (
-                      <div className="space-y-2.5">
-                        {membership.membershipOrders.map((ord) => (
-                          <div
-                            key={ord.orderId}
-                            onClick={() =>
-                              navigate({ to: "/track/$orderId", params: { orderId: ord.orderId } })
-                            }
-                            className="cursor-pointer rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xs transition-all hover:border-zinc-300 active:scale-[0.99]"
+
+                      <ul className="divide-y divide-slate-100">
+                        {membership.benefits.map((benefit) => (
+                          <li
+                            key={benefit.id}
+                            className="flex items-center justify-between gap-2 py-2 first:pt-0.5 last:pb-0"
                           >
-                            <div className="flex items-start justify-between gap-3">
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <p className="text-xs font-black tracking-tight text-zinc-950 font-mono">
-                                    #{ord.orderCode}
+                            <div className="flex min-w-0 items-start gap-2">
+                              <Check className="mt-0.5 size-3.5 shrink-0 text-[#0C831F] stroke-[2.5]" />
+                              <div className="min-w-0">
+                                <p className="truncate text-[12.5px] font-semibold text-slate-900">
+                                  {benefit.title}
+                                </p>
+                                {benefit.description ? (
+                                  <p className="truncate text-[11px] text-slate-500">
+                                    {benefit.description}
                                   </p>
-                                  <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[9px] font-black uppercase text-zinc-600">
-                                    {ord.status}
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-[11px] text-zinc-500">
-                                  {formatMembershipDate(ord.placedAt)} · {ord.itemCount} items
-                                </p>
-                              </div>
-                              <div className="text-right">
-                                <p className="text-sm font-black text-zinc-950 tabular-nums font-mono">
-                                  ₹{ord.totalAmount}
-                                </p>
-                                {ord.totalSaved > 0 ? (
-                                  <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[9px] font-black text-[#0c831f]">
-                                    Saved ₹{ord.totalSaved}
-                                  </span>
                                 ) : null}
                               </div>
                             </div>
+                            <span className="shrink-0 text-[10.5px] font-bold text-[#0C831F]">ON</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  </div>
+                ) : null}
 
-                            <div className="mt-3 flex items-center justify-between border-t border-zinc-100 pt-2.5 text-[11px] font-bold">
-                              <span className="flex items-center gap-1 text-[#0c831f]">
-                                <Check className="size-3 stroke-[3]" />
-                                ₹0 Delivery Applied
-                              </span>
-                              <span className="flex items-center gap-0.5 text-zinc-700">
-                                Track <ChevronRight className="size-3.5" />
-                              </span>
+                {/* TAB 2: SAVINGS & ORDERS LEDGER */}
+                {memberTab === "savings" ? (
+                  <section className="space-y-2.5">
+                    {membership.membershipOrders.length === 0 ? (
+                      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xs space-y-3">
+                        <span className="mx-auto flex size-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-[#0C831F]">
+                          <Package className="size-5" />
+                        </span>
+                        <div>
+                          <p className="text-sm font-bold text-slate-950">No Quick+ orders yet</p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            Every pickup you place on this pass logs savings here.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => navigate({ to: "/home" })}
+                          className="inline-flex h-10 items-center rounded-xl bg-[#0C831F] hover:bg-[#0A6E1A] px-5 text-xs font-bold text-white cursor-pointer"
+                        >
+                          Book Laundry
+                        </button>
+                      </div>
+                    ) : (
+                      membership.membershipOrders.map((ord) => (
+                        <button
+                          key={ord.orderId}
+                          type="button"
+                          onClick={() =>
+                            navigate({ to: "/track/$orderId", params: { orderId: ord.orderId } })
+                          }
+                          className="w-full rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-2xs transition-colors hover:border-slate-300 cursor-pointer"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-bold text-slate-950 font-mono">
+                                #{ord.orderCode} · <span className="capitalize">{ord.status}</span>
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-500">
+                                {formatMembershipDate(ord.placedAt)} · {ord.itemCount} items
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-[13px] font-bold text-slate-950 font-mono tabular-nums">
+                                ₹{Math.round(ord.totalAmount)}
+                              </p>
+                              {ord.totalSaved > 0 ? (
+                                <p className="text-[11px] font-bold text-[#0C831F] font-mono tabular-nums">
+                                  Saved ₹{Math.round(ord.totalSaved)}
+                                </p>
+                              ) : null}
                             </div>
                           </div>
-                        ))}
-                      </div>
+
+                          <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] font-semibold text-[#0C831F]">
+                            <span>
+                              Off: ₹{Math.round(ord.discountSaved)} · Delivery: ₹
+                              {Math.round(ord.deliverySaved)}
+                            </span>
+                            <span className="flex items-center gap-0.5 text-slate-600">
+                              Track <ChevronRight className="size-3.5" />
+                            </span>
+                          </div>
+                        </button>
+                      ))
                     )}
                   </section>
                 ) : null}
 
-                {/* TAB: BILLING HISTORY */}
-                {memberTab === "history" ? (
-                  <section className="space-y-3">
-                    <h2 className="px-1 text-[11px] font-black uppercase tracking-wider text-zinc-500">
-                      Billing History
-                    </h2>
+                {/* TAB 3: INLINE TIER SWITCHER / UPGRADE */}
+                {memberTab === "switch" ? (
+                  <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h2 className="text-[13px] font-bold text-slate-950">Switch or Upgrade Tier</h2>
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Instant update
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+                      {(
+                        [
+                          { id: "monthly", label: "Monthly" },
+                          { id: "quarterly", label: "3 Months" },
+                          { id: "yearly", label: "Annual" },
+                        ] as { id: BillingCycle; label: string }[]
+                      ).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setCycle(item.id)}
+                          className={`h-8 rounded-lg text-[11.5px] transition-all cursor-pointer ${
+                            cycle === item.id
+                              ? "bg-white font-bold text-slate-950 shadow-2xs"
+                              : "font-semibold text-slate-500"
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="space-y-2">
+                      {activePlans.map((p) => {
+                        const isCurrent = p.id === membership.planId && cycle === activeBillingCycle;
+                        const pPrice = getCyclePricing(p, cycle);
+                        const busy = pendingPlan === p.id;
+                        return (
+                          <div
+                            key={p.id}
+                            className={`flex items-center justify-between gap-2.5 rounded-xl border p-3 ${
+                              isCurrent
+                                ? "border-[#0C831F] bg-emerald-50/70"
+                                : "border-slate-200 bg-white"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-bold text-slate-950">
+                                {p.name} {isCurrent ? "· Current" : ""}
+                              </p>
+                              <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                                {p.discountPercent}% off · {formatLimitLabel(p.monthlyOrderLimit)}{" "}
+                                deliveries
+                                {p.cashbackPercent > 0 ? ` · +${p.cashbackPercent}% cash` : ""}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isCurrent || pendingPlan !== null}
+                              onClick={() => void handleSubscribe(p.id, cycle)}
+                              className={`shrink-0 h-8 rounded-lg px-3 text-[11.5px] font-bold transition-all cursor-pointer disabled:cursor-default ${
+                                isCurrent
+                                  ? "border border-slate-200 bg-white text-slate-500"
+                                  : "bg-[#0C831F] hover:bg-[#0A6E1A] text-white"
+                              }`}
+                            >
+                              {busy
+                                ? "..."
+                                : isCurrent
+                                  ? "Active"
+                                  : `${formatMembershipPrice(pPrice.price)}${pPrice.unitSuffix}`}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ) : null}
+
+                {/* TAB 4: PASS METADATA, RENEWAL, BILLING LEDGER & SAFE CANCEL */}
+                {memberTab === "billing" ? (
+                  <div className="space-y-3">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h2 className="text-[13px] font-bold text-slate-950">Pass Details</h2>
+                        <span className="text-[11px] font-medium capitalize text-slate-500">
+                          {membership.billingCycle || "Monthly"}
+                        </span>
+                      </div>
+
+                      <div className="divide-y divide-slate-100 text-xs">
+                        <div className="flex justify-between py-1.5">
+                          <span className="text-slate-500">Started on</span>
+                          <strong className="font-semibold text-slate-900 font-mono">
+                            {membership.startedLabel}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between py-1.5">
+                          <span className="text-slate-500">Valid until</span>
+                          <strong className="font-semibold text-slate-900 font-mono">
+                            {membership.expiresLabel}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between py-1.5">
+                          <span className="text-slate-500">Auto-Renew</span>
+                          <strong className="font-semibold text-slate-900">
+                            {membership.autoRenew ? "Enabled" : "Off (Manual renew)"}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between py-1.5">
+                          <span className="text-slate-500">Support Tier</span>
+                          <strong className="font-semibold text-slate-900">
+                            {activePlan?.supportTier || "Priority Support"}
+                          </strong>
+                        </div>
+                      </div>
+
+                      {activePlan && activePlan.id !== "free" ? (
+                        <button
+                          type="button"
+                          disabled={pendingPlan !== null}
+                          onClick={() => void handleSubscribe(activePlan.id, activeBillingCycle)}
+                          className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#0C831F] hover:bg-[#0A6E1A] text-xs font-bold text-white cursor-pointer disabled:opacity-60"
+                        >
+                          {pendingPlan ? <Loader2 className="size-4 animate-spin" /> : null}
+                          <span>
+                            Renew Early ·{" "}
+                            {formatMembershipPrice(
+                              getCyclePricing(activePlan, activeBillingCycle).price,
+                            )}
+                          </span>
+                        </button>
+                      ) : null}
+                    </section>
 
                     {historyLoading && !history ? <MembershipHistorySkeleton /> : null}
 
                     {!historyLoading && historyError && !history ? (
                       <EmptyState
                         icon={CloudOff}
-                        title="History didn't load"
+                        title="Billing didn't load"
                         description={historyError}
                         actionLabel="Try again"
                         onAction={() => void loadHistory({ refresh: true })}
@@ -783,37 +1329,41 @@ function MembershipScreen() {
                     {history && history.items.length === 0 ? (
                       <EmptyState
                         icon={CreditCard}
-                        title="No transactions yet"
-                        description="Your Quick+ subscription payments will appear here."
-                        actionLabel="View Plans"
-                        onAction={() => setMemberTab("plans")}
+                        title="No invoices yet"
+                        description="Your Quick+ subscription receipts appear here."
+                        actionLabel="View Tiers"
+                        onAction={() => setMemberTab("switch")}
                       />
                     ) : null}
 
                     {history && history.items.length > 0 ? (
-                      <div className="space-y-2.5">
+                      <div className="space-y-2">
                         {history.items.map((item) => (
                           <article
                             key={item.id}
-                            className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xs"
+                            className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="truncate text-xs font-black capitalize text-zinc-950">
+                                <p className="truncate text-xs font-bold capitalize text-slate-950">
                                   {item.planName} · {item.type}
                                 </p>
-                                <p className="mt-1 text-[11px] text-zinc-500">
-                                  {item.subscribedLabel} → {item.expiresLabel}
+                                <p className="mt-0.5 truncate text-[11px] text-slate-500 font-mono">
+                                  {item.subscribedLabel}
+                                  {item.paymentReference ? ` · ${item.paymentReference}` : ""}
                                 </p>
                               </div>
                               <div className="shrink-0 text-right">
-                                <p className="text-sm font-black text-zinc-950 tabular-nums font-mono">
+                                <p className="text-xs font-bold text-slate-950 font-mono tabular-nums">
                                   {formatMembershipPrice(item.amount)}
                                 </p>
-                                <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-600">
-                                  {item.paymentStatus === "paid" ? (
-                                    <Check className="size-3 text-[#0c831f]" />
-                                  ) : null}
+                                <span
+                                  className={`mt-0.5 inline-block text-[10px] font-bold uppercase ${
+                                    item.paymentStatus === "paid"
+                                      ? "text-[#0C831F]"
+                                      : "text-slate-500"
+                                  }`}
+                                >
                                   {item.paymentStatus}
                                 </span>
                               </div>
@@ -822,7 +1372,17 @@ function MembershipScreen() {
                         ))}
                       </div>
                     ) : null}
-                  </section>
+
+                    {membership.canCancel ? (
+                      <button
+                        type="button"
+                        onClick={() => setCancelSheetOpen(true)}
+                        className="h-10 w-full rounded-xl border border-red-200 bg-red-50 text-xs font-bold text-red-700 hover:bg-red-100/70 transition-colors cursor-pointer"
+                      >
+                        Cancel Quick+ Membership
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </>
             )}
@@ -830,7 +1390,84 @@ function MembershipScreen() {
         ) : null}
       </div>
 
-      {/* Existing Shared Bottom Nav (Navbar Untouched) */}
+      {/* Safe Cancel Confirmation Sheet */}
+      {cancelSheetOpen && membership ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4"
+          onClick={() => !cancelling && setCancelSheetOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-t-2xl sm:rounded-2xl border-t sm:border border-slate-200 bg-white p-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-[15px] font-extrabold text-slate-950">Cancel Quick+ Pass?</h3>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => !cancelling && setCancelSheetOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600">
+              Remaining{" "}
+              <strong className="text-slate-900">
+                {totalOrdersQuota >= 999 ? "unlimited" : remainingOrdersQuota} free deliveries
+              </strong>{" "}
+              {activePlan?.discountPercent ? (
+                <>
+                  &amp; <strong className="text-slate-900">{activePlan.discountPercent}% discount</strong>
+                </>
+              ) : null}{" "}
+              will end immediately.
+            </p>
+
+            <p className="mt-3 mb-1.5 text-[11px] font-bold text-slate-500">Reason (optional):</p>
+            <div className="mb-4 flex flex-wrap gap-1.5">
+              {["Too expensive", "Low usage", "Switching tier", "Other"].map((reason) => {
+                const selected = cancelReason === reason;
+                return (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => setCancelReason(reason)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                      selected
+                        ? "border-slate-950 bg-slate-100 text-slate-950"
+                        : "border-slate-200 bg-white text-slate-600"
+                    }`}
+                  >
+                    {reason}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setCancelSheetOpen(false)}
+                className="h-10 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 cursor-pointer"
+              >
+                Keep Quick+
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => void handleConfirmCancel()}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 text-xs font-bold text-red-700 cursor-pointer disabled:opacity-60"
+              >
+                {cancelling ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                <span>Confirm Cancel</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <FloatingCartBar />
       <BottomNav />
     </main>

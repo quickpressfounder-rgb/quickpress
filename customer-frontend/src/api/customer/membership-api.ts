@@ -50,7 +50,16 @@ export type MembershipPlan = {
   yearlyValidityDays: number;
   validityLabel: string;
   popular: boolean;
+  status?: string;
+  badge?: string;
   order: number;
+  discountPercent: number;
+  cashbackPercent: number;
+  freeDeliveryMinOrder: number;
+  freePickup: boolean;
+  priorityProcessing: boolean;
+  surgeWaiver: boolean;
+  supportTier: string;
   monthlyOrderLimit?: number;
   monthlyWeightLimitKg?: number;
   freeExpressCount?: number;
@@ -164,7 +173,16 @@ type RawPlan = {
   validityDays?: number;
   yearlyValidityDays?: number;
   popular?: boolean;
+  status?: string;
+  badge?: string;
   order?: number;
+  discountPercent?: number;
+  cashbackPercent?: number;
+  freeDeliveryMinOrder?: number;
+  freePickup?: boolean;
+  priorityProcessing?: boolean;
+  surgeWaiver?: boolean;
+  supportTier?: string;
   benefits?: RawBenefit[];
 };
 
@@ -237,7 +255,15 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlan[] = [
     yearlyValidityDays: 365,
     validityLabel: "Valid for 30 days",
     popular: false,
+    badge: "Starter",
     order: 1,
+    discountPercent: 10,
+    cashbackPercent: 2,
+    freeDeliveryMinOrder: 199,
+    freePickup: true,
+    priorityProcessing: false,
+    surgeWaiver: false,
+    supportTier: "Standard Support",
     monthlyOrderLimit: 5,
     monthlyWeightLimitKg: 20,
     freeExpressCount: 1,
@@ -260,7 +286,15 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlan[] = [
     yearlyValidityDays: 365,
     validityLabel: "Valid for 30 days",
     popular: true,
+    badge: "Most Popular",
     order: 2,
+    discountPercent: 15,
+    cashbackPercent: 5,
+    freeDeliveryMinOrder: 99,
+    freePickup: true,
+    priorityProcessing: true,
+    surgeWaiver: false,
+    supportTier: "Priority Chat & Phone",
     monthlyOrderLimit: 15,
     monthlyWeightLimitKg: 50,
     freeExpressCount: 3,
@@ -284,7 +318,15 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlan[] = [
     yearlyValidityDays: 365,
     validityLabel: "Valid for 30 days",
     popular: false,
+    badge: "Best Value",
     order: 3,
+    discountPercent: 20,
+    cashbackPercent: 8,
+    freeDeliveryMinOrder: 0,
+    freePickup: true,
+    priorityProcessing: true,
+    surgeWaiver: true,
+    supportTier: "24x7 VIP Hotline",
     monthlyOrderLimit: 30,
     monthlyWeightLimitKg: 100,
     freeExpressCount: 10,
@@ -308,7 +350,15 @@ export const DEFAULT_MEMBERSHIP_PLANS: MembershipPlan[] = [
     yearlyValidityDays: 365,
     validityLabel: "Valid for 30 days",
     popular: false,
+    badge: "Unlimited",
     order: 4,
+    discountPercent: 25,
+    cashbackPercent: 10,
+    freeDeliveryMinOrder: 0,
+    freePickup: true,
+    priorityProcessing: true,
+    surgeWaiver: true,
+    supportTier: "Personal Relationship Manager",
     monthlyOrderLimit: 999,
     monthlyWeightLimitKg: 999,
     freeExpressCount: 999,
@@ -337,12 +387,13 @@ function toPlan(raw: RawPlan, index: number): MembershipPlan {
   const yearly = Number(raw.yearlyPrice ?? 0);
   const savings = Number(raw.yearlySavings ?? Math.max(monthly * 12 - yearly, 0));
   const validityDays = Number(raw.validityDays ?? 30);
+  const quarterlyRaw = Number((raw as any).quarterlyPrice ?? (raw as any).quarterly_price ?? 0);
   return {
     id: planId,
     name: raw.name ?? (planId ? planId.charAt(0).toUpperCase() + planId.slice(1) : "Plan"),
     tagline: raw.tagline ?? "",
     monthlyPrice: monthly,
-    quarterlyPrice: Number((raw as any).quarterlyPrice ?? (raw as any).quarterly_price ?? 0),
+    quarterlyPrice: quarterlyRaw > 0 ? quarterlyRaw : (monthly > 0 ? Math.round(monthly * 2.7) : 0),
     yearlyPrice: yearly,
     yearlySavings: savings,
     savingsLabel: raw.savingsLabel ?? (savings > 0 ? `Save ₹${savings} a year` : "Always free"),
@@ -350,7 +401,16 @@ function toPlan(raw: RawPlan, index: number): MembershipPlan {
     yearlyValidityDays: Number(raw.yearlyValidityDays ?? 365),
     validityLabel: `Valid for ${validityDays} days`,
     popular: raw.popular ?? false,
+    status: raw.status ?? "Active",
+    badge: raw.badge ?? (raw.popular ? "Most Popular" : ""),
     order: Number(raw.order ?? index + 1),
+    discountPercent: Number(raw.discountPercent ?? (raw as any).discount_percent ?? 0),
+    cashbackPercent: Number(raw.cashbackPercent ?? (raw as any).cashback_percent ?? 0),
+    freeDeliveryMinOrder: Number(raw.freeDeliveryMinOrder ?? (raw as any).free_delivery_min_order ?? 0),
+    freePickup: Boolean(raw.freePickup ?? (raw as any).free_pickup ?? false),
+    priorityProcessing: Boolean(raw.priorityProcessing ?? (raw as any).priority_processing ?? false),
+    surgeWaiver: Boolean(raw.surgeWaiver ?? (raw as any).surge_waiver ?? false),
+    supportTier: String(raw.supportTier ?? (raw as any).support_tier ?? "Standard"),
     monthlyOrderLimit: Number((raw as any).monthlyOrderLimit ?? (raw as any).monthly_order_limit ?? 0),
     monthlyWeightLimitKg: Number((raw as any).monthlyWeightLimitKg ?? (raw as any).monthly_weight_limit_kg ?? 0),
     freeExpressCount: Number((raw as any).freeExpressCount ?? (raw as any).free_express_count ?? 0),
@@ -502,10 +562,10 @@ function cachedPlans(stale: boolean): MembershipPlans | null {
     ? readStaleCache<RawPlans>(CACHE_KEYS.membershipPlans)
     : readCache<RawPlans>(CACHE_KEYS.membershipPlans);
   if (!value) return null;
-  const filtered = (value.plans ?? [])
+  const list = (value.plans ?? [])
     .map(toPlan)
-    .filter((p) => p.id !== "free" && p.monthlyPrice > 0);
-  const list = filtered.length > 0 ? filtered : DEFAULT_MEMBERSHIP_PLANS;
+    .filter((p) => p.id !== "free" && p.monthlyPrice > 0 && String(p.status || "Active").toLowerCase() === "active")
+    .sort((a, b) => a.order - b.order);
   return {
     plans: list,
     currentPlanId: toPlanId(value.currentPlanId),
@@ -525,24 +585,20 @@ export async function fetchMembershipPlans(
       ...(options.signal ? { signal: options.signal } : {}),
     });
     writeCache(CACHE_KEYS.membershipPlans, raw);
-    const mapped = (raw.plans ?? [])
+    const list = (raw.plans ?? [])
       .map(toPlan)
-      .filter((p) => p.id !== "free" && p.monthlyPrice > 0);
-    const list = mapped.length > 0 ? mapped : DEFAULT_MEMBERSHIP_PLANS;
+      .filter((p) => p.id !== "free" && p.monthlyPrice > 0 && String(p.status || "Active").toLowerCase() === "active")
+      .sort((a, b) => a.order - b.order);
     return {
       plans: list,
       currentPlanId: toPlanId(raw.currentPlanId),
       fromCache: false,
     };
   } catch (error) {
-    console.warn("Could not fetch live membership plans from server, using default active catalogue:", error);
+    console.warn("Could not fetch live membership plans from server:", error);
     const stale = cachedPlans(true);
     if (stale && stale.plans.length > 0) return stale;
-    return {
-      plans: DEFAULT_MEMBERSHIP_PLANS,
-      currentPlanId: "free",
-      fromCache: true,
-    };
+    throw error;
   }
 }
 

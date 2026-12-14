@@ -8280,3 +8280,16 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - **Backend Stop-Ring Closure (`backend-python`):**
     - Extracted shared `_push_stop_ring` helper in `app/services/order_notifications.py` (`partner_accepted` & partner-actor `cancelled`), dispatched `order.stop_ring` FCM to competing wave captains on claim in `app/services/smart_2ride_engine.py`, and dispatched `order.stop_ring` to declining captain in `app/services/zomato_dispatch_engine.py`.
     - Added `test_partner_stop_ring_on_accept_and_partner_cancel` and `test_rider_stop_ring_on_reject` in `tests/test_fcm_notifications.py`.
+
+## 2026-12-14 — Redesign Quick+ (/membership) & Upgrade Active Member Console
+
+- **Summary:**
+  - **Live Tier Specs & Schema Wiring (`customer-frontend/src/api/customer/membership-api.ts`):**
+    - Extended `MembershipPlan`, `RawPlan`, and `toPlan()` with live backend Admin-configured fields (`badge`, `status`, `discountPercent`, `cashbackPercent`, `freeDeliveryMinOrder`, `freePickup`, `priorityProcessing`, `surgeWaiver`, `supportTier`, `quarterlyPrice`) and removed premature `DEFAULT_MEMBERSHIP_PLANS` replacement when live `/api/membership/plans` succeeds cleanly.
+  - **Quick+ Page Redesign & Advanced Active Member Console (`customer-frontend/src/routes/membership.tsx`):**
+    - Built crisp white hero & active pass banners (`bg-white`, bold typography, `3px` tier-colored top border stripe, zero heavy dark gradients, zero 4-box quick-action grid, ultra-short concise copy).
+    - Replaced hardcoded `getTierSavingsLabel()` with live `discountPercent`, `cashbackPercent`, `freeDeliveryMinOrder`, `surgeWaiver`, `monthlyOrderLimit`, `monthlyWeightLimitKg`, and `freeExpressCount`.
+    - Added live `SavingsCalculatorCard` and `CompareTiersCard` matrix driven by real active tier data + Razorpay UPI/Card checkout flow.
+    - Upgraded Active Member view with `Overview | Savings (N) | Switch | Pass & Bill` console: real ROI payback meter (`totalSavings / amountPaid`), 3 quota meters (`Free Deliveries`, `Express Passes`, `Monthly Weight`), itemized `Discounts · Delivery Saved · Pass Cost` breakdown, inline tier switcher with cycle toggle, pass metadata + early renewal, billing transaction history, and Safe Cancel confirmation bottom sheet with optional reason pills.
+- **Verification:**
+  - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).
