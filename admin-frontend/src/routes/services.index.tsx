@@ -304,8 +304,8 @@ export function ServicesPage() {
       .sort((a, b) => {
         if (sortBy === "revenue") return b.financials.grossRevenue - a.financials.grossRevenue;
         if (sortBy === "orders") return b.financials.totalOrders - a.financials.totalOrders;
-        if (sortBy === "price_desc") return b.basePrice - a.basePrice;
-        if (sortBy === "price_asc") return a.basePrice - b.basePrice;
+        if (sortBy === "price_desc") return (b.priceSpread?.max ?? b.basePrice ?? 0) - (a.priceSpread?.max ?? a.basePrice ?? 0);
+        if (sortBy === "price_asc") return (a.priceSpread?.min ?? a.basePrice ?? 0) - (b.priceSpread?.min ?? b.basePrice ?? 0);
         if (sortBy === "adoption") return (b.partnerAdoptionRate ?? 0) - (a.partnerAdoptionRate ?? 0);
         return a.name.localeCompare(b.name);
       });
@@ -354,7 +354,7 @@ export function ServicesPage() {
       "Service Name",
       "Category",
       "Unit",
-      "Base Rate (INR)",
+      "Store Rate Spread (INR)",
       "Partner Adoption %",
       "Total Orders",
       "Gross Revenue (INR)",
@@ -368,7 +368,7 @@ export function ServicesPage() {
           `"${s.name.replace(/"/g, '""')}"`,
           `"${s.category}"`,
           s.unit,
-          s.basePrice,
+          s.priceSpread && s.priceSpread.min > 0 ? `"₹${s.priceSpread.min}-${s.priceSpread.max}"` : `"Partner-Set"`,
           `${s.partnerAdoptionRate ?? 0}%`,
           s.financials.totalOrders,
           s.financials.grossRevenue.toFixed(2),
@@ -714,8 +714,8 @@ export function ServicesPage() {
                       <SelectItem value="revenue">Sort: Revenue High → Low</SelectItem>
                       <SelectItem value="orders">Sort: Orders High → Low</SelectItem>
                       <SelectItem value="adoption">Sort: Store Coverage %</SelectItem>
-                      <SelectItem value="price_desc">Sort: Price High → Low</SelectItem>
-                      <SelectItem value="price_asc">Sort: Price Low → High</SelectItem>
+                      <SelectItem value="price_desc">Sort: Store Rate High → Low</SelectItem>
+                      <SelectItem value="price_asc">Sort: Store Rate Low → High</SelectItem>
                       <SelectItem value="name">Sort: Name (A - Z)</SelectItem>
                     </SelectContent>
                   </Select>
@@ -810,9 +810,13 @@ export function ServicesPage() {
 
                       <div className="grid grid-cols-3 gap-2 rounded-xl border border-zinc-100 bg-zinc-50 p-2.5 text-center">
                         <div>
-                          <p className="text-[10px] font-bold uppercase text-zinc-500">Base Rate</p>
+                          <p className="text-[10px] font-bold uppercase text-zinc-500">Store Rate</p>
                           <p className="text-xs font-black text-zinc-900">
-                            ₹{s.basePrice}/{s.unit}
+                            {s.priceSpread && s.priceSpread.min > 0
+                              ? s.priceSpread.min === s.priceSpread.max
+                                ? `₹${s.priceSpread.min}/${s.unit}`
+                                : `₹${s.priceSpread.min}–₹${s.priceSpread.max}`
+                              : "Partner-Set"}
                           </p>
                         </div>
                         <div>
@@ -899,15 +903,29 @@ export function ServicesPage() {
                     },
                     {
                       key: "price",
-                      label: "Master & Spread",
+                      label: "Store Rate Spread",
                       render: (s) => (
                         <div className="text-xs tabular-nums">
-                          <p className="font-black text-zinc-900">
-                            ₹{s.basePrice.toFixed(0)} <span className="text-zinc-500 font-semibold">/{s.unit}</span>
-                          </p>
-                          <p className="text-[10px] text-zinc-500">
-                            Stores: ₹{s.priceSpread?.min ?? s.basePrice}–₹{s.priceSpread?.max ?? s.basePrice}
-                          </p>
+                          {s.priceSpread && s.priceSpread.min > 0 ? (
+                            <>
+                              <p className="font-black text-zinc-900">
+                                {s.priceSpread.min === s.priceSpread.max
+                                  ? `₹${s.priceSpread.min}`
+                                  : `₹${s.priceSpread.min}–₹${s.priceSpread.max}`}{" "}
+                                <span className="text-zinc-500 font-semibold">/{s.unit}</span>
+                              </p>
+                              <p className="text-[10px] text-zinc-500">
+                                Partner-submitted rate
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="font-bold text-zinc-700">
+                                Partner-Set <span className="text-zinc-400 font-semibold">/{s.unit}</span>
+                              </p>
+                              <p className="text-[10px] text-zinc-500">Awaiting store rates</p>
+                            </>
+                          )}
                         </div>
                       ),
                     },

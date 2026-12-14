@@ -205,7 +205,7 @@ function triggerHaptic() {
     if (typeof navigator !== "undefined" && navigator.vibrate) {
       navigator.vibrate([15, 30, 15]);
     }
-  } catch {}
+  } catch { }
 }
 
 /** Client-side image compressor */
@@ -357,13 +357,12 @@ function DocumentUploadSlot({
           onClick={() => {
             if (!isUploading) fileInputRef.current?.click();
           }}
-          className={`relative group p-4 border rounded-xl cursor-pointer transition-all ${
-            error
-              ? "border-red-400 bg-red-50/20 ring-2 ring-red-400/20"
-              : isUploading
+          className={`relative group p-4 border rounded-xl cursor-pointer transition-all ${error
+            ? "border-red-400 bg-red-50/20 ring-2 ring-red-400/20"
+            : isUploading
               ? "bg-neutral-100 border-neutral-300 cursor-not-allowed"
               : "border-neutral-200 bg-neutral-50/80 hover:bg-emerald-50/20 hover:border-emerald-500"
-          }`}
+            }`}
         >
           {/* Scanner Viewfinder 4 Corner Brackets */}
           <span className="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-neutral-400 group-hover:border-emerald-600 rounded-tl-sm transition-colors" />
@@ -390,11 +389,10 @@ function DocumentUploadSlot({
               </div>
             </div>
             <span
-              className={`text-xs font-bold px-2.5 py-1 rounded-md shrink-0 border ${
-                error
-                  ? "text-red-700 bg-red-100/50 border-red-300"
-                  : "text-neutral-700 bg-white border-neutral-200 group-hover:border-emerald-300 shadow-2xs"
-              }`}
+              className={`text-xs font-bold px-2.5 py-1 rounded-md shrink-0 border ${error
+                ? "text-red-700 bg-red-100/50 border-red-300"
+                : "text-neutral-700 bg-white border-neutral-200 group-hover:border-emerald-300 shadow-2xs"
+                }`}
             >
               {isUploading ? "Wait..." : "Scan"}
             </span>
@@ -430,7 +428,7 @@ const readRegistrationDraft = (): any => {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (raw) return JSON.parse(raw);
     }
-  } catch {}
+  } catch { }
   return null;
 };
 
@@ -487,11 +485,10 @@ function InlineOtpVerificationBox({
           value={otp}
           onChange={(e) => onOtpChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
           placeholder="• • • • • •"
-          className={`flex-1 px-3 py-2 rounded-xl bg-white border text-center text-sm font-black tracking-widest focus:outline-hidden focus:ring-2 font-mono transition-all ${
-            invalid
-              ? "border-red-500 bg-red-50/40 text-red-700 focus:ring-red-300"
-              : "border-emerald-300 text-emerald-950 focus:ring-emerald-500"
-          }`}
+          className={`flex-1 px-3 py-2 rounded-xl bg-white border text-center text-sm font-black tracking-widest focus:outline-hidden focus:ring-2 font-mono transition-all ${invalid
+            ? "border-red-500 bg-red-50/40 text-red-700 focus:ring-red-300"
+            : "border-emerald-300 text-emerald-950 focus:ring-emerald-500"
+            }`}
         />
         <button
           type="button"
@@ -538,7 +535,7 @@ export function BusinessRegistrationScreen() {
           }
         }
       }
-    } catch {}
+    } catch { }
     return 1;
   });
   const [busy, setBusy] = useState(false);
@@ -745,7 +742,7 @@ export function BusinessRegistrationScreen() {
           if (typeof d.pickedLatitude === "number" && !isNaN(d.pickedLatitude)) return d.pickedLatitude;
         }
       }
-    } catch {}
+    } catch { }
     return 27.8083;
   });
   const [pickedLongitude, setPickedLongitude] = useState<number>(() => {
@@ -757,7 +754,7 @@ export function BusinessRegistrationScreen() {
           if (typeof d.pickedLongitude === "number" && !isNaN(d.pickedLongitude)) return d.pickedLongitude;
         }
       }
-    } catch {}
+    } catch { }
     return 78.6474;
   });
   const [showMapPicker, setShowMapPicker] = useState(false);
@@ -1134,7 +1131,7 @@ export function BusinessRegistrationScreen() {
       if (!alive || !Array.isArray(cities)) return;
       const names = cities.map((c) => c.name || c.city || c.id).filter(Boolean);
       if (names.length > 0) setApprovedCities(names);
-    }).catch(() => {});
+    }).catch(() => { });
 
     fetchCategoryWiseMasterCatalog().then(({ categories, services: items }) => {
       if (!alive || !Array.isArray(items) || items.length === 0) return;
@@ -1169,7 +1166,9 @@ export function BusinessRegistrationScreen() {
       setServicePrices((prev) => {
         const next = { ...prev };
         for (const it of mapped) {
-          if (next[it.id] === undefined) next[it.id] = it.price;
+          if (next[it.id] === undefined && Number(it.price) > 0) {
+            next[it.id] = it.price;
+          }
         }
         return next;
       });
@@ -1187,7 +1186,7 @@ export function BusinessRegistrationScreen() {
         }
         return next;
       });
-    }).catch(() => {});
+    }).catch(() => { });
 
     return () => {
       alive = false;
@@ -1364,7 +1363,7 @@ export function BusinessRegistrationScreen() {
           if (d.chequePhoto) setChequePhotoUrlUrl(d.chequePhoto);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       active = false;
@@ -1478,7 +1477,7 @@ export function BusinessRegistrationScreen() {
     };
     try {
       localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draftPayload));
-    } catch {}
+    } catch { }
   }, [
     isDraftHydrated,
     currentStep,
@@ -1757,12 +1756,24 @@ export function BusinessRegistrationScreen() {
       if (selectedServices.length === 0) {
         errors["selectedServices"] = "Please select at least 1 service offered by your store";
         missing.push("Select At Least 1 Service");
+      } else {
+        const unpricedNames = selectedServices
+          .filter((sId) => {
+            const cfgP = Number(serviceConfigs[sId]?.price ?? 0);
+            const directP = Number(servicePrices[sId] ?? 0);
+            return cfgP <= 0 && directP <= 0;
+          })
+          .map((sId) => catalogServices.find((it) => it.id === sId)?.name || sId);
+        if (unpricedNames.length > 0) {
+          errors["selectedServices"] = `Set a valid ₹ rate (> 0) for: ${unpricedNames.slice(0, 3).join(", ")}`;
+          missing.push("Enter ₹ Rate For Selected Services");
+        }
       }
 
       if (missing.length > 0) {
         setFieldErrors(errors);
         setMissingSummary(missing);
-        toast.error(`Please select your store services`);
+        toast.error(errors["selectedServices"] || "Please select your store services");
         triggerHaptic();
         return;
       }
@@ -1923,7 +1934,7 @@ export function BusinessRegistrationScreen() {
         services: selectedServices.map((sId) => {
           const item = catalogServices.find((it) => it.id === sId) || DEFAULT_SERVICES.find((it) => it.id === sId);
           const cfg = serviceConfigs[sId];
-          const price = cfg?.price ?? servicePrices[sId] ?? (item?.price || 79);
+          const price = Number(cfg?.price ?? servicePrices[sId] ?? item?.price ?? 0);
           const unit = cfg?.unit || serviceUnits[sId] || item?.unit || "pc";
           const turnaroundHours = cfg?.slaHours ?? serviceTurnarounds[sId] ?? (item?.defaultHours || 24);
           const expressAvailable = cfg?.expressAvailable ?? false;
@@ -1965,7 +1976,7 @@ export function BusinessRegistrationScreen() {
       try {
         sessionStorage.removeItem("qp_partner_resubmit_mode");
         localStorage.removeItem("qp_partner_resubmit_mode");
-      } catch {}
+      } catch { }
 
       toast.success(
         isResubmissionFlow
@@ -2193,11 +2204,10 @@ export function BusinessRegistrationScreen() {
                       }
                     }}
                     placeholder="e.g. Ramesh"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${
-                      fieldErrors["firstName"]
-                        ? "border-red-400 bg-red-50/20 focus:ring-red-400"
-                        : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${fieldErrors["firstName"]
+                      ? "border-red-400 bg-red-50/20 focus:ring-red-400"
+                      : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
+                      }`}
                   />
                   {fieldErrors["firstName"] && (
                     <p className="mt-1 text-[10px] font-bold text-red-600">{fieldErrors["firstName"]}</p>
@@ -2223,11 +2233,10 @@ export function BusinessRegistrationScreen() {
                       }
                     }}
                     placeholder="e.g. Kumar"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${
-                      fieldErrors["lastName"]
-                        ? "border-red-400 bg-red-50/20 focus:ring-red-400"
-                        : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${fieldErrors["lastName"]
+                      ? "border-red-400 bg-red-50/20 focus:ring-red-400"
+                      : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
+                      }`}
                   />
                   {fieldErrors["lastName"] && (
                     <p className="mt-1 text-[10px] font-bold text-red-600">{fieldErrors["lastName"]}</p>
@@ -2289,13 +2298,12 @@ export function BusinessRegistrationScreen() {
                         }
                       }}
                       placeholder="10-digit mobile number"
-                      className={`w-full pl-12 pr-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${
-                        isPhoneVerified
-                          ? "border-emerald-300 bg-emerald-50/20 text-emerald-950 font-bold"
-                          : fieldErrors["mobile"]
+                      className={`w-full pl-12 pr-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${isPhoneVerified
+                        ? "border-emerald-300 bg-emerald-50/20 text-emerald-950 font-bold"
+                        : fieldErrors["mobile"]
                           ? "border-red-400 bg-red-50/20 focus:ring-red-400"
                           : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                      }`}
+                        }`}
                     />
                   </div>
 
@@ -2318,8 +2326,8 @@ export function BusinessRegistrationScreen() {
                             {phoneOtpCountdown > 0
                               ? `Resend (${phoneOtpCountdown}s)`
                               : showPhoneOtpBox
-                              ? "Resend OTP"
-                              : "Verify Phone"}
+                                ? "Resend OTP"
+                                : "Verify Phone"}
                           </span>
                         </>
                       )}
@@ -2404,13 +2412,12 @@ export function BusinessRegistrationScreen() {
                         }
                       }}
                       placeholder="official.laundry@gmail.com"
-                      className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${
-                        isEmailVerified
-                          ? "border-emerald-300 bg-emerald-50/20 text-emerald-950 font-bold"
-                          : fieldErrors["email"]
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${isEmailVerified
+                        ? "border-emerald-300 bg-emerald-50/20 text-emerald-950 font-bold"
+                        : fieldErrors["email"]
                           ? "border-red-400 bg-red-50/20 focus:ring-red-400"
                           : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                      }`}
+                        }`}
                     />
                   </div>
 
@@ -2500,11 +2507,10 @@ export function BusinessRegistrationScreen() {
                       key={g}
                       type="button"
                       onClick={() => setGender(g)}
-                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                        gender === g
-                          ? "bg-emerald-50 border-emerald-500 text-emerald-800 shadow-2xs"
-                          : "bg-neutral-50/60 border-neutral-200 text-neutral-600 hover:bg-neutral-100"
-                      }`}
+                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${gender === g
+                        ? "bg-emerald-50 border-emerald-500 text-emerald-800 shadow-2xs"
+                        : "bg-neutral-50/60 border-neutral-200 text-neutral-600 hover:bg-neutral-100"
+                        }`}
                     >
                       {gender === g && <Check className="w-3 h-3 text-emerald-600" />}
                       <span>{g}</span>
@@ -2661,11 +2667,10 @@ export function BusinessRegistrationScreen() {
                     }
                   }}
                   placeholder="XXXX XXXX XXXX"
-                  className={`w-full px-3.5 py-2.5 font-mono rounded-xl border text-xs tracking-wider font-semibold focus:outline-hidden focus:ring-2 transition ${
-                    fieldErrors["aadhaarNumber"]
-                      ? "border-red-400 bg-red-50/20"
-                      : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                  }`}
+                  className={`w-full px-3.5 py-2.5 font-mono rounded-xl border text-xs tracking-wider font-semibold focus:outline-hidden focus:ring-2 transition ${fieldErrors["aadhaarNumber"]
+                    ? "border-red-400 bg-red-50/20"
+                    : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
+                    }`}
                 />
               </div>
 
@@ -2770,11 +2775,10 @@ export function BusinessRegistrationScreen() {
                     }
                   }}
                   placeholder="ABCDE1234F"
-                  className={`w-full px-3.5 py-2.5 font-mono uppercase rounded-xl border text-xs tracking-wider font-semibold focus:outline-hidden focus:ring-2 transition ${
-                    fieldErrors["panNumber"]
-                      ? "border-red-400 bg-red-50/20"
-                      : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                  }`}
+                  className={`w-full px-3.5 py-2.5 font-mono uppercase rounded-xl border text-xs tracking-wider font-semibold focus:outline-hidden focus:ring-2 transition ${fieldErrors["panNumber"]
+                    ? "border-red-400 bg-red-50/20"
+                    : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
+                    }`}
                 />
               </div>
 
@@ -2921,11 +2925,10 @@ export function BusinessRegistrationScreen() {
                   value={shopName}
                   onChange={(e) => setShopName(e.target.value)}
                   placeholder="e.g. QuickPress Laundry Club"
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${
-                    fieldErrors["shopName"]
-                      ? "border-red-400 bg-red-50/20"
-                      : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                  }`}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${fieldErrors["shopName"]
+                    ? "border-red-400 bg-red-50/20"
+                    : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
+                    }`}
                 />
               </div>
 
@@ -2940,11 +2943,10 @@ export function BusinessRegistrationScreen() {
                       key={bt.id}
                       type="button"
                       onClick={() => setBusinessType(bt.id)}
-                      className={`p-2.5 rounded-xl border text-left text-xs font-bold transition flex items-center justify-between ${
-                        businessType === bt.id
-                          ? "bg-emerald-50 border-emerald-500 text-emerald-900 shadow-2xs"
-                          : "bg-neutral-50/60 border-neutral-200 text-neutral-600 hover:bg-neutral-100"
-                      }`}
+                      className={`p-2.5 rounded-xl border text-left text-xs font-bold transition flex items-center justify-between ${businessType === bt.id
+                        ? "bg-emerald-50 border-emerald-500 text-emerald-900 shadow-2xs"
+                        : "bg-neutral-50/60 border-neutral-200 text-neutral-600 hover:bg-neutral-100"
+                        }`}
                     >
                       <span>{bt.label}</span>
                       {businessType === bt.id && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
@@ -3010,11 +3012,10 @@ export function BusinessRegistrationScreen() {
                   value={shopAddress}
                   onChange={(e) => setShopAddress(e.target.value)}
                   placeholder="Shop No., Ground Floor, Main Market, Landmark near Clock Tower..."
-                  className={`w-full px-3.5 py-2 rounded-xl border text-xs font-medium focus:outline-hidden focus:ring-2 transition ${
-                    fieldErrors["shopAddress"]
-                      ? "border-red-400 bg-red-50/20"
-                      : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                  }`}
+                  className={`w-full px-3.5 py-2 rounded-xl border text-xs font-medium focus:outline-hidden focus:ring-2 transition ${fieldErrors["shopAddress"]
+                    ? "border-red-400 bg-red-50/20"
+                    : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
+                    }`}
                 />
               </div>
 
@@ -3065,11 +3066,10 @@ export function BusinessRegistrationScreen() {
               {/* Pincode Serviceability Indicator */}
               {pincodeServiceability && (
                 <div
-                  className={`p-2.5 rounded-xl text-xs flex items-center justify-between border ${
-                    pincodeServiceability.serviceable
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                      : "bg-amber-50 border-amber-200 text-amber-800"
-                  }`}
+                  className={`p-2.5 rounded-xl text-xs flex items-center justify-between border ${pincodeServiceability.serviceable
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                    : "bg-amber-50 border-amber-200 text-amber-800"
+                    }`}
                 >
                   <span className="font-semibold flex items-center gap-1.5">
                     {pincodeServiceability.serviceable ? (
@@ -3214,11 +3214,10 @@ export function BusinessRegistrationScreen() {
                     key={cat.id}
                     type="button"
                     onClick={() => setServiceCategoryTab(cat.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                      serviceCategoryTab === cat.id
-                        ? "bg-primary text-white shadow-2xs"
-                        : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200/80"
-                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${serviceCategoryTab === cat.id
+                      ? "bg-primary text-white shadow-2xs"
+                      : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200/80"
+                      }`}
                   >
                     {cat.label}
                   </button>
@@ -3277,21 +3276,20 @@ export function BusinessRegistrationScreen() {
                     svc.unit?.toLowerCase().includes("kg") || svc.name.toLowerCase().includes("kg")
                       ? "kg"
                       : svc.name.toLowerCase().includes("shoe") || svc.name.toLowerCase().includes("sneaker")
-                      ? "pair"
-                      : svc.name.toLowerCase().includes("suit")
-                      ? "set"
-                      : "pc";
+                        ? "pair"
+                        : svc.name.toLowerCase().includes("suit")
+                          ? "set"
+                          : "pc";
                   const selectedUnit = serviceUnits[svc.id] || defaultUnitFallback;
                   const cfg = serviceConfigs[svc.id];
 
                   return (
                     <div
                       key={svc.id}
-                      className={`p-3.5 rounded-2xl border transition-all ${
-                        isSelected
-                          ? "bg-emerald-500/5 border-emerald-500/40 ring-1 ring-emerald-500/20 shadow-xs"
-                          : "bg-white border-neutral-200 hover:border-neutral-300"
-                      }`}
+                      className={`p-3.5 rounded-2xl border transition-all ${isSelected
+                        ? "bg-emerald-500/5 border-emerald-500/40 ring-1 ring-emerald-500/20 shadow-xs"
+                        : "bg-white border-neutral-200 hover:border-neutral-300"
+                        }`}
                     >
                       {/* Top Row: Checkbox, Thumbnail, Title, Rates & Edit Button */}
                       <div className="flex items-start gap-3">
@@ -3299,9 +3297,8 @@ export function BusinessRegistrationScreen() {
                         <button
                           type="button"
                           onClick={() => toggleService(svc.id)}
-                          className={`size-6 rounded-lg border flex items-center justify-center shrink-0 mt-1 transition active:scale-90 cursor-pointer ${
-                            isSelected ? "bg-emerald-600 border-emerald-600 text-white shadow-xs" : "border-neutral-300 bg-white hover:border-neutral-400"
-                          }`}
+                          className={`size-6 rounded-lg border flex items-center justify-center shrink-0 mt-1 transition active:scale-90 cursor-pointer ${isSelected ? "bg-emerald-600 border-emerald-600 text-white shadow-xs" : "border-neutral-300 bg-white hover:border-neutral-400"
+                            }`}
                           aria-label={`Toggle ${svc.name}`}
                         >
                           {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -3358,9 +3355,11 @@ export function BusinessRegistrationScreen() {
                                   <input
                                     type="number"
                                     min={1}
-                                    value={price}
+                                    placeholder="Rate"
+                                    value={price > 0 ? price : ""}
                                     onChange={(e) => {
-                                      const val = Math.max(1, Number(e.target.value) || 0);
+                                      const raw = Number(e.target.value);
+                                      const val = Number.isFinite(raw) && raw > 0 ? Math.round(raw) : 0;
                                       setServicePrices((prev) => ({ ...prev, [svc.id]: val }));
                                       setServiceConfigs((prev) => {
                                         const existing = prev[svc.id];
@@ -3533,11 +3532,10 @@ export function BusinessRegistrationScreen() {
                     value={confirmAccountNumber}
                     onChange={(e) => setConfirmAccountNumber(e.target.value.replace(/\D/g, ""))}
                     placeholder={t("Re-Enter Account Number", "Confirm Account Number")}
-                    className={`w-full px-3.5 py-2.5 font-mono rounded-xl border text-xs font-semibold ${
-                      confirmAccountNumber && confirmAccountNumber !== accountNumber
-                        ? "border-red-400 bg-red-50/20"
-                        : "border-neutral-200"
-                    }`}
+                    className={`w-full px-3.5 py-2.5 font-mono rounded-xl border text-xs font-semibold ${confirmAccountNumber && confirmAccountNumber !== accountNumber
+                      ? "border-red-400 bg-red-50/20"
+                      : "border-neutral-200"
+                      }`}
                   />
                 </div>
               </div>
@@ -3562,11 +3560,10 @@ export function BusinessRegistrationScreen() {
                       }
                     }}
                     placeholder="e.g. SBIN0000691"
-                    className={`w-full px-3.5 py-2.5 font-mono uppercase rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${
-                      fieldErrors["ifsc"]
-                        ? "border-red-400 bg-red-50/20"
-                        : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
-                    }`}
+                    className={`w-full px-3.5 py-2.5 font-mono uppercase rounded-xl border text-xs font-semibold focus:outline-hidden focus:ring-2 transition ${fieldErrors["ifsc"]
+                      ? "border-red-400 bg-red-50/20"
+                      : "border-neutral-200 focus:border-emerald-500 focus:ring-emerald-100"
+                      }`}
                   />
                   {verifyingIfsc && (
                     <div className="absolute right-3 flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
@@ -3823,11 +3820,10 @@ export function BusinessRegistrationScreen() {
                           onClick={() => {
                             setServiceTurnarounds((prev) => ({ ...prev, [editingService.id]: hrs }));
                           }}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                            isSel
-                              ? "bg-emerald-600 text-white shadow-xs"
-                              : "bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
-                          }`}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${isSel
+                            ? "bg-emerald-600 text-white shadow-xs"
+                            : "bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100"
+                            }`}
                         >
                           {hrs} Hours {hrs === 24 ? "(Standard)" : hrs === 12 ? "(Fast)" : ""}
                         </button>

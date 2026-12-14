@@ -232,7 +232,7 @@ export function PartnerAdoptionModal({
           >
             Close
           </Button>
-          <div className="flex items-center gap-2">
+          {service.basePrice > 0 && (
             <Button
               size="sm"
               variant="outline"
@@ -242,14 +242,7 @@ export function PartnerAdoptionModal({
               <Zap className="size-3.5 mr-1 text-emerald-700" />
               Push to Missing Stores
             </Button>
-            <Button
-              size="sm"
-              onClick={() => onSync?.(true)}
-              className="rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold"
-            >
-              Sync Base Rate (₹{service.basePrice}) to All
-            </Button>
-          </div>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -349,8 +342,6 @@ export function EditServiceDialog({
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [price, setPrice] = useState("");
-  const [expressPrice, setExpressPrice] = useState("");
   const [unit, setUnit] = useState("pc");
   const [turnaroundHours, setTurnaroundHours] = useState(24);
   const [minQuantity, setMinQuantity] = useState(1);
@@ -359,14 +350,11 @@ export function EditServiceDialog({
   const [status, setStatus] = useState("Active");
   const [expressAvailable, setExpressAvailable] = useState(false);
   const [popular, setPopular] = useState(false);
-  const [syncToPartners, setSyncToPartners] = useState(false);
 
   useEffect(() => {
     if (!service) return;
     setName(service.name || "");
     setCategoryId(service.categoryId || categories[0]?.id || "c1");
-    setPrice(String(service.basePrice ?? 0));
-    setExpressPrice(String(service.expressPrice ?? Math.round((service.basePrice || 0) * 1.4)));
     setUnit(service.unit || "pc");
     setTurnaroundHours(service.turnaroundHours || parseInt(String(service.sla || "24").replace(/\D/g, ""), 10) || 24);
     setMinQuantity(service.minQuantity || 1);
@@ -375,7 +363,6 @@ export function EditServiceDialog({
     setStatus(service.status || "Active");
     setExpressAvailable(Boolean(service.expressAvailable));
     setPopular(Boolean(service.popular));
-    setSyncToPartners(false);
   }, [service, categories]);
 
   const updateMutation = useMutation({
@@ -386,8 +373,8 @@ export function EditServiceDialog({
         name,
         categoryId,
         category: matchedCat?.name || service.category,
-        price: parseFloat(price) || 0,
-        ...(expressAvailable && expressPrice ? { expressPrice: parseFloat(expressPrice) || 0 } : {}),
+        price: 0,
+        partnerManaged: true,
         unit,
         turnaroundHours: Number(turnaroundHours),
         minQuantity: Number(minQuantity) || 1,
@@ -396,7 +383,7 @@ export function EditServiceDialog({
         status,
         expressAvailable,
         popular,
-        syncToPartners,
+        syncToPartners: false,
       });
     },
     onSuccess: () => {
@@ -447,8 +434,10 @@ export function EditServiceDialog({
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs font-bold text-zinc-800">Base Price (₹)</Label>
-              <Input type="number" value={price} onChange={(e) => setPrice(e.target.value)} className="h-9 text-xs bg-white text-zinc-900" />
+              <Label className="text-xs font-bold text-zinc-800">Pricing Model</Label>
+              <div className="h-9 rounded-md border border-zinc-200 bg-zinc-50 px-3 flex items-center text-[11px] font-bold text-zinc-700">
+                Partner-Defined Store Rate
+              </div>
             </div>
           </div>
 
@@ -536,18 +525,6 @@ export function EditServiceDialog({
             </div>
           </div>
 
-          {expressAvailable && (
-            <div className="space-y-1">
-              <Label className="text-xs font-bold text-zinc-800">Express Price (₹)</Label>
-              <Input
-                type="number"
-                value={expressPrice}
-                onChange={(e) => setExpressPrice(e.target.value)}
-                className="h-9 text-xs bg-white text-zinc-900"
-              />
-            </div>
-          )}
-
           <div className="space-y-1">
             <Label className="text-xs font-bold text-zinc-800">Thumbnail Image URL</Label>
             <Input value={image} onChange={(e) => setImage(e.target.value)} placeholder="/images/services/..." className="h-9 text-xs bg-white text-zinc-900" />
@@ -558,20 +535,12 @@ export function EditServiceDialog({
             <Input value={description} onChange={(e) => setDescription(e.target.value)} className="h-9 text-xs bg-white text-zinc-900" />
           </div>
 
-          <label className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={syncToPartners}
-              onChange={(e) => setSyncToPartners(e.target.checked)}
-              className="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
-            />
-            <div>
-              <p className="text-xs font-black text-zinc-900">Push Updated Base Price to All Partner Rate Cards</p>
-              <p className="text-[10px] text-zinc-600 font-medium">
-                Overrides existing partner store pricing with this new base price &amp; adds missing stores.
-              </p>
-            </div>
-          </label>
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+            <p className="text-xs font-black text-zinc-900">Store Pricing Controlled by Partners</p>
+            <p className="text-[10px] text-zinc-600 font-medium mt-0.5">
+              Each partner sets their own store ₹ price from Quick Add or Onboarding. Approve &amp; activate partner rates from Pending Approvals.
+            </p>
+          </div>
         </div>
 
         <DialogFooter className="pt-2">
@@ -602,15 +571,12 @@ export function CreateServiceDialog({ categories }: { categories: ServiceCategor
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState(categories[0]?.id || "c1");
-  const [price, setPrice] = useState("");
-  const [expressPrice, setExpressPrice] = useState("");
   const [unit, setUnit] = useState("pc");
   const [turnaroundHours, setTurnaroundHours] = useState(24);
   const [description, setDescription] = useState("");
   const [image, setImage] = useState("");
   const [expressAvailable, setExpressAvailable] = useState(false);
   const [popular, setPopular] = useState(false);
-  const [syncToPartners, setSyncToPartners] = useState(true);
 
   useEffect(() => {
     const firstCat = categories[0];
@@ -626,8 +592,8 @@ export function CreateServiceDialog({ categories }: { categories: ServiceCategor
         name,
         categoryId: categoryId || "c1",
         category: cat?.name || "Wash & Fold",
-        price: parseFloat(price) || 0,
-        ...(expressAvailable && expressPrice ? { expressPrice: parseFloat(expressPrice) } : {}),
+        price: 0,
+        partnerManaged: true,
         unit,
         turnaroundHours: Number(turnaroundHours),
         description,
@@ -635,19 +601,13 @@ export function CreateServiceDialog({ categories }: { categories: ServiceCategor
         icon: "Layers",
         expressAvailable,
         popular,
-        syncToPartners,
+        syncToPartners: false,
       });
     },
     onSuccess: () => {
-      toast.success(
-        syncToPartners
-          ? "Master service added & synced to partner rate cards + onboarding feed!"
-          : "Master service published to Admin & Partner Onboarding catalog!"
-      );
+      toast.success("Master service published to Admin & Partner Onboarding catalog!");
       setOpen(false);
       setName("");
-      setPrice("");
-      setExpressPrice("");
       setDescription("");
       setImage("");
       queryClient.invalidateQueries({ queryKey: ["admin", "services"] });
@@ -704,14 +664,10 @@ export function CreateServiceDialog({ categories }: { categories: ServiceCategor
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs font-bold text-zinc-800">Base Price (₹)</Label>
-              <Input
-                type="number"
-                placeholder="79"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="h-9 text-xs bg-white text-zinc-900"
-              />
+              <Label className="text-xs font-bold text-zinc-800">Pricing Model</Label>
+              <div className="h-9 rounded-md border border-zinc-200 bg-zinc-50 px-3 flex items-center text-[11px] font-bold text-zinc-700">
+                Partner sets own ₹ rate
+              </div>
             </div>
           </div>
 
@@ -770,19 +726,6 @@ export function CreateServiceDialog({ categories }: { categories: ServiceCategor
             </label>
           </div>
 
-          {expressAvailable && (
-            <div className="space-y-1">
-              <Label className="text-xs font-bold text-zinc-800">Express Price (₹)</Label>
-              <Input
-                type="number"
-                placeholder="119"
-                value={expressPrice}
-                onChange={(e) => setExpressPrice(e.target.value)}
-                className="h-9 text-xs bg-white text-zinc-900"
-              />
-            </div>
-          )}
-
           <div className="space-y-1">
             <Label className="text-xs font-bold text-zinc-800">Item Image URL</Label>
             <Input
@@ -804,23 +747,13 @@ export function CreateServiceDialog({ categories }: { categories: ServiceCategor
           </div>
 
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={syncToPartners}
-                onChange={(e) => setSyncToPartners(e.target.checked)}
-                className="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
-              />
-              <div>
-                <p className="text-xs font-black text-zinc-900 flex items-center gap-1.5">
-                  <Zap className="size-3.5 text-emerald-700" />
-                  <span>Automatically Sync to Existing Partner Stores</span>
-                </p>
-                <p className="text-[10px] text-zinc-600 font-medium">
-                  Enables this service across active partner store rate cards while keeping Partner Registration live.
-                </p>
-              </div>
-            </label>
+            <p className="text-xs font-black text-zinc-900 flex items-center gap-1.5">
+              <Zap className="size-3.5 text-emerald-700" />
+              <span>Partner-Defined Rate Approval Flow</span>
+            </p>
+            <p className="text-[10px] text-zinc-600 font-medium mt-0.5">
+              Item appears immediately in Partner Onboarding &amp; Quick Add so Partners can submit their own ₹ rate for Admin approval.
+            </p>
           </div>
         </div>
 

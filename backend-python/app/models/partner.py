@@ -297,6 +297,8 @@ class PartnerServiceResponse(BaseModel):
     turnaroundHours: int = 24
     enabled: bool = True
     category: str = "laundry"
+    categoryId: str = ""
+    masterServiceId: str = ""
     description: str = ""
     image: str = ""
     minQuantity: int = 1
@@ -314,6 +316,8 @@ class PartnerServiceCreate(BaseModel):
     turnaroundHours: int = 24
     enabled: bool = True
     category: str = "laundry"
+    categoryId: str = ""
+    masterServiceId: str = ""
     description: str = ""
     image: str = ""
     minQuantity: int = 1
@@ -329,6 +333,7 @@ class PartnerServiceUpdate(BaseModel):
     turnaroundHours: Optional[int] = None
     enabled: Optional[bool] = None
     category: Optional[str] = None
+    categoryId: Optional[str] = None
     description: Optional[str] = None
     image: Optional[str] = None
     minQuantity: Optional[int] = None

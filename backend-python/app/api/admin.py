@@ -1504,13 +1504,15 @@ async def create_service(payload: ServicePayload, user: User = Depends(current_u
         cat_id = str(categories[0].get("_id") or categories[0].get("id"))
         cat_name = categories[0].get("name", "Wash & Fold")
 
+    master_price = max(0.0, float(payload.price or 0))
     service = await service_repository.create(
         {
             "name": payload.name or "New Service",
             "categoryId": cat_id or "c1",
             "category": cat_name,
             "unit": payload.unit or "pc",
-            "price": float(payload.price or 0),
+            "price": master_price,
+            "partnerManaged": True if master_price <= 0 else bool(payload.partnerManaged),
             "expressPrice": payload.expressPrice,
             "turnaroundHours": payload.turnaroundHours or payload.sla or 24,
             "image": payload.image or "",
@@ -1522,7 +1524,7 @@ async def create_service(payload: ServicePayload, user: User = Depends(current_u
             "expressAvailable": bool(payload.expressAvailable),
         }
     )
-    if payload.syncToPartners and service.get("_id"):
+    if payload.syncToPartners and master_price > 0 and service.get("_id"):
         try:
             await admin_partner_service_repository.sync_master_to_partners(
                 master_service_id=str(service["_id"]),

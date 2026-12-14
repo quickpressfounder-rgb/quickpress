@@ -49,7 +49,7 @@ function ServiceDetailPage() {
       title={service ? service.name : "Service 360° Detail"}
       subtitle={
         service
-          ? `${service.category} · Base Rate ₹${service.basePrice}/${service.unit} · Live Funnel & Rate Card Controls`
+          ? `${service.category} · ${service.priceSpread && service.priceSpread.min > 0 ? `Store Rates ₹${service.priceSpread.min}–₹${service.priceSpread.max}/${service.unit}` : `Partner-Defined Rates`} · Live Funnel & Rate Card Controls`
           : "Loading real-time service telemetry..."
       }
       actions={

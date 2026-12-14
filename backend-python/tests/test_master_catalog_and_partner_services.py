@@ -165,3 +165,56 @@ async def test_identical_service_names_in_different_categories_stay_distinct():
         assert "Dry Clean" in by_cat
         assert by_cat["Wash & Fold"].price == 29
         assert by_cat["Dry Clean"].price == 79
+
+
+@pytest.mark.asyncio
+async def test_unpriced_master_services_hidden_until_partner_rates_approved():
+    repo = CatalogRepository()
+    cats = [
+        {"_id": "cat-wash", "title": "Wash & Fold", "status": "Active", "sortOrder": 1},
+    ]
+    partners = [
+        {"_id": "PRT-1", "partnerId": "PRT-1", "businessName": "Test Hub", "city": "Kasganj", "status": "active", "isVerified": True, "isApproved": True}
+    ]
+    master_rows = [
+        {"_id": "s-master-1", "name": "Shirt", "categoryId": "cat-wash", "category": "Wash & Fold", "price": 0, "unit": "pc", "status": "Active", "popular": True, "partnerManaged": True}
+    ]
+    partner_rows = [
+        {"_id": "ps-draft-0", "partnerId": "PRT-1", "name": "Trouser", "categoryId": "cat-wash", "category": "Wash & Fold", "price": 0, "unit": "pc", "isActive": True, "enabled": True, "approvalStatus": "approved"},
+        {"_id": "ps-pending", "partnerId": "PRT-1", "name": "Kurta", "categoryId": "cat-wash", "category": "Wash & Fold", "price": 45, "unit": "pc", "isActive": False, "enabled": False, "pendingApproval": True, "approvalStatus": "pending"},
+    ]
+
+    async def _fake_find_many(coll, query=None, sort_key=None):
+        if coll == "admin_categories":
+            return cats
+        if coll == "admin_services":
+            return master_rows
+        if coll == "partner_services":
+            return partner_rows
+        if coll == "admin_deleted_services":
+            return []
+        return []
+
+    with (
+        patch.object(repo, "_approved_partner_profiles", AsyncMock(return_value=partners)),
+        patch.object(repo, "partner_document", AsyncMock(return_value=partners[0])),
+        patch("app.db.catalog_repositories.database.find_many", AsyncMock(side_effect=_fake_find_many)),
+        patch("app.db.catalog_repositories.hybrid_cache.get", AsyncMock(return_value=None)),
+        patch("app.db.catalog_repositories.hybrid_cache.set", AsyncMock(return_value=None)),
+    ):
+        assert await repo.services(popular_only=True, city="Kasganj") == []
+        assert await repo.partner_services("PRT-1") == []
+
+        # Once partner sets & admin approves ₹35 rate, Shirt appears in storefront & partner services
+        partner_rows.append(
+            {"_id": "ps-approved", "partnerId": "PRT-1", "masterServiceId": "s-master-1", "name": "Shirt", "categoryId": "cat-wash", "category": "Wash & Fold", "price": 35, "unit": "pc", "isActive": True, "enabled": True, "pendingApproval": False, "approvalStatus": "approved"}
+        )
+        cards = await repo.services(popular_only=True, city="Kasganj")
+        assert len(cards) == 1
+        assert cards[0].title == "Shirt"
+        assert cards[0].price == 35
+        ps_list = await repo.partner_services("PRT-1")
+        assert ps_list is not None
+        assert len(ps_list) == 1
+        assert ps_list[0].basePrice == 35
+

@@ -1304,6 +1304,11 @@ async def update_profile(
 ) -> PartnerProfileResponse:
     from app.services.approval_engine import approval_engine
     dump = payload.model_dump(exclude_unset=True)
+    if "price" in dump and float(dump.get("price") or 0) <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Store rate must be greater than ₹0.",
+        )
     sensitive_keys = {"businessName", "ownerName", "pan", "phone", "email"}
     has_sensitive = any(k in dump and dump[k] is not None for k in sensitive_keys)
 
@@ -2192,6 +2197,11 @@ async def create_service(
 ) -> PartnerServiceResponse:
     from app.services.approval_engine import approval_engine
     dump = payload.model_dump()
+    if float(dump.get("price") or 0) <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter your store price (greater than ₹0).",
+        )
     dump["enabled"] = False
     dump["isActive"] = False
     dump["pendingApproval"] = True
@@ -2238,6 +2248,11 @@ async def update_service(
 ) -> PartnerServiceResponse:
     from app.services.approval_engine import approval_engine
     dump = payload.model_dump(exclude_unset=True)
+    if "price" in dump and float(dump.get("price") or 0) <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Store rate must be greater than ₹0.",
+        )
     
     try:
         existing = await partner_service_repository.by_id(partner_id, service_id)

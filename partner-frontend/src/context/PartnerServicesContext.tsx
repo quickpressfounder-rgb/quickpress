@@ -96,23 +96,40 @@ export function sortServices(list: ManagedService[], sort: ServiceSortId) {
 const CATEGORY_TO_UI: Record<string, ServiceCategoryId> = {
   laundry: "wash",
   wash: "wash",
+  "wash & fold": "wash",
+  "wash-and-fold": "wash",
+  "wash & steam iron": "wash",
+  "wash-and-steam-iron": "wash",
   c1: "wash",
   "dry-clean": "dry-clean",
+  "dry clean": "dry-clean",
+  "dry-cleaning": "dry-clean",
   dryclean: "dry-clean",
   c2: "dry-clean",
   iron: "iron",
+  "steam iron": "iron",
+  "steam-iron": "iron",
+  "steam ironing": "iron",
   c3: "iron",
   premium: "premium",
+  "ethnic & bridal wear": "premium",
+  "ethnic-and-bridal-wear": "premium",
   c4: "premium",
   "shoe-care": "shoe-care",
+  "shoe & sneaker care": "shoe-care",
+  "shoe-and-sneaker-care": "shoe-care",
   c5: "shoe-care",
   "curtain-care": "curtain-care",
   c6: "curtain-care",
   "blanket-care": "blanket-care",
+  "bedding, curtains & home": "home-care",
+  "bedding-curtains-and-home": "home-care",
   c7: "blanket-care",
   "carpet-care": "carpet-care",
   c8: "carpet-care",
   "leather-care": "leather-care",
+  "bags & leather care": "leather-care",
+  "bags-and-leather-care": "leather-care",
   leather: "leather-care",
   c9: "leather-care",
   "home-care": "home-care",
@@ -224,7 +241,7 @@ function writeCachedServices(list: ManagedService[]) {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(CACHED_SERVICES_KEY, JSON.stringify(list));
-  } catch {}
+  } catch { }
 }
 
 export function PartnerServicesProvider({ children }: { children: ReactNode }) {
@@ -292,6 +309,8 @@ export function PartnerServicesProvider({ children }: { children: ReactNode }) {
           turnaroundHours: draft.estimatedHours,
           enabled: draft.enabled,
           category: UI_CATEGORY_TO_BACKEND[draft.category] || "laundry",
+          ...((draft as any).categoryId ? { categoryId: String((draft as any).categoryId) } : {}),
+          ...((draft as any).masterServiceId ? { masterServiceId: String((draft as any).masterServiceId) } : {}),
           description: draft.description || "",
           image: draft.imageLabel || "",
           minQuantity: draft.minOrderValue ? Math.max(1, Math.round(draft.minOrderValue / Math.max(1, draft.price))) : 1,

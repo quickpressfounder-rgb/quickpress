@@ -172,15 +172,13 @@ export function Service360Workspace({
                 </span>
               </div>
               <p className="text-xs text-zinc-600 font-medium mt-1">
-                Category: <strong className="text-zinc-900">{service.category}</strong> · Base:{" "}
-                <strong className="text-zinc-900">₹{service.basePrice.toFixed(2)}/{service.unit}</strong> · SLA:{" "}
-                <strong className="text-zinc-900">{service.sla}</strong>
-                {service.expressAvailable && (
-                  <>
-                    {" "}
-                    · Express: <strong className="text-emerald-800">₹{(service.expressPrice || service.basePrice).toFixed(0)}</strong>
-                  </>
-                )}
+                Category: <strong className="text-zinc-900">{service.category}</strong> · Store Rates:{" "}
+                <strong className="text-zinc-900">
+                  {service.priceSpread && service.priceSpread.min > 0
+                    ? `₹${service.priceSpread.min}–₹${service.priceSpread.max}/${service.unit}`
+                    : `Partner-Set /${service.unit}`}
+                </strong>{" "}
+                · SLA: <strong className="text-zinc-900">{service.sla}</strong>
               </p>
             </div>
           </div>
@@ -282,7 +280,7 @@ export function Service360Workspace({
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 space-y-4">
           <h4 className="text-xs font-black uppercase tracking-wider text-zinc-900 flex items-center gap-2">
             <Pencil className="size-4 text-emerald-700" />
-            <span>Edit Service Pricing &amp; Specifications</span>
+            <span>Edit Service Specifications</span>
           </h4>
           <div className="grid sm:grid-cols-2 gap-3 text-xs">
             <div className="space-y-1">
@@ -294,13 +292,10 @@ export function Service360Workspace({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[11px] font-bold text-zinc-700">Base Price (₹)</label>
-              <Input
-                type="number"
-                value={editForm.price}
-                onChange={(e) => setEditForm((p) => ({ ...p, price: parseFloat(e.target.value) || 0 }))}
-                className="h-9 text-xs bg-white text-zinc-900"
-              />
+              <label className="text-[11px] font-bold text-zinc-700">Pricing Model</label>
+              <div className="h-9 rounded-md border border-zinc-200 bg-zinc-50 px-3 flex items-center text-xs font-bold text-zinc-700">
+                Partner-Defined Store Rate
+              </div>
             </div>
             <div className="space-y-1">
               <label className="text-[11px] font-bold text-zinc-700">Unit</label>
@@ -489,7 +484,9 @@ export function Service360Workspace({
                       <div className="flex items-center gap-2">
                         <span className="font-black text-zinc-900 mr-2">
                           ₹{op.price}
-                          <span className="text-[10px] font-semibold text-zinc-500"> (Base ₹{op.basePrice})</span>
+                          {op.basePrice > 0 && (
+                            <span className="text-[10px] font-semibold text-zinc-500"> (Base ₹{op.basePrice})</span>
+                          )}
                         </span>
                         {op.id && (
                           <>
@@ -634,10 +631,19 @@ export function Service360Workspace({
               </h4>
               <DetailRow label="Service Identifier" value={<span className="font-mono text-zinc-900">{service.id}</span>} />
               <DetailRow label="Category" value={service.category} />
-              <DetailRow label="Base Platform Rate" value={<span className="font-bold text-zinc-900">₹{service.basePrice.toFixed(2)} / {service.unit}</span>} />
+              <DetailRow
+                label="Store Pricing"
+                value={
+                  <span className="font-bold text-zinc-900">
+                    {service.priceSpread && service.priceSpread.min > 0
+                      ? `₹${service.priceSpread.min}–₹${service.priceSpread.max} / ${service.unit} (Partner-Set)`
+                      : `Partner-Defined / ${service.unit}`}
+                  </span>
+                }
+              />
               <DetailRow label="Turnaround SLA" value={service.sla} />
               <DetailRow label="Minimum Quantity" value={String(service.minQuantity || 1)} />
-              <DetailRow label="Express Add-On" value={service.expressAvailable ? `Enabled (₹${service.expressPrice || service.basePrice})` : "Disabled"} />
+              <DetailRow label="Express Add-On" value={service.expressAvailable ? "Supported" : "Disabled"} />
               <DetailRow label="Description" value={service.description || "Standard garment care."} />
               <DetailRow
                 label="Global Catalog Sync"

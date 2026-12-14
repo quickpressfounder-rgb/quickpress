@@ -225,6 +225,7 @@ class CatalogRepository:
             and s.get("enabled", True) is not False
             and not s.get("pendingApproval", False)
             and s.get("approvalStatus", "approved") == "approved"
+            and float(s.get("price") or 0) > 0
             and str(s.get("masterServiceId") or s.get("serviceId") or "").lower() not in deleted_keys
             and str(s.get("name") or "").strip().lower() not in deleted_keys
             and str(s.get("masterServiceId") or s.get("serviceId") or "").lower() not in inactive_admin_keys
@@ -356,7 +357,7 @@ class CatalogRepository:
             # Sort cards by sales demand rank
             cards.sort(key=lambda c: -_sales_rank(c.title))
 
-        # Fallback strictly to live active admin_services (zero hardcoded seed fallback)
+        # Fallback strictly to live active admin_services with positive price (never expose ₹0 templates)
         if not cards:
             docs = await database.find_many("admin_services") or []
             cards = [
@@ -366,6 +367,7 @@ class CatalogRepository:
                 )
                 for d in docs
                 if str(d.get("status", "Active")).lower() == "active"
+                and float(d.get("price") or 0) > 0
                 and str(d.get("_id") or d.get("id") or "").lower() not in deleted_keys
                 and str(d.get("name") or "").strip().lower() not in deleted_keys
             ]
@@ -651,6 +653,8 @@ class CatalogRepository:
         services: List[PartnerServiceResponse] = []
         for s in active_services:
             price = int(s.get("price") or 0)
+            if price <= 0:
+                continue
             discount = int(s.get("discountPercent") or 0)
             turnaround = int(s.get("turnaroundHours") or 24)
             resolved = resolve_master_service(str(s.get("name") or ""))

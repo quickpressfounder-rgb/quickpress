@@ -1,5 +1,26 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 168)
+
+### Partner-Set Pricing Architecture, Zero ₹0 Leak Guard & 8-Category / 35-Product Catalog
+
+1. **Price-Free Admin Master Catalog (`backend-python` + `admin-frontend`):**
+   - [admin.py](backend-python/app/models/admin.py) & [admin.py](backend-python/app/api/admin.py): Added `partnerManaged` (`default=True` when `price <= 0`), enforced `master_price = max(0.0, float(payload.price or 0))`, and skipped `syncToPartners` pushes unless an explicit `master_price > 0` exists.
+   - [admin_repositories.py](backend-python/app/db/admin_repositories.py): Updated `sync_master_to_partners` to match existing partner services by `(name, categoryId)` so same-named garments in different categories never overwrite each other, and blocked inserting/overwriting `₹0` rows into `partner_services`.
+   - [services.ts](admin-frontend/src/api/services.ts), [-service-dialogs.tsx](admin-frontend/src/routes/-service-dialogs.tsx), [services.index.tsx](admin-frontend/src/routes/services.index.tsx), [-service-360-workspace.tsx](admin-frontend/src/routes/-service-360-workspace.tsx), & [services.$serviceId.tsx](admin-frontend/src/routes/services.$serviceId.tsx): Removed `Base Price (₹)`, `Express Price (₹)`, and `Push Base Price to Partners` controls from Admin Master Catalog; replaced fixed `Base Rate` displays with `Partner-Set` and live Store Rate Spread (`priceSpread`).
+2. **Zero `₹0` Customer Leak Guard & Strict Partner Rate Validation (`backend-python` + `partner-frontend`):**
+   - [catalog_repositories.py](backend-python/app/db/catalog_repositories.py): Blocked any `price <= 0` row across `services()`, `admin_services` fallback, and `partner_services()` so unpriced Master Services or draft rows never leak to Customers until a Partner submits a valid rate (`price > 0`) and Admin approves it.
+   - [partner.py](backend-python/app/models/partner.py), [partner.py](backend-python/app/api/partner.py), & [partner_repositories.py](backend-python/app/db/partner_repositories.py): Added `categoryId` + `masterServiceId` persistence on `partner_services` and enforced `price > 0` (`HTTP 400`) on `POST /api/partner/services` and `PUT/PATCH /api/partner/services/{id}`.
+   - [partner-services-api.ts](partner-frontend/src/api/partner/partner-services-api.ts), [PartnerServicesContext.tsx](partner-frontend/src/context/PartnerServicesContext.tsx), [QuickAddCatalogModal.tsx](partner-frontend/src/components/services/QuickAddCatalogModal.tsx), & [BusinessRegistrationScreen.tsx](partner-frontend/src/screens/BusinessRegistrationScreen.tsx): Eliminated hardcoded `STANDARD_CATALOG` and silent `₹79` price fallbacks; keyed onboarding/Quick Add by `(category, name)` so multi-category `"Shirt"` rows remain distinct; required each Partner to set their own `₹ > 0` rate before submitting.
+3. **Category-Aware Garment Artwork & 8×35 Seed CLI (`customer-frontend` + `backend-python`):**
+   - Created [service-image.ts](customer-frontend/src/shared/lib/service-image.ts) exporting `resolveCategoryServiceImage(title, img, categoryName)` and wired it across [home.tsx](customer-frontend/src/routes/home.tsx), [services.$serviceId.tsx](customer-frontend/src/routes/services.$serviceId.tsx), [cart.tsx](customer-frontend/src/routes/cart.tsx), and [partner.$partnerId.tsx](customer-frontend/src/routes/partner.$partnerId.tsx).
+   - Created standalone idempotent CLI [seed_standard_catalog.py](backend-python/scripts/seed_standard_catalog.py) (never imported at FastAPI startup; keeps `MASTER_CATEGORIES == []` and `MASTER_SERVICES == []`) defining **8 Categories** and **35 Price-Free Popular Services** (`price = 0`, `partnerManaged = True`).
+4. **Verification Results:**
+   - [test_master_catalog_and_partner_services.py](backend-python/tests/test_master_catalog_and_partner_services.py): Added `test_unpriced_master_services_hidden_until_partner_rates_approved`; ran `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_fcm_notifications.py -v` -> **18 passed, 0 failed**.
+   - Verified zero TypeScript errors across all modified files in `admin-frontend`, `customer-frontend` (full `npx tsc --noEmit` exit `0`), and `partner-frontend`; `NITRO_PRESET=node-server npm run build` succeeded (`exit 0`) for `admin-frontend`, `customer-frontend`, and `partner-frontend`.
+
+---
+
 ## Session: December 14, 2026 (Part 167)
 
 ### Customer App v1.0.6 (`versionCode 6`) Signed APK & AAB Release

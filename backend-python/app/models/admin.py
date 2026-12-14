@@ -278,6 +278,7 @@ class ServicePayload(BaseModel):
     expressAvailable: Optional[bool] = None
     expressPrice: Optional[float] = None
     syncToPartners: Optional[bool] = None
+    partnerManaged: Optional[bool] = True
 
 
 class CategoryPayload(BaseModel):

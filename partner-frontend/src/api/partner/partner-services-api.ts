@@ -28,6 +28,8 @@ export type ServiceWritePayload = {
   turnaroundHours?: number;
   enabled?: boolean;
   category?: string;
+  categoryId?: string;
+  masterServiceId?: string;
   description?: string;
   image?: string;
   minQuantity?: number;
@@ -124,9 +126,9 @@ function mapMasterItem(s: any): MasterCatalogItem {
   }
 
   return {
-    id: s.name || s.title || s.id,
+    id: String(s.id || s._id || `${s.categoryId || "cat"}::${s.name || s.title || "svc"}`),
     name: s.name || s.title || s.id,
-    price: Number(s.price ?? s.basePrice ?? s.finalPrice ?? 79),
+    price: Number(s.price ?? s.basePrice ?? s.finalPrice ?? 0),
     unit: s.unit || (s.name?.toLowerCase().includes("kg") ? "kg" : "pc"),
     desc: s.description || s.tagline || "Professional laundry & care finish.",
     defaultHours: turnaroundHours,

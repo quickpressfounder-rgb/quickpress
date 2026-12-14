@@ -6906,6 +6906,9 @@ class AdminPartnerServiceRepository:
         updated_count = 0
         impacted_pids: set[str] = set()
 
+        canonical_cat_id = str(master_svc.get("categoryId") or "").strip().lower()
+        master_price = float(master_svc.get("price") or 0)
+
         for p in partners:
             pid = str(p.get("_id") or p.get("id") or "")
             if not pid:
@@ -6917,13 +6920,23 @@ class AdminPartnerServiceRepository:
                     if str(s.get("partnerId")) == pid
                     and (
                         str(s.get("masterServiceId") or s.get("serviceId")) in (master_service_id, canonical_id)
-                        or (s.get("name") or "").strip().lower() == (master_svc.get("name") or "").strip().lower()
+                        or (
+                            (s.get("name") or "").strip().lower() == (master_svc.get("name") or "").strip().lower()
+                            and (
+                                not canonical_cat_id
+                                or not str(s.get("categoryId") or "").strip()
+                                or str(s.get("categoryId") or "").strip().lower() == canonical_cat_id
+                            )
+                        )
                     )
                 ),
                 None,
             )
 
             if matching is None:
+                if master_price <= 0:
+                    # Price-free Master Catalog items stay opt-in for Partners so ₹0 rates never go live
+                    continue
                 new_doc = {
                     "_id": f"psvc_{pid}_{uuid.uuid4().hex[:8]}",
                     "partnerId": pid,
@@ -6932,8 +6945,8 @@ class AdminPartnerServiceRepository:
                     "name": master_svc.get("name", "Service"),
                     "category": master_svc.get("category") or master_svc.get("categoryId") or "wash",
                     "categoryId": master_svc.get("categoryId") or "c1",
-                    "price": float(master_svc.get("price") or 0),
-                    "expressPrice": float(master_svc.get("expressPrice") or round(float(master_svc.get("price") or 0) * 1.4)),
+                    "price": master_price,
+                    "expressPrice": float(master_svc.get("expressPrice") or round(master_price * 1.4)),
                     "unit": master_svc.get("unit") or "pc",
                     "image": master_svc.get("image") or "",
                     "turnaroundHours": int(master_svc.get("turnaroundHours") or 24),
@@ -6949,13 +6962,13 @@ class AdminPartnerServiceRepository:
                 await database.insert(self.collection, new_doc)
                 created_count += 1
                 impacted_pids.add(pid)
-            elif override_price:
+            elif override_price and master_price > 0:
                 target_id = matching["_id"]
                 await database.update(
                     self.collection,
                     {"_id": target_id},
                     {
-                        "price": float(master_svc.get("price") or 0),
+                        "price": master_price,
                         "unit": master_svc.get("unit") or "pc",
                         "turnaroundHours": int(master_svc.get("turnaroundHours") or 24),
                         "updatedAt": now_iso(),

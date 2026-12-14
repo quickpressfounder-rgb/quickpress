@@ -399,6 +399,7 @@ export async function createService(payload: {
   categoryId?: string;
   price?: number;
   expressPrice?: number;
+  partnerManaged?: boolean;
   unit?: string;
   description?: string;
   image?: string;
@@ -410,12 +411,14 @@ export async function createService(payload: {
   expressAvailable?: boolean;
   syncToPartners?: boolean;
 }) {
+  const numericPrice = Number(payload.price || 0);
   return await apiPostJson<BackendService>("/api/admin/services", {
     name: payload.name,
     categoryId: payload.categoryId || payload.category,
     category: payload.category,
-    price: payload.price || 0,
+    price: numericPrice,
     expressPrice: payload.expressPrice,
+    partnerManaged: payload.partnerManaged ?? numericPrice <= 0,
     unit: payload.unit || "pc",
     description: payload.description || "",
     image: payload.image || "",
@@ -437,6 +440,7 @@ export async function updateService(
     categoryId?: string;
     price: number;
     expressPrice?: number;
+    partnerManaged?: boolean;
     unit: string;
     description: string;
     status: string;

@@ -556,6 +556,8 @@ class PartnerServiceRepository:
             "partnerId": partner_id,
             "name": str(payload.get("name", "")).strip() or "Laundry Service",
             "category": str(payload.get("category") or "laundry"),
+            "categoryId": str(payload.get("categoryId") or ""),
+            "masterServiceId": str(payload.get("masterServiceId") or ""),
             "price": int(payload.get("price") or 0),
             "unit": str(payload.get("unit") or "kg"),
             "turnaroundHours": int(payload.get("turnaroundHours") or 24),
