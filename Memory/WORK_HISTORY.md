@@ -1,5 +1,20 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 182)
+
+### Customer Wiring Audit — Restored Scratch Card on Tracking & Cart Metadata (`7c684a8a`)
+
+1. **Post-Order Scratch Card Restored on Tracking ([track.$orderId.tsx](customer-frontend/src/routes/track.$orderId.tsx)):**
+   - Restored `fetchOrderScratchCard(orderId)`, `fetchLoyaltyDashboard()`, `ScratchCard`, and `RedeemPointsModal` directly onto the live order tracking screen (`Order reward` section) so customers still receive and scratch order loyalty rewards immediately after skipping `/order-success/$orderId`.
+
+2. **Category Metadata Preserved on Cross-Store Replace ([partner.$partnerId.tsx](customer-frontend/src/routes/partner.$partnerId.tsx)):**
+   - Passed `categoryName: getCategoryLabel(svc)` inside the `"Replace Cart"` store-conflict modal handler so checkout garment subtitles render consistently.
+
+3. **Verification:**
+   - Passed `cd customer-frontend && npx tsc --noEmit && npm run build` (`2176` modules transformed, built in `2.96s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 181)
 
 ### Customer Checkout — Direct Redirect to Live Order Tracking (`0adc2b22`)
