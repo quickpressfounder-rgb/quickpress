@@ -580,8 +580,9 @@ export function CheckoutPage() {
       setCartState({ instructions: "", couponCode: null, couponDiscount: 0 });
 
       await navigate({
-        to: "/order-success/$orderId",
+        to: "/track/$orderId",
         params: { orderId: result.orderId || `ord-${Date.now()}` },
+        replace: true,
       });
     } catch (err: any) {
       checkoutIdempotencyKeyRef.current = `idem-cart-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -665,8 +666,9 @@ export function CheckoutPage() {
       setCartState({ instructions: "", couponCode: null, couponDiscount: 0 });
 
       await navigate({
-        to: "/order-success/$orderId",
+        to: "/track/$orderId",
         params: { orderId: result.orderId || `ord-${Date.now()}` },
+        replace: true,
       });
     } catch (err: any) {
       checkoutIdempotencyKeyRef.current = `idem-cart-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
