@@ -142,24 +142,12 @@ function PartnerSplashScreen() {
           transform: mounted && !closing ? "scale(1)" : "scale(0.96)",
         }}
       >
-        {/* QuickPress Brand Name matching Image 2 */}
-        <div className="flex items-center gap-0.5 justify-center">
-          <span className="text-5xl sm:text-6xl md:text-7xl font-black tracking-tight text-white drop-shadow-md font-sans select-none">
-            Quick
-          </span>
-          <span className="text-5xl sm:text-6xl md:text-7xl font-black tracking-tight text-[#10b981] drop-shadow-md font-sans select-none">
-            Press
-          </span>
-        </div>
-
-        {/* Clean Partner Subtitle with Divider Lines */}
-        <div className="flex items-center gap-2.5 mt-3 sm:mt-4">
-          <span className="h-[2px] w-6 bg-[#10b981]" />
-          <p className="text-xs sm:text-sm font-black uppercase tracking-[0.25em] text-white/95 select-none">
-            PARTNER ONBOARDING
-          </p>
-          <span className="h-[2px] w-6 bg-[#10b981]" />
-        </div>
+        {/* Official QuickPress Partner Lockup in Pure White on App Blue */}
+        <img
+          src="/quickpress-partner-white-transparent.png"
+          alt="QuickPress Partner Onboarding"
+          className="w-[248px] sm:w-[300px] h-auto object-contain select-none drop-shadow-xs"
+        />
       </div>
     </main>
   );

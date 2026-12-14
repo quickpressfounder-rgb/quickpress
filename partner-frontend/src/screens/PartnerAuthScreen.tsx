@@ -242,13 +242,15 @@ export function PartnerAuthScreen() {
               </button>
             </div>
 
-            {/* Brand Header with Exact Logo from Image 2 */}
+            {/* Brand Header with Pure White Lockup on Partner App Blue Pill */}
             <div className="flex flex-col items-center justify-center pt-8 pb-5">
-              <img
-                src="/quickpress-partner-onboarding-logo.png"
-                alt="QuickPress Partner Onboarding"
-                className="h-12 w-auto object-contain mx-auto"
-              />
+              <div className="inline-flex items-center justify-center rounded-2xl bg-[#0055ff] px-6 py-3 shadow-sm">
+                <img
+                  src="/quickpress-partner-onboarding-logo.png"
+                  alt="QuickPress Partner Onboarding"
+                  className="h-10 w-auto object-contain mx-auto"
+                />
+              </div>
             </div>
 
             {/* Instruction Prompt */}

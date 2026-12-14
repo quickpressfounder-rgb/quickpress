@@ -1,5 +1,26 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 174)
+
+### QuickPress Partner App — White-on-Blue Brand Logo & Icon Redesign (`#0055FF`)
+
+1. **Pure White on Partner App Blue (`#0055FF`) Brand Assets:**
+   - Derived razor-sharp pure white (`#FFFFFF`) lockup (`quickpress-partner-white-transparent.png`, preserving the exact original geometric italic `QuickPress` + `— PARTNER ONBOARDING —` font and curves from `logo.png`) without changing any dark/green variants used on white headers ([quickpress-brand-logo-transparent.png](partner-frontend/public/quickpress-brand-logo-transparent.png)).
+   - Updated Partner web/PWA/notification icons in `partner-frontend/public/`: `app-icon.png` (`512x512`), `icon.png` (`512x512`), `apple-touch-icon.png` (`180x180`), `favicon.png` (`192x192`), `favicon.ico` (`16/32/48`), `quickpress-partner-logo-full.png` (`1024x1024`), `quickpress-partner-onboarding-logo.png`, `quickpress-partner-onboarding-transparent.png`, `quickpress-partner-logo-transparent.png`, and `quickpress-partner-logo.png`.
+
+2. **Android Launcher Icons & Splash Screens (`partner-frontend/android/app/src/main/res/`):**
+   - Updated [ic_launcher_background.xml](partner-frontend/android/app/src/main/res/values/ic_launcher_background.xml) from `#FEFEFE` to `#0055FF`.
+   - Regenerated `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/{ic_launcher,ic_launcher_round,ic_launcher_foreground}.png` with adaptive safe-zone sizing (`58%` foreground width) and white-on-blue legacy masks.
+   - Regenerated all `drawable*/splash.png` (`port-*`, `land-*`, default `drawable/splash.png`) in `#0055FF` with the crisp white `QuickPress` lockup.
+
+3. **Splash, Document Head & Auth Headers:**
+   - Replaced generic CSS sans text on [index.tsx](partner-frontend/src/routes/index.tsx) splash screen with `/quickpress-partner-white-transparent.png` on `#0055ff`.
+   - Wrapped `/quickpress-partner-onboarding-logo.png` in a rounded `bg-[#0055ff]` brand pill inside [PartnerAuthScreen.tsx](partner-frontend/src/screens/PartnerAuthScreen.tsx) and [OtpVerificationScreen.tsx](partner-frontend/src/screens/OtpVerificationScreen.tsx) for crisp legibility on white cards.
+   - Added `/favicon.png` and `/apple-touch-icon.png` link tags in [__root.tsx](partner-frontend/src/routes/__root.tsx).
+   - Verified with `npx tsc --noEmit`, `npm run build:partner`, SSR HTML generation, Android asset sync, and `./gradlew processReleaseResources` (`BUILD SUCCESSFUL`).
+
+---
+
 ## Session: December 14, 2026 (Part 173)
 
 ### QuickPress Partner App v1.0.11 (versionCode 11) — Signed APK & AAB Release
