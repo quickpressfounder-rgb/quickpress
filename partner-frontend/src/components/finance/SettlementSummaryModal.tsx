@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, FileSpreadsheet, Mail } from "lucide-react";
+import { ArrowLeft, Download, FileSpreadsheet, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -29,7 +29,7 @@ function cleanCycleDateOnly(raw?: string): string {
  * Clean double-entry Settlement Audit sub-view for a selected payout cycle.
  * Renders without a redundant back button; users navigate via the top sub-navigation tabs.
  */
-export function SettlementSummaryModal({ cycleId }: SettlementSummaryModalProps) {
+export function SettlementSummaryModal({ cycleId, onClose }: SettlementSummaryModalProps) {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"summary" | "orders" | "deductions">("summary");
   const [data, setData] = useState<SettlementBreakdown | null>(null);
@@ -120,17 +120,29 @@ export function SettlementSummaryModal({ cycleId }: SettlementSummaryModalProps)
 
   return (
     <div className="space-y-4">
-      {/* Cycle Audit Header Card (No Back Button) */}
+      {/* Cycle Audit Header Card */}
       <div className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm sm:text-base font-bold text-zinc-950 tabular-nums">
-            {periodLabel}
-          </h2>
-          <p className="mt-0.5 text-[11px] font-medium text-zinc-500 tabular-nums">
-            {utrText} · {data.totalOrders} {t("orders", "orders")} ·{" "}
-            {data.bankDetails?.bankName || t("Bank", "Bank")}{" "}
-            {data.bankDetails?.accountNumberMasked || ""}
-          </p>
+        <div className="flex items-start gap-2.5 min-w-0">
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t("Back to passbook", "Back to passbook")}
+              className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100 cursor-pointer"
+            >
+              <ArrowLeft className="size-4" />
+            </button>
+          ) : null}
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-zinc-950 tabular-nums">
+              {periodLabel}
+            </h2>
+            <p className="mt-0.5 text-[11px] font-medium text-zinc-500 tabular-nums break-words">
+              {utrText} · {data.totalOrders} {t("orders", "orders")} ·{" "}
+              {data.bankDetails?.bankName || t("Bank", "Bank")}{" "}
+              {data.bankDetails?.accountNumberMasked || ""}
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -306,54 +318,32 @@ export function SettlementSummaryModal({ cycleId }: SettlementSummaryModalProps)
         </div>
       ) : null}
 
-      {/* Panel 2: Orders Audit (ONLY Order ID — Customer & Product names removed) */}
+      {/* Panel 2: Orders Audit (Single-screen responsive rows — zero horizontal scroll) */}
       {activeTab === "orders" ? (
-        <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
-          <div className="w-full overflow-x-auto">
-            <table className="w-full min-w-[540px] text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-zinc-50/80 border-b border-zinc-100 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                  <th className="py-3 pl-4 pr-3">{t("Order ID", "Order ID")}</th>
-                  <th className="py-3 px-3 text-right">{t("Order Value", "Order Value")}</th>
-                  <th className="py-3 px-3 text-right">{t("Fee & Tax", "Fee & Tax")}</th>
-                  <th className="py-3 pl-3 pr-4 text-right">{t("Net Earned", "Net Earned")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {(data.orders || []).length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="py-8 text-center text-zinc-500">
-                      {t("No orders recorded in this settlement cycle.", "No orders recorded in this settlement cycle.")}
-                    </td>
-                  </tr>
-                ) : (
-                  data.orders.map((ord) => {
-                    const deductions =
-                      (ord.commission || 0) + (ord.gstOnCommission || 0) + (ord.tcsGst || 0);
-                    return (
-                      <tr key={ord.orderId} className="hover:bg-zinc-50/70">
-                        <td className="py-3 pl-4 pr-3 whitespace-nowrap">
-                          <div className="font-bold text-zinc-950 tabular-nums">
-                            #{ord.orderCode}
-                          </div>
-                          <div className="text-[11px] text-zinc-500 tabular-nums">{ord.date}</div>
-                        </td>
-                        <td className="py-3 px-3 text-right font-medium text-zinc-800 tabular-nums whitespace-nowrap">
-                          {inr(ord.grossValue)}
-                        </td>
-                        <td className="py-3 px-3 text-right font-medium text-rose-600 tabular-nums whitespace-nowrap">
-                          -{inr(deductions)}
-                        </td>
-                        <td className="py-3 pl-3 pr-4 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                          {inr(ord.netEarning)}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+        <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden divide-y divide-zinc-100 text-xs">
+          {(data.orders || []).length === 0 ? (
+            <div className="py-8 text-center text-zinc-500">
+              {t("No orders recorded in this settlement cycle.", "No orders recorded in this settlement cycle.")}
+            </div>
+          ) : (
+            data.orders.map((ord) => {
+              const deductions =
+                (ord.commission || 0) + (ord.gstOnCommission || 0) + (ord.tcsGst || 0);
+              return (
+                <div key={ord.orderId} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-zinc-50/70">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-zinc-950 tabular-nums">#{ord.orderCode}</div>
+                    <div className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
+                      {ord.date} · Gross {inr(ord.grossValue)} · Fee -{inr(deductions)}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-bold text-emerald-700 tabular-nums">
+                    {inr(ord.netEarning)}
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       ) : null}
 

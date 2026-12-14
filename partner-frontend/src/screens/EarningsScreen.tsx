@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Search, X } from "lucide-react";
+import { Download, Eye, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
@@ -7,6 +7,7 @@ import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { PartnerCardsSkeleton } from "../components/PartnerSkeletons";
 import { usePartnerResource } from "../hooks/use-partner-resource";
 import { fetchPartnerProfile } from "@/api/partner/partner-profile-api";
+import { fetchBankDetails, type PartnerBankAccount } from "@/api/partner/partner-operations-api";
 import {
   fetchPartnerCommissionTier,
   type PartnerCommissionTier,
@@ -47,6 +48,7 @@ export function EarningsScreen() {
   const cachedInvoices = getCachedFinanceInvoices();
 
   const [financeData, setFinanceData] = useState<FinanceOverviewResponse | null>(cachedOverview);
+  const [registeredBank, setRegisteredBank] = useState<PartnerBankAccount | null>(null);
   const [commissionTier, setCommissionTier] = useState<PartnerCommissionTier | null>(null);
   const [invoices, setInvoices] = useState<TaxInvoice[]>(cachedInvoices?.invoices || []);
   const [orderInvoices, setOrderInvoices] = useState<TaxInvoice[]>(
@@ -59,6 +61,8 @@ export function EarningsScreen() {
   const [statusFilter, setStatusFilter] = useState<"all" | "settled" | "processing">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCycleForAudit, setSelectedCycleForAudit] = useState<string | null>(null);
+  const [selectedOrderForView, setSelectedOrderForView] = useState<SettlementOrder | null>(null);
+  const [selectedInvoiceForView, setSelectedInvoiceForView] = useState<TaxInvoice | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [hoveredDayIdx, setHoveredDayIdx] = useState<number | null>(null);
 
@@ -66,13 +70,15 @@ export function EarningsScreen() {
     let alive = true;
     const loadData = async () => {
       try {
-        const [overview, invRes, tierRes] = await Promise.all([
+        const [overview, invRes, tierRes, bankRes] = await Promise.all([
           fetchFinanceOverview().catch(() => null),
           fetchFinanceTaxInvoices().catch(() => ({ invoices: [], orderInvoices: [] })),
           fetchPartnerCommissionTier().catch(() => null),
+          fetchBankDetails().catch(() => null),
         ]);
         if (!alive) return;
         if (overview) setFinanceData(overview);
+        if (bankRes) setRegisteredBank(bankRes);
         if (tierRes) setCommissionTier(tierRes);
         if (invRes?.invoices) setInvoices(invRes.invoices);
         if (invRes?.orderInvoices) {
@@ -181,48 +187,68 @@ export function EarningsScreen() {
 
   const bankDetails = useMemo(() => {
     const apiBank = financeData?.bankDetails;
-    const apiAcct = apiBank?.accountNumberMasked || "";
-    const apiBankName = apiBank?.bankName || "";
-    const apiHasAccount =
-      apiBank?.isLinked ??
-      (apiAcct.replace(/\D/g, "").length >= 2 &&
-        apiBankName.toLowerCase() !== "bank not linked");
+    const cleanBankName = (val?: string | null) => {
+      const s = (val || "").trim();
+      if (!s) return "";
+      const low = s.toLowerCase();
+      if (low === "bank not linked" || low === "bank account not linked") return "";
+      return s;
+    };
+    const cleanMasked = (val?: string | null) => {
+      const s = (val || "").trim();
+      if (!s || s === "—" || s.toLowerCase() === "not linked") return "";
+      return s;
+    };
 
-    if (apiBank && (apiHasAccount || !profileAcctDigits)) {
-      return {
-        ...apiBank,
-        accountHolder:
-          apiBank.accountHolder ||
-          profile?.accountHolder ||
-          profile?.businessName ||
-          profile?.ownerName ||
-          "Merchant Partner",
-        bankName: apiBank.bankName || profile?.bankName || "Bank Not Linked",
-        accountNumberMasked: apiAcct || profileMaskedAcct || "—",
-        ifsc: apiBank.ifsc || profile?.ifsc || "",
-        isLinked: Boolean(apiHasAccount),
-        isVerified: Boolean(apiBank.isVerified ?? (apiHasAccount && profile?.isVerified)),
-      };
-    }
+    const realAccountRaw =
+      (registeredBank?.accountNumber || "").trim() ||
+      (profile?.accountNumber || "").trim() ||
+      (apiBank?.accountNumber || "").trim();
+    const realBankName =
+      cleanBankName(registeredBank?.bankName) ||
+      cleanBankName(profile?.bankName) ||
+      cleanBankName(apiBank?.bankName);
+    const realIfsc =
+      (registeredBank?.ifscCode || "").trim().toUpperCase() ||
+      (profile?.ifsc || "").trim().toUpperCase() ||
+      (apiBank?.ifsc || "").trim().toUpperCase();
+    const realHolder =
+      (registeredBank?.accountHolderName || "").trim() ||
+      (profile?.accountHolder || "").trim() ||
+      (apiBank?.accountHolder && apiBank.accountHolder !== "Store Partner" && apiBank.accountHolder !== "Merchant Partner"
+        ? apiBank.accountHolder.trim()
+        : "") ||
+      (profile?.ownerName || "").trim() ||
+      (profile?.businessName || "").trim();
+    const realUpi = (registeredBank?.upiId || apiBank?.upiId || "").trim();
 
-    const profileLinked = Boolean(profileAcctDigits && (profile?.ifsc || profile?.bankName));
+    const acctDisplay = realAccountRaw || cleanMasked(apiBank?.accountNumberMasked) || "";
+    const hasLinkedAccount = Boolean(realAccountRaw || cleanMasked(apiBank?.accountNumberMasked) || realUpi);
+    const verified = Boolean(
+      registeredBank?.isVerified ||
+        apiBank?.isVerified ||
+        (hasLinkedAccount && (realIfsc.length >= 8 || profile?.isVerified))
+    );
+
     return {
-      accountHolder:
-        profile?.accountHolder ||
-        profile?.businessName ||
-        profile?.ownerName ||
-        "Merchant Partner",
-      bankName: profile?.bankName || (profileLinked ? "Registered Bank" : "Bank Not Linked"),
-      accountNumberMasked: profileMaskedAcct || "—",
-      ifsc: profile?.ifsc || "",
-      upiId: "",
-      isLinked: profileLinked,
-      isVerified: Boolean(profileLinked && profile?.isVerified),
+      accountHolder: realHolder || profile?.businessName || "Registered Store",
+      bankName: realBankName || (realUpi ? "UPI Linked" : "Bank Not Linked"),
+      accountNumberDisplay: acctDisplay || "—",
+      accountNumberMasked: acctDisplay || "—",
+      ifsc: realIfsc,
+      upiId: realUpi,
+      isLinked: hasLinkedAccount,
+      isVerified: verified,
       utr: apiBank?.utr || null,
       creditedAt: apiBank?.creditedAt || null,
-      transferMode: apiBank?.transferMode || "IMPS / NEFT Auto",
+      transferMode:
+        apiBank?.transferMode && !apiBank.transferMode.toLowerCase().includes("link bank")
+          ? apiBank.transferMode
+          : hasLinkedAccount
+            ? "IMPS / NEFT Auto"
+            : "Registration Bank Pending",
     };
-  }, [financeData?.bankDetails, profile, profileAcctDigits, profileMaskedAcct]);
+  }, [financeData?.bankDetails, registeredBank, profile]);
 
   const passbookCycles: PassbookEntry[] = useMemo(() => {
     if (financeData?.passbook && financeData.passbook.length > 0) {
@@ -356,11 +382,6 @@ export function EarningsScreen() {
   );
 
   const currentAccruingBalance = currentCycle?.estPayout || 0;
-  const currentCycleGross = currentCycle?.grossAmount || 0;
-  const currentCycleDeduct =
-    typeof currentCycle?.feeAndTaxTotal === "number"
-      ? currentCycle.feeAndTaxTotal
-      : Math.max(0, currentCycleGross - currentAccruingBalance);
 
   // Daily trend chart geometry
   const dailyTrend = financeData?.dailyTrend || [];
@@ -406,6 +427,34 @@ export function EarningsScreen() {
   const takeHomePct = marginSplit
     ? marginSplit.netPct
     : Math.max(0, 100 - commissionPct - tcsPct);
+
+  const realizedGrossTotal = useMemo(() => {
+    if (typeof marginSplit?.grossTotal === "number" && marginSplit.grossTotal > 0) {
+      return marginSplit.grossTotal;
+    }
+    return passbookCycles.reduce((sum, c) => sum + (c.grossAmount || 0), 0);
+  }, [marginSplit?.grossTotal, passbookCycles]);
+
+  const realizedCommissionTotal = useMemo(() => {
+    if (typeof marginSplit?.commissionTotal === "number" && marginSplit.commissionTotal > 0) {
+      return marginSplit.commissionTotal;
+    }
+    return passbookCycles.reduce((sum, c) => sum + (c.commissionAmount || 0), 0);
+  }, [marginSplit?.commissionTotal, passbookCycles]);
+
+  const realizedTaxTotal = useMemo(() => {
+    if (typeof marginSplit?.taxTotal === "number" && marginSplit.taxTotal > 0) {
+      return marginSplit.taxTotal;
+    }
+    return passbookCycles.reduce((sum, c) => sum + (c.taxTotal || 0), 0);
+  }, [marginSplit?.taxTotal, passbookCycles]);
+
+  const realizedNetTotal = useMemo(() => {
+    if (typeof marginSplit?.netTotal === "number" && marginSplit.netTotal > 0) {
+      return marginSplit.netTotal;
+    }
+    return passbookCycles.reduce((sum, c) => sum + (c.netCredit || 0), 0);
+  }, [marginSplit?.netTotal, passbookCycles]);
 
   return (
     <PartnerLayout activeTab="earnings" title={t("Settlements & Payouts", "Settlements & Payouts")}>
@@ -490,10 +539,10 @@ export function EarningsScreen() {
             />
           ) : (
             <>
-              {/* Hero Settlement Rail (Automated Bank Settlement — No Withdraw Option) */}
+              {/* Hero Settlement Rail (Automated Bank Settlement — Clean Single Metric) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 {/* Left: Next Scheduled Bank Settlement */}
-                <section className="lg:col-span-7 rounded-2xl border border-zinc-200 bg-white p-5 space-y-4">
+                <section className="lg:col-span-6 rounded-2xl border border-zinc-200 bg-white p-5 flex flex-col justify-between gap-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -509,31 +558,23 @@ export function EarningsScreen() {
                       </span>
                     ) : null}
                   </div>
-
-                  <div className="grid grid-cols-3 gap-3 pt-4 border-t border-zinc-100">
-                    <div>
-                      <p className="text-[11px] font-medium text-zinc-500">Cycle Gross</p>
-                      <p className="mt-0.5 text-sm font-bold text-zinc-950 tabular-nums">
-                        {inr(currentCycleGross)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-medium text-zinc-500">Fee &amp; Statutory</p>
-                      <p className="mt-0.5 text-sm font-bold text-rose-600 tabular-nums">
-                        -{inr(currentCycleDeduct)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-medium text-zinc-500">Settled Lifetime</p>
-                      <p className="mt-0.5 text-sm font-bold text-emerald-700 tabular-nums">
-                        {inr(totalSettledLifetime)}
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-between pt-3 border-t border-zinc-100 text-xs text-zinc-500">
+                    <span className="tabular-nums">
+                      {currentCycle?.orderCount ?? 0} {t("orders in current cycle", "orders in current cycle")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCycleForAudit(currentCycle?.cycleId || "current")}
+                      className="inline-flex items-center gap-1 font-bold text-zinc-900 hover:underline cursor-pointer"
+                    >
+                      <Eye className="size-3.5" />
+                      View breakdown
+                    </button>
                   </div>
                 </section>
 
-                {/* Right: Verified Destination Bank & Latest UTR */}
-                <section className="lg:col-span-5 rounded-2xl border border-zinc-200 bg-white p-5 flex flex-col justify-between gap-4">
+                {/* Right: Registered Bank Destination & Latest UTR */}
+                <section className="lg:col-span-6 rounded-2xl border border-zinc-200 bg-white p-5 flex flex-col justify-between gap-4">
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -551,12 +592,12 @@ export function EarningsScreen() {
                         {bankDetails.isVerified
                           ? "Verified"
                           : bankDetails.isLinked
-                            ? "Linked"
+                            ? "Registered"
                             : "Not Linked"}
                       </span>
                     </div>
-                    <p className="mt-2.5 text-sm font-bold text-zinc-950">
-                      {bankDetails.bankName} · {bankDetails.accountNumberMasked}
+                    <p className="mt-2.5 text-sm font-bold text-zinc-950 tabular-nums">
+                      {bankDetails.bankName} · {bankDetails.accountNumberDisplay}
                     </p>
                     <p className="mt-0.5 text-[11px] font-medium text-zinc-500 tabular-nums">
                       {bankDetails.accountHolder ? `${bankDetails.accountHolder} · ` : ""}
@@ -716,369 +757,357 @@ export function EarningsScreen() {
                     </div>
                   </div>
 
-                  {/* Cycles Table (Horizontally Scrollable on Mobile) */}
+                  {/* Cycles List (One Screen Fit — Zero Horizontal Slide + View Button) */}
                   {passbookViewMode === "cycles" ? (
-                    <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
-                      <div className="w-full overflow-x-auto">
-                        <table className="w-full min-w-[600px] text-left border-collapse text-xs">
-                          <thead>
-                            <tr className="bg-zinc-50/90 border-b border-zinc-100 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                              <th className="py-3 pl-4 pr-3">Period &amp; UTR</th>
-                              <th className="py-3 px-3">Payout Date</th>
-                              <th className="py-3 px-3 text-right">Gross / Deduct</th>
-                              <th className="py-3 px-3 text-right">Net Credited</th>
-                              <th className="py-3 pl-3 pr-4 text-right">Statements &amp; Audit</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-zinc-100">
-                            {filteredCycles.length === 0 ? (
-                              <tr>
-                                <td colSpan={5} className="py-10 text-center text-zinc-500">
-                                  No settlement cycles found.
-                                </td>
-                              </tr>
-                            ) : (
-                              filteredCycles.map((cycle) => {
-                                const isSettled =
-                                  cycle.status === "SETTLED" || cycle.status === "PAID";
-                                const dedTotal = Math.max(
-                                  0,
-                                  (cycle.grossAmount || 0) - (cycle.netCredit || 0)
-                                );
-                                return (
-                                  <tr
-                                    key={cycle.id}
-                                    onClick={() => setSelectedCycleForAudit(cycle.cycleId)}
-                                    className="hover:bg-zinc-50/80 transition-colors cursor-pointer"
-                                  >
-                                    <td className="py-3.5 pl-4 pr-3 whitespace-nowrap">
-                                      <div className="flex items-center gap-2">
-                                        <span
-                                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                            isSettled
-                                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                              : "border-amber-200 bg-amber-50 text-amber-800"
-                                          }`}
-                                        >
-                                          {isSettled ? "Settled" : "Accruing"}
-                                        </span>
-                                        <span className="font-bold text-zinc-950 tabular-nums">
-                                          {formatDateMonthOnly(cycle.period)}
-                                        </span>
-                                      </div>
-                                      <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-500 tabular-nums">
-                                        <span>
-                                          {cycle.utr
-                                            ? `UTR: ${cycle.utr}`
-                                            : `${cycle.orderCount} orders · Pending payout`}
-                                        </span>
-                                        {cycle.utr ? (
-                                          <button
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              copyToClipboard(cycle.utr || "", "UTR");
-                                            }}
-                                            className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.2 text-[9.5px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer"
-                                          >
-                                            Copy
-                                          </button>
-                                        ) : null}
-                                      </div>
-                                    </td>
-
-                                    <td className="py-3.5 px-3 font-semibold text-zinc-800 tabular-nums whitespace-nowrap">
-                                      {formatDateMonthOnly(cycle.date)}
-                                    </td>
-
-                                    <td className="py-3.5 px-3 text-right tabular-nums whitespace-nowrap">
-                                      <div className="font-semibold text-zinc-900">
-                                        {inr(cycle.grossAmount)}
-                                      </div>
-                                      <div className="text-[10.5px] font-medium text-rose-600">
-                                        -{inr(dedTotal)}
-                                      </div>
-                                    </td>
-
-                                    <td
-                                      className={`py-3.5 px-3 text-right font-bold tabular-nums whitespace-nowrap ${
-                                        isSettled ? "text-emerald-700" : "text-zinc-950"
-                                      }`}
-                                    >
-                                      {inr(cycle.netCredit)}
-                                    </td>
-
-                                    <td
-                                      className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      <div className="inline-flex items-center gap-1.5">
-                                        {isSettled ? (
-                                          <>
-                                            <button
-                                              type="button"
-                                              disabled={downloadingId === `pdf-${cycle.cycleId}`}
-                                              onClick={() => handleDownloadCyclePdf(cycle.cycleId)}
-                                              className="rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 cursor-pointer"
-                                            >
-                                              PDF
-                                            </button>
-                                            <button
-                                              type="button"
-                                              disabled={downloadingId === `csv-${cycle.cycleId}`}
-                                              onClick={() => handleDownloadCycleExcel(cycle.cycleId)}
-                                              className="rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 cursor-pointer"
-                                            >
-                                              CSV
-                                            </button>
-                                          </>
-                                        ) : null}
-                                        <button
-                                          type="button"
-                                          onClick={() => setSelectedCycleForAudit(cycle.cycleId)}
-                                          className="rounded-lg bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
-                                        >
-                                          {isSettled ? "Audit →" : "Inspect →"}
-                                        </button>
-                                      </div>
-                                    </td>
-                                  </tr>
-                                );
-                              })
-                            )}
-                          </tbody>
-                        </table>
+                    <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden divide-y divide-zinc-100 text-xs">
+                      <div className="flex items-center justify-between bg-zinc-50/90 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                        <span>Period &amp; UTR</span>
+                        <span>Payout &amp; View</span>
                       </div>
+
+                      {filteredCycles.length === 0 ? (
+                        <div className="py-10 text-center text-zinc-500">
+                          No settlement cycles found.
+                        </div>
+                      ) : (
+                        filteredCycles.map((cycle) => {
+                          const isSettled =
+                            cycle.status === "SETTLED" || cycle.status === "PAID";
+                          return (
+                            <div
+                              key={cycle.id}
+                              onClick={() => setSelectedCycleForAudit(cycle.cycleId)}
+                              className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-zinc-50/80 transition-colors cursor-pointer"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold shrink-0 ${
+                                      isSettled
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                        : "border-amber-200 bg-amber-50 text-amber-800"
+                                    }`}
+                                  >
+                                    {isSettled ? "Settled" : "Accruing"}
+                                  </span>
+                                  <span className="font-bold text-zinc-950 tabular-nums truncate">
+                                    {formatDateMonthOnly(cycle.period)}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex items-center gap-2 text-[11px] text-zinc-500 tabular-nums">
+                                  <span className="truncate">
+                                    {cycle.utr
+                                      ? `UTR: ${cycle.utr}`
+                                      : `${cycle.orderCount} orders · Est. ${formatDateMonthOnly(cycle.date)}`}
+                                  </span>
+                                  {cycle.utr ? (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        copyToClipboard(cycle.utr || "", "UTR");
+                                      }}
+                                      className="shrink-0 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.2 text-[9.5px] font-semibold text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+                                    >
+                                      Copy
+                                    </button>
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              <div
+                                className="flex items-center gap-2.5 shrink-0"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="text-right tabular-nums">
+                                  <div
+                                    className={`text-sm font-bold ${
+                                      isSettled ? "text-emerald-700" : "text-zinc-950"
+                                    }`}
+                                  >
+                                    {inr(cycle.netCredit)}
+                                  </div>
+                                  <div className="text-[10px] text-zinc-500">
+                                    {formatDateMonthOnly(cycle.date)}
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedCycleForAudit(cycle.cycleId)}
+                                  className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                                >
+                                  <Eye className="size-3" />
+                                  View
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
                     </div>
                   ) : (
-                    /* Individual Orders Ledger (ONLY Order ID — Customer & Product names removed) */
-                    <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
-                      <div className="w-full overflow-x-auto">
-                        <table className="w-full min-w-[580px] text-left border-collapse text-xs">
-                          <thead>
-                            <tr className="bg-zinc-50/90 border-b border-zinc-100 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                              <th className="py-3 pl-4 pr-3">Order ID</th>
-                              <th className="py-3 px-3">Cycle / UTR</th>
-                              <th className="py-3 px-3 text-right">Order Value</th>
-                              <th className="py-3 px-3 text-right">Fee &amp; Tax</th>
-                              <th className="py-3 px-3 text-right">Net Earned</th>
-                              <th className="py-3 pl-3 pr-4 text-right">State</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-zinc-100">
-                            {filteredOrders.length === 0 ? (
-                              <tr>
-                                <td colSpan={6} className="py-10 text-center text-zinc-500">
-                                  No order settlements found.
-                                </td>
-                              </tr>
-                            ) : (
-                              filteredOrders.map((ord) => {
-                                const settled =
-                                  ord.isSettled ||
-                                  ord.settlementStatus === "PAID" ||
-                                  ord.settlementStatus === "SETTLED";
-                                const feeTotal =
-                                  (ord.commission || 0) +
-                                  (ord.gstOnCommission || 0) +
-                                  (ord.tcsGst || 0);
-                                return (
-                                  <tr key={ord.orderId} className="hover:bg-zinc-50/70">
-                                    <td className="py-3.5 pl-4 pr-3 whitespace-nowrap">
-                                      <div className="font-bold text-zinc-950 tabular-nums">
-                                        #{ord.orderCode}
-                                      </div>
-                                      <div className="text-[11px] text-zinc-500 tabular-nums">
-                                        {ord.date}
-                                      </div>
-                                    </td>
-                                    <td className="py-3.5 px-3 text-[11px] font-medium text-zinc-500 whitespace-nowrap tabular-nums">
-                                      {ord.utr
-                                        ? `UTR ${ord.utr}`
-                                        : formatDateMonthOnly(ord.cyclePeriod || "Current")}
-                                    </td>
-                                    <td className="py-3.5 px-3 text-right font-medium text-zinc-800 tabular-nums whitespace-nowrap">
-                                      {inr(ord.grossValue)}
-                                    </td>
-                                    <td className="py-3.5 px-3 text-right font-medium text-rose-600 tabular-nums whitespace-nowrap">
-                                      -{inr(feeTotal)}
-                                    </td>
-                                    <td
-                                      className={`py-3.5 px-3 text-right font-bold tabular-nums whitespace-nowrap ${
-                                        settled ? "text-emerald-700" : "text-zinc-950"
-                                      }`}
-                                    >
-                                      {inr(ord.netEarning)}
-                                    </td>
-                                    <td className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap">
-                                      <span
-                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                                          settled
-                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                            : "border-amber-200 bg-amber-50 text-amber-800"
-                                        }`}
-                                      >
-                                        {settled ? "Settled" : "Accruing"}
-                                      </span>
-                                    </td>
-                                  </tr>
-                                );
-                              })
-                            )}
-                          </tbody>
-                        </table>
+                    /* Individual Orders Ledger (Single-Screen Responsive Rows + View Modal) */
+                    <div className="rounded-2xl border border-zinc-200 bg-white overflow-hidden divide-y divide-zinc-100 text-xs">
+                      <div className="flex items-center justify-between bg-zinc-50/90 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                        <span>Order &amp; UTR</span>
+                        <span>Net &amp; View</span>
                       </div>
+
+                      {filteredOrders.length === 0 ? (
+                        <div className="py-10 text-center text-zinc-500">
+                          No order settlements found.
+                        </div>
+                      ) : (
+                        filteredOrders.map((ord) => {
+                          const settled =
+                            ord.isSettled ||
+                            ord.settlementStatus === "PAID" ||
+                            ord.settlementStatus === "SETTLED";
+                          return (
+                            <div
+                              key={ord.orderId}
+                              onClick={() => setSelectedOrderForView(ord)}
+                              className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-zinc-50/70 cursor-pointer"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-bold text-zinc-950 tabular-nums">
+                                    #{ord.orderCode}
+                                  </span>
+                                  <span
+                                    className={`rounded-full border px-2 py-0.2 text-[9.5px] font-bold shrink-0 ${
+                                      settled
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                        : "border-amber-200 bg-amber-50 text-amber-800"
+                                    }`}
+                                  >
+                                    {settled ? "Settled" : "Accruing"}
+                                  </span>
+                                </div>
+                                <div className="mt-1 text-[11px] font-medium text-zinc-500 truncate tabular-nums">
+                                  {ord.date} ·{" "}
+                                  {ord.utr
+                                    ? `UTR ${ord.utr}`
+                                    : formatDateMonthOnly(ord.cyclePeriod || "Current")}
+                                </div>
+                              </div>
+
+                              <div
+                                className="flex items-center gap-2.5 shrink-0"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <span
+                                  className={`font-bold text-sm tabular-nums ${
+                                    settled ? "text-emerald-700" : "text-zinc-950"
+                                  }`}
+                                >
+                                  {inr(ord.netEarning)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedOrderForView(ord)}
+                                  className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-800 cursor-pointer"
+                                >
+                                  <Eye className="size-3" />
+                                  View
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
                     </div>
                   )}
                 </div>
               ) : null}
 
-              {/* VIEW 2: CASHFLOW & MARGIN TRENDS */}
+              {/* VIEW 2: CASHFLOW & MARGIN TRENDS (100% Real Supabase Wiring) */}
               {activeSubTab === "trends" ? (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  <section className="lg:col-span-8 rounded-2xl border border-zinc-200 bg-white p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-sm font-bold text-zinc-950">Daily Payout Trajectory</h2>
-                        <p className="text-[11px] font-medium text-zinc-500 mt-0.5 tabular-nums">
-                          {hoveredDayIdx !== null && chartPoints[hoveredDayIdx]
-                            ? `${chartPoints[hoveredDayIdx]!.item.label}: Net ${inr(
-                                chartPoints[hoveredDayIdx]!.item.netPayout
-                              )} · Gross ${inr(
-                                chartPoints[hoveredDayIdx]!.item.grossAmount
-                              )} (${chartPoints[hoveredDayIdx]!.item.orderCount} orders)`
-                            : "Net store credits across recent settlement days"}
-                        </p>
-                      </div>
-                    </div>
-
-                    {chartPoints.length > 0 ? (
-                      <>
-                        <svg
-                          viewBox="0 0 620 165"
-                          className="w-full h-44 overflow-visible"
-                          onMouseLeave={() => setHoveredDayIdx(null)}
-                        >
-                          <defs>
-                            <linearGradient id="payoutAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#059669" stopOpacity="0.18" />
-                              <stop offset="100%" stopColor="#059669" stopOpacity="0" />
-                            </linearGradient>
-                          </defs>
-                          {[20, 82, 143].map((yPos) => (
-                            <line
-                              key={yPos}
-                              x1="20"
-                              y1={yPos}
-                              x2="600"
-                              y2={yPos}
-                              stroke="#E4E4E7"
-                              strokeDasharray="3 4"
-                            />
-                          ))}
-                          {areaPath ? <path d={areaPath} fill="url(#payoutAreaGrad)" /> : null}
-                          {linePath ? (
-                            <path
-                              d={linePath}
-                              fill="none"
-                              stroke="#059669"
-                              strokeWidth="2.4"
-                              strokeLinecap="round"
-                            />
-                          ) : null}
-                          {chartPoints.map((pt, idx) => (
-                            <g key={idx}>
-                              <rect
-                                x={pt.x - 16}
-                                y={0}
-                                width={32}
-                                height={165}
-                                fill="transparent"
-                                className="cursor-pointer"
-                                onMouseEnter={() => setHoveredDayIdx(idx)}
-                              />
-                              <circle
-                                cx={pt.x}
-                                cy={pt.y}
-                                r={hoveredDayIdx === idx ? 5 : 3}
-                                fill="#059669"
-                                stroke="#fff"
-                                strokeWidth="1.5"
-                              />
-                            </g>
-                          ))}
-                        </svg>
-                        <div className="flex justify-between px-2 text-[10px] font-semibold text-zinc-400 tabular-nums">
-                          {dailyTrend.map((d, i) => (
-                            <span key={i}>{d.label}</span>
-                          ))}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="py-12 text-center text-xs text-zinc-500">
-                        Daily trend curve will populate once order payouts record.
-                      </div>
-                    )}
-                  </section>
-
-                  <section className="lg:col-span-4 rounded-2xl border border-zinc-200 bg-white p-5 space-y-5">
-                    <div>
-                      <h2 className="text-sm font-bold text-zinc-950">Take-Home Margin Split</h2>
-                      <p className="text-[11px] font-medium text-zinc-500 mt-0.5">
-                        {marginSplit?.grossTotal
-                          ? `Realized split across ₹${Math.round(marginSplit.grossTotal).toLocaleString("en-IN")} billed`
-                          : "Net store retention per ₹100 billed"}
+                <div className="space-y-4">
+                  {/* Realized Cashflow Summary Strip */}
+                  <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-3.5 sm:p-4">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Realized Gross
+                      </p>
+                      <p className="mt-1 text-base sm:text-xl font-bold text-zinc-950 tabular-nums">
+                        {inr(realizedGrossTotal)}
                       </p>
                     </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs font-bold">
-                        <span>Net Store Payout</span>
-                        <span className="text-emerald-700 tabular-nums">{takeHomePct}%</span>
-                      </div>
-                      <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-emerald-600"
-                          style={{ width: `${takeHomePct}%` }}
-                        />
-                      </div>
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-3.5 sm:p-4">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Fee &amp; Tax
+                      </p>
+                      <p className="mt-1 text-base sm:text-xl font-bold text-rose-600 tabular-nums">
+                        -{inr(realizedCommissionTotal + realizedTaxTotal)}
+                      </p>
                     </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs font-semibold">
-                        <span>Platform Commission</span>
-                        <span className="tabular-nums">{commissionPct}%</span>
-                      </div>
-                      <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-zinc-900"
-                          style={{ width: `${commissionPct}%` }}
-                        />
-                      </div>
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-3.5 sm:p-4">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Net Cashflow
+                      </p>
+                      <p className="mt-1 text-base sm:text-xl font-bold text-emerald-700 tabular-nums">
+                        {inr(realizedNetTotal)}
+                      </p>
                     </div>
+                  </div>
 
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs font-semibold">
-                        <span>Statutory TCS / TDS 194O</span>
-                        <span className="tabular-nums">{tcsPct}%</span>
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <section className="lg:col-span-8 rounded-2xl border border-zinc-200 bg-white p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h2 className="text-sm font-bold text-zinc-950">Daily Payout Trajectory</h2>
+                          <p className="text-[11px] font-medium text-zinc-500 mt-0.5 tabular-nums">
+                            {hoveredDayIdx !== null && chartPoints[hoveredDayIdx]
+                              ? `${chartPoints[hoveredDayIdx]!.item.label}: Net ${inr(
+                                  chartPoints[hoveredDayIdx]!.item.netPayout
+                                )} · Gross ${inr(
+                                  chartPoints[hoveredDayIdx]!.item.grossAmount
+                                )} (${chartPoints[hoveredDayIdx]!.item.orderCount} orders)`
+                              : "Net store credits across recent settlement days"}
+                          </p>
+                        </div>
                       </div>
-                      <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-zinc-400"
-                          style={{ width: `${tcsPct}%` }}
-                        />
+
+                      {chartPoints.length > 0 ? (
+                        <>
+                          <svg
+                            viewBox="0 0 620 165"
+                            className="w-full h-44 overflow-visible"
+                            onMouseLeave={() => setHoveredDayIdx(null)}
+                          >
+                            <defs>
+                              <linearGradient id="payoutAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="#059669" stopOpacity="0.18" />
+                                <stop offset="100%" stopColor="#059669" stopOpacity="0" />
+                              </linearGradient>
+                            </defs>
+                            {[20, 82, 143].map((yPos) => (
+                              <line
+                                key={yPos}
+                                x1="20"
+                                y1={yPos}
+                                x2="600"
+                                y2={yPos}
+                                stroke="#E4E4E7"
+                                strokeDasharray="3 4"
+                              />
+                            ))}
+                            {areaPath ? <path d={areaPath} fill="url(#payoutAreaGrad)" /> : null}
+                            {linePath ? (
+                              <path
+                                d={linePath}
+                                fill="none"
+                                stroke="#059669"
+                                strokeWidth="2.4"
+                                strokeLinecap="round"
+                              />
+                            ) : null}
+                            {chartPoints.map((pt, idx) => (
+                              <g key={idx}>
+                                <rect
+                                  x={pt.x - 16}
+                                  y={0}
+                                  width={32}
+                                  height={165}
+                                  fill="transparent"
+                                  className="cursor-pointer"
+                                  onMouseEnter={() => setHoveredDayIdx(idx)}
+                                  onClick={() => setHoveredDayIdx(idx)}
+                                />
+                                <circle
+                                  cx={pt.x}
+                                  cy={pt.y}
+                                  r={hoveredDayIdx === idx ? 5 : 3.5}
+                                  fill="#059669"
+                                  stroke="#fff"
+                                  strokeWidth="1.5"
+                                />
+                              </g>
+                            ))}
+                          </svg>
+                          <div className="flex justify-between px-2 text-[10px] font-semibold text-zinc-400 tabular-nums">
+                            {dailyTrend.map((d, i) => (
+                              <span key={i}>{d.label}</span>
+                            ))}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="py-12 text-center text-xs text-zinc-500">
+                          Daily trend curve will populate once order payouts record.
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="lg:col-span-4 rounded-2xl border border-zinc-200 bg-white p-5 space-y-5">
+                      <div>
+                        <h2 className="text-sm font-bold text-zinc-950">Take-Home Margin Split</h2>
+                        <p className="text-[11px] font-medium text-zinc-500 mt-0.5 tabular-nums">
+                          {realizedGrossTotal > 0
+                            ? `Realized across ${inr(realizedGrossTotal)} billed`
+                            : "Live margin distribution per ₹100 billed"}
+                        </p>
                       </div>
-                    </div>
-                  </section>
+
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between text-xs font-bold tabular-nums">
+                          <span>Net Store Payout</span>
+                          <span className="text-emerald-700">
+                            {realizedNetTotal > 0 ? `${inr(realizedNetTotal)} · ` : ""}
+                            {takeHomePct}%
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-600"
+                            style={{ width: `${takeHomePct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between text-xs font-semibold tabular-nums">
+                          <span>Platform Commission</span>
+                          <span>
+                            {realizedCommissionTotal > 0 ? `${inr(realizedCommissionTotal)} · ` : ""}
+                            {commissionPct}%
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-zinc-900"
+                            style={{ width: `${commissionPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between text-xs font-semibold tabular-nums">
+                          <span>Statutory TCS / GST</span>
+                          <span>
+                            {realizedTaxTotal > 0 ? `${inr(realizedTaxTotal)} · ` : ""}
+                            {tcsPct}%
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-zinc-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-zinc-400"
+                            style={{ width: `${tcsPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    </section>
+                  </div>
                 </div>
               ) : null}
 
-              {/* VIEW 3: GST & TAX INVOICES */}
+              {/* VIEW 3: GST & TAX INVOICES (Zero Horizontal Slide + View Details) */}
               {activeSubTab === "invoices" ? (
                 <div className="space-y-4">
                   {/* Monthly Platform Commission GST Invoices */}
-                  <section className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
-                    <div className="px-4 sm:px-5 py-3.5 border-b border-zinc-100">
+                  <section className="rounded-2xl border border-zinc-200 bg-white overflow-hidden divide-y divide-zinc-100 text-xs">
+                    <div className="px-4 sm:px-5 py-3.5">
                       <h2 className="text-sm font-bold text-zinc-950">
                         Monthly Commission GST Invoices
                       </h2>
@@ -1086,70 +1115,55 @@ export function EarningsScreen() {
                         Platform commission &amp; 18% GST input credit statements
                       </p>
                     </div>
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-[560px] text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-zinc-50/80 border-b border-zinc-100 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                            <th className="py-3 pl-4 pr-3">Invoice No.</th>
-                            <th className="py-3 px-3">Month</th>
-                            <th className="py-3 px-3 text-right">Fee Amount</th>
-                            <th className="py-3 px-3 text-right">GST</th>
-                            <th className="py-3 pl-3 pr-4 text-right">Download</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-100">
-                          {invoices.length === 0 ? (
-                            <tr>
-                              <td colSpan={5} className="py-8 text-center text-zinc-500">
-                                Monthly GST commission invoices will appear here.
-                              </td>
-                            </tr>
-                          ) : (
-                            invoices.map((inv) => (
-                              <tr key={inv.invoiceNumber} className="hover:bg-zinc-50/70">
-                                <td className="py-3 pl-4 pr-3 font-bold text-zinc-950 tabular-nums whitespace-nowrap">
-                                  {inv.invoiceNumber}
-                                </td>
-                                <td className="py-3 px-3 text-zinc-700 whitespace-nowrap">
-                                  {inv.period}
-                                </td>
-                                <td className="py-3 px-3 text-right font-medium text-zinc-900 tabular-nums whitespace-nowrap">
-                                  {inr(inv.amount)}
-                                </td>
-                                <td className="py-3 px-3 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                                  {inr(inv.gstAmount)}
-                                </td>
-                                <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
-                                  <div className="inline-flex items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      disabled={downloadingId === `comm-pdf-${inv.invoiceNumber}`}
-                                      onClick={() => handleDownloadCommissionPdf(inv)}
-                                      className="rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 cursor-pointer"
-                                    >
-                                      PDF
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={downloadingId === `comm-xls-${inv.invoiceNumber}`}
-                                      onClick={() => handleDownloadCommissionExcel(inv)}
-                                      className="rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 cursor-pointer"
-                                    >
-                                      Excel
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
+
+                    {invoices.length === 0 ? (
+                      <div className="py-8 text-center text-zinc-500">
+                        Monthly GST commission invoices will appear here.
+                      </div>
+                    ) : (
+                      invoices.map((inv) => (
+                        <div
+                          key={inv.invoiceNumber}
+                          onClick={() => setSelectedInvoiceForView(inv)}
+                          className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-zinc-50/70 cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-zinc-950 tabular-nums truncate">
+                              {inv.invoiceNumber}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
+                              {inv.period} · Fee {inr(inv.amount)} · GST {inr(inv.gstAmount)}
+                            </div>
+                          </div>
+                          <div
+                            className="flex items-center gap-1.5 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setSelectedInvoiceForView(inv)}
+                              className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-800 cursor-pointer"
+                            >
+                              <Eye className="size-3" />
+                              View
+                            </button>
+                            <button
+                              type="button"
+                              disabled={downloadingId === `comm-pdf-${inv.invoiceNumber}`}
+                              onClick={() => handleDownloadCommissionPdf(inv)}
+                              className="rounded-xl bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                            >
+                              PDF
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </section>
 
-                  {/* Order-Wise Tax Invoices (ONLY Invoice No & Order ID — Customer/Product removed) */}
-                  <section className="rounded-2xl border border-zinc-200 bg-white overflow-hidden">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 sm:px-5 py-3.5 border-b border-zinc-100">
+                  {/* Order-Wise Tax Invoices (One-Screen Responsive Rows + View) */}
+                  <section className="rounded-2xl border border-zinc-200 bg-white overflow-hidden divide-y divide-zinc-100 text-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 sm:px-5 py-3.5">
                       <h2 className="text-sm font-bold text-zinc-950">Order-Wise Tax Invoices</h2>
                       <div className="relative w-full sm:w-64">
                         <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
@@ -1174,65 +1188,200 @@ export function EarningsScreen() {
                       </div>
                     </div>
 
-                    <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-[540px] text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-zinc-50/80 border-b border-zinc-100 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                            <th className="py-3 pl-4 pr-3">Invoice &amp; Order</th>
-                            <th className="py-3 px-3">Date &amp; GST</th>
-                            <th className="py-3 px-3 text-right">Amount</th>
-                            <th className="py-3 pl-3 pr-4 text-right">Download</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-100">
-                          {filteredOrderInvoices.length === 0 ? (
-                            <tr>
-                              <td colSpan={4} className="py-8 text-center text-zinc-500">
-                                No order invoices matched.
-                              </td>
-                            </tr>
-                          ) : (
-                            filteredOrderInvoices.map((inv) => (
-                              <tr key={inv.invoiceNumber} className="hover:bg-zinc-50/70">
-                                <td className="py-3 pl-4 pr-3 whitespace-nowrap">
-                                  <div className="font-bold text-zinc-950 tabular-nums">
-                                    {inv.invoiceNumber}
-                                  </div>
-                                  {inv.orderNumber ? (
-                                    <div className="text-[11px] text-zinc-500 tabular-nums">
-                                      Order #{inv.orderNumber}
-                                    </div>
-                                  ) : null}
-                                </td>
-                                <td className="py-3 px-3 whitespace-nowrap">
-                                  <div className="text-zinc-700 tabular-nums">
-                                    {inv.date || inv.period || "—"}
-                                  </div>
-                                  <div className="text-[11px] text-zinc-500 tabular-nums">
-                                    GST {inr(inv.gstAmount || 0)}
-                                  </div>
-                                </td>
-                                <td className="py-3 px-3 text-right font-bold text-zinc-950 tabular-nums whitespace-nowrap">
-                                  {inr(inv.amount)}
-                                </td>
-                                <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    disabled={downloadingId === inv.invoiceNumber}
-                                    onClick={() => handleDownloadOrderInvoicePdf(inv)}
-                                    className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
-                                  >
-                                    <Download className="size-3" />
-                                    {downloadingId === inv.invoiceNumber ? "Loading..." : "PDF"}
-                                  </button>
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
+                    {filteredOrderInvoices.length === 0 ? (
+                      <div className="py-8 text-center text-zinc-500">
+                        No order invoices matched.
+                      </div>
+                    ) : (
+                      filteredOrderInvoices.map((inv) => (
+                        <div
+                          key={inv.invoiceNumber}
+                          onClick={() => setSelectedInvoiceForView(inv)}
+                          className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-zinc-50/70 cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-zinc-950 tabular-nums truncate">
+                              {inv.invoiceNumber}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-zinc-500 truncate tabular-nums">
+                              {inv.orderNumber ? `#${inv.orderNumber} · ` : ""}
+                              {inv.date || inv.period || "—"} · GST {inr(inv.gstAmount || 0)}
+                            </div>
+                          </div>
+                          <div
+                            className="flex items-center gap-2 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <span className="font-bold text-zinc-950 tabular-nums">
+                              {inr(inv.amount)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedInvoiceForView(inv)}
+                              className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-800 cursor-pointer"
+                            >
+                              <Eye className="size-3" />
+                              View
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </section>
+                </div>
+              ) : null}
+
+              {/* Individual Order Breakdown View Modal */}
+              {selectedOrderForView ? (
+                <div
+                  className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setSelectedOrderForView(null);
+                  }}
+                >
+                  <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-5 space-y-4 shadow-xl text-xs">
+                    <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-zinc-950 tabular-nums">
+                          Order #{selectedOrderForView.orderCode}
+                        </h3>
+                        <p className="text-[11px] text-zinc-500 mt-0.5">
+                          {selectedOrderForView.date} · {formatDateMonthOnly(selectedOrderForView.cyclePeriod || "Current")}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrderForView(null)}
+                        className="flex size-8 items-center justify-center rounded-full border border-zinc-200 text-zinc-600 hover:bg-zinc-50 cursor-pointer"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">Order Gross Value</span>
+                        <span className="font-semibold text-zinc-950 tabular-nums">{inr(selectedOrderForView.grossValue)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">Platform Commission</span>
+                        <span className="font-semibold text-rose-600 tabular-nums">-{inr(selectedOrderForView.commission || 0)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">GST on Commission &amp; TCS</span>
+                        <span className="font-semibold text-rose-600 tabular-nums">
+                          -{inr((selectedOrderForView.gstOnCommission || 0) + (selectedOrderForView.tcsGst || 0))}
+                        </span>
+                      </div>
+                      <div className="flex justify-between pt-2.5 border-t border-zinc-200 font-bold text-sm">
+                        <span>Net Settled Earning</span>
+                        <span className="text-emerald-700 tabular-nums">{inr(selectedOrderForView.netEarning)}</span>
+                      </div>
+                      {selectedOrderForView.utr ? (
+                        <div className="flex items-center justify-between rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-3 py-2">
+                          <span className="font-semibold text-zinc-700 tabular-nums">UTR: {selectedOrderForView.utr}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(selectedOrderForView.utr || "", "UTR")}
+                            className="font-bold text-zinc-900 hover:underline cursor-pointer"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* GST & Tax Invoice View Modal */}
+              {selectedInvoiceForView ? (
+                <div
+                  className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setSelectedInvoiceForView(null);
+                  }}
+                >
+                  <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-5 space-y-4 shadow-xl text-xs">
+                    <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                      <div className="min-w-0 pr-2">
+                        <h3 className="text-sm font-bold text-zinc-950 truncate tabular-nums">
+                          {selectedInvoiceForView.invoiceNumber}
+                        </h3>
+                        <p className="text-[11px] text-zinc-500 mt-0.5 truncate">
+                          {selectedInvoiceForView.type}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedInvoiceForView(null)}
+                        className="flex size-8 shrink-0 items-center justify-center rounded-full border border-zinc-200 text-zinc-600 hover:bg-zinc-50 cursor-pointer"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">Period / Date</span>
+                        <span className="font-semibold text-zinc-950 tabular-nums">
+                          {selectedInvoiceForView.period || selectedInvoiceForView.date}
+                        </span>
+                      </div>
+                      {selectedInvoiceForView.orderNumber ? (
+                        <div className="flex justify-between">
+                          <span className="text-zinc-500">Order ID</span>
+                          <span className="font-semibold text-zinc-950 tabular-nums">#{selectedInvoiceForView.orderNumber}</span>
+                        </div>
+                      ) : null}
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">Taxable / Fee Amount</span>
+                        <span className="font-semibold text-zinc-950 tabular-nums">{inr(selectedInvoiceForView.amount)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">GST Amount</span>
+                        <span className="font-bold text-emerald-700 tabular-nums">{inr(selectedInvoiceForView.gstAmount || 0)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">Status</span>
+                        <span className="font-bold text-zinc-950">{selectedInvoiceForView.status}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-zinc-100">
+                      {selectedInvoiceForView.downloadUrl?.includes("commission-invoices") ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={downloadingId === `comm-pdf-${selectedInvoiceForView.invoiceNumber}`}
+                            onClick={() => handleDownloadCommissionPdf(selectedInvoiceForView)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 py-2.5 text-xs font-semibold text-white cursor-pointer"
+                          >
+                            <Download className="size-3.5" />
+                            Download PDF
+                          </button>
+                          <button
+                            type="button"
+                            disabled={downloadingId === `comm-xls-${selectedInvoiceForView.invoiceNumber}`}
+                            onClick={() => handleDownloadCommissionExcel(selectedInvoiceForView)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 py-2.5 text-xs font-semibold text-zinc-800 cursor-pointer"
+                          >
+                            Excel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={downloadingId === selectedInvoiceForView.invoiceNumber}
+                          onClick={() => handleDownloadOrderInvoicePdf(selectedInvoiceForView)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 py-2.5 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          <Download className="size-3.5" />
+                          Download Tax Invoice PDF
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               ) : null}
             </>

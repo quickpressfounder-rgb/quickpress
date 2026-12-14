@@ -101,6 +101,7 @@ export type FinanceOverviewResponse = {
   bankDetails?: {
     accountHolder: string;
     bankName: string;
+    accountNumber?: string;
     accountNumberMasked: string;
     ifsc: string;
     upiId?: string;

@@ -159,6 +159,7 @@ class SettlementEngine:
                 {"partnerId": {"$in": p_cands}},
                 {"partner_id": {"$in": p_cands}},
                 {"id": {"$in": p_cands}},
+                {"userId": {"$in": p_cands}},
             ]
         }
 
@@ -223,6 +224,7 @@ class SettlementEngine:
         bank_info = {
             "accountHolder": account_holder or "Store Partner",
             "bankName": bank_name or ("UPI Linked" if upi_id else "Bank Account Not Linked"),
+            "accountNumber": bank_acc,
             "accountNumberMasked": masked_acc,
             "ifsc": ifsc,
             "upiId": upi_id,

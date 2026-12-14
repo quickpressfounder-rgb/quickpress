@@ -4052,20 +4052,11 @@ async def get_settlement_statement_pdf(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
 ) -> Response:
     """Streams official Merchant Settlement Statement PDF."""
-    user: Optional[User] = None
     tok = credentials.credentials if isinstance(credentials, HTTPAuthorizationCredentials) and credentials.credentials else (token if isinstance(token, str) else None)
-    if tok:
-        try:
-            user = await current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tok))
-        except Exception:
-            pass
-
-    partner_id = "PRT-527735"
-    if user:
-        try:
-            partner_id = await partner_repository.resolve_partner_id(user)
-        except Exception:
-            pass
+    if not tok:
+        raise HTTPException(status_code=401, detail="Authentication required to access settlement PDF")
+    user = await current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tok))
+    partner_id = await partner_repository.resolve_partner_id(user)
 
     from app.services.settlement_engine import settlement_engine
     from app.services.invoice_pdf_generator import generate_settlement_statement_pdf
@@ -4088,20 +4079,11 @@ async def get_settlement_statement_excel(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
 ) -> Response:
     """Streams official Merchant Settlement Statement in Excel / CSV format (UTF-8 BOM)."""
-    user: Optional[User] = None
     tok = credentials.credentials if isinstance(credentials, HTTPAuthorizationCredentials) and credentials.credentials else (token if isinstance(token, str) else None)
-    if tok:
-        try:
-            user = await current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tok))
-        except Exception:
-            pass
-
-    partner_id = "PRT-527735"
-    if user:
-        try:
-            partner_id = await partner_repository.resolve_partner_id(user)
-        except Exception:
-            pass
+    if not tok:
+        raise HTTPException(status_code=401, detail="Authentication required to access settlement Excel")
+    user = await current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tok))
+    partner_id = await partner_repository.resolve_partner_id(user)
 
     from app.services.settlement_engine import settlement_engine
     from app.services.invoice_pdf_generator import generate_settlement_statement_csv
