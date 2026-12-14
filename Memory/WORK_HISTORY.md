@@ -1,5 +1,28 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 185)
+
+### Partner Settlements, Payout Destination Rail, Cashflow & GST Invoices Real Integration (`f1f35924`)
+
+1. **Payout Destination Rail Synced to Registered Account ([settlement_engine.py](backend-python/app/services/settlement_engine.py), [partner.py](backend-python/app/api/partner.py), [EarningsScreen.tsx](partner-frontend/src/screens/EarningsScreen.tsx)):**
+   - Expanded `resolve_partner_profile_and_bank` query to match `userId` alongside `partnerId`, and included full `accountNumber` field on `bankDetails`.
+   - Wired `EarningsScreen` to fetch `fetchBankDetails()` alongside `fetchFinanceOverview()` and `fetchPartnerProfile()`, merging registration bank fields cleanly (fixing `"Bank Account Not Linked"` mismatch bug) so the partner's exact onboarding bank account, IFSC, and holder name display in Payout Destination Rail.
+   - Removed the hardcoded `"PRT-527735"` fallback in settlement statement PDF/Excel export endpoints (`get_settlement_statement_pdf`, `get_settlement_statement_excel`) in `partner.py`.
+
+2. **Hero Metric Cleanup & Zero-Slide One-Screen Payout Rows ([EarningsScreen.tsx](partner-frontend/src/screens/EarningsScreen.tsx), [SettlementSummaryModal.tsx](partner-frontend/src/components/finance/SettlementSummaryModal.tsx)):**
+   - Removed the 3-column `Cycle Gross`, `Fee & Statutory`, `Settled Lifetime` strip from the hero card.
+   - Replaced all horizontally overflowing tables (`min-w-[600px]` / `min-w-[580px]` / `min-w-[560px]` / `min-w-[540px]`) across Settlement Cycles, Individual Orders, Orders Audit, Commission GST Invoices, and Order Tax Invoices with responsive single-screen rows featuring a crisp `View` button and back-navigation modals.
+
+3. **Real Cashflow & Margin and GST Invoice Wiring ([EarningsScreen.tsx](partner-frontend/src/screens/EarningsScreen.tsx)):**
+   - Added real Supabase Cashflow summary cards (`Realized Gross`, `Fee & Tax`, `Net Cashflow`) and real ₹ totals alongside percentages inside `Take-Home Margin Split`.
+   - Added interactive `View` modals with direct PDF/Excel downloads for Individual Orders and Monthly Commission / Order GST Tax Invoices.
+
+4. **Verification:**
+   - Passed `python3 -m py_compile` on `partner.py` and `settlement_engine.py`.
+   - Passed `cd partner-frontend && npx tsc --noEmit && npm run build` (`2162` modules transformed, built in `2.67s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 184)
 
 ### Partner Analytics — Full Real-Data Wiring, Header Cleanup & Single-Line Filter Toolbar (`da813d11`)
