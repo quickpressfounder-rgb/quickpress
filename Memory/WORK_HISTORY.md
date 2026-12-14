@@ -1,5 +1,23 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 167)
+
+### Customer App v1.0.6 (`versionCode 6`) Signed APK & AAB Release
+
+1. **Version Bump & Metadata Sync (`customer-frontend`):**
+   - [package.json](customer-frontend/package.json): Bumped `"version"` from `"1.0.5"` to `"1.0.6"`.
+   - [build.gradle](customer-frontend/android/app/build.gradle): Bumped `versionCode` `5 -> 6` and `versionName` `"1.0.5" -> "1.0.6"` (`applicationId "com.quickpress.customer"`).
+   - [profile-api.ts](customer-frontend/src/api/customer/profile-api.ts): Updated fallback `appVersion` strings to `"1.0.6"`.
+2. **Build, Signing & Production Upload Verification:**
+   - `npx tsc --noEmit` in `customer-frontend` exited with code `0`.
+   - Executed `python3 build_all_apks.py customer` (`2175` modules built with Vite/Nitro, generated static `.output/public/index.html`, synced Capacitor Android & iOS assets, and compiled signed Android release builds).
+   - Verified with Android SDK build-tools `35.0.0`:
+     - `aapt dump badging apks/QuickPress-Customer.apk`: `package: name='com.quickpress.customer' versionCode='6' versionName='1.0.6'`.
+     - `apksigner verify --verbose apks/QuickPress-Customer.apk`: `Verifies` (APK Signature Scheme v2 & v3, `Number of signers: 1`).
+   - Built `apks/QuickPress-Customer.apk` (`19,612,913` bytes) & `apks/QuickPress-Customer.aab` (`19,169,701` bytes), uploaded APK to EC2 `/var/www/quickpress/website/apks/QuickPress-Customer.apk`, and verified live download via `curl -sI https://withquickpress.com/apks/QuickPress-Customer.apk` (`HTTP/2 200`, `content-length: 19612913`).
+
+---
+
 ## Session: December 11, 2026 (Part 166)
 
 ### Admin-Controlled Post-Order Scratch Card & Loyalty Points (`10 pts = ₹1`) Engine (`a73fe957`)
