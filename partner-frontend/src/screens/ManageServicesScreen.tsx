@@ -200,12 +200,20 @@ export function ManageServicesScreen() {
             </div>
           </div>
 
-          {/* Quick Action Toolbar: Clean Add Service Button (Catalog & Offer Removed) */}
-          <div className="mt-3 flex items-center justify-between gap-2">
+          {/* Quick Action Toolbar: Add Service + Admin Catalog */}
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCatalogModalOpen(true)}
+              className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 py-2.5 px-3 text-xs font-bold text-zinc-900 active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <Layers className="size-3.5" />
+              <span>{t("From Catalog", "From Catalog")}</span>
+            </button>
             <button
               type="button"
               onClick={() => navigate({ to: partnerRoutes.serviceNew })}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 py-2.5 px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition-all cursor-pointer"
+              className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 py-2.5 px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition-all cursor-pointer"
             >
               <Plus className="size-3.5" strokeWidth={2.5} />
               <span>{t("+ Add Service", "+ Add Service")}</span>
@@ -479,12 +487,20 @@ export function ManageServicesScreen() {
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCatalogModalOpen(true)}
+                className="flex items-center gap-2 rounded-2xl border border-zinc-200 bg-white hover:bg-zinc-50 px-4 py-2.5 text-xs font-bold tracking-tight text-zinc-900 transition-all active:scale-95 cursor-pointer"
+              >
+                <Layers className="size-4" />
+                <span>{t("From Admin Catalog", "From Admin Catalog")}</span>
+              </button>
               <Link
                 to={partnerRoutes.serviceNew}
                 className="flex items-center gap-2 rounded-2xl bg-zinc-950 hover:bg-zinc-800 px-4.5 py-2.5 text-xs font-black tracking-tight text-white shadow-md transition-all active:scale-95 cursor-pointer"
               >
                 <Plus className="size-4" />
-                <span>+ Custom Service</span>
+                <span>{t("+ Add Service", "+ Add Service")}</span>
               </Link>
             </div>
           </div>

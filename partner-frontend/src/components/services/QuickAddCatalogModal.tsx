@@ -1,10 +1,10 @@
 import {
   Check,
   Clock,
+  Layers,
   Plus,
   Search,
   Shirt,
-  Sparkles,
   X,
 } from "lucide-react";
 import { useMemo, useState, useEffect } from "react";
@@ -14,21 +14,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { usePartnerServices } from "../../context/PartnerServicesContext";
 import { useLanguage } from "../../lib/i18n";
 import { partnerRoutes } from "../../navigation/partner-routes";
-import type { ServiceCategoryId } from "../../data/partner-services-mock";
 import { fetchCategoryWiseMasterCatalog } from "@/api/partner/partner-services-api";
-
-type CatalogTemplate = {
-  id: string;
-  masterServiceId?: string;
-  name: string;
-  category: ServiceCategoryId;
-  categoryId?: string;
-  categoryName: string;
-  price: number;
-  unit: "kg" | "piece" | "pair" | "fixed";
-  estimatedHours: number;
-  description: string;
-};
+import {
+  findMatchingPartnerService,
+  toCatalogTemplate,
+  type CatalogTemplate,
+} from "@/lib/catalog-helpers";
 
 // Strictly driven by live Admin Master Catalog API (zero hardcoded templates)
 export const STANDARD_CATALOG: CatalogTemplate[] = [];
@@ -55,49 +46,9 @@ export function QuickAddCatalogModal({
     fetchCategoryWiseMasterCatalog()
       .then(({ services: items }) => {
         if (!alive) return;
-        const dynamicTemplates: CatalogTemplate[] = items.map((it) => {
-          const rawCat = String(it.category || it.categoryTitle || "").toLowerCase();
-          let category: ServiceCategoryId = "wash";
-          if (
-            [
-              "wash",
-              "dry-clean",
-              "iron",
-              "premium",
-              "shoe-care",
-              "curtain-care",
-              "blanket-care",
-              "carpet-care",
-              "leather-care",
-              "home-care",
-            ].includes(rawCat)
-          ) {
-            category = rawCat as ServiceCategoryId;
-          } else if (rawCat.includes("iron") && !rawCat.includes("wash")) category = "iron";
-          else if (rawCat.includes("dry")) category = "dry-clean";
-          else if (rawCat.includes("shoe") || rawCat.includes("sneaker")) category = "shoe-care";
-          else if (rawCat.includes("curtain")) category = "curtain-care";
-          else if (rawCat.includes("blanket") || rawCat.includes("bedding") || rawCat.includes("home")) category = "home-care";
-          else if (rawCat.includes("carpet")) category = "carpet-care";
-          else if (rawCat.includes("bag") || rawCat.includes("leather")) category = "leather-care";
-          else if (rawCat.includes("ethnic") || rawCat.includes("bridal") || rawCat.includes("saree") || rawCat.includes("premium")) category = "premium";
-
-          return {
-            id: it.id,
-            masterServiceId: it.id,
-            name: it.name,
-            category,
-            ...(it.categoryId ? { categoryId: it.categoryId } : {}),
-            categoryName: it.categoryTitle || it.category || "Wash & Fold",
-            price: Number(it.price || 0),
-            unit: (it.unit as any) || "piece",
-            estimatedHours: it.defaultHours || 24,
-            description: it.desc || "Professional platform service standard.",
-          };
-        });
-
         const map = new Map<string, CatalogTemplate>();
-        for (const item of dynamicTemplates) {
+        for (const it of items) {
+          const item = toCatalogTemplate(it);
           const dedupKey = `${(item.categoryName || item.category).toLowerCase()}::${item.name.trim().toLowerCase()}`;
           map.set(dedupKey, item);
         }
@@ -111,14 +62,6 @@ export function QuickAddCatalogModal({
       alive = false;
     };
   }, []);
-
-  const existingPairs = useMemo(
-    () =>
-      new Set(
-        services.map((s) => `${String(s.category || "").trim().toLowerCase()}::${s.name.trim().toLowerCase()}`),
-      ),
-    [services],
-  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -153,7 +96,7 @@ export function QuickAddCatalogModal({
         unit: tpl.unit,
         estimatedHours: tpl.estimatedHours,
         minOrderValue: chosenPrice,
-        enabled: true,
+        enabled: false,
         imageLabel: null,
       } as any);
       toast.success(
@@ -179,12 +122,12 @@ export function QuickAddCatalogModal({
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
           <div className="flex items-center gap-2">
-            <span className="flex size-9 items-center justify-center rounded-2xl bg-amber-100 text-amber-900">
-              <Sparkles className="size-4" />
+            <span className="flex size-9 items-center justify-center rounded-xl bg-zinc-100 text-zinc-800 border border-zinc-200">
+              <Layers className="size-4" />
             </span>
             <div>
               <h2 className="text-base font-black text-zinc-900">
-                {t("Add Service to Rate Card", "Add Service to Rate Card")}
+                {t("Admin Master Catalog", "Admin Master Catalog")}
               </h2>
               <p className="text-[11px] font-medium text-zinc-500">
                 {t(
@@ -252,9 +195,11 @@ export function QuickAddCatalogModal({
             </p>
           ) : (
             filtered.map((tpl) => {
-              const pairKey = `${String(tpl.category || "").toLowerCase()}::${tpl.name.trim().toLowerCase()}`;
-              const catNameKey = `${String(tpl.categoryName || "").toLowerCase()}::${tpl.name.trim().toLowerCase()}`;
-              const alreadyAdded = existingPairs.has(pairKey) || existingPairs.has(catNameKey);
+              const existingMatch = findMatchingPartnerService(tpl, services);
+              const isPending = Boolean(
+                existingMatch && (existingMatch.pendingApproval || existingMatch.approvalStatus === "pending")
+              );
+              const isRejected = existingMatch?.approvalStatus === "rejected";
               const isAdding = addingId === tpl.id;
               const priceDraft = customPrices[tpl.id] ?? (tpl.price > 0 ? String(tpl.price) : "");
 
@@ -286,9 +231,25 @@ export function QuickAddCatalogModal({
                   </div>
 
                   <div className="shrink-0 flex items-center gap-2">
-                    {alreadyAdded ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                        <Check className="size-3" /> {t("Added", "Added")}
+                    {existingMatch ? (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold border ${
+                          isPending
+                            ? "bg-amber-50 text-amber-800 border-amber-300"
+                            : isRejected
+                              ? "bg-rose-50 text-rose-700 border-rose-300"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        }`}
+                      >
+                        {isPending ? (
+                          t("Pending Approval", "Pending Approval")
+                        ) : isRejected ? (
+                          t("Rejected", "Rejected")
+                        ) : (
+                          <>
+                            <Check className="size-3" /> {t("Live", "Live")}
+                          </>
+                        )}
                       </span>
                     ) : (
                       <>

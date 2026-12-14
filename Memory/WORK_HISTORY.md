@@ -1,5 +1,21 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 172)
+
+### Partner Services — Admin Master Catalog Selection inside Add Service (Admin-Approved Flow)
+
+1. **Shared Admin Catalog Mapping ([catalog-helpers.ts](partner-frontend/src/lib/catalog-helpers.ts)):**
+   - Added `mapMasterCategoryToUi`, `normalizeCatalogUnit`, `toCatalogTemplate`, and `findMatchingPartnerService` so both [AddServiceScreen.tsx](partner-frontend/src/screens/AddServiceScreen.tsx) and [QuickAddCatalogModal.tsx](partner-frontend/src/components/services/QuickAddCatalogModal.tsx) share one category/unit adapter and match partner rate-card entries per `(category, name)`.
+2. **Add Service Screen Upgrade ([AddServiceScreen.tsx](partner-frontend/src/screens/AddServiceScreen.tsx)):**
+   - Added a two-tab flow: **`Admin Catalog`** (live category-wise catalog from `/api/partner/catalog`, category pills + search, inline store `₹` rate entry, 1-tap `Add for Approval`, `Live / Pending Approval / Rejected` status indicators, and `Edit details` prefill into `Custom Service`) alongside **`Custom Service`**.
+   - Services added from either tab link `categoryId`/`masterServiceId` where applicable and enter `approvalStatus: "pending"` (`enabled: false`) via `POST /api/partner/services` until approved by Admin.
+3. **Manage Services Catalog Access ([ManageServicesScreen.tsx](partner-frontend/src/screens/ManageServicesScreen.tsx)):**
+   - Restored **`From Catalog`** / **`From Admin Catalog`** button alongside **`+ Add Service`** on both Mobile and Desktop layouts.
+4. **Verification:**
+   - `npx tsc --noEmit` (`0` errors) and `npm run build:partner` (`2162` modules, `exit 0`) passed.
+
+---
+
 ## Session: December 14, 2026 (Part 171)
 
 ### Partner Analytics Upgrade — Remove Payment Mix & Daily Settlement Ledger, Add Multi-Dataset Graphs
