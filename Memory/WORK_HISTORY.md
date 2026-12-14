@@ -1,5 +1,25 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 180)
+
+### Customer Checkout — Zomato & Storefront-Synced Redesign (`c46ab72e`)
+
+1. **Storefront Continuity & Fixed Return Routing ([checkout.tsx](customer-frontend/src/routes/checkout.tsx)):**
+   - Replaced the generic `"Checkout"` top header with a Store-aware sticky header displaying the active Partner Store thumbnail (`cart.store?.image` falling back to `store-1.jpg`), partner hub name (`activePartnerName`), and live pickup ETA (`Pickup in 45–60 mins` or `15-min priority pickup selected`), clickable directly back to `/partner/$partnerId`.
+   - Fixed `"+ Add more items"` in `CheckoutBasketReview` and AOV progress bar so customers navigate back to the active `/partner/$partnerId` storefront instead of `/home` (falling back to `/home` only if `partnerId` is absent).
+
+2. **Unified Zomato Card System & Layout Refinements (`customer-frontend/src/components/checkout/*`):**
+   - Updated [CheckoutAovProgressBar.tsx](customer-frontend/src/components/checkout/CheckoutAovProgressBar.tsx) to an emerald milestone banner placed right below the header with a `#059669` progress bar.
+   - Streamlined [CheckoutAddressCard.tsx](customer-frontend/src/components/checkout/CheckoutAddressCard.tsx) into `rounded-[20px]` zinc hairline cards with a compact single-line contact row (`Name · +91 Phone`) saving ~48px above the fold.
+   - Kept only the single opt-in `15-Min Express Pickup (+₹49)` card in [CheckoutSlotPicker.tsx](customer-frontend/src/components/checkout/CheckoutSlotPicker.tsx) (honoring user rule: no `"Standard"` pill).
+   - Synced [CheckoutBasketReview.tsx](customer-frontend/src/components/checkout/CheckoutBasketReview.tsx) steppers (`border-[#059669] bg-emerald-50 text-[#047857]`), [CheckoutCouponsSection.tsx](customer-frontend/src/components/checkout/CheckoutCouponsSection.tsx) (`Apply Coupon` + `QuickPress+ Pass` unified card), [CheckoutBillBreakdown.tsx](customer-frontend/src/components/checkout/CheckoutBillBreakdown.tsx), and [CheckoutStickyBottomBar.tsx](customer-frontend/src/components/checkout/CheckoutStickyBottomBar.tsx) (`#059669` CTA preserving 1st-order vs remembered online payment rules).
+
+3. **Verification:**
+   - Approved interactive HTML preview (`customer_checkout_zomato_preview.html`).
+   - Passed `cd customer-frontend && npx tsc --noEmit && npm run build` (`2176` modules transformed, built in `2.46s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 179)
 
 ### Customer Partner Profile Storefront — Zomato-Style Redesign (`partner.$partnerId.tsx`)
