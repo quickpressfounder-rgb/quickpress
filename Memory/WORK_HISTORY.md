@@ -1,5 +1,20 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 181)
+
+### Customer Checkout — Direct Redirect to Live Order Tracking (`0adc2b22`)
+
+1. **Direct Order Tracking Navigation ([checkout.tsx](customer-frontend/src/routes/checkout.tsx)):**
+   - Replaced both post-order `/order-success/$orderId` navigations (`handlePaymentSuccess` for online/wallet/free-promo payments and `handleSelectCod` for COD orders) with direct navigation to `/track/$orderId` using `replace: true`.
+
+2. **Removed Order Success Confirmation Screen ([order-success.$orderId.tsx](customer-frontend/src/routes/order-success.$orderId.tsx)):**
+   - Removed the static `"Order confirmed"` intermediate page UI (`-577` lines) and replaced `/order-success/$orderId` with a `beforeLoad` `throw redirect({ to: "/track/$orderId", params: { orderId: params.orderId }, replace: true })` so any legacy bookmark or link automatically opens `/track/$orderId`.
+
+3. **Verification:**
+   - Passed `cd customer-frontend && npx tsc --noEmit && npm run build` (`2176` modules transformed, built in `2.47s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 180)
 
 ### Customer Checkout — Zomato & Storefront-Synced Redesign (`c46ab72e`)
