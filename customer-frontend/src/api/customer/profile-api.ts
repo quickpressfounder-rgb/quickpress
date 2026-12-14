@@ -140,7 +140,7 @@ const DEFAULT_GUEST_PROFILE: ProfileData = {
     transactions: [],
   },
   membership: EMPTY_MEMBERSHIP,
-  appVersion: "1.0.6",
+  appVersion: "1.0.7",
 };
 
 function composeProfile(input: {
@@ -229,7 +229,7 @@ function composeProfile(input: {
         })),
       },
       membership,
-      appVersion: input.meta?.appVersion || "1.0.6",
+      appVersion: input.meta?.appVersion || "1.0.7",
     };
   }
 

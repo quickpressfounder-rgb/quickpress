@@ -1,5 +1,23 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 169)
+
+### Customer App v1.0.7 (`versionCode 7`) Signed APK & AAB Release (Post-Catalog Upgrade)
+
+1. **Version Bump & Metadata Sync (`customer-frontend`):**
+   - [package.json](customer-frontend/package.json): Bumped `"version"` from `"1.0.6"` to `"1.0.7"`.
+   - [build.gradle](customer-frontend/android/app/build.gradle): Bumped `versionCode` `6 -> 7` and `versionName` `"1.0.6" -> "1.0.7"` (`applicationId "com.quickpress.customer"`).
+   - [profile-api.ts](customer-frontend/src/api/customer/profile-api.ts): Updated fallback `appVersion` strings to `"1.0.7"`.
+2. **Build, Signing & Production Upload Verification (including commit `2f6931f8` catalog & partner-pricing updates):**
+   - `npx tsc --noEmit` in `customer-frontend` exited with code `0`.
+   - Executed `python3 build_all_apks.py customer` (`2176` modules transformed with Vite/Nitro, generated `.output/public/index.html`, synced Capacitor Android & iOS assets, and built signed release APK & AAB).
+   - Verified with Android SDK `build-tools/35.0.0`:
+     - `aapt dump badging apks/QuickPress-Customer.apk`: `package: name='com.quickpress.customer' versionCode='7' versionName='1.0.7'`.
+     - `apksigner verify --verbose apks/QuickPress-Customer.apk`: `Verifies` (APK Signature Scheme v2 & v3, `Number of signers: 1`).
+   - Built `apks/QuickPress-Customer.apk` (`19,612,761` bytes) & `apks/QuickPress-Customer.aab` (`19,169,563` bytes), uploaded APK to EC2 `/var/www/quickpress/website/apks/QuickPress-Customer.apk` (`19,612,761` bytes), and verified fresh Cloudflare bypass URL via `curl -sI https://withquickpress.com/apks/QuickPress-Customer.apk?v=107` (`HTTP/2 200`, `content-length: 19612761`, `cf-cache-status: MISS`).
+
+---
+
 ## Session: December 14, 2026 (Part 168)
 
 ### Partner-Set Pricing Architecture, Zero ₹0 Leak Guard & 8-Category / 35-Product Catalog
