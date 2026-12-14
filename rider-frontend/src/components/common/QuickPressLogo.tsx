@@ -15,24 +15,24 @@ export const QuickPressLogo: React.FC<QuickPressLogoProps> = ({
 }) => {
   const imageHeights = {
     sm: "h-7",
-    md: "h-10",
-    lg: "h-14",
-    xl: "h-18",
+    md: "h-9",
+    lg: "h-12",
+    xl: "h-14",
   };
 
   const subtitleSizes = {
-    sm: "text-[9px] tracking-widest mt-0.5",
-    md: "text-[11px] tracking-widest mt-0.5",
-    lg: "text-xs tracking-widest mt-1",
-    xl: "text-sm tracking-widest mt-1.5",
+    sm: "text-[9px] tracking-widest mt-1",
+    md: "text-[11px] tracking-widest mt-1",
+    lg: "text-xs tracking-widest mt-1.5",
+    xl: "text-sm tracking-widest mt-2",
   };
 
   return (
     <div className={`flex flex-col items-center select-none ${className}`}>
-      {/* Official QuickPress Logo Image (Black Quick + Green Press) */}
+      {/* Official CAPTAIN Badge Logo */}
       <img
-        src="/quickpress-brand-logo-transparent.png"
-        alt="QuickPress"
+        src="/quickpress-captain-hd-logo.png"
+        alt="QuickPress Captain"
         className={`${imageHeights[size]} w-auto object-contain pointer-events-none bg-transparent`}
       />
 

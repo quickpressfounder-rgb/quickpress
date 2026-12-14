@@ -1,5 +1,24 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 175)
+
+### QuickPress Rider (Captain) App — Standalone `CAPTAIN` Badge Logo & Icon Redesign
+
+1. **CAPTAIN-Only Brand Assets (`rider-frontend/public/`, `rider-frontend/src/assets/`):**
+   - Removed the `QuickPress` wordmark and green side lines cleanly, leaving the bold signature yellow `CAPTAIN` pill badge (`1178x263` transparent HD master) as the standalone brand logo in `quickpress-captain-hd-logo.png`, `quickpress-captain-logo-cropped.png`, `quickpress-captain-logo.png`, `bubble_captain_logo.png`, `app-icon.png`, `icon.png`, `apple-touch-icon.png`, `favicon.png`, and `favicon.ico`.
+
+2. **Android Launcher Icons, Floating Bubble & Splash Screens (`rider-frontend/android/app/src/main/res/`):**
+   - Updated [ic_launcher_background.xml](rider-frontend/android/app/src/main/res/values/ic_launcher_background.xml) from `#011239` to `#FFFFFF`.
+   - Regenerated `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/{ic_launcher,ic_launcher_round,ic_launcher_foreground}.png` (`60%` safe-zone width) and [bubble_captain_logo.png](rider-frontend/android/app/src/main/res/drawable/bubble_captain_logo.png).
+   - Regenerated all `drawable*/splash.png` (`port-*`, `land-*`, `drawable/splash.png`) with `#FFFFFF` background and enlarged `CAPTAIN` badge centered.
+
+3. **Auth Logo & Document Head ([QuickPressLogo.tsx](rider-frontend/src/components/common/QuickPressLogo.tsx), [__root.tsx](rider-frontend/src/routes/__root.tsx)):**
+   - Switched [QuickPressLogo.tsx](rider-frontend/src/components/common/QuickPressLogo.tsx) from `/quickpress-brand-logo-transparent.png` to `/quickpress-captain-hd-logo.png` so Rider Login/OTP screens display the `CAPTAIN` badge without `QuickPress` text.
+   - Added `/favicon.png` and `/apple-touch-icon.png` link tags in [__root.tsx](rider-frontend/src/routes/__root.tsx).
+   - Verified with `npm run build:rider` (`2153` client modules), SSR `index.html` generation, Capacitor `assets/public` sync, and Android `./gradlew processReleaseResources` (`BUILD SUCCESSFUL in 32s`).
+
+---
+
 ## Session: December 14, 2026 (Part 174)
 
 ### QuickPress Partner App — White-on-Blue Brand Logo & Icon Redesign (`#0055FF`)
