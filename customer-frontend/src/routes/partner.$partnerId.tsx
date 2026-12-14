@@ -1346,6 +1346,7 @@ function PartnerDetailScreen() {
                         {
                           id: svc.id,
                           name: svc.name,
+                          categoryName: getCategoryLabel(svc),
                           price: svc.startingPrice,
                           unit: svc.unit,
                           image: resolveCategoryServiceImage(svc.name, svc.image, getCategoryLabel(svc)),

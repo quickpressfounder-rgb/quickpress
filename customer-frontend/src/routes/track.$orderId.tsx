@@ -52,6 +52,14 @@ import { CustomerDefectConsentCard } from "@/components/orders/CustomerDefectCon
 import { fetchOrderDefects } from "@/api/customer/defect-api";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 import { formatOrderTime } from "@/shared/utils/order-mappers";
+import { ScratchCard } from "@/components/rewards/ScratchCard";
+import { RedeemPointsModal } from "@/components/rewards/RedeemPointsModal";
+import {
+  fetchLoyaltyDashboard,
+  fetchOrderScratchCard,
+  scratchLoyaltyCard,
+  type LoyaltyScratchCard,
+} from "@/api/customer/loyalty-api";
 
 export const Route = createFileRoute("/track/$orderId")({
   head: () => ({
@@ -267,6 +275,53 @@ function TrackOrderScreen() {
   } | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [orderCard, setOrderCard] = useState<LoyaltyScratchCard | null>(null);
+  const [pointsPerRupee, setPointsPerRupee] = useState(10);
+  const [availablePoints, setAvailablePoints] = useState(0);
+  const [isRedeemOpen, setIsRedeemOpen] = useState(false);
+
+  // Load post-order scratch card & loyalty balance
+  useEffect(() => {
+    let alive = true;
+    void fetchOrderScratchCard(orderId)
+      .then((res) => {
+        if (!alive) return;
+        if (res.card) setOrderCard(res.card);
+        if (res.pointsPerRupee) setPointsPerRupee(res.pointsPerRupee);
+      })
+      .catch(() => {});
+    void fetchLoyaltyDashboard()
+      .then((dash) => {
+        if (!alive) return;
+        setAvailablePoints(dash.pointsBalance || 0);
+        if (dash.pointsPerRupee) setPointsPerRupee(dash.pointsPerRupee);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [orderId]);
+
+  const handleScratchOrderCard = async () => {
+    if (!orderCard) return;
+    try {
+      const res = await scratchLoyaltyCard(orderCard.id);
+      if (res.ok) {
+        setOrderCard(res.card);
+        setAvailablePoints(res.totalPointsBalance);
+        toast.success(
+          `Won ${res.pointsAwarded} Loyalty Points (₹${res.worthRupees.toFixed(2)})`,
+          {
+            description: res.unlockedForRedemption
+              ? "Ready to convert into real Wallet Cash."
+              : "Unlocks for Wallet Cash conversion once your order is delivered.",
+          },
+        );
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Could not reveal scratch card.");
+    }
+  };
 
   // Capture real-time customer GPS location for live map if address coordinates are missing
   useEffect(() => {
@@ -1276,6 +1331,33 @@ function TrackOrderScreen() {
 
 
 
+            {/* Post-Order Loyalty Scratch Card */}
+            {orderCard && !cancelled ? (
+              <section className="mt-6">
+                <div className="flex items-center justify-between gap-2">
+                  <SectionHeading title="Order reward" />
+                  {availablePoints > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsRedeemOpen(true)}
+                      className="text-xs font-bold text-[#059669] hover:underline cursor-pointer"
+                    >
+                      Convert {availablePoints} pts
+                    </button>
+                  )}
+                </div>
+                <div className="mt-3">
+                  <ScratchCard
+                    reward={orderCard.reward}
+                    caption={orderCard.caption}
+                    isScratched={orderCard.scratched}
+                    unlockedForRedemption={orderCard.unlockedForRedemption}
+                    onRevealed={handleScratchOrderCard}
+                  />
+                </div>
+              </section>
+            ) : null}
+
             {/* Pickup & Delivery Schedule */}
             {detail?.pickup || detail?.delivery ? (
               <section className="mt-6">
@@ -1457,6 +1539,16 @@ function TrackOrderScreen() {
           </div>
         </div>
       ) : null}
+      {/* Loyalty Points to Wallet Cash Converter Modal */}
+      <RedeemPointsModal
+        isOpen={isRedeemOpen}
+        onClose={() => setIsRedeemOpen(false)}
+        currentPoints={availablePoints}
+        pointsPerRupee={pointsPerRupee}
+        onRedeemSuccess={(_redeemed, _credited, remainingPoints) => {
+          setAvailablePoints(remainingPoints);
+        }}
+      />
     </main>
   );
 }
