@@ -1,5 +1,23 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 187)
+
+### Unified Design Rollout: KYC & Documents Vault, Help & Support, Privacy Policy & Legal Hub (`f49b0471`)
+
+1. **KYC & Documents Modal Redesign ([PartnerProfileScreen.tsx](partner-frontend/src/screens/PartnerProfileScreen.tsx)):**
+   - Restyled `showDocumentsModal` / `showApprovalsModal` with the `#F6F7F9` canvas, white `rounded-[20px]` vault cards, monochrome + `#0055FF` brand accent system, dynamic `#0055FF`/`#059669` readiness progress ring, `#0055FF` segmented tab switcher (`Documents`, `Upload & Edit`, `Approvals`), horizontal category filter pills, Before → After Change Diff summary, and unified modal controls.
+
+2. **Help & Support Screen Redesign ([PartnerHelpScreen.tsx](partner-frontend/src/screens/PartnerHelpScreen.tsx)):**
+   - Redesigned `PartnerHelpScreen` with the sticky `#F6F7F9` back header (`PartnerRoutes.profile`), `24/7 Live` indicator, primary `#0055FF` `New Ticket` CTA, 3-tile contact bar (`Call 24/7`, `WhatsApp`, `Email Desk`), `#0055FF` segmented tabs (`Order Issues`, `Guides`, `Tickets`, `FAQs`), horizontal order pill selector + highlighted order strip, quick issue pathway disclosure list (`ORDER_HELP_TOPICS`), 2×2 operations guides, clean ticket audit list, searchable FAQ card, and unified `Raise Support Ticket` modal.
+
+3. **Privacy Policy & Legal Document Viewer Redesign ([legal.$docSlug.tsx](partner-frontend/src/routes/legal.$docSlug.tsx)):**
+   - Updated `PartnerLegalDocScreen` from legacy emerald chrome to the unified `#F6F7F9` + white `rounded-[22px]` + `#0055FF` brand aesthetic with top `Share` / `Print` / `withquickpress.com` actions, mobile horizontal policy pills + desktop sidebar navigation, clean `Executive Summary` card, and `Statutory Compliance` panel.
+
+4. **Verification:**
+   - Passed `cd partner-frontend && npx tsc --noEmit && npm run build` (`✓ 2162 modules transformed`, built in `3.83s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 186)
 
 ### Partner Unified All-In-One Store & App Profile Redesign (`00ebd3b9`)
