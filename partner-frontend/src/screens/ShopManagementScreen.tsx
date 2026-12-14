@@ -19,6 +19,14 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import {
+  fetchOperationsConfig,
+  updateOperationsConfig,
+} from "@/api/partner/partner-operations-api";
+import {
+  fetchBusinessSettings,
+  updateBusinessSettings,
+} from "@/api/partner/partner-profile-api";
 import { Toaster } from "@/shared/ui/sonner";
 import { PullToRefresh } from "../components/dashboard/PullToRefresh";
 import { PartnerLayout } from "../components/layout/PartnerLayout";
@@ -30,18 +38,44 @@ import {
   WEEKLY_OFF_OPTIONS,
   formatTimeLabel,
   shopStatusMeta,
+  type ShopStatusId,
 } from "../data/partner-shop-mock";
 import { compressImage } from "../lib/image-compression";
-import { partnerRoutes } from "../navigation/partner-routes";
 import { useLanguage } from "../lib/i18n";
+import { partnerRoutes } from "../navigation/partner-routes";
 
 type StoreSectionTab = "overview" | "hours" | "coverage" | "photos" | "preview";
 
-function formatCompactRevenue(amount: number): string {
-  if (!amount) return "₹0";
-  if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;
-  if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}K`;
-  return `₹${Math.round(amount).toLocaleString("en-IN")}`;
+function BrandToggle({
+  checked,
+  disabled,
+  label,
+  onToggle,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onToggle}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-60 ${
+        checked ? "bg-[#0055FF]" : "bg-zinc-300"
+      }`}
+    >
+      <span
+        className={`inline-block size-5 transform rounded-full bg-white shadow-xs transition-transform ${
+          checked ? "translate-x-5.5" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  );
 }
 
 function ShopManagementContent() {
@@ -69,7 +103,7 @@ function ShopManagementContent() {
   } = usePartnerShop();
 
   const [activeTab, setActiveTab] = useState<StoreSectionTab>("overview");
-  const [inlineEditOpen, setInlineEditOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
 
@@ -83,23 +117,36 @@ function ShopManagementContent() {
   const logoInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
-  // Editable Profile Draft State
+  // Status update lock
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  // Editable Profile Modal Draft State
   const [profileDraft, setProfileDraft] = useState({
     name: "",
-    category: "",
+    category: "Laundry & Dry Clean",
     contactNumber: "",
     email: "",
+    gstNumber: "",
+    address: "",
     description: "",
   });
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Editable Hours Draft State
+  // Editable Hours + Operations Draft State
   const [hoursDraft, setHoursDraft] = useState({
     openingTime: "08:00",
     closingTime: "21:00",
     weeklyOff: "None",
   });
+  const [opsDraft, setOpsDraft] = useState({
+    slotCapacity: 25,
+    rushHour: false,
+    autoAccept: true,
+    soundAlerts: true,
+    autoScheduleEnabled: true,
+  });
   const [savingHours, setSavingHours] = useState(false);
+  const [savingOpsKey, setSavingOpsKey] = useState<string | null>(null);
 
   // Editable Coverage Draft State
   const [coverageDraft, setCoverageDraft] = useState({
@@ -118,6 +165,8 @@ function ShopManagementContent() {
       category: profile.category || "Laundry & Dry Clean",
       contactNumber: profile.contactNumber || "",
       email: profile.email || "",
+      gstNumber: profile.gstNumber || "",
+      address: profile.address || "",
       description: profile.description || "",
     });
   }, [profile]);
@@ -140,25 +189,73 @@ function ShopManagementContent() {
     });
   }, [area, profile.city, profile.area]);
 
+  // Load real operational toggles & slot capacity from backend
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([fetchOperationsConfig(), fetchBusinessSettings()]).then(
+      ([opsRes, settingsRes]) => {
+        if (!active) return;
+        const ops = opsRes.status === "fulfilled" ? opsRes.value : null;
+        const cfg = settingsRes.status === "fulfilled" ? settingsRes.value : null;
+        setOpsDraft({
+          slotCapacity: ops?.slotCapacity ?? 25,
+          rushHour: ops?.rushHour ?? false,
+          autoAccept: ops?.autoAccept ?? cfg?.acceptingNewOrders ?? true,
+          soundAlerts: ops?.soundAlerts ?? true,
+          autoScheduleEnabled: cfg?.autoScheduleEnabled ?? true,
+        });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const rawBanner = profile.banner || profile.bannerUrl || profile.cover;
   const bannerImg =
-    rawBanner && !bannerError && (rawBanner.startsWith("http") || rawBanner.startsWith("data:") || rawBanner.startsWith("/assets"))
+    rawBanner &&
+    !bannerError &&
+    (rawBanner.startsWith("http") || rawBanner.startsWith("data:") || rawBanner.startsWith("/assets"))
       ? rawBanner
       : null;
 
   const rawLogo = profile.logo || profile.logoUrl || profile.image;
   const logoImg =
-    rawLogo && !logoError && (rawLogo.startsWith("http") || rawLogo.startsWith("data:") || rawLogo.startsWith("/assets"))
+    rawLogo &&
+    !logoError &&
+    (rawLogo.startsWith("http") || rawLogo.startsWith("data:") || rawLogo.startsWith("/assets"))
       ? rawLogo
       : null;
 
   const statusInfo = shopStatusMeta(status);
+  const isClosedStatus =
+    status === "offline" || status === "temporarily_closed" || status === "vacation";
+  const activeAvailabilityKey: "online" | "busy" | "closed" = isClosedStatus
+    ? "closed"
+    : status === "busy"
+      ? "busy"
+      : "online";
+
+  const headerSubtitle =
+    activeAvailabilityKey === "online"
+      ? t("Online · Accepting Orders", "Online · Accepting Orders")
+      : activeAvailabilityKey === "busy"
+        ? t("Rush Mode · +30m SLA", "Rush Mode · +30m SLA")
+        : t("Temporarily Paused", "Temporarily Paused");
+
   const statusPillClass =
-    statusInfo.tone === "green"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-      : statusInfo.tone === "amber"
-      ? "border-amber-200 bg-amber-50 text-amber-800"
-      : "border-zinc-200 bg-zinc-100 text-zinc-600";
+    activeAvailabilityKey === "online"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+      : activeAvailabilityKey === "busy"
+        ? "border-amber-200 bg-amber-50 text-amber-700"
+        : "border-zinc-200 bg-zinc-100 text-zinc-600";
+
+  const statusPillText =
+    activeAvailabilityKey === "online"
+      ? t("Open", "Open")
+      : activeAvailabilityKey === "busy"
+        ? t("Busy", "Busy")
+        : t("Closed", "Closed");
 
   const handleBannerSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -170,7 +267,9 @@ function ShopManagementContent() {
       await uploadBanner(dataUrl);
       toast.success(t("Store cover banner updated!", "Store cover banner updated!"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("Failed to upload banner", "Failed to upload banner"));
+      toast.error(
+        err instanceof Error ? err.message : t("Failed to upload banner", "Failed to upload banner"),
+      );
     } finally {
       setUploadingBanner(false);
       if (bannerInputRef.current) bannerInputRef.current.value = "";
@@ -185,9 +284,11 @@ function ShopManagementContent() {
     try {
       const dataUrl = await compressImage(file, { maxWidth: 600, maxHeight: 600, quality: 0.85 });
       await uploadLogo(dataUrl);
-      toast.success(t("Store logo updated!", "Store logo updated!"));
+      toast.success(t("Store photo updated!", "Store photo updated!"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("Failed to upload logo", "Failed to upload logo"));
+      toast.error(
+        err instanceof Error ? err.message : t("Failed to upload photo", "Failed to upload photo"),
+      );
     } finally {
       setUploadingLogo(false);
       if (logoInputRef.current) logoInputRef.current.value = "";
@@ -214,6 +315,26 @@ function ShopManagementContent() {
     }
   };
 
+  const handleStatusSwitch = async (target: "online" | "busy" | "closed") => {
+    if (updatingStatus || activeAvailabilityKey === target) return;
+    const nextStatus: ShopStatusId = target === "closed" ? "temporarily_closed" : target;
+    setUpdatingStatus(true);
+    try {
+      await setStatus(nextStatus);
+      toast.success(
+        target === "online"
+          ? t("Store is Open & accepting orders", "Store is Open & accepting orders")
+          : target === "busy"
+            ? t("Rush mode active · +30m SLA", "Rush mode active · +30m SLA")
+            : t("Store marked Closed temporarily", "Store marked Closed temporarily"),
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update live store status");
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (profileDraft.name.trim().length < 2) {
@@ -227,12 +348,18 @@ function ShopManagementContent() {
         category: profileDraft.category,
         contactNumber: profileDraft.contactNumber.trim(),
         email: profileDraft.email.trim(),
+        gstNumber: profileDraft.gstNumber.trim().toUpperCase(),
+        address: profileDraft.address.trim(),
         description: profileDraft.description.trim(),
       });
-      setInlineEditOpen(false);
+      setEditModalOpen(false);
       setSuccess(t("Store profile saved", "Store profile saved"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("Failed to update store profile", "Failed to update store profile"));
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : t("Failed to update store profile", "Failed to update store profile"),
+      );
     } finally {
       setSavingProfile(false);
     }
@@ -242,12 +369,47 @@ function ShopManagementContent() {
     e.preventDefault();
     setSavingHours(true);
     try {
-      await updateHours(hoursDraft);
-      setSuccess("Store timings saved");
+      await Promise.all([
+        updateHours(hoursDraft),
+        updateOperationsConfig({
+          openingTime: hoursDraft.openingTime,
+          closingTime: hoursDraft.closingTime,
+          weeklyOff: hoursDraft.weeklyOff,
+          slotCapacity: opsDraft.slotCapacity,
+        }),
+      ]);
+      setSuccess(t("Schedule & slot capacity saved", "Schedule & slot capacity saved"));
     } catch {
-      toast.error("Failed to save store timings");
+      toast.error(t("Failed to save store schedule", "Failed to save store schedule"));
     } finally {
       setSavingHours(false);
+    }
+  };
+
+  const handleToggleOperation = async (
+    key: "autoScheduleEnabled" | "rushHour" | "autoAccept" | "soundAlerts",
+  ) => {
+    if (savingOpsKey) return;
+    const nextValue = !opsDraft[key];
+    setOpsDraft((prev) => ({ ...prev, [key]: nextValue }));
+    setSavingOpsKey(key);
+    try {
+      if (key === "autoScheduleEnabled") {
+        await updateBusinessSettings({ autoScheduleEnabled: nextValue });
+      } else if (key === "autoAccept") {
+        await Promise.all([
+          updateOperationsConfig({ autoAccept: nextValue }),
+          updateBusinessSettings({ autoAcceptOrders: nextValue }),
+        ]);
+      } else {
+        await updateOperationsConfig({ [key]: nextValue });
+      }
+      toast.success(t("Store setting updated", "Store setting updated"));
+    } catch {
+      setOpsDraft((prev) => ({ ...prev, [key]: !nextValue }));
+      toast.error(t("Failed to update setting", "Failed to update setting"));
+    } finally {
+      setSavingOpsKey(null);
     }
   };
 
@@ -267,10 +429,13 @@ function ShopManagementContent() {
           city: coverageDraft.city.trim(),
           area: coverageDraft.area.trim(),
         }),
+        updateOperationsConfig({
+          pickupRadiusKm: coverageDraft.pickupRadiusKm,
+        }),
       ]);
-      setSuccess("Coverage area & PINs saved");
+      setSuccess(t("Coverage area & PINs saved", "Coverage area & PINs saved"));
     } catch {
-      toast.error("Failed to save coverage settings");
+      toast.error(t("Failed to save coverage settings", "Failed to save coverage settings"));
     } finally {
       setSavingCoverage(false);
     }
@@ -279,7 +444,7 @@ function ShopManagementContent() {
   const handleAddPin = () => {
     const clean = newPin.trim();
     if (!/^\d{6}$/.test(clean)) {
-      toast.error("Enter a valid 6-digit pincode");
+      toast.error(t("Enter a valid 6-digit pincode", "Enter a valid 6-digit pincode"));
       return;
     }
     if (coverageDraft.servicePincodes.includes(clean)) {
@@ -293,20 +458,28 @@ function ShopManagementContent() {
     setNewPin("");
   };
 
+  const tabs: Array<{ id: StoreSectionTab; label: string }> = [
+    { id: "overview", label: t("Overview", "Overview") },
+    { id: "hours", label: t("Timings", "Timings") },
+    { id: "coverage", label: t("Zone & PINs", "Zone & PINs") },
+    { id: "photos", label: `${t("Photos", "Photos")} (${gallery.length})` },
+    { id: "preview", label: t("Customer View", "Customer View") },
+  ];
+
   return (
     <PartnerLayout
       activeTab="profile"
-      title="Store Profile"
-      subtitle={`${statusInfo.label} · ${profile.category || "Laundry & Dry Clean"}`}
+      title={t("Outlet Studio", "Outlet Studio")}
+      subtitle={headerSubtitle}
     >
       {/* Hidden File Inputs */}
       <input ref={bannerInputRef} type="file" accept="image/*" className="hidden" onChange={handleBannerSelect} />
       <input ref={logoInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoSelect} />
       <input ref={galleryInputRef} type="file" accept="image/*" className="hidden" onChange={handleGalleryUpload} />
 
-      <div className="min-h-full bg-[#F8F9FA] pb-24 md:pb-12">
-        {/* Clean Minimalist Top Bar & Editorial Underline Tabs */}
-        <header className="sticky top-0 md:top-14 z-30 bg-white border-b border-zinc-200/80 app-header-safe">
+      <div className="min-h-full bg-[#F6F7F9] pb-24 md:pb-12">
+        {/* Sticky Command Header + Blue Pill Tab Switcher */}
+        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md app-header-safe">
           <div className="mx-auto max-w-4xl px-4 sm:px-6">
             <div className="flex h-14 items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -319,41 +492,46 @@ function ShopManagementContent() {
                       navigate({ to: partnerRoutes.profile });
                     }
                   }}
-                  className="flex size-8.5 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50 active:scale-95 transition-all cursor-pointer shrink-0"
+                  className="flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-zinc-900 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer shrink-0"
                   aria-label="Go back"
                 >
                   <ArrowLeft className="size-4" />
                 </button>
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-zinc-950 truncate">
-                  {t("Store Profile", "Store Profile")}
-                </h1>
+                <div className="min-w-0">
+                  <h1 className="text-[15px] sm:text-base font-extrabold tracking-tight text-zinc-950 truncate">
+                    {t("Outlet Studio", "Outlet Studio")}
+                  </h1>
+                  <p className="text-[11px] font-semibold text-zinc-500 truncate">{headerSubtitle}</p>
+                </div>
               </div>
+
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-extrabold shrink-0 ${statusPillClass}`}
+              >
+                <span className="text-[9px]">●</span>
+                {statusPillText}
+              </span>
             </div>
 
-            {/* Editorial Underline Horizontal Tab Slider */}
-            <nav className="flex flex-nowrap overflow-x-auto no-scrollbar gap-5 border-t border-zinc-100">
-              {(
-                [
-                  { id: "overview", label: t("Overview", "Overview") },
-                  { id: "hours", label: t("Timings & Status", "Timings & Status") },
-                  { id: "coverage", label: t("Coverage & PINs", "Coverage & PINs") },
-                  { id: "photos", label: `${t("Photos", "Photos")} (${gallery.length})` },
-                  { id: "preview", label: t("Customer View", "Customer View") },
-                ] as Array<{ id: StoreSectionTab; label: string }>
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`shrink-0 whitespace-nowrap py-2.5 px-0.5 text-[12.5px] border-b-2 transition-colors cursor-pointer ${
-                    activeTab === tab.id
-                      ? "border-zinc-950 text-zinc-950 font-bold"
-                      : "border-transparent text-zinc-500 hover:text-zinc-900 font-semibold"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+            {/* Pill Tab Strip */}
+            <nav className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 pt-0.5">
+              {tabs.map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[11.5px] font-bold transition-all cursor-pointer ${
+                      active
+                        ? "bg-[#0055FF] text-white shadow-[0_3px_10px_-2px_rgba(0,85,255,0.35)]"
+                        : "bg-[#F6F7F9] text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/60"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </nav>
           </div>
         </header>
@@ -364,15 +542,13 @@ function ShopManagementContent() {
             {isLoading ? (
               <ShopProfileSkeleton />
             ) : (
-              <div className="space-y-4">
-
-                {/* ==================== TAB 1: OVERVIEW ==================== */}
+              <div className="space-y-3.5">
+                {/* ==================== TAB 1: OVERVIEW (Clean Hero + Live Availability + Descriptionless List) ==================== */}
                 {activeTab === "overview" && (
-                  <div className="space-y-4">
-                    {/* Clean Integrated Hero Card */}
-                    <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-2xs">
-                      {/* Cover Strip */}
-                      <div className="relative h-32 sm:h-44 w-full bg-zinc-900">
+                  <div className="space-y-3.5">
+                    {/* Hero Banner + Overlapping Shop Photo Card */}
+                    <section className="overflow-hidden rounded-[22px] border border-zinc-200/90 bg-white shadow-[0_6px_20px_-8px_rgba(15,23,42,0.08)]">
+                      <div className="relative h-32 sm:h-40 w-full bg-zinc-900">
                         {bannerImg ? (
                           <img
                             src={bannerImg}
@@ -381,7 +557,7 @@ function ShopManagementContent() {
                             className="size-full object-cover"
                           />
                         ) : (
-                          <div className="size-full bg-gradient-to-br from-zinc-900 via-zinc-800 to-emerald-950" />
+                          <div className="size-full bg-gradient-to-br from-zinc-900 via-slate-800 to-[#0055FF]/70" />
                         )}
                         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/15" />
 
@@ -389,22 +565,21 @@ function ShopManagementContent() {
                           type="button"
                           onClick={() => bannerInputRef.current?.click()}
                           disabled={uploadingBanner}
-                          className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/45 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md hover:bg-black/65 transition-all cursor-pointer"
+                          className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold text-zinc-950 shadow-sm hover:bg-white active:scale-95 transition-all cursor-pointer disabled:opacity-60"
                         >
                           {uploadingBanner ? (
-                            <Loader2 className="size-3.5 animate-spin" />
+                            <Loader2 className="size-3.5 animate-spin text-[#0055FF]" />
                           ) : (
-                            <Camera className="size-3.5" />
+                            <Camera className="size-3.5 text-[#0055FF]" />
                           )}
-                          <span>{bannerImg ? "Edit Cover" : "Add Cover"}</span>
+                          <span>{bannerImg ? t("Change Banner", "Change Banner") : t("Upload Banner", "Upload Banner")}</span>
                         </button>
                       </div>
 
-                      {/* Profile Body */}
-                      <div className="px-4 pb-4 sm:px-6 sm:pb-6">
-                        <div className="relative -mt-8 mb-3 flex items-end justify-between gap-3">
+                      <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+                        <div className="relative z-10 -mt-7 flex items-end justify-between gap-3">
                           <div className="relative">
-                            <div className="flex size-16 sm:size-18 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-zinc-950 text-lg font-extrabold text-white shadow-md">
+                            <div className="flex size-15 sm:size-16 items-center justify-center overflow-hidden rounded-2xl border-[3px] border-white bg-zinc-950 text-base font-extrabold text-white shadow-md">
                               {logoImg ? (
                                 <img
                                   src={logoImg}
@@ -420,352 +595,292 @@ function ShopManagementContent() {
                               type="button"
                               onClick={() => logoInputRef.current?.click()}
                               disabled={uploadingLogo}
-                              aria-label="Edit store logo"
-                              className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-900 shadow-xs hover:bg-zinc-50 cursor-pointer"
+                              aria-label="Edit shop photo"
+                              className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full border-2 border-white bg-[#0055FF] text-white shadow-sm hover:bg-[#0044CC] cursor-pointer disabled:opacity-60"
                             >
                               {uploadingLogo ? (
                                 <Loader2 className="size-3 animate-spin" />
                               ) : (
-                                <Camera className="size-3" />
+                                <Pencil className="size-3" />
                               )}
                             </button>
                           </div>
 
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-bold ${
                               profile.verification === "verified"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-amber-50 text-amber-700"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border-amber-200 bg-amber-50 text-amber-700"
                             }`}
                           >
                             <BadgeCheck className="size-3.5" />
-                            {profile.verification === "verified" ? "Verified Partner" : "Pending Verification"}
+                            {profile.verification === "verified"
+                              ? t("Verified Store", "Verified Store")
+                              : t("Pending KYC", "Pending KYC")}
                           </span>
                         </div>
 
-                        <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-950">
-                          {profile.name || "Merchant Store"}
-                        </h2>
-                        <p className="mt-0.5 text-xs text-zinc-500">
-                          {profile.category || "Laundry & Dry Clean"}
-                          {profile.city ? ` · ${profile.city}` : ""}
-                          {profile.shopId ? ` · ID ${profile.shopId}` : ""}
-                        </p>
-
-                        {profile.description && (
-                          <p className="mt-3 border-t border-zinc-100 pt-3 text-xs leading-relaxed text-zinc-600">
-                            {profile.description}
+                        <div className="mt-2.5">
+                          <h2 className="text-[17px] sm:text-lg font-extrabold tracking-tight text-zinc-950">
+                            {profile.name || t("Merchant Store", "Merchant Store")}
+                          </h2>
+                          <p className="mt-0.5 text-[11.5px] font-medium text-zinc-500 tabular-nums">
+                            {profile.category || "Laundry & Dry Clean"}
+                            {profile.city ? ` · ${profile.city}` : ""}
+                            {profile.shopId ? ` · ID ${profile.shopId}` : ""}
                           </p>
-                        )}
+                        </div>
 
-                        {/* Expandable Inline Profile Editor */}
-                        {inlineEditOpen && (
-                          <form
-                            onSubmit={handleSaveProfile}
-                            className="mt-4 space-y-3.5 border-t border-zinc-100 pt-4 text-xs"
-                          >
-                            {/* Shop Cover Banner & Photo Editor */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border border-zinc-200/80 bg-[#F6F7F9] p-3">
-                              <div className="flex items-center justify-between gap-2.5">
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className="size-11 shrink-0 overflow-hidden rounded-xl border border-zinc-200 bg-white">
-                                    {bannerImg ? (
-                                      <img src={bannerImg} alt="Shop banner" className="size-full object-cover" />
-                                    ) : (
-                                      <div className="flex size-full items-center justify-center text-zinc-400">
-                                        <Store className="size-4" />
-                                      </div>
-                                    )}
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="font-bold text-zinc-950 truncate">Shop Cover Banner</p>
-                                    <p className="text-[10.5px] text-zinc-500 truncate">Shown on Customer App</p>
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  disabled={uploadingBanner}
-                                  onClick={() => bannerInputRef.current?.click()}
-                                  className="shrink-0 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
-                                >
-                                  {uploadingBanner ? "Saving..." : bannerImg ? "Change" : "Upload"}
-                                </button>
-                              </div>
-
-                              <div className="flex items-center justify-between gap-2.5">
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className="size-11 shrink-0 overflow-hidden rounded-xl border border-zinc-200 bg-white">
-                                    {logoImg ? (
-                                      <img src={logoImg} alt="Shop photo" className="size-full object-cover" />
-                                    ) : (
-                                      <div className="flex size-full items-center justify-center text-zinc-400">
-                                        <Camera className="size-4" />
-                                      </div>
-                                    )}
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="font-bold text-zinc-950 truncate">Shop Photo / Logo</p>
-                                    <p className="text-[10.5px] text-zinc-500 truncate">Square outlet avatar</p>
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  disabled={uploadingLogo}
-                                  onClick={() => logoInputRef.current?.click()}
-                                  className="shrink-0 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
-                                >
-                                  {uploadingLogo ? "Saving..." : logoImg ? "Change" : "Upload"}
-                                </button>
-                              </div>
+                        <div className="mt-3 grid grid-cols-3 border-t border-zinc-100 pt-3 text-center">
+                          <div>
+                            <div className="text-[14px] font-extrabold text-zinc-950 tabular-nums">
+                              {profile.rating.toFixed(1)} ★
                             </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              <div>
-                                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                                  Store Display Name *
-                                </label>
-                                <input
-                                  type="text"
-                                  required
-                                  value={profileDraft.name}
-                                  onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
-                                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                                  Service Category
-                                </label>
-                                <select
-                                  value={profileDraft.category}
-                                  onChange={(e) => setProfileDraft((p) => ({ ...p, category: e.target.value }))}
-                                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
-                                >
-                                  {BUSINESS_CATEGORIES.map((cat) => (
-                                    <option key={cat} value={cat}>
-                                      {cat}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div>
-                                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                                  Customer Support Phone
-                                </label>
-                                <input
-                                  type="tel"
-                                  value={profileDraft.contactNumber}
-                                  onChange={(e) => setProfileDraft((p) => ({ ...p, contactNumber: e.target.value }))}
-                                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-mono font-semibold text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                                  Contact Email
-                                </label>
-                                <input
-                                  type="email"
-                                  value={profileDraft.email}
-                                  onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))}
-                                  className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
-                                />
-                              </div>
+                            <div className="text-[10px] font-semibold text-zinc-500">
+                              {t("Rating", "Rating")}
                             </div>
-
-                            <div>
-                              <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                                Store Tagline / Bio
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={profileDraft.description}
-                                onChange={(e) => setProfileDraft((p) => ({ ...p, description: e.target.value }))}
-                                className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
-                              />
+                          </div>
+                          <div className="border-x border-zinc-100">
+                            <div className="text-[14px] font-extrabold text-zinc-950 tabular-nums">
+                              {stats.totalOrders.toLocaleString("en-IN")}
                             </div>
-
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setInlineEditOpen(false)}
-                                className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                type="submit"
-                                disabled={savingProfile}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 cursor-pointer"
-                              >
-                                {savingProfile && <Loader2 className="size-3.5 animate-spin" />}
-                                Save Details
-                              </button>
+                            <div className="text-[10px] font-semibold text-zinc-500">
+                              {t("Orders", "Orders")}
                             </div>
-                          </form>
-                        )}
-
-                        <div className="mt-4 grid grid-cols-2 gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => setInlineEditOpen((prev) => !prev)}
-                            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-950 py-2.5 px-3 text-xs font-semibold text-white hover:bg-zinc-800 active:scale-[0.98] transition-all cursor-pointer"
-                          >
-                            <Pencil className="size-3.5" />
-                            <span>{inlineEditOpen ? "Close Editor" : "Edit Profile"}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab("preview")}
-                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white py-2.5 px-3 text-xs font-semibold text-zinc-900 hover:bg-zinc-50 active:scale-[0.98] transition-all cursor-pointer"
-                          >
-                            <Eye className="size-3.5" />
-                            <span>App Preview</span>
-                          </button>
+                          </div>
+                          <div>
+                            <div className="text-[14px] font-extrabold text-[#0055FF] tabular-nums">
+                              {activeServicesCount}
+                            </div>
+                            <div className="text-[10px] font-semibold text-zinc-500">
+                              {t("Live SKUs", "Live SKUs")}
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </section>
 
-                    {/* Classic 3-Metric Divider Strip */}
-                    <section className="grid grid-cols-3 divide-x divide-zinc-100 rounded-2xl border border-zinc-200/80 bg-white py-3.5 text-center shadow-2xs">
-                      <div className="px-2">
-                        <p className="text-[15px] font-extrabold text-zinc-950">{profile.rating.toFixed(1)}</p>
-                        <p className="mt-0.5 text-[10.5px] font-medium text-zinc-500">Store Rating</p>
+                    {/* 1-Tap Live Store Availability Switcher */}
+                    <section className="rounded-[20px] border border-zinc-200/90 bg-white p-3.5 sm:p-4">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
+                          {t("Live Store Availability", "Live Store Availability")}
+                        </span>
+                        <span className="text-[11px] font-bold text-[#0055FF] tabular-nums">
+                          {opsDraft.autoScheduleEnabled ? "Auto " : ""}
+                          {hoursDraft.openingTime}–{hoursDraft.closingTime}
+                        </span>
                       </div>
-                      <div className="px-2">
-                        <p className="text-[15px] font-extrabold text-zinc-950">
-                          {stats.totalOrders.toLocaleString("en-IN")}
-                        </p>
-                        <p className="mt-0.5 text-[10.5px] font-medium text-zinc-500">Total Orders</p>
-                      </div>
-                      <div className="px-2">
-                        <p className="text-[15px] font-extrabold text-zinc-950">
-                          {formatCompactRevenue(stats.revenue)}
-                        </p>
-                        <p className="mt-0.5 text-[10.5px] font-medium text-zinc-500">Revenue</p>
+
+                      <div className="grid grid-cols-3 gap-1.5 rounded-[14px] border border-zinc-200 bg-[#F6F7F9] p-1">
+                        <button
+                          type="button"
+                          disabled={updatingStatus}
+                          onClick={() => handleStatusSwitch("online")}
+                          className={`rounded-[10px] py-2 text-[11.5px] font-bold transition-all cursor-pointer ${
+                            activeAvailabilityKey === "online"
+                              ? "bg-emerald-600 text-white shadow-xs"
+                              : "text-zinc-600 hover:text-zinc-950"
+                          }`}
+                        >
+                          {t("Accepting", "Accepting")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingStatus}
+                          onClick={() => handleStatusSwitch("busy")}
+                          className={`rounded-[10px] py-2 text-[11.5px] font-bold transition-all cursor-pointer ${
+                            activeAvailabilityKey === "busy"
+                              ? "bg-amber-600 text-white shadow-xs"
+                              : "text-zinc-600 hover:text-zinc-950"
+                          }`}
+                        >
+                          {t("Peak Busy", "Peak Busy")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingStatus}
+                          onClick={() => handleStatusSwitch("closed")}
+                          className={`rounded-[10px] py-2 text-[11.5px] font-bold transition-all cursor-pointer ${
+                            activeAvailabilityKey === "closed"
+                              ? "bg-zinc-900 text-white shadow-xs"
+                              : "text-zinc-600 hover:text-zinc-950"
+                          }`}
+                        >
+                          {t("Closed", "Closed")}
+                        </button>
                       </div>
                     </section>
 
-                    {/* Classic Grouped Store Configuration List */}
-                    <section>
-                      <h3 className="mb-2 pl-1 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                        Store Configuration
-                      </h3>
-                      <div className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white divide-y divide-zinc-100 shadow-2xs">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("hours")}
-                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/80 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="flex size-9 items-center justify-center rounded-xl border border-zinc-100 bg-zinc-50 text-zinc-900 shrink-0">
-                              <Clock className="size-4" />
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-[13px] font-bold text-zinc-950">Opening Hours &amp; Weekly Off</p>
-                              <p className="text-[11.5px] text-zinc-500 truncate">
-                                {formatTimeLabel(hours.openingTime)} – {formatTimeLabel(hours.closingTime)} ·{" "}
-                                {hours.weeklyOff === "None" ? "Open all days" : `${hours.weeklyOff} off`}
-                              </p>
-                            </div>
-                          </div>
-                          <ChevronRight className="size-4 text-zinc-400 shrink-0" />
-                        </button>
+                    {/* Clean Descriptionless Outlet Configuration Rows */}
+                    <section className="overflow-hidden rounded-[20px] border border-zinc-200/90 bg-white divide-y divide-zinc-100">
+                      <button
+                        type="button"
+                        onClick={() => setEditModalOpen(true)}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/70 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex size-8 items-center justify-center rounded-[10px] bg-[#F6F7F9] text-zinc-900 shrink-0">
+                            <Pencil className="size-3.5" />
+                          </span>
+                          <span className="text-[13px] font-bold text-zinc-950 truncate">
+                            {t("Store Info & GSTIN", "Store Info & GSTIN")}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#0055FF] shrink-0">
+                          {t("Edit", "Edit")}
+                          <ChevronRight className="size-3.5" />
+                        </span>
+                      </button>
 
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("coverage")}
-                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/80 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="flex size-9 items-center justify-center rounded-xl border border-zinc-100 bg-zinc-50 text-zinc-900 shrink-0">
-                              <MapPin className="size-4" />
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-[13px] font-bold text-zinc-950">Pickup Radius &amp; PIN Zones</p>
-                              <p className="text-[11.5px] text-zinc-500 truncate">
-                                {area.pickupRadiusKm || 8} km reach
-                                {area.servicePincodes?.length ? ` · ${area.servicePincodes.length} service PINs` : ""}
-                              </p>
-                            </div>
-                          </div>
-                          <ChevronRight className="size-4 text-zinc-400 shrink-0" />
-                        </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("hours")}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/70 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex size-8 items-center justify-center rounded-[10px] bg-[#F6F7F9] text-zinc-900 shrink-0">
+                            <Clock className="size-3.5" />
+                          </span>
+                          <span className="text-[13px] font-bold text-zinc-950 truncate">
+                            {t("Operating Hours & Rush SLA", "Operating Hours & Rush SLA")}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-zinc-500 tabular-nums shrink-0">
+                          {hours.openingTime}–{hours.closingTime}
+                          <ChevronRight className="size-3.5" />
+                        </span>
+                      </button>
 
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("photos")}
-                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/80 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="flex size-9 items-center justify-center rounded-xl border border-zinc-100 bg-zinc-50 text-zinc-900 shrink-0">
-                              <Camera className="size-4" />
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-[13px] font-bold text-zinc-950">Storefront &amp; Equipment Gallery</p>
-                              <p className="text-[11.5px] text-zinc-500 truncate">
-                                {gallery.length} of {galleryLimit} photos uploaded
-                              </p>
-                            </div>
-                          </div>
-                          <ChevronRight className="size-4 text-zinc-400 shrink-0" />
-                        </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("coverage")}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/70 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex size-8 items-center justify-center rounded-[10px] bg-[#F6F7F9] text-zinc-900 shrink-0">
+                            <MapPin className="size-3.5" />
+                          </span>
+                          <span className="text-[13px] font-bold text-zinc-950 truncate">
+                            {t("Pickup Radius & PINs", "Pickup Radius & PINs")}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-zinc-500 tabular-nums shrink-0">
+                          {area.pickupRadiusKm || 8} km · {area.servicePincodes?.length || 0} PINs
+                          <ChevronRight className="size-3.5" />
+                        </span>
+                      </button>
 
-                        <button
-                          type="button"
-                          onClick={() => navigate({ to: partnerRoutes.services })}
-                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/80 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="flex size-9 items-center justify-center rounded-xl border border-zinc-100 bg-zinc-50 text-zinc-900 shrink-0">
-                              <Sparkles className="size-4" />
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-[13px] font-bold text-zinc-950">Services &amp; Price Catalog</p>
-                              <p className="text-[11.5px] text-zinc-500 truncate">
-                                {activeServicesCount} active laundry &amp; dry clean items
-                              </p>
-                            </div>
-                          </div>
-                          <ChevronRight className="size-4 text-zinc-400 shrink-0" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("photos")}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/70 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex size-8 items-center justify-center rounded-[10px] bg-[#F6F7F9] text-zinc-900 shrink-0">
+                            <Camera className="size-3.5" />
+                          </span>
+                          <span className="text-[13px] font-bold text-zinc-950 truncate">
+                            {t("Banner & Shop Photos", "Banner & Shop Photos")}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-zinc-500 tabular-nums shrink-0">
+                          {gallery.length} {t("Photos", "Photos")}
+                          <ChevronRight className="size-3.5" />
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => navigate({ to: partnerRoutes.services })}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/70 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex size-8 items-center justify-center rounded-[10px] bg-[#F6F7F9] text-zinc-900 shrink-0">
+                            <Sparkles className="size-3.5" />
+                          </span>
+                          <span className="text-[13px] font-bold text-zinc-950 truncate">
+                            {t("Services & Rate Card", "Services & Rate Card")}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-zinc-500 tabular-nums shrink-0">
+                          {activeServicesCount} {t("Live SKUs", "Live SKUs")}
+                          <ChevronRight className="size-3.5" />
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("preview")}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/70 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex size-8 items-center justify-center rounded-[10px] bg-[#F6F7F9] text-zinc-900 shrink-0">
+                            <Eye className="size-3.5" />
+                          </span>
+                          <span className="text-[13px] font-bold text-zinc-950 truncate">
+                            {t("Customer Storefront Preview", "Customer Storefront Preview")}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-emerald-600 shrink-0">
+                          {t("Live", "Live")}
+                          <ChevronRight className="size-3.5" />
+                        </span>
+                      </button>
                     </section>
                   </div>
                 )}
 
-                {/* ==================== TAB 2: TIMINGS & STATUS ==================== */}
+                {/* ==================== TAB 2: TIMINGS & SMART OPERATIONS ==================== */}
                 {activeTab === "hours" && (
-                  <div className="space-y-4">
-                    <form onSubmit={handleSaveHours} className="rounded-3xl border border-zinc-200/80 bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
-                      <h3 className="text-sm font-bold text-zinc-950">Daily Operating Hours</h3>
+                  <div className="space-y-3.5">
+                    <form
+                      onSubmit={handleSaveHours}
+                      className="rounded-[20px] border border-zinc-200/90 bg-white p-4 sm:p-5 space-y-4"
+                    >
+                      <h3 className="text-[14px] font-extrabold text-zinc-950">
+                        {t("Operating Schedule", "Operating Schedule")}
+                      </h3>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Opening Time</label>
+                          <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                            {t("Opening Time", "Opening Time")}
+                          </label>
                           <input
                             type="time"
                             value={hoursDraft.openingTime}
-                            onChange={(e) => setHoursDraft((h) => ({ ...h, openingTime: e.target.value }))}
-                            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-mono font-bold text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
+                            onChange={(e) =>
+                              setHoursDraft((h) => ({ ...h, openingTime: e.target.value }))
+                            }
+                            className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-mono font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Closing Time</label>
+                          <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                            {t("Closing Time", "Closing Time")}
+                          </label>
                           <input
                             type="time"
                             value={hoursDraft.closingTime}
-                            onChange={(e) => setHoursDraft((h) => ({ ...h, closingTime: e.target.value }))}
-                            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-mono font-bold text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
+                            onChange={(e) =>
+                              setHoursDraft((h) => ({ ...h, closingTime: e.target.value }))
+                            }
+                            className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-mono font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Weekly Rest Day</label>
+                        <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                          {t("Weekly Holiday", "Weekly Holiday")}
+                        </label>
                         <select
                           value={hoursDraft.weeklyOff}
-                          onChange={(e) => setHoursDraft((h) => ({ ...h, weeklyOff: e.target.value }))}
-                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
+                          onChange={(e) =>
+                            setHoursDraft((h) => ({ ...h, weeklyOff: e.target.value }))
+                          }
+                          className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
                         >
                           {WEEKLY_OFF_OPTIONS.map((day) => (
                             <option key={day} value={day}>
@@ -775,73 +890,105 @@ function ShopManagementContent() {
                         </select>
                       </div>
 
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between text-xs font-bold">
+                          <span className="text-zinc-950">{t("Max Orders / 2h Slot", "Max Orders / 2h Slot")}</span>
+                          <span className="text-[#0055FF] tabular-nums">{opsDraft.slotCapacity} Orders</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={5}
+                          max={60}
+                          step={1}
+                          value={opsDraft.slotCapacity}
+                          onChange={(e) =>
+                            setOpsDraft((prev) => ({ ...prev, slotCapacity: Number(e.target.value) }))
+                          }
+                          className="w-full accent-[#0055FF] cursor-pointer"
+                        />
+                      </div>
+
                       <button
                         type="submit"
                         disabled={savingHours}
-                        className="w-full flex items-center justify-center gap-2 rounded-xl bg-zinc-950 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 cursor-pointer"
+                        className="w-full flex items-center justify-center gap-2 rounded-[13px] bg-[#0055FF] hover:bg-[#0044CC] py-2.5 text-xs font-extrabold text-white transition-colors cursor-pointer disabled:opacity-60"
                       >
                         {savingHours && <Loader2 className="size-3.5 animate-spin" />}
-                        Save Timings
+                        {t("Save Schedule", "Save Schedule")}
                       </button>
                     </form>
 
-                    {/* Live Availability Switches wired to setStatus */}
-                    <div className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white divide-y divide-zinc-100 shadow-2xs">
+                    {/* Smart Operations Controls */}
+                    <div className="rounded-[20px] border border-zinc-200/90 bg-white divide-y divide-zinc-100">
                       <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                         <div>
-                          <p className="text-[13px] font-bold text-zinc-950">Accepting New Orders</p>
-                          <p className="text-[11px] text-zinc-500">Pause intake during heavy machine load</p>
+                          <p className="text-[13px] font-bold text-zinc-950">
+                            {t("Auto Open/Close by Timings", "Auto Open/Close by Timings")}
+                          </p>
+                          <p className="text-[11px] font-medium text-zinc-500">
+                            {t(
+                              `Automatically go Live at ${hoursDraft.openingTime} & Offline at ${hoursDraft.closingTime}`,
+                              `Automatically go Live at ${hoursDraft.openingTime} & Offline at ${hoursDraft.closingTime}`,
+                            )}
+                          </p>
                         </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={status === "online"}
-                          onClick={async () => {
-                            const next = status === "online" ? "busy" : "online";
-                            await setStatus(next);
-                            toast.success(next === "online" ? "Now accepting new orders" : "Order intake paused (Busy)");
-                          }}
-                          className={`relative inline-flex h-6.5 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                            status === "online" ? "bg-emerald-500" : "bg-zinc-300"
-                          }`}
-                        >
-                          <span
-                            className={`inline-block size-5 transform rounded-full bg-white shadow-xs transition-transform ${
-                              status === "online" ? "translate-x-5" : "translate-x-0.5"
-                            }`}
-                          />
-                        </button>
+                        <BrandToggle
+                          checked={opsDraft.autoScheduleEnabled}
+                          disabled={savingOpsKey === "autoScheduleEnabled"}
+                          label="Toggle auto schedule"
+                          onToggle={() => handleToggleOperation("autoScheduleEnabled")}
+                        />
                       </div>
 
                       <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                         <div>
-                          <p className="text-[13px] font-bold text-zinc-950">Temporary Store Closure</p>
-                          <p className="text-[11px] text-zinc-500">Hide store from customer checkout temporarily</p>
+                          <p className="text-[13px] font-bold text-zinc-950">
+                            {t("Rush Hour Buffer (+30m SLA)", "Rush Hour Buffer (+30m SLA)")}
+                          </p>
+                          <p className="text-[11px] font-medium text-zinc-500">
+                            {t("Extend customer pickup ETA during peak load", "Extend customer pickup ETA during peak load")}
+                          </p>
                         </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={status === "offline" || status === "temporarily_closed" || status === "vacation"}
-                          onClick={async () => {
-                            const isClosed = status === "offline" || status === "temporarily_closed" || status === "vacation";
-                            const next = isClosed ? "online" : "temporarily_closed";
-                            await setStatus(next);
-                            toast.success(isClosed ? "Store reopened!" : "Store marked temporarily closed");
-                          }}
-                          className={`relative inline-flex h-6.5 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                            status === "offline" || status === "temporarily_closed" || status === "vacation"
-                              ? "bg-emerald-500"
-                              : "bg-zinc-300"
-                          }`}
-                        >
-                          <span
-                            className={`inline-block size-5 transform rounded-full bg-white shadow-xs transition-transform ${
-                              status === "offline" || status === "temporarily_closed" || status === "vacation"
-                                ? "translate-x-5"
-                                : "translate-x-0.5"
-                            }`}
-                          />
-                        </button>
+                        <BrandToggle
+                          checked={opsDraft.rushHour}
+                          disabled={savingOpsKey === "rushHour"}
+                          label="Toggle rush hour SLA buffer"
+                          onToggle={() => handleToggleOperation("rushHour")}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                        <div>
+                          <p className="text-[13px] font-bold text-zinc-950">
+                            {t("Auto-Accept Online Orders", "Auto-Accept Online Orders")}
+                          </p>
+                          <p className="text-[11px] font-medium text-zinc-500">
+                            {t("Instant booking confirmation for repeat customers", "Instant booking confirmation for repeat customers")}
+                          </p>
+                        </div>
+                        <BrandToggle
+                          checked={opsDraft.autoAccept}
+                          disabled={savingOpsKey === "autoAccept"}
+                          label="Toggle auto accept orders"
+                          onToggle={() => handleToggleOperation("autoAccept")}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                        <div>
+                          <p className="text-[13px] font-bold text-zinc-950">
+                            {t("New Order Sound Alerts", "New Order Sound Alerts")}
+                          </p>
+                          <p className="text-[11px] font-medium text-zinc-500">
+                            {t("Chime alert when customer places pickup order", "Chime alert when customer places pickup order")}
+                          </p>
+                        </div>
+                        <BrandToggle
+                          checked={opsDraft.soundAlerts}
+                          disabled={savingOpsKey === "soundAlerts"}
+                          label="Toggle order sound alerts"
+                          onToggle={() => handleToggleOperation("soundAlerts")}
+                        />
                       </div>
                     </div>
                   </div>
@@ -849,12 +996,17 @@ function ShopManagementContent() {
 
                 {/* ==================== TAB 3: COVERAGE & PINS ==================== */}
                 {activeTab === "coverage" && (
-                  <form onSubmit={handleSaveCoverage} className="rounded-3xl border border-zinc-200/80 bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
-                    <div className="space-y-3">
+                  <form
+                    onSubmit={handleSaveCoverage}
+                    className="rounded-[20px] border border-zinc-200/90 bg-white p-4 sm:p-5 space-y-4"
+                  >
+                    <div className="space-y-3.5">
                       <div>
-                        <div className="flex justify-between text-xs font-bold text-zinc-950 mb-1.5">
-                          <span>Pickup Radius</span>
-                          <span className="font-mono">{coverageDraft.pickupRadiusKm}.0 km</span>
+                        <div className="flex justify-between text-xs font-bold mb-1.5">
+                          <span className="text-zinc-950">{t("Pickup Reach Radius", "Pickup Reach Radius")}</span>
+                          <span className="font-mono text-[#0055FF]">
+                            {coverageDraft.pickupRadiusKm.toFixed(1)} km
+                          </span>
                         </div>
                         <input
                           type="range"
@@ -865,14 +1017,16 @@ function ShopManagementContent() {
                           onChange={(e) =>
                             setCoverageDraft((c) => ({ ...c, pickupRadiusKm: Number(e.target.value) }))
                           }
-                          className="w-full accent-zinc-950 cursor-pointer"
+                          className="w-full accent-[#0055FF] cursor-pointer"
                         />
                       </div>
 
                       <div>
-                        <div className="flex justify-between text-xs font-bold text-zinc-950 mb-1.5">
-                          <span>Delivery SLA Radius</span>
-                          <span className="font-mono">{coverageDraft.deliveryRadiusKm}.0 km</span>
+                        <div className="flex justify-between text-xs font-bold mb-1.5">
+                          <span className="text-zinc-950">{t("Delivery SLA Radius", "Delivery SLA Radius")}</span>
+                          <span className="font-mono text-[#0055FF]">
+                            {coverageDraft.deliveryRadiusKm.toFixed(1)} km
+                          </span>
                         </div>
                         <input
                           type="range"
@@ -883,39 +1037,47 @@ function ShopManagementContent() {
                           onChange={(e) =>
                             setCoverageDraft((c) => ({ ...c, deliveryRadiusKm: Number(e.target.value) }))
                           }
-                          className="w-full accent-zinc-950 cursor-pointer"
+                          className="w-full accent-[#0055FF] cursor-pointer"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Operating City</label>
+                        <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                          {t("Operating City", "Operating City")}
+                        </label>
                         <input
                           type="text"
                           value={coverageDraft.city}
-                          onChange={(e) => setCoverageDraft((c) => ({ ...c, city: e.target.value }))}
+                          onChange={(e) =>
+                            setCoverageDraft((c) => ({ ...c, city: e.target.value }))
+                          }
                           placeholder="e.g. Kasganj"
-                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-medium text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
+                          className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Locality / Area</label>
+                        <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                          {t("Primary Area / Landmark", "Primary Area / Landmark")}
+                        </label>
                         <input
                           type="text"
                           value={coverageDraft.area}
-                          onChange={(e) => setCoverageDraft((c) => ({ ...c, area: e.target.value }))}
-                          placeholder="Area or street landmark"
-                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-medium text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
+                          onChange={(e) =>
+                            setCoverageDraft((c) => ({ ...c, area: e.target.value }))
+                          }
+                          placeholder="Market or street landmark"
+                          className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1.5">
-                        Service Pincodes
+                      <label className="block text-[11px] font-bold text-zinc-500 mb-1.5">
+                        {t("Serviceable PIN Codes", "Serviceable PIN Codes")}
                       </label>
-                      <div className="flex gap-2 mb-2.5">
+                      <div className="flex gap-2 mb-3">
                         <input
                           type="text"
                           maxLength={6}
@@ -928,15 +1090,15 @@ function ShopManagementContent() {
                             }
                           }}
                           placeholder="Enter 6-digit PIN"
-                          className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-mono font-semibold text-zinc-950 focus:bg-white focus:border-zinc-950 outline-none"
+                          className="flex-1 rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2 text-xs font-mono font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
                         />
                         <button
                           type="button"
                           onClick={handleAddPin}
-                          className="inline-flex items-center gap-1 rounded-xl bg-zinc-950 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-4 py-2 text-xs font-bold text-white cursor-pointer shrink-0"
                         >
                           <Plus className="size-3.5" />
-                          Add
+                          {t("Add", "Add")}
                         </button>
                       </div>
 
@@ -945,7 +1107,7 @@ function ShopManagementContent() {
                           {coverageDraft.servicePincodes.map((pin) => (
                             <span
                               key={pin}
-                              className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-100 px-3 py-1 font-mono text-xs font-semibold text-zinc-900"
+                              className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#DBE4FF] bg-[#F4F7FF] px-3 py-1 font-mono text-xs font-extrabold text-[#0055FF]"
                             >
                               {pin}
                               <button
@@ -956,7 +1118,7 @@ function ShopManagementContent() {
                                     servicePincodes: c.servicePincodes.filter((p) => p !== pin),
                                   }))
                                 }
-                                className="text-zinc-500 hover:text-zinc-950 cursor-pointer"
+                                className="text-[#0055FF]/70 hover:text-[#0055FF] cursor-pointer"
                                 aria-label={`Remove ${pin}`}
                               >
                                 <X className="size-3" />
@@ -965,27 +1127,30 @@ function ShopManagementContent() {
                           ))}
                         </div>
                       ) : (
-                        <p className="text-[11px] text-zinc-400">No service pincodes added yet.</p>
+                        <p className="text-[11px] text-zinc-400">
+                          {t("No service pincodes added yet.", "No service pincodes added yet.")}
+                        </p>
                       )}
                     </div>
 
                     <button
                       type="submit"
                       disabled={savingCoverage}
-                      className="w-full flex items-center justify-center gap-2 rounded-xl bg-zinc-950 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 cursor-pointer"
+                      className="w-full flex items-center justify-center gap-2 rounded-[13px] bg-[#0055FF] hover:bg-[#0044CC] py-2.5 text-xs font-extrabold text-white transition-colors cursor-pointer disabled:opacity-60"
                     >
                       {savingCoverage && <Loader2 className="size-3.5 animate-spin" />}
-                      Save Coverage Area
+                      {t("Save Coverage & PINs", "Save Coverage & PINs")}
                     </button>
                   </form>
                 )}
 
-                {/* ==================== TAB 4: GALLERY PHOTOS ==================== */}
+                {/* ==================== TAB 4: SHOP BANNER & GALLERY PHOTOS ==================== */}
                 {activeTab === "photos" && (
-                  <div className="space-y-4">
-                    {/* Dedicated Shop Photo & Banner Card */}
-                    <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 sm:p-5 space-y-3.5 shadow-2xs">
-                      <h3 className="text-sm font-bold text-zinc-950">Shop Photo &amp; Cover Banner</h3>
+                  <div className="space-y-3.5">
+                    <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 sm:p-5 space-y-3.5">
+                      <h3 className="text-[14px] font-extrabold text-zinc-950">
+                        {t("Shop Cover Banner & Photo", "Shop Cover Banner & Photo")}
+                      </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#F6F7F9]">
                           <div className="relative h-28 w-full bg-zinc-900">
@@ -993,30 +1158,42 @@ function ShopManagementContent() {
                               <img src={bannerImg} alt="Store banner" className="size-full object-cover" />
                             ) : (
                               <div className="flex size-full items-center justify-center text-zinc-400 text-xs">
-                                No cover banner uploaded
+                                {t("No cover banner uploaded", "No cover banner uploaded")}
                               </div>
                             )}
                           </div>
                           <div className="flex items-center justify-between gap-2 p-3 bg-white">
-                            <div>
-                              <p className="text-xs font-bold text-zinc-950">Shop Cover Banner</p>
-                              <p className="text-[10.5px] text-zinc-500">Customer storefront hero</p>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-zinc-950 truncate">
+                                {t("Cover Banner", "Cover Banner")}
+                              </p>
+                              <p className="text-[10.5px] text-zinc-500 truncate">
+                                {t("Shown on Customer App hero", "Shown on Customer App hero")}
+                              </p>
                             </div>
                             <button
                               type="button"
                               disabled={uploadingBanner}
                               onClick={() => bannerInputRef.current?.click()}
-                              className="rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                              className="shrink-0 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
                             >
-                              {uploadingBanner ? "Uploading..." : bannerImg ? "Change Banner" : "Upload Banner"}
+                              {uploadingBanner
+                                ? t("Saving...", "Saving...")
+                                : bannerImg
+                                  ? t("Change", "Change")
+                                  : t("Upload", "Upload")}
                             </button>
                           </div>
                         </div>
 
                         <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#F6F7F9]">
-                          <div className="relative h-28 w-full flex items-center justify-center bg-zinc-100">
+                          <div className="relative h-28 w-full flex items-center justify-center bg-[#F6F7F9]">
                             {logoImg ? (
-                              <img src={logoImg} alt="Shop photo" className="size-20 rounded-2xl object-cover border-2 border-white shadow-sm" />
+                              <img
+                                src={logoImg}
+                                alt="Shop photo"
+                                className="size-20 rounded-2xl object-cover border-2 border-white shadow-sm"
+                              />
                             ) : (
                               <div className="flex size-20 items-center justify-center rounded-2xl border border-zinc-200 bg-white text-zinc-400">
                                 <Store className="size-6" />
@@ -1024,94 +1201,111 @@ function ShopManagementContent() {
                             )}
                           </div>
                           <div className="flex items-center justify-between gap-2 p-3 bg-white">
-                            <div>
-                              <p className="text-xs font-bold text-zinc-950">Shop Photo / Logo</p>
-                              <p className="text-[10.5px] text-zinc-500">Customer listing badge</p>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-zinc-950 truncate">
+                                {t("Shop Photo / Logo", "Shop Photo / Logo")}
+                              </p>
+                              <p className="text-[10.5px] text-zinc-500 truncate">
+                                {t("Listing thumbnail badge", "Listing thumbnail badge")}
+                              </p>
                             </div>
                             <button
                               type="button"
                               disabled={uploadingLogo}
                               onClick={() => logoInputRef.current?.click()}
-                              className="rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                              className="shrink-0 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
                             >
-                              {uploadingLogo ? "Uploading..." : logoImg ? "Change Photo" : "Upload Photo"}
+                              {uploadingLogo
+                                ? t("Saving...", "Saving...")
+                                : logoImg
+                                  ? t("Change", "Change")
+                                  : t("Upload", "Upload")}
                             </button>
                           </div>
                         </div>
                       </div>
                     </div>
 
-                    <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-bold text-zinc-950">Store &amp; Machinery Photos</h3>
-                        <p className="text-[11px] text-zinc-500">
-                          {gallery.length} of {galleryLimit} photos uploaded
-                        </p>
+                    <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 sm:p-5 space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-[14px] font-extrabold text-zinc-950">
+                            {t("Store & Machinery Gallery", "Store & Machinery Gallery")}
+                          </h3>
+                          <p className="text-[11px] text-zinc-500 tabular-nums">
+                            {gallery.length} / {galleryLimit} {t("photos uploaded", "photos uploaded")}
+                          </p>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      {gallery.map((img, idx) => (
-                        <div
-                          key={img.id}
-                          className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-100"
-                        >
-                          {img.url ? (
-                            <img
-                              src={img.url}
-                              alt={img.title || `Store photo ${idx + 1}`}
-                              onClick={() => setPreviewPhoto(img.url || null)}
-                              className="size-full object-cover cursor-pointer"
-                            />
-                          ) : (
-                            <div className="flex size-full items-center justify-center text-zinc-400">
-                              <Store className="size-6" />
-                            </div>
-                          )}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {gallery.map((img, idx) => (
+                          <div
+                            key={img.id}
+                            className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-zinc-200 bg-[#F6F7F9]"
+                          >
+                            {img.url ? (
+                              <img
+                                src={img.url}
+                                alt={img.title || `Store photo ${idx + 1}`}
+                                onClick={() => setPreviewPhoto(img.url || null)}
+                                className="size-full object-cover cursor-pointer"
+                              />
+                            ) : (
+                              <div className="flex size-full items-center justify-center text-zinc-400">
+                                <Store className="size-6" />
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeImage(img.url || img.id)}
+                              aria-label="Remove photo"
+                              className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-zinc-950/75 text-white hover:bg-zinc-950 cursor-pointer"
+                            >
+                              <Trash2 className="size-3" />
+                            </button>
+                          </div>
+                        ))}
+
+                        {gallery.length < galleryLimit && (
                           <button
                             type="button"
-                            onClick={() => removeImage(img.url || img.id)}
-                            aria-label="Remove photo"
-                            className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-zinc-950/75 text-white hover:bg-zinc-950 cursor-pointer"
+                            onClick={() => galleryInputRef.current?.click()}
+                            disabled={uploadingGallery}
+                            className="flex aspect-[4/3] flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[#0055FF]/40 bg-[#F4F7FF] text-[#0055FF] hover:border-[#0055FF] hover:bg-[#EBF1FF] transition-colors cursor-pointer"
                           >
-                            <Trash2 className="size-3" />
+                            {uploadingGallery ? (
+                              <Loader2 className="size-5 animate-spin" />
+                            ) : (
+                              <ImagePlus className="size-5" />
+                            )}
+                            <span className="text-[11px] font-bold">
+                              {uploadingGallery ? t("Uploading...", "Uploading...") : t("Add Photo", "Add Photo")}
+                            </span>
                           </button>
-                        </div>
-                      ))}
-
-                      {gallery.length < galleryLimit && (
-                        <button
-                          type="button"
-                          onClick={() => galleryInputRef.current?.click()}
-                          disabled={uploadingGallery}
-                          className="flex aspect-[4/3] flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 text-zinc-600 hover:border-zinc-950 hover:text-zinc-950 transition-colors cursor-pointer"
-                        >
-                          {uploadingGallery ? (
-                            <Loader2 className="size-5 animate-spin" />
-                          ) : (
-                            <ImagePlus className="size-5" />
-                          )}
-                          <span className="text-[11px] font-semibold">
-                            {uploadingGallery ? "Uploading..." : "Add Photo"}
-                          </span>
-                        </button>
-                      )}
-                    </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
 
-                {/* ==================== TAB 5: CUSTOMER VIEW ==================== */}
+                {/* ==================== TAB 5: CUSTOMER STOREFRONT SIMULATOR ==================== */}
                 {activeTab === "preview" && (
-                  <div className="space-y-3">
-                    <div className="text-center">
-                      <p className="text-xs font-bold text-zinc-950">Customer App Storefront Preview</p>
-                      <p className="text-[11px] text-zinc-500">Live view based on your saved store profile</p>
+                  <div className="space-y-3.5">
+                    <div className="text-center pt-1">
+                      <p className="text-[13px] font-extrabold text-zinc-950">
+                        {t("Live Customer App Card", "Live Customer App Card")}
+                      </p>
+                      <p className="text-[11px] font-medium text-zinc-500">
+                        {t(
+                          "Customers see this card in Home & Search listings",
+                          "Customers see this card in Home & Search listings",
+                        )}
+                      </p>
                     </div>
 
-                    <div className="mx-auto max-w-sm overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-sm">
-                      <div className="relative h-32 w-full bg-zinc-900 p-3 flex items-start justify-between">
+                    <div className="mx-auto max-w-sm overflow-hidden rounded-[22px] border border-zinc-200/90 bg-white shadow-[0_8px_24px_-8px_rgba(15,23,42,0.1)]">
+                      <div className="relative h-36 w-full bg-zinc-900 p-3 flex items-start justify-between">
                         {bannerImg && (
                           <img
                             src={bannerImg}
@@ -1121,28 +1315,28 @@ function ShopManagementContent() {
                         )}
                         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-black/25" />
                         <span
-                          className={`relative z-10 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${statusPillClass}`}
+                          className={`relative z-10 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-extrabold ${statusPillClass}`}
                         >
                           {statusInfo.label}
                         </span>
-                        <span className="relative z-10 rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs">
-                          {profile.rating.toFixed(1)} Rating
+                        <span className="relative z-10 rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-extrabold text-white backdrop-blur-xs tabular-nums">
+                          {profile.rating.toFixed(1)} ★
                         </span>
                         {logoImg && (
                           <img
                             src={logoImg}
                             alt={`${profile.name} logo`}
-                            className="absolute bottom-2.5 right-2.5 z-10 size-11 rounded-2xl border-2 border-white object-cover shadow-md bg-white"
+                            className="absolute -bottom-5 left-3.5 z-10 size-13 rounded-2xl border-[3px] border-white object-cover shadow-md bg-white"
                           />
                         )}
                       </div>
 
-                      <div className="p-4 space-y-2.5">
+                      <div className={`px-4 pb-4 space-y-2.5 ${logoImg ? "pt-7" : "pt-3.5"}`}>
                         <div>
-                          <h3 className="text-base font-extrabold text-zinc-950">
+                          <h3 className="text-base font-extrabold tracking-tight text-zinc-950">
                             {profile.name || "Merchant Store"}
                           </h3>
-                          <p className="text-[11.5px] text-zinc-500">
+                          <p className="text-[11.5px] font-medium text-zinc-500">
                             {profile.category || "Laundry & Dry Clean"}
                             {profile.city ? ` · ${profile.city}` : ""}
                           </p>
@@ -1152,27 +1346,165 @@ function ShopManagementContent() {
                           <p className="text-xs leading-relaxed text-zinc-600">{profile.description}</p>
                         )}
 
-                        <div className="flex flex-wrap gap-1.5 pt-1 text-[11px] font-semibold">
-                          <span className="rounded-lg bg-zinc-100 px-2.5 py-1 text-zinc-800">
+                        <div className="flex flex-wrap gap-1.5 pt-1 text-[11px] font-bold tabular-nums">
+                          <span className="rounded-lg bg-[#F6F7F9] px-2.5 py-1 text-zinc-800">
                             {formatTimeLabel(hours.openingTime)} – {formatTimeLabel(hours.closingTime)}
                           </span>
-                          <span className="rounded-lg bg-zinc-100 px-2.5 py-1 text-zinc-800">
-                            Within {area.pickupRadiusKm || 8} km
+                          <span className="rounded-lg bg-[#F4F7FF] px-2.5 py-1 text-[#0055FF]">
+                            {area.pickupRadiusKm || 8} km reach
                           </span>
                           <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-700">
-                            {activeServicesCount} Services
+                            {activeServicesCount} {t("Services", "Services")}
                           </span>
                         </div>
                       </div>
                     </div>
                   </div>
                 )}
-
               </div>
             )}
           </PullToRefresh>
         </div>
       </div>
+
+      {/* ==================== ON-DEMAND SLIDE-UP EDIT STORE MODAL ==================== */}
+      {editModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Store Info"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-zinc-950/45 backdrop-blur-xs"
+        >
+          <form
+            onSubmit={handleSaveProfile}
+            className="w-full max-w-lg rounded-t-3xl md:rounded-3xl bg-white p-5 pb-7 md:pb-5 shadow-2xl space-y-3.5 max-h-[88vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-base font-extrabold tracking-tight text-zinc-950">
+                {t("Edit Store Info", "Edit Store Info")}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditModalOpen(false)}
+                aria-label="Close modal"
+                className="flex size-8 items-center justify-center rounded-full bg-[#F6F7F9] text-zinc-700 hover:bg-zinc-200 cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                  {t("Store Display Name", "Store Display Name")} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileDraft.name}
+                  onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
+                  className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                  {t("Category", "Category")}
+                </label>
+                <select
+                  value={profileDraft.category}
+                  onChange={(e) => setProfileDraft((p) => ({ ...p, category: e.target.value }))}
+                  className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
+                >
+                  {BUSINESS_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                  {t("Customer Phone", "Customer Phone")}
+                </label>
+                <input
+                  type="tel"
+                  value={profileDraft.contactNumber}
+                  onChange={(e) =>
+                    setProfileDraft((p) => ({ ...p, contactNumber: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-mono font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                  {t("GSTIN", "GSTIN")}
+                </label>
+                <input
+                  type="text"
+                  maxLength={15}
+                  value={profileDraft.gstNumber}
+                  onChange={(e) =>
+                    setProfileDraft((p) => ({
+                      ...p,
+                      gstNumber: e.target.value.toUpperCase(),
+                    }))
+                  }
+                  placeholder="09ABCDE1234F1Z5"
+                  className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-mono font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                {t("Contact Email", "Contact Email")}
+              </label>
+              <input
+                type="email"
+                value={profileDraft.email}
+                onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))}
+                className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                {t("Shop Address & Landmark", "Shop Address & Landmark")}
+              </label>
+              <input
+                type="text"
+                value={profileDraft.address}
+                onChange={(e) => setProfileDraft((p) => ({ ...p, address: e.target.value }))}
+                className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-semibold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                {t("Customer Storefront Tagline", "Customer Storefront Tagline")}
+              </label>
+              <textarea
+                rows={2}
+                value={profileDraft.description}
+                onChange={(e) => setProfileDraft((p) => ({ ...p, description: e.target.value }))}
+                className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-medium text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="w-full flex items-center justify-center gap-2 rounded-[13px] bg-[#0055FF] hover:bg-[#0044CC] py-3 text-xs font-extrabold text-white transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {savingProfile && <Loader2 className="size-3.5 animate-spin" />}
+              {t("Save Changes", "Save Changes")}
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* Gallery Image Lightbox */}
       {previewPhoto && (
