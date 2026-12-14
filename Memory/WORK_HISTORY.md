@@ -8716,3 +8716,12 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
 - **Verification:**
   - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `12 passed in 10.93s`.
   - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`, `✓ built in 3.03s`).
+
+## 2026-12-14 — Partner Outlet Edit (/shop) Advanced Store Command Center Upgrade
+
+- **Summary:**
+  - Upgraded [ShopManagementScreen.tsx](partner-frontend/src/screens/ShopManagementScreen.tsx) to the unified `#F6F7F9` canvas, white `rounded-[20px]`/`rounded-[22px]` cards, and `#0055FF` brand system matching `PartnerProfileScreen.tsx` and the approved `outlet_edit_advanced_preview.html` design (`d52693cc`).
+  - **Clean Overview & On-Demand Edit Modal:** Removed the bulky inline `"Outlet Details & Media"` form block from Overview; kept Hero Cover Banner (`Change Banner`) + overlapping Shop Photo (`Pencil` edit badge) + verified status badge + 3-column metrics (`Rating`, `Orders`, `Live SKUs`), 1-tap `Accepting / Peak Busy / Closed` live availability switcher, clean descriptionless configuration rows (`Store Info & GSTIN`, `Operating Hours & Rush SLA`, `Pickup Radius & PINs`, `Banner & Shop Photos`, `Services & Rate Card`, `Customer Storefront Preview`), and a dedicated slide-up `Edit Store Info` modal wired to `updateProfile()`.
+  - **Smart Timings, Operations, Zone & Photos:** Wired `Timings` tab to `updateHours()`, `fetchOperationsConfig()`/`updateOperationsConfig()`, and `fetchBusinessSettings()`/`updateBusinessSettings()` (`slotCapacity` slider, `autoScheduleEnabled`, `rushHour`, `autoAccept`, `soundAlerts`); upgraded `Zone & PINs` with `#0055FF` radius sliders and PIN chip management; kept real synced `Banner & Shop Photo` + gallery manager under `Photos` and live card parity preview under `Customer View`.
+- **Verification:**
+  - `partner-frontend`: `npx tsc --noEmit && npm run build` exited `0` (`✓ 2162 modules transformed`, `✓ built in 2.06s`, `.output/nitro.json`).
