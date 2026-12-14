@@ -1,5 +1,30 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 188)
+
+### End-to-End Partner Shop Photo & Cover Banner Sync Across Registration, Outlet Edit & Customer App (`a97f15d1`)
+
+1. **Backend Sync, Fallback Media Preservation & Cache Busting ([uploads.py](backend-python/app/api/uploads.py), [partner.py](backend-python/app/api/partner.py), [partner_repositories.py](backend-python/app/db/partner_repositories.py), [catalog_repositories.py](backend-python/app/db/catalog_repositories.py)):**
+   - Updated `_store_on_role_profile` in `uploads.py` (`POST /api/uploads/partner/logo`, `POST /api/uploads/partner/banner`) and `PartnerProfileRepository.update_profile` (`PUT /api/partner/profile`) to dual-sync canonical aliases (`logo`/`logoUrl`/`image`/`storeImage` and `banner`/`bannerUrl`/`cover`/`coverImage`) across all 4 collections (`partner_profiles`, `partners`, `admin_partners`, `catalog_partners`), immediately purge `hybrid_cache` (`catalog:*`, `partners:*`, `services:*`, `home:*`) + collection query caches, and emit `catalog.updated` via Socket.IO.
+   - Fixed `onboarding()` in `partner.py` to write Cloudinary-processed `logo_val`/`banner_val` (and canonical aliases) instead of raw `payload.logo`/`payload.banner` into `admin_partners` and `partner_profiles`.
+   - Updated `_clean_card_media` in `catalog_repositories.py` to preserve compressed `data:image/` store media up to 600KB when Cloudinary fallback is active, eliminating silent drops to `"store-1"`.
+
+2. **Partner Registration & Outlet Edit UI ([BusinessRegistrationScreen.tsx](partner-frontend/src/screens/BusinessRegistrationScreen.tsx), [PartnerShopContext.tsx](partner-frontend/src/context/PartnerShopContext.tsx), [ShopManagementScreen.tsx](partner-frontend/src/screens/ShopManagementScreen.tsx)):**
+   - Clarified Step 3 media controls as **Shop Photo / Store Logo** & **Shop Cover Banner** with a live **Customer App Storefront Preview** card right below the upload slots.
+   - Added direct **Shop Cover Banner** and **Shop Photo / Logo** preview + change/upload buttons inside `ShopManagementScreen` inline **Edit Profile** drawer, the dedicated **Photos** tab above gallery images, and updated the **App Preview** tab to display both cover banner and floating shop logo.
+   - Broadcasted `qp:partner-profile-updated` events inside `PartnerShopContext.uploadLogo` & `uploadBanner` to keep Profile and Shop views synchronized.
+
+3. **Customer App Display ([home-api.ts](customer-frontend/src/api/customer/home-api.ts), [partner-api.ts](customer-frontend/src/api/customer/partner-api.ts), [home.tsx](customer-frontend/src/routes/home.tsx), [partner.$partnerId.tsx](customer-frontend/src/routes/partner.$partnerId.tsx)):**
+   - Upgraded Home screen nearby partner cards (`home.tsx`) to render the full-width **Shop Cover Banner** (`cover`/`banner`/`bannerUrl`/`image`) topped with the floating **Shop Photo** badge (`logo`).
+   - Normalized `banner`/`cover`/`logo` aliases in `partner-api.ts` and subscribed `partner.$partnerId.tsx` to realtime `catalog.updated` events to refresh cached store banners automatically.
+
+4. **Verification:**
+   - Passed `python3 -m py_compile` on `uploads.py`, `partner.py`, `partner_repositories.py`, and `catalog_repositories.py`.
+   - Passed `cd partner-frontend && npx tsc --noEmit && npm run build` (`✓ 2162 modules transformed`).
+   - Passed `cd customer-frontend && npx tsc --noEmit && NITRO_PRESET=node-server npm run build` (`✓ built in 1.68s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 187)
 
 ### Unified Design Rollout: KYC & Documents Vault, Help & Support, Privacy Policy & Legal Hub (`f49b0471`)
