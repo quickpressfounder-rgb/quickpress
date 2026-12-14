@@ -1,5 +1,19 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 178)
+
+### Customer Service Listing — Restored Original Zomato-Style Partner Card Banner Layout
+
+1. **Restored Cover Banner Card ([PartnerCard.tsx](customer-frontend/src/components/service/PartnerCard.tsx)):**
+   - Restored the original top storefront cover banner layout (`h-36 w-full`) with bottom gradient scrim, falling back smoothly from `partner.cover` -> `partner.image` -> storefront asset `store-1.jpg` via helper `resolveImageSrc`.
+   - Restored top-left `Open now` / `Closed` status pill, bottom-left offer tag pill (`partner.offerLabel`), and bottom-right rounded-square store logo thumbnail (`partner.logo`).
+   - Preserved live `ZomatoRatingBadge` (`4.8 ★ (38)` / `New ★`), Pickup/Delivery/Distance operational metrics, and the 3-column dashed footer (`Starts at ₹...`, `servicesCount services`, `Min order ₹...`).
+
+2. **Verification:**
+   - Ran `cd customer-frontend && npx tsc --noEmit` and `NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build:customer` (`2176` modules transformed, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 177)
 
 ### Customer v1.0.8, Partner v1.0.12 & Rider/Captain v1.0.17 — Signed APK & AAB Releases
