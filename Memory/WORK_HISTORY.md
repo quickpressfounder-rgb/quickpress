@@ -1,5 +1,23 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 170)
+
+### Partner App TypeScript Fixes, Home Cleanups & Global Blink Removal (`partner-frontend`)
+
+1. **Resolved All 30 TypeScript Errors (`npx tsc --noEmit` -> `0` errors):**
+   - [PartnerOrdersContext.tsx](partner-frontend/src/context/PartnerOrdersContext.tsx): Removed duplicate `status` property in `toManagedOrder`.
+   - [LiveOrderCard.tsx](partner-frontend/src/components/dashboard/LiveOrderCard.tsx): Added `"delivery"` (`"Out for Delivery"`) stage support matching [PartnerDashboardScreen.tsx](partner-frontend/src/screens/PartnerDashboardScreen.tsx).
+   - [OrdersScreen.tsx](partner-frontend/src/screens/OrdersScreen.tsx): Added missing `out_for_delivery` stage count in `stageCounts`.
+   - [partner-orders-mock.ts](partner-frontend/src/data/partner-orders-mock.ts): Updated `ORDER_STATUS_LABEL` property accesses to bracket notation (`ORDER_STATUS_LABEL["..."]`).
+   - [partner-order-alert-sound.ts](partner-frontend/src/lib/partner-order-alert-sound.ts): Guarded indexed note lookup (`notes[idx] ?? 440`).
+2. **Partner Home & Header Cleanups:**
+   - [OrdersScreen.tsx](partner-frontend/src/screens/OrdersScreen.tsx): Removed the red `!isOnline` `"Storefront on Manual Hold"` banner and removed the top header `Refresh` button; replaced the `Active Queue` KPI card with **`Orders This Month`** (`monthlyStats` computed from real calendar-month orders + `/api/partner/analytics?period=30d`).
+   - [PartnerDashboardScreen.tsx](partner-frontend/src/screens/PartnerDashboardScreen.tsx): Removed the top header `Refresh Live Data` button.
+3. **Removed All Blinking / Pulsing / Bouncing Badges Across `partner-frontend`:**
+   - Stripped `animate-pulse`, `animate-ping`, and `animate-bounce` from all badges, status dots, alert buttons, chevrons, and icons across 34 Partner components and screens (preserving genuine skeleton loading placeholders), verified via `npm run build:partner` (`2160` modules transformed, exit `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 169)
 
 ### Customer App v1.0.7 (`versionCode 7`) Signed APK & AAB Release (Post-Catalog Upgrade)

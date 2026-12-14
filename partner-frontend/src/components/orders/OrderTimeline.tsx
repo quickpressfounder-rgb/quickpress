@@ -285,7 +285,7 @@ export function OrderTimeline({
       <div className="p-3.5 bg-zinc-50 dark:bg-zinc-800/40 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-2">
         <div className="flex items-center justify-between text-xs font-bold text-zinc-700 dark:text-zinc-300">
           <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-emerald-500 animate-ping" />
+            <span className="size-2 rounded-full bg-emerald-500" />
             <span>{t("Current Stage:", "Current Stage:")}</span>
             <span className="font-black text-zinc-950 dark:text-white capitalize">
               {TIMELINE_STEPS[activeIndex]?.label
@@ -325,7 +325,7 @@ export function OrderTimeline({
                     done
                       ? "bg-emerald-600 text-white shadow-emerald-500/20"
                       : current
-                      ? "bg-blue-600 text-white ring-4 ring-blue-100 dark:ring-blue-900/50 animate-pulse"
+                      ? "bg-blue-600 text-white ring-4 ring-blue-100 dark:ring-blue-900/50"
                       : "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-600 border border-zinc-200 dark:border-zinc-700"
                   }`}
                 >
@@ -387,7 +387,7 @@ export function OrderTimeline({
                 {/* Current Stage Highlight Pill */}
                 {current && (
                   <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                    <span className="size-1.5 rounded-full bg-blue-600 animate-ping" />
+                    <span className="size-1.5 rounded-full bg-blue-600" />
                     <span>{t("In Progress Now", "In Progress Now")}</span>
                   </div>
                 )}

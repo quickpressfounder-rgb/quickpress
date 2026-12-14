@@ -183,13 +183,13 @@ export function OrderSlaAcceptanceTimer({
         remainingSec === 0
           ? "bg-rose-100 text-rose-800 border border-rose-300"
           : isUrgent
-            ? "bg-rose-600 text-white animate-pulse shadow-sm shadow-rose-500/40"
+            ? "bg-rose-600 text-white shadow-sm shadow-rose-500/40"
             : "bg-amber-100 text-black border border-amber-300"
       }`}
       title="Store must accept within 2-Minute SLA before automatic cancellation"
     >
       {isUrgent ? (
-        <Flame className="size-3.5 fill-current text-white animate-bounce" />
+        <Flame className="size-3.5 fill-current text-white" />
       ) : (
         <Timer className="size-3.5 text-black" />
       )}

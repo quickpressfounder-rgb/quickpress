@@ -42,18 +42,17 @@ export function NoOrdersEmptyState() {
       <div className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-blue-500/5 blur-3xl" />
       <div className="pointer-events-none absolute -left-16 -bottom-16 size-64 rounded-full bg-emerald-500/5 blur-3xl" />
 
-      {/* Modern Radar Animation Hub */}
+      {/* Modern Radar Hub */}
       <div className="mx-auto relative flex size-20 items-center justify-center">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-blue-500/20 duration-1000" />
         <span className="absolute inline-flex size-14 rounded-full bg-blue-500/10 border border-blue-400/40" />
         <span className="relative flex size-11 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-sky-500 text-white shadow-lg shadow-blue-500/30">
-          <Radio className="size-5.5 animate-pulse" />
+          <Radio className="size-5.5" />
         </span>
       </div>
 
       <div className="mt-4 max-w-xl mx-auto">
         <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-3.5 py-1 text-xs font-bold text-emerald-800 dark:text-emerald-300 shadow-xs">
-          <span className="size-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981] animate-pulse" />
+          <span className="size-2 rounded-full bg-emerald-500" />
           <span>{t("Store Radar Active · Accepting Live Laundry Bookings", "Store Radar Active · Accepting Live Laundry Bookings")}</span>
         </div>
 

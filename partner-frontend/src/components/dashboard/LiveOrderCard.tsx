@@ -16,7 +16,7 @@ export type LiveOrder = {
   pickupTime: string;
   services: string[];
   amount: number;
-  status: "pending" | "accepted" | "pickup" | "washing" | "ironing" | "ready" | "delivered" | "cancelled";
+  status: "pending" | "accepted" | "pickup" | "washing" | "ironing" | "ready" | "delivery" | "delivered" | "cancelled";
 };
 
 const STATUS_STYLE: Record<LiveOrder["status"], string> = {
@@ -26,6 +26,7 @@ const STATUS_STYLE: Record<LiveOrder["status"], string> = {
   washing: "bg-indigo-50 text-black border border-indigo-300 font-bold",
   ironing: "bg-cyan-50 text-black border border-cyan-300 font-bold",
   ready: "bg-emerald-50 text-black border border-emerald-300 font-bold",
+  delivery: "bg-sky-50 text-sky-900 border border-sky-300 font-bold",
   delivered: "bg-zinc-100 text-black border border-zinc-200 font-bold",
   cancelled: "bg-rose-50 text-rose-700 border border-rose-200 font-bold",
 };
@@ -37,6 +38,7 @@ const STATUS_LABEL_MAP: Record<LiveOrder["status"], string> = {
   washing: "Processing",
   ironing: "Ironing",
   ready: "Ready for Delivery",
+  delivery: "Out for Delivery",
   delivered: "Delivered",
   cancelled: "Cancelled",
 };
@@ -110,11 +112,11 @@ export function LiveOrderCard({
       {/* 3-Minute Acceptance Alert Banner (Only for pending) */}
       {isPending && (
         <div className={`mb-3 overflow-hidden rounded-xl border p-2.5 ${
-          isUrgent ? "bg-rose-50 border-rose-300 animate-pulse" : "bg-amber-50 border-amber-300"
+          isUrgent ? "bg-rose-50 border-rose-300" : "bg-amber-50 border-amber-300"
         }`}>
           <div className="flex items-center justify-between text-xs font-black">
             <span className="flex items-center gap-1.5 text-black">
-              {isUrgent ? <Flame className="size-3.5 text-rose-600 animate-bounce" /> : <Timer className="size-3.5 text-black" />}
+              {isUrgent ? <Flame className="size-3.5 text-rose-600" /> : <Timer className="size-3.5 text-black" />}
               <span>
                 {isUrgent
                   ? t("URGENT SLA ACCEPTANCE", "URGENT SLA ACCEPTANCE")

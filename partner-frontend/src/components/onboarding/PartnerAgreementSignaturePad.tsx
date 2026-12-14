@@ -617,7 +617,7 @@ export function PartnerAgreementSignaturePad({
 
               {!hasDrawn && (
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-zinc-400">
-                  <PenTool className="size-6 opacity-40 animate-pulse" />
+                  <PenTool className="size-6 opacity-40" />
                   <span className="text-xs font-bold">
                     {t(
                       "Draw Signature Here (Finger / Stylus)",

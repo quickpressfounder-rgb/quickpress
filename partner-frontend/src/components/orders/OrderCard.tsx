@@ -471,7 +471,7 @@ export const OrderCard = React.memo(function OrderCard({
               : isAwaitingCaptainDrop
               ? "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
               : isReadyToConfirmHandover
-              ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/30 animate-pulse cursor-pointer"
+              ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/30 cursor-pointer"
               : isReadyToStartProcessing
               ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
               : isProcessing

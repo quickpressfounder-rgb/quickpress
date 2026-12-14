@@ -154,7 +154,7 @@ export function DualSwipeActionButton({
           }`}
           style={{ opacity: isSwipingRight ? 0.2 : 1 }}
         >
-          <ChevronLeft className="size-4 shrink-0 animate-pulse" />
+          <ChevronLeft className="size-4 shrink-0" />
           <span>Reject</span>
         </span>
 
@@ -188,7 +188,7 @@ export function DualSwipeActionButton({
           style={{ opacity: isSwipingLeft ? 0.2 : 1 }}
         >
           <span>Accept</span>
-          <ChevronRight className="size-4 shrink-0 animate-pulse" />
+          <ChevronRight className="size-4 shrink-0" />
         </span>
       </div>
 

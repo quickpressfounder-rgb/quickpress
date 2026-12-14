@@ -366,7 +366,6 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
     processingEstimateMinutes: Number(order?.processingEstimateMinutes) || 120,
     riderHandoverInitiated: Boolean(order?.riderHandoverInitiated || effectiveStatus === "at_partner" || effectiveStatus === "at_store" || effectiveStatus === "store_received"),
     partnerAccepted: Boolean(order?.partnerAccepted || isAcceptedByMeta),
-    status: effectiveStatus,
   } as any;
 }
 

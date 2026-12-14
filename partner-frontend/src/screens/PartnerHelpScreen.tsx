@@ -229,7 +229,7 @@ export function PartnerHelpScreen() {
             <div>
               <h1 className="text-sm font-black text-zinc-950">{t("Help & Support", "Help & Support")}</h1>
               <div className="flex items-center gap-1.5">
-                <span className="size-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                <span className="size-1.5 rounded-full bg-emerald-600" />
                 <span className="text-[10px] font-bold text-emerald-800">{t("24x7 Active Desk", "24x7 Active Desk")}</span>
               </div>
             </div>
@@ -267,7 +267,7 @@ export function PartnerHelpScreen() {
                   {t("Partner Help Centre & Operations Support", "Partner Help Centre & Operations Support")}
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                  <span className="size-2 rounded-full bg-emerald-600 animate-pulse" />
+                  <span className="size-2 rounded-full bg-emerald-600" />
                   {t("24x7 Active", "24x7 Active")}
                 </span>
               </div>

@@ -130,7 +130,7 @@ export function AcceptedOrderPipelineCard({
                       completed
                         ? "w-full bg-emerald-600"
                         : active
-                          ? "w-2/3 bg-zinc-900 animate-pulse"
+                          ? "w-2/3 bg-zinc-900"
                           : "w-0 bg-zinc-200"
                     }`}
                   />

@@ -39,7 +39,7 @@ export function ShopStatusBadge({ status }: { status: ShopStatusId }) {
         TONE_CLASS[meta.tone] ?? TONE_CLASS["muted"]
       }`}
     >
-      <span className={`size-2 rounded-full ${meta.tone === "green" ? "bg-emerald-500 animate-pulse" : "bg-current"}`} />
+      <span className={`size-2 rounded-full ${meta.tone === "green" ? "bg-emerald-500" : "bg-current"}`} />
       {t(meta.label, meta.label)}
     </span>
   );

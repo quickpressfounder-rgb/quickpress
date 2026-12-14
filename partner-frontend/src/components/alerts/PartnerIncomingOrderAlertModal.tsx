@@ -170,7 +170,6 @@ export function PartnerIncomingOrderAlertModal({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <span className="relative flex size-3.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-80" />
                 <span className="relative inline-flex rounded-full size-3.5 bg-amber-400" />
               </span>
               <span className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
@@ -185,7 +184,7 @@ export function PartnerIncomingOrderAlertModal({
                 className="flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white hover:bg-white/30 transition-all cursor-pointer backdrop-blur-xs"
                 title={isMuted ? t("Unmute siren", "Unmute siren") : t("Mute siren", "Mute siren")}
               >
-                {isMuted ? <VolumeX className="size-3.5 text-rose-200" /> : <Volume2 className="size-3.5 text-amber-300 animate-pulse" />}
+                {isMuted ? <VolumeX className="size-3.5 text-rose-200" /> : <Volume2 className="size-3.5 text-amber-300" />}
                 <span>{isMuted ? t("Muted", "Muted") : t("Ringing", "Ringing")}</span>
               </button>
 

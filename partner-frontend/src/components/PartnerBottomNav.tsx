@@ -184,7 +184,7 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
 
                 {/* Orders Tab: Live Badge for active bookings */}
                 {isOrders && activeOrdersCount > 0 ? (
-                  <span className="absolute -top-1 -right-2 flex size-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-black text-white shadow-xs ring-2 ring-white animate-pulse">
+                  <span className="absolute -top-1 -right-2 flex size-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-black text-white shadow-xs ring-2 ring-white">
                     {activeOrdersCount > 9 ? "9+" : activeOrdersCount}
                   </span>
                 ) : null}
@@ -193,7 +193,7 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
                 {isStore ? (
                   <span
                     className={`absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-white ${
-                      isStoreOnline ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"
+                      isStoreOnline ? "bg-emerald-500" : "bg-zinc-400"
                     }`}
                     title={isStoreOnline ? t("Store Online", "Store Online") : t("Store Offline", "Store Offline")}
                   />

@@ -43,7 +43,7 @@ export function LanguageSelectionModal({
       {/* ----------------- TOP HERO SECTION WITH TRANSLATION BADGES & GLOW ----------------- */}
       <div className="relative flex-1 flex flex-col items-center justify-center px-6 pt-10 pb-6 overflow-hidden">
         {/* Ambient Glows */}
-        <div className="pointer-events-none absolute -top-24 -left-24 size-80 rounded-full bg-blue-500/20 blur-3xl animate-pulse" />
+        <div className="pointer-events-none absolute -top-24 -left-24 size-80 rounded-full bg-blue-500/20 blur-3xl" />
         <div className="pointer-events-none absolute top-1/3 -right-24 size-80 rounded-full bg-emerald-500/20 blur-3xl" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0A192F] via-[#0D2140]/90 to-[#0A192F]" />
 
@@ -81,8 +81,8 @@ export function LanguageSelectionModal({
         {/* Floating Language Badges with Glassmorphism */}
         <div className="relative z-10 flex items-center justify-center mt-6">
           {/* Sparkles Particle Accents */}
-          <Sparkles className="absolute -top-6 left-8 size-4 text-amber-300/80 animate-pulse" />
-          <Sparkles className="absolute bottom-2 right-6 size-3.5 text-emerald-300/80 animate-ping" />
+          <Sparkles className="absolute -top-6 left-8 size-4 text-amber-300/80" />
+          <Sparkles className="absolute bottom-2 right-6 size-3.5 text-emerald-300/80" />
 
           {/* Left Bubble ("आ" / Hindi) */}
           <div className="relative z-10 flex size-24 items-center justify-center rounded-3xl bg-gradient-to-br from-white/20 to-white/5 border border-white/20 shadow-2xl backdrop-blur-xl -mr-4 transform -rotate-6 transition-transform hover:scale-105">
@@ -92,7 +92,7 @@ export function LanguageSelectionModal({
           {/* Right Bubble ("A" / English) */}
           <div className="relative z-20 flex size-28 items-center justify-center rounded-3xl bg-gradient-to-br from-white/30 to-white/10 border border-white/30 shadow-2xl backdrop-blur-2xl transform rotate-6 transition-transform hover:scale-105">
             <span className="text-5xl font-black text-white drop-shadow-lg">A</span>
-            <div className="absolute -top-2 -right-2 size-3.5 rounded-full bg-emerald-400 animate-ping" />
+            <div className="absolute -top-2 -right-2 size-3.5 rounded-full bg-emerald-400" />
           </div>
         </div>
       </div>

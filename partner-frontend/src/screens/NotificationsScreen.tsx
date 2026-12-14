@@ -249,7 +249,7 @@ export function NotificationsScreen() {
                   {t("Notifications", "Notifications")}
                 </h1>
                 {unreadCount > 0 && (
-                  <span className="flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-black text-white shadow-xs animate-pulse">
+                  <span className="flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-black text-white shadow-xs">
                     {unreadCount} {t("New", "New")}
                   </span>
                 )}
@@ -380,7 +380,7 @@ export function NotificationsScreen() {
                       </span>
                       {!item.read && (
                         <span className="flex items-center gap-1 text-[10px] font-extrabold text-emerald-700">
-                          <span className="size-1.5 rounded-full bg-emerald-500 animate-ping" />
+                          <span className="size-1.5 rounded-full bg-emerald-500" />
                           {t("Unread", "Unread")}
                         </span>
                       )}

@@ -170,7 +170,6 @@ export function PartnerSuspendedScreen() {
           {/* Top Warning Shield */}
           <div className="animate-slide-up text-center">
             <span className="relative mx-auto flex size-24 items-center justify-center rounded-3xl bg-rose-500/20 text-rose-500 shadow-xl border border-rose-500/30 ring-8 ring-rose-500/10">
-              <span className="absolute inset-0 animate-ping rounded-3xl bg-rose-500/10" />
               <ShieldAlert className="size-12 stroke-[2.2]" />
             </span>
 
@@ -237,7 +236,7 @@ export function PartnerSuspendedScreen() {
             {isAppealPending ? (
               <div className="text-center py-2">
                 <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                  <Clock3 className="size-6 animate-pulse" />
+                  <Clock3 className="size-6" />
                 </span>
                 <h3 className="mt-3 text-base font-black text-white">
                   {t(

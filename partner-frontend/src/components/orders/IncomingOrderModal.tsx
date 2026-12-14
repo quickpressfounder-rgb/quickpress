@@ -137,7 +137,7 @@ export function IncomingOrderModal({
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className={`size-2.5 shrink-0 rounded-full ${
-                isUrgent ? "bg-rose-600 animate-ping" : "bg-emerald-600 animate-pulse"
+                isUrgent ? "bg-rose-600" : "bg-emerald-600"
               }`}
             />
             <div className="min-w-0">

@@ -385,7 +385,7 @@ export function PartnerDevicePermissionsCard({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="flex size-9 items-center justify-center rounded-2xl bg-amber-500 text-black shadow-xs">
-            <Radio className="size-4.5 animate-pulse" />
+            <Radio className="size-4.5" />
           </span>
           <div>
             <h4 className="text-xs font-black uppercase tracking-wider text-zinc-900">
@@ -512,7 +512,7 @@ export function PartnerDevicePermissionsCard({
             onClick={handleTestSiren}
             className={`mt-3 flex h-8 w-full items-center justify-center gap-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer ${
               isPlayingSiren
-                ? "bg-rose-500 text-white animate-pulse"
+                ? "bg-rose-500 text-white"
                 : audioUnlocked
                 ? "bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200"
                 : "bg-orange-400 text-black hover:bg-orange-300 shadow-2xs active:scale-[0.97]"

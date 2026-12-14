@@ -161,7 +161,7 @@ export function getCachedPartnerProfile(): PartnerProfile | null {
       memoryProfileCache = JSON.parse(raw);
       return memoryProfileCache;
     }
-  } catch {}
+  } catch { }
   return null;
 }
 
@@ -170,7 +170,7 @@ export function setCachedPartnerProfile(profile: PartnerProfile) {
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem("qp.partner.profile_cache", JSON.stringify(profile));
-    } catch {}
+    } catch { }
   }
 }
 

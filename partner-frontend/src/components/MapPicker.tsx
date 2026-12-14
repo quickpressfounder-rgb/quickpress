@@ -620,7 +620,7 @@ export function MapPicker({
           onCenterChange={handleCenterChange}
           fallback={
             <div className="flex size-full flex-col items-center justify-center gap-3 bg-muted/40 px-6 text-center">
-              <div className="flex size-14 items-center justify-center rounded-3xl bg-emerald-600/10 text-emerald-600 animate-pulse">
+              <div className="flex size-14 items-center justify-center rounded-3xl bg-emerald-600/10 text-emerald-600">
                 <Compass className="size-7" />
               </div>
               <div>

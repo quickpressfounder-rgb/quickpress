@@ -1473,7 +1473,6 @@ export function BusinessSettingsScreen() {
                   <div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-800 border border-emerald-200 shadow-2xs">
                     <Laptop className="size-5" />
                     <span className="absolute -top-1 -right-1 flex size-2.5">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
                       <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500"></span>
                     </span>
                   </div>

@@ -381,7 +381,7 @@ export function ManageServicesScreen() {
                       >
                         <span
                           className={`size-2 rounded-full ${
-                            svc.enabled ? "bg-white animate-pulse" : "bg-zinc-400"
+                            svc.enabled ? "bg-white" : "bg-zinc-400"
                           }`}
                         />
                         <span>{svc.enabled ? "LIVE" : "PAUSED"}</span>

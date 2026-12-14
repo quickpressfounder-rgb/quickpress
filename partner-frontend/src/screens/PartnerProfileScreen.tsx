@@ -1687,7 +1687,7 @@ export function PartnerProfileScreen() {
                   <Clock className="size-3.5 shrink-0" />
                   Approvals ({approvalRequests.length})
                   {approvalRequests.filter((r) => r.status === "pending").length > 0 && (
-                    <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    <span className="size-1.5 rounded-full bg-amber-500" />
                   )}
                 </button>
               </div>

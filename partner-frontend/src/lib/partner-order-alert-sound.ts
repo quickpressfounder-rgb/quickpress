@@ -586,7 +586,7 @@ function getPartnerCancelWavUrl(): string {
           const noteStart = base + idx * 0.16;
           if (t >= noteStart && t < noteStart + 0.45) {
             const dt = t - noteStart;
-            const freq = notes[idx];
+            const freq = notes[idx] ?? 440;
             const decay = Math.exp(-dt * 8.5);
             sample +=
               (Math.sin(2 * Math.PI * freq * dt) * 0.5 +

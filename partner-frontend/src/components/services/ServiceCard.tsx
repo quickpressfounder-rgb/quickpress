@@ -217,7 +217,7 @@ export function StatusPill({
   if (pendingApproval || approvalStatus === "pending") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-black tracking-tight text-amber-800 border border-amber-300">
-        <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+        <span className="size-1.5 rounded-full bg-amber-500" />
         {t("Pending Approval", "Pending Approval")}
       </span>
     );

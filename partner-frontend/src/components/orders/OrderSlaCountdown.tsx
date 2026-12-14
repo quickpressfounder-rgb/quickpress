@@ -118,7 +118,7 @@ export function OrderSlaCountdown({
         className="inline-flex items-center gap-1.5 rounded-lg bg-purple-50 text-purple-800 border border-purple-300 px-2 py-0.5 text-[10px] font-black shadow-xs"
         title="Rider 1 breached 2m SLA. Rider 2 auto-assigned with +₹20 bonus pool transferred from Rider 1."
       >
-        <span className="flex size-1.5 rounded-full bg-purple-600 animate-ping" />
+        <span className="flex size-1.5 rounded-full bg-purple-600" />
         <span>Rider 2 Assigned (+₹{reassignmentPool || 20} Pool) · Arriving at Store</span>
       </div>
     );
@@ -137,12 +137,12 @@ export function OrderSlaCountdown({
       <div
         className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[10px] font-black transition-all ${
           isUrgent
-            ? "bg-rose-50 text-rose-700 border border-rose-300 animate-pulse ring-1 ring-rose-300"
+            ? "bg-rose-50 text-rose-700 border border-rose-300 ring-1 ring-rose-300"
             : "bg-amber-50 text-amber-800 border border-amber-300"
         }`}
         title="Accept within 5 minutes SLA to prevent automatic order cancellation"
       >
-        <Clock className={`size-3 ${isUrgent ? "text-rose-600 animate-spin" : "text-amber-600"}`} />
+        <Clock className={`size-3 ${isUrgent ? "text-rose-600" : "text-amber-600"}`} />
         <span>
           {remainingSec > 0 ? `Accept SLA: ${formatted}` : "SLA Expiring..."}
         </span>
@@ -155,7 +155,7 @@ export function OrderSlaCountdown({
       <div
         className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[10px] font-black ${
           remainingSec <= 30
-            ? "bg-rose-50 text-rose-700 border border-rose-300 animate-pulse"
+            ? "bg-rose-50 text-rose-700 border border-rose-300"
             : "bg-sky-50 text-sky-800 border border-sky-300"
         }`}
         title="Rider pickup assignment 2-minute SLA window"
@@ -173,12 +173,12 @@ export function OrderSlaCountdown({
     <div
       className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[10px] font-black ${
         isUrgent
-          ? "bg-rose-50 text-rose-700 border border-rose-300 animate-pulse"
+          ? "bg-rose-50 text-rose-700 border border-rose-300"
           : "bg-blue-50 text-blue-800 border border-blue-300"
       }`}
       title="Rider must reach partner store within 2 minutes SLA or auto-reassign to Rider 2"
     >
-      <Clock className={`size-3 ${isUrgent ? "text-rose-600 animate-spin" : "text-blue-600"}`} />
+      <Clock className={`size-3 ${isUrgent ? "text-rose-600" : "text-blue-600"}`} />
       <span>
         {remainingSec > 0 ? `Rider Store Arrival SLA: ${formatted}` : "2m SLA Breached · Reassigning Rider 2..."}
       </span>

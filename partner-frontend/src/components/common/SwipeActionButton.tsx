@@ -153,7 +153,7 @@ export function SwipeActionButton({
           ) : null}
           <span>{loading ? "Processing..." : confirmed ? "Confirmed!" : label}</span>
           {!loading && !confirmed && (
-            <span className="inline-flex animate-pulse text-white/70">»»</span>
+            <span className="inline-flex text-white/70">»»</span>
           )}
         </span>
       </div>

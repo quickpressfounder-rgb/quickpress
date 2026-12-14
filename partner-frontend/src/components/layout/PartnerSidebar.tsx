@@ -74,7 +74,7 @@ export function PartnerSidebar({
       icon: ShoppingBag,
       to: partnerRoutes.orders,
       badge: activeOrdersCount > 0 ? activeOrdersCount : undefined,
-      badgeColor: "bg-rose-500 text-white animate-pulse",
+      badgeColor: "bg-rose-500 text-white",
       isActive: pathname === partnerRoutes.orders || pathname.startsWith("/orders/") || pathname === "/",
     },
     {
@@ -206,7 +206,7 @@ export function PartnerSidebar({
           <div className="flex items-center justify-between rounded-xl bg-zinc-50/70 p-2 border border-zinc-200/50">
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className={`size-2 shrink-0 rounded-full ${isOnline ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
+                className={`size-2 shrink-0 rounded-full ${isOnline ? "bg-emerald-500" : "bg-rose-500"
                   }`}
               />
               <span className="text-[11px] font-bold text-zinc-800 truncate">

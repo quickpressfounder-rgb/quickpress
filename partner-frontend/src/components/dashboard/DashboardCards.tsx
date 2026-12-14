@@ -359,7 +359,7 @@ export function RevenueCard({
           </div>
 
           <div className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-bold text-zinc-600">
-            <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="size-1.5 rounded-full bg-emerald-500" />
             <span>{t("Auto-Payout Daily 06:00 AM", "Auto-Payout Daily 06:00 AM")}</span>
           </div>
         </div>
@@ -386,7 +386,7 @@ export function RevenueCard({
         {pipelineGross > 0 ? (
           <div className="mt-4 flex items-center justify-between rounded-xl bg-zinc-50 border border-zinc-200 px-3.5 py-2.5 text-xs">
             <div className="flex items-center gap-2 font-bold text-zinc-900">
-              <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="size-2 rounded-full bg-emerald-500" />
               <span>{t("In-Flight Pipeline:", "In-Flight Pipeline:")}</span>
               <span className="font-extrabold text-zinc-950">{inr(pipelineAmount)}</span>
             </div>
@@ -549,7 +549,7 @@ export function OrderStatusFlowCard({
         {/* Real Status Bar & Active Order Counter */}
         <div className="mt-3.5 flex items-center justify-between border-b border-border/60 pb-3 text-xs">
           <div className="flex items-center gap-1.5 font-bold text-foreground">
-            <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="size-2 rounded-full bg-emerald-500" />
             <span>{t(currentStageObj.label, currentStageObj.label)}:</span>
             <span className="text-emerald-700 dark:text-emerald-400 font-extrabold">
               {stageOrders.length}{" "}

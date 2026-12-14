@@ -54,7 +54,7 @@ export function StoreCapacityGauge({ orders, maxCapacity = 50 }: StoreCapacityGa
         <div className="flex items-center gap-3">
           <span
             className={`flex size-10 items-center justify-center rounded-2xl border shadow-2xs ${isCriticalLoad
-              ? "bg-rose-50 text-rose-600 border-rose-300 animate-pulse"
+              ? "bg-rose-50 text-rose-600 border-rose-300"
               : isHighLoad
                 ? "bg-amber-50 text-amber-600 border-amber-200"
                 : "bg-blue-50 text-blue-600 border-blue-200"
@@ -72,7 +72,7 @@ export function StoreCapacityGauge({ orders, maxCapacity = 50 }: StoreCapacityGa
                 className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase border ${busyMode
                   ? "bg-amber-50 border-amber-200 text-amber-800"
                   : isCriticalLoad
-                    ? "bg-rose-50 border-rose-300 text-rose-700 animate-pulse"
+                    ? "bg-rose-50 border-rose-300 text-rose-700"
                     : isHighLoad
                       ? "bg-amber-50 border-amber-200 text-amber-700"
                       : isMediumLoad
@@ -107,7 +107,7 @@ export function StoreCapacityGauge({ orders, maxCapacity = 50 }: StoreCapacityGa
             <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${isCriticalLoad
-                  ? "bg-rose-500 animate-pulse"
+                  ? "bg-rose-500"
                   : isHighLoad
                     ? "bg-amber-500"
                     : isMediumLoad

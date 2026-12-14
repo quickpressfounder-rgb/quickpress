@@ -529,7 +529,7 @@ export function AnalyticsScreen() {
                     {t("Analytics & Revenue", "Analytics & Revenue")}
                   </h1>
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                    <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="size-1.5 rounded-full bg-emerald-500" />
                     {t("Live", "Live")}
                   </span>
                 </div>

@@ -44,7 +44,7 @@ export function ZomatoBottomNav({
               <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-[#5B63D3]" />
             )}
             {ordersCount > 0 && !isOrdersActive && (
-              <span className="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-rose-500 text-[8px] font-black text-white animate-pulse">
+              <span className="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-rose-500 text-[8px] font-black text-white">
                 {ordersCount > 9 ? "9+" : ordersCount}
               </span>
             )}

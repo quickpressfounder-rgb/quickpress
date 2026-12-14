@@ -3,15 +3,12 @@ import {
   Bell,
   Check,
   CheckCircle2,
-  Clock,
   Eye,
   History,
   IndianRupee,
   Package,
   Plus,
   QrCode,
-  Radio,
-  RefreshCw,
   Search,
   Sparkles,
   Volume2,
@@ -43,6 +40,7 @@ import {
   getCachedDashboardSummary,
 } from "../api/partner/partner-dashboard-api";
 import { fetchEarnings } from "../api/partner/partner-earnings-api";
+import { fetchPartnerAnalytics } from "../api/partner/partner-analytics-api";
 import {
   fetchPartnerProfile,
   fetchPartnerUnreadCount,
@@ -100,18 +98,16 @@ function matchesStagePill(order: ManagedOrder, tab: StageFilter): boolean {
 
 export function OrdersScreen() {
   const navigate = useNavigate();
-  const { session, isOnline, pauseMode, countdownLabel, setOnline } = usePartnerContext();
+  const { session, isOnline } = usePartnerContext();
   const {
     orders,
     isLoading,
-    isRefreshing,
     incomingOrder,
     isAlarmMuted,
     toggleAlarmMute,
     dismissIncomingOrder,
     acceptOrder,
     rejectOrder,
-    refresh,
     verifyDispatchOtp,
     confirmedHandoverIds,
   } = usePartnerOrders();
@@ -153,6 +149,10 @@ export function OrdersScreen() {
   const [todayEarnings, setTodayEarnings] = useState<number>(
     Number(cachedSummary?.todayEarnings || 0)
   );
+  const [monthlyAnalytics, setMonthlyAnalytics] = useState<{
+    totalOrders: number;
+    completedOrders: number;
+  } | null>(null);
   const [unreadCount, setUnreadCount] = useState<number>(0);
 
   const [query, setQuery] = useState("");
@@ -163,11 +163,12 @@ export function OrdersScreen() {
   // Sync live KPIs & profile metadata
   const loadMetrics = useCallback(async () => {
     try {
-      const [summaryRes, earningsRes, profileRes, unreadRes] = await Promise.allSettled([
+      const [summaryRes, earningsRes, profileRes, unreadRes, analyticsRes] = await Promise.allSettled([
         fetchDashboardSummary(),
         fetchEarnings(),
         fetchPartnerProfile(),
         fetchPartnerUnreadCount(),
+        fetchPartnerAnalytics("30d"),
       ]);
 
       if (summaryRes.status === "fulfilled" && summaryRes.value) {
@@ -205,6 +206,12 @@ export function OrdersScreen() {
       }
       if (unreadRes.status === "fulfilled") {
         setUnreadCount(Number(unreadRes.value || 0));
+      }
+      if (analyticsRes.status === "fulfilled" && analyticsRes.value) {
+        setMonthlyAnalytics({
+          totalOrders: Number(analyticsRes.value.totalOrders || 0),
+          completedOrders: Number(analyticsRes.value.completedOrders || 0),
+        });
       }
     } catch {
       // Non-fatal background metrics refresh
@@ -245,6 +252,7 @@ export function OrdersScreen() {
       pickup_pending: 0,
       processing: 0,
       ready: 0,
+      out_for_delivery: 0,
       completed: 0,
       cancelled: 0,
     };
@@ -254,6 +262,7 @@ export function OrdersScreen() {
       else if (order.stage === "pickup_pending") counts.pickup_pending += 1;
       else if (PROCESSING_STAGES.has(order.stage)) counts.processing += 1;
       else if (order.stage === "ready") counts.ready += 1;
+      else if (order.stage === "out_for_delivery") counts.out_for_delivery += 1;
       else if (order.stage === "completed" || (order.stage as string) === "delivered") counts.completed += 1;
       else if (order.stage === "cancelled" || (order.stage as string) === "refunded") counts.cancelled += 1;
     }
@@ -268,7 +277,28 @@ export function OrdersScreen() {
     [orders]
   );
 
-  const loadPercent = Math.min(100, Math.round((activeQueueCount / 50) * 100));
+  const monthlyStats = useMemo(() => {
+    const now = new Date();
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const monthOrders = orders.filter((o) => {
+      const raw = (o as any).placedAtRaw || o.placedAt || (o as any).createdAt || "";
+      if (!raw) return false;
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) {
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        return key === monthPrefix;
+      }
+      return String(raw).slice(0, 7) === monthPrefix;
+    });
+    const localCompleted = monthOrders.filter(
+      (o) => o.stage === "completed" || (o.stage as string) === "delivered"
+    ).length;
+    const totalOrders = Math.max(monthOrders.length, monthlyAnalytics?.totalOrders ?? 0);
+    const completedOrders = Math.max(localCompleted, monthlyAnalytics?.completedOrders ?? 0);
+    const completionPct =
+      totalOrders > 0 ? Math.min(100, Math.round((completedOrders / totalOrders) * 100)) : 0;
+    return { totalOrders, completedOrders, completionPct };
+  }, [orders, monthlyAnalytics]);
 
   // Filtered & sorted order feed
   const filteredOrders = useMemo(() => {
@@ -374,7 +404,7 @@ export function OrdersScreen() {
                 </div>
               </div>
 
-              {/* Right: Status Toggle + Bell + Refresh */}
+              {/* Right: Status Toggle + Bell */}
               <div className="flex items-center gap-2 shrink-0">
                 <PartnerOnlineToggle showScheduleHint />
 
@@ -390,19 +420,6 @@ export function OrdersScreen() {
                       {unreadCount > 9 ? "9+" : unreadCount}
                     </span>
                   ) : null}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    void refresh();
-                    void loadMetrics();
-                  }}
-                  disabled={isRefreshing}
-                  aria-label="Refresh orders"
-                  className="flex size-8.5 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
                 </button>
               </div>
             </div>
@@ -435,50 +452,6 @@ export function OrdersScreen() {
 
         {/* Main Workspace Container */}
         <div className="mx-auto max-w-6xl px-4 pt-4 md:px-6 space-y-4">
-          {/* Persistent Offline Banner with 1-Tap Go Live */}
-          {!isOnline ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3 animate-in fade-in duration-150">
-              <div className="flex items-start sm:items-center gap-2.5">
-                <span className="mt-1 sm:mt-0 size-2 shrink-0 rounded-full bg-rose-500" />
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-xs font-bold text-rose-950">
-                      {pauseMode === "timed" && countdownLabel
-                        ? t("Storefront paused on timed break", "Storefront paused on timed break")
-                        : pauseMode === "closing_today"
-                          ? t("Storefront closed for today", "Storefront closed for today")
-                          : t("Storefront on Manual Hold", "Storefront on Manual Hold")}
-                    </p>
-                    {pauseMode === "timed" && countdownLabel ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-bold text-rose-700 tabular-nums">
-                        <Clock className="size-3" />
-                        {t("Auto-resumes in", "Auto-resumes in")} {countdownLabel}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="text-[11px] font-medium text-rose-800/80">
-                    {pauseMode === "timed" && countdownLabel
-                      ? t("Timer runs continuously and will switch you back Live automatically.", "Timer runs continuously and will switch you back Live automatically.")
-                      : pauseMode === "closing_today"
-                        ? t("Stays offline until your next scheduled opening.", "Stays offline until your next scheduled opening.")
-                        : t("Never auto-opens — stays paused until you switch Live.", "Never auto-opens — stays paused until you switch Live.")}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  void setOnline(true);
-                  toast.success(t("Store is now LIVE — ready to receive orders", "Store is now LIVE — ready to receive orders"));
-                }}
-                className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition-all active:scale-95 cursor-pointer"
-              >
-                <Radio className="size-3.5" />
-                {t("Go Live", "Go Live")}
-              </button>
-            </div>
-          ) : null}
-
           {/* Clean Executive KPI Strip (100% Real Aggregated Data) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {/* Today's Payout */}
@@ -499,25 +472,30 @@ export function OrdersScreen() {
               </p>
             </button>
 
-            {/* Active Queue & Store Load */}
-            <div className="rounded-2xl border border-zinc-200 bg-white p-3.5">
+            {/* Monthly Queue / Orders */}
+            <button
+              type="button"
+              onClick={() => navigate({ to: partnerRoutes.analytics })}
+              className="rounded-2xl border border-zinc-200 bg-white p-3.5 text-left hover:border-zinc-300 transition-colors cursor-pointer"
+            >
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-zinc-500">{t("Active Queue", "Active Queue")}</span>
+                <span className="text-[11px] font-semibold text-zinc-500">
+                  {t("Orders This Month", "Orders This Month")}
+                </span>
                 <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
-                  {loadPercent}% {t("load", "load")}
+                  {monthlyStats.completedOrders} {t("completed", "completed")}
                 </span>
               </div>
               <p className="mt-1.5 text-xl font-bold tracking-tight text-zinc-950 tabular-nums">
-                {activeQueueCount}
+                {monthlyStats.totalOrders}
               </p>
               <div className="mt-1.5 h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ${loadPercent >= 85 ? "bg-rose-500" : "bg-zinc-900"
-                    }`}
-                  style={{ width: `${loadPercent}%` }}
+                  className="h-full rounded-full bg-zinc-900 transition-all duration-500"
+                  style={{ width: `${monthlyStats.completionPct}%` }}
                 />
               </div>
-            </div>
+            </button>
 
             {/* Desktop Card 3: Incoming New */}
             <button

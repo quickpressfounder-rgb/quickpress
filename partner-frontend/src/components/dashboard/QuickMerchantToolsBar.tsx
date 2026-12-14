@@ -120,7 +120,7 @@ export function QuickMerchantToolsBar({
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               }`}
             >
-              <CloudRain className={`size-4 ${rainModeActive ? "text-amber-600 animate-bounce" : "text-slate-400"}`} />
+              <CloudRain className={`size-4 ${rainModeActive ? "text-amber-600" : "text-slate-400"}`} />
               <span>{rainModeActive ? t("Rain Mode ON", "Rain Mode ON") : t("Rain Mode", "Rain Mode")}</span>
             </button>
 

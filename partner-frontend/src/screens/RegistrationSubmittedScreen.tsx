@@ -330,7 +330,6 @@ export function RegistrationSubmittedScreen() {
           /* ============================================================== */
           <section className="animate-slide-up stagger-1 mt-8 flex flex-col items-center text-center">
             <span className="animate-success-pop relative flex size-24 items-center justify-center rounded-full bg-primary/15 text-primary shadow-soft ring-8 ring-primary/10">
-              <span className="absolute inset-0 animate-ping rounded-full bg-primary/15" />
               <BadgeCheck className="size-12" strokeWidth={2.6} />
             </span>
 
@@ -363,8 +362,7 @@ export function RegistrationSubmittedScreen() {
           /* ============================================================== */
           <section className="animate-slide-up stagger-1 mt-8 flex flex-col items-center text-center">
             <div className="relative flex size-24 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 shadow-soft ring-8 ring-amber-500/10">
-              <span className="absolute inset-0 animate-pulse rounded-full bg-amber-500/10" />
-              <Clock3 className="size-11 animate-pulse" strokeWidth={2.4} />
+              <Clock3 className="size-11" strokeWidth={2.4} />
             </div>
 
             <span className="mt-5 inline-flex items-center gap-2 rounded-full bg-amber-500/15 px-4 py-1.5 text-[0.72rem] font-black uppercase tracking-widest text-amber-800">
@@ -607,7 +605,7 @@ export function RegistrationSubmittedScreen() {
                     item.status === "done"
                       ? "bg-emerald-500/15 text-emerald-600 ring-2 ring-emerald-500/20"
                       : item.status === "active"
-                        ? "animate-pulse bg-amber-500/20 text-amber-700 ring-2 ring-amber-500/30"
+                        ? "bg-amber-500/20 text-amber-700 ring-2 ring-amber-500/30"
                         : "bg-muted text-muted-foreground"
                   }`}
                 >

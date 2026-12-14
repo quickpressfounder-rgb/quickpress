@@ -817,7 +817,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                                 done
                                   ? "w-full bg-emerald-600"
                                   : active
-                                    ? "w-2/3 bg-blue-600 animate-pulse"
+                                    ? "w-2/3 bg-blue-600"
                                     : "w-0 bg-slate-200"
                               }`}
                             />

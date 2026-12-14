@@ -261,7 +261,7 @@ export function LiveDeliveryMap({
       {/* Floating Telemetry Badge */}
       <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5">
         <div className="flex items-center gap-2 rounded-xl bg-white/95 backdrop-blur-md px-3 py-1.5 shadow-md border border-slate-200 text-xs">
-          <span className="flex size-2 rounded-full bg-indigo-500 animate-pulse" />
+          <span className="flex size-2 rounded-full bg-indigo-500" />
           <span className="font-bold text-slate-800">
             {phase === "pickup" ? "Captain Arriving" : "Captain Delivering"}
           </span>

@@ -99,9 +99,9 @@ const STATUS_TO_LIVE: Record<string, LiveOrder["status"]> = {
   delivery_rider_assigned: "ready",
   delivery_rider_accepted: "ready",
   dispatch_otp_pending: "ready",
-  dispatch_otp_verified: "ready",
-  out_for_delivery: "ready",
-  delivery_otp_pending: "ready",
+  dispatch_otp_verified: "delivery",
+  out_for_delivery: "delivery",
+  delivery_otp_pending: "delivery",
   completed: "delivered",
   delivered: "delivered",
   cancelled: "cancelled",
@@ -263,7 +263,7 @@ function ZomatoOfflineView({ onGoOnline }: { onGoOnline: () => void }) {
           onClick={onGoOnline}
           className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-6 py-2.5 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-700 active:scale-95 cursor-pointer"
         >
-          <span className="size-2 rounded-full bg-white animate-pulse" />
+          <span className="size-2 rounded-full bg-white" />
           <span>Go Online &amp; Accept Orders</span>
         </button>
       </div>
@@ -311,7 +311,7 @@ export function PartnerDashboardScreen() {
       try {
         const d = new Date(raw);
         if (!isNaN(d.getTime())) return getLocalDateStr(d);
-      } catch {}
+      } catch { }
       return String(raw).slice(0, 10);
     };
 
@@ -806,7 +806,7 @@ export function PartnerDashboardScreen() {
                         {shop?.shopName || session?.businessName || session?.ownerName || "Merchant Store"}
                       </h2>
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                        <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span className="size-1.5 rounded-full bg-emerald-500" />
                         Online &amp; Accepting Orders
                       </span>
                     </div>
@@ -850,17 +850,6 @@ export function PartnerDashboardScreen() {
                   >
                     <Volume2 className="size-3.5 text-blue-600" />
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={refresh}
-                    disabled={isLoading}
-                    title="Refresh Live Data"
-                    aria-label="Refresh Live Data"
-                    className="flex size-8.5 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 active:scale-95 transition-all cursor-pointer shadow-2xs"
-                  >
-                    <RotateCcw className={`size-3.5 ${isLoading ? "animate-spin text-emerald-600" : ""}`} />
-                  </button>
                 </div>
               </div>
 
@@ -897,21 +886,20 @@ export function PartnerDashboardScreen() {
                         key={tf}
                         type="button"
                         onClick={() => setOverviewTimeframe(tf)}
-                        className={`rounded-lg px-3 py-1 text-xs font-black transition-all cursor-pointer ${
-                          overviewTimeframe === tf
-                            ? "bg-black text-white shadow-xs"
-                            : "text-zinc-600 hover:text-black"
-                        }`}
+                        className={`rounded-lg px-3 py-1 text-xs font-black transition-all cursor-pointer ${overviewTimeframe === tf
+                          ? "bg-black text-white shadow-xs"
+                          : "text-zinc-600 hover:text-black"
+                          }`}
                       >
                         {tf === "today"
                           ? "Today"
                           : tf === "yesterday"
-                          ? "Yesterday"
-                          : tf === "week"
-                          ? "Week"
-                          : tf === "month"
-                          ? "Month"
-                          : "All Time"}
+                            ? "Yesterday"
+                            : tf === "week"
+                              ? "Week"
+                              : tf === "month"
+                                ? "Month"
+                                : "All Time"}
                       </button>
                     ))}
                   </div>
@@ -955,10 +943,10 @@ export function PartnerDashboardScreen() {
                     <button
                       type="button"
                       onClick={() => setSelectedTab("new")}
-                      className="shrink-0 flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-black text-white shadow-xs hover:bg-rose-700 animate-pulse cursor-pointer border border-rose-700"
+                      className="shrink-0 flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-black text-white shadow-xs hover:bg-rose-700 cursor-pointer border border-rose-700"
                       title="Switch to New Orders"
                     >
-                      <span className="size-2 rounded-full bg-white animate-ping" />
+                      <span className="size-2 rounded-full bg-white" />
                       <span>{zomatoStageCounts.new} New Waiting</span>
                     </button>
                   )}
@@ -976,22 +964,20 @@ export function PartnerDashboardScreen() {
                         key={tab.id}
                         type="button"
                         onClick={() => setSelectedTab(tab.id as any)}
-                        className={`shrink-0 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
-                          isActive
-                            ? "bg-zinc-950 text-white font-black shadow-xs"
-                            : "bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 border border-zinc-200/80"
-                        }`}
+                        className={`shrink-0 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${isActive
+                          ? "bg-zinc-950 text-white font-black shadow-xs"
+                          : "bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 border border-zinc-200/80"
+                          }`}
                       >
-                        {tab.alert ? <span className="size-2 rounded-full bg-rose-500 animate-pulse" /> : null}
+                        {tab.alert ? <span className="size-2 rounded-full bg-rose-500" /> : null}
                         <span>{tab.label}</span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-                            isActive
-                              ? "bg-zinc-800 text-white"
-                              : tab.alert
-                                ? "bg-rose-100 text-rose-700"
-                                : "bg-zinc-100 text-zinc-700"
-                          }`}
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-black ${isActive
+                            ? "bg-zinc-800 text-white"
+                            : tab.alert
+                              ? "bg-rose-100 text-rose-700"
+                              : "bg-zinc-100 text-zinc-700"
+                            }`}
                         >
                           {tab.count}
                         </span>
@@ -1026,11 +1012,10 @@ export function PartnerDashboardScreen() {
                     <button
                       type="button"
                       onClick={() => setOrderViewMode("cards")}
-                      className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
-                        orderViewMode === "cards"
-                          ? "bg-white text-zinc-950 font-black shadow-xs border border-zinc-200/80"
-                          : "text-zinc-500 hover:text-zinc-900"
-                      }`}
+                      className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${orderViewMode === "cards"
+                        ? "bg-white text-zinc-950 font-black shadow-xs border border-zinc-200/80"
+                        : "text-zinc-500 hover:text-zinc-900"
+                        }`}
                       title="Card Grid"
                       aria-label="Card Grid View"
                     >
@@ -1040,11 +1025,10 @@ export function PartnerDashboardScreen() {
                     <button
                       type="button"
                       onClick={() => setOrderViewMode("table")}
-                      className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
-                        orderViewMode === "table"
-                          ? "bg-white text-zinc-950 font-black shadow-xs border border-zinc-200/80"
-                          : "text-zinc-500 hover:text-zinc-900"
-                      }`}
+                      className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${orderViewMode === "table"
+                        ? "bg-white text-zinc-950 font-black shadow-xs border border-zinc-200/80"
+                        : "text-zinc-500 hover:text-zinc-900"
+                        }`}
                       title="Table Layout"
                       aria-label="Table Layout View"
                     >
@@ -1307,7 +1291,7 @@ export function PartnerDashboardScreen() {
                 <div>
                   <span className="text-[10px] font-bold uppercase text-slate-500">Captain Status</span>
                   <p className="font-black text-slate-900 flex items-center gap-1.5 mt-0.5">
-                    <span className="size-2 rounded-full bg-blue-600 animate-pulse" />
+                    <span className="size-2 rounded-full bg-blue-600" />
                     Approaching Store (~4 mins)
                   </p>
                 </div>
