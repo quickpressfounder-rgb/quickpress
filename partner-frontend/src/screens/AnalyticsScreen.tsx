@@ -6,9 +6,7 @@ import {
   IndianRupee,
   Layers,
   Package,
-  RotateCw,
   Share2,
-  SlidersHorizontal,
   Users,
   Wallet,
   X,
@@ -46,7 +44,7 @@ const PERIOD_OPTIONS = [
 
 export function AnalyticsScreen() {
   const { t } = useLanguage();
-  const { orders: liveContextOrders, refresh: refreshOrders } = usePartnerOrders();
+  const { orders: liveContextOrders } = usePartnerOrders();
 
   const [period, setPeriod] = useState<string>("7d");
   const [customStartDate, setCustomStartDate] = useState<string>("");
@@ -56,22 +54,25 @@ export function AnalyticsScreen() {
   const [speedFilter, setSpeedFilter] = useState<DeliverySpeedFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("completed_only");
-  const [showFilterDrawer, setShowFilterDrawer] = useState<boolean>(false);
 
   const [backendData, setBackendData] = useState<PartnerAnalyticsData | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [chartMode, setChartMode] = useState<"revenue" | "orders">("revenue");
   const [chartView, setChartView] = useState<"area" | "bars">("area");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  const activeFilterCount = useMemo(() => {
+  const clientSubFilterCount = useMemo(() => {
     let count = 0;
     if (speedFilter !== "all") count += 1;
     if (categoryFilter !== "all") count += 1;
     if (statusFilter !== "completed_only") count += 1;
+    return count;
+  }, [speedFilter, categoryFilter, statusFilter]);
+
+  const activeFilterCount = useMemo(() => {
+    let count = clientSubFilterCount;
     if (period === "custom" && (customStartDate || customEndDate)) count += 1;
     return count;
-  }, [speedFilter, categoryFilter, statusFilter, period, customStartDate, customEndDate]);
+  }, [clientSubFilterCount, period, customStartDate, customEndDate]);
 
   const resetAllFilters = () => {
     setSpeedFilter("all");
@@ -84,21 +85,26 @@ export function AnalyticsScreen() {
     toast.info(t("Analytics filters reset", "Analytics filters reset"));
   };
 
-  const loadBackend = async (selectedPeriod: string) => {
-    setIsRefreshing(true);
-    try {
-      const res = await fetchPartnerAnalytics(selectedPeriod);
-      setBackendData(res);
-    } catch {
-      // Fallback gracefully to live context aggregation
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
-
   useEffect(() => {
-    void loadBackend(period);
-  }, [period]);
+    let alive = true;
+    const opts =
+      period === "custom"
+        ? {
+            ...(customStartDate ? { startDate: customStartDate } : {}),
+            ...(customEndDate ? { endDate: customEndDate } : {}),
+          }
+        : undefined;
+    void fetchPartnerAnalytics(period, opts)
+      .then((res) => {
+        if (alive) setBackendData(res);
+      })
+      .catch(() => {
+        // Fallback gracefully to live context aggregation
+      });
+    return () => {
+      alive = false;
+    };
+  }, [period, customStartDate, customEndDate]);
 
   const clientAggregated = useMemo(() => {
     const now = new Date();
@@ -214,27 +220,39 @@ export function AnalyticsScreen() {
     if (period === "today" || period === "yesterday") numDays = 1;
     else if (period === "30d" || period === "month") numDays = 30;
 
-    const dayLabels: string[] = [];
-    const dayDates: string[] = [];
-    const dayRevenues: number[] = [];
-    const dayOrders: number[] = [];
+    let dayLabels: string[] = [];
+    let dayDates: string[] = [];
+    let dayRevenues: number[] = [];
+    let dayOrders: number[] = [];
 
-    for (let i = numDays - 1; i >= 0; i--) {
-      const targetDate = new Date(now);
-      targetDate.setDate(targetDate.getDate() - i);
-      const dateStr = getLocalDateStr(targetDate);
-      const shortLabel =
-        numDays === 1
-          ? period === "today"
-            ? "Today"
-            : "Yesterday"
-          : targetDate.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" });
+    if (period === "today" || period === "yesterday") {
+      const targetStr = period === "today" ? todayStr : yesterdayStr;
+      const slots = ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00"];
+      dayLabels = slots;
+      dayDates = slots.map(() => targetStr);
+      dayRevenues = slots.map(() => 0);
+      dayOrders = slots.map(() => 0);
+      for (const o of relevantOrders) {
+        const raw = o.placedAt || (o as any).createdAt;
+        const d = raw ? new Date(raw) : null;
+        const hr = d && !Number.isNaN(d.getTime()) ? d.getHours() : 12;
+        const idx = Math.min(slots.length - 1, Math.max(0, Math.floor((hr - 8) / 2)));
+        dayRevenues[idx] = (dayRevenues[idx] ?? 0) + (o.amount || 0);
+        dayOrders[idx] = (dayOrders[idx] ?? 0) + 1;
+      }
+    } else {
+      for (let i = numDays - 1; i >= 0; i--) {
+        const targetDate = new Date(now);
+        targetDate.setDate(targetDate.getDate() - i);
+        const dateStr = getLocalDateStr(targetDate);
+        const shortLabel = targetDate.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" });
 
-      dayLabels.push(shortLabel);
-      dayDates.push(dateStr);
-      const dayList = relevantOrders.filter((o) => parseOrderDateStr(o) === dateStr);
-      dayRevenues.push(dayList.reduce((sum, o) => sum + (o.amount || 0), 0));
-      dayOrders.push(dayList.length);
+        dayLabels.push(shortLabel);
+        dayDates.push(dateStr);
+        const dayList = relevantOrders.filter((o) => parseOrderDateStr(o) === dateStr);
+        dayRevenues.push(dayList.reduce((sum, o) => sum + (o.amount || 0), 0));
+        dayOrders.push(dayList.length);
+      }
     }
 
     const dateWiseRecords = [];
@@ -299,27 +317,21 @@ export function AnalyticsScreen() {
     statusFilter,
   ]);
 
-  const totalRevenue =
-    clientAggregated.totalRevenue ||
-    (backendData?.totalRevenue && activeFilterCount === 0 ? backendData.totalRevenue : 0);
-  const completedOrders =
-    clientAggregated.completedOrders ||
-    (backendData?.completedOrders && activeFilterCount === 0 ? backendData.completedOrders : 0);
-  const totalEarnings =
-    clientAggregated.totalEarnings ||
-    (backendData?.totalEarnings && activeFilterCount === 0 ? backendData.totalEarnings : 0);
-  const avgOrderValue =
-    clientAggregated.avgOrderValue ||
-    (backendData?.avgOrderValue && activeFilterCount === 0 ? backendData.avgOrderValue : 0);
-  const totalGarments =
-    clientAggregated.totalGarments ||
-    (backendData?.totalGarments && activeFilterCount === 0 ? backendData.totalGarments : 0);
-  const totalCustomers =
-    clientAggregated.totalCustomers ||
-    (backendData?.totalCustomers && activeFilterCount === 0 ? backendData.totalCustomers : 0);
-  const repeatRate =
-    clientAggregated.repeatRate ||
-    (backendData?.repeatRate && activeFilterCount === 0 ? backendData.repeatRate : 0);
+  const useBackendAuth = Boolean(backendData) && clientSubFilterCount === 0;
+
+  const totalRevenue = useBackendAuth ? backendData!.totalRevenue : clientAggregated.totalRevenue;
+  const completedOrders = useBackendAuth ? backendData!.completedOrders : clientAggregated.completedOrders;
+  const activeOrdersCount = useBackendAuth ? backendData!.activeOrders : clientAggregated.activeOrders;
+  const totalEarnings = useBackendAuth ? backendData!.totalEarnings : clientAggregated.totalEarnings;
+  const avgOrderValue = useBackendAuth ? backendData!.avgOrderValue : clientAggregated.avgOrderValue;
+  const totalGarments = useBackendAuth ? backendData!.totalGarments : clientAggregated.totalGarments;
+  const totalCustomers = useBackendAuth ? backendData!.totalCustomers : clientAggregated.totalCustomers;
+  const repeatCustomersCount = useBackendAuth ? backendData!.repeatCustomers : clientAggregated.repeatCustomers;
+  const newCustomersCount = useBackendAuth ? backendData!.newCustomers : clientAggregated.newCustomers;
+  const repeatRate = useBackendAuth ? backendData!.repeatRate : clientAggregated.repeatRate;
+  const expressOrdersCount = useBackendAuth ? backendData!.expressOrders : clientAggregated.expressOrders;
+  const standardOrdersCount = useBackendAuth ? backendData!.standardOrders : clientAggregated.standardOrders;
+  const expressBonusTotal = expressOrdersCount * 25;
 
   const animatedCompleted = useCountUp(completedOrders, 400);
   const animatedRevenue = useCountUp(totalRevenue, 400);
@@ -329,22 +341,36 @@ export function AnalyticsScreen() {
   const animatedCustomers = useCountUp(totalCustomers, 400);
 
   const trendLabels = useMemo(() => {
+    if (useBackendAuth && backendData?.trendLabels && backendData.trendLabels.length > 0) {
+      return backendData.trendLabels.map((lbl) => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(lbl)) {
+          const d = new Date(`${lbl}T00:00:00`);
+          if (!Number.isNaN(d.getTime())) {
+            return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" });
+          }
+        }
+        return lbl;
+      });
+    }
     if (clientAggregated.dayLabels.length > 0) return clientAggregated.dayLabels;
-    if (backendData?.trendLabels && backendData.trendLabels.length > 0) return backendData.trendLabels;
     return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  }, [clientAggregated.dayLabels, backendData?.trendLabels]);
+  }, [useBackendAuth, backendData?.trendLabels, clientAggregated.dayLabels]);
 
   const ordersTrend = useMemo(() => {
+    if (useBackendAuth && backendData?.ordersTrend && backendData.ordersTrend.length > 0) {
+      return backendData.ordersTrend;
+    }
     if (clientAggregated.dayOrders.length > 0) return clientAggregated.dayOrders;
-    if (backendData?.ordersTrend && backendData.ordersTrend.length > 0) return backendData.ordersTrend;
     return trendLabels.map(() => 0);
-  }, [clientAggregated.dayOrders, backendData?.ordersTrend, trendLabels]);
+  }, [useBackendAuth, backendData?.ordersTrend, clientAggregated.dayOrders, trendLabels]);
 
   const revenueTrend = useMemo(() => {
+    if (useBackendAuth && backendData?.revenueTrend && backendData.revenueTrend.length > 0) {
+      return backendData.revenueTrend;
+    }
     if (clientAggregated.dayRevenues.length > 0) return clientAggregated.dayRevenues;
-    if (backendData?.revenueTrend && backendData.revenueTrend.length > 0) return backendData.revenueTrend;
     return trendLabels.map(() => 0);
-  }, [clientAggregated.dayRevenues, backendData?.revenueTrend, trendLabels]);
+  }, [useBackendAuth, backendData?.revenueTrend, clientAggregated.dayRevenues, trendLabels]);
 
   const activeSeries = chartMode === "revenue" ? revenueTrend : ordersTrend;
   const maxVal = useMemo(
@@ -409,7 +435,7 @@ export function AnalyticsScreen() {
   }, [svgPoints]);
 
   const topServices: TopServiceStat[] = useMemo(() => {
-    if (backendData?.topServices && backendData.topServices.length > 0 && activeFilterCount === 0) {
+    if (useBackendAuth && backendData?.topServices) {
       return backendData.topServices;
     }
     const serviceBuckets = new Map<string, { count: number; revenue: number }>();
@@ -430,10 +456,10 @@ export function AnalyticsScreen() {
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 5);
     return realEntries;
-  }, [backendData?.topServices, activeFilterCount, clientAggregated.relevantOrders, totalRevenue]);
+  }, [useBackendAuth, backendData?.topServices, clientAggregated.relevantOrders, totalRevenue]);
 
   const hourlySlots: HourlySlotStat[] = useMemo(() => {
-    if (backendData?.hourlySlots && backendData.hourlySlots.length > 0 && activeFilterCount === 0) {
+    if (useBackendAuth && backendData?.hourlySlots && backendData.hourlySlots.length > 0) {
       return backendData.hourlySlots;
     }
     const buckets = [
@@ -487,12 +513,8 @@ export function AnalyticsScreen() {
   };
 
   const expressPct =
-    clientAggregated.expressOrders + clientAggregated.standardOrders > 0
-      ? Math.round(
-        (clientAggregated.expressOrders /
-          (clientAggregated.expressOrders + clientAggregated.standardOrders)) *
-        100
-      )
+    expressOrdersCount + standardOrdersCount > 0
+      ? Math.round((expressOrdersCount / (expressOrdersCount + standardOrdersCount)) * 100)
       : 0;
 
   const activeHoverPoint =
@@ -513,15 +535,9 @@ export function AnalyticsScreen() {
                 <BarChart3 className="size-4.5" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-base font-bold tracking-tight text-zinc-950 truncate">
-                    {t("Analytics & Revenue", "Analytics & Revenue")}
-                  </h1>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                    <span className="size-1.5 rounded-full bg-emerald-500" />
-                    {t("Live", "Live")}
-                  </span>
-                </div>
+                <h1 className="text-base font-bold tracking-tight text-zinc-950 truncate">
+                  {t("Analytics & Revenue", "Analytics & Revenue")}
+                </h1>
                 <p className="text-[11px] font-medium text-zinc-500 truncate">
                   {t("Real-time order velocity, payout yield & demand mix", "Real-time order velocity, payout yield & demand mix")}
                 </p>
@@ -546,31 +562,17 @@ export function AnalyticsScreen() {
                 <Share2 className="size-3.5" />
                 <span className="hidden sm:inline">{t("Share", "Share")}</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  void loadBackend(period);
-                  void refreshOrders();
-                  toast.success(t("Analytics synced", "Analytics synced"));
-                }}
-                disabled={isRefreshing}
-                aria-label="Refresh analytics"
-                className="flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 cursor-pointer disabled:opacity-50"
-              >
-                <RotateCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-              </button>
             </div>
           </div>
         </header>
 
         {/* Main Workspace Container */}
         <div className="mx-auto max-w-6xl px-4 pt-4 md:px-6 space-y-5">
-          {/* 1. Unified Control Toolbar */}
-          <div className="rounded-2xl border border-zinc-200 bg-white p-3.5 space-y-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              {/* Segmented Timeframe Selector */}
-              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar rounded-xl border border-zinc-200 bg-zinc-50/80 p-1">
+          {/* 1. Single-Line Filter Toolbar */}
+          <div className="rounded-2xl border border-zinc-200 bg-white p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-2.5">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              {/* Timeframe Pills */}
+              <div className="flex items-center gap-1 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50/80 p-1">
                 {PERIOD_OPTIONS.map((item) => {
                   const active = period === item.id;
                   return (
@@ -581,10 +583,11 @@ export function AnalyticsScreen() {
                         setPeriod(item.id);
                         setShowCustomPicker(item.id === "custom");
                       }}
-                      className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${active
-                        ? "bg-zinc-900 text-white shadow-2xs"
-                        : "text-zinc-600 hover:text-zinc-950"
-                        }`}
+                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                        active
+                          ? "bg-zinc-900 text-white shadow-2xs"
+                          : "text-zinc-600 hover:text-zinc-950"
+                      }`}
                     >
                       {t(item.label, item.label)}
                     </button>
@@ -592,40 +595,60 @@ export function AnalyticsScreen() {
                 })}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <span className="h-5 w-px bg-zinc-200 shrink-0" />
+
+              {/* Speed Select Pill */}
+              <select
+                aria-label="Speed Tier"
+                value={speedFilter}
+                onChange={(e) => setSpeedFilter(e.target.value as DeliverySpeedFilter)}
+                className="h-8 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 cursor-pointer focus:outline-hidden"
+              >
+                <option value="all">All Speeds</option>
+                <option value="express">15-Min Express</option>
+                <option value="standard">Standard Slot</option>
+              </select>
+
+              {/* Category Select Pill */}
+              <select
+                aria-label="Service Category"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
+                className="h-8 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 cursor-pointer focus:outline-hidden"
+              >
+                <option value="all">All Categories</option>
+                <option value="wash_iron">Wash &amp; Iron</option>
+                <option value="dry_clean">Dry Clean</option>
+                <option value="shoe_care">Shoe Care</option>
+                <option value="bedding">Bedding</option>
+              </select>
+
+              {/* Order Scope Select Pill */}
+              <select
+                aria-label="Order Scope"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                className="h-8 shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900 cursor-pointer focus:outline-hidden"
+              >
+                <option value="completed_only">Settled &amp; Delivered</option>
+                <option value="all">Include Active</option>
+              </select>
+
+              {activeFilterCount > 0 ? (
                 <button
                   type="button"
-                  onClick={() => setShowFilterDrawer((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${activeFilterCount > 0 || showFilterDrawer
-                    ? "border-zinc-900 bg-zinc-900 text-white"
-                    : "border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800"
-                    }`}
+                  onClick={resetAllFilters}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 h-8 text-xs font-semibold text-zinc-600 cursor-pointer"
                 >
-                  <SlidersHorizontal className="size-3.5" />
-                  Filters
-                  {activeFilterCount > 0 ? (
-                    <span className="rounded-full bg-white text-zinc-900 px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
-                      {activeFilterCount}
-                    </span>
-                  ) : null}
+                  <X className="size-3.5" />
+                  Reset
                 </button>
-
-                {activeFilterCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={resetAllFilters}
-                    className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-2 text-xs font-semibold text-zinc-600 cursor-pointer"
-                  >
-                    <X className="size-3.5" />
-                    Reset
-                  </button>
-                ) : null}
-              </div>
+              ) : null}
             </div>
 
             {/* Custom Date Picker */}
             {showCustomPicker ? (
-              <div className="flex flex-wrap items-center gap-2.5 pt-2.5 border-t border-zinc-100 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-zinc-100 text-xs">
                 <Calendar className="size-4 text-zinc-500" />
                 <input
                   type="date"
@@ -640,57 +663,6 @@ export function AnalyticsScreen() {
                   onChange={(e) => setCustomEndDate(e.target.value)}
                   className="h-8 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-900"
                 />
-              </div>
-            ) : null}
-
-            {/* Clean Collapsible Filter Grid */}
-            {showFilterDrawer ? (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-zinc-100 text-xs animate-in fade-in duration-150">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                    Speed Tier
-                  </label>
-                  <select
-                    value={speedFilter}
-                    onChange={(e) => setSpeedFilter(e.target.value as DeliverySpeedFilter)}
-                    className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 font-semibold text-zinc-900"
-                  >
-                    <option value="all">All Speeds</option>
-                    <option value="express">15-Min Express Only</option>
-                    <option value="standard">Standard Slot Only</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                    Service Category
-                  </label>
-                  <select
-                    value={categoryFilter}
-                    onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
-                    className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 font-semibold text-zinc-900"
-                  >
-                    <option value="all">All Categories</option>
-                    <option value="wash_iron">Wash &amp; Steam Iron</option>
-                    <option value="dry_clean">Premium Dry Clean</option>
-                    <option value="shoe_care">Shoe Care</option>
-                    <option value="bedding">Bedding &amp; Blankets</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                    Order Scope
-                  </label>
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                    className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 font-semibold text-zinc-900"
-                  >
-                    <option value="completed_only">Settled &amp; Delivered</option>
-                    <option value="all">Include Active Pipeline</option>
-                  </select>
-                </div>
               </div>
             ) : null}
           </div>
@@ -729,7 +701,7 @@ export function AnalyticsScreen() {
                 {animatedCompleted}
               </p>
               <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
-                {clientAggregated.activeOrders} in active pipeline
+                {activeOrdersCount} in active pipeline
               </p>
             </div>
 
@@ -956,8 +928,8 @@ export function AnalyticsScreen() {
                   <div className="h-full bg-emerald-600" style={{ width: `${repeatRate}%` }} />
                 </div>
                 <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500 tabular-nums">
-                  <span>Repeat: {clientAggregated.repeatCustomers}</span>
-                  <span>New: {clientAggregated.newCustomers}</span>
+                  <span>Repeat: {repeatCustomersCount}</span>
+                  <span>New: {newCustomersCount}</span>
                 </div>
               </div>
 
@@ -969,15 +941,15 @@ export function AnalyticsScreen() {
                     Express Share
                   </span>
                   <span className="font-semibold text-amber-700 tabular-nums">
-                    +{inr(clientAggregated.expressBonusTotal)} bonus
+                    +{inr(expressBonusTotal)} bonus
                   </span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-zinc-100 overflow-hidden flex">
                   <div className="h-full bg-amber-500" style={{ width: `${expressPct}%` }} />
                 </div>
                 <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500 tabular-nums">
-                  <span>Express: {clientAggregated.expressOrders}</span>
-                  <span>Standard: {clientAggregated.standardOrders}</span>
+                  <span>Express: {expressOrdersCount}</span>
+                  <span>Standard: {standardOrdersCount}</span>
                 </div>
               </div>
 
@@ -1053,7 +1025,13 @@ export function AnalyticsScreen() {
               dayLabels={clientAggregated.dayLabels}
               dayDates={clientAggregated.dayDates}
               backendCategories={backendData?.categories}
-              activeFilterCount={activeFilterCount}
+              backendStageFunnel={backendData?.stageFunnel}
+              analyzedCount={
+                useBackendAuth
+                  ? backendData?.completedOrders ?? backendData?.totalOrders ?? 0
+                  : clientAggregated.relevantOrders.length
+              }
+              activeFilterCount={clientSubFilterCount}
               parseOrderDateStr={clientAggregated.parseOrderDateStr}
             />
           </div>

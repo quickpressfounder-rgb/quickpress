@@ -2635,9 +2635,17 @@ async def get_customers(partner_id: str = Depends(_partner_id)) -> List[dict]:
 
 @router.get("/analytics")
 async def get_analytics(
-    period: str = Query("7d"), partner_id: str = Depends(_partner_id)
+    period: str = Query("7d"),
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    partner_id: str = Depends(_partner_id),
 ) -> dict:
-    return await partner_analytics_repository.get(partner_id, period=period)
+    return await partner_analytics_repository.get(
+        partner_id,
+        period=period,
+        start_date=start_date,
+        end_date=end_date,
+    )
 
 
 @router.get("/status")

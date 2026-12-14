@@ -1629,7 +1629,13 @@ class PartnerCustomerRepository:
 
 
 class PartnerAnalyticsRepository:
-    async def get(self, partner_id: str, period: str = "7d") -> Dict[str, Any]:
+    async def get(
+        self,
+        partner_id: str,
+        period: str = "7d",
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> Dict[str, Any]:
         all_raw_orders = await partner_order_repository._orders_for(partner_id)
         all_orders = [lifecycle.to_partner_order(d) for d in all_raw_orders]
 
@@ -1637,8 +1643,9 @@ class PartnerAnalyticsRepository:
         ist_now = now_utc + timedelta(hours=5, minutes=30)
         today_str = ist_now.strftime("%Y-%m-%d")
         yesterday_str = (ist_now - timedelta(days=1)).strftime("%Y-%m-%d")
-        cutoff_7d = (ist_now - timedelta(days=7)).strftime("%Y-%m-%d")
-        cutoff_30d = (ist_now - timedelta(days=30)).strftime("%Y-%m-%d")
+        cutoff_7d = (ist_now - timedelta(days=6)).strftime("%Y-%m-%d")
+        cutoff_30d = (ist_now - timedelta(days=29)).strftime("%Y-%m-%d")
+        month_start_str = ist_now.replace(day=1).strftime("%Y-%m-%d")
 
         def _extract_ist_date(ts_val: Any) -> str:
             if not ts_val:
@@ -1678,6 +1685,23 @@ class PartnerAnalyticsRepository:
                 p_dt = _extract_ist_date(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt"))
                 if p_dt and p_dt >= cutoff_30d:
                     period_orders.append(o)
+        elif period == "month":
+            for o in all_orders:
+                p_dt = _extract_ist_date(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt"))
+                if p_dt and p_dt >= month_start_str:
+                    period_orders.append(o)
+        elif period == "custom":
+            s_bound = (start_date or "").strip()[:10]
+            e_bound = (end_date or "").strip()[:10]
+            for o in all_orders:
+                p_dt = _extract_ist_date(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt"))
+                if not p_dt:
+                    continue
+                if s_bound and p_dt < s_bound:
+                    continue
+                if e_bound and p_dt > e_bound:
+                    continue
+                period_orders.append(o)
         else:  # "all"
             period_orders = all_orders
 

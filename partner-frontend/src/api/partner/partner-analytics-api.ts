@@ -51,6 +51,12 @@ export type PartnerAnalyticsData = {
   stageFunnel?: Record<string, number>;
 };
 
-export async function fetchPartnerAnalytics(period: string = "7d"): Promise<PartnerAnalyticsData> {
-  return apiGetJson<PartnerAnalyticsData>(`/api/partner/analytics?period=${encodeURIComponent(period)}`);
+export async function fetchPartnerAnalytics(
+  period: string = "7d",
+  options?: { startDate?: string; endDate?: string },
+): Promise<PartnerAnalyticsData> {
+  const params = new URLSearchParams({ period });
+  if (options?.startDate) params.set("start_date", options.startDate);
+  if (options?.endDate) params.set("end_date", options.endDate);
+  return apiGetJson<PartnerAnalyticsData>(`/api/partner/analytics?${params.toString()}`);
 }

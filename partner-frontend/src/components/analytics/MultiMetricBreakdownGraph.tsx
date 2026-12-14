@@ -14,6 +14,8 @@ interface MultiMetricBreakdownGraphProps {
   dayLabels: string[];
   dayDates: string[];
   backendCategories?: CategoryStat[] | undefined;
+  backendStageFunnel?: Record<string, number> | undefined;
+  analyzedCount?: number | undefined;
   activeFilterCount: number;
   parseOrderDateStr: (order: any) => string;
 }
@@ -54,6 +56,8 @@ export function MultiMetricBreakdownGraph({
   dayLabels,
   dayDates,
   backendCategories,
+  backendStageFunnel,
+  analyzedCount,
   activeFilterCount,
   parseOrderDateStr,
 }: MultiMetricBreakdownGraphProps) {
@@ -109,6 +113,25 @@ export function MultiMetricBreakdownGraph({
   }, [dayDates, dayLabels, relevantOrders, parseOrderDateStr]);
 
   const stageFunnelBars = useMemo(() => {
+    if (backendStageFunnel && activeFilterCount === 0) {
+      const incoming = Number(backendStageFunnel["new"] || 0);
+      const inProgress =
+        Number(backendStageFunnel["accepted"] || 0) +
+        Number(backendStageFunnel["washing"] || 0) +
+        Number(backendStageFunnel["ironing"] || 0);
+      const readyDispatch = Number(backendStageFunnel["ready"] || 0);
+      const delivered = Number(backendStageFunnel["completed"] || 0);
+      const cancelled = Number(backendStageFunnel["cancelled"] || 0);
+      const total = Math.max(1, incoming + inProgress + readyDispatch + delivered + cancelled);
+      return [
+        { label: "New", value: incoming, subLabel: `${Math.round((incoming / total) * 100)}% of queue`, color: "#D97706" },
+        { label: "Cleaning", value: inProgress, subLabel: `${Math.round((inProgress / total) * 100)}% in wash/pickup`, color: "#2563EB" },
+        { label: "Ready/Out", value: readyDispatch, subLabel: `${Math.round((readyDispatch / total) * 100)}% dispatch`, color: "#0F172A" },
+        { label: "Delivered", value: delivered, subLabel: `${Math.round((delivered / total) * 100)}% fulfilled`, color: "#059669" },
+        { label: "Cancelled", value: cancelled, subLabel: `${Math.round((cancelled / total) * 100)}% dropped`, color: "#DC2626" },
+      ];
+    }
+
     let incoming = 0;
     let inProgress = 0;
     let readyDispatch = 0;
@@ -132,7 +155,7 @@ export function MultiMetricBreakdownGraph({
       { label: "Delivered", value: delivered, subLabel: `${Math.round((delivered / total) * 100)}% fulfilled`, color: "#059669" },
       { label: "Cancelled", value: cancelled, subLabel: `${Math.round((cancelled / total) * 100)}% dropped`, color: "#DC2626" },
     ];
-  }, [filteredOrders]);
+  }, [backendStageFunnel, activeFilterCount, filteredOrders]);
 
   const retentionBars = useMemo(() => {
     const custOrderCounts = new Map<string, number>();
@@ -340,7 +363,7 @@ export function MultiMetricBreakdownGraph({
               <span>{t("Tap or hover bars to inspect exact breakdown", "Tap or hover bars to inspect exact breakdown")}</span>
             )}
             <span className="font-semibold text-zinc-700 tabular-nums">
-              {relevantOrders.length} {t("orders analyzed", "orders analyzed")}
+              {analyzedCount ?? relevantOrders.length} {t("orders analyzed", "orders analyzed")}
             </span>
           </div>
         </div>
