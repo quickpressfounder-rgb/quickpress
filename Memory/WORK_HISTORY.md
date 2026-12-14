@@ -1,5 +1,27 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 186)
+
+### Partner Unified All-In-One Store & App Profile Redesign (`00ebd3b9`)
+
+1. **Unified All-In-One Storefront Hero & Identity Sheet ([PartnerProfileScreen.tsx](partner-frontend/src/screens/PartnerProfileScreen.tsx)):**
+   - Replaced the basic sticky top bar + old white header card with a full-bleed Storefront Cover Banner (`banner`/`cover` image with `/images/services/wash-fold.jpg` fallback), floating Verified/Pending Partner ID pill, Storefront Link Share button, and direct Cover Photo camera upload (`handleBannerSelect` -> `updatePartnerProfile`).
+   - Added an overlapping rounded identity card with custom Store Photo upload (`#0055FF` camera badge), Store Name + KYC pill, live City & Phone subtitle, and interactive 3-column metrics strip (`Store Rating` -> `/reviews`, `Turnaround` -> Timings modal, `Orders Done` -> `/orders`).
+
+2. **Payout Bank Card & Description-Free Operations / Growth / Compliance Rows ([PartnerProfileScreen.tsx](partner-frontend/src/screens/PartnerProfileScreen.tsx)):**
+   - Preloaded `fetchBankDetails()`, `fetchStaffList()`, and `fetchOffersList()` on mount alongside `fetchOperationsConfig()`, `fetchPartnerReferralHub()`, and `fetchPartnerApprovalRequests()`.
+   - Featured the **Payout Bank** card synced to the registered onboarding Bank/IFSC/UPI (`handleOpenBank`).
+   - Built the crisp 2×2 **Store Operations & Growth** bento grid (`Store Timings`, `Coverage Zone`, `Storefront QR`, and `Refer & Earn` updated to `"Earn ₹..."`) without option clutter or descriptions below rows.
+   - Organized all working modules cleanly with right-aligned status values:
+     - **Business, Rate Card & KYC:** `Services & Rate Card` (`/services`), `KYC & Documents` (`handleOpenDocuments`), `Offers & Coupons` (`handleOpenOffers`), `GST & Tax Summary` (`handleOpenGst`), `Store Staff Access` (`handleOpenStaff`), `Outlet Profile & Photos` (`/shop`).
+     - **App Preferences, Support & Legal:** `App Language` (`openLanguageModal` -> global `LanguageSelectionModal`), `Customer Reviews` (`/reviews`), `Help & Support` (`/help` + direct `tel:+919258730561` 24/7 Call badge), `Privacy Policy` (`/legal/privacy-policy`), `Merchant Terms & Conditions` (`/legal/terms-of-service`), `About QuickPress Partner` (`v1.0.12` modal), and `Log out from Partner App` (`showLogoutModal`).
+   - Added Rush Hour (`+30m`) & Order Sound Alerts toggles cleanly inside the `Shop Timings & Weekly Off` modal.
+
+3. **Verification:**
+   - Passed `cd partner-frontend && npx tsc --noEmit && npm run build` (`2162` modules transformed, built in `2.97s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 185)
 
 ### Partner Settlements, Payout Destination Rail, Cashflow & GST Invoices Real Integration (`f1f35924`)
