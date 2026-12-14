@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BadgeCheck,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock,
   Heart,
@@ -11,8 +12,8 @@ import {
   Minus,
   Package,
   Plus,
+  Search,
   Share2,
-  ShoppingBag,
   Sparkles,
   Star,
   Store,
@@ -208,6 +209,10 @@ function PartnerDetailScreen() {
     return readStaleScopedCache<PartnerDetailData>("partner-detail", partnerId);
   });
   const [activeCategory, setActiveCategory] = useState<string>("All");
+  const [menuQuery, setMenuQuery] = useState<string>("");
+  const [showWeeklyHours, setShowWeeklyHours] = useState<boolean>(false);
+  const [scrolledPastHero, setScrolledPastHero] = useState<boolean>(false);
+  const reviewsRef = useRef<HTMLDivElement | null>(null);
   const categoryInitRef = useRef<string | undefined>(undefined);
   const [favorite, setFavorite] = useState(false);
   const [shared, setShared] = useState(false);
@@ -243,6 +248,11 @@ function PartnerDetailScreen() {
 
   useEffect(() => {
     setMounted(true);
+    const onScroll = () => {
+      setScrolledPastHero(window.scrollY > 140);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   // Real-time store status listener
@@ -354,12 +364,20 @@ function PartnerDetailScreen() {
   }, [data?.services, partnerId, requestedCategory, getCategoryLabel]);
 
   const groupedServices = useMemo(() => {
-    const filtered =
-      activeCategory === "All"
-        ? sortedServices
-        : sortedServices.filter(
-            (s) => getCategoryLabel(s).toLowerCase() === activeCategory.toLowerCase(),
-          );
+    const q = menuQuery.trim().toLowerCase();
+    const filtered = sortedServices.filter((s) => {
+      const catMatch =
+        activeCategory === "All" ||
+        getCategoryLabel(s).toLowerCase() === activeCategory.toLowerCase();
+      if (!catMatch) return false;
+      if (!q) return true;
+      const catLabel = getCategoryLabel(s).toLowerCase();
+      return (
+        s.name.toLowerCase().includes(q) ||
+        (s.description || "").toLowerCase().includes(q) ||
+        catLabel.includes(q)
+      );
+    });
     const map = new Map<string, PartnerService[]>();
     for (const s of filtered) {
       const cat = getCategoryLabel(s);
@@ -368,7 +386,7 @@ function PartnerDetailScreen() {
       map.set(cat, list);
     }
     return Array.from(map.entries()).map(([category, items]) => ({ category, items }));
-  }, [sortedServices, activeCategory, getCategoryLabel]);
+  }, [sortedServices, activeCategory, menuQuery, getCategoryLabel]);
 
   // Auto-scroll to highlighted service when opened from home screen popular services or category listing
   useEffect(() => {
@@ -536,10 +554,16 @@ function PartnerDetailScreen() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-white dark:bg-zinc-950 scroll-smooth">
+    <main className="relative min-h-screen overflow-x-hidden bg-zinc-50/70 dark:bg-zinc-950 scroll-smooth">
       <div className="relative mx-auto w-full max-w-md">
-        {/* Top app bar */}
-        <header className="sticky top-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-2 px-4 pb-3.5 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] app-header-safe bg-white/85 dark:bg-zinc-950/85 backdrop-blur-md rounded-b-2xl sm:rounded-b-3xl border-none shadow-[0_3px_12px_-2px_rgba(0,0,0,0.06)] dark:shadow-[0_3px_12px_-2px_rgba(0,0,0,0.35)]">
+        {/* Top bar — transparent floating over cover banner until scrolled past hero */}
+        <header
+          className={`fixed top-0 inset-x-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-2 px-4 pb-3 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] app-header-safe transition-all duration-200 ${
+            scrolledPastHero || !data
+              ? "bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md shadow-[0_2px_12px_-2px_rgba(0,0,0,0.08)]"
+              : "bg-gradient-to-b from-black/50 via-black/20 to-transparent"
+          }`}
+        >
           <button
             type="button"
             aria-label="Go back"
@@ -550,38 +574,56 @@ function PartnerDetailScreen() {
                 navigate({ to: "/home" });
               }
             }}
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.94]"
+            className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-[0.94] ${
+              scrolledPastHero || !data
+                ? "bg-zinc-100 text-zinc-900 hover:bg-zinc-200"
+                : "bg-white/92 text-zinc-900 shadow-sm hover:bg-white"
+            }`}
           >
             <ArrowLeft className="size-5" />
           </button>
-          <p className="min-w-0 flex-1 truncate text-center text-sm font-bold tracking-tight text-foreground">
+          <p
+            className={`min-w-0 flex-1 truncate text-center text-sm font-extrabold tracking-tight text-foreground transition-opacity duration-200 ${
+              scrolledPastHero ? "opacity-100" : "opacity-0 pointer-events-none"
+            }`}
+          >
             {data?.partner.name ?? "Laundry partner"}
           </p>
-          <button
-            type="button"
-            aria-label={favorite ? "Remove partner from favourites" : "Add partner to favourites"}
-            aria-pressed={favorite}
-            onClick={() => void toggleFavorite()}
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted transition-all duration-300 hover:bg-accent active:scale-[0.9]"
-          >
-            <Heart
-              className={`size-5 transition-all duration-300 ${
-                favorite ? "scale-110 fill-current text-destructive" : "text-foreground"
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              aria-label={favorite ? "Remove partner from favourites" : "Add partner to favourites"}
+              aria-pressed={favorite}
+              onClick={() => void toggleFavorite()}
+              className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-[0.9] ${
+                scrolledPastHero || !data
+                  ? "bg-zinc-100 hover:bg-zinc-200"
+                  : "bg-white/92 shadow-sm hover:bg-white"
               }`}
-            />
-          </button>
-          <button
-            type="button"
-            aria-label="Share partner"
-            onClick={() => void share()}
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.9]"
-          >
-            {shared ? <Check className="size-5 text-brand-green" /> : <Share2 className="size-5" />}
-          </button>
+            >
+              <Heart
+                className={`size-5 transition-all duration-200 ${
+                  favorite ? "scale-110 fill-current text-destructive" : "text-zinc-900"
+                }`}
+              />
+            </button>
+            <button
+              type="button"
+              aria-label="Share partner"
+              onClick={() => void share()}
+              className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-[0.9] ${
+                scrolledPastHero || !data
+                  ? "bg-zinc-100 text-zinc-900 hover:bg-zinc-200"
+                  : "bg-white/92 text-zinc-900 shadow-sm hover:bg-white"
+              }`}
+            >
+              {shared ? <Check className="size-5 text-brand-green" /> : <Share2 className="size-5" />}
+            </button>
+          </div>
         </header>
 
         {error && !data ? (
-          <div className="px-5 py-16 text-center">
+          <div className="px-5 pt-28 pb-16 text-center">
             <p className="text-sm font-bold text-foreground">Couldn&apos;t load this partner</p>
             <p className="mt-2 text-xs text-muted-foreground">{error}</p>
             <button
@@ -593,89 +635,113 @@ function PartnerDetailScreen() {
             </button>
           </div>
         ) : !data ? (
-          <>
-            <PartnerDetailSkeleton />
-          </>
+          <PartnerDetailSkeleton />
         ) : (
           <div className="pb-44">
-            {/* Cover + partner header — GET /api/partners/{id} */}
+            {/* Full-bleed Storefront Cover Hero */}
+            <div className="relative h-52 w-full overflow-hidden bg-zinc-900">
+              <img
+                src={resolvePartnerCover(data.partner.cover)}
+                alt={`${data.partner.name} storefront`}
+                width={960}
+                height={540}
+                className="h-full w-full object-cover"
+                loading="eager"
+                decoding="async"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/35" />
+            </div>
+
             {offline ? (
-              <p className="mx-5 mt-4 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-[11px] text-muted-foreground">
+              <p className="mx-4 mt-3 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-[11px] text-muted-foreground">
                 Showing a saved copy of this store — reconnect to refresh.
               </p>
             ) : null}
 
-            {/* Shop identity — logo + short intro */}
-            <section className="px-5 pt-3">
-              <div className="card-soft border border-border p-4">
-                <div className="flex items-start gap-3">
-                  <div className="relative shrink-0">
-                    <img
-                      src={resolvePartnerLogo(data.partner.logo)}
-                      alt={`${data.partner.name} logo`}
-                      width={256}
-                      height={256}
-                      className="size-20 rounded-3xl border border-border object-cover"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <span
-                      className={`absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold ${
-                        data.partner.open
-                          ? "bg-secondary text-secondary-foreground"
-                          : "bg-brand-dark text-secondary-foreground"
-                      }`}
-                    >
-                      {data.partner.open ? "Open now" : "Closed"}
-                    </span>
-                  </div>
-
+            {/* Overlapping Elevated Identity Sheet */}
+            <section className="relative z-10 -mt-10 px-4">
+              <div className="rounded-3xl border border-zinc-200/80 bg-white dark:bg-zinc-900 p-4 shadow-sm">
+                <div className="flex items-start gap-3.5">
+                  <img
+                    src={resolvePartnerLogo(data.partner.logo)}
+                    alt={`${data.partner.name} logo`}
+                    width={256}
+                    height={256}
+                    className="size-14 shrink-0 rounded-2xl border border-zinc-200/80 object-cover bg-muted"
+                    loading="eager"
+                    decoding="async"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <h1 className="truncate text-[18px] font-bold leading-tight tracking-tight text-foreground">
+                      <h1 className="truncate text-[17px] font-extrabold leading-tight tracking-tight text-foreground">
                         {data.partner.name}
                       </h1>
                       {data.partner.verified ? (
                         <BadgeCheck className="size-4 shrink-0 text-brand-green" />
                       ) : null}
                     </div>
-                    <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <ZomatoRatingBadge
-                        rating={verifiedSummary.total > 0 ? verifiedSummary.average : 0}
-                        reviewsCount={verifiedSummary.total}
-                        isNewRating={verifiedSummary.total < 5}
-                        size="md"
-                      />
-                      <span>
-                        {verifiedSummary.total > 0
-                          ? `${verifiedSummary.total} ${verifiedSummary.total === 1 ? "review" : "reviews"}`
-                          : "New Store"}
-                      </span>
-                      {data.partner.verified ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary/12 px-2 py-0.5 text-[10px] font-bold text-brand-green">
-                          Verified
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="mt-2 line-clamp-3 text-[11px] leading-relaxed text-muted-foreground">
+                    <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-muted-foreground">
                       {data.partner.tagline}
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-4 grid grid-cols-3 gap-2">
-                  <HeroStat label="Pickup" value={data.partner.pickupEta} icon={Truck} />
-                  <HeroStat label="Delivery" value={data.partner.deliveryEta} icon={Clock} />
-                  <HeroStat label="Distance" value={`${data.partner.distanceKm} km`} icon={MapPin} />
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => reviewsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                    className="flex items-center gap-1.5 text-left cursor-pointer active:opacity-80"
+                  >
+                    <ZomatoRatingBadge
+                      rating={verifiedSummary.total > 0 ? verifiedSummary.average : 0}
+                      reviewsCount={verifiedSummary.total}
+                      isNewRating={verifiedSummary.total < 5}
+                      size="md"
+                    />
+                    <span className="text-[11px] font-semibold text-muted-foreground">
+                      {verifiedSummary.total > 0
+                        ? `${verifiedSummary.total} ${verifiedSummary.total === 1 ? "review" : "reviews"}`
+                        : "New Store"}
+                    </span>
+                  </button>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${
+                      data.partner.open
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                        : "bg-amber-50 text-amber-800 border-amber-200/80"
+                    }`}
+                  >
+                    <span
+                      className={`size-1.5 rounded-full ${
+                        data.partner.open ? "bg-emerald-600" : "bg-amber-600"
+                      }`}
+                    />
+                    {data.partner.open ? "Open now" : "Closed"}
+                  </span>
+                </div>
+
+                <div className="mt-3.5 grid grid-cols-3 divide-x divide-zinc-100 border-t border-dashed border-zinc-200 pt-3 text-center">
+                  <div className="px-1">
+                    <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Pickup</p>
+                    <p className="mt-0.5 text-xs font-extrabold text-foreground">{data.partner.pickupEta}</p>
+                  </div>
+                  <div className="px-1">
+                    <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Delivery</p>
+                    <p className="mt-0.5 text-xs font-extrabold text-foreground">{data.partner.deliveryEta}</p>
+                  </div>
+                  <div className="px-1">
+                    <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Distance</p>
+                    <p className="mt-0.5 text-xs font-extrabold text-foreground">{data.partner.distanceKm} km</p>
+                  </div>
                 </div>
 
                 {isPartnerClosed ? (
-                  <div className="mt-3.5 flex items-center gap-2.5 rounded-2xl bg-amber-50 border border-amber-200/90 p-3 text-amber-900">
+                  <div className="mt-3 flex items-center gap-2.5 rounded-2xl bg-amber-50 border border-amber-200/90 p-2.5 text-amber-900">
                     <Clock className="size-4 shrink-0 text-amber-600" />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold leading-tight">Store is Currently Closed</p>
                       <p className="text-[11px] text-amber-700 leading-tight mt-0.5">
-                        You can browse services &amp; pricing, but ordering is paused until the store reopens.
+                        You can browse services &amp; pricing, ordering resumes when the store opens.
                       </p>
                     </div>
                   </div>
@@ -683,122 +749,177 @@ function PartnerDetailScreen() {
               </div>
             </section>
 
-            <div className="px-5">
-              {/* Available services — GET /api/partners/{id}/services */}
-              <section className="mt-8">
-                <SectionHeading title="Available services" />
-
-                {categoryTabs.length > 1 ? (
-                  <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
-                    {["All", ...categoryTabs].map((cat) => {
-                      const active = activeCategory.toLowerCase() === cat.toLowerCase();
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => setActiveCategory(cat)}
-                          className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-[0.96] ${
-                            active
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-400 dark:bg-emerald-950/40 dark:text-emerald-300"
-                              : "border-border bg-white text-zinc-700 hover:bg-muted/60 dark:bg-zinc-900 dark:text-zinc-300"
-                          }`}
-                        >
-                          {cat}
-                        </button>
-                      );
-                    })}
-                  </div>
+            {/* Sticky In-Store Menu Search + Category Tabs */}
+            <div className="sticky top-[calc(env(safe-area-inset-top,0px)+3.5rem)] z-20 mt-4 border-y border-zinc-200/80 bg-white/95 dark:bg-zinc-950/95 px-4 py-3 backdrop-blur-md">
+              <label className="flex h-10 items-center gap-2 rounded-xl bg-zinc-100/90 dark:bg-zinc-900 px-3">
+                <Search className="size-4 shrink-0 text-muted-foreground" />
+                <input
+                  value={menuQuery}
+                  onChange={(e) => setMenuQuery(e.target.value)}
+                  placeholder={`Search in ${data.partner.name} (Shirt, Dry Clean…)`}
+                  className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+                />
+                {menuQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setMenuQuery("")}
+                    aria-label="Clear search"
+                    className="flex size-5 items-center justify-center rounded-full bg-zinc-200 text-zinc-700"
+                  >
+                    <X className="size-3" />
+                  </button>
                 ) : null}
+              </label>
 
-                <div className="mt-4 space-y-6">
-                  {groupedServices.map(({ category, items }) => (
-                    <div key={category} className="space-y-3">
-                      <div className="flex items-center justify-between border-b border-border/70 pb-1.5">
-                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
-                          {category}
-                        </h3>
-                        <span className="text-[11px] font-medium text-muted-foreground">
-                          {items.length} {items.length === 1 ? "item" : "items"}
-                        </span>
-                      </div>
+              {categoryTabs.length > 1 ? (
+                <div className="no-scrollbar mt-2.5 flex gap-2 overflow-x-auto pb-0.5">
+                  {["All", ...categoryTabs].map((cat) => {
+                    const active = activeCategory.toLowerCase() === cat.toLowerCase();
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setActiveCategory(cat)}
+                        className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-bold transition-all duration-200 active:scale-[0.96] ${
+                          active
+                            ? "border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950"
+                            : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
 
-                      <div className="stagger-children space-y-3">
-                        {items.map((service) => {
-                          const qty = quantities[service.id] ?? 0;
-                          const isHighlighted = isServiceMatch(service, highlightService);
-                          const catLabel = getCategoryLabel(service);
-                          return (
-                            <div
-                              id={`service-card-${service.id}`}
-                              key={service.id}
-                              className={`card-soft flex gap-3 border p-3 transition-all duration-500 ${
-                                isHighlighted
-                                  ? "border-primary ring-4 ring-primary/25 bg-primary/5 shadow-lg scale-[1.015]"
-                                  : "border-border hover:border-primary/60"
-                              }`}
-                            >
-                              <img
-                                src={resolveCategoryServiceImage(service.name, service.image, catLabel)}
-                                alt={service.name}
-                                width={640}
-                                height={640}
-                                loading="lazy"
-                                className="size-24 shrink-0 rounded-2xl object-cover"
-                                decoding="async"
-                              />
-                              <div className="flex min-w-0 flex-1 flex-col">
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <p className="text-sm font-bold leading-tight text-foreground">
-                                      {service.name}
+            <div className="px-4">
+              {/* Available services — Zomato Menu Rows */}
+              <section className="mt-4">
+                {groupedServices.length === 0 ? (
+                  <div className="rounded-2xl border border-zinc-200/80 bg-white p-6 text-center">
+                    <p className="text-sm font-bold text-foreground">No matching services found</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Try clearing your search or switching category tabs.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuQuery("");
+                        setActiveCategory("All");
+                      }}
+                      className="mt-3 rounded-full bg-zinc-950 px-4 py-1.5 text-xs font-bold text-white"
+                    >
+                      Show all services
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-5">
+                    {groupedServices.map(({ category, items }) => (
+                      <div key={category} className="rounded-3xl border border-zinc-200/80 bg-white dark:bg-zinc-900 p-4 shadow-2xs">
+                        <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
+                          <h2 className="text-sm font-extrabold tracking-tight text-zinc-950 dark:text-zinc-100">
+                            {category}
+                          </h2>
+                          <span className="text-[11px] font-semibold text-muted-foreground">
+                            {items.length} {items.length === 1 ? "item" : "items"}
+                          </span>
+                        </div>
+
+                        <div className="divide-y divide-zinc-100">
+                          {items.map((service) => {
+                            const qty = quantities[service.id] ?? 0;
+                            const isHighlighted = isServiceMatch(service, highlightService);
+                            const catLabel = getCategoryLabel(service);
+                            return (
+                              <div
+                                id={`service-card-${service.id}`}
+                                key={service.id}
+                                className={`flex items-start gap-3.5 py-4 first:pt-3 last:pb-1 transition-all duration-300 ${
+                                  isHighlighted ? "rounded-2xl bg-emerald-50/60 px-2.5 -mx-2.5 ring-2 ring-emerald-500/40" : ""
+                                }`}
+                              >
+                                {/* Left Content */}
+                                <div className="min-w-0 flex-1">
+                                  {catLabel ? (
+                                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                                      {catLabel}
                                     </p>
-                                    {catLabel ? (
-                                      <p className="mt-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                        {catLabel}
-                                      </p>
+                                  ) : null}
+                                  <h3 className="mt-0.5 text-[14px] font-extrabold leading-snug text-zinc-950 dark:text-zinc-100">
+                                    {service.name}
+                                  </h3>
+                                  <div className="mt-1 flex items-center gap-1.5 text-xs">
+                                    <span className="font-extrabold text-zinc-950 dark:text-white">
+                                      ₹{service.startingPrice}
+                                    </span>
+                                    <span className="text-[11px] text-muted-foreground">{service.unit}</span>
+                                    <span className="size-1 rounded-full bg-zinc-300" />
+                                    <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                                      <Clock className="size-3" /> {service.deliveryEta}
+                                    </span>
+                                  </div>
+                                  {service.description ? (
+                                    <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                                      {service.description}
+                                    </p>
+                                  ) : null}
+                                  <div className="mt-2.5 flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setDetailService(service)}
+                                      className="inline-flex items-center gap-0.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[10.5px] font-bold text-zinc-800 transition-colors hover:bg-zinc-100 active:scale-[0.97]"
+                                    >
+                                      More details
+                                      <ChevronRight className="size-3" />
+                                    </button>
+                                    {!service.available ? (
+                                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-500">
+                                        Unavailable
+                                      </span>
                                     ) : null}
                                   </div>
-                                  <span
-                                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                      service.available
-                                        ? "bg-secondary/12 text-brand-green"
-                                        : "bg-muted text-muted-foreground"
-                                    }`}
-                                  >
-                                    {service.available ? "Available" : "Unavailable"}
-                                  </span>
-                                </div>
-                                <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
-                                  {service.description}
-                                </p>
-                                <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
-                                  <span className="font-bold text-foreground">
-                                    ₹{service.startingPrice}
-                                  </span>
-                                  <span>{service.unit}</span>
-                                  <span className="size-1 rounded-full bg-border" />
-                                  <span className="flex items-center gap-1">
-                                    <Clock className="size-3" /> {service.deliveryEta}
-                                  </span>
                                 </div>
 
-                                <div className="mt-auto flex items-center gap-2 pt-2.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => setDetailService(service)}
-                                    className="ripple h-9 rounded-2xl border border-border px-3 text-[11px] font-bold text-foreground transition-all duration-300 hover:bg-accent active:scale-[0.96]"
-                                  >
-                                    View details
-                                  </button>
+                                {/* Right Photo + Overlapping + ADD / Stepper */}
+                                <div className="relative w-24 shrink-0 pb-3.5">
+                                  <img
+                                    src={resolveCategoryServiceImage(service.name, service.image, catLabel)}
+                                    alt={service.name}
+                                    width={640}
+                                    height={640}
+                                    loading="lazy"
+                                    className="h-[86px] w-24 rounded-2xl border border-zinc-100 object-cover bg-muted"
+                                    decoding="async"
+                                  />
                                   {qty > 0 ? (
-                                    <div className="ml-auto w-28">
-                                      <Stepper qty={qty} onStep={(delta) => step(service.id, delta)} />
+                                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[84px]">
+                                      <div className="flex h-8 items-center justify-between rounded-xl bg-emerald-600 px-2 text-white shadow-md">
+                                        <button
+                                          type="button"
+                                          aria-label="Decrease quantity"
+                                          onClick={() => step(service.id, -1)}
+                                          className="flex size-5 items-center justify-center rounded-md active:scale-90"
+                                        >
+                                          <Minus className="size-3.5 stroke-[2.5]" />
+                                        </button>
+                                        <span className="text-xs font-extrabold tabular-nums">{qty}</span>
+                                        <button
+                                          type="button"
+                                          aria-label="Increase quantity"
+                                          onClick={() => step(service.id, 1)}
+                                          className="flex size-5 items-center justify-center rounded-md active:scale-90"
+                                        >
+                                          <Plus className="size-3.5 stroke-[2.5]" />
+                                        </button>
+                                      </div>
                                     </div>
                                   ) : isPartnerClosed ? (
                                     <button
                                       type="button"
                                       disabled
-                                      className="ml-auto flex h-9 items-center gap-1 rounded-2xl bg-zinc-100 text-zinc-400 border border-zinc-200 px-3.5 text-[11px] font-bold cursor-not-allowed opacity-80"
+                                      className="absolute bottom-0 left-1/2 -translate-x-1/2 flex h-8 w-[84px] items-center justify-center rounded-xl border border-zinc-200 bg-zinc-100 text-[11px] font-bold text-zinc-400 cursor-not-allowed"
                                     >
                                       Closed
                                     </button>
@@ -807,26 +928,26 @@ function PartnerDetailScreen() {
                                       type="button"
                                       disabled={!service.available}
                                       onClick={() => step(service.id, 1)}
-                                      className="ripple ml-auto flex h-9 items-center gap-1 rounded-2xl bg-primary px-4 text-[11px] font-bold text-primary-foreground shadow-cta transition-all duration-300 hover:brightness-[1.03] active:scale-[0.96] disabled:opacity-50"
+                                      className="absolute bottom-0 left-1/2 -translate-x-1/2 flex h-8 w-[84px] items-center justify-center gap-1 rounded-xl border border-emerald-600 bg-white text-[11.5px] font-black text-emerald-700 shadow-md transition-all active:scale-95 disabled:border-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400"
                                     >
-                                      <Plus className="size-3.5" /> Add
+                                      <Plus className="size-3 stroke-[2.6]" /> ADD
                                     </button>
                                   )}
                                 </div>
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </section>
 
-              {/* Shop information */}
-              <section className="mt-8">
-                <SectionHeading title="Shop information" />
-                <div className="card-soft mt-4 divide-y divide-border border border-border">
+              {/* Store information & collapsible weekly schedule */}
+              <section className="mt-6">
+                <SectionHeading title="Store information" />
+                <div className="mt-3 rounded-3xl border border-zinc-200/80 bg-white dark:bg-zinc-900 divide-y divide-zinc-100 overflow-hidden">
                   <InfoRow icon={MapPin} label="Address" value={data.partner.address} />
                   <InfoRow icon={Clock} label="Working hours" value={data.partner.workingHours} />
                   <InfoRow
@@ -834,30 +955,46 @@ function PartnerDetailScreen() {
                     label="Experience"
                     value={`${data.partner.yearsInBusiness} years in business`}
                   />
-                </div>
 
-                {data.partner.hours && data.partner.hours.length > 0 ? (
-                  <div className="card-soft mt-3 divide-y divide-border border border-border">
-                    {data.partner.hours.map((slot) => (
-                      <div
-                        key={slot.day}
-                        className="flex items-center justify-between px-4 py-2.5 text-[11px]"
+                  {data.partner.hours && data.partner.hours.length > 0 ? (
+                    <div className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowWeeklyHours((prev) => !prev)}
+                        className="flex w-full items-center justify-between text-xs font-bold text-emerald-700"
                       >
-                        <span className="font-semibold text-foreground">{slot.day}</span>
-                        <span className="text-muted-foreground">
-                          {slot.closed ? "Closed" : `${slot.opensAt} – ${slot.closesAt}`}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-                <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                        <span>View weekly schedule</span>
+                        <ChevronDown
+                          className={`size-4 transition-transform duration-200 ${
+                            showWeeklyHours ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+                      {showWeeklyHours ? (
+                        <div className="mt-3 divide-y divide-zinc-100 border-t border-zinc-100 pt-1">
+                          {data.partner.hours.map((slot) => (
+                            <div
+                              key={slot.day}
+                              className="flex items-center justify-between py-2 text-[11px]"
+                            >
+                              <span className="font-semibold text-foreground">{slot.day}</span>
+                              <span className="text-muted-foreground">
+                                {slot.closed ? "Closed" : `${slot.opensAt} – ${slot.closesAt}`}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+                <p className="mt-2.5 px-1 text-xs leading-relaxed text-muted-foreground">
                   {data.partner.about || "Professional laundry & dry cleaning partner store."}
                 </p>
               </section>
 
-              {/* Customer reviews — positioned directly under Shop information */}
-              <section className="mt-8">
+              {/* Customer reviews */}
+              <section ref={reviewsRef} className="mt-6 scroll-mt-24">
                 <SectionHeading title="Customer reviews" />
                 <div className="card-soft mt-4 flex items-center gap-4 border border-border p-4">
                   <div className="shrink-0 text-center">
@@ -1236,28 +1373,6 @@ function PartnerDetailScreen() {
 
 function SectionHeading({ title }: { title: string }) {
   return <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>;
-}
-
-function HeroStat({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  icon: LucideIcon;
-}) {
-  return (
-    <div className="rounded-2xl bg-muted/70 px-3 py-2.5 text-center">
-      <span className="mx-auto flex size-7 items-center justify-center rounded-full bg-card text-brand-green">
-        <Icon className="size-3.5" />
-      </span>
-      <p className="mt-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </p>
-      <p className="text-xs font-bold text-foreground">{value}</p>
-    </div>
-  );
 }
 
 function InfoRow({

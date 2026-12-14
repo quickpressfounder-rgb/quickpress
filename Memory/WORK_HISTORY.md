@@ -1,5 +1,23 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 179)
+
+### Customer Partner Profile Storefront — Zomato-Style Redesign (`partner.$partnerId.tsx`)
+
+1. **Cohesive Storefront Cover & Floating Controls ([partner.$partnerId.tsx](customer-frontend/src/routes/partner.$partnerId.tsx)):**
+   - Added full-bleed `h-52` storefront cover banner (`resolvePartnerCover`) with bottom scrim and floating translucent Back, Favourite, and Share pill buttons that transition into a sticky solid top bar with store title only once scrolled past the hero (`scrolledPastHero`).
+   - Built an overlapping elevated identity card (`-mt-10`) displaying store logo, title with verified checkmark (removed redundant `"Verified"` badge), clickable `ZomatoRatingBadge` scrolling cleanly to `Customer reviews`, crisp open/closed status pill, and a single 3-column metric bar (`Pickup`, `Delivery`, `Distance`).
+
+2. **In-Store Menu Search, Sticky Category Tabs & Zomato Menu Rows:**
+   - Added sticky in-store search bar (`menuQuery`) paired with dark active category filter tabs (`All` + `categoryTabs`).
+   - Redesigned service items into Zomato-style rows (category label, title, price/unit/ETA, short description, `"More details ›"` trigger on the left; crisp `86px` image right with overlapping `+ ADD` / emerald inline stepper `− qty +` anchored at the bottom, removing repetitive `"Available"` pills).
+   - Converted the 7-day working-hours wall inside `Store information` into a clean collapsible `"View weekly schedule"` toggle (`showWeeklyHours`).
+
+3. **Verification:**
+   - Passed `cd customer-frontend && npx tsc --noEmit` and `NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build:customer` (`2176` modules, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 178)
 
 ### Customer Service Listing — Restored Original Zomato-Style Partner Card Banner Layout
