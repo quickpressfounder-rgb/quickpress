@@ -1,5 +1,25 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 183)
+
+### Partner App — Background Session Validation, Laundry Header Photo & Icon-Only Floating Navbar (`b23df19f`)
+
+1. **Silent Background Session Hydration ([PartnerContext.tsx](partner-frontend/src/context/PartnerContext.tsx), [PartnerLayout.tsx](partner-frontend/src/components/layout/PartnerLayout.tsx)):**
+   - Updated `PartnerContext` to clear `hydrating` immediately (`0ms`) once `getStoredPartnerSession()` restores a cached session, letting `restorePartnerSession()` validate tokens silently in the background.
+   - Removed the visible `"Checking store session..."` spinner screen from `PartnerLayout` (`<div className="min-h-screen bg-white" />` clean transition if unauthenticated before redirect to `/auth`).
+
+2. **Home Header Laundry Image Fallback ([OrdersScreen.tsx](partner-frontend/src/screens/OrdersScreen.tsx), [PartnerDesktopTopBar.tsx](partner-frontend/src/components/layout/PartnerDesktopTopBar.tsx)):**
+   - Replaced the dark `"Q"` initial square / `UserRound` placeholder with real bundled laundry photo (`/images/services/wash-fold.jpg`) whenever a store logo is absent or fails to load.
+
+3. **Redesigned Icon-Only Floating Pill Bottom Navbar ([PartnerBottomNav.tsx](partner-frontend/src/components/PartnerBottomNav.tsx)):**
+   - Replaced the old `#5B63D3` indigo navbar and protruding center `Analytics` bump with a frosted white floating pill dock (`rounded-[24px]`) featuring Royal Blue (`#0055FF`) active capsule highlights (`ShoppingBag`, `Shirt`, `BarChart2`, `Wallet`, `Store`).
+   - Removed all bottom tab text labels, count badges, and status dots per user request while keeping `aria-label`/`title` accessibility.
+
+4. **Verification:**
+   - Passed `cd partner-frontend && npx tsc --noEmit && npm run build` (`2162` modules transformed, built in `2.49s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 182)
 
 ### Customer Wiring Audit — Restored Scratch Card on Tracking & Cart Metadata (`7c684a8a`)
