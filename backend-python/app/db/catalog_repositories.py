@@ -389,8 +389,11 @@ class CatalogRepository:
         if not val or not isinstance(val, str):
             return fallback
         s = val.strip()
-        # Strictly sanitize: Never serialize multi-megabyte base64 strings into list responses
-        if s.startswith("data:image/") or len(s) > 1000:
+        # Allow compressed data URLs up to 600KB when Cloudinary fallback is used,
+        # while blocking multi-megabyte raw blobs from breaking list responses.
+        if s.startswith("data:image/"):
+            return s if len(s) <= 600_000 else fallback
+        if len(s) > 2000:
             return fallback
         return s
 

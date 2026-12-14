@@ -3163,8 +3163,8 @@ export function BusinessRegistrationScreen() {
               {/* Store Profile Photos */}
               <div className="space-y-3 pt-2">
                 <DocumentUploadSlot
-                  label="Store Logo / Signboard Icon"
-                  sublabel="Square store logo or signboard"
+                  label="Shop Photo / Store Logo"
+                  sublabel="Shown as your store profile photo on Customer App"
                   docType="store_logo"
                   value={logoUrl}
                   onChange={setLogoUrl}
@@ -3174,8 +3174,8 @@ export function BusinessRegistrationScreen() {
                   error={fieldErrors["logoUrl"]}
                 />
                 <DocumentUploadSlot
-                  label="Storefront Facade Banner"
-                  sublabel="Exterior photo showing store front and street"
+                  label="Shop Cover Banner"
+                  sublabel="Shown as the wide top cover banner to Customers (editable later in Outlet Edit)"
                   docType="store_banner"
                   value={bannerUrl}
                   onChange={setBannerUrl}
@@ -3184,6 +3184,44 @@ export function BusinessRegistrationScreen() {
                   required
                   error={fieldErrors["bannerUrl"]}
                 />
+
+                {(logoUrl || bannerUrl) && (
+                  <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-neutral-600">
+                      <span>Live Customer App Storefront Preview</span>
+                      <span className="text-[10px] font-semibold text-[#0055FF]">Customer View</span>
+                    </div>
+                    <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+                      <div className="relative h-24 w-full bg-zinc-900 overflow-hidden">
+                        {bannerUrl ? (
+                          <img
+                            src={bannerUrl}
+                            alt="Shop banner preview"
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <div className="size-full bg-gradient-to-br from-zinc-800 to-zinc-900" />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/15" />
+                        {logoUrl && (
+                          <img
+                            src={logoUrl}
+                            alt="Shop photo preview"
+                            className="absolute bottom-2 right-2 size-10 rounded-xl border-2 border-white object-cover shadow-md bg-white"
+                          />
+                        )}
+                      </div>
+                      <div className="px-3 py-2 flex items-center justify-between">
+                        <p className="truncate text-xs font-extrabold text-zinc-950">
+                          {shopName.trim() || "Your Laundry Store"}
+                        </p>
+                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                          Open
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

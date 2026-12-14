@@ -60,15 +60,31 @@ async def _store_on_role_profile(user: User, field: str, url: str) -> None:
                 {"user_id": user.id},
                 {"userId": user.id},
                 *([{"_id": str(partner_id)}] if partner_id else []),
+                *([{"id": str(partner_id)}] if partner_id else []),
                 *([{"partnerId": str(partner_id)}] if partner_id else []),
             ]
         }
+        for coll_name in ("partner_profiles", "partners", "catalog_partners", "admin_partners"):
+            try:
+                await database.collection(coll_name).update_many(filter_query, {"$set": updates})
+                coll = database.collection(coll_name)
+                if coll and hasattr(coll, "_invalidate_query_cache"):
+                    coll._invalidate_query_cache()
+            except Exception:
+                pass
+
         try:
-            await database.collection("partner_profiles").update_many(filter_query, {"$set": updates})
+            from app.core.redis_cache import hybrid_cache
+            await hybrid_cache.delete_pattern("catalog:*")
+            await hybrid_cache.delete_pattern("partners:*")
+            await hybrid_cache.delete_pattern("services:*")
+            await hybrid_cache.delete_pattern("home:*")
         except Exception:
             pass
+
         try:
-            await database.collection("partners").update_many(filter_query, {"$set": updates})
+            from app.services.socket_service import sio
+            await sio.emit("catalog.updated", {"partnerId": str(partner_id or user.id), "field": field})
         except Exception:
             pass
     else:

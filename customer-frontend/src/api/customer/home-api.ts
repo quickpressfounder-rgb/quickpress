@@ -67,7 +67,11 @@ export type Partner = {
   minOrderValue?: number;
   services?: string[];
   /** Partner card extras returned by GET /api/partners[/nearby]. */
+  cover?: string;
+  banner?: string;
+  bannerUrl?: string;
   logo?: string;
+  logoUrl?: string;
   reviewsCount?: number;
   isNewRating?: boolean;
   badgeTone?: string;

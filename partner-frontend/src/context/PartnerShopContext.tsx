@@ -251,6 +251,13 @@ export function PartnerShopProvider({ children }: { children: ReactNode }) {
       logoUrl: url,
       image: url,
     }));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("qp:partner-profile-updated", {
+          detail: { logo: url, logoUrl: url, image: url, storeImage: url },
+        }),
+      );
+    }
     return url;
   }, []);
 
@@ -263,6 +270,13 @@ export function PartnerShopProvider({ children }: { children: ReactNode }) {
       bannerUrl: url,
       cover: url,
     }));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("qp:partner-profile-updated", {
+          detail: { banner: url, bannerUrl: url, cover: url },
+        }),
+      );
+    }
     return url;
   }, []);
 

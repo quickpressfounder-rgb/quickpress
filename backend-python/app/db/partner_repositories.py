@@ -241,19 +241,56 @@ class PartnerRepository:
         changes = {k: v for k, v in changes.items() if v is not None}
         if not changes:
             return await self.profile(partner_id)
+
+        # Normalize logo & banner aliases so Customer, Partner, and Admin always read the latest URL
+        logo_val = changes.get("logo") or changes.get("logoUrl") or changes.get("image") or changes.get("storeImage")
+        if logo_val:
+            changes["logo"] = logo_val
+            changes["logoUrl"] = logo_val
+            changes["image"] = logo_val
+            changes["storeImage"] = logo_val
+        banner_val = changes.get("banner") or changes.get("bannerUrl") or changes.get("cover")
+        if banner_val:
+            changes["banner"] = banner_val
+            changes["bannerUrl"] = banner_val
+            changes["cover"] = banner_val
+            changes["coverImage"] = banner_val
+
         doc = await database.update(PROFILES, {"_id": partner_id}, changes)
         if doc is None:
             current = await self.profile(partner_id)
             doc = await database.update(PROFILES, {"_id": partner_id}, {**current, **changes}, upsert=True)
-        # Sync logo/banner/businessName to admin_partners and partners
-        sync_keys = {"logo", "logoUrl", "banner", "bannerUrl", "businessName", "ownerName", "phone", "city", "image", "cover", "storeImage", "store_image"}
+
+        # Sync logo/banner/businessName to admin_partners, partners, and catalog_partners
+        sync_keys = {
+            "logo", "logoUrl", "banner", "bannerUrl", "businessName", "name",
+            "ownerName", "phone", "city", "area", "address", "category", "description",
+            "image", "cover", "coverImage", "storeImage", "store_image",
+        }
         admin_sync = {k: v for k, v in changes.items() if k in sync_keys}
+        if "businessName" in admin_sync and "name" not in admin_sync:
+            admin_sync["name"] = admin_sync["businessName"]
         if admin_sync:
+            for coll_name in ("admin_partners", "partners", "catalog_partners"):
+                try:
+                    await database.update(coll_name, {"_id": partner_id}, admin_sync)
+                    await database.update(coll_name, {"partnerId": partner_id}, admin_sync)
+                    coll = database.collection(coll_name)
+                    if coll and hasattr(coll, "_invalidate_query_cache"):
+                        coll._invalidate_query_cache()
+                except Exception:
+                    pass
             try:
-                await database.update("admin_partners", {"_id": partner_id}, admin_sync)
-                await database.update("admin_partners", {"partnerId": partner_id}, admin_sync)
-                await database.update("partners", {"_id": partner_id}, admin_sync)
-                await database.update("partners", {"partnerId": partner_id}, admin_sync)
+                from app.core.redis_cache import hybrid_cache
+                await hybrid_cache.delete_pattern("catalog:*")
+                await hybrid_cache.delete_pattern("partners:*")
+                await hybrid_cache.delete_pattern("services:*")
+                await hybrid_cache.delete_pattern("home:*")
+            except Exception:
+                pass
+            try:
+                from app.services.socket_service import sio
+                await sio.emit("catalog.updated", {"partnerId": partner_id})
             except Exception:
                 pass
         return doc

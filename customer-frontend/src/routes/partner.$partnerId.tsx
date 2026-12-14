@@ -433,10 +433,18 @@ function PartnerDetailScreen() {
     void load().then(() => {
       if (!alive) return;
     });
+    const unsubCatalog = onRealtimeEvent("catalog.updated", (payload: any) => {
+      const pid = payload?.partnerId || payload?.id;
+      if (!pid || pid === partnerId) {
+        invalidatePartnerDetail(partnerId);
+        void load(true);
+      }
+    });
     return () => {
       alive = false;
+      unsubCatalog();
     };
-  }, [load]);
+  }, [load, partnerId]);
 
   const step = useCallback(
     (id: string, delta: number) => {

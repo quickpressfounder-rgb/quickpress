@@ -712,41 +712,62 @@ function HomeScreen() {
                     onRetry={() => void retry()}
                   />
                   <div className="stagger-children mt-4 space-y-4">
-                    {partners.map((partner, index) => (
-                      <button
-                        key={`${partner.id}-${index}`}
-                        type="button"
-                        onClick={() =>
-                          void navigate({
-                            to: "/partner/$partnerId",
-                            params: { partnerId: partner.id },
-                            search: { highlightService: undefined },
-                          })
-                        }
-                        className="card-soft w-full overflow-hidden border border-border/80 bg-card p-4 text-left transition-all duration-300 hover:border-primary/50 hover:shadow-md active:scale-[0.985]"
-                      >
-                        <div className="flex items-start gap-3.5">
-                          <div className="relative shrink-0">
-                            <div className="flex size-16 items-center justify-center overflow-hidden rounded-2xl border border-border/60 bg-muted/40 shadow-2xs">
+                    {partners.map((partner, index) => {
+                      const bannerSrc = resolvePartnerImage(
+                        partner.cover ?? partner.banner ?? partner.bannerUrl ?? partner.image ?? partner.logo,
+                      );
+                      const logoSrc = resolvePartnerImage(partner.logo ?? partner.logoUrl ?? partner.image);
+                      return (
+                        <button
+                          key={`${partner.id}-${index}`}
+                          type="button"
+                          onClick={() =>
+                            void navigate({
+                              to: "/partner/$partnerId",
+                              params: { partnerId: partner.id },
+                              search: { highlightService: undefined },
+                            })
+                          }
+                          className="card-soft w-full overflow-hidden rounded-2xl border border-border/80 bg-card text-left transition-all duration-300 hover:border-primary/50 hover:shadow-md active:scale-[0.985]"
+                        >
+                          {/* Full-width Shop Cover Banner + Floating Shop Photo */}
+                          <div className="relative h-32 w-full overflow-hidden bg-muted">
+                            <img
+                              src={bannerSrc}
+                              alt={`${partner.name} banner`}
+                              width={800}
+                              height={420}
+                              loading="lazy"
+                              decoding="async"
+                              className="size-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+                            <span
+                              className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 shadow-xs ${
+                                partner.open
+                                  ? "bg-[#0c831f] text-white"
+                                  : "bg-zinc-900/90 text-white"
+                              }`}
+                            >
+                              {partner.open ? (
+                                <span className="size-1.5 rounded-full bg-white" />
+                              ) : null}
+                              {partner.open ? "Open now" : "Closed"}
+                            </span>
+                            <div className="absolute bottom-2.5 right-2.5 size-11 overflow-hidden rounded-xl border-2 border-white bg-card shadow-md">
                               <img
-                                src={resolvePartnerImage(partner.logo ?? partner.image)}
+                                src={logoSrc}
                                 alt={`${partner.name} logo`}
-                                width={128}
-                                height={128}
+                                width={96}
+                                height={96}
                                 loading="lazy"
-                                className="size-full object-cover"
                                 decoding="async"
+                                className="size-full object-cover"
                               />
                             </div>
-                            <span
-                              className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider bg-[#0c831f] text-white shadow-xs flex items-center gap-1"
-                            >
-                              <span className="size-1.5 rounded-full bg-white animate-pulse" />
-                              Active
-                            </span>
                           </div>
 
-                          <div className="min-w-0 flex-1">
+                          <div className="p-3.5">
                             <div className="flex items-start justify-between gap-2">
                               <p className="truncate text-sm font-black tracking-tight text-foreground">
                                 {partner.name}
@@ -775,12 +796,12 @@ function HomeScreen() {
                               <span className="font-bold text-foreground">
                                 Starts ₹{partner.minPrice}
                               </span>
-                              <ArrowRight className="ml-auto size-4 text-muted-foreground group-hover:text-primary" />
+                              <ArrowRight className="ml-auto size-4 text-muted-foreground" />
                             </div>
                           </div>
-                        </div>
-                      </button>
-                    ))}
+                        </button>
+                      );
+                    })}
                   </div>
                 </section>
 

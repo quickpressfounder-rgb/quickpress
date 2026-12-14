@@ -462,8 +462,63 @@ function ShopManagementContent() {
                         {inlineEditOpen && (
                           <form
                             onSubmit={handleSaveProfile}
-                            className="mt-4 space-y-3 border-t border-zinc-100 pt-4 text-xs"
+                            className="mt-4 space-y-3.5 border-t border-zinc-100 pt-4 text-xs"
                           >
+                            {/* Shop Cover Banner & Photo Editor */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border border-zinc-200/80 bg-[#F6F7F9] p-3">
+                              <div className="flex items-center justify-between gap-2.5">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="size-11 shrink-0 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+                                    {bannerImg ? (
+                                      <img src={bannerImg} alt="Shop banner" className="size-full object-cover" />
+                                    ) : (
+                                      <div className="flex size-full items-center justify-center text-zinc-400">
+                                        <Store className="size-4" />
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="font-bold text-zinc-950 truncate">Shop Cover Banner</p>
+                                    <p className="text-[10.5px] text-zinc-500 truncate">Shown on Customer App</p>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={uploadingBanner}
+                                  onClick={() => bannerInputRef.current?.click()}
+                                  className="shrink-0 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
+                                >
+                                  {uploadingBanner ? "Saving..." : bannerImg ? "Change" : "Upload"}
+                                </button>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2.5">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="size-11 shrink-0 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+                                    {logoImg ? (
+                                      <img src={logoImg} alt="Shop photo" className="size-full object-cover" />
+                                    ) : (
+                                      <div className="flex size-full items-center justify-center text-zinc-400">
+                                        <Camera className="size-4" />
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="font-bold text-zinc-950 truncate">Shop Photo / Logo</p>
+                                    <p className="text-[10.5px] text-zinc-500 truncate">Square outlet avatar</p>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={uploadingLogo}
+                                  onClick={() => logoInputRef.current?.click()}
+                                  className="shrink-0 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
+                                >
+                                  {uploadingLogo ? "Saving..." : logoImg ? "Change" : "Upload"}
+                                </button>
+                              </div>
+                            </div>
+
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
                                 <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
@@ -927,7 +982,66 @@ function ShopManagementContent() {
 
                 {/* ==================== TAB 4: GALLERY PHOTOS ==================== */}
                 {activeTab === "photos" && (
-                  <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
+                  <div className="space-y-4">
+                    {/* Dedicated Shop Photo & Banner Card */}
+                    <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 sm:p-5 space-y-3.5 shadow-2xs">
+                      <h3 className="text-sm font-bold text-zinc-950">Shop Photo &amp; Cover Banner</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#F6F7F9]">
+                          <div className="relative h-28 w-full bg-zinc-900">
+                            {bannerImg ? (
+                              <img src={bannerImg} alt="Store banner" className="size-full object-cover" />
+                            ) : (
+                              <div className="flex size-full items-center justify-center text-zinc-400 text-xs">
+                                No cover banner uploaded
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 p-3 bg-white">
+                            <div>
+                              <p className="text-xs font-bold text-zinc-950">Shop Cover Banner</p>
+                              <p className="text-[10.5px] text-zinc-500">Customer storefront hero</p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={uploadingBanner}
+                              onClick={() => bannerInputRef.current?.click()}
+                              className="rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                            >
+                              {uploadingBanner ? "Uploading..." : bannerImg ? "Change Banner" : "Upload Banner"}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#F6F7F9]">
+                          <div className="relative h-28 w-full flex items-center justify-center bg-zinc-100">
+                            {logoImg ? (
+                              <img src={logoImg} alt="Shop photo" className="size-20 rounded-2xl object-cover border-2 border-white shadow-sm" />
+                            ) : (
+                              <div className="flex size-20 items-center justify-center rounded-2xl border border-zinc-200 bg-white text-zinc-400">
+                                <Store className="size-6" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 p-3 bg-white">
+                            <div>
+                              <p className="text-xs font-bold text-zinc-950">Shop Photo / Logo</p>
+                              <p className="text-[10.5px] text-zinc-500">Customer listing badge</p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={uploadingLogo}
+                              onClick={() => logoInputRef.current?.click()}
+                              className="rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                            >
+                              {uploadingLogo ? "Uploading..." : logoImg ? "Change Photo" : "Upload Photo"}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-3xl border border-zinc-200/80 bg-white p-4 sm:p-5 space-y-4 shadow-2xs">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-bold text-zinc-950">Store &amp; Machinery Photos</h3>
@@ -984,6 +1098,7 @@ function ShopManagementContent() {
                         </button>
                       )}
                     </div>
+                    </div>
                   </div>
                 )}
 
@@ -1013,6 +1128,13 @@ function ShopManagementContent() {
                         <span className="relative z-10 rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs">
                           {profile.rating.toFixed(1)} Rating
                         </span>
+                        {logoImg && (
+                          <img
+                            src={logoImg}
+                            alt={`${profile.name} logo`}
+                            className="absolute bottom-2.5 right-2.5 z-10 size-11 rounded-2xl border-2 border-white object-cover shadow-md bg-white"
+                          />
+                        )}
                       </div>
 
                       <div className="p-4 space-y-2.5">
