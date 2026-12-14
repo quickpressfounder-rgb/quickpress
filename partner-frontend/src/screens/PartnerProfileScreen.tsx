@@ -29,6 +29,7 @@ import {
   FileText,
   Fingerprint,
   Gift,
+  Globe,
   Headphones,
   HelpCircle,
   History,
@@ -61,6 +62,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Shirt,
   ShoppingBag,
   Sliders,
   Sparkles,
@@ -89,7 +91,7 @@ import { usePartnerServices } from "../context/PartnerServicesContext";
 import { usePartnerResource } from "../hooks/use-partner-resource";
 import { partnerRoutes } from "../navigation/partner-routes";
 import { fetchPartnerProfile, getCachedPartnerProfile, toggleStoreStatus, updatePartnerProfile } from "@/api/partner/partner-profile-api";
-import { useLanguage } from "../lib/i18n";
+import { SUPPORTED_LANGUAGES, useLanguage } from "../lib/i18n";
 import { compressImage } from "../lib/image-compression";
 import { formatPartnerId } from "../lib/format-ids";
 import {
@@ -133,14 +135,13 @@ export function PartnerProfileScreen() {
   const { session, signOut } = usePartnerContext();
   const { data: profile, reload: reloadProfile } = usePartnerResource(fetchPartnerProfile);
   const { services = [] } = usePartnerServices();
-  const { t, language } = useLanguage();
+  const { t, language, openLanguageModal } = useLanguage();
 
   const activeServicesCount = services.filter((s) => s.enabled && !s.pendingApproval).length;
-
-  const [activeSubTab, setActiveSubTab] = useState<"profile" | "activity">("profile");
+  const currentLanguageLabel =
+    SUPPORTED_LANGUAGES.find((lang) => lang.code === language)?.nativeName || "English";
 
   // Modals state
-  const [showQrModal, setShowQrModal] = useState(false);
   const [showTimingsModal, setShowTimingsModal] = useState(false);
   const [showRadiusModal, setShowRadiusModal] = useState(false);
   const [showStaffModal, setShowStaffModal] = useState(false);
@@ -155,6 +156,7 @@ export function PartnerProfileScreen() {
   const [claimingReferral, setClaimingReferral] = useState(false);
   const [copiedReferralCode, setCopiedReferralCode] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showAboutModal, setShowAboutModal] = useState(false);
   const [showApprovalsModal, setShowApprovalsModal] = useState(false);
   const [showDocumentsModal, setShowDocumentsModal] = useState(false);
   const [showPanNumber, setShowPanNumber] = useState(false);
@@ -382,10 +384,21 @@ export function PartnerProfileScreen() {
   const [newOfferDiscount, setNewOfferDiscount] = useState("15");
   const [newOfferMinAmount, setNewOfferMinAmount] = useState("299");
 
-  // Load operations from database on mount
+  // Load operations, bank, staff and offers on mount so profile cards stay live
   useEffect(() => {
     fetchOperationsConfig()
       .then((cfg) => setOpsConfig(cfg))
+      .catch(() => undefined);
+    fetchBankDetails()
+      .then((b) => {
+        if (b) setBankData(b);
+      })
+      .catch(() => undefined);
+    fetchStaffList()
+      .then((list) => setStaffList(list))
+      .catch(() => undefined);
+    fetchOffersList()
+      .then((list) => setOffersList(list))
       .catch(() => undefined);
   }, []);
 
@@ -547,6 +560,32 @@ export function PartnerProfileScreen() {
   const [logoFailed, setLogoFailed] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const [bannerFailed, setBannerFailed] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+
+  const handleBannerSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingBanner(true);
+    try {
+      const dataUrl = await compressImage(file, {
+        maxWidth: 1200,
+        maxHeight: 600,
+        quality: 0.85,
+      });
+      await updatePartnerProfile({ banner: dataUrl, bannerUrl: dataUrl, cover: dataUrl } as any);
+      await reloadProfile();
+      setBannerFailed(false);
+      toast.success(t("Store cover updated successfully!", "Store cover updated successfully!"));
+    } catch (err) {
+      console.error("Banner upload error:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to update store cover.");
+    } finally {
+      setUploadingBanner(false);
+      if (bannerInputRef.current) bannerInputRef.current.value = "";
+    }
+  };
 
   const handleLogoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -770,474 +809,603 @@ export function PartnerProfileScreen() {
       subtitle={`${storeName} · ID: ${partnerId}`}
     >
       {/* ========================================================================= */}
-      {/* UNIFIED RESPONSIVE CLEAN PROFILE WORKSPACE (Mobile & Desktop)             */}
+      {/* UNIFIED ALL-IN-ONE PARTNER APP PROFILE (Mobile & Desktop)                 */}
       {/* ========================================================================= */}
-      <div className="min-h-full bg-[#FAFAFA] pb-24 text-zinc-950">
-        {/* Sticky Clean Header */}
-        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
-          <div className="app-header-safe mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 pb-3 md:px-6 md:pt-3.5">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => navigate({ to: partnerRoutes.orders })}
-                aria-label="Back to orders"
-                className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all cursor-pointer"
-              >
-                <ArrowLeft className="size-4" />
-              </button>
-              <h1 className="text-base font-bold tracking-tight text-zinc-950 truncate">
-                Partner Profile &amp; Store
-              </h1>
-            </div>
+      <div className="min-h-full bg-[#F6F7F9] pb-28 text-zinc-950">
+        <input
+          ref={bannerInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleBannerSelect}
+        />
+        <input
+          ref={logoInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleLogoSelect}
+        />
 
-            <Link
-              to={partnerRoutes.settings}
-              aria-label="Settings"
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 active:scale-95 transition-all cursor-pointer"
+        {/* 1. Full-Bleed Storefront Cover Banner */}
+        <div className="relative h-32 sm:h-40 w-full overflow-hidden bg-zinc-900">
+          <img
+            src={!bannerFailed && storePhotoUrl ? storePhotoUrl : "/images/services/wash-fold.jpg"}
+            alt={`${storeName || "Store"} cover`}
+            onError={() => setBannerFailed(true)}
+            className="size-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/55 via-zinc-950/15 to-zinc-950/60" />
+
+          <div className="app-header-safe absolute inset-x-0 top-0 mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 md:px-6 md:pt-3.5">
+            <button
+              type="button"
+              onClick={() => handleOpenDocuments("documents")}
+              className="inline-flex h-7.5 items-center gap-1.5 rounded-full bg-white/95 px-3 text-[11px] font-bold text-zinc-950 shadow-sm backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
             >
-              <Settings className="size-4" />
-            </Link>
-          </div>
-        </header>
-
-        <div className="mx-auto max-w-5xl space-y-5 px-4 pt-4 md:px-6 md:pt-5">
-          {/* 1. Partner Profile Hero Card + 3-Pillar Stats */}
-          <section className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
-            <div className="flex items-start justify-between gap-3">
-              <input
-                ref={logoInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleLogoSelect}
+              <span
+                className={`size-2 rounded-full ${
+                  isKycVerified ? "bg-emerald-500" : "bg-amber-500"
+                }`}
               />
+              <span>{isKycVerified ? t("Verified", "Verified") : t("KYC Pending", "KYC Pending")}</span>
+              {partnerId ? (
+                <span className="text-zinc-400 font-semibold tabular-nums">· {partnerId}</span>
+              ) : null}
+            </button>
 
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => navigate({ to: partnerRoutes.shop })}
-                    className="group relative flex size-14 sm:size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-emerald-50 text-emerald-800 font-bold text-xl active:scale-95 transition-transform cursor-pointer"
-                    title="Tap to manage Shop Profile & Photos"
-                  >
-                    {logoImg && !logoFailed ? (
-                      <img
-                        src={logoImg}
-                        alt={`${storeName || "Store"} logo`}
-                        onError={() => setLogoFailed(true)}
-                        className="size-full object-cover"
-                      />
-                    ) : storeName ? (
-                      storeName.slice(0, 2).toUpperCase()
-                    ) : (
-                      <Store className="size-6 text-emerald-700" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => logoInputRef.current?.click()}
-                    disabled={uploadingLogo}
-                    title="Change Store Logo"
-                    className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-white transition-all hover:bg-emerald-700 active:scale-90 cursor-pointer"
-                  >
-                    {uploadingLogo ? (
-                      <Loader2 className="size-3 animate-spin" />
-                    ) : (
-                      <Camera className="size-3" />
-                    )}
-                  </button>
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="truncate text-base font-bold text-zinc-950">
-                      {storeName || (
-                        <span className="inline-block h-5 w-32 rounded bg-zinc-200 animate-pulse" />
-                      )}
-                    </h2>
-                    {isKycVerified ? (
-                      <BadgeCheck className="size-4 text-blue-600 shrink-0" />
-                    ) : null}
-                  </div>
-                  {phone ? (
-                    <p className="text-xs font-medium text-zinc-500 tabular-nums mt-0.5">{phone}</p>
-                  ) : null}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    {partnerId ? (
-                      <span className="rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-bold text-zinc-700 tabular-nums">
-                        ID: {partnerId}
-                      </span>
-                    ) : null}
-                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums">
-                      <Star className="size-2.5 fill-current text-amber-500" />
-                      {effectiveProfile?.rating !== undefined && Number(effectiveProfile.rating) > 0
-                        ? Number(effectiveProfile.rating).toFixed(1)
-                        : "New"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => navigate({ to: partnerRoutes.shop })}
-                aria-label="Edit Outlet Profile"
-                className="flex size-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 active:scale-95 cursor-pointer"
+                onClick={handleShareStoreLink}
+                title={copiedStoreLink ? "Link Copied" : "Share Storefront Link"}
+                aria-label="Share Storefront Link"
+                className="flex size-8 items-center justify-center rounded-full bg-white/95 text-zinc-950 shadow-sm backdrop-blur-md hover:bg-white cursor-pointer active:scale-95 transition-transform"
               >
-                <ChevronRight className="size-4" />
+                <Share2 className="size-3.5" />
               </button>
-            </div>
-
-            {/* Quick 3-Pillar Stats */}
-            <div className="mt-4 grid grid-cols-3 gap-2.5 border-t border-zinc-100 pt-3.5 text-center">
-              <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  Total Orders
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-zinc-950 tabular-nums">
-                  {effectiveProfile?.totalOrders ?? 0}
-                </p>
-              </div>
-              <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  City Outlet
-                </p>
-                <p className="mt-0.5 text-sm font-bold text-zinc-950 truncate">
-                  {city || session?.city || "—"}
-                </p>
-              </div>
-              <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  KYC Status
-                </p>
-                {isKycVerified ? (
-                  <p className="mt-0.5 text-xs font-bold text-emerald-600">VERIFIED</p>
-                ) : isKycPending ? (
-                  <p className="mt-0.5 text-xs font-bold text-amber-600">PENDING</p>
+              <button
+                type="button"
+                onClick={() => bannerInputRef.current?.click()}
+                disabled={uploadingBanner}
+                title="Update Store Cover Photo"
+                aria-label="Update Store Cover Photo"
+                className="flex size-8 items-center justify-center rounded-full bg-white/95 text-zinc-950 shadow-sm backdrop-blur-md hover:bg-white cursor-pointer active:scale-95 transition-transform disabled:opacity-60"
+              >
+                {uploadingBanner ? (
+                  <Loader2 className="size-3.5 animate-spin text-[#0055FF]" />
                 ) : (
-                  <p className="mt-0.5 text-xs font-bold text-rose-600">ACTION REQ</p>
+                  <Camera className="size-3.5" />
                 )}
-              </div>
-            </div>
-          </section>
-
-          {/* 2. Section: My Services & Rate Card (Synced with Onboarding Selection) */}
-          <section>
-            <div className="flex items-center justify-between px-0.5 mb-2.5">
-              <div>
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  My Services &amp; Rate Card ({services.length})
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate({ to: partnerRoutes.services })}
-                className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
-              >
-                Edit Prices &amp; Services
               </button>
             </div>
+          </div>
+        </div>
 
-            {services.length === 0 ? (
-              <div className="rounded-2xl border border-zinc-200 bg-white p-4 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold text-zinc-900">No active services configured</p>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">
-                    Select services from the catalog and set your prices so customers can book your store.
-                  </p>
-                </div>
+        {/* 2. Floating Rounded Store Identity Sheet */}
+        <div className="relative z-10 mx-auto -mt-7 max-w-4xl px-4 md:px-6">
+          <section className="rounded-[22px] border border-zinc-200/90 bg-white p-4 shadow-[0_8px_24px_-8px_rgba(15,23,42,0.08)]">
+            <div className="flex items-start gap-3">
+              <div className="relative -mt-9 shrink-0">
                 <button
                   type="button"
-                  onClick={() => navigate({ to: partnerRoutes.services })}
-                  className="shrink-0 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                  onClick={() => navigate({ to: partnerRoutes.shop })}
+                  className="flex size-15 sm:size-16 items-center justify-center overflow-hidden rounded-[18px] border-[3px] border-white bg-white shadow-md cursor-pointer active:scale-95 transition-transform"
+                  title="Open Outlet Profile & Photos"
                 >
-                  Add Services
+                  <img
+                    src={!logoFailed && logoImg ? logoImg : "/images/services/wash-fold.jpg"}
+                    alt={`${storeName || "Store"} logo`}
+                    onError={() => setLogoFailed(true)}
+                    className="size-full object-cover"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => logoInputRef.current?.click()}
+                  disabled={uploadingLogo}
+                  title="Update Store Photo"
+                  aria-label="Update Store Photo"
+                  className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full border-2 border-white bg-[#0055FF] text-white shadow-sm hover:bg-[#0044CC] active:scale-90 transition-all cursor-pointer"
+                >
+                  {uploadingLogo ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Camera className="size-3" />
+                  )}
                 </button>
               </div>
-            ) : (
-              <div className="rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100 overflow-hidden">
-                {services.map((svc) => (
-                  <div
-                    key={svc.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-zinc-50/70 transition-colors"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-xs font-bold text-zinc-950 truncate">{svc.name}</p>
-                        <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 capitalize">
-                          {svc.category.replace("-", " ")}
-                        </span>
-                        {!svc.enabled && (
-                          <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500">
-                            Paused
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-zinc-500 mt-0.5">
-                        {svc.estimatedHours}h turnaround
-                        {svc.expressAvailable && svc.expressPrice
-                          ? ` • Express ₹${svc.expressPrice}`
-                          : ""}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-sm font-bold text-emerald-700 tabular-nums">
-                        ₹{svc.price}
-                      </p>
-                      <p className="text-[10px] text-zinc-400">per {svc.unit}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
 
-          {/* 3. Section: Outlet & Operations (4-Tile Grid) */}
-          <section>
-            <div className="flex items-center justify-between px-0.5 mb-2.5">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                Outlet &amp; Operations
-              </h3>
-              <span className="text-[10px] font-semibold text-zinc-400">Settings</span>
+              <div className="min-w-0 flex-1 pt-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h1 className="truncate text-[17px] sm:text-lg font-extrabold tracking-tight text-zinc-950">
+                    {storeName || (
+                      <span className="inline-block h-5 w-36 rounded bg-zinc-200 animate-pulse" />
+                    )}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDocuments("documents")}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold cursor-pointer ${
+                      isKycVerified
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border-amber-200 bg-amber-50 text-amber-700"
+                    }`}
+                  >
+                    {isKycVerified ? (
+                      <BadgeCheck className="size-3" />
+                    ) : (
+                      <Hourglass className="size-3" />
+                    )}
+                    <span>{isKycVerified ? t("Verified", "Verified") : t("Pending", "Pending")}</span>
+                  </button>
+                </div>
+                <p className="mt-0.5 truncate text-xs font-medium text-zinc-500 tabular-nums">
+                  {[city || session?.city, phone].filter(Boolean).join(" · ") || "QuickPress Laundry Store"}
+                </p>
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="mt-3.5 grid grid-cols-3 divide-x divide-zinc-100 border-t border-zinc-100 pt-3 text-center">
               <button
                 type="button"
-                onClick={() => navigate({ to: partnerRoutes.shop })}
-                className="group flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-4 text-left transition-all hover:border-zinc-300 active:scale-[0.98] cursor-pointer"
+                onClick={() => navigate({ to: partnerRoutes.reviews })}
+                className="px-2 text-center hover:opacity-80 cursor-pointer"
               >
-                <div className="flex size-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-                  <Store className="size-5" />
-                </div>
-                <div className="mt-3">
-                  <p className="text-xs font-bold text-zinc-950">Outlet Info</p>
-                  <p className="mt-0.5 text-[11px] font-medium text-zinc-500">
-                    Profile &amp; details
-                  </p>
-                </div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  {t("Store Rating", "Store Rating")}
+                </p>
+                <p className="mt-0.5 text-sm font-extrabold text-zinc-950 tabular-nums">
+                  {effectiveProfile?.rating !== undefined && Number(effectiveProfile.rating) > 0
+                    ? `${Number(effectiveProfile.rating).toFixed(1)} ★`
+                    : "New ★"}
+                </p>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowTimingsModal(true)}
-                className="group flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-4 text-left transition-all hover:border-zinc-300 active:scale-[0.98] cursor-pointer"
+                className="px-2 text-center hover:opacity-80 cursor-pointer"
               >
-                <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                  <Clock className="size-5" />
+                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  {t("Turnaround", "Turnaround")}
+                </p>
+                <p className="mt-0.5 text-sm font-extrabold text-[#0055FF] tabular-nums">
+                  {opsConfig.rushHour ? "+30m Buffer" : "24h Express"}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate({ to: partnerRoutes.orders })}
+                className="px-2 text-center hover:opacity-80 cursor-pointer"
+              >
+                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  {t("Orders Done", "Orders Done")}
+                </p>
+                <p className="mt-0.5 text-sm font-extrabold text-zinc-950 tabular-nums">
+                  {Number(effectiveProfile?.totalOrders ?? 0).toLocaleString("en-IN")}
+                </p>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        {/* Main Profile Body Stack */}
+        <div className="mx-auto max-w-4xl space-y-4 px-4 pt-3.5 md:px-6">
+          {/* 3. Featured Registered Payout Bank Card */}
+          <button
+            type="button"
+            onClick={handleOpenBank}
+            className="flex w-full items-center justify-between gap-3 rounded-[20px] border border-[#dbe4ff] bg-gradient-to-br from-[#f4f7ff] to-white px-4 py-3.5 text-left transition-colors hover:border-[#0055FF]/40 active:scale-[0.99] cursor-pointer"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#1e40af]">
+                  {t("Payout Bank", "Payout Bank")}
+                </span>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                    bankNameValue && bankAccountValue
+                      ? bankData.isVerified || isKycVerified
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border-blue-200 bg-blue-50 text-[#0055FF]"
+                      : "border-amber-200 bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  {bankNameValue && bankAccountValue
+                    ? bankData.isVerified || isKycVerified
+                      ? t("Verified", "Verified")
+                      : t("Saved", "Saved")
+                    : t("Setup", "Setup")}
+                </span>
+              </div>
+              <p className="mt-1 truncate text-sm font-extrabold text-zinc-950 tabular-nums">
+                {bankNameValue || bankAccountValue
+                  ? [bankNameValue || "Bank Account", bankAccountValue].filter(Boolean).join(" · ")
+                  : t("Add Registered Bank Account", "Add Registered Bank Account")}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-600 tabular-nums">
+                {bankHolderValue || bankIfscValue
+                  ? [bankHolderValue, bankIfscValue ? `IFSC ${bankIfscValue}` : ""]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : bankData.upiId || t("Tap to view or update settlement bank", "Tap to view or update settlement bank")}
+              </p>
+            </div>
+            <ChevronRight className="size-4.5 shrink-0 text-[#0055FF]" />
+          </button>
+
+          {/* 4. Store Operations & Growth (2x2 Bento Grid — Crisp, Zero Descriptions) */}
+          <section>
+            <h2 className="px-0.5 pb-2 text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
+              {t("Store Operations & Growth", "Store Operations & Growth")}
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowTimingsModal(true)}
+                className="rounded-[18px] border border-zinc-200/90 bg-white px-3.5 py-3 text-left transition-all hover:border-zinc-300 active:scale-[0.985] cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-zinc-500">
+                    {t("Store Timings", "Store Timings")}
+                  </span>
+                  <Clock className="size-4 shrink-0 text-[#0055FF]" />
                 </div>
-                <div className="mt-3">
-                  <p className="text-xs font-bold text-zinc-950">Timings &amp; Slots</p>
-                  <p className="mt-0.5 text-[11px] font-medium text-zinc-500">
-                    Open hours &amp; slots
-                  </p>
-                </div>
+                <p className="mt-2 truncate text-sm font-extrabold text-zinc-950 tabular-nums">
+                  {opsConfig.openingTime} – {opsConfig.closingTime}
+                </p>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowRadiusModal(true)}
-                className="group flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-4 text-left transition-all hover:border-zinc-300 active:scale-[0.98] cursor-pointer"
+                className="rounded-[18px] border border-zinc-200/90 bg-white px-3.5 py-3 text-left transition-all hover:border-zinc-300 active:scale-[0.985] cursor-pointer"
               >
-                <div className="flex size-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                  <MapPin className="size-5" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-zinc-500">
+                    {t("Coverage Zone", "Coverage Zone")}
+                  </span>
+                  <MapPin className="size-4 shrink-0 text-[#0055FF]" />
                 </div>
-                <div className="mt-3">
-                  <p className="text-xs font-bold text-zinc-950">Pickup Radius</p>
-                  <p className="mt-0.5 text-[11px] font-medium text-zinc-500">
-                    Delivery coverage
-                  </p>
+                <p className="mt-2 truncate text-sm font-extrabold text-zinc-950 tabular-nums">
+                  {opsConfig.pickupRadiusKm} km
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowQrStandeeModal(true)}
+                className="rounded-[18px] border border-zinc-200/90 bg-white px-3.5 py-3 text-left transition-all hover:border-zinc-300 active:scale-[0.985] cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-zinc-500">
+                    {t("Storefront QR", "Storefront QR")}
+                  </span>
+                  <QrCode className="size-4 shrink-0 text-zinc-900" />
+                </div>
+                <p className="mt-2 truncate text-sm font-extrabold text-zinc-950">
+                  {t("QR & Standee", "QR & Standee")}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowReferralModal(true);
+                  void loadReferralHub();
+                }}
+                className="rounded-[18px] border border-zinc-200/90 bg-white px-3.5 py-3 text-left transition-all hover:border-zinc-300 active:scale-[0.985] cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-zinc-500">
+                    {t("Refer & Earn", "Refer & Earn")}
+                  </span>
+                  <Gift className="size-4 shrink-0 text-emerald-600" />
+                </div>
+                <p className="mt-2 truncate text-sm font-extrabold text-emerald-600 tabular-nums">
+                  Earn ₹{referralHub?.activeRule?.referrerReward ?? 500}
+                </p>
+              </button>
+            </div>
+          </section>
+
+          {/* 5. Business, Rate Card & KYC (Clean Rows — Zero Descriptions) */}
+          <section>
+            <h2 className="px-0.5 pb-2 text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
+              {t("Business, Rate Card & KYC", "Business, Rate Card & KYC")}
+            </h2>
+            <div className="overflow-hidden rounded-[20px] border border-zinc-200/90 bg-white divide-y divide-zinc-100">
+              <button
+                type="button"
+                onClick={() => navigate({ to: partnerRoutes.services })}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#0055FF]/10 text-[#0055FF]">
+                    <Shirt className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("Services & Rate Card", "Services & Rate Card")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-bold text-emerald-600 tabular-nums">
+                    {activeServicesCount} {t("Active", "Active")}
+                  </span>
+                  <ChevronRight className="size-4 text-zinc-400" />
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleOpenDocuments("documents")}
-                className="group flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-4 text-left transition-all hover:border-zinc-300 active:scale-[0.98] cursor-pointer"
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
               >
-                <div className="flex size-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-                  <FileCheck2 className="size-5" />
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <ShieldCheck className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("KYC & Documents", "KYC & Documents")}
+                  </span>
                 </div>
-                <div className="mt-3">
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-xs font-bold text-zinc-950">KYC &amp; Docs</p>
-                    <span
-                      className={`size-1.5 rounded-full ${isKycVerified ? "bg-emerald-500" : "bg-amber-500"
-                        }`}
-                    />
-                  </div>
-                  <p className="mt-0.5 text-[11px] font-medium text-zinc-500">
-                    {isKycVerified ? "Verified" : "Verification"}
-                  </p>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`text-[11px] font-bold tabular-nums ${
+                      isKycVerified
+                        ? "text-emerald-600"
+                        : pendingRequest
+                        ? "text-[#0055FF]"
+                        : "text-amber-600"
+                    }`}
+                  >
+                    {pendingRequest
+                      ? t("In Review", "In Review")
+                      : isKycVerified
+                      ? t("Verified", "Verified")
+                      : `${kycReadinessPct}%`}
+                  </span>
+                  <ChevronRight className="size-4 text-zinc-400" />
                 </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenOffers}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+                    <Percent className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("Offers & Coupons", "Offers & Coupons")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {offersList.length > 0 ? (
+                    <span className="text-[11px] font-bold text-emerald-600 tabular-nums">
+                      {offersList.length} {t("Live", "Live")}
+                    </span>
+                  ) : null}
+                  <ChevronRight className="size-4 text-zinc-400" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenGst}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+                    <Receipt className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("GST & Tax Summary", "GST & Tax Summary")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {gstinValue ? (
+                    <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
+                      {gstinValue}
+                    </span>
+                  ) : null}
+                  <ChevronRight className="size-4 text-zinc-400" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenStaff}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+                    <Users className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("Store Staff Access", "Store Staff Access")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
+                    {staffList.length} {t("Staff", "Staff")}
+                  </span>
+                  <ChevronRight className="size-4 text-zinc-400" />
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate({ to: partnerRoutes.shop })}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+                    <Store className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("Outlet Profile & Photos", "Outlet Profile & Photos")}
+                  </span>
+                </div>
+                <ChevronRight className="size-4 text-zinc-400 shrink-0" />
               </button>
             </div>
           </section>
 
-          {/* 4. Section: Growth & Marketing */}
+          {/* 6. App Preferences, Support & Legal (Clean Rows — Zero Descriptions) */}
           <section>
-            <div className="px-0.5 mb-2.5">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                Growth &amp; Marketing
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {/* Store Counter QR & Standee */}
-              <div className="rounded-2xl border border-zinc-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="px-0.5 pb-2 text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
+              {t("App Preferences, Support & Legal", "App Preferences, Support & Legal")}
+            </h2>
+            <div className="overflow-hidden rounded-[20px] border border-zinc-200/90 bg-white divide-y divide-zinc-100">
+              <button
+                type="button"
+                onClick={() => openLanguageModal()}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
-                    <QrCode className="size-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-zinc-950">
-                      Store Counter QR &amp; Standee
-                    </p>
-                    <p className="text-[11px] font-medium text-zinc-500 mt-0.5">
-                      Scan QR to order or share storefront link
-                    </p>
-                  </div>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+                    <Globe className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("App Language", "App Language")}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowQrStandeeModal(true)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-3.5 py-2 text-xs font-semibold text-white shrink-0 active:scale-95 transition-all cursor-pointer"
-                >
-                  <QrCode className="size-3.5" />
-                  <span>QR &amp; Share</span>
-                </button>
-              </div>
-
-              {/* Refer & Earn Card */}
-              <div className="rounded-2xl border border-zinc-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                    <Gift className="size-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="text-xs font-bold text-zinc-950">
-                        Refer &amp; Earn ₹{referralHub?.activeRule?.referrerReward ?? 500}
-                      </p>
-                      {referralHub?.claimableBalance && referralHub.claimableBalance > 0 ? (
-                        <span className="rounded-md bg-emerald-600 text-[10px] font-bold text-white px-1.5 py-0.5">
-                          ₹{referralHub.claimableBalance} Ready
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="text-[11px] font-medium text-zinc-500 mt-0.5">
-                      Invite a laundromat &amp; earn payout rewards
-                    </p>
-                  </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-bold text-[#0055FF]">
+                    {currentLanguageLabel}
+                  </span>
+                  <ChevronRight className="size-4 text-zinc-400" />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowReferralModal(true);
-                    void loadReferralHub();
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shrink-0 active:scale-95 transition-all cursor-pointer"
-                >
-                  <Gift className="size-3.5" />
-                  <span>Invite &amp; Earn</span>
-                </button>
-              </div>
-            </div>
-          </section>
+              </button>
 
-          {/* 5. Section: Support & Feedback */}
-          <section>
-            <div className="px-0.5 mb-2.5">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                Support &amp; Feedback
-              </h3>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-200 bg-white divide-y divide-zinc-100 overflow-hidden">
               <button
                 type="button"
                 onClick={() => navigate({ to: partnerRoutes.reviews })}
-                className="w-full flex items-center justify-between p-3.5 hover:bg-zinc-50/80 transition-colors text-left cursor-pointer"
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-                    <Star className="size-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-zinc-950">
-                      Customer Reviews &amp; Ratings
-                    </p>
-                    <p className="text-[11px] font-medium text-zinc-500 truncate">
-                      View customer feedback, store rating &amp; reply
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 text-zinc-400 shrink-0">
-                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums">
-                    <Star className="size-2.5 fill-current text-amber-500" />
-                    <span>
-                      {effectiveProfile?.rating !== undefined && Number(effectiveProfile.rating) > 0
-                        ? Number(effectiveProfile.rating).toFixed(1)
-                        : "5.0"}
-                    </span>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+                    <Star className="size-4" />
                   </span>
-                  <ChevronRight className="size-4" />
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("Customer Reviews", "Customer Reviews")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-bold text-emerald-600 tabular-nums">
+                    {effectiveProfile?.rating !== undefined && Number(effectiveProfile.rating) > 0
+                      ? `${Number(effectiveProfile.rating).toFixed(1)} ★`
+                      : "New ★"}
+                  </span>
+                  <ChevronRight className="size-4 text-zinc-400" />
                 </div>
               </button>
 
-              <button
-                type="button"
+              <div
+                role="button"
+                tabIndex={0}
                 onClick={() => navigate({ to: partnerRoutes.help })}
-                className="w-full flex items-center justify-between p-3.5 hover:bg-zinc-50/80 transition-colors text-left cursor-pointer"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    navigate({ to: partnerRoutes.help });
+                  }
+                }}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-                    <HelpCircle className="size-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-zinc-950">
-                      Help Centre &amp; Support Tickets
-                    </p>
-                    <p className="text-[11px] font-medium text-zinc-500 truncate">
-                      Order assistance, fleet dispute &amp; ticket tracking
-                    </p>
-                  </div>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <Headphones className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("Help & Support", "Help & Support")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href="tel:+919258730561"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10.5px] font-bold text-emerald-700 hover:bg-emerald-100"
+                  >
+                    <PhoneCall className="size-3" />
+                    <span>24/7 Call</span>
+                  </a>
+                  <ChevronRight className="size-4 text-zinc-400" />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  navigate({ to: "/legal/$docSlug", params: { docSlug: "privacy-policy" } })
+                }
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+                    <Lock className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("Privacy Policy", "Privacy Policy")}
+                  </span>
                 </div>
                 <ChevronRight className="size-4 text-zinc-400 shrink-0" />
               </button>
 
-              <div className="flex items-center justify-between p-3.5">
+              <button
+                type="button"
+                onClick={() =>
+                  navigate({ to: "/legal/$docSlug", params: { docSlug: "terms-of-service" } })
+                }
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                    <Headphones className="size-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-zinc-950">Partner Help &amp; Support</p>
-                    <p className="text-[11px] font-medium text-zinc-500 truncate">
-                      Available 24/7 for active laundry partners
-                    </p>
-                  </div>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+                    <Scale className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("Merchant Terms & Conditions", "Merchant Terms & Conditions")}
+                  </span>
                 </div>
-                <a
-                  href="tel:+919258730561"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 active:scale-95 transition-all shrink-0"
-                >
-                  <PhoneCall className="size-3" />
-                  <span>Call 24/7</span>
-                </a>
-              </div>
+                <ChevronRight className="size-4 text-zinc-400 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowAboutModal(true)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
+                    <Info className="size-4" />
+                  </span>
+                  <span className="truncate text-[13px] font-bold text-zinc-950">
+                    {t("About QuickPress Partner", "About QuickPress Partner")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
+                    v1.0.12
+                  </span>
+                  <ChevronRight className="size-4 text-zinc-400" />
+                </div>
+              </button>
             </div>
           </section>
 
-          {/* 6. Log Out Button */}
+          {/* 7. Clean Log Out Button */}
           <button
             type="button"
             onClick={() => setShowLogoutModal(true)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-white hover:bg-rose-50 py-3.5 text-xs font-bold text-rose-600 transition-all active:scale-[0.98] cursor-pointer"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50/80 hover:bg-rose-100/80 py-3 text-[13px] font-bold text-rose-700 transition-all active:scale-[0.985] cursor-pointer"
           >
             <LogOut className="size-4" />
-            <span>Log out from QuickPress Partner</span>
+            <span>{t("Log out from Partner App", "Log out from Partner App")}</span>
           </button>
         </div>
       </div>
@@ -1326,6 +1494,41 @@ export function PartnerProfileScreen() {
                   onChange={(e) => setOpsConfig({ ...opsConfig, slotCapacity: parseInt(e.target.value, 10) || 20 })}
                   className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50/70 p-2.5 font-bold text-zinc-950 focus:bg-white focus:border-zinc-500 focus:outline-hidden"
                 />
+              </div>
+
+              {/* Quick Rush Hour & Order Sound Controls */}
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleToggleRushHour}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${
+                    opsConfig.rushHour
+                      ? "border-amber-300 bg-amber-50 text-amber-800"
+                      : "border-zinc-200 bg-zinc-50 text-zinc-700"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Timer className="size-3.5" />
+                    Rush +30m
+                  </span>
+                  <span>{opsConfig.rushHour ? "ON" : "OFF"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleSound}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${
+                    opsConfig.soundAlerts
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                      : "border-zinc-200 bg-zinc-50 text-zinc-700"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Volume2 className="size-3.5" />
+                    Sound
+                  </span>
+                  <span>{opsConfig.soundAlerts ? "ON" : "OFF"}</span>
+                </button>
               </div>
             </div>
 
@@ -3235,6 +3438,85 @@ export function PartnerProfileScreen() {
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: About QuickPress Partner                               */}
+      {/* ------------------------------------------------------------- */}
+      {showAboutModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            onClick={() => setShowAboutModal(false)}
+            className="absolute inset-0 bg-zinc-950/60 backdrop-blur-xs"
+          />
+          <div className="relative w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-[#0055FF] text-white font-black text-xs">
+                  QP
+                </span>
+                <div>
+                  <h3 className="text-sm font-black text-zinc-950">QuickPress Partner</h3>
+                  <p className="text-[11px] font-semibold text-zinc-500 tabular-nums">Version v1.0.12</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAboutModal(false)}
+                className="flex size-7 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 hover:text-zinc-950 cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500">Store Name</span>
+                <span className="font-bold text-zinc-950 truncate max-w-[190px]">{storeName || "—"}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500">Partner ID</span>
+                <span className="font-bold text-zinc-950 tabular-nums">{partnerId || "—"}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500">Outlet City</span>
+                <span className="font-bold text-zinc-950">{city || session?.city || "—"}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500">Helpline</span>
+                <a href="tel:+919258730561" className="font-bold text-[#0055FF] tabular-nums">
+                  +91 92587 30561
+                </a>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <Link
+                to="/legal/$docSlug"
+                params={{ docSlug: "partner-agreement" }}
+                onClick={() => setShowAboutModal(false)}
+                className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-center font-bold text-zinc-800 hover:bg-zinc-50"
+              >
+                Partner Agreement
+              </Link>
+              <Link
+                to={partnerRoutes.settings}
+                onClick={() => setShowAboutModal(false)}
+                className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-center font-bold text-zinc-800 hover:bg-zinc-50"
+              >
+                Advanced Settings
+              </Link>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAboutModal(false)}
+              className="w-full rounded-2xl bg-zinc-950 py-2.5 text-xs font-bold text-white hover:bg-zinc-800 cursor-pointer"
+            >
+              Close
+            </button>
           </div>
         </div>
       )}
