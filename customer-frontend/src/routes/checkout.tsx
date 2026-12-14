@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { useCart } from "@/hooks/useCart";
 import { BlinkitPaymentDrawer } from "@/components/payment/BlinkitPaymentDrawer";
 import {
+  applyCoupon,
   fetchAddresses,
   getCartState,
   postOrder,
@@ -200,22 +201,29 @@ export function CheckoutPage() {
   const cachedRules = readStaleCache<FinancialRules>("finance_rules");
   const [financeRules, setFinanceRules] = useState<FinancialRules>(() => cachedRules || DEFAULT_FINANCIAL_RULES);
 
-  // Coupon handlers
-  const handleApplyCoupon = (code: string) => {
+  // Coupon handlers (live Admin coupon validation via POST /api/offers/{code}/apply)
+  const handleApplyCoupon = async (code: string) => {
     const clean = code.trim().toUpperCase();
     if (!clean) return;
-    if (clean === "WELCOME50" || clean === "QUICK50") {
-      setAppliedCoupon(clean);
-      setCouponDiscount(50);
-      setCartState({ couponCode: clean, couponDiscount: 50 });
-      toast.success(`${clean} applied! ₹50 saved.`);
-    } else if (clean === "FIRSTFREE") {
-      setAppliedCoupon(clean);
-      setCouponDiscount(75);
-      setCartState({ couponCode: clean, couponDiscount: 75 });
-      toast.success(`${clean} applied! ₹75 saved.`);
-    } else {
-      toast.error("Invalid coupon code. Try WELCOME50");
+    try {
+      const currentSubtotal = cart.lines.reduce((sum, item) => sum + (item.price || 69) * item.qty, 0);
+      const savedLoc = readSavedLocation();
+      const res = await applyCoupon(clean, {
+        cartTotal: currentSubtotal,
+        ...(savedLoc?.city ? { city: savedLoc.city } : {}),
+        ...(savedLoc?.pincode ? { pincode: savedLoc.pincode } : {}),
+      });
+      if (res.ok && res.discount > 0) {
+        const discountAmt = Math.round(res.discount);
+        setAppliedCoupon(clean);
+        setCouponDiscount(discountAmt);
+        setCartState({ couponCode: clean, couponDiscount: discountAmt });
+        toast.success(res.message || `${clean} applied! ₹${discountAmt} saved.`);
+      } else {
+        toast.error(res.message || `Coupon '${clean}' could not be applied.`);
+      }
+    } catch {
+      toast.error("Couldn't validate coupon right now. Please try again.");
     }
   };
 
@@ -305,8 +313,15 @@ export function CheckoutPage() {
   const itemsSubtotal = cart.lines.reduce((sum, item) => sum + (item.price || universalBase) * item.qty, 0);
   const totalMRP = cart.lines.reduce((sum, item) => sum + Math.round((item.price || universalBase) * 1.25) * item.qty, 0);
 
-  // 10% Extra Member Discount on items
-  const memberDiscount = isEffectiveMember ? Math.round(itemsSubtotal * 0.1) : 0;
+  // Dynamic Member Discount derived from active Quick+ plan discountPercent (falls back to 10% for Silver clubAddon)
+  const memberDiscountPct = isMember
+    ? Number(membership?.plan?.discountPercent ?? 10)
+    : clubAddon
+      ? 10
+      : 0;
+  const memberDiscount = isEffectiveMember
+    ? Math.round(itemsSubtotal * (memberDiscountPct / 100))
+    : 0;
   const clubPlanPrice = (!isMember && clubAddon) ? 99 : 0;
 
   const freeDeliveryThreshold = financeRules?.delivery?.freeDeliveryThreshold ?? 499;

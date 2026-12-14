@@ -8293,3 +8293,18 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
     - Upgraded Active Member view with `Overview | Savings (N) | Switch | Pass & Bill` console: real ROI payback meter (`totalSavings / amountPaid`), 3 quota meters (`Free Deliveries`, `Express Passes`, `Monthly Weight`), itemized `Discounts · Delivery Saved · Pass Cost` breakdown, inline tier switcher with cycle toggle, pass metadata + early renewal, billing transaction history, and Safe Cancel confirmation bottom sheet with optional reason pills.
 - **Verification:**
   - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`).
+
+## 2026-12-14 — Customer Panel Loop Elimination & Functional Bug Audit Fixes
+
+- **Summary:**
+  - **Infinite & Polling Loop Fixes:**
+    - `customer-frontend/src/routes/membership.tsx`: Fixed infinite `/api/membership` + `/api/membership/plans` refetch loop by stabilizing `load` (`[]` deps) using `selectedPlanIdRef` & `plansLoadedRef`.
+    - `customer-frontend/src/routes/partner.$partnerId.tsx`: Moved `cart.add` / `cart.remove` outside React's `setQuantities` updater (fixing StrictMode double-adds) and synchronized `setQuantities(initial)` directly from `cart.lines` (eliminating ghost quantities after cart removal).
+    - `customer-frontend/src/routes/track.$orderId.tsx`: Stopped 20s polling automatically once an order reaches a terminal status (`delivered`, `completed`, `cancelled`, `refunded`, `no_rider_found`, `expired`), narrowed SLA countdown timer dependencies to primitive timestamp fields, and eliminated stale closure catches.
+    - `customer-frontend/src/hooks/useHomeData.ts` & `customer-frontend/src/routes/help.tsx`: Stabilized `useCurrentLocation` callback via `readLocation()`, added 300ms debounce to realtime catalog reloads, and narrowed help chat auto-scroll deps to `[activeTicket?.id, activeTicket?.messages?.length]`.
+  - **Dynamic Discounts, Real Coupons & Safe Fallbacks:**
+    - `backend-python/app/api/home.py`, `customer-frontend/src/api/customer/cart-api.ts`, `customer-frontend/src/routes/cart.tsx`, `customer-frontend/src/routes/checkout.tsx`: Wired `applyCoupon()` to live `POST /api/offers/{code}/apply` supporting both `discountType`/`discountValue`/`minOrderValue` and legacy aliases, and replaced Checkout's hardcoded `10%` member discount with dynamic `membership?.plan?.discountPercent`.
+    - `customer-frontend/src/routes/home.tsx` & `customer-frontend/src/routes/services-unavailable.tsx`: Prevented premature `/services-unavailable` redirects during offline/API error states and fixed async `restoreCustomerSession()` read with synchronous `readSession("customer")`.
+- **Verification:**
+  - `venv/bin/pytest tests/test_admin_services_cascade_and_360.py tests/test_master_catalog_and_partner_services.py tests/test_city_partner_isolation.py tests/test_loyalty_scratch_flow.py -v`: `12 passed in 10.93s`.
+  - `customer-frontend`: `npx tsc --noEmit && NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2175 modules transformed`, `✓ built in 3.03s`).

@@ -245,33 +245,34 @@ function HomeScreen() {
 
   const nearbyAreas = availability?.nearbyAreas ?? [];
   const isServicesUnavailable = useMemo(() => {
-    // If active partners are present, services are DEFINITELY available
-    if (partners.length > 0) return false;
-    // If raw registered partner stores exist in the city, the city IS operational (stores may just be offline/closed)
-    if (rawPartners.length > 0) return false;
+    // If active or registered partners are present, services are available
+    if (partners.length > 0 || rawPartners.length > 0) return false;
+    // Never redirect to /services-unavailable when offline or API failed to load
+    if (!online || sections.partners.error || sections.categories.error) return false;
     // If availability API explicitly confirmed unavailability
     if (availability && availability.available === false) return true;
-    // If both categories and partners finished loading with zero live records, show unavailable
+    // If availability API explicitly confirmed availability is true
+    if (availability && availability.available === true) return false;
+    // If both categories and partners settled cleanly with zero live records, show unavailable
     if (
       !sections.partners.loading &&
       !sections.categories.loading &&
       !isCheckingAvailability &&
-      location?.city &&
+      Boolean(location?.city) &&
       rawPartners.length === 0 &&
       (sections.categories.data ?? []).length === 0
     ) {
       return true;
     }
-    // If availability API explicitly confirmed availability is true
-    if (availability && availability.available === true) return false;
-    // If partners finished loading, user has a city, and there are 0 registered partners: show unavailable
-    if (!sections.partners.loading && location?.city && rawPartners.length === 0) return true;
     return false;
   }, [
     partners.length,
     rawPartners.length,
+    online,
     sections.partners.loading,
+    sections.partners.error,
     sections.categories.loading,
+    sections.categories.error,
     sections.categories.data,
     isCheckingAvailability,
     location?.city,
@@ -995,7 +996,7 @@ function HomeScreen() {
                   <h2 className="text-[2.6rem] font-black leading-[0.95] tracking-tight text-muted-foreground/35">
                     India&rsquo;s freshest
                     <br />
-                    laundry app 
+                    laundry app
                   </h2>
                   <div className="mt-8 h-px w-full bg-border/40" />
                   <p className="mt-6 text-3xl font-black tracking-tight text-muted-foreground/25">

@@ -410,15 +410,16 @@ function PartnerDetailScreen() {
     }
   }, [sortedServices, highlightService, isServiceMatch]);
 
-  // Initialize quantities from active cart state
+  // Keep local quantities strictly synchronized with active cart store (prevents ghost items on delete/clear)
+  const quantitiesRef = useRef(quantities);
+  quantitiesRef.current = quantities;
+
   useEffect(() => {
-    if (cart.lines.length > 0) {
-      const initial: Record<string, number> = {};
-      cart.lines.forEach((line) => {
-        initial[line.id] = line.qty;
-      });
-      setQuantities((prev) => ({ ...initial, ...prev }));
-    }
+    const initial: Record<string, number> = {};
+    cart.lines.forEach((line) => {
+      initial[line.id] = line.qty;
+    });
+    setQuantities(initial);
   }, [cart.lines]);
 
   const load = useCallback(
@@ -469,34 +470,34 @@ function PartnerDetailScreen() {
         }
       }
 
-      setQuantities((prev) => {
-        const nextQty = Math.max(0, (prev[id] ?? 0) + delta);
-        const updated = { ...prev, [id]: nextQty };
-        
-        // Sync with global cart store
-        const svc = data?.services.find((s) => s.id === id);
-        if (svc) {
-          if (nextQty === 0) {
-            cart.remove(id);
-          } else {
-            cart.add(
-              {
-                id: svc.id,
-                name: svc.name,
-                categoryName: getCategoryLabel(svc),
-                price: svc.startingPrice,
-                unit: svc.unit,
-                image: resolveServiceImage(svc.name, svc.image),
-                description: svc.description,
-                partnerId,
-                partnerName: data?.partner.name,
-              },
-              delta,
-            );
-          }
+      const cartQty = cart.lines.find((line) => line.id === id)?.qty;
+      const prevQty = cartQty ?? quantitiesRef.current[id] ?? 0;
+      const nextQty = Math.max(0, prevQty + delta);
+
+      setQuantities((prev) => ({ ...prev, [id]: nextQty }));
+
+      // Sync with global cart store outside the React state updater to avoid StrictMode double-adds
+      const svc = data?.services.find((s) => s.id === id);
+      if (svc) {
+        if (nextQty === 0) {
+          cart.remove(id);
+        } else {
+          cart.add(
+            {
+              id: svc.id,
+              name: svc.name,
+              categoryName: getCategoryLabel(svc),
+              price: svc.startingPrice,
+              unit: svc.unit,
+              image: resolveServiceImage(svc.name, svc.image),
+              description: svc.description,
+              partnerId,
+              partnerName: data?.partner.name,
+            },
+            delta,
+          );
         }
-        return updated;
-      });
+      }
     },
     [data, partnerId, cart, isPartnerClosed, getCategoryLabel],
   );

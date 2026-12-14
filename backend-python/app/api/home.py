@@ -207,7 +207,7 @@ async def apply_coupon_endpoint(
         return {"ok": False, "discount": 0, "message": f"Coupon '{code_target}' is currently inactive or expired."}
 
     # Minimum order check
-    min_order = float(matched.get("minOrder") or 0.0)
+    min_order = float(matched.get("minOrder") or matched.get("minOrderValue") or 0.0)
     if cart_total > 0 and cart_total < min_order:
         return {
             "ok": False,
@@ -251,10 +251,15 @@ async def apply_coupon_endpoint(
             }
 
     # Calculate accurate discount
-    c_type = str(matched.get("type", "percentage")).lower()
-    pct = float(matched.get("discountPct") or 0)
+    c_type = str(matched.get("discountType") or matched.get("type") or "percentage").lower()
+    pct = float(matched.get("discountPct") or (matched.get("discountValue") if c_type == "percentage" else 0) or 0)
     max_discount = float(matched.get("maxDiscount") or 0) if matched.get("maxDiscount") else None
-    flat_discount = float(matched.get("flatDiscount") or matched.get("maxDiscount") or 0)
+    flat_discount = float(
+        matched.get("flatDiscount")
+        or (matched.get("discountValue") if c_type == "flat" else 0)
+        or matched.get("maxDiscount")
+        or 0
+    )
 
     calculated_discount = 0.0
     if c_type == "percentage":

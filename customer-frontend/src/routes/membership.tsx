@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { BottomNav } from "@/components/home/BottomNav";
@@ -643,6 +643,9 @@ function MembershipScreen() {
   const [cancelSheetOpen, setCancelSheetOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("Too expensive");
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const selectedPlanIdRef = useRef(selectedPlanId);
+  selectedPlanIdRef.current = selectedPlanId;
+  const plansLoadedRef = useRef(false);
 
   const load = useCallback(async (options: { refresh?: boolean } = {}) => {
     setError(null);
@@ -663,13 +666,14 @@ function MembershipScreen() {
       }
 
       if (catalogueRes.status === "fulfilled") {
+        plansLoadedRef.current = true;
         setPlans(catalogueRes.value);
         const list = catalogueRes.value.plans;
-        if (list.length > 0 && !list.some((p) => p.id === selectedPlanId)) {
+        if (list.length > 0 && !list.some((p) => p.id === selectedPlanIdRef.current)) {
           const popular = list.find((p) => p.popular) || list[0];
           if (popular) setSelectedPlanId(popular.id);
         }
-      } else if (!plans) {
+      } else if (!plansLoadedRef.current) {
         setError((prev) =>
           prev ||
           (isApiError(catalogueRes.reason)
@@ -680,7 +684,7 @@ function MembershipScreen() {
     } catch {
       /* handled per-settled */
     }
-  }, [selectedPlanId, plans]);
+  }, []);
 
   const loadHistory = useCallback(async (options: { refresh?: boolean } = {}) => {
     setHistoryLoading(true);

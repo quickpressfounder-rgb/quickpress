@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { useCart } from "@/hooks/useCart";
-import { getCartState, setCartState } from "@/api/customer/cart-api";
+import { applyCoupon, getCartState, setCartState } from "@/api/customer/cart-api";
 import type { CartLine } from "@/api/customer/cart-store";
 import {
   fetchFinanceRules,
@@ -123,24 +123,27 @@ function CartPage() {
 
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
 
-  const handleApplyCoupon = (code: string) => {
+  const handleApplyCoupon = async (code: string) => {
     const clean = code.trim().toUpperCase();
     if (!clean || isApplyingCoupon) return;
     setIsApplyingCoupon(true);
-    if (clean === "WELCOME50" || clean === "QUICK50") {
-      setAppliedCoupon(clean);
-      setCouponDiscount(50);
-      setCartState({ couponCode: clean, couponDiscount: 50 });
-      toast.success(`${clean} applied! ₹50 saved.`);
-    } else if (clean === "FIRSTFREE") {
-      setAppliedCoupon(clean);
-      setCouponDiscount(75);
-      setCartState({ couponCode: clean, couponDiscount: 75 });
-      toast.success(`${clean} applied! ₹75 saved.`);
-    } else {
-      toast.error("Invalid coupon code. Try WELCOME50");
+    try {
+      const currentSubtotal = cart.lines.reduce((sum, item) => sum + (item.price || 69) * item.qty, 0);
+      const res = await applyCoupon(clean, { cartTotal: currentSubtotal });
+      if (res.ok && res.discount > 0) {
+        const discountAmt = Math.round(res.discount);
+        setAppliedCoupon(clean);
+        setCouponDiscount(discountAmt);
+        setCartState({ couponCode: clean, couponDiscount: discountAmt });
+        toast.success(res.message || `${clean} applied! ₹${discountAmt} saved.`);
+      } else {
+        toast.error(res.message || `Coupon '${clean}' could not be applied.`);
+      }
+    } catch {
+      toast.error("Couldn't validate coupon right now. Please try again.");
+    } finally {
+      setIsApplyingCoupon(false);
     }
-    setTimeout(() => setIsApplyingCoupon(false), 300);
   };
 
   const handleRemoveCoupon = () => {
@@ -522,7 +525,7 @@ function CartItemRow({
                 if (typeof window !== "undefined" && window.navigator && "vibrate" in window.navigator) {
                   window.navigator.vibrate(15);
                 }
-              } catch {}
+              } catch { }
               item.qty === 1 ? onRemove() : onStep(-1);
             }}
             className="flex size-7 items-center justify-center rounded-lg text-zinc-700 hover:bg-zinc-100 transition-all active:scale-85 cursor-pointer touch-manipulation"
@@ -540,7 +543,7 @@ function CartItemRow({
                 if (typeof window !== "undefined" && window.navigator && "vibrate" in window.navigator) {
                   window.navigator.vibrate(15);
                 }
-              } catch {}
+              } catch { }
               onStep(1);
             }}
             className="flex size-7 items-center justify-center rounded-lg bg-[#0c831f] text-white hover:bg-emerald-800 transition-all active:scale-85 cursor-pointer touch-manipulation shadow-2xs"

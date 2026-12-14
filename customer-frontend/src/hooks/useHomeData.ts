@@ -105,19 +105,20 @@ export function useHomeData(): UseHomeData {
   }, [load]);
 
   const useCurrentLocation = useCallback(async () => {
-    applySection("location", { data: sections.location.data, loading: true, error: null });
+    const prevLoc = readLocation() ?? null;
+    applySection("location", { data: prevLoc, loading: true, error: null });
     try {
       const location = await refreshLocationFromGps({ allowFallback: true });
       applySection("location", { data: location, loading: false, error: null });
       await load({ forceRefresh: true });
     } catch {
       applySection("location", {
-        data: sections.location.data,
+        data: prevLoc,
         loading: false,
         error: "Unable to detect your device location. Please enable GPS.",
       });
     }
-  }, [applySection, load, sections.location.data]);
+  }, [applySection, load]);
 
   const setLocation = useCallback(
     (location: SavedLocation) => {
@@ -143,15 +144,19 @@ export function useHomeData(): UseHomeData {
     });
   }, [load]);
 
-  // Real-time catalog and partner sync: automatically re-fetch when any partner onboards or goes online
+  // Real-time catalog and partner sync: debounced re-fetch when any partner onboards or goes online
   useEffect(() => {
-    const unsubStatus = onRealtimeEvent("partner.status_changed", () => {
-      void load({ forceRefresh: true });
-    });
-    const unsubCatalog = onRealtimeEvent("catalog.updated", () => {
-      void load({ forceRefresh: true });
-    });
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        void load({ forceRefresh: true });
+      }, 300);
+    };
+    const unsubStatus = onRealtimeEvent("partner.status_changed", scheduleReload);
+    const unsubCatalog = onRealtimeEvent("catalog.updated", scheduleReload);
     return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
       unsubStatus();
       unsubCatalog();
     };

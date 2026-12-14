@@ -16,7 +16,7 @@ import { toast } from "sonner";
 
 import { readLocation, saveLocation, type SavedLocation } from "@/api/customer/location";
 import { submitWaitlist } from "@/api/customer/services/partner-service";
-import { restoreCustomerSession } from "@/api/customer/auth-api";
+import { readSession } from "@/api/core/session-store";
 import { LocationDetecting } from "@/components/LocationDetecting";
 import {
   detectAndVerifyLiveLocation,
@@ -64,9 +64,7 @@ function ServicesUnavailablePage() {
 
   const [phone, setPhone] = useState(() => {
     try {
-      const sess = restoreCustomerSession();
-      // @ts-expect-error synchronous check of cached session
-      return sess?.account?.phone || "";
+      return readSession("customer")?.account?.phone || "";
     } catch {
       return "";
     }

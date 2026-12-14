@@ -248,12 +248,19 @@ export async function deleteCartItem(id: string): Promise<CartStateResponse | nu
 }
 
 /** POST /api/offers/{code}/apply */
-export async function applyCoupon(code: string): Promise<{ ok: boolean; discount: number }> {
-  const result = await apiPostJson<{ ok?: boolean; discount?: number }>(
+export async function applyCoupon(
+  code: string,
+  context?: { cartTotal?: number; city?: string; pincode?: string; userId?: string },
+): Promise<{ ok: boolean; discount: number; message?: string }> {
+  const result = await apiPostJson<{ ok?: boolean; discount?: number; message?: string }>(
     `/api/offers/${encodeURIComponent(code)}/apply`,
-    {},
+    context ?? {},
   );
-  return { ok: result?.ok !== false, discount: Number(result?.discount ?? 0) };
+  return {
+    ok: result?.ok === true,
+    discount: Number(result?.discount ?? 0),
+    ...(result?.message ? { message: String(result.message) } : {}),
+  };
 }
 
 import { CACHE_KEYS, readStaleCache, writeCache } from "./api/cache";

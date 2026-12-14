@@ -122,7 +122,17 @@ function LiveOrderSlaTracker({ detail }: { detail: any }) {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [detail, isPartnerPending, isRiderPending]);
+  }, [
+    detail?.placedAt,
+    detail?.createdAt,
+    detail?.partnerAcceptDeadline,
+    detail?.partnerAcceptedAt,
+    detail?.riderDispatchStartedAt,
+    detail?.updatedAt,
+    detail?.riderAcceptDeadline,
+    isPartnerPending,
+    isRiderPending,
+  ]);
 
   if (isCancelled) {
     const reason = detail?.cancellationReason || detail?.cancelledReason || "";
@@ -327,8 +337,11 @@ function TrackOrderScreen() {
     };
   }, [detail?.rider?.id, detail?.status]);
 
-  /* GET /api/orders/{id} + /tracking — polled every 20s until the order is
-     delivered or cancelled, so the timeline advances from real backend data. */
+  /* GET /api/orders/{id} + /tracking — initial/realtime fetch + 20s fallback poll while active */
+  const isTerminalStatus = ["delivered", "completed", "cancelled", "canceled", "refunded", "no_rider_found", "expired"].includes(
+    (detail?.status || "").toLowerCase(),
+  );
+
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
@@ -359,17 +372,13 @@ function TrackOrderScreen() {
         setEta(live.etaMinutes);
         setError(null);
       } catch (err: any) {
-        if (alive) {
-          // If we already have detail loaded, do not flash error on background poll failure
-          if (initial || !detail) {
-            setError(err?.message || "Order not found in database. Check your order number or place a new order.");
-            // Attempt to fetch active orders as fallback suggestion
-            fetchActiveOrders({ signal: controller.signal })
-              .then((actives) => {
-                if (alive && actives.length > 0) setActiveOrders(actives);
-              })
-              .catch(() => { });
-          }
+        if (alive && initial) {
+          setError(err?.message || "Order not found in database. Check your order number or place a new order.");
+          fetchActiveOrders({ signal: controller.signal })
+            .then((actives) => {
+              if (alive && actives.length > 0) setActiveOrders(actives);
+            })
+            .catch(() => { });
         }
       } finally {
         if (alive && initial) {
@@ -379,13 +388,27 @@ function TrackOrderScreen() {
     };
 
     void load(true);
-    const timer = window.setInterval(() => void load(false), 20_000);
     return () => {
       alive = false;
       controller.abort();
-      window.clearInterval(timer);
     };
   }, [orderId, reloadKey]);
+
+  useEffect(() => {
+    if (isTerminalStatus) return;
+    const timer = window.setInterval(() => {
+      void fetchOrderDetail(orderId, { forceRefresh: true })
+        .then((next) => {
+          setDetail(next);
+          const liveState = toTracking(next as any);
+          setTracking(liveState);
+          setEta(liveState.etaMinutes);
+          setError(null);
+        })
+        .catch(() => undefined);
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [orderId, isTerminalStatus]);
 
   /* Sprint 5.5 — Socket.IO push. Order lifecycle events refresh the timeline
      instantly; the 20s poll above stays as an offline/fallback safety net. */

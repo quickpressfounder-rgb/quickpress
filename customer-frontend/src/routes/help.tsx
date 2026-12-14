@@ -176,12 +176,12 @@ function HelpScreen() {
     refreshTickets();
   });
 
-  // Auto-scroll chat
+  // Auto-scroll chat only when ticket ID changes or new messages arrive (never on 4s background poll)
   useEffect(() => {
-    if (activeTicket) {
+    if (activeTicket?.id) {
       chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [activeTicket?.messages?.length, activeTicket]);
+  }, [activeTicket?.id, activeTicket?.messages?.length]);
 
   // Open Dedicated Order Support View
   const openOrderSupport = (order: OrderRecord) => {
