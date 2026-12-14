@@ -1,5 +1,21 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 173)
+
+### QuickPress Partner App v1.0.11 (versionCode 11) — Signed APK & AAB Release
+
+1. **Version Bump ([package.json](partner-frontend/package.json), [build.gradle](partner-frontend/android/app/build.gradle)):**
+   - Bumped `partner-frontend/package.json` `"version"` from `"1.0.10"` to `"1.0.11"`.
+   - Bumped `partner-frontend/android/app/build.gradle` `versionCode` from `10` to `11` and `versionName` from `"1.0.10"` to `"1.0.11"` (`applicationId "com.quickpress.partner"`).
+
+2. **Build, Sign & Upload (`python3 build_all_apks.py partner`):**
+   - Verified TypeScript (`npx tsc --noEmit`, exit code `0`) and built Vite client bundle (`2162` modules) + Nitro output + synced Capacitor Android assets.
+   - Built signed release APK ([QuickPress-Partner.apk](apks/QuickPress-Partner.apk), `18,985,919` bytes) and Play Store AAB ([QuickPress-Partner.aab](apks/QuickPress-Partner.aab), `18,561,948` bytes).
+   - Verified with Android SDK `build-tools/35.0.0`: `aapt dump badging` (`versionCode='11'`, `versionName='1.0.11'`, `targetSdkVersion:'36'`, `sdkVersion:'24'`) and `apksigner verify --verbose` (v2 + v3 schemes verified, 1 signer).
+   - Uploaded to EC2 `/var/www/quickpress/website/apks/QuickPress-Partner.apk` (`18,985,919` bytes) and verified live `HTTP/2 200` at `https://withquickpress.com/apks/QuickPress-Partner.apk`.
+
+---
+
 ## Session: December 14, 2026 (Part 172)
 
 ### Partner Services — Admin Master Catalog Selection inside Add Service (Admin-Approved Flow)
