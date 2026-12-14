@@ -1,5 +1,19 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 171)
+
+### Partner Analytics Upgrade — Remove Payment Mix & Daily Settlement Ledger, Add Multi-Dataset Graphs
+
+1. **Removed Payment Mix & Daily Settlement Ledger ([AnalyticsScreen.tsx](partner-frontend/src/screens/AnalyticsScreen.tsx)):**
+   - Removed the `Payment Mix` breakdown widget and `Payment Mode` filter control, replacing the mix slot with live `Customer Mix` (`Repeat` vs `New`).
+   - Removed the `Daily Settlement Ledger` table from the bottom row.
+2. **Multi-Dataset Breakdown Graphs ([MultiMetricBreakdownGraph.tsx](partner-frontend/src/components/analytics/MultiMetricBreakdownGraph.tsx)):**
+   - Added an interactive 4-dataset graph panel (`Categories` revenue breakdown, `Garments & AOV` daily volume, `Order Stages` fulfillment pipeline, and `Repeat vs New` stacked daily retention bars) powered strictly by live filtered orders and `/api/partner/analytics` category stats with hover/tap tooltips.
+3. **Verification:**
+   - `npx tsc --noEmit` in `partner-frontend` exited with code `0`; `npm run build:partner` transformed `2161` modules cleanly (`exit 0`).
+
+---
+
 ## Session: December 14, 2026 (Part 170)
 
 ### Partner App TypeScript Fixes, Home Cleanups & Global Blink Removal (`partner-frontend`)

@@ -9,7 +9,6 @@ import {
   RotateCw,
   Share2,
   SlidersHorizontal,
-  TrendingUp,
   Users,
   Wallet,
   X,
@@ -26,13 +25,13 @@ import {
   type PartnerAnalyticsData,
   type TopServiceStat,
 } from "../api/partner/partner-analytics-api";
+import { MultiMetricBreakdownGraph } from "../components/analytics/MultiMetricBreakdownGraph";
 import { useCountUp } from "../hooks/use-count-up";
 import { inr } from "../lib/currency";
 import { useLanguage } from "../lib/i18n";
 
 type DeliverySpeedFilter = "all" | "express" | "standard";
 type CategoryFilter = "all" | "wash_iron" | "dry_clean" | "shoe_care" | "bedding";
-type PaymentFilter = "all" | "online" | "cod";
 type StatusFilter = "completed_only" | "all";
 
 const PERIOD_OPTIONS = [
@@ -56,7 +55,6 @@ export function AnalyticsScreen() {
 
   const [speedFilter, setSpeedFilter] = useState<DeliverySpeedFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
-  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("completed_only");
   const [showFilterDrawer, setShowFilterDrawer] = useState<boolean>(false);
 
@@ -70,16 +68,14 @@ export function AnalyticsScreen() {
     let count = 0;
     if (speedFilter !== "all") count += 1;
     if (categoryFilter !== "all") count += 1;
-    if (paymentFilter !== "all") count += 1;
     if (statusFilter !== "completed_only") count += 1;
     if (period === "custom" && (customStartDate || customEndDate)) count += 1;
     return count;
-  }, [speedFilter, categoryFilter, paymentFilter, statusFilter, period, customStartDate, customEndDate]);
+  }, [speedFilter, categoryFilter, statusFilter, period, customStartDate, customEndDate]);
 
   const resetAllFilters = () => {
     setSpeedFilter("all");
     setCategoryFilter("all");
-    setPaymentFilter("all");
     setStatusFilter("completed_only");
     setPeriod("7d");
     setShowCustomPicker(false);
@@ -155,9 +151,6 @@ export function AnalyticsScreen() {
         if (categoryFilter === "bedding" && !combined.includes("bed") && !combined.includes("blanket") && !combined.includes("quilt") && !combined.includes("duvet")) return false;
       }
 
-      if (paymentFilter === "online" && o.paymentMode !== "online") return false;
-      if (paymentFilter === "cod" && o.paymentMode !== "cod") return false;
-
       if (statusFilter === "completed_only") {
         const isCompleted =
           o.stage === "completed" ||
@@ -222,6 +215,7 @@ export function AnalyticsScreen() {
     else if (period === "30d" || period === "month") numDays = 30;
 
     const dayLabels: string[] = [];
+    const dayDates: string[] = [];
     const dayRevenues: number[] = [];
     const dayOrders: number[] = [];
 
@@ -237,6 +231,7 @@ export function AnalyticsScreen() {
           : targetDate.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" });
 
       dayLabels.push(shortLabel);
+      dayDates.push(dateStr);
       const dayList = relevantOrders.filter((o) => parseOrderDateStr(o) === dateStr);
       dayRevenues.push(dayList.reduce((sum, o) => sum + (o.amount || 0), 0));
       dayOrders.push(dayList.length);
@@ -272,6 +267,7 @@ export function AnalyticsScreen() {
 
     return {
       totalOrders: filteredOrders.length,
+      filteredOrders,
       relevantOrders,
       completedOrders: completedCount,
       activeOrders: activeOrders.length,
@@ -280,16 +276,18 @@ export function AnalyticsScreen() {
       avgOrderValue,
       totalGarments,
       totalCustomers,
+      repeatCustomers,
+      newCustomers: Math.max(0, totalCustomers - repeatCustomers),
       repeatRate,
       expressOrders,
       standardOrders,
       expressBonusTotal,
-      onlineCount,
-      codCount,
       dayLabels,
+      dayDates,
       dayRevenues,
       dayOrders,
       dateWiseRecords,
+      parseOrderDateStr,
     };
   }, [
     liveContextOrders,
@@ -298,7 +296,6 @@ export function AnalyticsScreen() {
     customEndDate,
     speedFilter,
     categoryFilter,
-    paymentFilter,
     statusFilter,
   ]);
 
@@ -489,14 +486,6 @@ export function AnalyticsScreen() {
     toast.success(t("Downloaded settlement CSV", "Downloaded settlement CSV"));
   };
 
-  const onlinePct =
-    clientAggregated.onlineCount + clientAggregated.codCount > 0
-      ? Math.round(
-        (clientAggregated.onlineCount /
-          (clientAggregated.onlineCount + clientAggregated.codCount)) *
-        100
-      )
-      : 0;
   const expressPct =
     clientAggregated.expressOrders + clientAggregated.standardOrders > 0
       ? Math.round(
@@ -656,7 +645,7 @@ export function AnalyticsScreen() {
 
             {/* Clean Collapsible Filter Grid */}
             {showFilterDrawer ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-zinc-100 text-xs animate-in fade-in duration-150">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-zinc-100 text-xs animate-in fade-in duration-150">
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                     Speed Tier
@@ -686,21 +675,6 @@ export function AnalyticsScreen() {
                     <option value="dry_clean">Premium Dry Clean</option>
                     <option value="shoe_care">Shoe Care</option>
                     <option value="bedding">Bedding &amp; Blankets</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                    Payment Mode
-                  </label>
-                  <select
-                    value={paymentFilter}
-                    onChange={(e) => setPaymentFilter(e.target.value as PaymentFilter)}
-                    className="h-9 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 font-semibold text-zinc-900"
-                  >
-                    <option value="all">Online + Cash</option>
-                    <option value="online">Online Prepaid Only</option>
-                    <option value="cod">Cash Collect Only</option>
                   </select>
                 </div>
 
@@ -970,20 +944,20 @@ export function AnalyticsScreen() {
 
             {/* Mix Breakdown & Peak Hours Card (4 cols) */}
             <section className="lg:col-span-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-5">
-              {/* Payment Split */}
+              {/* Customer Retention Mix */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-zinc-950">Payment Mix</span>
-                  <span className="font-semibold text-zinc-500 tabular-nums">
-                    {onlinePct}% Online
+                  <span className="font-bold text-zinc-950">Customer Mix</span>
+                  <span className="font-semibold text-emerald-700 tabular-nums">
+                    {repeatRate}% Repeat
                   </span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-zinc-100 overflow-hidden flex">
-                  <div className="h-full bg-emerald-600" style={{ width: `${onlinePct}%` }} />
+                  <div className="h-full bg-emerald-600" style={{ width: `${repeatRate}%` }} />
                 </div>
                 <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500 tabular-nums">
-                  <span>UPI/Card: {clientAggregated.onlineCount}</span>
-                  <span>Cash: {clientAggregated.codCount}</span>
+                  <span>Repeat: {clientAggregated.repeatCustomers}</span>
+                  <span>New: {clientAggregated.newCustomers}</span>
                 </div>
               </div>
 
@@ -1072,65 +1046,16 @@ export function AnalyticsScreen() {
               )}
             </section>
 
-            {/* Date-Wise Financial Ledger Table (7 cols) */}
-            <section className="lg:col-span-7 rounded-2xl border border-zinc-200 bg-white overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-              <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-zinc-100">
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="size-4 text-zinc-500" />
-                  <h2 className="text-sm font-bold text-zinc-950">Daily Settlement Ledger</h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="sm:hidden inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold text-zinc-800"
-                >
-                  <Download className="size-3" />
-                  CSV
-                </button>
-              </div>
-
-              <div className="overflow-x-auto max-h-80">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead className="sticky top-0 bg-zinc-50/95 border-b border-zinc-100 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                    <tr>
-                      <th className="py-2.5 pl-4 pr-3">Date</th>
-                      <th className="py-2.5 px-3 text-right">Orders</th>
-                      <th className="py-2.5 px-3 text-right">Gross</th>
-                      <th className="py-2.5 px-3 text-right">Net Payout</th>
-                      <th className="py-2.5 pl-3 pr-4 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100">
-                    {clientAggregated.dateWiseRecords.slice(0, 14).map((row) => (
-                      <tr key={row.dateStr} className="hover:bg-zinc-50/70 transition-colors">
-                        <td className="py-2.5 pl-4 pr-3 font-semibold text-zinc-900 whitespace-nowrap">
-                          {row.label}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-medium text-zinc-700 tabular-nums">
-                          {row.ordersCount}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-medium text-zinc-700 tabular-nums">
-                          {inr(row.grossRevenue)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-bold text-zinc-950 tabular-nums">
-                          {inr(row.netPayout)}
-                        </td>
-                        <td className="py-2.5 pl-3 pr-4 text-right">
-                          <span
-                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${row.status === "Accruing"
-                              ? "border-amber-200 bg-amber-50 text-amber-800"
-                              : "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              }`}
-                          >
-                            {row.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            {/* Multi-Dataset Breakdown Graphs (7 cols) */}
+            <MultiMetricBreakdownGraph
+              filteredOrders={clientAggregated.filteredOrders}
+              relevantOrders={clientAggregated.relevantOrders}
+              dayLabels={clientAggregated.dayLabels}
+              dayDates={clientAggregated.dayDates}
+              backendCategories={backendData?.categories}
+              activeFilterCount={activeFilterCount}
+              parseOrderDateStr={clientAggregated.parseOrderDateStr}
+            />
           </div>
         </div>
       </div>
