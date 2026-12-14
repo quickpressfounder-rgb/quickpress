@@ -379,19 +379,17 @@ export function OrdersScreen() {
         <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
           <div className="app-header-safe mx-auto max-w-6xl px-4 pb-3 md:pt-3.5 md:px-6">
             <div className="flex items-center justify-between gap-3">
-              {/* Left: Partner Shop Logo & Storefront Identity */}
+              {/* Left: Partner Shop Laundry Photo & Storefront Identity */}
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-900 text-xs font-bold text-white tracking-tight">
-                  {shopLogo && !logoFailed ? (
-                    <img
-                      src={shopLogo}
-                      alt={shopName}
-                      onError={() => setLogoFailed(true)}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    (shopName[0] || "Q").toUpperCase()
-                  )}
+                <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50">
+                  <img
+                    src={shopLogo && !logoFailed ? shopLogo : "/images/services/wash-fold.jpg"}
+                    alt={shopName}
+                    onError={() => {
+                      if (!logoFailed) setLogoFailed(true);
+                    }}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
                 <div className="min-w-0">
                   <h1 className="text-sm font-bold tracking-tight text-zinc-950 truncate">

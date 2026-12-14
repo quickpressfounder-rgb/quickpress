@@ -147,11 +147,12 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    // Synchronize stored session after hydration without mismatching SSR
+    // Synchronize stored session immediately so UI renders in 0ms; validate Firebase/JWT silently in background
     const initialSession = getStoredPartnerSession();
     if (initialSession) {
       setSession(initialSession);
       setPhoneState(initialSession.phone || "");
+      setHydrating(false);
     } else {
       const ph = getStoredPhone();
       if (ph) setPhoneState(ph);
@@ -172,7 +173,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => undefined)
       .finally(() => {
-        if (active) setHydrating(false);
+        if (active && !initialSession) setHydrating(false);
       });
     return () => {
       active = false;

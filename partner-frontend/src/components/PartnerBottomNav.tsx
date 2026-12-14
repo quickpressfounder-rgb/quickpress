@@ -2,18 +2,14 @@ import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Bell,
-  Sparkles,
-  TrendingUp,
-  Wallet,
-  Store,
-  Layers,
+  BarChart2,
+  Shirt,
   ShoppingBag,
+  Store,
+  Wallet,
 } from "lucide-react";
 
 import { partnerRoutes, type PartnerTabId } from "../navigation/partner-routes";
-import { usePartnerOrders } from "../context/PartnerOrdersContext";
-import { usePartnerContext } from "../context/PartnerContext";
 import { useLanguage } from "../lib/i18n";
 
 interface NavTabItem {
@@ -21,25 +17,21 @@ interface NavTabItem {
   label: string;
   icon: typeof ShoppingBag;
   to: string;
-  isCenter?: boolean;
 }
 
 const TABS: NavTabItem[] = [
-  { id: "orders", label: "Orders", icon: Bell, to: partnerRoutes.orders },
-  { id: "services", label: "Services", icon: Sparkles, to: partnerRoutes.services },
-  { id: "analytics", label: "Analytics", icon: TrendingUp, to: partnerRoutes.analytics, isCenter: true },
+  { id: "orders", label: "Orders", icon: ShoppingBag, to: partnerRoutes.orders },
+  { id: "services", label: "Services", icon: Shirt, to: partnerRoutes.services },
+  { id: "analytics", label: "Analytics", icon: BarChart2, to: partnerRoutes.analytics },
   { id: "earnings", label: "Wallet", icon: Wallet, to: partnerRoutes.earnings },
   { id: "profile", label: "Store", icon: Store, to: partnerRoutes.profile },
 ];
 
 /**
- * Modern Zomato Merchant Mobile Bottom Navigation Bar.
- * - Glassmorphic backdrop blur (bg-white/95 backdrop-blur-md)
- * - Elevated center button for Analytics/Business
- * - Live animated badge for incoming orders
- * - Live pulsating green dot for Store Online status
- * - Haptic feedback on touch
- * - Safe area padding for modern iPhones & Androids
+ * Redesigned Icon-Only Floating Pill Partner Bottom Navbar:
+ * - Zero text labels, zero badges, zero status dots
+ * - Clean frosted white dock with Partner Royal Blue (#0055FF) active capsule
+ * - Auto-hides on scroll down, reveals smoothly on scroll up
  */
 export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
   const { t } = useLanguage();
@@ -58,7 +50,6 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
       if (!ticking) {
         window.requestAnimationFrame(() => {
           const currentScrollY = window.scrollY;
-          // Auto-hide on deep scroll down, reveal on scroll up
           if (currentScrollY > lastScrollY.current + 8 && currentScrollY > 60) {
             setIsVisible(false);
           } else if (currentScrollY < lastScrollY.current - 6 || currentScrollY <= 20) {
@@ -75,27 +66,6 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Fetch active orders count for live badge
-  let activeOrdersCount = 0;
-  try {
-    const { orders } = usePartnerOrders();
-    activeOrdersCount =
-      orders?.filter(
-        (o) => o.stage !== "completed" && String(o.stage) !== "delivered" && o.stage !== "cancelled"
-      ).length || 0;
-  } catch {
-    activeOrdersCount = 0;
-  }
-
-  // Fetch online status for the Store indicator
-  let isStoreOnline = true;
-  try {
-    const { isOnline } = usePartnerContext();
-    isStoreOnline = isOnline;
-  } catch {
-    isStoreOnline = true;
-  }
-
   const triggerHaptic = () => {
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
       try {
@@ -110,17 +80,19 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-    navigate({ to: tab.to });
+    void navigate({ to: tab.to });
   };
 
   const navContent = (
-    <nav
-      aria-label="Partner Navigation"
-      className={`fixed inset-x-0 bottom-0 z-40 w-full border-t border-zinc-200/90 bg-white/95 backdrop-blur-md pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.35rem))] pt-1.5 px-3 shadow-[0_-2px_12px_rgba(0,0,0,0.04)] transition-transform duration-300 ease-in-out md:hidden select-none ${
-        isVisible ? "translate-y-0" : "translate-y-full pointer-events-none"
+    <div
+      className={`fixed inset-x-0 bottom-0 z-40 pointer-events-none px-3.5 pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.35rem))] transition-transform duration-300 ease-in-out md:hidden select-none ${
+        isVisible ? "translate-y-0" : "translate-y-full"
       }`}
     >
-      <div className="mx-auto flex w-full max-w-md items-center justify-around">
+      <nav
+        aria-label="Partner Navigation"
+        className="pointer-events-auto mx-auto grid w-full max-w-md grid-cols-5 gap-1 rounded-[24px] border border-zinc-200/90 bg-white/95 p-1.5 shadow-[0_10px_28px_-8px_rgba(15,23,42,0.14)] backdrop-blur-md"
+      >
         {TABS.map((tab) => {
           const isActive =
             tab.id === active ||
@@ -130,96 +102,29 @@ export function PartnerBottomNav({ active }: { active: PartnerTabId }) {
             (tab.id === "earnings" && (pathname.startsWith("/earnings") || pathname.startsWith("/wallet"))) ||
             (tab.id === "profile" && (pathname.startsWith("/profile") || pathname.startsWith("/shop")));
 
-          const isOrders = tab.id === "orders";
-          const isStore = tab.id === "profile";
           const Icon = tab.icon;
-
-          if (tab.isCenter) {
-            // Elevated Center Button (Analytics / Business Hub)
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => handleTabClick(tab)}
-                onPointerEnter={() => void router.preloadRoute({ to: tab.to }).catch(() => undefined)}
-                className="group relative flex flex-col items-center justify-center -mt-3.5 focus:outline-hidden cursor-pointer"
-              >
-                <div
-                  className={`flex size-11 items-center justify-center rounded-full shadow-md transition-all active:scale-90 ${
-                    isActive
-                      ? "bg-[#5B63D3] text-white shadow-indigo-500/30 ring-2 ring-[#5B63D3]/20"
-                      : "bg-white border border-zinc-200/90 text-zinc-700 hover:text-zinc-950 hover:bg-zinc-50"
-                  }`}
-                >
-                  <Icon className="size-5 stroke-[2.2]" />
-                </div>
-                <span
-                  className={`mt-0.5 text-[10px] font-bold tracking-tight transition-colors ${
-                    isActive ? "text-[#5B63D3] font-black" : "text-zinc-500"
-                  }`}
-                >
-                  {t(tab.label, tab.label)}
-                </span>
-              </button>
-            );
-          }
+          const label = t(tab.label, tab.label);
 
           return (
             <button
               key={tab.id}
               type="button"
+              aria-label={label}
+              title={label}
               onClick={() => handleTabClick(tab)}
               onPointerEnter={() => void router.preloadRoute({ to: tab.to }).catch(() => undefined)}
-              className="group relative flex flex-1 flex-col items-center justify-center py-1 transition-transform active:scale-95 focus:outline-hidden cursor-pointer"
+              className={`flex h-11 items-center justify-center rounded-[18px] transition-all duration-150 active:scale-95 focus:outline-hidden cursor-pointer ${
+                isActive
+                  ? "bg-[#0055FF] text-white shadow-[0_6px_16px_-4px_rgba(0,85,255,0.45)]"
+                  : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-950"
+              }`}
             >
-              {/* Icon Container with live badges */}
-              <div className="relative flex items-center justify-center">
-                <Icon
-                  className={`size-5 transition-colors ${
-                    isActive
-                      ? "text-[#5B63D3] stroke-[2.4]"
-                      : "text-zinc-500 group-hover:text-zinc-800 stroke-[1.9]"
-                  }`}
-                />
-
-                {/* Orders Tab: Live Badge for active bookings */}
-                {isOrders && activeOrdersCount > 0 ? (
-                  <span className="absolute -top-1 -right-2 flex size-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-black text-white shadow-xs ring-2 ring-white">
-                    {activeOrdersCount > 9 ? "9+" : activeOrdersCount}
-                  </span>
-                ) : null}
-
-                {/* Store Tab: Live Store Online/Offline Dot */}
-                {isStore ? (
-                  <span
-                    className={`absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-white ${
-                      isStoreOnline ? "bg-emerald-500" : "bg-zinc-400"
-                    }`}
-                    title={isStoreOnline ? t("Store Online", "Store Online") : t("Store Offline", "Store Offline")}
-                  />
-                ) : null}
-              </div>
-
-              {/* Tab Name under Icon */}
-              <span
-                className={`mt-1 text-[10px] tracking-tight truncate max-w-[64px] transition-colors ${
-                  isActive ? "font-black text-[#5B63D3]" : "font-semibold text-zinc-500"
-                }`}
-              >
-                {t(tab.label, tab.label)}
-              </span>
-
-              {/* Minimal Micro Indicator Dot under active label */}
-              <span
-                className={`mt-0.5 size-1 rounded-full transition-all ${
-                  isActive ? "bg-[#5B63D3] scale-100" : "bg-transparent scale-0"
-                }`}
-              />
+              <Icon className={`size-[21px] ${isActive ? "stroke-[2.3]" : "stroke-[2]"}`} />
             </button>
           );
         })}
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 
   return mounted ? createPortal(navContent, document.body) : navContent;

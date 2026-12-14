@@ -268,17 +268,15 @@ export function PartnerDesktopTopBar({
             className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white py-1 pl-1 pr-2.5 text-xs font-bold text-zinc-900 transition-all hover:bg-zinc-50 cursor-pointer shadow-2xs"
             aria-expanded={dropdownOpen}
           >
-            <div className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-blue-700 font-black text-[11px]">
-              {shopLogo && !imgFailed ? (
-                <img
-                  src={shopLogo}
-                  alt={shopName || "Partner"}
-                  className="size-full object-cover"
-                  onError={() => setImgFailed(true)}
-                />
-              ) : (
-                <UserRound className="size-3.5 text-blue-700" />
-              )}
+            <div className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-100">
+              <img
+                src={shopLogo && !imgFailed ? shopLogo : "/images/services/wash-fold.jpg"}
+                alt={shopName || "Partner"}
+                className="size-full object-cover"
+                onError={() => {
+                  if (!imgFailed) setImgFailed(true);
+                }}
+              />
             </div>
             <span className="max-w-[80px] truncate font-bold text-zinc-900">
               {displayName}

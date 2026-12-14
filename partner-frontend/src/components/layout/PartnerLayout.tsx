@@ -159,16 +159,9 @@ export function PartnerLayout({
     }
   };
 
-  // Show loading indicator while checking authentication session
+  // Silent background session check: avoid flashing any blocking "Checking store session..." UI
   if (hydrating || !session) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-white text-black">
-        <div className="flex flex-col items-center gap-3">
-          <div className="size-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-          <p className="text-xs font-bold text-zinc-600">{t("Checking store session...", "Checking store session...")}</p>
-        </div>
-      </div>
-    );
+    return <div className="min-h-screen bg-white" />;
   }
 
   return (
