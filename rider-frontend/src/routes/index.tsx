@@ -77,9 +77,14 @@ function RiderSplashScreen() {
   }, [navigate, router]);
 
   return (
-    <main className="fixed inset-0 flex flex-col items-center justify-center bg-white select-none overflow-hidden z-50 pointer-events-none">
+    <main
+      className="fixed inset-0 flex flex-col items-center justify-center bg-white select-none overflow-hidden z-50 pointer-events-none"
+      style={{
+        background: "linear-gradient(180deg, #ffffff 0%, #ffffff 60%, #f4f7fb 100%)",
+      }}
+    >
       <div
-        className="flex items-center justify-center transition-all duration-300 ease-out"
+        className="flex items-center justify-center transition-all duration-300 ease-out -translate-y-4"
         style={{
           opacity: mounted ? 1 : 0,
           transform: mounted ? "scale(1)" : "scale(0.96)",
@@ -88,10 +93,21 @@ function RiderSplashScreen() {
         <img
           src={captainLogo}
           alt="QuickPress Captain"
-          className="w-56 sm:w-64 max-w-[70vw] h-auto object-contain select-none pointer-events-none drop-shadow-2xs"
+          className="w-60 sm:w-72 max-w-[72vw] h-auto object-contain select-none pointer-events-none drop-shadow-2xs"
           loading="eager"
           decoding="async"
         />
+      </div>
+
+      {/* Editorial Delivery Fleet Footer */}
+      <div
+        className="absolute bottom-11 inset-x-0 flex flex-col items-center gap-2.5 transition-opacity duration-300"
+        style={{ opacity: mounted ? 1 : 0 }}
+      >
+        <span className="h-[2.5px] w-8 rounded-full bg-[#F9D103]" />
+        <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.28em] text-zinc-800/80 select-none">
+          DELIVERY FLEET
+        </p>
       </div>
     </main>
   );

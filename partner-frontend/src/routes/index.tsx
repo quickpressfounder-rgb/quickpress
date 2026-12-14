@@ -133,10 +133,11 @@ function PartnerSplashScreen() {
       className="fixed inset-0 flex flex-col items-center justify-center bg-[#0055ff] select-none overflow-hidden z-50 transition-opacity duration-300 ease-out"
       style={{
         opacity: closing ? 0 : 1,
+        background: "radial-gradient(circle at 50% 44%, #196eff 0%, #0055ff 55%, #0043d6 100%)",
       }}
     >
       <div
-        className="flex flex-col items-center justify-center transition-all duration-500 ease-out px-4 text-center"
+        className="flex flex-col items-center justify-center transition-all duration-500 ease-out px-4 text-center -translate-y-4"
         style={{
           opacity: mounted && !closing ? 1 : 0,
           transform: mounted && !closing ? "scale(1)" : "scale(0.96)",
@@ -148,6 +149,17 @@ function PartnerSplashScreen() {
           alt="QuickPress Partner Onboarding"
           className="w-[248px] sm:w-[300px] h-auto object-contain select-none drop-shadow-xs"
         />
+      </div>
+
+      {/* Editorial Merchant Console Footer */}
+      <div
+        className="absolute bottom-11 inset-x-0 flex flex-col items-center gap-2.5 transition-opacity duration-500"
+        style={{ opacity: mounted && !closing ? 1 : 0 }}
+      >
+        <span className="h-[2px] w-7 rounded-full bg-white/40" />
+        <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.28em] text-white/90 select-none">
+          MERCHANT CONSOLE
+        </p>
       </div>
     </main>
   );

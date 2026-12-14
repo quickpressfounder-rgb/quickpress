@@ -91,31 +91,20 @@ function SplashScreen() {
   }, [navigate]);
 
   return (
-    <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-white px-6">
+    <main className="fixed inset-0 z-50 flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[#F8CB46] px-6 select-none">
       <div
-        className="relative flex flex-col items-center transition-opacity duration-500"
+        className="flex flex-col items-center text-center transition-opacity duration-300"
         style={{ opacity: visible ? 1 : 0 }}
       >
-        <h1 className="splash-mark relative text-[3rem] font-black leading-none tracking-[-0.05em] sm:text-[3.75rem]">
-          <span className="text-zinc-950 font-black">Quick</span>
-          <span className="text-emerald-600 font-black">Press</span>
-        </h1>
-
-        <p className="splash-rise mt-4 text-[11px] font-black uppercase tracking-[0.3em] text-zinc-500">
-          Laundry · Pickup · Delivery
+        <img
+          src="/quickpress-blinkit-logo-transparent.png"
+          alt="QuickPress"
+          className="w-[228px] sm:w-[272px] h-auto object-contain select-none pointer-events-none"
+        />
+        <p className="mt-2.5 text-[14px] sm:text-[15px] font-bold tracking-[-0.01em] text-[#1C1C1C] select-none">
+          India’s last minute laundry app
         </p>
-
-        <span className="splash-rise mt-7 block h-1.5 w-28 overflow-hidden rounded-full bg-zinc-100 border border-zinc-200/80">
-          <span className="splash-bar block h-full w-1/3 rounded-full bg-emerald-600" />
-        </span>
       </div>
-
-      <p
-        className="absolute bottom-12 text-[11px] font-bold uppercase tracking-[0.24em] text-zinc-400 transition-opacity delay-300 duration-700"
-        style={{ opacity: visible ? 1 : 0 }}
-      >
-        Fastest laundry, delivered
-      </p>
     </main>
   );
 }

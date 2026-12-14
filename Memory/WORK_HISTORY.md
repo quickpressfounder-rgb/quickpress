@@ -1,5 +1,27 @@
 # QuickPress — Engineering Work History
 
+## Session: December 14, 2026 (Part 176)
+
+### Customer, Partner & Rider Apps — Ultra-Crisp Matching Splash Screens (Zero-Flash Cold Launch)
+
+1. **QuickPress Customer — Exact Blinkit Splash Model (`#F8CB46`):**
+   - Created transparent Blinkit-palette wordmark [quickpress-blinkit-logo-transparent.png](customer-frontend/public/quickpress-blinkit-logo-transparent.png) (`#1C1C1C` `Quick` + `#0C831F` `Press` preserving exact original QuickPress font).
+   - Regenerated all 11 Android `drawable*/splash.png` (`2160x3840` `port-xxxhdpi` / `3840x2160` `land-xxxhdpi` supersampled down to `mdpi`) with flat `#F8CB46` Blinkit Yellow, centered wordmark, and `"India’s last minute laundry app"` tagline.
+   - Eliminated white cold-start flash by aligning [index.tsx](customer-frontend/src/routes/index.tsx), [capacitor.config.ts](customer-frontend/capacitor.config.ts) (`SplashScreen` `#F8CB46`), and [styles.xml](customer-frontend/android/app/src/main/res/values/styles.xml) (`windowBackground`, `statusBarColor #F8CB46`, `windowLightStatusBar true`).
+
+2. **QuickPress Partner — Electric App Blue (`#0055FF`) Editorial Splash:**
+   - Regenerated all 11 Android `drawable*/splash.png` (`2160x3840` / `3840x2160` down to `mdpi`) with subtle studio blue depth, optically centered (`46%` Y) pure-white `QuickPress + — PARTNER ONBOARDING —` lockup, and `MERCHANT CONSOLE` footer rule.
+   - Synced [index.tsx](partner-frontend/src/routes/index.tsx) to match radial depth, optical lift, and `MERCHANT CONSOLE` baseline.
+
+3. **QuickPress Captain (Rider) — Pearl White (`#FFFFFF`) Editorial Splash:**
+   - Regenerated all 11 Android `drawable*/splash.png` (`2160x3840` / `3840x2160` down to `mdpi`) with crisp Pearl White studio canvas, standalone `CAPTAIN` yellow pill optically centered at `46%` Y, and `#F9D103` bar + `DELIVERY FLEET` footer.
+   - Synced [index.tsx](rider-frontend/src/routes/index.tsx) and [capacitor.config.ts](rider-frontend/capacitor.config.ts) (`SplashScreen` `#ffffff`).
+
+4. **Verification:**
+   - Verified `npx tsc --noEmit` on `customer-frontend` and `partner-frontend`, full Vite/Nitro production builds (`2176` Customer, `2162` Partner, `2153` Rider modules), SSR `index.html` generation, Capacitor `assets/public` sync, and Android `./gradlew processReleaseResources` (`BUILD SUCCESSFUL`) on all 3 Android projects.
+
+---
+
 ## Session: December 14, 2026 (Part 175)
 
 ### QuickPress Rider (Captain) App — Standalone `CAPTAIN` Badge Logo & Icon Redesign
