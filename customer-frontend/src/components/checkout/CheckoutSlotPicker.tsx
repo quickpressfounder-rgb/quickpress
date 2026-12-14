@@ -19,54 +19,48 @@ export function CheckoutSlotPicker({
   }
 
   return (
-    <section aria-label="Express Pickup Upgrade" className="space-y-1.5">
-      <div className="flex items-center justify-between px-0.5">
-        <h2 className="text-xs font-semibold text-slate-600 tracking-tight">
-          Pickup Speed
-        </h2>
-      </div>
-
-      {/* Single Clean 15-Min Express Toggle Card */}
+    <section aria-label="Express Pickup Upgrade">
+      {/* Single Clean 15-Min Express Opt-In Card */}
       <button
         type="button"
         aria-pressed={isExpressActive}
         onClick={() => onToggleExpress(!isExpressActive)}
-        className={`w-full rounded-2xl px-4 py-3.5 border transition-colors cursor-pointer text-left flex items-center justify-between gap-3 ${
+        className={`w-full rounded-[18px] px-3.5 py-3 border transition-colors cursor-pointer text-left flex items-center justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${
           isExpressActive
-            ? "bg-emerald-50 border-[#0c831f]"
-            : "bg-white border-slate-200 hover:border-slate-300"
+            ? "bg-emerald-50 border-[#059669]"
+            : "bg-white border-zinc-200/90 hover:border-zinc-300"
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className={`flex size-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+            className={`flex size-8 shrink-0 items-center justify-center rounded-[10px] transition-colors ${
               isExpressActive
-                ? "bg-[#0c831f] text-white"
-                : "bg-slate-100 text-slate-900"
+                ? "bg-[#059669] text-white"
+                : "bg-zinc-100 text-zinc-900"
             }`}
           >
-            <Clock className="size-4 stroke-[2]" />
+            <Clock className="size-4 stroke-[2.1]" />
           </div>
           <div className="min-w-0">
             <p
-              className={`text-[13.5px] font-bold tracking-tight ${
-                isExpressActive ? "text-emerald-950" : "text-slate-900"
+              className={`text-[13px] font-extrabold tracking-tight ${
+                isExpressActive ? "text-emerald-950" : "text-zinc-950"
               }`}
             >
-              15-Min Express
+              15-Min Express Pickup
             </p>
-            <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
+            <p className="text-[11.5px] text-zinc-500 font-medium truncate mt-0.5">
               {isExpressActive
                 ? "Priority captain dispatch selected"
-                : "Tap to add priority captain dispatch"}
+                : "Priority captain dispatch to doorstep"}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <span
-            className={`text-[13px] font-bold tabular-nums ${
-              isExpressActive ? "text-[#0c831f]" : "text-slate-900"
+            className={`text-[13px] font-extrabold tabular-nums ${
+              isExpressActive ? "text-[#059669]" : "text-zinc-950"
             }`}
           >
             +₹{expressFee}
@@ -74,8 +68,8 @@ export function CheckoutSlotPicker({
           <div
             className={`size-5 rounded-full flex items-center justify-center border transition-colors ${
               isExpressActive
-                ? "bg-[#0c831f] border-[#0c831f] text-white"
-                : "border-slate-300 bg-white"
+                ? "bg-[#059669] border-[#059669] text-white"
+                : "border-zinc-300 bg-white"
             }`}
           >
             {isExpressActive && <Check className="size-3 stroke-[3]" />}

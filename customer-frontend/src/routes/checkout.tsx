@@ -64,6 +64,7 @@ import blanketImg from "@/shared/assets/item-blanket.jpg";
 import carpetImg from "@/shared/assets/item-carpet.jpg";
 import expressImg from "@/shared/assets/item-express.jpg";
 import bagLeatherImg from "@/shared/assets/item-bag-leather.jpg";
+import storeImg from "@/shared/assets/store-1.jpg";
 
 function normalizeIndianPhone(phone: string): string {
   const digits = (phone || "").replace(/\D/g, "");
@@ -738,12 +739,34 @@ export function CheckoutPage() {
   }
 
   const totalCartQty = cart.lines.reduce((sum, item) => sum + item.qty, 0);
+  const activePartnerId = cart.store?.id || cart.lines[0]?.partnerId;
+  const activePartnerName = cart.store?.name || cart.lines[0]?.partnerName || "QuickPress Hub";
+  const activePartnerImage =
+    cart.store?.image &&
+    (cart.store.image.startsWith("http://") ||
+      cart.store.image.startsWith("https://") ||
+      cart.store.image.startsWith("data:") ||
+      cart.store.image.startsWith("/uploads/"))
+      ? cart.store.image
+      : storeImg;
+
+  const handleAddMoreItems = () => {
+    if (activePartnerId) {
+      navigate({
+        to: "/partner/$partnerId",
+        params: { partnerId: activePartnerId },
+        search: { highlightService: undefined, category: undefined },
+      });
+    } else {
+      navigate({ to: "/home" });
+    }
+  };
 
   return (
-    <main className="min-h-screen bg-[#f7f8fa] text-slate-950 font-sans pb-36">
-      {/* Sticky Clean Header */}
-      <header className="sticky top-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-3 px-4 pb-3.5 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="flex items-center gap-3 min-w-0">
+    <main className="min-h-screen bg-[#f4f5f7] text-zinc-950 font-sans pb-36">
+      {/* Store-Aware Zomato Sticky Header */}
+      <header className="sticky top-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-2.5 px-3.5 pb-3 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] bg-white/95 backdrop-blur-md border-b border-zinc-200">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             aria-label="Go back"
@@ -751,28 +774,55 @@ export function CheckoutPage() {
               if (window.history.length > 1) {
                 window.history.back();
               } else {
-                navigate({ to: "/home" });
+                handleAddMoreItems();
               }
             }}
-            className="flex size-8.5 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-900 transition-colors hover:bg-slate-50 active:scale-95 cursor-pointer"
+            className="flex size-8.5 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-900 transition-colors hover:bg-zinc-50 active:scale-95 cursor-pointer"
           >
             <ArrowLeft className="size-4 stroke-[2.2]" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-base font-bold text-slate-900 tracking-tight leading-tight">Checkout</h1>
-            <p className="text-xs text-slate-500 font-medium truncate">
-              {isExpressActive ? "15-min priority pickup selected" : "Doorstep pickup in 45–60 mins"}
-            </p>
-          </div>
+
+          <button
+            type="button"
+            onClick={handleAddMoreItems}
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+          >
+            <img
+              src={activePartnerImage}
+              alt={activePartnerName}
+              onError={(e) => {
+                e.currentTarget.src = storeImg;
+              }}
+              className="size-8.5 shrink-0 rounded-[10px] object-cover border border-zinc-200 bg-zinc-50"
+            />
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[14px] font-extrabold text-zinc-950 tracking-tight leading-tight truncate group-hover:text-[#059669] transition-colors">
+                {activePartnerName}
+              </h1>
+              <p className="text-[11.5px] text-[#059669] font-semibold truncate mt-0.5">
+                {isExpressActive ? "15-min priority pickup selected" : "Pickup in 45–60 mins"}
+              </p>
+            </div>
+          </button>
         </div>
-        <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-[#0c831f] tabular-nums">
+
+        <span className="shrink-0 rounded-full bg-zinc-100 px-2.5 py-1 text-[11px] font-bold text-zinc-900 tabular-nums">
           {totalCartQty} {totalCartQty === 1 ? "item" : "items"}
         </span>
       </header>
 
       {/* Main Form Body */}
-      <div className="mx-auto max-w-md px-3.5 pt-3.5 space-y-3">
-        {/* 1. Address & Contact Pill */}
+      <div className="mx-auto max-w-md px-3.5 pt-3 space-y-2.5">
+        {/* 1. Free Delivery Milestone Strip */}
+        <CheckoutAovProgressBar
+          itemsSubtotal={itemsSubtotal}
+          freeDeliveryThreshold={freeDeliveryThreshold}
+          baseDeliveryFee={baseDeliveryFee}
+          isFreeDelivery={isFreeDelivery}
+          onAddMore={handleAddMoreItems}
+        />
+
+        {/* 2. Address & Compact Contact Card */}
         <CheckoutAddressCard
           selectedPickup={selectedPickup ?? null}
           selectedDelivery={selectedDelivery ?? null}
@@ -786,7 +836,7 @@ export function CheckoutPage() {
           isRefreshing={isRefreshing}
         />
 
-        {/* 2. Pickup Speed & Express Upgrade */}
+        {/* 3. Single Express Priority Opt-in */}
         <CheckoutSlotPicker
           isExpressActive={isExpressActive}
           onToggleExpress={(val) => setIsExpress(val)}
@@ -794,25 +844,17 @@ export function CheckoutPage() {
           isExpressEnabled={isExpressEnabled}
         />
 
-        {/* 3. Items Basket Review & Steppers */}
+        {/* 4. Storefront-Synced Items Basket & Steppers */}
         <CheckoutBasketReview
           items={cart.lines}
+          partnerName={activePartnerName}
           onStepItem={(id, delta) => cart.step(id, delta)}
           onRemoveItem={(id) => cart.remove(id)}
-          onAddMore={() => navigate({ to: "/home" })}
+          onAddMore={handleAddMoreItems}
           getServiceImage={getServiceImage}
         />
 
-        {/* 4. Free Delivery AOV Progress Bar */}
-        <CheckoutAovProgressBar
-          itemsSubtotal={itemsSubtotal}
-          freeDeliveryThreshold={freeDeliveryThreshold}
-          baseDeliveryFee={baseDeliveryFee}
-          isFreeDelivery={isFreeDelivery}
-          onAddMore={() => navigate({ to: "/home" })}
-        />
-
-        {/* 5. Coupons & QuickPress Club VIP Pass */}
+        {/* 5. Coupons & QuickPress+ Pass */}
         <CheckoutCouponsSection
           appliedCoupon={appliedCoupon}
           couponDiscount={couponDiscount}

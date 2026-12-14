@@ -1,9 +1,10 @@
 import React from "react";
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Minus, Plus, Trash2 } from "lucide-react";
 import type { CartLine } from "@/api/customer/cart-store";
 
 interface CheckoutBasketReviewProps {
   items: CartLine[];
+  partnerName?: string | undefined;
   onStepItem: (id: string, delta: number) => void;
   onRemoveItem: (id: string) => void;
   onAddMore: () => void;
@@ -12,92 +13,103 @@ interface CheckoutBasketReviewProps {
 
 export function CheckoutBasketReview({
   items,
+  partnerName,
   onStepItem,
   onRemoveItem,
   onAddMore,
   getServiceImage,
 }: CheckoutBasketReviewProps) {
-  const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
-
   return (
-    <section aria-label="Laundry Basket" className="space-y-1.5">
-      <div className="flex items-center justify-between px-0.5">
-        <h2 className="text-xs font-semibold text-slate-600 tracking-tight">
-          Your Garments ({totalQty})
-        </h2>
+    <section aria-label="Laundry Basket">
+      <div className="bg-white rounded-[20px] border border-zinc-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+        <div className="px-3.5 py-2.5 border-b border-zinc-100 flex items-center justify-between gap-2">
+          <h2 className="text-[11.5px] font-extrabold uppercase tracking-wider text-zinc-600">
+            Garments Added
+          </h2>
+          {partnerName && (
+            <span className="text-[11.5px] font-semibold text-zinc-500 truncate">
+              {partnerName}
+            </span>
+          )}
+        </div>
+
+        <div className="divide-y divide-zinc-100">
+          {items.map((item) => {
+            const photoUrl = getServiceImage(item);
+
+            return (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-3 px-3.5 py-3 bg-white"
+              >
+                {/* Clean Flat Service Thumbnail */}
+                <div className="relative size-11 shrink-0 overflow-hidden rounded-[11px] border border-zinc-200 bg-zinc-50">
+                  <img
+                    src={photoUrl}
+                    alt={item.name}
+                    className="size-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+
+                {/* Title & Unit Rate */}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-bold text-zinc-950">
+                    {item.name}
+                  </p>
+                  <p className="text-[11.5px] font-medium text-zinc-500 tabular-nums mt-0.5">
+                    {item.categoryName ? `${item.categoryName} · ` : ""}₹{item.price}/{item.unit || "item"}
+                  </p>
+                </div>
+
+                {/* Storefront-Synced Stepper & Line Total */}
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="flex h-[30px] items-center rounded-[9px] border border-[#059669] bg-emerald-50 overflow-hidden">
+                    <button
+                      type="button"
+                      aria-label="Decrease quantity"
+                      onClick={() => (item.qty === 1 ? onRemoveItem(item.id) : onStepItem(item.id, -1))}
+                      className="w-7 h-full flex items-center justify-center text-[#047857] hover:bg-emerald-100 active:scale-90 cursor-pointer"
+                    >
+                      {item.qty === 1 ? (
+                        <Trash2 className="size-3.5 text-red-600 stroke-[2]" />
+                      ) : (
+                        <Minus className="size-3.5 stroke-[2.5]" />
+                      )}
+                    </button>
+                    <span className="min-w-[20px] text-center text-xs font-extrabold text-emerald-900 tabular-nums">
+                      {item.qty}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Increase quantity"
+                      onClick={() => onStepItem(item.id, 1)}
+                      className="w-7 h-full flex items-center justify-center text-[#047857] hover:bg-emerald-100 active:scale-90 cursor-pointer"
+                    >
+                      <Plus className="size-3.5 stroke-[2.5]" />
+                    </button>
+                  </div>
+
+                  <span className="text-[13px] font-extrabold text-zinc-950 min-w-10 text-right tabular-nums">
+                    ₹{item.price * item.qty}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Add More Items Back to Storefront */}
         <button
           type="button"
           onClick={onAddMore}
-          className="text-xs font-semibold text-[#0c831f] hover:bg-emerald-50 px-1.5 py-0.5 rounded-md transition-colors cursor-pointer"
+          className="w-full px-3.5 py-2.5 bg-zinc-50/80 hover:bg-zinc-100/80 border-t border-zinc-100 flex items-center justify-between gap-2 text-xs font-bold text-[#059669] transition-colors cursor-pointer"
         >
-          + Add items
+          <span className="truncate">
+            + Add more items{partnerName ? ` from ${partnerName}` : ""}
+          </span>
+          <ChevronRight className="size-3.5 shrink-0 stroke-[2.4]" />
         </button>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-        {items.map((item) => {
-          const photoUrl = getServiceImage(item);
-
-          return (
-            <div
-              key={item.id}
-              className="flex items-center justify-between gap-3 px-4 py-3 bg-white"
-            >
-              {/* Clean Flat Service Thumbnail */}
-              <div className="relative size-11 shrink-0 overflow-hidden rounded-[10px] border border-slate-200 bg-slate-50">
-                <img
-                  src={photoUrl}
-                  alt={item.name}
-                  className="size-full object-cover"
-                  loading="lazy"
-                />
-              </div>
-
-              {/* Title & Unit Rate */}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13.5px] font-semibold text-slate-900">
-                  {item.name}
-                </p>
-                <p className="text-xs font-medium text-slate-500 tabular-nums mt-0.5">
-                  {item.categoryName ? `${item.categoryName} · ` : ""}₹{item.price} / {item.unit || "item"}
-                </p>
-              </div>
-
-              {/* Tabular Stepper & Line Total */}
-              <div className="flex items-center gap-2.5 shrink-0">
-                <div className="flex h-[30px] items-center rounded-lg border border-slate-300 bg-white overflow-hidden">
-                  <button
-                    type="button"
-                    aria-label="Decrease quantity"
-                    onClick={() => (item.qty === 1 ? onRemoveItem(item.id) : onStepItem(item.id, -1))}
-                    className="w-7 h-full flex items-center justify-center text-[#0c831f] hover:bg-slate-50 active:scale-90 cursor-pointer"
-                  >
-                    {item.qty === 1 ? (
-                      <Trash2 className="size-3.5 text-red-600 stroke-[2]" />
-                    ) : (
-                      <Minus className="size-3.5 stroke-[2.5]" />
-                    )}
-                  </button>
-                  <span className="min-w-[22px] text-center text-xs font-bold text-slate-900 tabular-nums">
-                    {item.qty}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Increase quantity"
-                    onClick={() => onStepItem(item.id, 1)}
-                    className="w-7 h-full flex items-center justify-center text-[#0c831f] hover:bg-slate-50 active:scale-90 cursor-pointer"
-                  >
-                    <Plus className="size-3.5 stroke-[2.5]" />
-                  </button>
-                </div>
-
-                <span className="text-[13.5px] font-bold text-slate-900 min-w-11 text-right tabular-nums">
-                  ₹{item.price * item.qty}
-                </span>
-              </div>
-            </div>
-          );
-        })}
       </div>
     </section>
   );
