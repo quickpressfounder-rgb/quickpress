@@ -218,32 +218,32 @@ const LOCAL_SERVICES = [
     id: "wash-fold",
     title: "Doorstep Wash & Fold Laundry",
     price: "From ₹49 / kg",
-    turnaround: "24 Hours (Express 4h available)",
-    highlight: "RO-water washed with hypoallergenic eco-detergents, tumble-dried, and neatly folded.",
+    turnaround: "24 Hours Standard Turnaround",
+    highlight: "Processed by vetted local laundromat partners with separate bag tagging, clean wash, and hygienic sealed packaging.",
     tag: "Most Popular",
   },
   {
     id: "steam-iron",
-    title: "Italian High-Pressure Steam Ironing",
+    title: "Crisp Steam Ironing",
     price: "From ₹9 / piece",
     turnaround: "12 - 24 Hours",
-    highlight: "Industrial Italian vacuum-bed dry steam pressing for sharp, wrinkle-free creases with zero fabric scorch.",
+    highlight: "Crisp temperature-controlled steam pressing and hygienic packaging handled by verified local stores.",
     tag: "Daily Essential",
   },
   {
     id: "dry-cleaning",
-    title: "Italian Hydrocarbon Dry Cleaning",
+    title: "Specialty Dry Cleaning",
     price: "From ₹149 / piece",
-    turnaround: "48 Hours Guaranteed",
-    highlight: "100% perchloroethylene-free solvent care for suits, silk sarees, blazers, and wedding lehengas.",
+    turnaround: "48 Hours Standard",
+    highlight: "Gentle specialist solvent dry cleaning and care-tag inspection for suits, silk sarees, blazers, and wedding wear.",
     tag: "Fabric Safe",
   },
   {
     id: "shoe-spa",
-    title: "Sneaker & Footwear Restoration Spa",
+    title: "Sneaker & Footwear Care Spa",
     price: "From ₹199 / pair",
     turnaround: "48 - 72 Hours",
-    highlight: "Multi-stage foam scrub, sole groove disinfection, suede nap revival, and hydrophobic moisture barrier.",
+    highlight: "Hand-detailed foam scrub, sole groove cleaning, suede nap brushing, and hygienic packaging.",
     tag: "Deep Restoration",
   },
   {
@@ -251,7 +251,7 @@ const LOCAL_SERVICES = [
     title: "Double Blanket, Razai & Quilt Care",
     price: "From ₹199 / piece",
     turnaround: "48 Hours",
-    highlight: "Heavy-duty 35kg commercial drum sanitization removes dust mites, allergens, and odors.",
+    highlight: "Separate heavy-capacity machine washing and hygienic sealed packaging by vetted commercial partners.",
     tag: "Seasonal Care",
   },
   {
@@ -259,7 +259,7 @@ const LOCAL_SERVICES = [
     title: "Commercial Institutional Laundry",
     price: "Volume Contract Rates",
     turnaround: "Scheduled Daily Logistics",
-    highlight: "NABH-compliant linen washing and uniform care for hotels, hospitals, gyms, and corporate offices.",
+    highlight: "Separate batch weigh-in tracking, scheduled pickups, and GST tax invoices (SAC 9997) for hotels, hostels, and enterprises.",
     tag: "Enterprise B2B",
   },
 ];
@@ -300,13 +300,13 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
     const locText = isNational ? "across India" : `across ${displayCity}`;
     switch (serviceFocus) {
       case "dry-cleaning":
-        return `Italian hydrocarbon eco dry cleaning for suits, silk sarees, blazers, and wedding wear with 15-minute doorstep pickup and 48-hour delivery ${locText}.`;
+        return `Specialty dry cleaning for suits, silk sarees, blazers, and wedding wear with 15-minute express doorstep pickup and 48-hour turnaround ${locText}.`;
       case "steam-iron":
-        return `Industrial Italian vacuum-bed dry steam pressing for crisp, razor-sharp creases with zero scorch risk. Fast 12 to 24-hour return delivery ${locText}.`;
+        return `Crisp steam ironing & hygienic packaging by vetted local partners, with 15-minute express pickup and 12 to 24-hour delivery ${locText}.`;
       case "shoe-cleaning":
-        return `Professional footwear restoration, sole disinfection, suede nap revival, and water-repellent coating for sneakers, sports shoes, and leather formals ${locText}.`;
+        return `Professional footwear care, gentle hand scrubbing, suede brushing, and hygienic packaging for sneakers and formal shoes ${locText}.`;
       default:
-        return `QuickPress is India's leading on-demand hyper-local laundry and garment care marketplace. 15-minute doorstep collection, hygienic RO water washing, steam iron, and 24-hour delivery ${locText}.`;
+        return `QuickPress connects households with vetted & verified local laundromat partners for 15-minute express pickup, steam ironing, dry cleaning, and 24-hour turnaround ${locText}.`;
     }
   };
 
@@ -327,11 +327,11 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
     },
     {
       q: "Are my expensive silk sarees, suits, and designer wear safe?",
-      a: "Yes, 100%. QuickPress uses Italian hydrocarbon dry cleaning that is completely free of perchloroethylene, protecting natural silk proteins, zari, and delicate embroidery without chemical odors or fabric degradation.",
+      a: "Yes. Orders with silk sarees, suits, and delicate wear are routed to vetted dry cleaning specialists with separate bag tagging, photo verification, and care-tag compliant processing.",
     },
     {
-      q: "Does QuickPress provide commercial B2B contracts for hotels and hospitals?",
-      a: "Yes! QuickPress Enterprise provides high-capacity institutional laundry contracts with dedicated daily logistics, GST billing, and NABH-compliant sanitization protocols across India.",
+      q: "Does QuickPress provide commercial B2B contracts for hotels and institutions?",
+      a: "Yes! QuickPress coordinates bulk commercial laundry through vetted partner facilities with scheduled pickups, dual-scale weigh-ins, and SAC 9997 digital tax invoices.",
     },
   ];
 
@@ -354,13 +354,13 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
             {/* Key Trust Highlights */}
             <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-slate-700">
               <span className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
-                <IconCheck className="size-3.5 text-emerald-600" /> 15-Min Doorstep Pickup
+                <IconCheck className="size-3.5 text-emerald-600" /> 15-Min Express Pickup
               </span>
               <span className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
-                <IconCheck className="size-3.5 text-black" /> 100% RO Water Wash
+                <IconCheck className="size-3.5 text-black" /> Vetted Local Partners
               </span>
               <span className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs font-semibold">
-                <IconCheck className="size-3.5 text-black" /> 4-Digit Security OTP
+                <IconCheck className="size-3.5 text-black" /> OTP Handover &amp; Tagging
               </span>
               <span className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs font-semibold">
                 <IconCheck className="size-3.5 text-black" /> Rated 4.9/5 Across India
@@ -459,9 +459,9 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
               <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-zinc-100 text-black border border-zinc-200 font-black text-lg mb-4">
                 2
               </div>
-              <h3 className="text-base font-black text-slate-950">15-Min Collection & Washing</h3>
+              <h3 className="text-base font-black text-slate-950">15-Min Express Pickup &amp; Processing</h3>
               <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-                Delivery captain collects clothes with OTP verification. Garments undergo RO wash & Italian pressing.
+                OTP-verified captain collects tagged bags fast. Vetted partners wash, steam iron, and pack items cleanly.
               </p>
             </div>
 

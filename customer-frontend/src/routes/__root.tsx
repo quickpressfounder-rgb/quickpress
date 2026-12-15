@@ -146,7 +146,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "QuickPress — Premium Doorstep Laundry & Dry Cleaning" },
       {
         name: "description",
-        content: "QuickPress: India's leading hyper-local laundry marketplace. 15-minute doorstep pickup, Italian eco dry cleaning, steam ironing, and fast delivery.",
+        content: "QuickPress: India's hyper-local laundry marketplace connecting you with vetted laundromat partners for 15-minute express pickup, steam ironing, dry cleaning, and 24h delivery.",
       },
       {
         name: "keywords",

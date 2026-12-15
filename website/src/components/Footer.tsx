@@ -128,7 +128,7 @@ export function Footer({
                   onClick={() => onOpenModal("booking")}
                   className="hover:text-white transition-colors cursor-pointer text-left block"
                 >
-                  Italian Steam Ironing
+                  Crisp Steam Ironing
                 </button>
               </li>
               <li>
@@ -137,7 +137,7 @@ export function Footer({
                   onClick={() => onOpenModal("booking")}
                   className="hover:text-white transition-colors cursor-pointer text-left block"
                 >
-                  Premium Hydrocarbon Dry Clean
+                  Specialty Dry Clean
                 </button>
               </li>
               <li>
@@ -366,7 +366,17 @@ export function Footer({
             By continuing past this page, you agree to our Terms of Service, Cookie Policy, Privacy Policy and Content Policies. All trademarks are properties of their respective owners.
           </p>
           <p>
-            2026 © <strong className="text-zinc-400 font-bold">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong> (CIN: U96010UW2026PTC259787 | GSTIN: 09AABCQ3390H1ZA). All rights reserved.
+            2026 © <strong className="text-zinc-300 font-bold">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong> • CIN: <span className="text-zinc-300 font-mono">U96010UW2026PTC259787</span> • GSTIN: <span className="text-zinc-300 font-mono">09AABCQ3390H1ZA</span>. All rights reserved.
+          </p>
+          <p className="text-zinc-400">
+            Registered Office: C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123 • Support &amp; Grievance Desk:{" "}
+            <a href="mailto:official.quickpress@gmail.com" className="text-zinc-300 underline hover:text-white">
+              official.quickpress@gmail.com
+            </a>{" "}
+            |{" "}
+            <a href="tel:+919258730561" className="text-zinc-300 underline hover:text-white">
+              +91 9258730561
+            </a>
           </p>
         </div>
       </div>

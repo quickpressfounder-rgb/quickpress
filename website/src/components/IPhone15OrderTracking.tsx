@@ -236,7 +236,7 @@ export function IPhone15OrderTracking({
                   </div>
                   <div>
                     <div className="font-bold text-gray-900">10:45 AM • Eco-Washed & Steam Pressed</div>
-                    <div className="text-[9px] text-gray-500">Italian vacuum press finish & fabric inspection.</div>
+                    <div className="text-[9px] text-gray-500">Crisp steam ironing, hygienic packaging &amp; QA check.</div>
                   </div>
                 </div>
 

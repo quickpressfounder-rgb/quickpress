@@ -37,52 +37,52 @@ const AVAILABLE_SERVICES: ServiceInfo[] = [
     id: "wash-fold",
     title: "Doorstep Wash & Fold",
     category: "Daily Garment Care",
-    tagline: "Everyday clothes hygienically washed in RO water, tumble dried and folded.",
-    desc: "Pickup, eco-enzyme washing, low-heat tumble drying, and neat folding in sealed protective bags. Same-day & 24h options available.",
+    tagline: "Everyday garments washed, tumbled dry, and folded with separate bag tagging.",
+    desc: "OTP-verified pickup, detergent washing at vetted local laundromats, low-heat tumble drying, and neat folding in sealed bags. 24-hour turnaround.",
     price: "From ₹49 / kg",
-    turnaround: "24 Hours (Express 4h available)",
+    turnaround: "24 Hours Standard Turnaround",
     features: [
-      "RO-purified water wash with hypoallergenic detergents",
-      "Color sorting & temperature-controlled washing",
-      "Low-heat tumble dry with wrinkle-release cycle",
-      "Crisp square fold & sealed tamper-evident packaging",
-      "Underwear & delicates washed in separate mesh wash bags",
+      "Vetted & verified local laundromat partners",
+      "Color sorting & separate bag tagging (zero-mixup)",
+      "Gentle wash & low-heat tumble dry cycles",
+      "Crisp fold & hygienic sealed packaging",
+      "Live GPS captain tracking & digital tax invoice",
     ],
     accentColor: GREEN,
     bgLight: "#ECFDF5",
   },
   {
     id: "dry-cleaning",
-    title: "Italian Hydrocarbon Dry Cleaning",
+    title: "Specialty Dry Cleaning",
     category: "Delicate & Formal Wear",
-    tagline: "Zero-perchloroethylene eco-dry cleaning for blazers, silks, and formal wear.",
-    desc: "Custom spot treatment, gentle hydrocarbon eco-solvent wash, fabric conditioning, and steam finishing on contoured garment formers.",
+    tagline: "Dedicated specialist dry cleaning for blazers, silk sarees, and formal wear.",
+    desc: "Care-tag inspection, stain pre-treatment, specialist solvent dry cleaning, and steam finishing handled by vetted dry-clean partners.",
     price: "From ₹149 / piece",
-    turnaround: "48 Hours Guaranteed",
+    turnaround: "48 Hours Standard Turnaround",
     features: [
-      "Zero perchloroethylene (100% skin & fabric safe)",
-      "Individual cuff, collar & hem stain pre-treatment",
-      "Italian heated suction table pressing",
-      "Delivered on contoured wooden-style hangers",
-      "Breathable non-woven protective dust garment cover",
+      "Handled by vetted specialist dry-clean partners",
+      "Individual cuff, collar & stain pre-treatment",
+      "Crisp steam finishing without fabric scorch",
+      "Returned on hangers or flat-packed as requested",
+      "Separate bag tagging & breathable garment cover",
     ],
     accentColor: "#059669",
     bgLight: "#ECFDF5",
   },
   {
     id: "steam-iron",
-    title: "High-Pressure Steam Ironing",
+    title: "Crisp Steam Ironing",
     category: "Crease-Free Finish",
-    tagline: "Industrial Italian vacuum-bed steam pressing for crisp, sharp lines.",
-    desc: "High-pressure dry steam eliminates stubborn creases while protecting fabric fibers. Delivered flat-folded or hung.",
+    tagline: "Crisp steam ironing and hygienic packaging delivered to your doorstep.",
+    desc: "Temperature-controlled steam pressing removes stubborn creases cleanly while protecting delicate fabrics. Returned flat-folded or on hangers.",
     price: "From ₹9 / piece",
     turnaround: "12 - 24 Hours",
     features: [
-      "Industrial Italian boiler dry steam (zero moisture scorch)",
-      "Vacuum extraction board for razor-sharp creases",
-      "Delicate button, sequin & embellishment shielding",
+      "Temperature-controlled steam pressing for fabric safety",
+      "Sharp crease finish for office & formal wear",
+      "Delicate button, sequin & embroidery shielding",
       "Choice of hanger or protective fold delivery",
-      "Anti-wrinkle protective transport packaging",
+      "OTP-verified doorstep pickup & return handover",
     ],
     accentColor: "#D97706",
     bgLight: "#FEF3C7",
@@ -91,16 +91,16 @@ const AVAILABLE_SERVICES: ServiceInfo[] = [
     id: "shoe-cleaning",
     title: "Sneaker & Shoe Spa",
     category: "Footwear Restoration",
-    tagline: "Multi-stage sole disinfection, suede nap revival, and protective coating.",
-    desc: "Deep foam scrub for sneakers, canvas, leather shoes, and athletic wear. Insole UV sanitization and hydrophobic moisture-repellent barrier.",
+    tagline: "Detailed sole scrub, suede nap brushing, deodorizing care, and clean packaging.",
+    desc: "Hand-detailed foam scrub for sneakers, canvas, and athletic footwear with insole freshening and hygienic moisture-safe packaging.",
     price: "From ₹199 / pair",
     turnaround: "48 - 72 Hours",
     features: [
       "Hand-scrubbed upper, midsole & sole groove detailing",
-      "Suede nap brushing & nubuck color revivification",
-      "Insole UV sanitization & microbial deodorization",
-      "Hydrophobic water & stain-repellent finish coating",
-      "Custom lace soak, wash & crisp lace-up finishing",
+      "Suede nap brushing & gentle nubuck conditioning",
+      "Insole deodorizing refresh & lace wash",
+      "Moisture-safe protective return packaging",
+      "Live GPS tracking from pickup to return delivery",
     ],
     accentColor: "#7C3AED",
     bgLight: "#F5F3FF",
@@ -109,16 +109,16 @@ const AVAILABLE_SERVICES: ServiceInfo[] = [
     id: "blanket-cleaning",
     title: "Blanket, Quilt & Curtain Care",
     category: "Home & Bulky Fabrics",
-    tagline: "High-capacity commercial sanitization for heavy comforters and drapes.",
-    desc: "Heavy-duty low-friction sanitization removes dust mites, allergens, and odors from quilts, razais, blankets, and window drapes.",
+    tagline: "Full-cycle partner washing and hygienic packaging for quilts, blankets, and drapes.",
+    desc: "High-capacity partner machine washing, thorough rinse & tumble dry, and fresh sealed packaging for blankets, razais, quilts, and curtains.",
     price: "From ₹199 / piece",
     turnaround: "48 Hours",
     features: [
-      "High-capacity 35kg commercial drum washing",
-      "Anti-allergen thermal steam sanitization",
-      "Feather & fiber fill re-fluffing & deodorization",
-      "Vacuum-compressed airtight storage packaging option",
-      "Curtain weight restoration & pleat steam setting",
+      "Handled on heavy-capacity partner washing machines",
+      "Separate single-order batch tagging (no mixing)",
+      "Loft re-fluffing dry cycle & fabric softening",
+      "Hygienic sealed protective storage packaging",
+      "OTP-verified heavy item doorstep pickup & drop-off",
     ],
     accentColor: "#2563EB",
     bgLight: "#EFF6FF",
@@ -171,7 +171,7 @@ const OPERATIONAL_LOCALITIES = [
   {
     name: "Civil Lines, Kasganj",
     places: "7 Partner Laundromats",
-    eta: "Avg. 15 min pickup",
+    eta: "15-Min Express Pickup",
     available: true,
   },
   {
@@ -195,7 +195,7 @@ const OPERATIONAL_LOCALITIES = [
   {
     name: "Nadrai Gate Commercial Hub, Kasganj",
     places: "5 Partner Laundromats",
-    eta: "Avg. 15 min pickup",
+    eta: "15-Min Express Pickup",
     available: true,
   },
   {
@@ -257,8 +257,8 @@ const FAQS = [
     a: "Every bag is sealed in your presence with a unique serialized barcode QR tag. Each garment is scanned into our cloud POS system before washing, tracking it through all 6 inspection stages.",
   },
   {
-    q: "What detergents and fabric care technology are used?",
-    a: "All partner facilities use 100% plant-derived, hypoallergenic botanical detergents and RO-purified soft water to preserve fabric fibers. For dry cleaning, we exclusively use modern hydrocarbon eco-solvents with zero perchloroethylene.",
+    q: "What detergents and fabric care standards are used?",
+    a: "Our vetted local laundromat partners follow clean washing SOPs — separating colors, checking garment care tags, using fabric-safe detergents, and finishing orders with crisp steam ironing and sealed hygienic packaging.",
   },
   {
     q: "Can I customize folding preferences, starch, and hanger delivery?",
@@ -752,23 +752,23 @@ export function HomePage({
           <div className="relative max-w-4xl mx-auto flex items-center justify-center min-h-[500px]">
             {/* Desktop Left Column Floating Badges */}
             <div className="hidden lg:flex flex-col gap-6 absolute left-0 top-1/2 -translate-y-1/2 z-20 w-60 text-left">
-              {/* Badge 1: RO Water Wash */}
+              {/* Badge 1: Vetted Partners */}
               <div
-                onMouseEnter={() => setActiveFeatureHover("ro-water")}
+                onMouseEnter={() => setActiveFeatureHover("vetted-partners")}
                 onMouseLeave={() => setActiveFeatureHover(null)}
-                className={`bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-lg border border-gray-100 flex items-center gap-3.5 hover:scale-115 hover:shadow-2xl transition-all duration-300 cursor-pointer ${activeFeatureHover === "ro-water" ? "ring-2 ring-blue-500 scale-110 shadow-xl" : ""
+                className={`bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-lg border border-gray-100 flex items-center gap-3.5 hover:scale-115 hover:shadow-2xl transition-all duration-300 cursor-pointer ${activeFeatureHover === "vetted-partners" ? "ring-2 ring-blue-500 scale-110 shadow-xl" : ""
                   }`}
               >
                 <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 shadow-2xs">
-                  <span className="text-2xl">💧</span>
+                  <span className="text-2xl">🏪</span>
                 </div>
                 <div>
-                  <span className="text-sm font-black text-gray-900 block">RO Water Wash</span>
-                  <span className="text-[11px] text-gray-400 font-semibold block">0% Hard Minerals</span>
+                  <span className="text-sm font-black text-gray-900 block">Vetted Partners</span>
+                  <span className="text-[11px] text-gray-400 font-semibold block">Verified Local Laundromats</span>
                 </div>
               </div>
 
-              {/* Badge 2: Eco Botanical Mode (Interactive Toggle) */}
+              {/* Badge 2: Eco Care Mode (Interactive Toggle) */}
               <div
                 onMouseEnter={() => setActiveFeatureHover("eco-mode")}
                 onMouseLeave={() => setActiveFeatureHover(null)}
@@ -780,8 +780,8 @@ export function HomePage({
                     <IconShield className="w-6 h-6 text-black" />
                   </div>
                   <div>
-                    <span className="text-sm font-black text-gray-900 block">Eco Mode</span>
-                    <span className="text-[11px] text-gray-400 font-semibold block">100% Plant Safe</span>
+                    <span className="text-sm font-black text-gray-900 block">OTP Handover</span>
+                    <span className="text-[11px] text-gray-400 font-semibold block">Verified Pickup &amp; Drop</span>
                   </div>
                 </div>
                 <div
@@ -808,11 +808,11 @@ export function HomePage({
                 </div>
                 <div>
                   <span className="text-sm font-black text-gray-900 block">Sneaker Spa</span>
-                  <span className="text-[11px] text-gray-400 font-semibold block">Deep Sole Scrub & UV</span>
+                  <span className="text-[11px] text-gray-400 font-semibold block">Deep Sole Scrub</span>
                 </div>
               </div>
 
-              {/* Badge 4: Zero Lost Clothes */}
+              {/* Badge 4: Zero-Mixup Tracking */}
               <div
                 onMouseEnter={() => setActiveFeatureHover("zero-loss")}
                 onMouseLeave={() => setActiveFeatureHover(null)}
@@ -823,8 +823,8 @@ export function HomePage({
                   <span className="text-2xl">🛡️</span>
                 </div>
                 <div>
-                  <span className="text-sm font-black text-gray-900 block">Zero Loss QA</span>
-                  <span className="text-[11px] text-gray-400 font-semibold block">Barcode QR Tagged</span>
+                  <span className="text-sm font-black text-gray-900 block">Zero-Mixup QA</span>
+                  <span className="text-[11px] text-gray-400 font-semibold block">Separate Bag Tagging</span>
                 </div>
               </div>
             </div>
@@ -839,7 +839,7 @@ export function HomePage({
 
             {/* Desktop Right Column Floating Badges */}
             <div className="hidden lg:flex flex-col gap-6 absolute right-0 top-1/2 -translate-y-1/2 z-20 w-60 text-left">
-              {/* Badge 5: Italian Steam Press */}
+              {/* Badge 5: Crisp Steam Ironing */}
               <div
                 onMouseEnter={() => setActiveFeatureHover("steam-press")}
                 onMouseLeave={() => setActiveFeatureHover(null)}
@@ -850,12 +850,12 @@ export function HomePage({
                   <IconIron className="w-6 h-6 text-amber-600" />
                 </div>
                 <div>
-                  <span className="text-sm font-black text-gray-900 block">Steam Press</span>
-                  <span className="text-[11px] text-gray-400 font-semibold block">Italian Vacuum Former</span>
+                  <span className="text-sm font-black text-gray-900 block">Steam Ironing</span>
+                  <span className="text-[11px] text-gray-400 font-semibold block">Hygienic Packaging</span>
                 </div>
               </div>
 
-              {/* Badge 6: Offers & VIP Club */}
+              {/* Badge 6: Digital Tax Invoices */}
               <div
                 onMouseEnter={() => setActiveFeatureHover("offers")}
                 onMouseLeave={() => setActiveFeatureHover(null)}
@@ -863,11 +863,11 @@ export function HomePage({
                   }`}
               >
                 <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 shadow-2xs">
-                  <span className="text-2xl">🏷️</span>
+                  <span className="text-2xl">🧾</span>
                 </div>
                 <div>
-                  <span className="text-sm font-black text-gray-900 block">Offers & Rewards</span>
-                  <span className="text-[11px] text-blue-600 font-bold block">Up to 25% Savings</span>
+                  <span className="text-sm font-black text-gray-900 block">Transparent Bills</span>
+                  <span className="text-[11px] text-blue-600 font-bold block">Digital Tax Invoices</span>
                 </div>
               </div>
 
@@ -882,12 +882,12 @@ export function HomePage({
                   <IconVan className="w-6 h-6 text-black" />
                 </div>
                 <div>
-                  <span className="text-sm font-black text-gray-900 block">Live GPS Telemetry</span>
-                  <span className="text-[11px] text-gray-400 font-semibold block">Sub-12 Min Tracking</span>
+                  <span className="text-sm font-black text-gray-900 block">Live GPS Tracking</span>
+                  <span className="text-[11px] text-gray-400 font-semibold block">Real-Time Captain Map</span>
                 </div>
               </div>
 
-              {/* Badge 8: Express 4-Hour */}
+              {/* Badge 8: 15-Min Express Pickup */}
               <div
                 onMouseEnter={() => setActiveFeatureHover("express")}
                 onMouseLeave={() => setActiveFeatureHover(null)}
@@ -898,8 +898,8 @@ export function HomePage({
                   <IconBolt className="w-6 h-6 text-black" />
                 </div>
                 <div>
-                  <span className="text-sm font-black text-gray-900 block">Express 4-Hour</span>
-                  <span className="text-[11px] text-gray-400 font-semibold block">Same-Day Wardrobe</span>
+                  <span className="text-sm font-black text-gray-900 block">15-Min Express Pickup</span>
+                  <span className="text-[11px] text-gray-400 font-semibold block">24h Standard Turnaround</span>
                 </div>
               </div>
             </div>
@@ -908,14 +908,14 @@ export function HomePage({
           {/* Mobile Feature Badges Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-10 lg:hidden text-left">
             {[
-              { title: "RO Water Wash", sub: "0% Hard Minerals", icon: "💧" },
-              { title: "Eco Mode", sub: "100% Plant Safe", icon: "🌱" },
-              { title: "Italian Steam", sub: "Vacuum-Bed Former", icon: "👔" },
+              { title: "Vetted Partners", sub: "Verified Local Hubs", icon: "🏪" },
+              { title: "OTP Handover", sub: "Pickup & Delivery", icon: "🔒" },
+              { title: "Steam Ironing", sub: "Hygienic Packaging", icon: "👔" },
               { title: "Sneaker Spa", sub: "Deep Sole Scrub", icon: "👟" },
-              { title: "Zero Loss QA", sub: "Barcode QR Tagged", icon: "🛡️" },
-              { title: "Offers & VIP", sub: "Up to 25% Savings", icon: "🏷️" },
-              { title: "Live GPS", sub: "Sub-12 Min Tracking", icon: "🛵" },
-              { title: "Express 4h", sub: "Same-Day Return", icon: "⚡" },
+              { title: "Zero-Mixup QA", sub: "Separate Bag Tags", icon: "🛡️" },
+              { title: "Tax Invoices", sub: "Transparent Pricing", icon: "🧾" },
+              { title: "Live GPS", sub: "Captain Tracking", icon: "🛵" },
+              { title: "15-Min Pickup", sub: "24h Turnaround", icon: "⚡" },
             ].map((f) => (
               <div key={f.title} className="bg-white rounded-2xl p-3 shadow-xs border border-gray-100 flex items-center gap-2.5">
                 <span className="text-lg">{f.icon}</span>

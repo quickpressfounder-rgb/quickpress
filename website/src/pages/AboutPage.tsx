@@ -135,22 +135,22 @@ const MISSION_PILLARS = [
   {
     number: "02",
     title: "Partner Dignity",
-    desc: "Empower traditional dhobis and local laundromats with Italian vacuum steam equipment, predictable volumes, and guaranteed timely payouts.",
-    metric: "25,000+ Partners targeted",
+    desc: "Empower independent neighborhood laundromats with live digital order flow, transparent settlements, and guaranteed scheduled payouts.",
+    metric: "Vetted Local Partners",
     icon: IconHeartHandshake,
   },
   {
     number: "03",
-    title: "Medical-Grade Hygiene",
-    desc: "Set the national benchmark with 80°C anti-bacterial thermal wash, individual QR/barcoding, and an unconditional ₹5,000 garment protection guarantee.",
-    metric: "₹5,000 Care Guarantee",
+    title: "Zero-Mixup Tracking",
+    desc: "Set the trust benchmark with separate bag tagging, photo logging, OTP-verified pickup/delivery handovers, and transparent tax invoices.",
+    metric: "100% OTP & Tagging",
     icon: IconShieldCheck,
   },
   {
     number: "04",
-    title: "Hyper-Local Velocity",
-    desc: "Dispatch captains within 10–12 minutes and return urgent steam-pressed garments within 2 hours through algorithmic micro-clustering.",
-    metric: "10m dispatch • 2h express",
+    title: "15-Min Express Pickup",
+    desc: "Dispatch verified delivery captains fast for 15-minute doorstep pickup, paired with realistic 24-hour standard garment turnaround.",
+    metric: "15m Pickup • 24h Return",
     icon: IconZap,
   },
 ];
@@ -175,7 +175,7 @@ const MILESTONES = [
     year: "2025",
     badge: "Hyper-Local Engine",
     title: "Proprietary 3-App Platform & Partner Hubs",
-    desc: "Architected and coded the unified digital ecosystem connecting Customer, Partner Hub, and Delivery Captain apps. Introduced 80°C anti-bacterial thermal hygiene, 2-hour express steam pressing, and automated GPS dispatching.",
+    desc: "Architected and coded the unified digital marketplace connecting Customer, Partner Hub, and Delivery Captain apps with separate bag tagging, crisp steam ironing, and live GPS captain tracking.",
     icon: IconShieldCheck,
   },
   {
@@ -324,10 +324,10 @@ export function AboutPage({
 
                     <div className="space-y-1">
                       <p className="text-xs font-mono font-bold text-zinc-800 tracking-wider uppercase">
-                        Portrait Frame
+                        Founder &amp; Architect
                       </p>
                       <p className="text-[11px] font-mono text-zinc-500">
-                        Reserved for Founder &amp; CEO
+                        QuickPress Technologies Pvt. Ltd.
                       </p>
                     </div>
                   </div>
@@ -444,12 +444,12 @@ export function AboutPage({
                 <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-black flex items-center justify-center font-bold border border-zinc-200 group-hover:bg-black group-hover:text-white transition-all">
                   <IconCheck className="w-6 h-6 text-black group-hover:text-white transition-colors" />
                 </div>
-                <h3 className="text-lg font-black text-black font-mono">10-Min Captain Doorstep Dispatch</h3>
+                <h3 className="text-lg font-black text-black font-mono">15-Min Express Pickup</h3>
                 <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed font-medium">
-                  Tap once on the QuickPress app. A verified delivery captain reaches your home within 10–12 minutes with a secure, waterproof sealable laundry bag. Zero weekend effort.
+                  Tap once on the QuickPress app. A verified delivery captain reaches your doorstep with live GPS tracking and a tamper-evident laundry bag, paired with standard 24-hour processing turnaround.
                 </p>
                 <div className="text-[11px] font-mono text-zinc-600 font-bold pt-2">
-                  Reclaim your entire weekend for family & rest
+                  Fast doorstep pickup without leaving home
                 </div>
               </div>
 
@@ -457,12 +457,12 @@ export function AboutPage({
                 <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-black flex items-center justify-center font-bold border border-zinc-200 group-hover:bg-black group-hover:text-white transition-all">
                   <IconZap className="w-6 h-6 text-black group-hover:text-white transition-colors" />
                 </div>
-                <h3 className="text-lg font-black text-black font-mono">2-Hour Express Steam Pressing</h3>
+                <h3 className="text-lg font-black text-black font-mono">Crisp Steam Ironing &amp; Care</h3>
                 <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed font-medium">
-                  Got an urgent meeting or evening event? Choose Express Delivery. Italian vacuum steam tables remove wrinkles in seconds without burning delicate fabric, delivered back in 2 hours.
+                  Vetted local laundromat partners press and pack garments hygienically with careful fabric inspection and on-time return delivery slots.
                 </p>
                 <div className="text-[11px] font-mono text-zinc-600 font-bold pt-2">
-                  Crisp, wrinkle-free clothes when you need them most
+                  Crisp, wrinkle-free clothes delivered safely
                 </div>
               </div>
 
@@ -470,9 +470,9 @@ export function AboutPage({
                 <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-black flex items-center justify-center font-bold border border-zinc-200 group-hover:bg-black group-hover:text-white transition-all">
                   <IconShieldCheck className="w-6 h-6 text-black group-hover:text-white transition-colors" />
                 </div>
-                <h3 className="text-lg font-black text-black font-mono">Barcode Tracking & ₹5,000 Guarantee</h3>
+                <h3 className="text-lg font-black text-black font-mono">Separate Bag Tagging &amp; OTP</h3>
                 <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed font-medium">
-                  Every garment is individually barcoded and photographed upon arrival. Processed with 80°C thermal anti-bacterial hygiene, backed by our ₹5,000 QuickPress Garment Care Guarantee.
+                  Every order gets separate bag tagging, photo intake logs, OTP-verified pickup and return handovers, and transparent digital tax invoices per Terms of Service.
                 </p>
                 <div className="text-[11px] font-mono text-zinc-600 font-bold pt-2">
                   100% Peace of mind & digital transparency
@@ -758,7 +758,7 @@ export function AboutPage({
 
               <div>
                 <h3 className="text-2xl font-black text-black">Rishab Baghel</h3>
-                <p className="text-xs font-mono text-zinc-600 font-bold">Rishuuu</p>
+                <p className="text-xs font-mono text-zinc-600 font-bold">Co-Founder &amp; Fleet Operations</p>
               </div>
 
               <p className="text-xs text-zinc-700 leading-relaxed font-sans font-medium">

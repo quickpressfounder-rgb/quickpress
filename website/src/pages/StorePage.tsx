@@ -16,10 +16,10 @@ const STORE_SERVICES = [
     turnaround: "24 Hours",
     tagline: "Everyday clothes, gym wear, bedsheets & towels",
     details: [
-      "RO-purified soft water wash",
-      "Hypoallergenic botanical eco-detergents",
-      "Low-heat tumble dry & neat origami fold",
-      "Sealed moisture-resistant bio-packaging",
+      "Vetted & verified local laundromat processing",
+      "Fabric-safe detergents & color separation",
+      "Clean tumble dry & neat folding",
+      "Separate bag tagging & sealed hygienic packaging",
     ],
     badge: "Most Popular",
   },
@@ -27,41 +27,41 @@ const STORE_SERVICES = [
     id: "steam-press",
     title: "Steam Press & Hanger Care",
     price: "₹25 / piece",
-    turnaround: "Same-Day",
+    turnaround: "24 Hours",
     tagline: "Crisp shirts, trousers, suits & ethnic wear",
     details: [
-      "High-pressure Italian steam vacuum table",
-      "Zero burn & zero fabric shine guarantee",
+      "Temperature-controlled crisp steam ironing",
+      "Fabric-safe pressing without shine or scorch",
       "Cardboard collar support & optional hangers",
-      "Anti-wrinkle breathable dust cover",
+      "Hygienic breathable garment packaging",
     ],
-    badge: "Express Available",
+    badge: "Express Pickup",
   },
   {
     id: "dry-clean",
-    title: "Premium Hydrocarbon Dry Clean",
+    title: "Specialty Dry Clean",
     price: "₹149 / piece",
     turnaround: "48 Hours",
     tagline: "Silk sarees, blazers, sherwanis & designer wear",
     details: [
-      "Zero-perc eco-solvent gentle wash",
-      "Individual ultrasonic spot extraction",
-      "Fabric-safe color preservation treatment",
-      "Sanitized steam finish & archival packaging",
+      "Handled by vetted specialty dry-clean partners",
+      "Individual stain & collar pre-treatment",
+      "Fabric-safe color care & inspection",
+      "Steam finish & protective cover packaging",
     ],
     badge: "Specialist Care",
   },
   {
     id: "shoe-care",
-    title: "Sneaker & Shoe Deep Restoration",
+    title: "Sneaker & Shoe Care",
     price: "₹199 / pair",
     turnaround: "48-72 Hours",
     tagline: "Canvas, leather, suede & sports sneakers",
     details: [
-      "Multi-step manual deep foam scrub",
-      "Midsole unyellowing & lace wash",
-      "Interior UV sterilization & deodorization",
-      "Water-repellent nano-coat finish",
+      "Multi-step manual foam scrub cleaning",
+      "Sole edge detailing & lace wash",
+      "Odor-refresh treatment & lining wipe",
+      "Hygienic protective return packaging",
     ],
     badge: "Handcrafted",
   },
@@ -72,12 +72,12 @@ const STORE_SERVICES = [
     turnaround: "48 Hours",
     tagline: "Heavy comforters, duvets, woolens & drapes",
     details: [
-      "Industrial drum multi-rinse extraction",
-      "80°C anti-mite & allergen thermal hygiene",
-      "Fluff-restoration drying cycle",
-      "Vacuum-compressed space-saving storage bag",
+      "Full-cycle commercial partner wash & rinse",
+      "Separate order batch tagging (zero mix-up)",
+      "Gentle fluff-restoration dry cycle",
+      "Clean sealed protective storage packaging",
     ],
-    badge: "Hygiene Certified",
+    badge: "Seasonal Care",
   },
 ];
 
@@ -179,14 +179,14 @@ export function StorePage({
               <p className="text-[11px] text-zinc-500">Live GPS courier dispatch</p>
             </div>
             <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Washing Standard</p>
-              <p className="text-sm font-black text-zinc-900">80°C Thermal Hygiene</p>
-              <p className="text-[11px] text-zinc-500">Anti-bacterial &amp; sanitised</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Care Standard</p>
+              <p className="text-sm font-black text-zinc-900">Hygienic Wash &amp; Steam</p>
+              <p className="text-[11px] text-zinc-500">Clean partner processing</p>
             </div>
             <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Eco-Solvents</p>
-              <p className="text-sm font-black text-zinc-900">100% Plant Derived</p>
-              <p className="text-[11px] text-zinc-500">Zero perchloroethylene</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Handover</p>
+              <p className="text-sm font-black text-zinc-900">OTP Verified</p>
+              <p className="text-[11px] text-zinc-500">4-digit pickup &amp; drop PIN</p>
             </div>
             <div className="space-y-1">
               <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Guarantee</p>

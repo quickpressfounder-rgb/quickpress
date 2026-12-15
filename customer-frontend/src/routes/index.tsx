@@ -11,7 +11,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "QuickPress is India's leading on-demand laundry and garment care marketplace. 15-minute doorstep pickup, hygienic RO-wash, steam iron, and 24h delivery across India.",
+          "QuickPress connects households with vetted local laundromat partners for 15-minute express doorstep pickup, steam ironing, dry cleaning, and 24h delivery.",
       },
       {
         name: "keywords",
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "QuickPress — Best Laundry & Dry Cleaning (Doorstep Pickup & Delivery)" },
       {
         property: "og:description",
-        content: "Top-rated on-demand laundry and garment care with 15-minute doorstep pickup, live GPS tracking, and 24h delivery. Book online starting at ₹29!",
+        content: "On-demand laundry marketplace with 15-minute express pickup, live GPS captain tracking, and 24h delivery. Book online starting at ₹29!",
       },
       { property: "og:image", content: "https://withquickpress.com/og-image.jpg" },
       { name: "twitter:card", content: "summary_large_image" },

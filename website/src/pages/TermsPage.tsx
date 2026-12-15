@@ -469,10 +469,10 @@ export function TermsPage({
               <section className="space-y-3">
                 <h3 className="text-lg font-black text-gray-950 flex items-center gap-2">
                   <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-black flex items-center justify-center">1</span>
-                  <span>Fabric Care Standards & European Hydrocarbon Protocols</span>
+                  <span>Marketplace Partner Garment Care Standards</span>
                 </h3>
                 <p>
-                  QuickPress and its authorized partner laundromats operate under certified European textile processing protocols. We utilize <strong>purified soft RO water</strong> (TDS &lt; 50 ppm), pH-neutral eco-friendly detergents, and specialized KWL hydrocarbon dry cleaning solvents engineered to preserve delicate textile fibers, woolens, zari embroidery, and natural silks.
+                  QuickPress connects customers with vetted &amp; verified independent laundromat partners. Partner facilities follow care-tag inspection, color separation, fabric-safe detergent washing, crisp steam ironing, and separate sealed bag packaging protocols appropriate to woolens, cottons, zari embroidery, and delicate silks.
                 </p>
               </section>
 
@@ -724,7 +724,7 @@ export function TermsPage({
                     <p><strong>Corporate Identity Number (CIN):</strong> U96010UW2026PTC259787</p>
                     <p><strong>GSTIN:</strong> 09AABCQ3390H1ZA | <strong>PAN:</strong> AABCQ3390H</p>
                     <p><strong>Registered Office:</strong> C/O DHANI RAM, Jail Road Nagla Baini, Kasganj, Kasganj, Etah - 207123, Uttar Pradesh, India</p>
-                    <p><strong>Direct Email:</strong> <a href="mailto:info@withquickpress.com" className="text-black underline font-bold">info@withquickpress.com</a> / <a href="mailto:official.quickpress@gmail.com" className="text-black underline">official.quickpress@gmail.com</a></p>
+                    <p><strong>Direct Email:</strong> <a href="mailto:official.quickpress@gmail.com" className="text-black underline font-bold">official.quickpress@gmail.com</a></p>
                     <p><strong>Official Phone / Helpdesk:</strong> <a href="tel:+919258730561" className="text-black underline font-bold">+91 9258730561</a> (Mon–Sun, 7:00 AM – 10:00 PM IST)</p>
                     <p><strong>Statutory Acknowledgment:</strong> Within 48 Hours with unique CRM Ticket ID</p>
                     <p><strong>Mandatory Disposal Timeline:</strong> Within 30 Days of receipt of complaint</p>

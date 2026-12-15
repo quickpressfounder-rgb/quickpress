@@ -131,7 +131,7 @@ export function InvestorRelationsPage({
           {[
             {
               title: "Zero Store CapEx Model",
-              desc: "Rather than building expensive centralized mega-factories, QuickPress retrofits existing neighborhood dry cleaners with Italian vacuum steam equipment. Store onboarding costs are recouped within months.",
+              desc: "Rather than building expensive centralized mega-factories, QuickPress aggregates vetted neighborhood laundromats onto a unified digital order & logistics OS with minimal CapEx.",
               stat: "90% Lower CapEx",
               statLabel: "vs Centralized Laundry Plants",
             },

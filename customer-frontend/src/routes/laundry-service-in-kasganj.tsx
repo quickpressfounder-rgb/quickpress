@@ -24,7 +24,7 @@ export const Route = createFileRoute("/laundry-service-in-kasganj")({
       {
         name: "description",
         content:
-          "Looking for the best laundry service in Kasganj? QuickPress offers 15-minute doorstep pickup, RO water wash, Italian eco dry cleaning, and 24h delivery. Book now starting at ₹49/kg!",
+          "Looking for trusted laundry service in Kasganj? QuickPress connects you with vetted local laundromat partners for 15-minute express doorstep pickup, steam ironing, dry cleaning, and 24h delivery starting at ₹49/kg!",
       },
       {
         name: "keywords",
@@ -41,7 +41,7 @@ export const Route = createFileRoute("/laundry-service-in-kasganj")({
       },
       {
         property: "og:description",
-        content: "15-minute collection across Kasganj. RO-water wash, Italian dry clean, steam iron, and sneaker spa.",
+        content: "15-minute express pickup across Kasganj. Vetted local partners for wash & fold, crisp steam ironing, dry clean, and sneaker spa.",
       },
       { property: "og:image", content: "https://withquickpress.com/og-image.jpg" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -108,7 +108,7 @@ export const Route = createFileRoute("/laundry-service-in-kasganj")({
               "name": "What are QuickPress laundry rates in Kasganj?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Wash & Fold starts at ₹49/kg, steam iron at ₹9/piece, and Italian dry cleaning at ₹149/piece."
+                "text": "Wash & Fold starts at ₹49/kg, crisp steam ironing at ₹9/piece, and specialty dry cleaning at ₹149/piece."
               }
             }
           ]
@@ -152,7 +152,7 @@ function KasganjLandingScreen() {
     },
     {
       q: "Are my expensive silk sarees and suits safe?",
-      a: "Yes. We use 100% perchloroethylene-free Italian hydrocarbon dry cleaning that protects silk proteins, zari, and delicate embroidery.",
+      a: "Yes. Orders with delicate silk sarees, suits, and embroidery are routed to vetted dry cleaning partners with separate bag tagging and care-tag inspection.",
     },
   ];
 
@@ -183,14 +183,14 @@ function KasganjLandingScreen() {
         <div className="max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-100/70 px-3.5 py-1 text-xs font-bold text-emerald-900 mb-4">
             <MapPin className="size-3 text-emerald-700" />
-            <span>Serving All Kasganj Neighborhoods • 15-Min Doorstep Dispatch</span>
+            <span>Serving All Kasganj Neighborhoods • 15-Min Express Pickup</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-slate-950 leading-tight">
             Best Laundry & Dry Cleaning Service in Kasganj
           </h1>
           <p className="mt-4 text-sm sm:text-base text-slate-600 max-w-xl mx-auto font-medium">
-            15-minute doorstep pickup, hygienic RO-purified water washing, Italian hydrocarbon dry cleaning, and 24-hour fast delivery right to your door.
+            15-minute express doorstep pickup, vetted local laundromat partners, crisp steam ironing, specialty dry cleaning, and 24-hour standard delivery.
           </p>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -214,10 +214,10 @@ function KasganjLandingScreen() {
 
           <div className="mt-8 flex flex-wrap justify-center gap-3 text-xs font-semibold text-slate-700">
             <span className="flex items-center gap-1 bg-white px-2.5 py-1 rounded border border-slate-200">
-              <CheckCircle2 className="size-3.5 text-emerald-600" /> 15-Min Pickup
+              <CheckCircle2 className="size-3.5 text-emerald-600" /> 15-Min Express Pickup
             </span>
             <span className="flex items-center gap-1 bg-white px-2.5 py-1 rounded border border-slate-200">
-              <CheckCircle2 className="size-3.5 text-emerald-600" /> RO Water Wash
+              <CheckCircle2 className="size-3.5 text-emerald-600" /> Vetted Local Partners
             </span>
             <span className="flex items-center gap-1 bg-white px-2.5 py-1 rounded border border-slate-200">
               <CheckCircle2 className="size-3.5 text-emerald-600" /> 4-Digit Security OTP
@@ -264,7 +264,7 @@ function KasganjLandingScreen() {
               <span className="text-xs font-black text-emerald-700">From ₹49/kg</span>
             </div>
             <p className="mt-2 text-xs text-slate-600">
-              RO water wash, hypoallergenic detergents, low-heat tumble dry, and neat folding in sealed bags.
+              Cleaned with fabric-safe detergents by vetted partners, neatly folded in separate sealed bags.
             </p>
           </div>
 
@@ -273,11 +273,11 @@ function KasganjLandingScreen() {
               <Flame className="size-5" />
             </div>
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-950">Italian Steam Ironing</h3>
+              <h3 className="font-bold text-slate-950">Crisp Steam Ironing</h3>
               <span className="text-xs font-black text-emerald-700">From ₹9/pc</span>
             </div>
             <p className="mt-2 text-xs text-slate-600">
-              High-pressure industrial boiler dry steam pressing for sharp, wrinkle-free lines with zero scorch.
+              Temperature-controlled steam pressing for sharp creases and hygienic packaging without scorch.
             </p>
           </div>
 
@@ -286,11 +286,11 @@ function KasganjLandingScreen() {
               <Sparkles className="size-5" />
             </div>
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-950">Italian Dry Cleaning</h3>
+              <h3 className="font-bold text-slate-950">Specialty Dry Cleaning</h3>
               <span className="text-xs font-black text-emerald-700">From ₹149/pc</span>
             </div>
             <p className="mt-2 text-xs text-slate-600">
-              100% perchloroethylene-free solvent care for suits, silk sarees, and designer formal wear.
+              Handled by vetted specialty partners for suits, silk sarees, and designer formal wear.
             </p>
           </div>
 

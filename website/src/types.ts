@@ -36,6 +36,7 @@ export interface B2BPartnerLead {
   creditTerms: string;
   trialRequested: boolean;
   trialDate?: string;
+  isConsultation?: boolean;
   specialNotes?: string;
   status?: string;
   createdAt?: string;

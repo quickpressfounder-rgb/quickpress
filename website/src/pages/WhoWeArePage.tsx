@@ -15,13 +15,13 @@ export function WhoWeArePage({
       id: "partners",
       tag: "For Partner Stores",
       badgeColor: "bg-blue-50 text-blue-800 border-blue-300",
-      title: "Empowering Local Dhobis into High-Growth Hubs",
-      desc: "Equipping neighborhood laundry shops with Italian vacuum steam tables, eco-friendly detergents, and digital merchant apps to triple daily processing throughput.",
+      title: "Empowering Local Laundromats with Digital Demand",
+      desc: "Connecting vetted independent neighborhood laundry shops to local customers via transparent pricing, digital order management, and scheduled payouts.",
       highlights: [
-        "Zero franchise onboarding fees for local entrepreneurs",
-        "Italian vacuum steam tables installed with operational training",
-        "Automated neighborhood order routing from digital customers",
-        "Weekly guaranteed bank payouts with complete ledger transparency",
+        "Zero upfront listing fees for verified local entrepreneurs",
+        "Dedicated Partner App with separate bag tracking & digital settlements",
+        "Automated hyper-local order dispatch from nearby households",
+        "Automated bank payouts with full GST & tax ledger transparency",
       ],
       icon: (
         <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -40,7 +40,7 @@ export function WhoWeArePage({
       desc: "Ensuring dignity of labor, fair per-kilometer earnings, instant bank cashouts, and comprehensive accidental insurance coverage on every hyper-local ride.",
       highlights: [
         "Instant IMPS cashout to any Indian bank account",
-        "Complimentary accidental and medical health insurance",
+        "Active zone support, transparent fare payouts & digital ledger",
         "Predictable short-radius batching (under 3.5 km rides)",
         "Free professional waterproof kit, bags, and digital scale",
       ],
@@ -104,10 +104,10 @@ export function WhoWeArePage({
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {[
-            { metric: "10-12 Mins", label: "Average Doorstep Pickup SLA", sub: "Fastest in Uttar Pradesh" },
-            { metric: "99.8%", label: "On-Time Delivery Rate", sub: "Strict SLA adherence" },
-            { metric: "₹5,000", label: "Zero-Loss Guarantee", sub: "100% Barcode protection" },
-            { metric: "80°C", label: "Medical-Grade Hygiene", sub: "Anti-bacterial thermal care" },
+            { metric: "15-Min", label: "Express Pickup Dispatch", sub: "Followed by 24h turnaround" },
+            { metric: "100%", label: "OTP Handover", sub: "Verified pickup & return" },
+            { metric: "Zero-Mix", label: "Separate Bag Tagging", sub: "Individual order custody" },
+            { metric: "SAC 9997", label: "Digital Tax Invoices", sub: "Full price transparency" },
           ].map((item, idx) => (
             <div
               key={idx}
@@ -240,7 +240,7 @@ export function WhoWeArePage({
               Growing up in Kasganj, Western Uttar Pradesh, our founder Himanshu Pal saw first-hand the daily struggle of ordinary families. Mothers spent precious Sunday mornings scrubbing collar dirt with harsh soaps; local dhobis worked 14-hour days over suffocating charcoal irons; and college students had no dependable way to get clean clothes before crucial interviews.
             </p>
             <p>
-              Rather than building another app for Tier 1 metro elites, QuickPress was founded on a simple principle: <strong>True technological innovation belongs to the grassroots of Bharat.</strong> By combining modern IoT laundry equipment, mobile applications, and hyperlocal algorithmic routing, we prove that world-class software engineering can originate from any corner of India.
+              Rather than building another app for Tier 1 metro elites, QuickPress was founded on a simple principle: <strong>True technological innovation belongs to the grassroots of Bharat.</strong> By combining vetted neighborhood laundry partners, crisp digital workflows, and live GPS captain dispatch, we prove that world-class software engineering can originate from any corner of India.
             </p>
           </div>
 
@@ -277,8 +277,8 @@ export function WhoWeArePage({
               desc: "Double-entry ledger accuracy with zero rounding losses. Fair earnings for riders and transparent pricing for users.",
             },
             {
-              title: "Relentless Garment Science",
-              desc: "RO-water washing, Italian steam vacuum tables, and hydrocarbon dry cleaning that preserve fabric life for years.",
+              title: "Verified Marketplace Care",
+              desc: "Vetted local laundromat partners, separate bag tagging, crisp steam ironing, and hygienic packaging on every doorstep order.",
             },
             {
               title: "Extreme Ownership",

@@ -121,7 +121,7 @@ const DEPARTMENT_CHANNELS: DepartmentChannel[] = [
     categoryTag: "partner",
     categoryLabel: "Partner Stores & Franchise",
     title: "Laundromat Partners & Hubs",
-    desc: "Equip your existing laundry store with Italian vacuum steam tables, connect to our hyper-local dispatch grid, and scale daily customer volume.",
+    desc: "Connect your verified local laundry store to our hyper-local dispatch grid, separate bag tracking app, and digital GST settlement ledger.",
     phone: "+919258730561",
     phoneDisplay: "+91 9258730561",
     whatsapp: "919258730561",
@@ -152,7 +152,7 @@ const FAQS = [
   },
   {
     q: "What if I have delicate garments with special fabric instructions?",
-    a: "You can specify fabric care instructions directly during booking. Our certified laundry and dry cleaning partner hubs inspect care tags individually and process garments with medical-grade 80°C anti-bacterial hygiene and hypoallergenic chemicals.",
+    a: "You can specify fabric care instructions directly during booking. Our vetted local laundromat and dry cleaning partners inspect care tags individually and finish orders with clean washing, crisp steam ironing, and sealed hygienic packaging.",
   },
   {
     q: "How can my local dry cleaning shop register as a partner?",
@@ -723,9 +723,9 @@ export function ContactPage({
                     <IconMapPin className="w-4 h-4 text-black" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-black text-black">Kasganj Central Dispatch Hub</h4>
+                    <h4 className="text-xs font-black text-black">Registered Corporate Office</h4>
                     <p className="text-[11px] text-zinc-600 mt-0.5 leading-relaxed font-medium">
-                      Operating 7:00 AM – 10:00 PM IST daily across active hyper-local delivery zones.
+                      <strong>QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong> (CIN: U96010UW2026PTC259787) • C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123. Daily Operations: 7:00 AM – 10:00 PM IST.
                     </p>
                   </div>
                 </div>

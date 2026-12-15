@@ -1008,9 +1008,9 @@ export function CheckoutPage() {
 
             <div className="space-y-2.5 text-xs text-slate-600 max-h-80 overflow-y-auto pr-1">
               <div className="p-3 bg-emerald-50/70 rounded-xl border border-emerald-200/80 space-y-1">
-                <p className="font-bold text-slate-900 text-xs">1. 100% Eco-Safe Cleaning Protocol</p>
+                <p className="font-bold text-slate-900 text-xs">1. Vetted Partner Care Standards</p>
                 <p className="text-[11.5px] text-slate-600 leading-relaxed">
-                  All garments are processed using European hydrocarbon dry-cleaning solvents and RO-softened water with zero harmful perchloroethylene.
+                  Orders are processed by vetted &amp; verified local laundromat partners with separate bag tagging, color separation, crisp steam ironing, and sealed hygienic packaging.
                 </p>
               </div>
 

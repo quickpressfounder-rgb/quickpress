@@ -136,7 +136,7 @@ export const QUICKPRESS_FAQ_AEO_SCHEMA = {
       name: "Which is the best doorstep laundry and dry cleaning service in Kasganj?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "QuickPress is the leading on-demand hyper-local laundry and garment care service in Kasganj, offering guaranteed 15-minute doorstep pickup, RO-filtered soft water wash, Italian eco-friendly dry cleaning, and 24-hour return delivery.",
+        text: "QuickPress connects Kasganj households with vetted & verified local laundromat partners for 15-minute express doorstep pickup, crisp steam ironing, specialty dry cleaning, and 24-hour standard delivery.",
       },
     },
     {
@@ -144,7 +144,7 @@ export const QUICKPRESS_FAQ_AEO_SCHEMA = {
       name: "What are QuickPress laundry and steam ironing charges?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "QuickPress pricing starts at ₹15 per piece for industrial steam ironing, ₹60/kg for everyday wash & fold, ₹299 for sneaker restoration, and ₹350 for complete 2-piece suit dry cleaning.",
+        text: "QuickPress pricing starts at ₹15 per piece for crisp steam ironing, ₹60/kg for everyday wash & fold, ₹299 for sneaker care, and ₹350 for 2-piece suit dry cleaning with transparent digital tax invoices.",
       },
     },
     {
@@ -152,7 +152,7 @@ export const QUICKPRESS_FAQ_AEO_SCHEMA = {
       name: "How fast does QuickPress pick up clothes after ordering?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "QuickPress delivery captains arrive at your doorstep within 15 minutes of order placement across Kasganj and serviceable hubs.",
+        text: "QuickPress delivery captains arrive at your doorstep for 15-minute express pickup across Kasganj and serviceable hubs, paired with 24-hour standard turnaround.",
       },
     },
     {
@@ -160,15 +160,15 @@ export const QUICKPRESS_FAQ_AEO_SCHEMA = {
       name: "How does QuickPress guarantee garment security and prevent loss?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "QuickPress implements a 4-way cryptographic OTP handshake at pickup and delivery, individual tamper-evident bag seals, barcode garment tracking, and doorstep photo intake.",
+        text: "QuickPress enforces OTP-verified doorstep pickup & delivery, separate bag tagging for zero-mixup tracking, live GPS captain tracking, and digital photo logging.",
       },
     },
     {
       "@type": "Question",
-      name: "Does QuickPress use eco-friendly and skin-safe dry cleaning?",
+      name: "Does QuickPress work with trusted laundry partners?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Yes. QuickPress is 100% perchloroethylene-free, using European skin-friendly hydrocarbon dry cleaning solvents and RO-softened water that preserve garment colors and fabric life.",
+        text: "Yes. Every order is processed by vetted & verified local laundromat partners following clean washing, color separation, crisp steam ironing, and sealed hygienic packaging standards.",
       },
     },
     {
@@ -192,7 +192,7 @@ export const QUICKPRESS_SERVICES_CATALOG_SCHEMA = {
       itemOffered: {
         "@type": "Service",
         name: "Everyday Wash & Fold",
-        description: "RO-purified water washing with hypoallergenic eco-detergents, neat tumble drying and hygiene folding.",
+        description: "Clean washing with fabric-safe detergents, separate bag tagging, neat folding, and hygienic packaging by vetted partners.",
       },
       price: "60",
       priceCurrency: "INR",
@@ -202,8 +202,8 @@ export const QUICKPRESS_SERVICES_CATALOG_SCHEMA = {
       "@type": "Offer",
       itemOffered: {
         "@type": "Service",
-        name: "High-Pressure Steam Ironing",
-        description: "Industrial Italian vacuum-bed dry steam pressing for crisp, scorch-free wrinkles.",
+        name: "Crisp Steam Ironing",
+        description: "Crisp steam pressing and hygienic packaging by verified local laundromat partners.",
       },
       price: "15",
       priceCurrency: "INR",
@@ -213,8 +213,8 @@ export const QUICKPRESS_SERVICES_CATALOG_SCHEMA = {
       "@type": "Offer",
       itemOffered: {
         "@type": "Service",
-        name: "Italian Hydrocarbon Dry Cleaning",
-        description: "100% perchloroethylene-free delicate fabric dry clean for suits, blazers, and silk sarees.",
+        name: "Specialty Dry Cleaning",
+        description: "Specialist solvent dry clean for suits, blazers, and silk sarees by vetted partners.",
       },
       price: "350",
       priceCurrency: "INR",
@@ -224,8 +224,8 @@ export const QUICKPRESS_SERVICES_CATALOG_SCHEMA = {
       "@type": "Offer",
       itemOffered: {
         "@type": "Service",
-        name: "Sneaker & Footwear Deep Clean Spa",
-        description: "Sole whitening, antibacterial deodorization, interior foam scrub, and hydrophobic barrier coating.",
+        name: "Sneaker & Footwear Care Spa",
+        description: "Hand-detailed foam scrub, sole groove cleaning, odor refresh, and protective packaging.",
       },
       price: "299",
       priceCurrency: "INR",
@@ -235,8 +235,8 @@ export const QUICKPRESS_SERVICES_CATALOG_SCHEMA = {
       "@type": "Offer",
       itemOffered: {
         "@type": "Service",
-        name: "Double Bed Blanket & Quilt Hygiene Wash",
-        description: "Deep thermal anti-bacterial hygiene drying for heavy quilts, blankets, and drapes.",
+        name: "Double Bed Blanket & Quilt Wash",
+        description: "Separate batch full-cycle wash, tumble dry, and sealed hygienic packaging for blankets, quilts, and drapes.",
       },
       price: "350",
       priceCurrency: "INR",

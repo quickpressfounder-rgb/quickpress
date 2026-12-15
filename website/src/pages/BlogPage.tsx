@@ -340,7 +340,7 @@ export function BlogPage({
             <div>
               <h2 className="text-lg font-black">Experience QuickPress 24-Hour Laundry</h2>
               <p className="text-xs text-zinc-300 mt-1">
-                Doorstep pickup, hygienic wash, vacuum steam press, and live GPS tracking.
+                OTP-verified doorstep pickup, separate bag tagging, crisp steam ironing, and live GPS captain tracking.
               </p>
             </div>
             <button

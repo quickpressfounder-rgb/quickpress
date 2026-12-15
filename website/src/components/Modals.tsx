@@ -542,7 +542,7 @@ export function ContactModal({
           city: `${city} ${pincode}`.trim(),
           details,
           message: message || details || `Inquiry for ${inquiryType}`,
-          isConsultation: isConsultation || inquiryType === "consultation",
+          isConsultation: isConsultation || String(inquiryType) === "consultation",
         }),
       });
     } catch {

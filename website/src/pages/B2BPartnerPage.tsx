@@ -100,7 +100,7 @@ const IconPrinter = ({ className = "w-4 h-4" }: { className?: string }) => (
 
 const B2B_CATEGORIES = [
   { id: "Hotels & Hospitality", label: "Hotels, Resorts & Guest Houses", desc: "Bedsheets, duvet covers, bath towels, curtains" },
-  { id: "Hospitals & Healthcare", label: "Hospitals, Clinics & Healthcare", desc: "Patient gowns, doctor coats, surgical sanitized linen" },
+  { id: "Hospitals & Healthcare", label: "Clinics & Healthcare Uniforms", desc: "Separate batch washing for aprons, staff uniforms, and general facility linen" },
   { id: "Hostels & Universities", label: "Hostels, PGs & Student Accommodations", desc: "Weekly student laundry bundles, uniform care" },
   { id: "Restaurants & Banquets", label: "Restaurants, Banquets & Caterers", desc: "Tablecloths, cloth napkins, kitchen aprons" },
   { id: "Salons & Spas", label: "Salons, Spas & Wellness Centers", desc: "Bath sheets, face towels, robes, hygiene wash" },
@@ -109,8 +109,8 @@ const B2B_CATEGORIES = [
 
 const CARE_SERVICES = [
   "Commercial Bed Linen & Bath Towels (Flatwork Steam Iron)",
-  "Medical Grade 80°C Thermal Anti-Bacterial Sanitization",
-  "High-Pressure Roller Calendaring Flatwork Press",
+  "Dedicated Hygiene Cycle & Separate Batch Care",
+  "Commercial Steam Pressing & Neat Folding",
   "Executive Staff Uniforms & Dry Cleaning",
   "Banqueting Tablecloths & Stain Removal Treatment",
   "Individual Student Laundry Bags (Hostel / PG)",
