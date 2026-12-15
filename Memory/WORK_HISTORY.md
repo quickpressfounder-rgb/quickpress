@@ -1,5 +1,26 @@
 # QuickPress — Engineering Work History
 
+## Session: December 15, 2026 (Full E2E Wiring Audit & Persistence)
+
+### Complete Backend & Frontend Wiring Across Partner Services, Offers, Reviews, Customers, Notifications, Settings & Outlet Studio (`bee007bb`)
+
+1. **Backend Persistence & Normalization ([partner_repositories.py](backend-python/app/db/partner_repositories.py), [notification_repositories.py](backend-python/app/db/notification_repositories.py), [partner.py](backend-python/app/api/partner.py), [partner.py models](backend-python/app/models/partner.py)):**
+   - **Reviews (`PartnerReviewRepository`, `PartnerReviewResponse`):** Normalized `id` from `_id`, `customerName` from `authorName`, `date` from `createdAt`, resolved `PRT-` / stripped partner ID candidates, included optional `orderId` in `PartnerReviewResponse`, and fixed `add_reply` to match `{_id | id}` + partner ID candidates and return 404 when missing.
+   - **Service Offers (`GET /POST /DELETE /api/partner/offers`):** Extended `/api/partner/offers` to persist and serve service-linked offers (`serviceId`, `type`, `value`, `title`, `validTill`) alongside promo coupon fields (`code`, `discountPercent`, `minOrderAmount`).
+   - **Customers (`PartnerCustomerRepository`):** Sorted partner orders newest-first so `name`, `lastOrderDate`, `lastOrderCode`, and `lastOrderId` reflect the customer's true latest order, filtered unaccepted broadcast orders from other stores, and excluded cancelled/rejected orders from `totalSpent`.
+   - **Notifications & Settings:** Matched both `_id` and `id` in `NotificationRepository.mark_read_for_partner`; preserved nullable override reset fields (`manualOverrideAction`, `pauseMode`, `autoResumeAt`, etc.) in `update_settings` when `manualOverride === false`.
+
+2. **Partner Frontend Context & Screen Wiring:**
+   - **Services, Offers & Uploads (`PartnerServicesContext.tsx`, `ServiceForm.tsx`, `OfferSheet.tsx`, `ServiceDetailsSheet.tsx`, `ManageServicesScreen.tsx`, `EditServiceScreen.tsx`):** Fixed initial `isLoading` state (`PartnerServicesContext`), wired offers load/create/delete to `/api/partner/offers`, wired service photo upload to `POST /api/uploads/partner/service`, added 2-step **Remove service** deletion (`DELETE /api/partner/services/{serviceId}`) on `EditServiceScreen`, and made `ManageServicesScreen` filter dynamically across all active service categories.
+   - **Reviews (`partner-reviews-api.ts`):** Propagated API errors from `POST /api/partner/reviews/{reviewId}/reply` instead of swallowing failures and stored the real server-returned review reply.
+   - **Notifications, Customers, Settings & Outlet (`NotificationsScreen.tsx`, `CustomersScreen.tsx`, `BusinessSettingsScreen.tsx`, `ShopManagementScreen.tsx`):** Added optimistic rollback on mark-read error + smart notification routing (`/services`, `/reviews`, `/help`, `/shop`, `/earnings`, `/orders/$orderId`); validated real phone digits before rendering dial links + linked last order numbers to order details; added rollback + clean server-sync in `BusinessSettingsScreen.patch()`; and avoided sending unchanged sensitive profile keys (`businessName`, `phone`, `email`) from `ShopManagementScreen` so non-sensitive edits don't spawn false Admin approval requests.
+
+3. **Verification:**
+   - Passed `python3 -m py_compile` on all 4 modified Python files.
+   - Passed `cd partner-frontend && npx tsc --noEmit && npm run build` (`✓ 2161 modules transformed`, `✓ built in 2.03s`, exit code `0`).
+
+---
+
 ## Session: December 14, 2026 (Part 188)
 
 ### End-to-End Partner Shop Photo & Cover Banner Sync Across Registration, Outlet Edit & Customer App (`a97f15d1`)
