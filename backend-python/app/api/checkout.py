@@ -112,20 +112,28 @@ async def get_checkout(
 ) -> CheckoutResponse:
     addresses = await address_repository.list(user.id)
     items = await cart_repository.lines(user.id)
-    charges = await cart_repository.charges()
+    raw_subtotal = sum(it.price * it.qty for it in items)
+    partner_id = next((it.partnerId for it in items if it.partnerId), None)
+    charges = await cart_repository.charges(
+        user.id,
+        items_subtotal=raw_subtotal,
+        partner_id=partner_id,
+    )
     coupons = await cart_repository.coupons(user.id)
 
-    # Evaluate live customer membership perks & quota
-    membership_perks = await membership_repository.get_user_membership_perks(user.id)
+    # Evaluate live customer membership perks & quota (Margin-Guard MOV applied silently)
+    membership_perks = await membership_repository.get_user_membership_perks(
+        user.id,
+        cart_subtotal=float(raw_subtotal),
+    )
     is_active_member = bool(membership_perks.get("active"))
     
     member_discount_amount = 0
     if is_active_member:
         if membership_perks.get("free_pickup"):
-            charges = charges.model_copy(update={"pickup": 0, "delivery": 0})
+            charges = charges.model_copy(update={"pickup": 0})
         disc_pct = int(membership_perks.get("discount_percent") or 0)
         if disc_pct > 0:
-            raw_subtotal = sum(it.price * it.qty for it in items)
             member_discount_amount = round(raw_subtotal * (disc_pct / 100.0))
 
     totals = compute_totals(items, charges, couponDiscount + member_discount_amount)
@@ -141,6 +149,8 @@ async def get_checkout(
         plan_name = str(membership_perks.get("plan_name") or "VIP")
         rem_orders = int(membership_perks.get("remaining_orders") or 0)
         tot_orders = int(membership_perks.get("total_orders") or 0)
+        free_del_applied = bool(charges.delivery == 0 and raw_subtotal > 0)
+        eff_free_min = int(membership_perks.get("free_delivery_min") or 0)
         mbs_info = CheckoutMembershipInfo(
             active=True,
             planId=str(membership_perks.get("plan_id") or "gold"),
@@ -149,11 +159,15 @@ async def get_checkout(
             discountPercent=int(membership_perks.get("discount_percent") or 0),
             discountAmount=float(member_discount_amount),
             freePickupApplied=bool(membership_perks.get("free_pickup")),
-            freeDeliveryApplied=bool(membership_perks.get("free_pickup")),
+            freeDeliveryApplied=free_del_applied,
             priorityProcessing=bool(membership_perks.get("priority_processing")),
             remainingOrders=rem_orders,
             totalOrders=tot_orders,
-            message=f"{plan_name} Membership Active: Free Delivery Applied & {membership_perks.get('discount_percent')}% Extra Savings ({rem_orders}/{tot_orders} orders left this month)",
+            message=(
+                f"{plan_name} Membership Active: Free Delivery Applied & {membership_perks.get('discount_percent')}% Extra Savings ({rem_orders}/{tot_orders} orders left this month)"
+                if free_del_applied
+                else f"{plan_name} Membership Active: {membership_perks.get('discount_percent')}% Extra Savings · Free Delivery on orders above ₹{eff_free_min} ({rem_orders}/{tot_orders} orders left this month)"
+            ),
         )
 
     return CheckoutResponse(

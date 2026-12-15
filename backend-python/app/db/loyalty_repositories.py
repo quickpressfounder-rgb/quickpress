@@ -442,6 +442,22 @@ class LoyaltyRepository:
             return None
 
         rate = int(config["pointsPerRupee"])
+        # Silent Backend Margin Guard cap: ensure loyalty reward never erodes ₹50 floor
+        try:
+            from app.services.margin_guard_service import margin_guard_service
+            cap_res = await margin_guard_service.cap_loyalty_reward_points(
+                points=points,
+                points_per_rupee=rate,
+                order=order,
+                trigger_source=trigger_source,
+            )
+            points = int(cap_res["cappedPoints"])
+            if points <= 0:
+                logger.info("Loyalty scratch card capped to 0 points for order %s.", order_code)
+                return None
+        except Exception as mg_err:
+            logger.debug("Margin guard loyalty cap skipped for %s: %s", order_code, mg_err)
+
         worth_rupees = _points_worth_rupees(points, rate)
 
         policy = config["unlockPolicy"]
@@ -729,6 +745,31 @@ class LoyaltyRepository:
             fresh_card = await database.collection(LOYALTY_SCRATCH_CARDS).find_one({"_id": card["_id"]})
             if not fresh_card or fresh_card.get("unlockedForRedemption") or fresh_card.get("status") == "voided":
                 return
+
+            # Re-verify safe margin cap post-delivery for still-unscratched cards
+            if fresh_card.get("status") == "unscratched" and pts > 0:
+                try:
+                    from app.services.margin_guard_service import margin_guard_service
+                    rate = int(config.get("pointsPerRupee") or 10)
+                    cap_res = await margin_guard_service.cap_loyalty_reward_points(
+                        points=pts,
+                        points_per_rupee=rate,
+                        order=order,
+                    )
+                    capped_pts = int(cap_res["cappedPoints"])
+                    if capped_pts < pts:
+                        pts = capped_pts
+                        await database.collection(LOYALTY_SCRATCH_CARDS).update_one(
+                            {"_id": card["_id"]},
+                            {
+                                "$set": {
+                                    "points": pts,
+                                    "worthRupees": _points_worth_rupees(pts, rate),
+                                }
+                            },
+                        )
+                except Exception:
+                    pass
 
             await database.collection(LOYALTY_SCRATCH_CARDS).update_one(
                 {"_id": card["_id"]},

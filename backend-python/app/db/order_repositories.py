@@ -235,6 +235,12 @@ class OrderRepository:
         data["garmentDefects"] = data.get("garment_defects") or data.get("garmentDefects") or []
         data["hasDefectsReported"] = bool(data.get("hasDefectsReported") or data.get("garment_defects") or data.get("garmentDefects"))
 
+        try:
+            from app.services.margin_guard_service import strip_internal_margin_fields
+            strip_internal_margin_fields(data)
+        except Exception:
+            pass
+
         return OrderResponse(
             **{
                 k: v
@@ -565,20 +571,35 @@ class OrderRepository:
         if not items:
             raise ValueError("Your cart is empty — add an item before placing the order")
 
-        charges = await cart_repository.charges()
+        raw_subtotal = sum(it.price * it.qty for it in items)
+        partner_id_hint = payload.partnerId or next((it.partnerId for it in items if it.partnerId), None)
+        pay_mode_hint = (
+            "wallet"
+            if (payload.payment.mode == "wallet" or (payload.payment.label and "wallet" in payload.payment.label.lower()))
+            else (payload.payment.mode or "upi")
+        )
+        charges = await cart_repository.charges(
+            user.id,
+            items_subtotal=raw_subtotal,
+            partner_id=partner_id_hint,
+            payment_mode=pay_mode_hint,
+        )
 
-        # Check customer membership
+        # Check customer membership (silent Margin Guard enforces safe MOV threshold)
         from app.db.membership_repositories import membership_repository
-        membership_perks = await membership_repository.get_user_membership_perks(user.id)
+        membership_perks = await membership_repository.get_user_membership_perks(
+            user.id,
+            cart_subtotal=float(raw_subtotal),
+            payment_mode=pay_mode_hint,
+        )
         is_member = bool(membership_perks.get("active"))
 
         member_discount_amount = 0
         if is_member:
             if membership_perks.get("free_pickup"):
-                charges = charges.model_copy(update={"pickup": 0, "delivery": 0})
+                charges = charges.model_copy(update={"pickup": 0})
             disc_pct = int(membership_perks.get("discount_percent") or 0)
             if disc_pct > 0:
-                raw_subtotal = sum(it.price * it.qty for it in items)
                 member_discount_amount = round(raw_subtotal * (disc_pct / 100.0))
 
         # Strict Server-Side Coupon Verification (Anti-Tampering)
@@ -697,6 +718,7 @@ class OrderRepository:
 
         # Real distance calculation between customer address and partner store
         calc_dist_km = 2.5
+        p_doc = None
         try:
             from app.core.maps import haversine_km
             c_lat = getattr(address, "latitude", None)
@@ -718,6 +740,22 @@ class OrderRepository:
         except Exception:
             calc_dist_km = 2.5
 
+        partner_comm_override = None
+        partner_rating_val = None
+        partner_monthly_orders_val = 0
+        try:
+            from app.services.commission_engine import get_partner_monthly_order_count
+            if isinstance(p_doc, dict):
+                if p_doc.get("commissionRate") is not None:
+                    partner_comm_override = float(p_doc["commissionRate"])
+                elif p_doc.get("commissionPercent") is not None:
+                    partner_comm_override = float(p_doc["commissionPercent"])
+                if p_doc.get("rating") is not None:
+                    partner_rating_val = float(p_doc["rating"])
+            partner_monthly_orders_val = await get_partner_monthly_order_count(partner.id)
+        except Exception:
+            pass
+
         fin_calc = await unified_finance_service.calculate_checkout_price(
             items=[{"price": it.price, "quantity": it.qty, "name": it.name} for it in items],
             distance_km=calc_dist_km,
@@ -727,12 +765,17 @@ class OrderRepository:
             is_member=is_member,
             customer_state=str(getattr(address, "cityLine", None) or getattr(address, "city", None) or "Uttar Pradesh"),
             partner_state="Uttar Pradesh",
+            payment_mode=("wallet" if is_wallet_payment else mode),
+            partner_commission_rate=partner_comm_override,
+            partner_monthly_orders=partner_monthly_orders_val,
+            partner_rating=partner_rating_val,
+            is_b2b=bool(getattr(payload, "isB2B", False)),
+            include_internal_guard=True,
         )
+        mg_snapshot = fin_calc.pop("_marginGuardSnapshot", None)
 
-        customer_del_fee = 0.0 if (is_member and membership_perks.get("free_pickup")) else float(fin_calc["customerDeliveryFee"])
+        customer_del_fee = float(fin_calc["customerDeliveryFee"])
         cust_payable = float(fin_calc["customerPayable"])
-        if is_member and membership_perks.get("free_pickup") and float(fin_calc["customerDeliveryFee"]) > 0:
-            cust_payable = max(0.0, cust_payable - float(fin_calc["customerDeliveryFee"]))
 
         financial_snapshot = {
             "pricingRuleVersionId": str(fin_calc.get("pricingRuleVersionId") or "v2.5.0"),
@@ -816,7 +859,7 @@ class OrderRepository:
                 "isMemberOrder": is_member,
                 "discountPercent": membership_perks.get("discount_percent", 0),
                 "memberDiscountAmount": member_discount_amount,
-                "freeDeliveryApplied": is_member and bool(membership_perks.get("free_pickup")),
+                "freeDeliveryApplied": bool(fin_calc.get("isFreeDelivery")),
                 "priorityProcessing": is_member and bool(membership_perks.get("priority_processing")),
             },
             "totals": OrderTotals(
@@ -924,6 +967,15 @@ class OrderRepository:
                 logger.debug(f"[Automation] Order creation log error: {auto_err}")
 
             try:
+                if mg_snapshot:
+                    from app.services.margin_guard_service import margin_guard_service
+                    await margin_guard_service.persist_order_margin_audit(
+                        document["_id"],
+                        code,
+                        mg_snapshot,
+                        user_id=user.id,
+                        partner_id=partner.id,
+                    )
                 await unified_finance_service.initialize_order_financials(
                     order_id=document["_id"],
                     customer_id=user.id,
@@ -946,6 +998,8 @@ class OrderRepository:
                     },
                     partner_id=partner.id,
                     rider_id=None,
+                    monthly_partner_orders=partner_monthly_orders_val,
+                    margin_guard_snapshot=mg_snapshot,
                 )
 
                 if is_wallet_payment or (mode in ("online", "card", "upi")):

@@ -652,6 +652,13 @@ class UnifiedFinanceService:
         partner_state: str = "Uttar Pradesh",
         customer_city: Optional[str] = None,
         customer_area: Optional[str] = None,
+        payment_mode: str = "upi",
+        partner_commission_rate: Optional[float] = None,
+        partner_monthly_orders: int = 0,
+        partner_rating: Optional[float] = None,
+        is_b2b: bool = False,
+        order_type: str = "retail",
+        include_internal_guard: bool = False,
     ) -> Dict[str, Any]:
         """Calculates exact checkout breakdown conforming to TRD section 4, 5, 6, 11, 12, 13."""
         rules = await self.get_active_rules()
@@ -744,8 +751,11 @@ class UnifiedFinanceService:
         if partner_payout_pct is not None:
             est_comm_rate = max(0.0, (100.0 - float(partner_payout_pct)) / 100.0)
         else:
-            comm_val = comm_cfg.get("platformCommissionPercent") or comm_cfg.get("standardRate") or 15.0
+            comm_val = comm_cfg.get("platformCommissionPercent") or comm_cfg.get("standardRate") or 25.0
             est_comm_rate = float(comm_val) / 100.0 if float(comm_val) > 1.0 else float(comm_val)
+        if partner_commission_rate is not None:
+            r_override = float(partner_commission_rate)
+            est_comm_rate = (r_override / 100.0) if r_override > 1.0 else r_override
         est_platform_commission = round(gross_service_value * est_comm_rate, 2)
         est_platform_inflow = round(est_platform_commission + platform_fee + handling_fee, 2)
 
@@ -804,16 +814,62 @@ class UnifiedFinanceService:
         effective_coupon_discount = min(coupon_discount, gross_service_value)
         total_discount = effective_coupon_discount
 
-        # E. Taxable Value & GST Calculation
-        # Check if GST is globally enabled
+        # D2. Silent Backend-Only Margin Guard (guarantees min ₹50/order contribution margin)
+        from app.services.margin_guard_service import margin_guard_service
+
         gst_enabled = bool(gst_cfg.get("enabled", True))
         pricing_mode = str(gst_cfg.get("pricingMode", "exclusive")).lower()
-
         taxable_laundry = max(0.0, gross_service_value - total_discount)
         laundry_gst_rate = float(gst_cfg.get("laundryGstRate", 0.05)) if gst_enabled else 0.0
         platform_gst_rate = float(gst_cfg.get("platformGstRate", 0.18)) if gst_enabled else 0.0
         delivery_gst_rate = float(gst_cfg.get("deliveryGstRate", 0.18)) if gst_enabled else 0.0
 
+        prelim_laundry_gst = (
+            round(taxable_laundry - (taxable_laundry / (1.0 + laundry_gst_rate)), 2)
+            if (gst_enabled and pricing_mode == "inclusive")
+            else (round(taxable_laundry * laundry_gst_rate, 2) if gst_enabled else 0.0)
+        )
+        pg_rate_cfg = float(rules.get("settlement", {}).get("gatewayFeePercent", 2.0) or 2.0) / 100.0
+        tier_rules_cfg = comm_cfg.get("tiers") if isinstance(comm_cfg.get("tiers"), dict) else None
+        mg_eval = margin_guard_service.evaluate_quote_margin(
+            items_subtotal=gross_service_value,
+            distance_km=distance_km,
+            base_delivery_fee=calculated_delivery_fee,
+            base_platform_fee=platform_fee,
+            base_handling_fee=handling_fee,
+            other_service_fees=convenience_fee + packaging_fee + service_charge + surge_fee + express_fee,
+            discount_amount=total_discount,
+            payment_mode=payment_mode,
+            pg_fee_rate=pg_rate_cfg,
+            partner_commission_rate=partner_commission_rate,
+            partner_monthly_orders=partner_monthly_orders,
+            partner_rating=partner_rating,
+            base_commission_rate=est_comm_rate,
+            tier_rules=tier_rules_cfg,
+            commission_base_amount=taxable_laundry,
+            is_member=is_member,
+            eligible_for_free_delivery=is_eligible_for_free,
+            configured_free_delivery_min=free_thresh,
+            is_b2b=is_b2b,
+            order_type=order_type,
+            rider_express_bonus=rider_express_bonus,
+            city=customer_city,
+            laundry_gst=prelim_laundry_gst,
+            service_gst_rate=delivery_gst_rate,
+            gst_enabled=gst_enabled,
+            gst_inclusive=(pricing_mode == "inclusive"),
+        )
+        customer_delivery_fee = float(mg_eval["customerDeliveryFee"])
+        platform_fee = float(mg_eval["platformFee"])
+        handling_fee = float(mg_eval["handlingFee"])
+        is_free_delivery = bool(mg_eval["isFreeDelivery"])
+        delivery_subsidy = float(mg_eval["deliverySubsidy"])
+        delivery_subsidy_source = (
+            delivery_cfg.get("subsidyFundingSource", "QUICKPRESS_FUNDED") if delivery_subsidy > 0 else None
+        )
+        dynamic_free_mov = float(mg_eval.get("dynamicFreeDeliveryMinOrder", free_thresh))
+
+        # E. Taxable Value & GST Calculation
         service_fees_taxable = (
             customer_delivery_fee
             + platform_fee
@@ -872,14 +928,17 @@ class UnifiedFinanceService:
 
         # F. Settlement Split (Separate Authoritative Calculations)
         comm_cfg = rules.get("commission", {})
-        partner_payout_pct = comm_cfg.get("partnerPayoutPercent")
-        if partner_payout_pct is not None:
-            comm_rate = max(0.0, (100.0 - float(partner_payout_pct)) / 100.0)
+        if partner_commission_rate is not None or partner_monthly_orders > 0 or partner_rating is not None:
+            comm_rate = float(mg_eval["effectiveCommissionRate"])
         else:
-            comm_val = comm_cfg.get("platformCommissionPercent") or comm_cfg.get("standardRate") or 15.0
-            comm_rate = float(comm_val)
-            if comm_rate > 1.0:
-                comm_rate = comm_rate / 100.0
+            partner_payout_pct = comm_cfg.get("partnerPayoutPercent")
+            if partner_payout_pct is not None:
+                comm_rate = max(0.0, (100.0 - float(partner_payout_pct)) / 100.0)
+            else:
+                comm_val = comm_cfg.get("platformCommissionPercent") or comm_cfg.get("standardRate") or 25.0
+                comm_rate = float(comm_val)
+                if comm_rate > 1.0:
+                    comm_rate = comm_rate / 100.0
         platform_commission = round(taxable_laundry * comm_rate, 2)
         tcs_deduction = round(taxable_laundry * float(gst_cfg.get("tcsRate", 0.01)), 2)
         tds_deduction = round(taxable_laundry * float(gst_cfg.get("tdsRate", 0.01)), 2)
@@ -919,10 +978,9 @@ class UnifiedFinanceService:
             "actualDeliveryFee": calculated_delivery_fee,
             "customerDeliveryFee": customer_delivery_fee,
             "isFreeDelivery": is_free_delivery,
+            "freeDeliveryThreshold": dynamic_free_mov,
             "deliverySubsidy": delivery_subsidy,
             "deliverySubsidySource": delivery_subsidy_source,
-            "marginProtectionEnabled": margin_protection_enabled,
-            "targetPlatformProfit": target_platform_profit,
             "platformFee": platform_fee,
             "handlingFee": handling_fee,
             "convenienceFee": convenience_fee,
@@ -974,6 +1032,11 @@ class UnifiedFinanceService:
             "ruleEffectiveFrom": eff_from,
             "snapshotTimestamp": now_iso,
             "isImmutable": True,
+            **(
+                {"_marginGuardSnapshot": mg_eval["marginGuardSnapshot"]}
+                if include_internal_guard
+                else {}
+            ),
         }
 
     # ----------------------------------------------------------------------
@@ -1025,6 +1088,7 @@ class UnifiedFinanceService:
         partner_id: Optional[str] = None,
         rider_id: Optional[str] = None,
         monthly_partner_orders: int = 0,
+        margin_guard_snapshot: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Creates the initial `order_financials` document and writes initial ledger entries."""
         rules = await self.get_active_rules()
@@ -1120,6 +1184,11 @@ class UnifiedFinanceService:
             "paymentStatus": "PAYMENT_PENDING",
             "refundStatus": "NO_REFUND",
             "settlementStatus": "SETTLEMENT_PENDING",
+            **(
+                {"marginGuardSnapshot": margin_guard_snapshot}
+                if margin_guard_snapshot
+                else {}
+            ),
             "createdAt": datetime.now(timezone.utc).isoformat(),
             "updatedAt": datetime.now(timezone.utc).isoformat(),
         }
@@ -1140,7 +1209,14 @@ class UnifiedFinanceService:
             user_id=customer_id,
             partner_id=partner_id,
             reference="Initial Order Created",
-            metadata={"pricing": pricing_data},
+            metadata={
+                "pricing": pricing_data,
+                **(
+                    {"marginGuardSnapshot": margin_guard_snapshot}
+                    if margin_guard_snapshot
+                    else {}
+                ),
+            },
         )
 
         return financial_obj

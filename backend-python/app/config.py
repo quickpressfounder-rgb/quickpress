@@ -144,6 +144,10 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     kyc_vision_provider: str = "auto"  # auto | gemini | openai | tesseract
 
+    # --- Internal Backend-Only Platform Margin Guard ---------------------
+    # Never expose or serialize to Customer, Partner, or Rider responses.
+    min_platform_net_earning_inr: float = 50.0
+
     @property
     def cors_origin_list(self) -> List[str]:
         raw_origins = [

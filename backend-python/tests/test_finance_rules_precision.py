@@ -50,11 +50,11 @@ def test_gst_component_precision():
 
 
 def test_tiered_commission_and_tcs():
-    """Verify tiered commission slabs (18% / 15% / 12%) and Section 194-O TCS (1%)."""
+    """Verify tiered commission slabs (25% / 22% / 20%) and Section 194-O TCS (1%)."""
     comm_rules = DEFAULT_UNIFIED_RULES["commission"]
-    assert comm_rules["standardRate"] == 0.18
-    assert comm_rules["silverRate"] == 0.15
-    assert comm_rules["goldRate"] == 0.12
+    assert comm_rules["standardRate"] == 0.25
+    assert comm_rules["silverRate"] == 0.22
+    assert comm_rules["goldRate"] == 0.20
 
     # Standard Tier on ₹500 laundry order
     laundry_amt = 500.00
@@ -62,8 +62,8 @@ def test_tiered_commission_and_tcs():
     comm_gst = round(std_comm * 0.18, 2)
     tcs_194o = round(laundry_amt * 0.01, 2)
     
-    assert std_comm == 90.00
-    assert comm_gst == 16.20
+    assert std_comm == 125.00
+    assert comm_gst == 22.50
     assert tcs_194o == 5.00
 
 

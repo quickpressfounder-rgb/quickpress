@@ -1,5 +1,27 @@
 # QuickPress — Engineering Work History
 
+## Session: December 15, 2026 (Silent Backend-Only Platform Margin Guard — Min ₹50/Order Net Contribution)
+
+### Silent Platform Margin Guard (`backend-python/` Only — Zero Frontend/Public DTO Exposure)
+
+1. **Core Engine & Config ([margin_guard_service.py](backend-python/app/services/margin_guard_service.py), [config.py](backend-python/app/config.py)):**
+   - Added configurable backend-only constant `MIN_PLATFORM_NET_EARNING_INR = 50.0` (`Settings.min_platform_net_earning_inr`, env `MIN_PLATFORM_NET_EARNING_INR`).
+   - Built `MarginGuardService` with `evaluate_quote_margin`, `persist_order_margin_audit`, `cap_loyalty_reward_points`, `audit_settlement_margin`, `strip_internal_margin_fields`, and B2B order exclusion (`is_b2b_order`).
+   - Internally accounts for estimated 2-ride fleet payouts via `DistanceRateEngine`, ~2% online PG fee (0% for COD/wallet), loyalty reserve, and live Partner tier commission (`commission_engine` / Admin rules), naturally adjusting `deliveryFee`/`handlingFee` without exposing any internal floor or shortfall fields.
+
+2. **4 Integration Points ([unified_finance_service.py](backend-python/app/services/unified_finance_service.py), [cart_repositories.py](backend-python/app/db/cart_repositories.py), [membership_repositories.py](backend-python/app/db/membership_repositories.py), [checkout.py](backend-python/app/api/checkout.py), [order_repositories.py](backend-python/app/db/order_repositories.py), [loyalty_repositories.py](backend-python/app/db/loyalty_repositories.py), [settlement_engine.py](backend-python/app/services/settlement_engine.py), [financial_anomaly_service.py](backend-python/app/services/financial_anomaly_service.py), [privacy.py](backend-python/app/core/privacy.py)):**
+   - **Quote / Checkout / QuickPress Plus Guard:** Replaced unconditional `delivery = 0` overrides so QuickPress Plus waives delivery fee only when `expected_partner_commission - total_direct_cost >= ₹50` (otherwise returns dynamic safe `free_delivery_min` / guarded delivery fee). Removed legacy `marginProtectionEnabled` and `targetPlatformProfit` keys from public `calculate_checkout_price` responses.
+   - **Order Snapshot Isolation:** Persists `marginGuardSnapshot` strictly in internal `order_margin_audits` and internal `order_financials`/ledger metadata; stripped from `OrderResponse`, `to_partner_order`, `sanitize_order_for_partner`, and `sanitize_order_for_rider`.
+   - **Post-Delivery Loyalty Scratch Card Cap:** Caps scratch card reward value (`points / pointsPerRupee`) to `<= max(0.0, actual_realized_margin - ₹50)` both upon issuance and post-delivery unlock (`handle_order_delivered`).
+   - **Post-Settlement Anomaly Audit:** Keeps Partner & Rider settlements 100% intact with zero retroactive deductions, and logs internal `MARGIN_FLOOR_BREACH` alerts to `financial_anomalies` + `FinancialAnomalyService.get_active_anomalies_summary()` whenever real-time surge/reroute causes realized margin < ₹50.
+
+3. **Verification ([test_margin_guard.py](backend-python/tests/test_margin_guard.py)):**
+   - Added full pytest suite covering low-AOV (`₹250`–`₹400`), Gold tier (`12%`), QuickPress Plus MOV guard, loyalty scratch card cap, `MARGIN_FLOOR_BREACH` anomaly, B2B exclusion, and zero-leak DTO assertions.
+   - Executed `venv/bin/python -m pytest tests/test_margin_guard.py tests/test_unified_finance_engine.py tests/test_finance_rules_precision.py tests/test_vip_membership_tiers.py tests/test_loyalty_scratch_flow.py tests/test_rating_payout_commission_engine.py tests/test_order_lifecycle_e2e.py tests/test_partner_real_settlements.py tests/test_b2b_admin_engine.py -v`: **35 passed in 18.27s**.
+   - Passed `python -m py_compile` on all created/modified backend modules (`exit 0`).
+
+---
+
 ## Session: December 15, 2026 (Default 25% Partner Commission & Admin Finance Controls)
 
 ### Platform Default Partner Commission Upgrade (`25%` Standard / `22%` Silver / `20%` Gold) & Live Admin Panel Controls

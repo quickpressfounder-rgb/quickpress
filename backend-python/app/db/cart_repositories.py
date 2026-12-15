@@ -100,23 +100,37 @@ CART_SEED: Dict[str, List[Dict[str, Any]]] = {
 class CartRepository:
     # ------------------------------------------------------------------ config
 
-    async def charges(self, user_id: Optional[str] = None) -> CartChargesResponse:
+    async def charges(
+        self,
+        user_id: Optional[str] = None,
+        *,
+        items_subtotal: Optional[int] = None,
+        distance_km: float = 2.0,
+        partner_id: Optional[str] = None,
+        payment_mode: str = "upi",
+    ) -> CartChargesResponse:
         # 1. Primary: Live Unified Financial Rules (Admin Governed)
-        delivery = 29
+        delivery = 30
         handling = 15
+        platform_fee_val = 5.0
         gst_rate = 0.05
         pickup = 0
         discount = 0
+        free_thresh = 499.0
+        rules: Dict[str, Any] = {}
 
         try:
             from app.services.unified_finance_service import unified_finance_service
             rules = await unified_finance_service.get_active_rules()
             d = rules.get("delivery", {})
             p = rules.get("pricing", {})
+            f = rules.get("fees", {})
             g = rules.get("gst", {})
             delivery = int(round(float(d.get("baseFee", 30.0))))
-            handling = int(round(float(p.get("handlingFee", 15.0))))
+            handling = int(round(float(f.get("handlingFee", p.get("handlingFee", 15.0)))))
+            platform_fee_val = float(f.get("platformFee", p.get("platformFee", 5.0)))
             gst_rate = float(g.get("laundryGstRate", 0.05))
+            free_thresh = float(d.get("freeDeliveryThreshold", 499.0))
         except Exception:
             # Fallback to admin_settings / cart_settings
             admin_doc = await database.collection("admin_settings").find_one({"_id": "platform"})
@@ -136,18 +150,101 @@ class CartRepository:
                 pickup = int(document.get("pickup") or 0)
                 discount = int(document.get("discount") or 0)
 
+        resolved_subtotal = items_subtotal
+        resolved_partner_id = partner_id
+        if resolved_subtotal is None and user_id:
+            try:
+                lines = await self.lines(user_id)
+                resolved_subtotal = sum(it.price * it.qty for it in lines)
+                if not resolved_partner_id and lines:
+                    resolved_partner_id = next((it.partnerId for it in lines if it.partnerId), None)
+            except Exception:
+                resolved_subtotal = 0
+
         # Check active membership perks
+        is_member = False
+        perks: Dict[str, Any] = {}
         if user_id:
             try:
                 from app.db.membership_repositories import membership_repository
-                perks = await membership_repository.get_user_membership_perks(user_id)
-                if perks.get("active"):
-                    if perks.get("free_pickup"):
-                        pickup = 0
-                    if perks.get("free_delivery_min", 0) == 0:
-                        delivery = 0
+                perks = await membership_repository.get_user_membership_perks(
+                    user_id,
+                    cart_subtotal=float(resolved_subtotal) if resolved_subtotal is not None else None,
+                    distance_km=distance_km,
+                    payment_mode=payment_mode,
+                )
+                is_member = bool(perks.get("active"))
+                if is_member and perks.get("free_pickup"):
+                    pickup = 0
             except Exception:
                 pass
+
+        # Apply silent Margin Guard when cart has active items
+        subtotal_val = int(resolved_subtotal or 0)
+        if subtotal_val > 0:
+            try:
+                from app.services.margin_guard_service import margin_guard_service
+                from app.services.commission_engine import get_partner_monthly_order_count
+
+                partner_comm_override = None
+                partner_rating = None
+                partner_monthly_orders = 0
+                if resolved_partner_id:
+                    p_doc = (
+                        await database.find_one("partner_profiles", {"_id": resolved_partner_id})
+                        or await database.find_one("partner_profiles", {"partnerId": resolved_partner_id})
+                        or await database.find_one("partners", {"_id": resolved_partner_id})
+                    )
+                    if isinstance(p_doc, dict):
+                        if p_doc.get("commissionRate") is not None:
+                            partner_comm_override = float(p_doc["commissionRate"])
+                        elif p_doc.get("commissionPercent") is not None:
+                            partner_comm_override = float(p_doc["commissionPercent"])
+                        if p_doc.get("rating") is not None:
+                            partner_rating = float(p_doc["rating"])
+                        partner_monthly_orders = await get_partner_monthly_order_count(resolved_partner_id)
+
+                comm_cfg = rules.get("commission", {}) if isinstance(rules, dict) else {}
+                payout_pct = comm_cfg.get("partnerPayoutPercent")
+                if payout_pct is not None:
+                    base_comm_rate = max(0.0, (100.0 - float(payout_pct)) / 100.0)
+                else:
+                    std_val = float(comm_cfg.get("platformCommissionPercent") or comm_cfg.get("standardRate") or 25.0)
+                    base_comm_rate = std_val / 100.0 if std_val > 1.0 else std_val
+                tier_rules = comm_cfg.get("tiers") if isinstance(comm_cfg.get("tiers"), dict) else None
+                pg_rate = float(rules.get("settlement", {}).get("gatewayFeePercent", 2.0) or 2.0) / 100.0
+
+                member_disc_pct = int(perks.get("discount_percent") or 0) if is_member else 0
+                disc_val = float(discount) + (round(subtotal_val * (member_disc_pct / 100.0)) if member_disc_pct > 0 else 0)
+                eligible_free = (
+                    (is_member and subtotal_val >= int(perks.get("free_delivery_min") or 0))
+                    or (subtotal_val >= free_thresh)
+                )
+                mg_eval = margin_guard_service.evaluate_quote_margin(
+                    items_subtotal=float(subtotal_val),
+                    distance_km=distance_km,
+                    base_delivery_fee=float(delivery),
+                    base_platform_fee=platform_fee_val,
+                    base_handling_fee=float(handling),
+                    discount_amount=disc_val,
+                    payment_mode=payment_mode,
+                    pg_fee_rate=pg_rate,
+                    partner_commission_rate=partner_comm_override,
+                    partner_monthly_orders=partner_monthly_orders,
+                    partner_rating=partner_rating,
+                    base_commission_rate=base_comm_rate,
+                    tier_rules=tier_rules,
+                    is_member=is_member,
+                    eligible_for_free_delivery=eligible_free,
+                    configured_free_delivery_min=free_thresh,
+                )
+                delivery = int(round(mg_eval["customerDeliveryFee"]))
+                handling = int(round(mg_eval["handlingFee"] + mg_eval["platformFee"]))
+            except Exception:
+                if is_member and perks.get("free_delivery_min", 0) == 0:
+                    delivery = 0
+        elif is_member and perks.get("free_delivery_min", 0) == 0:
+            delivery = 0
 
         return CartChargesResponse(
             pickup=pickup,
@@ -303,7 +400,9 @@ class CartRepository:
     async def cart(self, user_id: str, coupon_discount: int = 0) -> CartResponse:
         """GET /api/cart — items + live totals."""
         items = await self.lines(user_id)
-        charges = await self.charges(user_id)
+        items_sub = sum(item.price * item.qty for item in items)
+        pid = next((item.partnerId for item in items if item.partnerId), None)
+        charges = await self.charges(user_id, items_subtotal=items_sub, partner_id=pid)
         return CartResponse(
             items=items,
             store=await self._store(items),
@@ -314,7 +413,9 @@ class CartRepository:
     async def summary(self, user_id: str, coupon_discount: int = 0) -> CartSummaryResponse:
         """GET /api/cart/summary — store, items, coupons, charges and totals."""
         items = await self.lines(user_id)
-        charges = await self.charges(user_id)
+        items_sub = sum(item.price * item.qty for item in items)
+        pid = next((item.partnerId for item in items if item.partnerId), None)
+        charges = await self.charges(user_id, items_subtotal=items_sub, partner_id=pid)
         store = await self._store(items)
         return CartSummaryResponse(
             store=store or _fallback_store(),

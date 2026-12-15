@@ -440,7 +440,16 @@ class MembershipRepository:
                 current_plan_id = "free"
         return MembershipPlansResponse(plans=plans, currentPlanId=current_plan_id)
 
-    async def get_user_membership_perks(self, user_id: str) -> Dict[str, Any]:
+    async def get_user_membership_perks(
+        self,
+        user_id: str,
+        *,
+        cart_subtotal: Optional[float] = None,
+        distance_km: float = 2.0,
+        payment_mode: str = "upi",
+        partner_commission_rate: Optional[float] = None,
+        partner_monthly_orders: int = 0,
+    ) -> Dict[str, Any]:
         """Evaluate active membership perks for cart & checkout."""
         m = await database.collection(MEMBERSHIPS).find_one({"user_id": user_id})
         if not m or m.get("status") != "active":
@@ -486,13 +495,64 @@ class MembershipRepository:
         )
         remaining = max(0, order_limit - used_count) if order_limit > 0 else 999
 
+        discount_pct = int(plan_doc.get("discount_percent") or (15 if plan_id == "gold" else (10 if plan_id == "silver" else 20)))
+        raw_free_min = int(plan_doc.get("free_delivery_min_order") or 0)
+        free_pickup = bool(plan_doc.get("free_pickup", True))
+
+        # Apply silent Margin Guard MOV check so low-AOV QuickPress Plus orders
+        # cannot bypass the backend contribution floor; return only standard MOV fields.
+        effective_free_min = raw_free_min
+        try:
+            from app.services.margin_guard_service import margin_guard_service
+            from app.services.unified_finance_service import unified_finance_service
+
+            rules = await unified_finance_service.get_active_rules()
+            comm_cfg = rules.get("commission", {})
+            d_cfg = rules.get("delivery", {})
+            p_cfg = rules.get("pricing", {})
+            fees_cfg = rules.get("fees", {})
+            payout_pct = comm_cfg.get("partnerPayoutPercent")
+            if payout_pct is not None:
+                base_comm_rate = max(0.0, (100.0 - float(payout_pct)) / 100.0)
+            else:
+                std_val = float(comm_cfg.get("platformCommissionPercent") or comm_cfg.get("standardRate") or 25.0)
+                base_comm_rate = std_val / 100.0 if std_val > 1.0 else std_val
+            pg_rate = float(rules.get("settlement", {}).get("gatewayFeePercent", 2.0) or 2.0) / 100.0
+            tier_rules = comm_cfg.get("tiers") if isinstance(comm_cfg.get("tiers"), dict) else None
+
+            eval_subtotal = float(cart_subtotal) if cart_subtotal is not None else 0.0
+            disc_amt = round(eval_subtotal * (discount_pct / 100.0), 2) if eval_subtotal > 0 else 0.0
+            mg_eval = margin_guard_service.evaluate_quote_margin(
+                items_subtotal=eval_subtotal,
+                distance_km=distance_km,
+                base_delivery_fee=float(d_cfg.get("baseFee", 30.0)),
+                base_platform_fee=float(fees_cfg.get("platformFee", p_cfg.get("platformFee", 5.0))),
+                base_handling_fee=float(fees_cfg.get("handlingFee", p_cfg.get("handlingFee", 15.0))),
+                discount_amount=disc_amt,
+                payment_mode=payment_mode,
+                pg_fee_rate=pg_rate,
+                partner_commission_rate=partner_commission_rate,
+                partner_monthly_orders=partner_monthly_orders,
+                base_commission_rate=base_comm_rate,
+                tier_rules=tier_rules,
+                is_member=True,
+                eligible_for_free_delivery=free_pickup and (cart_subtotal is None or eval_subtotal >= raw_free_min),
+                configured_free_delivery_min=float(raw_free_min),
+            )
+            if cart_subtotal is not None:
+                effective_free_min = raw_free_min if mg_eval["isFreeDelivery"] else int(round(mg_eval["dynamicFreeDeliveryMinOrder"]))
+            else:
+                effective_free_min = int(round(max(float(raw_free_min), float(mg_eval["dynamicFreeDeliveryMinOrder"]))))
+        except Exception:
+            effective_free_min = raw_free_min
+
         return {
             "active": True,
             "plan_id": plan_id,
             "plan_name": plan_doc.get("name") or plan_id.title(),
-            "discount_percent": int(plan_doc.get("discount_percent") or (15 if plan_id == "gold" else (10 if plan_id == "silver" else 20))),
-            "free_pickup": bool(plan_doc.get("free_pickup", True)),
-            "free_delivery_min": int(plan_doc.get("free_delivery_min_order") or 0),
+            "discount_percent": discount_pct,
+            "free_pickup": free_pickup,
+            "free_delivery_min": effective_free_min,
             "priority_processing": bool(plan_doc.get("priority_processing") or plan_id in ("gold", "premium")),
             "remaining_orders": remaining,
             "total_orders": order_limit,

@@ -172,6 +172,25 @@ class FinancialAnomalyService:
                 "action_label": "Review Approvals",
             })
 
+        # 8. Internal Margin Floor Breaches (Silent Margin Guard Ops Review Only)
+        margin_breaches = await database.find_many(
+            "financial_anomalies",
+            {"type": "MARGIN_FLOOR_BREACH", "status": "OPEN"},
+        )
+        if margin_breaches:
+            breach_amt = sum(float(b.get("shortfallInr", 0.0)) for b in margin_breaches)
+            anomalies.append({
+                "id": "ANOM_MARGIN_FLOOR_BREACH",
+                "type": "MARGIN_FLOOR_BREACH",
+                "title": f"{len(margin_breaches)} Order(s) Breached Contribution Margin Floor",
+                "description": f"Real-time 2-ride payout/surge reduced net margin by ₹{breach_amt:.2f} total below floor.",
+                "severity": "WARNING_AMBER",
+                "count": len(margin_breaches),
+                "total_impact_amount": round(breach_amt, 2),
+                "action_url": "/finance/anomalies?type=MARGIN_FLOOR_BREACH",
+                "action_label": "Inspect Orders",
+            })
+
         # Calculate high-level threat score
         critical_count = sum(1 for a in anomalies if a["severity"] == "CRITICAL_RED")
         warning_count = sum(1 for a in anomalies if a["severity"] == "WARNING_AMBER")

@@ -1070,6 +1070,13 @@ class SettlementEngine:
         # 6. Save in order_settlements collection
         await database.collection("order_settlements").insert_one(settlement_doc)
 
+        # 6b. Silent Post-Delivery Margin Floor Audit (never deducts from Partner/Rider/Customer)
+        try:
+            from app.services.margin_guard_service import margin_guard_service
+            await margin_guard_service.audit_settlement_margin(order, settlement_doc)
+        except Exception as mg_audit_err:
+            logger.warning(f"Margin guard post-settlement audit failed for {canonical_id}: {mg_audit_err}")
+
         # 7. Update partner profile wallet & balance
         partner_profile = await database.find_one("partner_profiles", {"_id": partner_id}) or await database.find_one("partner_profiles", {"partnerId": partner_id})
         if partner_profile:

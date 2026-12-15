@@ -80,6 +80,12 @@ def sanitize_order_for_rider(order: Dict[str, Any]) -> Dict[str, Any]:
     if "customer" in order and isinstance(order["customer"], dict):
         order["customer"]["phone"] = masked
         order["customer"]["phoneMasked"] = masked
+
+    try:
+        from app.services.margin_guard_service import strip_internal_margin_fields
+        strip_internal_margin_fields(order)
+    except Exception:
+        pass
         
     return order
 
@@ -152,6 +158,12 @@ def sanitize_order_for_rider(order: Dict[str, Any]) -> Dict[str, Any]:
     if "customer" in order and isinstance(order["customer"], dict):
         order["customer"]["phone"] = masked
         order["customer"]["phoneMasked"] = masked
+
+    try:
+        from app.services.margin_guard_service import strip_internal_margin_fields
+        strip_internal_margin_fields(order)
+    except Exception:
+        pass
         
     return order
 
@@ -191,6 +203,12 @@ def sanitize_order_for_partner(order: Dict[str, Any]) -> Dict[str, Any]:
         order["pickupAddress"] = masked_addr
         order["deliveryAddress"] = masked_addr
         order["isAddressMasked"] = True
+
+    try:
+        from app.services.margin_guard_service import strip_internal_margin_fields
+        strip_internal_margin_fields(order)
+    except Exception:
+        pass
         
     return order
 
