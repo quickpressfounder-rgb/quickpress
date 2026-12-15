@@ -8733,3 +8733,11 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - Created interactive Before vs After redesign preview artifact `partner_reviews_redesign_preview.html` for **Partner Reviews & Ratings (`/reviews`)** matching the unified `#F6F7F9` + `#0055FF` Partner design system.
 - **Verification:**
   - `partner-frontend`: `npx tsc --noEmit && npm run build` exited `0` (`✓ 2162 modules transformed`, `✓ built in 2.18s`).
+
+## 2026-12-15 — Partner Reviews & Ratings (/reviews) Redesign
+
+- **Summary:**
+  - Upgraded [PartnerReviewsScreen.tsx](partner-frontend/src/screens/PartnerReviewsScreen.tsx) to the unified `#F6F7F9` canvas, white `rounded-[20px]`/`rounded-[22px]` cards, and `#0055FF` brand system matching `partner_reviews_redesign_preview.html` (`1e467178`).
+  - Removed header refresh clutter (retaining `PullToRefresh`), added top-accented **Commission Tier & Quality Impact** card (`fetchPartnerCommissionTier`), unified responsive **Store Rating Scorecard** with interactive click-to-filter distribution bars + top sentiment chips, single-row `All / Needs Reply / Replied` + star filter strip with search, and inline **Smart Reply Composer** (`submitPartnerReviewReply` + quick reply templates).
+- **Verification:**
+  - `partner-frontend`: `npx tsc --noEmit && npm run build` exited `0` (`✓ 2162 modules transformed`, `✓ built in 2.72s`).
