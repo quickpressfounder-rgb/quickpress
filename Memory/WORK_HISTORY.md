@@ -1,5 +1,20 @@
 # QuickPress — Engineering Work History
 
+## Session: December 15, 2026 (Partner APK v1.0.13 Release)
+
+### Signed Partner App APK & AAB Release (`v1.0.13`, `versionCode 13`)
+
+1. **Version Bump & Native Android Packaging ([package.json](partner-frontend/package.json), [build.gradle](partner-frontend/android/app/build.gradle)):**
+   - Bumped `partner-frontend/package.json` (`1.0.12 -> 1.0.13`) and `partner-frontend/android/app/build.gradle` (`versionCode 12 -> 13`, `versionName "1.0.13"`).
+   - Built via `python3 build_all_apks.py partner` (`NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build:partner`, `2161` client modules, Nitro SSR `index.html` generation, Capacitor assets sync, `./gradlew clean assembleRelease` & `./gradlew bundleRelease`).
+
+2. **Artifacts, Signature Verification & Deployment:**
+   - **Partner Signed APK:** [QuickPress-Partner.apk](apks/QuickPress-Partner.apk) (`18,591,730` bytes) — `apksigner verify` passed (`v2: true`, `v3: true`, 1 signer); `aapt dump badging` confirmed `package: name='com.quickpress.partner' versionCode='13' versionName='1.0.13' sdkVersion:'24' targetSdkVersion:'36'`.
+   - **Partner Signed AAB:** [QuickPress-Partner.aab](apks/QuickPress-Partner.aab) (`18,104,997` bytes).
+   - **Live CDN Verification:** Uploaded to EC2 (`/var/www/quickpress/website/apks/QuickPress-Partner.apk`) and verified `HTTP/2 200` (`content-length: 18591730`) at `https://withquickpress.com/apks/QuickPress-Partner.apk?v=1013`.
+
+---
+
 ## Session: December 15, 2026 (Full E2E Wiring Audit & Persistence)
 
 ### Complete Backend & Frontend Wiring Across Partner Services, Offers, Reviews, Customers, Notifications, Settings & Outlet Studio (`bee007bb`)
