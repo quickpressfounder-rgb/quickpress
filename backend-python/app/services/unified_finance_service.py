@@ -199,6 +199,7 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "tcsRate": 0.005,             # 0.5% Section 52 GST TCS (Regular GSTIN partners only)
         "tdsRate": 0.001,             # 0.1% Section 194-O Income Tax TDS (valid PAN)
         "tdsNoPanRate": 0.05,         # 5.0% Section 206AA fallback when PAN missing
+        "enableIndividual5LakhExemption": False,  # CA toggle: when True, Individual/HUF w/ PAN gets 0% TDS up to ₹5L FY GMV
         "categoryTaxOverrides": [
             {"id": "tax-ov-dryclean", "category": "Dry Cleaning", "gstRate": 0.18, "sacCode": "999713", "active": False},
         ],
@@ -214,6 +215,10 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
         "goldRate": 0.20,
         "silverThreshold": 100,
         "goldThreshold": 300,
+        "introCommissionEnabled": False,
+        "introCommissionRate": 0.21,
+        "introMaxOrders": 50,
+        "introMaxDays": 60,
         "fixedAmountPerOrder": 0.0,
         "captainCommissionRate": 0.0,
         "riderCommissionRate": 0.0,
@@ -750,7 +755,20 @@ class UnifiedFinanceService:
                 resolved_partner_doc = None
         if isinstance(resolved_partner_doc, dict) and not partner_state:
             partner_state = str(resolved_partner_doc.get("state") or "Uttar Pradesh")
-        p_tax = resolve_partner_tax_profile(resolved_partner_doc)
+        enable_5l_exempt = bool(gst_cfg.get("enableIndividual5LakhExemption", False))
+        fy_cum_gmv: Optional[float] = None
+        if enable_5l_exempt and partner_id and isinstance(resolved_partner_doc, dict):
+            from app.services.marketplace_tax_service import compute_partner_fy_gmv_status
+            try:
+                gmv_stat = await compute_partner_fy_gmv_status(partner_id, resolved_partner_doc)
+                fy_cum_gmv = float(gmv_stat.get("fyGmv") or 0.0)
+            except Exception:
+                fy_cum_gmv = float(resolved_partner_doc.get("fyCumulativeGmv") or 0.0)
+        p_tax = resolve_partner_tax_profile(
+            resolved_partner_doc,
+            fy_cumulative_gmv=fy_cum_gmv,
+            enable_individual_5l_exemption=enable_5l_exempt,
+        )
 
         # A. Items Subtotal
         universal_base = float(pricing_cfg.get("universalBasePrice", 69.0))
@@ -1015,6 +1033,8 @@ class UnifiedFinanceService:
             service_gst_rate=delivery_gst_rate,
             commission_gst_exclusive=comm_gst_exclusive,
             item_gst_rate_override=item_rate_override,
+            fy_cumulative_gmv=fy_cum_gmv,
+            enable_individual_5l_exemption=enable_5l_exempt,
         )
 
         service_fees_taxable = float(option_a["serviceFeesTaxable"])
@@ -1394,24 +1414,37 @@ class UnifiedFinanceService:
             metadata={"paymentId": payment_id, "gateway": gateway, "method": method},
         )
 
-        # Production Double-Entry General Ledger Posting
+        # Production Double-Entry General Ledger Posting (strict ex-GST 4010 vs Commission GST 2040 separation)
         try:
             from app.services.general_ledger_service import general_ledger_service
             is_cod = str(method).upper() == "COD"
             paid_tot = round(float(amount), 2)
             part_pay = round(float(fin.get("partnerSettlementAmount", fin.get("partnerSettlement", 0.0))), 2) if fin else 0.0
             qp_comm = round(float(fin.get("quickpressCommission", 0.0)), 2) if fin else 0.0
+            comm_gst_val = round(float(fin.get("commissionGst", 0.0)), 2) if fin else 0.0
+            tds_val = round(float(fin.get("tdsAmount", 0.0)), 2) if fin else 0.0
+            tcs_val = round(float(fin.get("tcsAmount", 0.0)), 2) if fin else 0.0
             del_fee = round(float(fin.get("customerDeliveryFee", 0.0)), 2) if fin else 0.0
             hnd_fee = round(float(fin.get("handlingFee", 0.0)) + float(fin.get("platformFee", 0.0)), 2) if fin else 0.0
-            gst_val = round(float(fin.get("totalGst", 0.0)), 2) if fin else 0.0
+            has_option_a_tax_split = bool(
+                fin
+                and (
+                    "serviceGst" in fin
+                    or "commissionGst" in fin
+                    or "tdsAmount" in fin
+                    or "tcsAmount" in fin
+                )
+            )
+            gst_val = round(float(fin.get("serviceGst", 0.0)), 2) if has_option_a_tax_split else (round(float(fin.get("totalGst", 0.0)), 2) if fin else 0.0)
             subsidy = round(float(fin.get("deliverySubsidy", 0.0)) + float(fin.get("couponDiscount", 0.0)), 2) if fin else 0.0
 
-            # Mathematical balancing adjustment to avoid penny mismatch
-            target_cr = round(part_pay + qp_comm + del_fee + hnd_fee + gst_val, 2)
+            # Keep Platform Commission (4010) and GST Output Liability (2040) untouched by rounding drift; absorb residual discount/subsidy gap in 5030
+            target_cr = round(part_pay + qp_comm + del_fee + hnd_fee + gst_val + comm_gst_val + tds_val + tcs_val, 2)
             target_dr = round(paid_tot + subsidy, 2)
             if abs(target_dr - target_cr) > 0.001:
-                diff = round(target_dr - target_cr, 2)
-                qp_comm = round(max(0.0, qp_comm + diff), 2)
+                diff = round(target_cr - target_dr, 2)
+                if diff > 0:
+                    subsidy = round(subsidy + diff, 2)
 
             if is_cod:
                 rider_id = str(fin.get("riderId") or "pending_rider") if fin else "pending_rider"
@@ -1426,6 +1459,9 @@ class UnifiedFinanceService:
                     delivery_fee=del_fee,
                     handling_fee=hnd_fee,
                     gst_tax=gst_val,
+                    commission_gst_tax=comm_gst_val,
+                    tds_194o_tax=tds_val,
+                    tcs_52_tax=tcs_val,
                     created_by="payment_received_handler",
                 )
             else:
@@ -1439,6 +1475,9 @@ class UnifiedFinanceService:
                     delivery_fee=del_fee,
                     handling_fee=hnd_fee,
                     gst_tax=gst_val,
+                    commission_gst_tax=comm_gst_val,
+                    tds_194o_tax=tds_val,
+                    tcs_52_tax=tcs_val,
                     platform_discount_subsidy=subsidy,
                     payment_reference=f"{gateway}:{payment_id}",
                     created_by="payment_received_handler",
@@ -1535,10 +1574,13 @@ class UnifiedFinanceService:
         refund_type: str = "ORIGINAL_PAYMENT_REFUND",
         admin_id: str = "SYSTEM",
         processed_by: Optional[str] = None,
+        refund_attribution: Optional[str] = None,
         **kwargs: Any,
     ) -> Dict[str, Any]:
-        """Processes full/partial refund, reverses commission & taxes, and writes to ledger."""
+        """Processes full/partial refund, enforces 2-bucket attribution, reverses commission & taxes on partner_fault, and writes to ledger."""
         actor = processed_by or admin_id or "SYSTEM"
+        raw_attr = str(refund_attribution or kwargs.get("refundAttribution") or "partner_fault").strip().lower()
+        attr_norm = raw_attr if raw_attr in ("partner_fault", "platform_goodwill") else "partner_fault"
         fin = await database.find_one("order_financials", {"_id": order_id})
         if not fin:
             raise ValueError(f"Order financials not found for {order_id}")
@@ -1563,6 +1605,7 @@ class UnifiedFinanceService:
                 "$set": {
                     "refundAmount": new_total_refund,
                     "refundStatus": refund_status,
+                    "refundAttribution": attr_norm,
                     "lastRefundReason": reason,
                     "lastRefundAt": now_iso,
                     "updatedAt": now_iso,
@@ -1584,6 +1627,7 @@ class UnifiedFinanceService:
                     "$set": {
                         "refundAmount": new_total_refund,
                         "refundStatus": refund_status,
+                        "refundAttribution": attr_norm,
                         "lastRefundReason": reason,
                         "lastRefundAt": now_iso,
                         "updatedAt": now_iso,
@@ -1598,9 +1642,9 @@ class UnifiedFinanceService:
             amount=refund_amount,
             is_credit=False,
             user_id=fin.get("customerId"),
-            reference=f"Refund: {reason} ({refund_type})",
+            reference=f"Refund: {reason} ({refund_type} | {attr_norm})",
             created_by=actor,
-            metadata={"reason": reason, "refundType": refund_type},
+            metadata={"reason": reason, "refundType": refund_type, "refundAttribution": attr_norm},
         )
 
         # Auto-issue Sec 34 Credit Note (only if tax invoice was issued / order completed)
@@ -1612,6 +1656,7 @@ class UnifiedFinanceService:
                 order_id=order_id,
                 refund_amount=refund_amount,
                 reason=reason,
+                refund_attribution=attr_norm,
                 created_by=actor,
             )
         except Exception as cn_err:
@@ -1623,6 +1668,7 @@ class UnifiedFinanceService:
             "refundAmount": refund_amount,
             "totalRefunded": new_total_refund,
             "refundStatus": refund_status,
+            "refundAttribution": attr_norm,
             "creditNote": credit_note,
             "ledgerEntry": ledger_entry,
         }

@@ -333,9 +333,21 @@ class SettlementEngine:
         else:
             from app.services.unified_finance_service import unified_finance_service
             fin_rules = await unified_finance_service.get_active_rules()
-        from app.services.marketplace_tax_service import resolve_partner_tax_profile
+        from app.services.marketplace_tax_service import compute_partner_fy_gmv_status, resolve_partner_tax_profile
 
-        p_tax = resolve_partner_tax_profile(profile)
+        enable_5l_exempt = bool(fin_rules.get("gst", {}).get("enableIndividual5LakhExemption", False))
+        fy_cum_gmv = 0.0
+        if enable_5l_exempt:
+            try:
+                gmv_stat = await compute_partner_fy_gmv_status(partner_id, profile, preloaded_orders=orders)
+                fy_cum_gmv = float(gmv_stat.get("fyGmv") or 0.0)
+            except Exception:
+                fy_cum_gmv = float(profile.get("fyCumulativeGmv") or 0.0)
+        p_tax = resolve_partner_tax_profile(
+            profile,
+            fy_cumulative_gmv=fy_cum_gmv,
+            enable_individual_5l_exemption=enable_5l_exempt,
+        )
         has_explicit_partner_tax = bool(
             profile.get("gstRegistrationType")
             or profile.get("is_gst_registered") is not None
@@ -1021,12 +1033,20 @@ class SettlementEngine:
         )
 
         # 2. Financial Snapshot or Unified Option A Calculator (same helper for snapshot & fallback paths)
-        from app.services.marketplace_tax_service import compute_option_a_tax_and_settlement
+        from app.services.marketplace_tax_service import compute_option_a_tax_and_settlement, compute_partner_fy_gmv_status
         from app.services.unified_finance_service import unified_finance_service
 
         fin_rules = await unified_finance_service.get_active_rules()
         comm_cfg = fin_rules.get("commission", {})
         gst_cfg = fin_rules.get("gst", {})
+        enable_5l_exempt = bool(gst_cfg.get("enableIndividual5LakhExemption", False))
+        fy_cum_gmv = None
+        if enable_5l_exempt and partner_profile:
+            try:
+                gmv_stat = await compute_partner_fy_gmv_status(partner_id, partner_profile)
+                fy_cum_gmv = float(gmv_stat.get("fyGmv") or 0.0)
+            except Exception:
+                fy_cum_gmv = float((partner_profile or {}).get("fyCumulativeGmv") or 0.0)
 
         snap = order.get("financialSnapshot") or {}
         items_subtotal = float(snap.get("itemsSubtotal") or (order.get("totals") or {}).get("itemsTotal") or order.get("subtotal") or order.get("total") or 149.0)
@@ -1052,6 +1072,8 @@ class SettlementEngine:
             partner_state=str((partner_profile or {}).get("state") or "Uttar Pradesh"),
             partner_express_bonus=float(order.get("partnerExpressBonus") or snap.get("partnerExpressBonus") or 0.0),
             commission_gst_rate=float(gst_cfg.get("commissionGstRate", 0.18)),
+            fy_cumulative_gmv=fy_cum_gmv,
+            enable_individual_5l_exemption=enable_5l_exempt,
         )
 
         platform_commission = float(

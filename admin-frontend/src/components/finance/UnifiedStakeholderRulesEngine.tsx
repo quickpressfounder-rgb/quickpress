@@ -58,6 +58,7 @@ import {
 } from "@/shared/ui/dialog";
 import { toast } from "sonner";
 import { fetchCities, type CityIntelligence } from "@/api/cities";
+import { getPodOptOutRates } from "@/api/finance-api";
 
 interface UnifiedStakeholderRulesEngineProps {
   editableRules: any;
@@ -103,6 +104,13 @@ export function UnifiedStakeholderRulesEngine({
   const citiesQuery = useQuery<CityIntelligence[]>({
     queryKey: ["admin", "cities", "list"],
     queryFn: fetchCities,
+    staleTime: 60000,
+  });
+
+  // Query: Pod Captain Opt-Out Rate Alerts (>= 15%)
+  const podOptOutQuery = useQuery({
+    queryKey: ["admin", "finance", "pod-opt-out-rates"],
+    queryFn: () => getPodOptOutRates(15.0),
     staleTime: 60000,
   });
 
@@ -1138,11 +1146,11 @@ export function UnifiedStakeholderRulesEngine({
                     <Input
                       type="number"
                       step="0.1"
-                      disabled
-                      value="1.0"
-                      className="bg-zinc-100 border-zinc-300 font-bold text-xs"
+                      value={editableRules?.gst?.tdsPercent ?? "0.1"}
+                      onChange={(e) => updateField("gst.tdsPercent", e.target.value)}
+                      className="bg-white border-zinc-300 font-bold text-xs"
                     />
-                    <p className="text-[10px] text-zinc-500">Statutory IT deduction on e-commerce operators.</p>
+                    <p className="text-[10px] text-zinc-500">0.1% with valid PAN · 5% Sec 206AA without PAN.</p>
                   </div>
 
                   <div className="space-y-1.5 bg-zinc-50/80 p-3.5 rounded-2xl border border-zinc-200">
@@ -1167,6 +1175,54 @@ export function UnifiedStakeholderRulesEngine({
                       className="bg-white border-zinc-300 font-bold text-xs shadow-2xs"
                     />
                     <p className="text-[10px] text-zinc-500">One-time kit &amp; verification charge.</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                  <div className="space-y-1.5 bg-amber-50/60 p-3.5 rounded-2xl border border-amber-200">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-xs font-bold text-amber-950">Individual/HUF ₹5L Exemption</Label>
+                      <Switch
+                        checked={Boolean(editableRules?.gst?.enableIndividual5LakhExemption)}
+                        onCheckedChange={(v) => updateField("gst.enableIndividual5LakhExemption", v)}
+                      />
+                    </div>
+                    <p className="text-[10px] text-amber-900">
+                      When ON (after CA sign-off), 0% TDS up to ₹5L FY GMV for Individual/HUF; auto-switches to 0.1% above ₹5L.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-indigo-50/60 p-3.5 rounded-2xl border border-indigo-200">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-xs font-bold text-indigo-950">Kasganj Intro Rate ({editableRules?.commission?.introCommissionPercent ?? "21"}%)</Label>
+                      <Switch
+                        checked={Boolean(editableRules?.commission?.introCommissionEnabled)}
+                        onCheckedChange={(v) => updateField("commission.introCommissionEnabled", v)}
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="number"
+                        min="10"
+                        max="35"
+                        step="0.5"
+                        value={editableRules?.commission?.introCommissionPercent ?? "21"}
+                        onChange={(e) => updateField("commission.introCommissionPercent", e.target.value)}
+                        className="h-7 w-16 bg-white text-xs font-bold"
+                        aria-label="Intro commission rate percent"
+                      />
+                      <span className="text-[10px] text-zinc-600">% for first</span>
+                      <Input
+                        type="number"
+                        min="1"
+                        max="500"
+                        value={editableRules?.commission?.introMaxOrders ?? "50"}
+                        onChange={(e) => updateField("commission.introMaxOrders", e.target.value)}
+                        className="h-7 w-16 bg-white text-xs font-bold"
+                        aria-label="Intro commission max orders"
+                      />
+                      <span className="text-[10px] text-zinc-600">orders</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1396,8 +1452,36 @@ export function UnifiedStakeholderRulesEngine({
                         }}
                         className="bg-white border-zinc-300 font-black text-xs shadow-2xs"
                       />
-                      <p className="text-[10px] text-zinc-500">Captain 2 gets {100 - Number(editableRules?.riderPayout?.optOutPickupSharePercent ?? 40)}%.</p>
+                      <p className="text-[10px] text-zinc-500">Captain 2 gets max({100 - Number(editableRules?.riderPayout?.optOutPickupSharePercent ?? 40)}%, ₹30).</p>
                     </div>
+                  </div>
+
+                  {/* Live Pod Captain Opt-Out Rate Monitor (Alert >= 15%) */}
+                  <div className="mt-3 rounded-2xl border border-zinc-200 bg-zinc-50 p-3.5">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="text-xs font-extrabold text-zinc-900 flex items-center gap-1.5">
+                        <AlertTriangle className="size-3.5 text-amber-600" />
+                        Pod-Wise Captain Opt-Out Rate Monitor (&gt;= 15% Fixed-Slot Trigger)
+                      </span>
+                      <Badge className={`text-[10px] font-bold ${(podOptOutQuery.data?.alertsCount ?? 0) > 0 ? "bg-rose-100 text-rose-800 border-rose-300" : "bg-emerald-100 text-emerald-800 border-emerald-300"}`}>
+                        {(podOptOutQuery.data?.alertsCount ?? 0) > 0 ? `${podOptOutQuery.data?.alertsCount} Pod Alert(s)` : "All Pods Healthy"}
+                      </Badge>
+                    </div>
+                    {(podOptOutQuery.data?.pods?.length ?? 0) === 0 ? (
+                      <p className="text-[11px] text-zinc-500">No pod trip volume recorded yet.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {podOptOutQuery.data?.pods.slice(0, 6).map((p) => (
+                          <div key={`${p.city}-${p.podId}`} className={`rounded-xl border px-3 py-2 text-[11px] ${p.alertTriggered ? "bg-rose-50 border-rose-300 text-rose-900" : "bg-white border-zinc-200 text-zinc-800"}`}>
+                            <div className="flex items-center justify-between font-bold">
+                              <span>{p.podId} ({p.city})</span>
+                              <span>{p.captainOptOutRatePct}% ({p.optOutCount}/{p.totalOrders})</span>
+                            </div>
+                            <p className="text-[10px] opacity-80 mt-0.5">{p.recommendedAction}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 

@@ -161,6 +161,7 @@ class PartnerProfileResponse(BaseModel):
     onTimeRate: float = 98.5
     tier: Literal["Bronze", "Silver", "Platinum", "Gold"] = "Silver"
     isVerified: bool = False
+    entityType: Optional[str] = "individual_huf"
     gstRegistrationType: Optional[str] = "unregistered"
     is_gst_registered: Optional[bool] = False
     status: str = "pending"
@@ -229,6 +230,7 @@ class PartnerProfileUpdate(BaseModel):
     city: Optional[str] = None
     description: Optional[str] = None
     category: Optional[str] = None
+    entityType: Optional[str] = None
     gstRegistrationType: Optional[str] = None
     gstin: Optional[str] = None
     address: Optional[str] = None
@@ -427,6 +429,7 @@ class OnboardingPayload(BaseModel):
     email: Optional[str] = None
     isEmailVerified: Optional[bool] = False
     category: BusinessCategory = "laundry"
+    entityType: Optional[str] = "individual_huf"
     gstRegistrationType: Optional[str] = "unregistered"
     gstin: Optional[str] = ""
     address: str = ""

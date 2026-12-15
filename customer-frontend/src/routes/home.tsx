@@ -798,6 +798,11 @@ function HomeScreen() {
                               </span>
                               <ArrowRight className="ml-auto size-4 text-muted-foreground" />
                             </div>
+                            {partner.gstRegistrationType === "regular" ? (
+                              <span className="mt-2 inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                Prices excl. 18% GST
+                              </span>
+                            ) : null}
                           </div>
                         </button>
                       );

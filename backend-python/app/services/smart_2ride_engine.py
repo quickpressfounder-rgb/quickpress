@@ -1198,7 +1198,22 @@ class Smart2RideEngine:
 
                 eligible.append((rider, dist))
 
-        eligible.sort(key=lambda item: item[1])
+        now_dt = datetime.now(timezone.utc)
+
+        def _score_candidate(item: tuple[Dict[str, Any], float]) -> float:
+            r_doc, d_km = item
+            boost_until = str(r_doc.get("returnPriorityBoostUntil") or "")
+            if boost_until:
+                try:
+                    dt_b = datetime.fromisoformat(boost_until.replace("Z", "+00:00"))
+                    if dt_b > now_dt:
+                        # Priority perk for Captain-1 who accepted return delivery <= 10 min
+                        return max(0.0, d_km - 1.5)
+                except Exception:
+                    pass
+            return d_km
+
+        eligible.sort(key=_score_candidate)
 
         if preferred_rider_id:
             preferred_idx = next(
@@ -1584,6 +1599,37 @@ class Smart2RideEngine:
 
             existing_order = await lifecycle.find_order(order_id) or {}
             orig_r_id = rider_id if ride.get("rideType") == "pickup" else (existing_order.get("originalRiderId") or existing_order.get("assignedRiderId") or rider_id)
+
+            # Red Flag 4 Perk: Captain-1 accepting return delivery within 10 min of dispatch earns priority boost (+ optional safe ₹5 bonus)
+            on_time_return_bonus = 0.0
+            if ride.get("rideType") == "delivery" and str(orig_r_id) == str(rider_id):
+                dispatched_at_str = str(ride.get("createdAt") or "")
+                within_10m = False
+                if dispatched_at_str:
+                    try:
+                        disp_dt = datetime.fromisoformat(dispatched_at_str.replace("Z", "+00:00"))
+                        if (datetime.now(timezone.utc) - disp_dt).total_seconds() <= 600:
+                            within_10m = True
+                    except Exception:
+                        within_10m = False
+                if within_10m:
+                    boost_until_iso = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+                    await database.collection(RIDERS_COLLECTION).update_many(
+                        {"$or": [{"_id": {"$in": candidate_ids}}, {"riderId": {"$in": candidate_ids}}]},
+                        {"$set": {"returnPriorityBoostUntil": boost_until_iso, "updatedAt": now}},
+                    )
+                    try:
+                        from app.services.margin_guard_service import margin_guard_service
+
+                        econ = await margin_guard_service._resolve_actual_order_economics(existing_order)
+                        if econ.get("hasRealEconomics") and float(econ.get("actualRealizedMargin") or 0.0) >= 55.0:
+                            on_time_return_bonus = 5.0
+                            await database.collection(RIDES_COLLECTION).update_one(
+                                {"_id": ride_id},
+                                {"$set": {"onTimeReturnBonus": 5.0, "onTimeReturnAccepted": True}},
+                            )
+                    except Exception:
+                        pass
 
             await database.collection(ORDERS_COLLECTION).update_one(
                 {"_id": order_id},
@@ -3352,6 +3398,81 @@ class Smart2RideEngine:
             "orderId": canonical_id,
             "transferredTo": new_rider_id,
             "message": "Handover verified. You now have custody of this order.",
+        }
+
+    async def compute_pod_opt_out_rates(self, threshold_pct: float = 15.0) -> Dict[str, Any]:
+        """Aggregate pod-wise Captain-1 return opt-out rates and raise fixed-slot alerts when >= 15%."""
+        orders = await database.find_many(ORDERS_COLLECTION, {}) or []
+        pods: Dict[str, Dict[str, Any]] = {}
+
+        for o in orders:
+            st = str(o.get("status") or "").lower()
+            if st in ("cancelled", "rejected", "draft"):
+                continue
+            has_pickup_or_delivery = bool(
+                o.get("riderId")
+                or o.get("assignedRiderId")
+                or o.get("originalRiderId")
+                or o.get("reassignment")
+                or st in ("ready_for_delivery", "out_for_delivery", "handover_rider_assigned", "delivered", "completed")
+            )
+            if not has_pickup_or_delivery:
+                continue
+
+            addr = o.get("address") or {}
+            pod_name = str(
+                o.get("podId")
+                or o.get("zone")
+                or addr.get("area")
+                or addr.get("pincode")
+                or addr.get("city")
+                or (o.get("partner") or {}).get("city")
+                or "Kasganj Core Pod"
+            ).strip()
+            city_name = str(addr.get("city") or (o.get("partner") or {}).get("city") or "Kasganj").strip()
+            key = f"{city_name}::{pod_name}"
+            bucket = pods.setdefault(
+                key,
+                {
+                    "podId": pod_name,
+                    "city": city_name,
+                    "totalOrders": 0,
+                    "optOutCount": 0,
+                    "onTimeReturnCount": 0,
+                },
+            )
+            bucket["totalOrders"] += 1
+            if o.get("reassignment") or st == "handover_rider_assigned":
+                bucket["optOutCount"] += 1
+
+        rows: List[Dict[str, Any]] = []
+        alerts: List[Dict[str, Any]] = []
+        for _, item in pods.items():
+            tot = max(1, item["totalOrders"])
+            rate_pct = round((item["optOutCount"] / tot) * 100.0, 2)
+            exceeded = rate_pct >= float(threshold_pct)
+            row = {
+                **item,
+                "captainOptOutRatePct": rate_pct,
+                "thresholdPct": float(threshold_pct),
+                "alertTriggered": exceeded,
+                "recommendedAction": (
+                    "High opt-out (>= 15%): Enable fixed Morning/Evening return delivery slots for this pod."
+                    if exceeded
+                    else "Healthy single-captain return retention."
+                ),
+            }
+            rows.append(row)
+            if exceeded:
+                alerts.append(row)
+
+        rows.sort(key=lambda r: r["captainOptOutRatePct"], reverse=True)
+        return {
+            "ok": True,
+            "thresholdPct": float(threshold_pct),
+            "pods": rows,
+            "alertsCount": len(alerts),
+            "alerts": alerts,
         }
 
 

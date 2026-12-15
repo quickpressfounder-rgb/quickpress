@@ -725,6 +725,7 @@ export function BusinessRegistrationScreen() {
   const [businessType, setBusinessType] = useState<string>("Laundry");
   const [experience, setExperience] = useState<string>("1 - 3 years");
   const [gstRegistrationType, setGstRegistrationType] = useState<"unregistered" | "regular" | "composition">("unregistered");
+  const [entityType, setEntityType] = useState<"individual_huf" | "company_llp_firm">("individual_huf");
   const [gstin, setGstin] = useState("");
   const [verifyingGst, setVerifyingGst] = useState(false);
   const [gstVerified, setGstVerified] = useState(false);
@@ -1870,6 +1871,12 @@ export function BusinessRegistrationScreen() {
       missing.push("Cancelled Cheque or Passbook Photo");
     }
 
+    const finalCleanPan = panNumber.trim().toUpperCase();
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(finalCleanPan)) {
+      errors["panNumber"] = "Valid 10-character PAN is mandatory for onboarding";
+      missing.push("Valid 10-Character Business/Owner PAN");
+    }
+
     if (missing.length > 0) {
       setFieldErrors(errors);
       setMissingSummary(missing);
@@ -1896,6 +1903,7 @@ export function BusinessRegistrationScreen() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         category: (BUSINESS_TYPES.find((b) => b.id === businessType)?.category || "laundry") as BusinessCategory,
+        entityType,
         gstRegistrationType,
         ...(cleanGstin ? { gstin: cleanGstin } : {}),
         address: shopAddress.trim(),
@@ -2974,6 +2982,19 @@ export function BusinessRegistrationScreen() {
                   </select>
                 </div>
                 <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-bold text-neutral-700">Entity Type (Sec 194-O)</label>
+                    <span className="text-[10px] text-neutral-400">TDS Compliance</span>
+                  </div>
+                  <select
+                    value={entityType}
+                    onChange={(e) => setEntityType(e.target.value as "individual_huf" | "company_llp_firm")}
+                    className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white mb-2"
+                  >
+                    <option value="individual_huf">Individual / HUF (Proprietorship)</option>
+                    <option value="company_llp_firm">Company / LLP / Partnership Firm</option>
+                  </select>
+
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-bold text-neutral-700">GST Registration Status</label>
                     <span className="text-[10px] text-neutral-400">Option A Tax Compliance</span>

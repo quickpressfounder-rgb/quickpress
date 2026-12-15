@@ -693,9 +693,13 @@ class InvoiceRepository:
         order_id: str,
         refund_amount: float,
         reason: str = "Post-delivery refund / adjustment",
+        refund_attribution: str = "partner_fault",
         created_by: str = "system",
     ) -> Optional[Dict[str, Any]]:
         """Issue a Section 34 CGST Act Credit Note on post-invoice cancellation or partial refund."""
+        attr = str(refund_attribution or "partner_fault").strip().lower()
+        if attr not in ("partner_fault", "platform_goodwill"):
+            attr = "partner_fault"
         order = await self._resolve_order(order_id)
         if not order:
             return None
@@ -744,14 +748,25 @@ class InvoiceRepository:
         orig_tcs = float(stl.get("tcsDeduction") or fin.get("tcsAmount") or snap.get("tcsDeduction") or 0.0)
         orig_partner_net = float(stl.get("partnerNetEarning") or fin.get("partnerSettlement") or snap.get("partnerAmount") or 0.0)
 
-        rev_laundry_gst = round(orig_laundry_gst * ratio, 2)
-        rev_service_gst = round(orig_service_gst * ratio, 2)
-        rev_total_gst = round(rev_laundry_gst + rev_service_gst, 2)
-        rev_comm = round(orig_comm * ratio, 2)
-        rev_comm_gst = round(orig_comm_gst * ratio, 2)
-        rev_tds = round(orig_tds * ratio, 2)
-        rev_tcs = round(orig_tcs * ratio, 2)
-        rev_partner_net = round(orig_partner_net * ratio, 2)
+        if attr == "platform_goodwill":
+            # QuickPress goodwill / late delivery credit: Partner payout & Partner taxes remain 100% protected!
+            rev_laundry_gst = 0.0
+            rev_service_gst = round(orig_service_gst * ratio, 2)
+            rev_total_gst = rev_service_gst
+            rev_comm = 0.0
+            rev_comm_gst = 0.0
+            rev_tds = 0.0
+            rev_tcs = 0.0
+            rev_partner_net = 0.0
+        else:
+            rev_laundry_gst = round(orig_laundry_gst * ratio, 2)
+            rev_service_gst = round(orig_service_gst * ratio, 2)
+            rev_total_gst = round(rev_laundry_gst + rev_service_gst, 2)
+            rev_comm = round(orig_comm * ratio, 2)
+            rev_comm_gst = round(orig_comm_gst * ratio, 2)
+            rev_tds = round(orig_tds * ratio, 2)
+            rev_tcs = round(orig_tcs * ratio, 2)
+            rev_partner_net = round(orig_partner_net * ratio, 2)
 
         existing_cns = existing_inv.get("creditNotes") or []
         seq = len(existing_cns) + 1
@@ -769,6 +784,8 @@ class InvoiceRepository:
             "partnerId": str(existing_inv.get("partner_id") or ""),
             "customerId": str(existing_inv.get("customer_id") or ""),
             "sacCode": "9997",
+            "refundAttribution": attr,
+            "partnerPayoutProtected": attr == "platform_goodwill",
             "refundAmount": ref_amt,
             "proportionalRatio": ratio,
             "reversedLaundryGst": rev_laundry_gst,
@@ -785,10 +802,11 @@ class InvoiceRepository:
         }
         await database.collection("credit_notes").update_one({"_id": cn_id}, {"$set": cn_doc}, upsert=True)
 
-        # Update settlement record proportionally if settled
-        if stl:
+        # Update settlement record proportionally ONLY if fault lies with partner
+        if stl and attr != "platform_goodwill":
             new_stl_partner = max(0.0, round(float(stl.get("partnerNetEarning") or 0.0) - rev_partner_net, 2))
             new_stl_comm = max(0.0, round(float(stl.get("platformCommission") or 0.0) - rev_comm, 2))
+            new_stl_comm_gst = max(0.0, round(float(stl.get("commissionGst") or 0.0) - rev_comm_gst, 2))
             new_stl_tds = max(0.0, round(float(stl.get("tdsDeduction") or 0.0) - rev_tds, 2))
             new_stl_tcs = max(0.0, round(float(stl.get("tcsDeduction") or 0.0) - rev_tcs, 2))
             await database.collection("order_settlements").update_one(
@@ -797,10 +815,25 @@ class InvoiceRepository:
                     "$set": {
                         "partnerNetEarning": new_stl_partner,
                         "platformCommission": new_stl_comm,
+                        "commissionGst": new_stl_comm_gst,
                         "tdsDeduction": new_stl_tds,
                         "tcsDeduction": new_stl_tcs,
                         "creditNoteId": cn_id,
                         "creditNoteNumber": cn_number,
+                        "refundAttribution": attr,
+                        "updatedAt": now,
+                    }
+                },
+            )
+        elif stl:
+            await database.collection("order_settlements").update_one(
+                {"orderId": order_key},
+                {
+                    "$set": {
+                        "creditNoteId": cn_id,
+                        "creditNoteNumber": cn_number,
+                        "refundAttribution": attr,
+                        "partnerPayoutProtected": True,
                         "updatedAt": now,
                     }
                 },
@@ -818,9 +851,11 @@ class InvoiceRepository:
                 refund_total=ref_amt,
                 gst_reversal=rev_total_gst,
                 commission_reversal=rev_comm,
+                commission_gst_reversal=rev_comm_gst,
                 partner_payable_reversal=rev_partner_net,
                 tds_reversal=rev_tds,
                 tcs_reversal=rev_tcs,
+                refund_attribution=attr,
                 created_by=created_by,
             )
         except Exception as gl_err:

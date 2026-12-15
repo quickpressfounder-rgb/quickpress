@@ -112,6 +112,13 @@ export const PartnerCard = memo(function PartnerCard({ partner, onOpen }: Props)
             Min order <span className="font-bold text-foreground">₹{partner.minOrderValue}</span>
           </span>
         </div>
+        {partner.gstRegistrationType === "regular" ? (
+          <div className="mt-2">
+            <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+              Prices excl. 18% GST
+            </span>
+          </div>
+        ) : null}
       </div>
     </button>
   );

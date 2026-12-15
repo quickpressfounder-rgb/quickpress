@@ -548,6 +548,7 @@ class CatalogRepository:
                 joinedDaysAgo=int(p.get("joinedDaysAgo") or 30),
                 pickupMinutes=pickup,
                 tagline=p.get("tagline", "Professional Laundry & Dry Cleaning"),
+                gstRegistrationType=str(p.get("gstRegistrationType") or ("regular" if p.get("gstin") else "unregistered")).lower(),
             )
             cards.append(card)
 
@@ -841,6 +842,7 @@ class CatalogRepository:
             minPrice=min((s.basePrice for s in services), default=49),
             minOrderValue=int(doc.get("minOrderValue") or 0),
             servicesCount=len(services),
+            gstRegistrationType=str(doc.get("gstRegistrationType") or ("regular" if doc.get("gstin") else "unregistered")).lower(),
         )
 
         features = [

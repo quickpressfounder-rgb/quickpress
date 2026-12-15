@@ -523,6 +523,7 @@ function PartnersPage() {
   const [kycStatusVal, setKycStatusVal] = useState("Verified");
   const [kycReasonVal, setKycReasonVal] = useState("");
   const [taxRegTypeVal, setTaxRegTypeVal] = useState("unregistered");
+  const [taxEntityTypeVal, setTaxEntityTypeVal] = useState("individual_huf");
   const [taxGstinVal, setTaxGstinVal] = useState("");
   const [taxPanVal, setTaxPanVal] = useState("");
 
@@ -653,6 +654,7 @@ function PartnersPage() {
       id,
       status,
       reason,
+      entityType,
       gstRegistrationType,
       gstin,
       pan,
@@ -660,11 +662,13 @@ function PartnersPage() {
       id: string;
       status: string;
       reason?: string;
+      entityType?: string;
       gstRegistrationType?: string;
       gstin?: string;
       pan?: string;
     }) => {
       await updatePartner(id, {
+        ...(entityType ? { entityType } : {}),
         ...(gstRegistrationType ? { gstRegistrationType } : {}),
         ...(gstin !== undefined ? { gstin } : {}),
         ...(pan !== undefined ? { pan } : {}),
@@ -1534,6 +1538,7 @@ function PartnersPage() {
                           size="sm"
                           variant="outline"
                           onClick={() => {
+                            setTaxEntityTypeVal(String((profile.kyc as any)?.entityType || (selectedPartner as any)?.entityType || "individual_huf"));
                             setTaxRegTypeVal(String((profile.kyc as any)?.gstRegistrationType || (selectedPartner as any)?.gstRegistrationType || "unregistered"));
                             setTaxGstinVal(String(profile.kyc?.gstin || (selectedPartner as any)?.gstin || ""));
                             setTaxPanVal(String(profile.kyc?.pan || (selectedPartner as any)?.pan || ""));
@@ -3882,6 +3887,18 @@ function PartnersPage() {
               </Select>
             </div>
             <div>
+              <label className="font-bold text-zinc-800">Entity Type (Sec 194-O TDS)</label>
+              <Select value={taxEntityTypeVal} onValueChange={setTaxEntityTypeVal}>
+                <SelectTrigger className="mt-1 bg-zinc-50 border-zinc-200">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="individual_huf">Individual / HUF (₹5L Sec 194-O exemption eligible)</SelectItem>
+                  <SelectItem value="company_llp_firm">Company / LLP / Firm (0.1% TDS from ₹1)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
               <label className="font-bold text-zinc-800">GST Registration Type (Option A)</label>
               <Select value={taxRegTypeVal} onValueChange={setTaxRegTypeVal}>
                 <SelectTrigger className="mt-1 bg-zinc-50 border-zinc-200">
@@ -3937,6 +3954,7 @@ function PartnersPage() {
                   id: selectedId,
                   status: kycStatusVal,
                   reason: kycReasonVal,
+                  entityType: taxEntityTypeVal,
                   gstRegistrationType: taxRegTypeVal,
                   gstin: taxGstinVal.trim(),
                   pan: taxPanVal.trim(),

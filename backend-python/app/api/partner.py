@@ -1157,6 +1157,7 @@ async def get_partner_verification_status(
             "phone": prof.get("phone") or prof.get("mobile") or (u_doc.get("phone") if u_doc else "") or "",
             "email": prof.get("email") or (u_doc.get("email") if u_doc else "") or "",
             "shopAddress": prof.get("address") or "",
+            "entityType": prof.get("entityType") or "individual_huf",
             "gstRegistrationType": prof.get("gstRegistrationType") or ("regular" if prof.get("gstin") else "unregistered"),
             "is_gst_registered": bool(prof.get("is_gst_registered") or prof.get("isGstRegistered") or prof.get("gstin")),
             "gstin": prof.get("gstin") or "",
@@ -2867,8 +2868,17 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
 
     await _assert_partner_phone_available(clean_phone, user.id)
 
-    # 4. Option A GST Registration Type, GSTIN & PAN validation
-    from app.services.marketplace_tax_service import is_valid_gstin, is_valid_pan, resolve_partner_tax_profile
+    # 4. Option A Entity Type, GST Registration Type, GSTIN & Mandatory PAN validation
+    from app.services.marketplace_tax_service import (
+        VALID_ENTITY_TYPES,
+        is_valid_gstin,
+        is_valid_pan,
+        resolve_partner_tax_profile,
+    )
+
+    clean_entity_type = str(getattr(payload, "entityType", None) or "individual_huf").strip().lower()
+    if clean_entity_type not in VALID_ENTITY_TYPES:
+        clean_entity_type = "individual_huf"
 
     clean_reg_type = str(getattr(payload, "gstRegistrationType", None) or ("regular" if payload.gstin else "unregistered")).strip().lower()
     if clean_reg_type not in ("unregistered", "regular", "composition"):
@@ -2880,9 +2890,14 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
                 status_code=400,
                 detail="A valid 15-character GSTIN is required for Regular or Composition GST registration.",
             )
-    if clean_pan and not is_valid_pan(clean_pan):
-        raise HTTPException(status_code=400, detail="PAN must be a valid 10-character alphanumeric PAN (e.g., ABCDE1234F).")
-    p_tax_resolved = resolve_partner_tax_profile({"gstRegistrationType": clean_reg_type, "gstin": clean_gstin, "pan": clean_pan})
+    if not clean_pan or not is_valid_pan(clean_pan):
+        raise HTTPException(
+            status_code=400,
+            detail="A valid 10-character Business/Owner PAN is mandatory for onboarding (avoids 5% Sec 206AA TDS).",
+        )
+    p_tax_resolved = resolve_partner_tax_profile(
+        {"entityType": clean_entity_type, "gstRegistrationType": clean_reg_type, "gstin": clean_gstin, "pan": clean_pan}
+    )
 
     if clean_gstin and len(clean_gstin) == 15:
         existing_gstin = await database.find_one("partner_profiles", {"gstin": clean_gstin, **conflict_filter})
@@ -2952,6 +2967,7 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         "isEmailVerified": True,
         "isPhoneVerified": True,
         "category": payload.category,
+        "entityType": p_tax_resolved["entityType"],
         "gstRegistrationType": p_tax_resolved["gstRegistrationType"],
         "is_gst_registered": p_tax_resolved["isGstRegistered"],
         "isGstRegistered": p_tax_resolved["isGstRegistered"],
@@ -3854,11 +3870,16 @@ async def submit_kyc_change_request(payload: dict, partner_id: str = Depends(_pa
         "businessName", "ownerName", "phone", "email",
         "pan", "panCard", "aadhaar", "aadhaarFront", "aadhaarBack",
         "bankName", "accountHolder", "accountNumber", "ifsc", "chequePhoto",
-        "gstRegistrationType", "gstin", "address", "city", "area", "pincode"
+        "entityType", "gstRegistrationType", "gstin", "address", "city", "area", "pincode"
     )
     from app.services.marketplace_tax_service import is_valid_gstin, is_valid_pan
 
     updates = {k: v for k, v in payload.items() if k in allowed and v is not None}
+    if "entityType" in updates:
+        ent_t = str(updates["entityType"] or "").strip().lower()
+        if ent_t not in ("individual_huf", "company_llp_firm"):
+            raise HTTPException(status_code=400, detail="Invalid entityType. Use individual_huf or company_llp_firm.")
+        updates["entityType"] = ent_t
     if "gstRegistrationType" in updates:
         reg_t = str(updates["gstRegistrationType"] or "").strip().lower()
         if reg_t not in ("unregistered", "regular", "composition"):
@@ -3955,6 +3976,7 @@ async def get_gst_report(
         "period": period_str,
         "partnerId": partner_id,
         "storeName": profile.get("businessName") or "QuickPress Partner Store",
+        "entityType": p_tax["entityType"],
         "gstRegistrationType": p_tax["gstRegistrationType"],
         "isGstRegistered": p_tax["isGstRegistered"],
         "gstin": p_tax["gstin"] or "Unregistered / Composition",

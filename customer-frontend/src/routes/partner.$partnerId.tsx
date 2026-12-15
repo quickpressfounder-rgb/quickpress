@@ -719,6 +719,13 @@ function PartnerDetailScreen() {
                     {data.partner.open ? "Open now" : "Closed"}
                   </span>
                 </div>
+                {(data.partner as any)?.gstRegistrationType === "regular" ? (
+                  <div className="mt-2">
+                    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800">
+                      Prices excl. 18% GST
+                    </span>
+                  </div>
+                ) : null}
 
                 <div className="mt-3.5 grid grid-cols-3 divide-x divide-zinc-100 border-t border-dashed border-zinc-200 pt-3 text-center">
                   <div className="px-1">

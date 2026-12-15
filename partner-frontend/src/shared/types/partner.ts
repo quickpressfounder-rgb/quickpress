@@ -36,6 +36,7 @@ export type BusinessRegistrationPayload = {
   firstName?: string;
   lastName?: string;
   category: BusinessCategory;
+  entityType?: "individual_huf" | "company_llp_firm" | string;
   gstRegistrationType?: "unregistered" | "regular" | "composition" | string;
   gstin?: string;
   address: string;
@@ -296,6 +297,7 @@ export type PartnerProfile = {
   storeImage?: string;
   description?: string;
   category?: string;
+  entityType?: "individual_huf" | "company_llp_firm" | string;
   gstRegistrationType?: "unregistered" | "regular" | "composition" | string;
   gstin?: string;
   address?: string;

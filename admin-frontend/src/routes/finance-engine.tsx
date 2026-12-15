@@ -260,6 +260,7 @@ export const DEFAULT_FINANCIAL_RULES: any = {
     igstPercent: "18.0",
     tcsPercent: "0.5",
     tdsPercent: "0.1",
+    enableIndividual5LakhExemption: false,
     quickpressGstin: "",
     defaultState: "Uttar Pradesh",
     categoryTaxOverrides: [
@@ -275,6 +276,9 @@ export const DEFAULT_FINANCIAL_RULES: any = {
     goldPercent: "20",
     silverThreshold: "100",
     goldThreshold: "300",
+    introCommissionEnabled: false,
+    introCommissionPercent: "21",
+    introMaxOrders: "50",
     fixedAmountPerOrder: "0",
     captainCommissionRate: 0.0,
     categoryOverrides: [],
@@ -514,6 +518,7 @@ function mapServerRulesToForm(data: FinancialRules): any {
       igstPercent: String(Math.round((data.gst?.igstRate ?? 0.18) * 10000) / 100),
       tcsPercent: String(Math.round((data.gst?.tcsRate ?? 0.005) * 10000) / 100),
       tdsPercent: String(Math.round((data.gst?.tdsRate ?? 0.001) * 10000) / 100),
+      enableIndividual5LakhExemption: Boolean(data.gst?.enableIndividual5LakhExemption ?? false),
       quickpressGstin: String(data.gst?.quickpressGstin ?? ""),
       defaultState: String(data.gst?.defaultState ?? "Uttar Pradesh"),
       categoryTaxOverrides: (data.gst?.categoryTaxOverrides || DEFAULT_FINANCIAL_RULES.gst?.categoryTaxOverrides || []).map((t: any) => ({
@@ -532,6 +537,9 @@ function mapServerRulesToForm(data: FinancialRules): any {
       goldPercent: String(Math.round((data.commission?.goldRate ?? 0.20) * 10000) / 100),
       silverThreshold: String(data.commission?.silverThreshold ?? 100),
       goldThreshold: String(data.commission?.goldThreshold ?? 300),
+      introCommissionEnabled: Boolean(data.commission?.introCommissionEnabled ?? false),
+      introCommissionPercent: String(Math.round((data.commission?.introCommissionRate ?? 0.21) * 10000) / 100),
+      introMaxOrders: String(data.commission?.introMaxOrders ?? 50),
       fixedAmountPerOrder: String(data.commission?.fixedAmountPerOrder ?? 0),
       captainCommissionRate: data.commission?.captainCommissionRate ?? 0.0,
       categoryOverrides: (data.commission?.categoryOverrides || DEFAULT_FINANCIAL_RULES.commission?.categoryOverrides || []).map((c: any) => ({
@@ -780,6 +788,7 @@ function prepareRulesForSave(raw: any): FinancialRules {
       igstRate: (parseFloat(raw?.gst?.igstPercent) || 0) / 100,
       tcsRate: (parseFloat(raw?.gst?.tcsPercent) || 0) / 100,
       tdsRate: (parseFloat(raw?.gst?.tdsPercent) || 0) / 100,
+      enableIndividual5LakhExemption: Boolean(raw?.gst?.enableIndividual5LakhExemption),
       quickpressGstin: String(raw?.gst?.quickpressGstin || "").trim().toUpperCase(),
       defaultState: String(raw?.gst?.defaultState || "Uttar Pradesh").trim(),
       categoryTaxOverrides: (raw?.gst?.categoryTaxOverrides || []).map((t: any) => ({
@@ -810,6 +819,9 @@ function prepareRulesForSave(raw: any): FinancialRules {
         goldRate: effGoldPct / 100,
         silverThreshold: Number(raw?.commission?.silverThreshold) || 100,
         goldThreshold: Number(raw?.commission?.goldThreshold) || 300,
+        introCommissionEnabled: Boolean(raw?.commission?.introCommissionEnabled),
+        introCommissionRate: Math.max(0.05, Math.min(0.5, (parseFloat(raw?.commission?.introCommissionPercent) || 21) / 100)),
+        introMaxOrders: Number(raw?.commission?.introMaxOrders) || 50,
         fixedAmountPerOrder: Number(raw?.commission?.fixedAmountPerOrder) || 0,
         captainCommissionRate: 0.0,
         platformCommissionRate: effStdPct / 100,

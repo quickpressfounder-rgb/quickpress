@@ -66,6 +66,7 @@ export type BackendPartnerItem = {
   pan?: string;
   gstin?: string;
   gstRegistrationType?: "unregistered" | "regular" | "composition" | string;
+  entityType?: "individual_huf" | "company_llp_firm" | string;
   isGstRegistered?: boolean;
   fyGmv?: number;
   gstThresholdAlertLevel?: "none" | "warning" | "critical" | "breached" | string;

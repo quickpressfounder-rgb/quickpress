@@ -128,6 +128,7 @@ class CreatePartnerPayload(BaseModel):
     city: str
     zone: Optional[str] = "Main Zone"
     address: Optional[str] = None
+    entityType: Optional[str] = "individual_huf"
     gstRegistrationType: Optional[str] = "unregistered"
     gstin: Optional[str] = None
     pan: Optional[str] = None
@@ -146,6 +147,7 @@ class AdminPartnerUpdatePayload(BaseModel):
     pincode: Optional[str] = None
     pan: Optional[str] = None
     aadhaar: Optional[str] = None
+    entityType: Optional[str] = None
     gstRegistrationType: Optional[str] = None
     gstin: Optional[str] = None
     experience: Optional[str] = None

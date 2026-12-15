@@ -26,6 +26,9 @@ SAC_PLATFORM_FEE = "9983"
 SAC_DELIVERY_LOGISTICS = "9968"
 
 VALID_GST_REG_TYPES = ("unregistered", "regular", "composition")
+VALID_ENTITY_TYPES = ("individual_huf", "company_llp_firm")
+VALID_REFUND_ATTRIBUTIONS = ("partner_fault", "platform_goodwill")
+TDS_194O_INDIVIDUAL_EXEMPT_THRESHOLD = 500_000.0  # ₹5,00,000 FY cumulative threshold (Sec 194-O Individual/HUF)
 
 PAN_REGEX = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
 GSTIN_REGEX = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
@@ -67,8 +70,13 @@ def normalize_state(state_str: Optional[str]) -> str:
     return clean
 
 
-def resolve_partner_tax_profile(partner_doc: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Resolve canonical Partner GST & PAN status with safe defaults."""
+def resolve_partner_tax_profile(
+    partner_doc: Optional[Dict[str, Any]] = None,
+    *,
+    fy_cumulative_gmv: Optional[float] = None,
+    enable_individual_5l_exemption: bool = False,
+) -> Dict[str, Any]:
+    """Resolve canonical Partner Entity, GST & PAN status with safe Sec 194-O / Sec 52 defaults."""
     doc = partner_doc if isinstance(partner_doc, dict) else {}
     raw_gstin = str(doc.get("gstin") or doc.get("gstNumber") or "").strip().upper()
     valid_gstin = is_valid_gstin(raw_gstin)
@@ -77,6 +85,16 @@ def resolve_partner_tax_profile(partner_doc: Optional[Dict[str, Any]] = None) ->
     if not raw_pan and valid_gstin:
         raw_pan = extract_pan_from_gstin(raw_gstin)
     valid_pan = is_valid_pan(raw_pan)
+
+    raw_entity = str(doc.get("entityType") or doc.get("entity_type") or "").strip().lower()
+    if raw_entity not in VALID_ENTITY_TYPES:
+        # Infer company/firm from 4th character of valid PAN ('C','F','A','T','B','L','J','G' -> company_llp_firm; 'P','H' -> individual_huf)
+        if valid_pan and raw_pan[3] not in ("P", "H"):
+            entity_type = "company_llp_firm"
+        else:
+            entity_type = "individual_huf"
+    else:
+        entity_type = raw_entity
 
     raw_type = str(doc.get("gstRegistrationType") or doc.get("gst_registration_type") or "").strip().lower()
     explicit_reg_flag = doc.get("is_gst_registered")
@@ -94,7 +112,26 @@ def resolve_partner_tax_profile(partner_doc: Optional[Dict[str, Any]] = None) ->
     can_collect_item_gst = gst_reg_type == "regular"
     is_gst_registered = gst_reg_type in ("regular", "composition")
 
+    # Sec 194-O TDS resolution:
+    # - Missing/invalid PAN -> 5.0% Sec 206AA fallback
+    # - Individual/HUF with valid PAN & toggle enabled: 0% up to ₹5,00,000 cumulative FY GMV, 0.1% thereafter
+    # - Company/LLP/Firm (or conservative ₹1 mode when toggle OFF): 0.1% from ₹1
+    cum_gmv = float(
+        fy_cumulative_gmv
+        if fy_cumulative_gmv is not None
+        else (doc.get("fyCumulativeGmv") if doc.get("fyCumulativeGmv") is not None else doc.get("fyGmv") or 0.0)
+    )
+    tds_exempt_5l = False
+    if not valid_pan:
+        tds_rate = 0.05
+    elif enable_individual_5l_exemption and entity_type == "individual_huf" and cum_gmv <= TDS_194O_INDIVIDUAL_EXEMPT_THRESHOLD:
+        tds_rate = 0.0
+        tds_exempt_5l = True
+    else:
+        tds_rate = 0.001
+
     return {
+        "entityType": entity_type,
         "gstRegistrationType": gst_reg_type,
         "isGstRegistered": is_gst_registered,
         "is_gst_registered": is_gst_registered,
@@ -103,7 +140,9 @@ def resolve_partner_tax_profile(partner_doc: Optional[Dict[str, Any]] = None) ->
         "gstinValid": valid_gstin,
         "pan": raw_pan,
         "panValid": valid_pan,
-        "tdsRate": 0.001 if valid_pan else 0.05,  # 0.1% Sec 194-O (verified PAN) else 5% Sec 206AA
+        "tdsRate": tds_rate,
+        "tdsExemptUnder5Lakh": tds_exempt_5l,
+        "tdsThresholdInr": TDS_194O_INDIVIDUAL_EXEMPT_THRESHOLD if entity_type == "individual_huf" else 0.0,
         "tcsRate": 0.005 if can_collect_item_gst else 0.0,  # 0.5% Sec 52 on regular GSTIN only
         "itemGstRate": 0.18 if can_collect_item_gst else 0.0,
     }
@@ -130,9 +169,15 @@ def compute_option_a_tax_and_settlement(
     service_gst_rate: float = 0.18,
     commission_gst_exclusive: bool = True,
     item_gst_rate_override: Optional[float] = None,
+    fy_cumulative_gmv: Optional[float] = None,
+    enable_individual_5l_exemption: bool = False,
 ) -> Dict[str, Any]:
     """Single shared Option A Marketplace / Aggregator tax, customer bill, and partner settlement calculator."""
-    p_tax = resolve_partner_tax_profile(partner_doc)
+    p_tax = resolve_partner_tax_profile(
+        partner_doc,
+        fy_cumulative_gmv=fy_cumulative_gmv,
+        enable_individual_5l_exemption=enable_individual_5l_exemption,
+    )
     gross_items = round(max(0.0, float(items_subtotal or 0.0)), 2)
     eff_discount = min(round(max(0.0, float(discount_amount or 0.0)), 2), gross_items)
     taxable_laundry = max(0.0, round(gross_items - eff_discount, 2))

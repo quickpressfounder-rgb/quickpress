@@ -71,7 +71,11 @@ export async function fetchLoyaltyDashboard(): Promise<LoyaltyDashboard> {
 
 export async function fetchOrderScratchCard(orderId: string): Promise<{
   ok: boolean;
+  eligible?: boolean;
   card: LoyaltyScratchCard | null;
+  deliverySavings?: number;
+  isFreeDelivery?: boolean;
+  plusSavingsBanner?: string | null;
   pointsPerRupee: number;
   conversionRateLabel: string;
   campaignActive: boolean;

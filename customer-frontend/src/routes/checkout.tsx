@@ -813,6 +813,7 @@ export function CheckoutPage() {
               </h1>
               <p className="text-[11.5px] text-[#059669] font-semibold truncate mt-0.5">
                 {isExpressActive ? "15-min priority pickup selected" : "Pickup in 45–60 mins"}
+                {(serverCharges?.partnerGstRegistrationType === "regular" || laundryGst > 0) ? " · Prices excl. 18% GST" : ""}
               </p>
             </div>
           </button>
@@ -831,7 +832,7 @@ export function CheckoutPage() {
           freeDeliveryThreshold={freeDeliveryThreshold}
           baseDeliveryFee={baseDeliveryFee}
           isFreeDelivery={isFreeDelivery}
-          distanceBandLabel={isEffectiveMember ? freeDeliveryDistanceBand : undefined}
+          {...(isEffectiveMember && freeDeliveryDistanceBand ? { distanceBandLabel: freeDeliveryDistanceBand } : {})}
           onAddMore={handleAddMoreItems}
         />
 

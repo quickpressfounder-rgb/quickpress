@@ -216,6 +216,7 @@ async def create_refund(
     amount = float(body.get("amount") or 0.0)
     reason = str(body.get("reason") or "Customer Cancellation")
     refund_type = str(body.get("refundType") or "ORIGINAL_PAYMENT_REFUND")
+    refund_attribution = str(body.get("refundAttribution") or "partner_fault").strip().lower()
     admin_id = getattr(user, "id", None) or "admin"
 
     if not order_id or amount <= 0:
@@ -227,6 +228,7 @@ async def create_refund(
             refund_amount=amount,
             reason=reason,
             refund_type=refund_type,
+            refund_attribution=refund_attribution,
             admin_id=str(admin_id),
         )
         return res
@@ -1140,5 +1142,16 @@ async def issue_customer_compensation(
             logger.warning("Wallet credit warning for customer compensation: %s", e)
 
     return {"ok": True, "compensation": record}
+
+
+@router.get("/analytics/pod-opt-out-rates", summary="Pod-Wise Captain Opt-Out Rate & Fixed Slot Alerts")
+async def get_pod_opt_out_rates(
+    thresholdPct: float = Query(15.0, ge=1.0, le=100.0),
+    user: User = Depends(optional_user),
+) -> Dict[str, Any]:
+    """Return pod-wise captain opt-out rate telemetry; alerts Ops when rate >= 15%."""
+    from app.services.smart_2ride_engine import smart_2ride_engine
+
+    return await smart_2ride_engine.compute_pod_opt_out_rates(threshold_pct=thresholdPct)
 
 

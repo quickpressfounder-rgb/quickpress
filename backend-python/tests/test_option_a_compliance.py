@@ -501,3 +501,295 @@ async def test_fy_20l_gmv_monitor_and_gstr8_26q_exports_and_db_sync():
     assert active_rules["pricing"]["platformFee"] == 15.0
     assert active_rules["fees"]["handlingFee"] == 0.0
     assert active_rules["delivery"]["plusFreeDelivery8KmMinOrder"] == 399.0
+
+
+@pytest.mark.asyncio
+async def test_pan_mandatory_admin_approve_and_entity_type_5l_exemption():
+    """Verify PAN is mandatory on Admin approve, and Individual/HUF ₹5L exemption auto-switches at >₹5L."""
+    from app.db.admin_repositories import admin_partner_repository
+    from app.services.commission_engine import commission_engine
+    from app.services.marketplace_tax_service import resolve_partner_tax_profile
+
+    await database.collection("partner_profiles").insert_one(
+        {
+            "_id": "prt-nopan",
+            "partnerId": "prt-nopan",
+            "businessName": "No PAN Store",
+            "status": "pending",
+        }
+    )
+    with pytest.raises(ValueError, match="PAN"):
+        await admin_partner_repository.approve("prt-nopan", "admin-1")
+
+    # Individual/HUF with valid PAN & toggle ON -> 0% TDS <= ₹5L, 0.1% > ₹5L
+    ind_doc = {"entityType": "individual_huf", "pan": "ABCDE1234F", "gstRegistrationType": "unregistered"}
+    p_under = resolve_partner_tax_profile(ind_doc, fy_cumulative_gmv=400_000.0, enable_individual_5l_exemption=True)
+    assert p_under["tdsRate"] == 0.0
+    assert p_under["tdsExemptUnder5Lakh"] is True
+
+    p_over = resolve_partner_tax_profile(ind_doc, fy_cumulative_gmv=525_000.0, enable_individual_5l_exemption=True)
+    assert p_over["tdsRate"] == 0.001
+    assert p_over["tdsExemptUnder5Lakh"] is False
+
+    # Company/LLP/Firm pays 0.1% from ₹1 even when exemption toggle ON
+    comp_doc = {"entityType": "company_llp_firm", "pan": "AABCC1234F", "gstRegistrationType": "regular"}
+    p_comp = resolve_partner_tax_profile(comp_doc, fy_cumulative_gmv=10_000.0, enable_individual_5l_exemption=True)
+    assert p_comp["tdsRate"] == 0.001
+
+    # Kasganj intro rate applies when enabled and monthly orders < introMaxOrders
+    intro_tier = commission_engine.calculate_partner_tier(
+        12,
+        rules={"commission": {"standardRate": 0.25, "introCommissionEnabled": True, "introCommissionRate": 0.21, "introMaxOrders": 50}},
+    )
+    assert intro_tier["commissionRate"] == 0.21
+
+
+@pytest.mark.asyncio
+async def test_commission_gst_strict_gl_split_and_2bucket_partial_refund_attribution():
+    """Verify Commission (4010) vs 18% GST Output Liability (2040) separation + partner_fault vs platform_goodwill."""
+    order_id = "ord-gl-split-1"
+    await database.collection("partner_profiles").insert_one(
+        {"_id": "prt-gl-1", "businessName": "Kasganj Wash", "gstRegistrationType": "unregistered", "pan": "ABCDE1234F"}
+    )
+    await database.collection("customer_orders").insert_one(
+        {
+            "_id": order_id,
+            "code": "QPGL01",
+            "userId": "cust-gl-1",
+            "partnerId": "prt-gl-1",
+            "status": "delivered",
+            "totals": {"itemsTotal": 249.0, "delivery": 0.0, "handling": 15.0, "grandTotal": 266.70},
+            "financialSnapshot": {
+                "itemsSubtotal": 249.0,
+                "taxableLaundrySubtotal": 249.0,
+                "laundryGst": 0.0,
+                "serviceGst": 2.70,
+                "commission": 62.25,
+                "commissionGst": 11.21,
+                "tdsDeduction": 0.25,
+                "tcsDeduction": 0.0,
+                "partnerAmount": 175.29,
+                "grandTotal": 266.70,
+            },
+        }
+    )
+    await database.collection("order_financials").insert_one(
+        {
+            "_id": order_id,
+            "orderId": order_id,
+            "customerId": "cust-gl-1",
+            "partnerId": "prt-gl-1",
+            "customerPayable": 266.70,
+            "partnerSettlement": 175.29,
+            "quickpressCommission": 62.25,
+            "commissionGst": 11.21,
+            "tdsAmount": 0.25,
+            "tcsAmount": 0.0,
+            "customerDeliveryFee": 0.0,
+            "platformFee": 15.0,
+            "handlingFee": 0.0,
+            "laundryGst": 0.0,
+            "serviceGst": 2.70,
+            "totalGst": 2.70,
+            "deliverySubsidy": 0.0,
+            "couponDiscount": 0.0,
+        }
+    )
+    await unified_finance_service.record_payment_received(order_id=order_id, payment_id="pay_gl_1")
+    gl_lines = await database.find_many("general_ledger", {"reference_id": order_id})
+
+    comm_4010 = round(sum(float(l.get("credit") or 0) for l in gl_lines if l.get("account_code") == 4010), 2)
+    gst_2040_comm = round(
+        sum(float(l.get("credit") or 0) for l in gl_lines if l.get("account_code") == 2040 and l.get("party_id") == "GSTIN_UP_COMM"),
+        2,
+    )
+    assert comm_4010 == 62.25
+    assert gst_2040_comm == 11.21
+    bal = await general_ledger_service.verify_order_ledger_balance(order_id)
+    assert bal["balanced"] is True
+
+    # Goodwill partial refund must protect Partner payout (0 deduction on order_settlements)
+    await database.collection("order_settlements").insert_one(
+        {
+            "_id": f"stl-{order_id}",
+            "orderId": order_id,
+            "partnerId": "prt-gl-1",
+            "partnerNetEarning": 175.29,
+            "platformCommission": 62.25,
+            "commissionGst": 11.21,
+            "tdsDeduction": 0.25,
+            "tcsDeduction": 0.0,
+        }
+    )
+    gw_res = await unified_finance_service.process_refund(
+        order_id=order_id,
+        refund_amount=50.0,
+        reason="Late delivery courtesy credit",
+        refund_attribution="platform_goodwill",
+        admin_id="admin-1",
+    )
+    assert gw_res["refundAttribution"] == "platform_goodwill"
+    assert gw_res["creditNote"]["reversedPartnerNet"] == 0.0
+    assert gw_res["creditNote"]["partnerPayoutProtected"] is True
+    stl_after_gw = await database.find_one("order_settlements", {"orderId": order_id})
+    assert float(stl_after_gw["partnerNetEarning"]) == 175.29
+    bal_after = await general_ledger_service.verify_order_ledger_balance(order_id)
+    assert bal_after["balanced"] is True
+
+
+@pytest.mark.asyncio
+async def test_loyalty_below_5_inr_ineligible_and_plus_savings_banner_zero_leak():
+    """Never issue ₹0 / sub-₹5 scratch card; return positive Plus delivery savings banner cleanly."""
+    from app.db.loyalty_repositories import LOYALTY_CAMPAIGN, LOYALTY_SCRATCH_CARDS, loyalty_repository
+
+    await database.collection(LOYALTY_CAMPAIGN).delete_many({})
+    await database.collection(LOYALTY_SCRATCH_CARDS).delete_many({})
+    await database.collection(LOYALTY_CAMPAIGN).insert_one(
+        {
+            "_id": "global_loyalty_campaign",
+            "isActive": True,
+            "totalBudgetRupees": 5000.0,
+            "committedBudgetRupees": 0.0,
+            "pointsPerRupee": 10,
+            "minPointsPerCard": 50,
+            "maxPointsPerCard": 150,
+            "rewardMode": "fixed",
+            "fixedPointsPerCard": 100,
+            "issueTrigger": "on_delivered",
+        }
+    )
+
+    cust = User(
+        id="cust-plus-sav",
+        email="plus@quickpress.in",
+        phone="+919999990011",
+        display_name="Plus User",
+        role=Role.customer,
+    )
+    await database.collection("users").insert_one({"_id": cust.id, **cust.model_dump()})
+
+    # Realized margin = ₹53 -> max_safe_loyalty_inr = ₹3 (< ₹5 threshold) -> ineligible, no scratch card
+    await database.collection("customer_orders").insert_one(
+        {
+            "_id": "ord-plus-sav-1",
+            "code": "QPPLUS5",
+            "userId": cust.id,
+            "status": "delivered",
+            "totals": {"itemsTotal": 249.0, "delivery": 0.0, "handling": 0.0, "grandTotal": 249.0},
+            "payment": {"mode": "upi", "paid": True},
+            "pricing": {"actualDeliveryFee": 40.0, "deliverySubsidy": 40.0, "isFreeDelivery": True},
+            "financialSnapshot": {
+                "itemsSubtotal": 249.0,
+                "commission": 78.0,
+                "deliveryFee": 0.0,
+                "platformFee": 0.0,
+                "handlingFee": 0.0,
+                "deliverySubsidy": 40.0,
+                "isFreeDelivery": True,
+                "grandTotal": 249.0,
+            },
+        }
+    )
+    await database.collection("rides").insert_one(
+        {
+            "_id": "ride-ps-1",
+            "orderId": "ord-plus-sav-1",
+            "rideType": "round_trip",
+            "singleRiderMode": True,
+            "riderEarning": 20.0,
+            "roundTripTotalFare": 20.0,
+        }
+    )
+    order_doc = await database.find_one("customer_orders", {"_id": "ord-plus-sav-1"})
+    card = await loyalty_repository.issue_order_scratch_card(order_doc, trigger_source="on_delivered")
+    assert card is None
+
+    token, _ = create_access_token(user_id=cust.id, role=Role.customer.value)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.get("/api/loyalty/order-card/ord-plus-sav-1", headers={"Authorization": f"Bearer {token}"})
+        assert resp.status_code == 200
+        body = resp.json()
+        _assert_zero_leak(body)
+        assert body["eligible"] is False
+        assert body["card"] is None
+        assert "saved ₹40 on Delivery with QuickPress Plus" in body["plusSavingsBanner"]
+
+
+@pytest.mark.asyncio
+async def test_captain_return_priority_and_pod_opt_out_15pct_alert():
+    """Verify 10-min Captain-1 return acceptance boosts priority & pod opt-out >=15% raises Ops alert."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await database.collection("rider_profiles").insert_many(
+        [
+            {
+                "_id": "cap-fast",
+                "riderId": "cap-fast",
+                "name": "Fast Captain",
+                "city": "Kasganj",
+                "isOnline": True,
+                "status": "active",
+                "latitude": 27.8065,
+                "longitude": 78.6455,
+            },
+            {
+                "_id": "cap-other",
+                "riderId": "cap-other",
+                "name": "Closer Captain",
+                "city": "Kasganj",
+                "isOnline": True,
+                "status": "active",
+                "latitude": 27.8060,
+                "longitude": 78.6450,
+            },
+        ]
+    )
+    await database.collection("customer_orders").insert_many(
+        [
+            {
+                "_id": "ord-ret-1",
+                "code": "QPRET1",
+                "city": "Kasganj",
+                "podId": "Soron Gate",
+                "status": "ready_for_delivery",
+                "originalRiderId": "cap-fast",
+                "assignedRiderId": "cap-fast",
+                "financialSnapshot": {
+                    "itemsSubtotal": 300.0,
+                    "commission": 75.0,
+                    "platformFee": 15.0,
+                    "deliveryFee": 10.0,
+                    "riderAmount": 40.0,
+                },
+            },
+            {
+                "_id": "ord-opt-alert-2",
+                "code": "QPOPT2",
+                "city": "Kasganj",
+                "podId": "Soron Gate",
+                "status": "handover_rider_assigned",
+                "originalRiderId": "cap-other",
+                "reassignment": {"requestedBy": "cap-other"},
+            },
+        ]
+    )
+    await database.collection("rides").insert_one(
+        {
+            "_id": "ride-ret-1",
+            "orderId": "ord-ret-1",
+            "orderCode": "QPRET1",
+            "rideType": "delivery",
+            "status": "DISPATCHED",
+            "city": "Kasganj",
+            "createdAt": now_iso,
+        }
+    )
+
+    accepted = await smart_2ride_engine.handle_rider_accept("ride-ret-1", "cap-fast")
+    assert float(accepted.get("onTimeReturnBonus") or 0.0) == 5.0
+
+    # Pod opt-out rate for Soron Gate is 1/2 = 50% (>= 15% threshold -> alertTriggered = True)
+    pod_report = await smart_2ride_engine.compute_pod_opt_out_rates(threshold_pct=15.0)
+    assert pod_report["alertsCount"] >= 1
+    assert pod_report["alerts"][0]["podId"] == "Soron Gate"
+    assert pod_report["alerts"][0]["alertTriggered"] is True

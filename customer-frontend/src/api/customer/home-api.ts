@@ -79,6 +79,7 @@ export type Partner = {
   topTags?: string[];
   servicesCount?: number;
   status?: "open" | "closed" | string;
+  gstRegistrationType?: "unregistered" | "regular" | "composition" | string;
 };
 
 export type PopularService = {

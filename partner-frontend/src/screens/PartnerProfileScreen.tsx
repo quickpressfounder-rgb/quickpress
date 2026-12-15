@@ -846,9 +846,8 @@ export function PartnerProfileScreen() {
               className="inline-flex h-7.5 items-center gap-1.5 rounded-full bg-white/95 px-3 text-[11px] font-bold text-zinc-950 shadow-sm backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
             >
               <span
-                className={`size-2 rounded-full ${
-                  isKycVerified ? "bg-emerald-500" : "bg-amber-500"
-                }`}
+                className={`size-2 rounded-full ${isKycVerified ? "bg-emerald-500" : "bg-amber-500"
+                  }`}
               />
               <span>{isKycVerified ? t("Verified", "Verified") : t("KYC Pending", "KYC Pending")}</span>
               {partnerId ? (
@@ -928,11 +927,10 @@ export function PartnerProfileScreen() {
                   <button
                     type="button"
                     onClick={() => handleOpenDocuments("documents")}
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold cursor-pointer ${
-                      isKycVerified
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                        : "border-amber-200 bg-amber-50 text-amber-700"
-                    }`}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold cursor-pointer ${isKycVerified
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-amber-200 bg-amber-50 text-amber-700"
+                      }`}
                   >
                     {isKycVerified ? (
                       <BadgeCheck className="size-3" />
@@ -1007,13 +1005,12 @@ export function PartnerProfileScreen() {
                   {t("Payout Bank", "Payout Bank")}
                 </span>
                 <span
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                    bankNameValue && bankAccountValue
-                      ? bankData.isVerified || isKycVerified
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                        : "border-blue-200 bg-blue-50 text-[#0055FF]"
-                      : "border-amber-200 bg-amber-50 text-amber-700"
-                  }`}
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${bankNameValue && bankAccountValue
+                    ? bankData.isVerified || isKycVerified
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-blue-200 bg-blue-50 text-[#0055FF]"
+                    : "border-amber-200 bg-amber-50 text-amber-700"
+                    }`}
                 >
                   {bankNameValue && bankAccountValue
                     ? bankData.isVerified || isKycVerified
@@ -1030,8 +1027,8 @@ export function PartnerProfileScreen() {
               <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-600 tabular-nums">
                 {bankHolderValue || bankIfscValue
                   ? [bankHolderValue, bankIfscValue ? `IFSC ${bankIfscValue}` : ""]
-                      .filter(Boolean)
-                      .join(" · ")
+                    .filter(Boolean)
+                    .join(" · ")
                   : bankData.upiId || t("Tap to view or update settlement bank", "Tap to view or update settlement bank")}
               </p>
             </div>
@@ -1155,19 +1152,18 @@ export function PartnerProfileScreen() {
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span
-                    className={`text-[11px] font-bold tabular-nums ${
-                      isKycVerified
-                        ? "text-emerald-600"
-                        : pendingRequest
+                    className={`text-[11px] font-bold tabular-nums ${isKycVerified
+                      ? "text-emerald-600"
+                      : pendingRequest
                         ? "text-[#0055FF]"
                         : "text-amber-600"
-                    }`}
+                      }`}
                   >
                     {pendingRequest
                       ? t("In Review", "In Review")
                       : isKycVerified
-                      ? t("Verified", "Verified")
-                      : `${kycReadinessPct}%`}
+                        ? t("Verified", "Verified")
+                        : `${kycReadinessPct}%`}
                   </span>
                   <ChevronRight className="size-4 text-zinc-400" />
                 </div>
@@ -1503,11 +1499,10 @@ export function PartnerProfileScreen() {
                 <button
                   type="button"
                   onClick={handleToggleRushHour}
-                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${
-                    opsConfig.rushHour
-                      ? "border-amber-300 bg-amber-50 text-amber-800"
-                      : "border-zinc-200 bg-zinc-50 text-zinc-700"
-                  }`}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${opsConfig.rushHour
+                    ? "border-amber-300 bg-amber-50 text-amber-800"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-700"
+                    }`}
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Timer className="size-3.5" />
@@ -1519,11 +1514,10 @@ export function PartnerProfileScreen() {
                 <button
                   type="button"
                   onClick={handleToggleSound}
-                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${
-                    opsConfig.soundAlerts
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                      : "border-zinc-200 bg-zinc-50 text-zinc-700"
-                  }`}
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-[11px] font-bold transition-colors cursor-pointer ${opsConfig.soundAlerts
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-700"
+                    }`}
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Volume2 className="size-3.5" />
@@ -1830,16 +1824,14 @@ export function PartnerProfileScreen() {
                         KYC &amp; Documents
                       </h3>
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border whitespace-nowrap ${
-                          isKycVerified
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-amber-50 text-amber-800 border-amber-200"
-                        }`}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border whitespace-nowrap ${isKycVerified
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-amber-50 text-amber-800 border-amber-200"
+                          }`}
                       >
                         <span
-                          className={`size-1.5 rounded-full ${
-                            isKycVerified ? "bg-emerald-500" : "bg-amber-500"
-                          }`}
+                          className={`size-1.5 rounded-full ${isKycVerified ? "bg-emerald-500" : "bg-amber-500"
+                            }`}
                         />
                         {isKycVerified ? "Verified" : isKycPending ? "Under Review" : "Action Needed"}
                       </span>
@@ -1867,11 +1859,10 @@ export function PartnerProfileScreen() {
                 <button
                   type="button"
                   onClick={() => setActiveKycTab("documents")}
-                  className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl text-xs transition-all cursor-pointer ${
-                    activeKycTab === "documents"
-                      ? "bg-[#0055FF] text-white shadow-sm font-bold"
-                      : "text-zinc-600 hover:text-zinc-950 font-semibold"
-                  }`}
+                  className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl text-xs transition-all cursor-pointer ${activeKycTab === "documents"
+                    ? "bg-[#0055FF] text-white shadow-sm font-bold"
+                    : "text-zinc-600 hover:text-zinc-950 font-semibold"
+                    }`}
                 >
                   <FileText className="size-3.5 shrink-0" />
                   <span>Documents (6)</span>
@@ -1879,11 +1870,10 @@ export function PartnerProfileScreen() {
                 <button
                   type="button"
                   onClick={() => setActiveKycTab("update")}
-                  className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl text-xs transition-all cursor-pointer ${
-                    activeKycTab === "update"
-                      ? "bg-[#0055FF] text-white shadow-sm font-bold"
-                      : "text-zinc-600 hover:text-zinc-950 font-semibold"
-                  }`}
+                  className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl text-xs transition-all cursor-pointer ${activeKycTab === "update"
+                    ? "bg-[#0055FF] text-white shadow-sm font-bold"
+                    : "text-zinc-600 hover:text-zinc-950 font-semibold"
+                    }`}
                 >
                   <UploadCloud className="size-3.5 shrink-0" />
                   <span>Upload &amp; Edit</span>
@@ -1891,11 +1881,10 @@ export function PartnerProfileScreen() {
                 <button
                   type="button"
                   onClick={() => setActiveKycTab("history")}
-                  className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl text-xs transition-all cursor-pointer ${
-                    activeKycTab === "history"
-                      ? "bg-[#0055FF] text-white shadow-sm font-bold"
-                      : "text-zinc-600 hover:text-zinc-950 font-semibold"
-                  }`}
+                  className={`flex-1 shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl text-xs transition-all cursor-pointer ${activeKycTab === "history"
+                    ? "bg-[#0055FF] text-white shadow-sm font-bold"
+                    : "text-zinc-600 hover:text-zinc-950 font-semibold"
+                    }`}
                 >
                   <Clock className="size-3.5 shrink-0" />
                   <span>Approvals ({approvalRequests.length})</span>
@@ -1927,15 +1916,14 @@ export function PartnerProfileScreen() {
                         key={pill.id}
                         type="button"
                         onClick={() => setKycDocFilter(pill.id)}
-                        className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[11.5px] border transition-colors cursor-pointer ${
-                          kycDocFilter === pill.id
-                            ? pill.warn
-                              ? "bg-amber-600 text-white border-amber-600 font-bold"
-                              : "bg-[#0055FF] text-white border-[#0055FF] font-bold"
-                            : pill.warn
-                              ? "bg-amber-50 text-amber-800 border-amber-200 font-semibold hover:bg-amber-100"
-                              : "bg-white text-zinc-600 border-zinc-200 font-semibold hover:text-zinc-950"
-                        }`}
+                        className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[11.5px] border transition-colors cursor-pointer ${kycDocFilter === pill.id
+                          ? pill.warn
+                            ? "bg-amber-600 text-white border-amber-600 font-bold"
+                            : "bg-[#0055FF] text-white border-[#0055FF] font-bold"
+                          : pill.warn
+                            ? "bg-amber-50 text-amber-800 border-amber-200 font-semibold hover:bg-amber-100"
+                            : "bg-white text-zinc-600 border-zinc-200 font-semibold hover:text-zinc-950"
+                          }`}
                       >
                         {pill.label}
                       </button>
@@ -1949,271 +1937,266 @@ export function PartnerProfileScreen() {
                     {(kycDocFilter === "all" ||
                       kycDocFilter === "identity" ||
                       (kycDocFilter === "attention" && !hasAadhaarScan && !aadhaarValue)) && (
-                      <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 flex flex-col justify-between space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="flex size-9 items-center justify-center rounded-xl bg-[#0055FF]/10 text-[#0055FF] shrink-0">
-                              <Fingerprint className="size-4.5" />
+                        <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 flex flex-col justify-between space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="flex size-9 items-center justify-center rounded-xl bg-[#0055FF]/10 text-[#0055FF] shrink-0">
+                                <Fingerprint className="size-4.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <h4 className="text-[13px] font-bold text-zinc-950 truncate">Aadhaar Card</h4>
+                                <p className="text-[11px] text-zinc-500 truncate">
+                                  {hasAadhaarScan ? "Front & Back Scans" : "National ID"}
+                                </p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <h4 className="text-[13px] font-bold text-zinc-950 truncate">Aadhaar Card</h4>
-                              <p className="text-[11px] text-zinc-500 truncate">
-                                {hasAadhaarScan ? "Front & Back Scans" : "National ID"}
-                              </p>
-                            </div>
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${
-                              aadhaarValue || hasAadhaarScan
+                            <span
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${aadhaarValue || hasAadhaarScan
                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 : "bg-amber-50 text-amber-800 border-amber-200"
-                            }`}
-                          >
-                            {aadhaarValue || hasAadhaarScan ? "Verified" : "Pending"}
-                          </span>
-                        </div>
-
-                        <div className="rounded-xl bg-[#F6F7F9] border border-zinc-200/80 px-3 py-2 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-[10px] font-bold uppercase text-zinc-400">Aadhaar Number</p>
-                            <p className="font-mono text-xs font-bold text-zinc-950 tracking-wider mt-0.5 truncate tabular-nums">
-                              {aadhaarValue
-                                ? showAadhaarNumber
-                                  ? aadhaarValue
-                                  : `XXXX XXXX ${String(aadhaarValue).slice(-4)}`
-                                : "Not provided"}
-                            </p>
-                          </div>
-                          {aadhaarValue && (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setShowAadhaarNumber(!showAadhaarNumber)}
-                                className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                              >
-                                {showAadhaarNumber ? "Mask" : "Reveal"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => copyKycValue(aadhaarValue, "Aadhaar")}
-                                className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                              >
-                                Copy
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2.5 border-t border-zinc-100 text-[11.5px]">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openDocumentLightbox({
-                                title: "Aadhaar Card (UIDAI)",
-                                subtitle: `Owner: ${effectiveProfile?.ownerName || storeName}`,
-                                imageUrl: effectiveProfile?.aadhaarFront || "",
-                                backImageUrl: effectiveProfile?.aadhaarBack || "",
-                              })
-                            }
-                            className="inline-flex items-center gap-1.5 font-bold text-[#0055FF] hover:underline cursor-pointer"
-                          >
-                            <Eye className="size-3.5" />
-                            <span>Inspect Scans</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveKycTab("update")}
-                            className="font-semibold text-zinc-500 hover:text-zinc-950 cursor-pointer"
-                          >
-                            Update
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* 2. PAN Card */}
-                    {(kycDocFilter === "all" ||
-                      kycDocFilter === "identity" ||
-                      (kycDocFilter === "attention" && !hasPanScan)) && (
-                      <div
-                        className={`rounded-[20px] border bg-white p-4 flex flex-col justify-between space-y-3 ${
-                          !hasPanScan ? "border-amber-300" : "border-zinc-200/90"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div
-                              className={`flex size-9 items-center justify-center rounded-xl shrink-0 ${
-                                !hasPanScan
-                                  ? "bg-amber-50 text-amber-700"
-                                  : "bg-[#0055FF]/10 text-[#0055FF]"
-                              }`}
+                                }`}
                             >
-                              <CreditCard className="size-4.5" />
-                            </div>
+                              {aadhaarValue || hasAadhaarScan ? "Verified" : "Pending"}
+                            </span>
+                          </div>
+
+                          <div className="rounded-xl bg-[#F6F7F9] border border-zinc-200/80 px-3 py-2 flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                              <h4 className="text-[13px] font-bold text-zinc-950 truncate">PAN Card</h4>
-                              <p className={`text-[11px] truncate ${!hasPanScan ? "text-amber-700 font-semibold" : "text-zinc-500"}`}>
-                                {hasPanScan ? "PAN Scan Attached" : panValue ? "Photo Missing" : "Tax ID"}
+                              <p className="text-[10px] font-bold uppercase text-zinc-400">Aadhaar Number</p>
+                              <p className="font-mono text-xs font-bold text-zinc-950 tracking-wider mt-0.5 truncate tabular-nums">
+                                {aadhaarValue
+                                  ? showAadhaarNumber
+                                    ? aadhaarValue
+                                    : `XXXX XXXX ${String(aadhaarValue).slice(-4)}`
+                                  : "Not provided"}
                               </p>
                             </div>
+                            {aadhaarValue && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowAadhaarNumber(!showAadhaarNumber)}
+                                  className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                                >
+                                  {showAadhaarNumber ? "Mask" : "Reveal"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => copyKycValue(aadhaarValue, "Aadhaar")}
+                                  className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                                >
+                                  Copy
+                                </button>
+                              </div>
+                            )}
                           </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${
-                              !hasPanScan
-                                ? "bg-amber-50 text-amber-800 border-amber-200"
-                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            }`}
-                          >
-                            {!hasPanScan ? "Scan Missing" : "Verified"}
-                          </span>
-                        </div>
 
-                        <div className="rounded-xl bg-[#F6F7F9] border border-zinc-200/80 px-3 py-2 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-[10px] font-bold uppercase text-zinc-400">PAN Number</p>
-                            <p className="font-mono text-xs font-bold text-zinc-950 tracking-wider mt-0.5 truncate tabular-nums">
-                              {panValue
-                                ? showPanNumber
-                                  ? panValue
-                                  : `${String(panValue).slice(0, 2)}XXXXX${String(panValue).slice(-2)}`
-                                : "Not provided"}
-                            </p>
-                          </div>
-                          {panValue && (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setShowPanNumber(!showPanNumber)}
-                                className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                              >
-                                {showPanNumber ? "Mask" : "Reveal"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => copyKycValue(panValue, "PAN Number")}
-                                className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                              >
-                                Copy
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2.5 border-t border-zinc-100 text-[11.5px]">
-                          {!hasPanScan ? (
-                            <button
-                              type="button"
-                              onClick={() => setActiveKycTab("update")}
-                              className="inline-flex items-center gap-1.5 font-bold text-amber-700 hover:underline cursor-pointer"
-                            >
-                              <UploadCloud className="size-3.5" />
-                              <span>Upload PAN</span>
-                            </button>
-                          ) : (
+                          <div className="flex items-center justify-between pt-2.5 border-t border-zinc-100 text-[11.5px]">
                             <button
                               type="button"
                               onClick={() =>
                                 openDocumentLightbox({
-                                  title: "Permanent Account Number (PAN)",
-                                  subtitle: storeName || "Income Tax Record",
-                                  imageUrl: effectiveProfile?.panCard || "",
+                                  title: "Aadhaar Card (UIDAI)",
+                                  subtitle: `Owner: ${effectiveProfile?.ownerName || storeName}`,
+                                  imageUrl: effectiveProfile?.aadhaarFront || "",
+                                  backImageUrl: effectiveProfile?.aadhaarBack || "",
                                 })
                               }
                               className="inline-flex items-center gap-1.5 font-bold text-[#0055FF] hover:underline cursor-pointer"
                             >
                               <Eye className="size-3.5" />
-                              <span>Inspect Copy</span>
+                              <span>Inspect Scans</span>
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setActiveKycTab("update")}
-                            className="font-semibold text-zinc-500 hover:text-zinc-950 cursor-pointer"
-                          >
-                            Update
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveKycTab("update")}
+                              className="font-semibold text-zinc-500 hover:text-zinc-950 cursor-pointer"
+                            >
+                              Update
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+
+                    {/* 2. PAN Card */}
+                    {(kycDocFilter === "all" ||
+                      kycDocFilter === "identity" ||
+                      (kycDocFilter === "attention" && !hasPanScan)) && (
+                        <div
+                          className={`rounded-[20px] border bg-white p-4 flex flex-col justify-between space-y-3 ${!hasPanScan ? "border-amber-300" : "border-zinc-200/90"
+                            }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div
+                                className={`flex size-9 items-center justify-center rounded-xl shrink-0 ${!hasPanScan
+                                  ? "bg-amber-50 text-amber-700"
+                                  : "bg-[#0055FF]/10 text-[#0055FF]"
+                                  }`}
+                              >
+                                <CreditCard className="size-4.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <h4 className="text-[13px] font-bold text-zinc-950 truncate">PAN Card</h4>
+                                <p className={`text-[11px] truncate ${!hasPanScan ? "text-amber-700 font-semibold" : "text-zinc-500"}`}>
+                                  {hasPanScan ? "PAN Scan Attached" : panValue ? "Photo Missing" : "Tax ID"}
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${!hasPanScan
+                                ? "bg-amber-50 text-amber-800 border-amber-200"
+                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                }`}
+                            >
+                              {!hasPanScan ? "Scan Missing" : "Verified"}
+                            </span>
+                          </div>
+
+                          <div className="rounded-xl bg-[#F6F7F9] border border-zinc-200/80 px-3 py-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold uppercase text-zinc-400">PAN Number</p>
+                              <p className="font-mono text-xs font-bold text-zinc-950 tracking-wider mt-0.5 truncate tabular-nums">
+                                {panValue
+                                  ? showPanNumber
+                                    ? panValue
+                                    : `${String(panValue).slice(0, 2)}XXXXX${String(panValue).slice(-2)}`
+                                  : "Not provided"}
+                              </p>
+                            </div>
+                            {panValue && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowPanNumber(!showPanNumber)}
+                                  className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                                >
+                                  {showPanNumber ? "Mask" : "Reveal"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => copyKycValue(panValue, "PAN Number")}
+                                  className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+                                >
+                                  Copy
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between pt-2.5 border-t border-zinc-100 text-[11.5px]">
+                            {!hasPanScan ? (
+                              <button
+                                type="button"
+                                onClick={() => setActiveKycTab("update")}
+                                className="inline-flex items-center gap-1.5 font-bold text-amber-700 hover:underline cursor-pointer"
+                              >
+                                <UploadCloud className="size-3.5" />
+                                <span>Upload PAN</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openDocumentLightbox({
+                                    title: "Permanent Account Number (PAN)",
+                                    subtitle: storeName || "Income Tax Record",
+                                    imageUrl: effectiveProfile?.panCard || "",
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 font-bold text-[#0055FF] hover:underline cursor-pointer"
+                              >
+                                <Eye className="size-3.5" />
+                                <span>Inspect Copy</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setActiveKycTab("update")}
+                              className="font-semibold text-zinc-500 hover:text-zinc-950 cursor-pointer"
+                            >
+                              Update
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                     {/* 3. Settlement Bank & Cancelled Cheque */}
                     {(kycDocFilter === "all" ||
                       kycDocFilter === "finance" ||
                       (kycDocFilter === "attention" && !hasChequeScan && !bankAccountValue)) && (
-                      <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 flex flex-col justify-between space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 shrink-0">
-                              <Landmark className="size-4.5" />
+                        <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 flex flex-col justify-between space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 shrink-0">
+                                <Landmark className="size-4.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <h4 className="text-[13px] font-bold text-zinc-950 truncate">Payout Bank &amp; Cheque</h4>
+                                <p className="text-[11px] text-zinc-500 truncate">
+                                  {bankNameValue || "Registered Bank"}
+                                </p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <h4 className="text-[13px] font-bold text-zinc-950 truncate">Payout Bank &amp; Cheque</h4>
-                              <p className="text-[11px] text-zinc-500 truncate">
-                                {bankNameValue || "Registered Bank"}
-                              </p>
-                            </div>
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${
-                              bankAccountValue
+                            <span
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${bankAccountValue
                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 : "bg-amber-50 text-amber-800 border-amber-200"
-                            }`}
-                          >
-                            {bankAccountValue ? "Verified" : "Pending"}
-                          </span>
-                        </div>
-
-                        <div className="rounded-xl bg-[#F6F7F9] border border-zinc-200/80 p-2.5 space-y-1.5 text-[11.5px]">
-                          <div className="flex justify-between items-center">
-                            <span className="text-zinc-500">Account No</span>
-                            <strong className="font-mono text-zinc-950 tabular-nums">
-                              {bankAccountValue ? `•••• •••• ${String(bankAccountValue).slice(-4)}` : "Not linked"}
-                            </strong>
+                                }`}
+                            >
+                              {bankAccountValue ? "Verified" : "Pending"}
+                            </span>
                           </div>
-                          <div className="flex justify-between items-center">
-                            <span className="text-zinc-500">IFSC Code</span>
-                            <div className="flex items-center gap-1.5">
-                              <strong className="font-mono text-zinc-950 tabular-nums">{bankIfscValue || "—"}</strong>
-                              {bankIfscValue && (
-                                <button
-                                  type="button"
-                                  onClick={() => copyKycValue(bankIfscValue, "IFSC")}
-                                  className="rounded-md border border-zinc-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 hover:bg-zinc-50 cursor-pointer"
-                                >
-                                  Copy
-                                </button>
-                              )}
+
+                          <div className="rounded-xl bg-[#F6F7F9] border border-zinc-200/80 p-2.5 space-y-1.5 text-[11.5px]">
+                            <div className="flex justify-between items-center">
+                              <span className="text-zinc-500">Account No</span>
+                              <strong className="font-mono text-zinc-950 tabular-nums">
+                                {bankAccountValue ? `•••• •••• ${String(bankAccountValue).slice(-4)}` : "Not linked"}
+                              </strong>
+                            </div>
+                            <div className="flex justify-between items-center">
+                              <span className="text-zinc-500">IFSC Code</span>
+                              <div className="flex items-center gap-1.5">
+                                <strong className="font-mono text-zinc-950 tabular-nums">{bankIfscValue || "—"}</strong>
+                                {bankIfscValue && (
+                                  <button
+                                    type="button"
+                                    onClick={() => copyKycValue(bankIfscValue, "IFSC")}
+                                    className="rounded-md border border-zinc-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 hover:bg-zinc-50 cursor-pointer"
+                                  >
+                                    Copy
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center justify-between pt-2.5 border-t border-zinc-100 text-[11.5px]">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openDocumentLightbox({
-                                title: "Cancelled Cheque / Passbook",
-                                subtitle: bankNameValue ? `${bankNameValue} ••${String(bankAccountValue).slice(-4)}` : "Bank Proof",
-                                imageUrl: kycForm.chequePhoto || effectiveProfile?.chequePhoto || "",
-                              })
-                            }
-                            className="inline-flex items-center gap-1.5 font-bold text-[#0055FF] hover:underline cursor-pointer"
-                          >
-                            <Eye className="size-3.5" />
-                            <span>Inspect Cheque</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveKycTab("update")}
-                            className="font-semibold text-zinc-500 hover:text-zinc-950 cursor-pointer"
-                          >
-                            Switch Bank
-                          </button>
+                          <div className="flex items-center justify-between pt-2.5 border-t border-zinc-100 text-[11.5px]">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openDocumentLightbox({
+                                  title: "Cancelled Cheque / Passbook",
+                                  subtitle: bankNameValue ? `${bankNameValue} ••${String(bankAccountValue).slice(-4)}` : "Bank Proof",
+                                  imageUrl: kycForm.chequePhoto || effectiveProfile?.chequePhoto || "",
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 font-bold text-[#0055FF] hover:underline cursor-pointer"
+                            >
+                              <Eye className="size-3.5" />
+                              <span>Inspect Cheque</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveKycTab("update")}
+                              className="font-semibold text-zinc-500 hover:text-zinc-950 cursor-pointer"
+                            >
+                              Switch Bank
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
 
                     {/* 4. GSTIN Registration */}
                     {(kycDocFilter === "all" || kycDocFilter === "finance") && (
@@ -2512,11 +2495,10 @@ export function PartnerProfileScreen() {
                             type="button"
                             onClick={() => triggerKycFileUpload(slot.field)}
                             disabled={uploadingDocField === slot.field}
-                            className={`rounded-xl border border-dashed p-3 text-left transition-colors cursor-pointer ${
-                              slot.attached
-                                ? "border-[#dbe4ff] bg-[#f4f7ff]/70 hover:bg-[#f4f7ff]"
-                                : "border-amber-300 bg-amber-50/70 hover:bg-amber-100/60"
-                            }`}
+                            className={`rounded-xl border border-dashed p-3 text-left transition-colors cursor-pointer ${slot.attached
+                              ? "border-[#dbe4ff] bg-[#f4f7ff]/70 hover:bg-[#f4f7ff]"
+                              : "border-amber-300 bg-amber-50/70 hover:bg-amber-100/60"
+                              }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className={`text-[11.5px] font-bold ${slot.attached ? "text-zinc-950" : "text-amber-950"}`}>
@@ -2671,11 +2653,10 @@ export function PartnerProfileScreen() {
                           key={f.id}
                           type="button"
                           onClick={() => setAuditStatusFilter(f.id)}
-                          className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] border transition-colors cursor-pointer ${
-                            auditStatusFilter === f.id
-                              ? "bg-[#0055FF] text-white border-[#0055FF] font-bold"
-                              : "bg-white text-zinc-600 border-zinc-200 font-semibold hover:text-zinc-950"
-                          }`}
+                          className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] border transition-colors cursor-pointer ${auditStatusFilter === f.id
+                            ? "bg-[#0055FF] text-white border-[#0055FF] font-bold"
+                            : "bg-white text-zinc-600 border-zinc-200 font-semibold hover:text-zinc-950"
+                            }`}
                         >
                           {f.label}
                         </button>
@@ -2713,9 +2694,8 @@ export function PartnerProfileScreen() {
                       .map((req) => (
                         <div
                           key={req.requestId}
-                          className={`rounded-[20px] border p-4 space-y-2.5 bg-white ${
-                            req.status === "pending" ? "border-amber-300" : "border-zinc-200/90"
-                          }`}
+                          className={`rounded-[20px] border p-4 space-y-2.5 bg-white ${req.status === "pending" ? "border-amber-300" : "border-zinc-200/90"
+                            }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div>
@@ -2736,13 +2716,12 @@ export function PartnerProfileScreen() {
                               </p>
                             </div>
                             <span
-                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${
-                                req.status === "approved"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : req.status === "rejected"
-                                    ? "bg-rose-50 text-rose-700 border-rose-200"
-                                    : "bg-amber-50 text-amber-800 border-amber-200"
-                              }`}
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${req.status === "approved"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : req.status === "rejected"
+                                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                                  : "bg-amber-50 text-amber-800 border-amber-200"
+                                }`}
                             >
                               {req.status === "approved" ? "Approved" : req.status === "rejected" ? "Rejected" : "Pending"}
                             </span>
@@ -2843,6 +2822,10 @@ export function PartnerProfileScreen() {
               <div className="flex justify-between py-1">
                 <span className="text-zinc-500">Tax Mode (SAC 9997):</span>
                 <span className="font-bold text-zinc-900 uppercase">{(gstReport as any)?.gstRegistrationType || "unregistered"} ({gstReport?.gstRate || 0}% GST)</span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span className="text-zinc-500">Entity / PAN:</span>
+                <span className="font-bold text-zinc-800 uppercase">{profile?.entityType === "company_llp_firm" ? "Company/LLP" : "Individual/HUF"} · {profile?.pan || (gstReport as any)?.pan || "—"}</span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-zinc-500">Taxable Value:</span>

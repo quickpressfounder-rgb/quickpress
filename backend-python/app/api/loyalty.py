@@ -62,12 +62,46 @@ async def get_loyalty_dashboard(user: User = Depends(current_user)) -> Dict[str,
 async def get_order_scratch_card(
     order_id: str, user: User = Depends(current_user)
 ) -> Dict[str, Any]:
-    """Fetch the scratch card associated with a customer's order."""
+    """Fetch scratch card or positive QuickPress Plus delivery savings banner when card is suppressed."""
+    from app.db.client import database
+
     card = await loyalty_repository.get_order_card(user.id, order_id)
     config = await loyalty_repository.get_campaign_config()
+
+    order = await database.find_one(
+        "customer_orders",
+        {"$or": [{"_id": order_id}, {"id": order_id}, {"code": order_id}]},
+    ) or await database.find_one(
+        "orders",
+        {"$or": [{"_id": order_id}, {"id": order_id}, {"code": order_id}]},
+    )
+    delivery_savings = 0.0
+    is_free_delivery = False
+    if isinstance(order, dict):
+        totals = order.get("totals") or {}
+        snap = order.get("financialSnapshot") or {}
+        pricing = order.get("pricing") or {}
+        subsidy = float(snap.get("deliverySubsidy") or pricing.get("deliverySubsidy") or totals.get("deliverySavings") or 0.0)
+        is_free_delivery = bool(snap.get("isFreeDelivery") or pricing.get("isFreeDelivery") or subsidy > 0 or (float(totals.get("delivery") or 0.0) == 0.0 and float(pricing.get("actualDeliveryFee") or 0.0) > 0))
+        if subsidy > 0:
+            delivery_savings = round(subsidy, 2)
+        elif is_free_delivery:
+            delivery_savings = round(float(snap.get("actualDeliveryFee") or pricing.get("actualDeliveryFee") or 40.0), 2)
+
+    eligible = card is not None
+    plus_savings_pill = (
+        f"You saved ₹{int(round(delivery_savings))} on Delivery with QuickPress Plus!"
+        if (not eligible and delivery_savings > 0)
+        else None
+    )
+
     return {
         "ok": True,
+        "eligible": eligible,
         "card": card,
+        "deliverySavings": delivery_savings,
+        "isFreeDelivery": is_free_delivery,
+        "plusSavingsBanner": plus_savings_pill,
         "pointsPerRupee": config["pointsPerRupee"],
         "conversionRateLabel": config["conversionRateLabel"],
         "campaignActive": config["isActive"],

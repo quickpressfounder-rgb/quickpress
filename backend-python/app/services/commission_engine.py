@@ -85,7 +85,15 @@ class CommissionEngine:
         )
         rating_delta = float(rating_mod["commissionDeltaPct"]) / 100.0
         rated_tier_rate = max(0.05, round(tier_rate + rating_delta, 4))
-        effective_rate = custom_rate if custom_rate is not None else rated_tier_rate
+
+        intro_enabled = bool(comm_cfg.get("introCommissionEnabled", False))
+        intro_rate = float(comm_cfg.get("introCommissionRate", 0.21))
+        intro_max_orders = int(comm_cfg.get("introMaxOrders", 50))
+        is_intro_offer = bool(custom_rate is None and intro_enabled and monthly_order_count < intro_max_orders)
+        if is_intro_offer:
+            effective_rate = intro_rate
+        else:
+            effective_rate = custom_rate if custom_rate is not None else rated_tier_rate
 
         benefits = [
             f"Active {round(effective_rate * 100, 1)}% platform commission"
@@ -265,7 +273,11 @@ class CommissionEngine:
             or await database.find_one("partners", {"$or": [{"_id": p_id}, {"partnerId": p_id}]})
             or {}
         )
-        p_tax = resolve_partner_tax_profile(partner_prof_doc)
+        enable_5l_exempt = bool((rules.get("gst") or {}).get("enableIndividual5LakhExemption", False))
+        p_tax = resolve_partner_tax_profile(
+            partner_prof_doc,
+            enable_individual_5l_exemption=enable_5l_exempt,
+        )
         platform_gst_rate = float(rules.get("gst", {}).get("commissionGstRate", rules.get("gst", {}).get("platformGstRate", 0.18)))
         tds_rate_eff = float(p_tax["tdsRate"])
         tcs_rate_eff = float(p_tax["tcsRate"])

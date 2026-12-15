@@ -544,13 +544,36 @@ export async function processRefund(payload: {
   amount: number;
   reason: string;
   refundType?: string;
-}): Promise<{ ok: boolean; refundAmount: number; totalRefunded: number; refundStatus: string }> {
+  refundAttribution?: "partner_fault" | "platform_goodwill";
+}): Promise<{ ok: boolean; refundAmount: number; totalRefunded: number; refundStatus: string; refundAttribution?: string }> {
   return await apiPostJson<{
     ok: boolean;
     refundAmount: number;
     totalRefunded: number;
     refundStatus: string;
+    refundAttribution?: string;
   }>("/api/finance-engine/refunds/create", payload);
+}
+
+export type PodOptOutRow = {
+  podId: string;
+  city: string;
+  totalOrders: number;
+  optOutCount: number;
+  captainOptOutRatePct: number;
+  thresholdPct: number;
+  alertTriggered: boolean;
+  recommendedAction: string;
+};
+
+export async function getPodOptOutRates(thresholdPct = 15.0): Promise<{
+  ok: boolean;
+  thresholdPct: number;
+  pods: PodOptOutRow[];
+  alertsCount: number;
+  alerts: PodOptOutRow[];
+}> {
+  return await apiGetJson(`/api/finance-engine/analytics/pod-opt-out-rates?thresholdPct=${encodeURIComponent(thresholdPct)}`);
 }
 
 export type LoyaltyRewardMode = "random_range" | "order_percent" | "fixed";

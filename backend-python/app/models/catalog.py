@@ -112,6 +112,7 @@ class PartnerCardResponse(BaseModel):
     joinedDaysAgo: int = 999
     pickupMinutes: int = 30
     tagline: str = ""
+    gstRegistrationType: str = "unregistered"
 
 
 class OfferResponse(BaseModel):
@@ -283,6 +284,7 @@ class PartnerProfileResponse(BaseModel):
     openingHours: List[OpeningHour] = []
     phone: str
     about: str
+    gstRegistrationType: str = "unregistered"
     yearsInBusiness: int = 0
     tagline: str
     policies: List[str] = []

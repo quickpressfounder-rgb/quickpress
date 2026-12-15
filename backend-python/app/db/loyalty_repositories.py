@@ -451,10 +451,10 @@ class LoyaltyRepository:
                 order=order,
                 trigger_source=trigger_source,
             )
-            points = int(cap_res["cappedPoints"])
-            if points <= 0:
-                logger.info("Loyalty scratch card capped to 0 points for order %s.", order_code)
+            if not cap_res.get("eligibleForScratchCard", True) or int(cap_res["cappedPoints"]) <= 0:
+                logger.info("Loyalty scratch card ineligible (< ₹5 reward threshold) for order %s.", order_code)
                 return None
+            points = int(cap_res["cappedPoints"])
         except Exception as mg_err:
             logger.debug("Margin guard loyalty cap skipped for %s: %s", order_code, mg_err)
 

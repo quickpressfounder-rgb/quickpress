@@ -46,6 +46,9 @@ class GeneralLedgerService:
         delivery_fee: float = 0.0,
         handling_fee: float = 0.0,
         gst_tax: float = 0.0,
+        commission_gst_tax: float = 0.0,
+        tds_194o_tax: float = 0.0,
+        tcs_52_tax: float = 0.0,
         gateway_fee: float = 0.0,
         platform_discount_subsidy: float = 0.0,
         payment_reference: str = "",
@@ -88,15 +91,15 @@ class GeneralLedgerService:
                 "description": f"Partner payable credited for Order #{order_id}",
             })
 
-        # Credit: QuickPress Commission Revenue
+        # Credit: QuickPress Commission Revenue (STRICTLY ex-GST — Account 4010)
         if commission_revenue > 0:
             lines.append({
                 "account_code": 4010,
                 "debit": 0.0,
-                "credit": commission_revenue,
+                "credit": round(commission_revenue, 2),
                 "party_type": "PLATFORM",
                 "party_id": "quickpress",
-                "description": f"QuickPress take-rate commission for Order #{order_id}",
+                "description": f"QuickPress take-rate commission (ex-GST) for Order #{order_id}",
             })
 
         # Credit: Customer Delivery Fee Revenue
@@ -121,15 +124,46 @@ class GeneralLedgerService:
                 "description": f"Platform handling/express fee for Order #{order_id}",
             })
 
-        # Credit: GST Output Tax Payable (Liability owed to Govt)
+        # Credit: Customer-side GST Output Tax Payable (Account 2040 Liability)
         if gst_tax > 0:
             lines.append({
                 "account_code": 2040,
                 "debit": 0.0,
-                "credit": gst_tax,
+                "credit": round(gst_tax, 2),
                 "party_type": "TAX_AUTHORITY",
                 "party_id": "GSTIN_UP",
                 "description": f"Output GST (CGST+SGST) payable on Order #{order_id}",
+            })
+
+        # Credit: Partner Commission 18% GST Output Liability (STRICTLY Account 2040, never mixed in 4010)
+        if commission_gst_tax > 0:
+            lines.append({
+                "account_code": 2040,
+                "debit": 0.0,
+                "credit": round(commission_gst_tax, 2),
+                "party_type": "TAX_AUTHORITY",
+                "party_id": "GSTIN_UP_COMM",
+                "description": f"18% Output GST liability on Partner Commission (SAC 9983) for Order #{order_id}",
+            })
+
+        if tds_194o_tax > 0:
+            lines.append({
+                "account_code": 2041,
+                "debit": 0.0,
+                "credit": round(tds_194o_tax, 2),
+                "party_type": "TAX_AUTHORITY",
+                "party_id": "ITD_194O",
+                "description": f"Sec 194-O Income Tax TDS payable for Order #{order_id}",
+            })
+
+        if tcs_52_tax > 0:
+            lines.append({
+                "account_code": 2042,
+                "debit": 0.0,
+                "credit": round(tcs_52_tax, 2),
+                "party_type": "TAX_AUTHORITY",
+                "party_id": "GST_TCS_52",
+                "description": f"Sec 52 GST TCS payable for Order #{order_id}",
             })
 
         # Post balanced batch
@@ -158,6 +192,9 @@ class GeneralLedgerService:
         delivery_fee: float = 0.0,
         handling_fee: float = 0.0,
         gst_tax: float = 0.0,
+        commission_gst_tax: float = 0.0,
+        tds_194o_tax: float = 0.0,
+        tcs_52_tax: float = 0.0,
         created_by: str = "rider_app",
     ) -> List[Dict[str, Any]]:
         """Records double-entry ledger lines when a Rider collects cash on delivery."""
@@ -219,10 +256,40 @@ class GeneralLedgerService:
             lines.append({
                 "account_code": 2040,
                 "debit": 0.0,
-                "credit": gst_tax,
+                "credit": round(gst_tax, 2),
                 "party_type": "TAX_AUTHORITY",
                 "party_id": "GSTIN_UP",
                 "description": f"Output GST payable on COD Order #{order_id}",
+            })
+
+        if commission_gst_tax > 0:
+            lines.append({
+                "account_code": 2040,
+                "debit": 0.0,
+                "credit": round(commission_gst_tax, 2),
+                "party_type": "TAX_AUTHORITY",
+                "party_id": "GSTIN_UP_COMM",
+                "description": f"18% Output GST liability on Partner Commission (SAC 9983) for COD Order #{order_id}",
+            })
+
+        if tds_194o_tax > 0:
+            lines.append({
+                "account_code": 2041,
+                "debit": 0.0,
+                "credit": round(tds_194o_tax, 2),
+                "party_type": "TAX_AUTHORITY",
+                "party_id": "ITD_194O",
+                "description": f"Sec 194-O Income Tax TDS payable on COD Order #{order_id}",
+            })
+
+        if tcs_52_tax > 0:
+            lines.append({
+                "account_code": 2042,
+                "debit": 0.0,
+                "credit": round(tcs_52_tax, 2),
+                "party_type": "TAX_AUTHORITY",
+                "party_id": "GST_TCS_52",
+                "description": f"Sec 52 GST TCS payable on COD Order #{order_id}",
             })
 
         return await general_ledger_repository.post_journal_batch(
@@ -530,33 +597,45 @@ class GeneralLedgerService:
         refund_total: float,
         gst_reversal: float = 0.0,
         commission_reversal: float = 0.0,
+        commission_gst_reversal: float = 0.0,
         partner_payable_reversal: float = 0.0,
         tds_reversal: float = 0.0,
         tcs_reversal: float = 0.0,
+        refund_attribution: str = "partner_fault",
         created_by: str = "system",
     ) -> List[Dict[str, Any]]:
         """Posts a strict balanced Sec 34 Credit Note reversal on partial/post-delivery refund."""
         await self._check_period_lock(_now_iso())
 
         lines: List[Dict[str, Any]] = []
-        if partner_payable_reversal > 0:
-            lines.append({
-                "account_code": 2010,
-                "debit": round(partner_payable_reversal, 2),
-                "credit": 0.0,
-                "party_type": "PARTNER",
-                "party_id": partner_id or "unassigned",
-                "description": f"Partner payable reversed via Sec 34 Credit Note {credit_note_id}",
-            })
-        if commission_reversal > 0:
-            lines.append({
-                "account_code": 4010,
-                "debit": round(commission_reversal, 2),
-                "credit": 0.0,
-                "party_type": "PLATFORM",
-                "party_id": "quickpress",
-                "description": f"Platform commission reversed via Credit Note {credit_note_id}",
-            })
+        if refund_attribution != "platform_goodwill":
+            if partner_payable_reversal > 0:
+                lines.append({
+                    "account_code": 2010,
+                    "debit": round(partner_payable_reversal, 2),
+                    "credit": 0.0,
+                    "party_type": "PARTNER",
+                    "party_id": partner_id or "unassigned",
+                    "description": f"Partner payable reversed via Sec 34 Credit Note {credit_note_id}",
+                })
+            if commission_reversal > 0:
+                lines.append({
+                    "account_code": 4010,
+                    "debit": round(commission_reversal, 2),
+                    "credit": 0.0,
+                    "party_type": "PLATFORM",
+                    "party_id": "quickpress",
+                    "description": f"Platform commission reversed via Credit Note {credit_note_id}",
+                })
+            if commission_gst_reversal > 0:
+                lines.append({
+                    "account_code": 2040,
+                    "debit": round(commission_gst_reversal, 2),
+                    "credit": 0.0,
+                    "party_type": "TAX_AUTHORITY",
+                    "party_id": "GSTIN_UP_COMM",
+                    "description": f"Partner Commission 18% GST reversed via Credit Note {credit_note_id}",
+                })
         if gst_reversal > 0:
             lines.append({
                 "account_code": 2040,
@@ -566,35 +645,41 @@ class GeneralLedgerService:
                 "party_id": "GSTIN_UP",
                 "description": f"Output GST reversed under Sec 34 Credit Note {credit_note_id}",
             })
-        if tds_reversal > 0:
-            lines.append({
-                "account_code": 2041,
-                "debit": round(tds_reversal, 2),
-                "credit": 0.0,
-                "party_type": "TAX_AUTHORITY",
-                "party_id": "ITD_194O",
-                "description": f"Sec 194-O TDS reversed via Credit Note {credit_note_id}",
-            })
-        if tcs_reversal > 0:
-            lines.append({
-                "account_code": 2042,
-                "debit": round(tcs_reversal, 2),
-                "credit": 0.0,
-                "party_type": "TAX_AUTHORITY",
-                "party_id": "GST_TCS_52",
-                "description": f"Sec 52 GST TCS reversed via Credit Note {credit_note_id}",
-            })
+        if refund_attribution != "platform_goodwill":
+            if tds_reversal > 0:
+                lines.append({
+                    "account_code": 2041,
+                    "debit": round(tds_reversal, 2),
+                    "credit": 0.0,
+                    "party_type": "TAX_AUTHORITY",
+                    "party_id": "ITD_194O",
+                    "description": f"Sec 194-O TDS reversed via Credit Note {credit_note_id}",
+                })
+            if tcs_reversal > 0:
+                lines.append({
+                    "account_code": 2042,
+                    "debit": round(tcs_reversal, 2),
+                    "credit": 0.0,
+                    "party_type": "TAX_AUTHORITY",
+                    "party_id": "GST_TCS_52",
+                    "description": f"Sec 52 GST TCS reversed via Credit Note {credit_note_id}",
+                })
 
         debit_sum = round(sum(l["debit"] for l in lines), 2)
         residual_refund = round(max(0.0, float(refund_total or 0.0)) - debit_sum, 2)
         if residual_refund > 0:
+            desc_bucket = (
+                f"Platform Goodwill Expense absorbed for Credit Note {credit_note_id} (Partner protected)"
+                if refund_attribution == "platform_goodwill"
+                else f"Platform refund absorption on Credit Note {credit_note_id}"
+            )
             lines.append({
                 "account_code": 5040,
                 "debit": residual_refund,
                 "credit": 0.0,
                 "party_type": "PLATFORM",
                 "party_id": "quickpress",
-                "description": f"Platform refund absorption on Credit Note {credit_note_id}",
+                "description": desc_bucket,
             })
 
         total_refund_credit = round(sum(l["debit"] for l in lines), 2)
@@ -614,9 +699,9 @@ class GeneralLedgerService:
             reference_type="CREDIT_NOTE_REVERSAL",
             reference_id=order_id,
             lines=lines,
-            description=f"Sec 34 Credit Note {credit_note_id} reversal for Order #{order_id}",
+            description=f"Sec 34 Credit Note {credit_note_id} reversal ({refund_attribution}) for Order #{order_id}",
             created_by=created_by,
-            metadata={"credit_note_id": credit_note_id},
+            metadata={"credit_note_id": credit_note_id, "refund_attribution": refund_attribution},
         )
 
     async def verify_order_ledger_balance(self, order_id: str) -> Dict[str, Any]:

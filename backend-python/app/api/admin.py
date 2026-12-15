@@ -607,8 +607,14 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
     target_id = existing["_id"]
     data = {k: v for k, v in payload.model_dump().items() if v is not None}
     if data:
-        if any(k in data for k in ("gstRegistrationType", "gstin", "pan")):
-            from app.services.marketplace_tax_service import is_valid_gstin, is_valid_pan, resolve_partner_tax_profile
+        if any(k in data for k in ("entityType", "gstRegistrationType", "gstin", "pan")):
+            from app.services.marketplace_tax_service import VALID_ENTITY_TYPES, is_valid_gstin, is_valid_pan, resolve_partner_tax_profile
+
+            if "entityType" in data:
+                ent_t = str(data["entityType"] or "").strip().lower()
+                if ent_t not in VALID_ENTITY_TYPES:
+                    raise HTTPException(status_code=400, detail="entityType must be individual_huf or company_llp_firm.")
+                data["entityType"] = ent_t
 
             merged_tax_input = {**existing, **data}
             if "gstRegistrationType" in data:
@@ -632,6 +638,7 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
                 data["pan"] = cand_pan
 
             tax_prof = resolve_partner_tax_profile({**existing, **data})
+            data["entityType"] = tax_prof["entityType"]
             data["gstRegistrationType"] = tax_prof["gstRegistrationType"]
             data["is_gst_registered"] = tax_prof["isGstRegistered"]
             data["isGstRegistered"] = tax_prof["isGstRegistered"]
@@ -2876,6 +2883,9 @@ async def issue_order_refund(
 
     amount = float(payload.get("amount") or 0.0)
     reason = str(payload.get("reason") or "Customer dissatisfaction").strip()
+    refund_attribution = str(payload.get("refundAttribution") or "partner_fault").strip().lower()
+    if refund_attribution not in ("partner_fault", "platform_goodwill"):
+        refund_attribution = "partner_fault"
     if amount <= 0:
         raise HTTPException(status_code=400, detail="Refund amount must be greater than zero.")
 
@@ -2886,7 +2896,7 @@ async def issue_order_refund(
             action_type=HighImpactActionType.HIGH_VALUE_REFUND.value,
             initiator_admin_id=user.id,
             initiator_admin_name=admin_name,
-            payload={"orderId": order_id, "amount": amount},
+            payload={"orderId": order_id, "amount": amount, "refundAttribution": refund_attribution},
             reason=reason,
             target_entity_id=order_id,
         )
@@ -2899,12 +2909,27 @@ async def issue_order_refund(
         }
 
     # Standard refund under threshold executed by Finance role
+    from app.services.unified_finance_service import unified_finance_service
+
+    refund_result = None
+    try:
+        refund_result = await unified_finance_service.process_refund(
+            order_id=order_id,
+            refund_amount=amount,
+            reason=reason,
+            refund_attribution=refund_attribution,
+            admin_id=user.id,
+        )
+    except ValueError:
+        refund_result = None
+
     await database.update(
         "customer_orders",
         {"_id": order_id},
         {
             "refundStatus": "APPROVED",
             "refundAmount": amount,
+            "refundAttribution": refund_attribution,
             "refundReason": reason,
             "refundedByAdminId": user.id,
             "refundedAt": datetime.now(timezone.utc).isoformat(),
@@ -2916,7 +2941,9 @@ async def issue_order_refund(
         "status": "REFUND_PROCESSED",
         "orderId": order_id,
         "amount": amount,
-        "message": f"Refund of ₹{amount} processed successfully by Finance role.",
+        "refundAttribution": refund_attribution,
+        "creditNote": (refund_result or {}).get("creditNote"),
+        "message": f"Refund of ₹{amount} ({refund_attribution}) processed successfully by Finance role.",
     }
 
  

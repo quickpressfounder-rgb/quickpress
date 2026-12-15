@@ -970,8 +970,10 @@ class AdminPartnerRepository:
                 "area": doc.get("area") or "",
                 "aadhaar": doc.get("aadhaar") or "",
                 "pan": p_tax["pan"] or doc.get("pan") or "",
+                "entityType": p_tax["entityType"],
                 "gstin": p_tax["gstin"] or doc.get("gstin") or "",
                 "gstRegistrationType": p_tax["gstRegistrationType"],
+            "entityType": p_tax["entityType"],
                 "isGstRegistered": p_tax["isGstRegistered"],
                 "tdsRatePct": round(float(p_tax["tdsRate"]) * 100.0, 2),
                 "tcsRatePct": round(float(p_tax["tcsRate"]) * 100.0, 2),
@@ -1330,8 +1332,10 @@ class AdminPartnerRepository:
                 "area": doc.get("area") or "",
                 "aadhaar": doc.get("aadhaar") or "",
                 "pan": p_tax["pan"] or doc.get("pan") or "",
+                "entityType": p_tax["entityType"],
                 "gstin": p_tax["gstin"] or doc.get("gstin") or "",
                 "gstRegistrationType": p_tax["gstRegistrationType"],
+            "entityType": p_tax["entityType"],
                 "isGstRegistered": p_tax["isGstRegistered"],
                 "tdsRatePct": round(float(p_tax["tdsRate"]) * 100.0, 2),
                 "tcsRatePct": round(float(p_tax["tcsRate"]) * 100.0, 2),
@@ -1611,6 +1615,22 @@ class AdminPartnerRepository:
         now = now_iso()
         pid_clean = str(partner_id).strip()
         query = {"$or": [{"_id": pid_clean}, {"partnerId": pid_clean}, {"id": pid_clean}]}
+
+        existing_doc = (
+            await database.find_one("partner_profiles", query)
+            or await database.find_one("admin_partners", query)
+            or await database.find_one("partners", query)
+            or {}
+        )
+        from app.services.marketplace_tax_service import extract_pan_from_gstin, is_valid_pan
+
+        candidate_pan = str(existing_doc.get("pan") or existing_doc.get("panNumber") or "").strip().upper()
+        if not candidate_pan and existing_doc.get("gstin"):
+            candidate_pan = extract_pan_from_gstin(existing_doc.get("gstin"))
+        if not is_valid_pan(candidate_pan):
+            raise ValueError(
+                "Cannot approve store without a valid 10-character PAN (required by Sec 194-O compliance)."
+            )
 
         # Admin Approval sets store active, verified, onboarded, and marks SLA approved under Admin Authority
         updates = {
@@ -1974,6 +1994,7 @@ class AdminPartnerRepository:
             "zone": data.get("zone") or "Main Zone",
             "address": data.get("address") or "",
             "gstRegistrationType": p_tax["gstRegistrationType"],
+            "entityType": p_tax["entityType"],
             "is_gst_registered": p_tax["isGstRegistered"],
             "isGstRegistered": p_tax["isGstRegistered"],
             "gstin": p_tax["gstin"],

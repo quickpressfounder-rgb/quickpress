@@ -276,6 +276,7 @@ function TrackOrderScreen() {
 
   const [loading, setLoading] = useState(true);
   const [orderCard, setOrderCard] = useState<LoyaltyScratchCard | null>(null);
+  const [plusSavingsBanner, setPlusSavingsBanner] = useState<string | null>(null);
   const [pointsPerRupee, setPointsPerRupee] = useState(10);
   const [availablePoints, setAvailablePoints] = useState(0);
   const [isRedeemOpen, setIsRedeemOpen] = useState(false);
@@ -287,6 +288,7 @@ function TrackOrderScreen() {
       .then((res) => {
         if (!alive) return;
         if (res.card) setOrderCard(res.card);
+        if (res.plusSavingsBanner) setPlusSavingsBanner(res.plusSavingsBanner);
         if (res.pointsPerRupee) setPointsPerRupee(res.pointsPerRupee);
       })
       .catch(() => {});
@@ -1331,7 +1333,7 @@ function TrackOrderScreen() {
 
 
 
-            {/* Post-Order Loyalty Scratch Card */}
+            {/* Post-Order Loyalty Scratch Card OR QuickPress Plus Positive Savings Pill */}
             {orderCard && !cancelled ? (
               <section className="mt-6">
                 <div className="flex items-center justify-between gap-2">
@@ -1354,6 +1356,13 @@ function TrackOrderScreen() {
                     unlockedForRedemption={orderCard.unlockedForRedemption}
                     onRevealed={handleScratchOrderCard}
                   />
+                </div>
+              </section>
+            ) : plusSavingsBanner && !cancelled ? (
+              <section className="mt-6">
+                <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-900 shadow-xs">
+                  <BadgeCheck className="size-5 shrink-0 text-emerald-600" />
+                  <p className="text-xs font-extrabold tracking-tight">{plusSavingsBanner}</p>
                 </div>
               </section>
             ) : null}

@@ -697,6 +697,7 @@ class MarginGuardService:
                 "maxSafeLoyaltyInr": None,
                 "actualRealizedMargin": None,
                 "wasCapped": False,
+                "eligibleForScratchCard": True,
             }
 
         econ = await self._resolve_actual_order_economics(order)
@@ -709,19 +710,33 @@ class MarginGuardService:
                 "maxSafeLoyaltyInr": None,
                 "actualRealizedMargin": None,
                 "wasCapped": False,
+                "eligibleForScratchCard": True,
             }
 
         actual_realized_margin = float(econ["actualRealizedMargin"])
         max_safe_loyalty_inr = max(0.0, round(actual_realized_margin - floor, 2))
+        if max_safe_loyalty_inr < 5.0:
+            # Red Flag 5 Safeguard: Never issue ₹0 or sub-₹5 scratch cards when safe reward headroom < ₹5
+            return {
+                "cappedPoints": 0,
+                "originalPoints": raw_pts,
+                "maxSafeLoyaltyInr": max_safe_loyalty_inr,
+                "actualRealizedMargin": actual_realized_margin,
+                "wasCapped": True,
+                "eligibleForScratchCard": False,
+            }
+
         max_safe_points = int(math.floor(max_safe_loyalty_inr * rate))
         capped_points = max(0, min(raw_pts, max_safe_points))
+        eligible = capped_points >= (rate * 5)
 
         return {
-            "cappedPoints": capped_points,
+            "cappedPoints": capped_points if eligible else 0,
             "originalPoints": raw_pts,
             "maxSafeLoyaltyInr": max_safe_loyalty_inr,
             "actualRealizedMargin": actual_realized_margin,
-            "wasCapped": capped_points < raw_pts,
+            "wasCapped": capped_points < raw_pts or not eligible,
+            "eligibleForScratchCard": eligible,
         }
 
     async def audit_settlement_margin(
