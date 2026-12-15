@@ -8725,3 +8725,11 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - **Smart Timings, Operations, Zone & Photos:** Wired `Timings` tab to `updateHours()`, `fetchOperationsConfig()`/`updateOperationsConfig()`, and `fetchBusinessSettings()`/`updateBusinessSettings()` (`slotCapacity` slider, `autoScheduleEnabled`, `rushHour`, `autoAccept`, `soundAlerts`); upgraded `Zone & PINs` with `#0055FF` radius sliders and PIN chip management; kept real synced `Banner & Shop Photo` + gallery manager under `Photos` and live card parity preview under `Customer View`.
 - **Verification:**
   - `partner-frontend`: `npx tsc --noEmit && npm run build` exited `0` (`✓ 2162 modules transformed`, `✓ built in 2.06s`, `.output/nitro.json`).
+
+## 2026-12-15 — Outlet Studio Admin-Approval Notice & Reviews Redesign Preview
+
+- **Summary:**
+  - Updated [ShopManagementScreen.tsx](partner-frontend/src/screens/ShopManagementScreen.tsx) (`ca54d1a1`) to load pending `profile_update` approval requests via `fetchPartnerApprovalRequests()`, show a live `Review Pending` badge on the `Store Info & GSTIN` row, add an inline info notice + `Admin Review` field tags inside the `Edit Store Info` modal (`businessName`, `phone`, `email` require Admin review; `category`, `gstin`, `address`, `description` apply immediately), and surface accurate toast feedback when sensitive fields are modified.
+  - Created interactive Before vs After redesign preview artifact `partner_reviews_redesign_preview.html` for **Partner Reviews & Ratings (`/reviews`)** matching the unified `#F6F7F9` + `#0055FF` Partner design system.
+- **Verification:**
+  - `partner-frontend`: `npx tsc --noEmit && npm run build` exited `0` (`✓ 2162 modules transformed`, `✓ built in 2.18s`).
