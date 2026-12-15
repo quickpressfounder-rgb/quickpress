@@ -8741,3 +8741,14 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
   - Removed header refresh clutter (retaining `PullToRefresh`), added top-accented **Commission Tier & Quality Impact** card (`fetchPartnerCommissionTier`), unified responsive **Store Rating Scorecard** with interactive click-to-filter distribution bars + top sentiment chips, single-row `All / Needs Reply / Replied` + star filter strip with search, and inline **Smart Reply Composer** (`submitPartnerReviewReply` + quick reply templates).
 - **Verification:**
   - `partner-frontend`: `npx tsc --noEmit && npm run build` exited `0` (`✓ 2162 modules transformed`, `✓ built in 2.72s`).
+
+## 2026-12-15 — Unified Clean Redesign of Remaining Partner App Screens
+
+- **Summary:**
+  - Upgraded all remaining Partner App screens to the unified `#F6F7F9` canvas, white `rounded-[20px]` cards, and `#0055FF` brand system while eliminating extra badges, glowing blurs, and duplicated mobile/desktop views (`249614d4`):
+    - [NotificationsScreen.tsx](partner-frontend/src/screens/NotificationsScreen.tsx): Clean header + `Mark read` action, `#0055FF` filter chips, clean inset unread dot without `"24 New"` / `"ORDER"` / `"Unread"` badge chrome, wired `reload` via `PullToRefresh`.
+    - [CustomersScreen.tsx](partner-frontend/src/screens/CustomersScreen.tsx): Clean 3-column metrics strip, search card, monogram avatars (`#F4F7FF` `#0055FF`), responsive table + call-enabled mobile cards without order pill badge clutter.
+    - [ManageServicesScreen.tsx](partner-frontend/src/screens/ManageServicesScreen.tsx), [ServiceCard.tsx](partner-frontend/src/components/services/ServiceCard.tsx), [AddServiceScreen.tsx](partner-frontend/src/screens/AddServiceScreen.tsx), [EditServiceScreen.tsx](partner-frontend/src/screens/EditServiceScreen.tsx): Unified Services catalog, removed veg dots / SLA / Express / offer badge noise on cards, unified blue toggle switches & category pills, clean Admin Catalog & Edit screens.
+    - [BusinessSettingsScreen.tsx](partner-frontend/src/screens/BusinessSettingsScreen.tsx): Unified mobile + desktop into a single responsive layout, removed `"Auto Active"` / `"Configure"` / `"Active"` / `"Tap to edit"` / `"5 Languages"` micro-badges, preserved all operational toggles, ringtone test, hours/coverage/capacity modals, logged-in device sessions, `/legal/$docSlug` links, and PAN + DOB verified account closure.
+- **Verification:**
+  - `partner-frontend`: `npx tsc --noEmit && npm run build` exited `0` (`✓ 2161 modules transformed`, `✓ built in 2.69s`, `.output/nitro.json`).
