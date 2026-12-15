@@ -246,6 +246,14 @@ export const RiderUnableToDeliverModal: React.FC<RiderUnableToDeliverModalProps>
             </div>
           </div>
 
+          {/* Single-Rider Fixed Pool Split Notice */}
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-start gap-2.5">
+            <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <p className="text-[11.5px] font-medium text-amber-900 leading-relaxed">
+              {t("Round-Trip Payout Policy: Leaving this order early credits 40% pickup share and assigns the remaining 60% delivery share to the replacement Captain.")}
+            </p>
+          </div>
+
           {/* Handover GPS Location */}
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wide">

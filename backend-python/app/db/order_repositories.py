@@ -744,7 +744,7 @@ class OrderRepository:
         partner_rating_val = None
         partner_monthly_orders_val = 0
         try:
-            from app.services.commission_engine import get_partner_monthly_order_count
+            from app.services.commission_engine import commission_engine
             if isinstance(p_doc, dict):
                 if p_doc.get("commissionRate") is not None:
                     partner_comm_override = float(p_doc["commissionRate"])
@@ -752,7 +752,7 @@ class OrderRepository:
                     partner_comm_override = float(p_doc["commissionPercent"])
                 if p_doc.get("rating") is not None:
                     partner_rating_val = float(p_doc["rating"])
-            partner_monthly_orders_val = await get_partner_monthly_order_count(partner.id)
+            partner_monthly_orders_val = await commission_engine.get_partner_monthly_order_count(partner.id)
         except Exception:
             pass
 
@@ -770,6 +770,7 @@ class OrderRepository:
             partner_monthly_orders=partner_monthly_orders_val,
             partner_rating=partner_rating_val,
             is_b2b=bool(getattr(payload, "isB2B", False)),
+            plus_quota_remaining=int(membership_perks.get("remaining_orders") or 0),
             include_internal_guard=True,
         )
         mg_snapshot = fin_calc.pop("_marginGuardSnapshot", None)

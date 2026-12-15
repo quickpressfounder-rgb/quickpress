@@ -807,6 +807,68 @@ export function UnifiedStakeholderRulesEngine({
                     <p className="text-[10px] text-zinc-500">Auto-balances customer delivery fee to protect platform profit floor.</p>
                   </div>
                 </div>
+
+                {/* QuickPress Plus 8km Zero-Loss Rules */}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-zinc-100">
+                  <div className="space-y-1.5 bg-sky-50/70 p-3 rounded-2xl border border-sky-200">
+                    <Label className="text-[11px] font-bold text-sky-950">Plus Free MOV (₹)</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="10"
+                        value={editableRules?.delivery?.plusFreeDeliveryMinOrder ?? "249"}
+                        onChange={(e) => updateField("delivery.plusFreeDeliveryMinOrder", e.target.value)}
+                        className="bg-white border-sky-300 text-sky-950 font-black text-sm pl-7 shadow-2xs"
+                      />
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Min subtotal for Plus ₹0 delivery.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-sky-50/70 p-3 rounded-2xl border border-sky-200">
+                    <Label className="text-[11px] font-bold text-sky-950">Plus Max Radius (km)</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="25"
+                      step="0.5"
+                      value={editableRules?.delivery?.plusFreeDeliveryMaxKm ?? "8.0"}
+                      onChange={(e) => updateField("delivery.plusFreeDeliveryMaxKm", e.target.value)}
+                      className="bg-white border-sky-300 text-sky-950 font-black text-sm shadow-2xs"
+                    />
+                    <p className="text-[10px] text-zinc-500">Free delivery up to X km.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-sky-50/70 p-3 rounded-2xl border border-sky-200">
+                    <Label className="text-[11px] font-bold text-sky-950">Plus Monthly Cap</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={editableRules?.delivery?.plusMonthlyFreeDeliveryCap ?? "5"}
+                      onChange={(e) => updateField("delivery.plusMonthlyFreeDeliveryCap", e.target.value)}
+                      className="bg-white border-sky-300 text-sky-950 font-black text-sm shadow-2xs"
+                    />
+                    <p className="text-[10px] text-zinc-500">Free orders/month cap.</p>
+                  </div>
+
+                  <div className="space-y-1.5 bg-sky-50/70 p-3 rounded-2xl border border-sky-200">
+                    <Label className="text-[11px] font-bold text-sky-950">Plus % Discount MOV (₹)</Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-zinc-500">₹</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="50"
+                        value={editableRules?.delivery?.plusDiscountMinOrder ?? "499"}
+                        onChange={(e) => updateField("delivery.plusDiscountMinOrder", e.target.value)}
+                        className="bg-white border-sky-300 text-sky-950 font-black text-sm pl-7 shadow-2xs"
+                      />
+                    </div>
+                    <p className="text-[10px] text-zinc-500">Min subtotal for extra % off.</p>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1261,6 +1323,81 @@ export function UnifiedStakeholderRulesEngine({
                       />
                     </div>
                     <p className="text-[10px] text-zinc-500">Applied after 5 mins free waiting.</p>
+                  </div>
+                </div>
+
+                {/* 1-Rider Full Round-Trip Settlement Controls */}
+                <div className="mt-2 pt-4 border-t border-zinc-100 space-y-3">
+                  <div className="flex items-center justify-between bg-emerald-50/70 p-3.5 rounded-2xl border border-emerald-200">
+                    <div>
+                      <p className="text-xs font-black text-emerald-950">Single-Rider Full Round-Trip Payout</p>
+                      <p className="text-[10.5px] text-emerald-800">
+                        Same Captain picks up &amp; delivers; full payout credits once on delivery OTP completion.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={Boolean(editableRules?.riderPayout?.singleRiderMode ?? true)}
+                      onCheckedChange={(checked) => updateField("riderPayout.singleRiderMode", checked)}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div className="space-y-1 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                      <Label className="text-[11px] font-bold text-zinc-800">Round-Trip Base (₹)</Label>
+                      <Input
+                        type="number"
+                        min="15"
+                        step="1"
+                        value={editableRules?.riderPayout?.roundTripBaseFare ?? "40"}
+                        onChange={(e) => updateField("riderPayout.roundTripBaseFare", e.target.value)}
+                        className="bg-white border-zinc-300 font-black text-xs shadow-2xs"
+                      />
+                      <p className="text-[10px] text-zinc-500">0–2 km full trip.</p>
+                    </div>
+
+                    <div className="space-y-1 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                      <Label className="text-[11px] font-bold text-zinc-800">Round-Trip /km (₹)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={editableRules?.riderPayout?.roundTripExtraKmRate ?? "8"}
+                        onChange={(e) => updateField("riderPayout.roundTripExtraKmRate", e.target.value)}
+                        className="bg-white border-zinc-300 font-black text-xs shadow-2xs"
+                      />
+                      <p className="text-[10px] text-zinc-500">Extra per km &gt; 2 km.</p>
+                    </div>
+
+                    <div className="space-y-1 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                      <Label className="text-[11px] font-bold text-zinc-800">Round-Trip Min (₹)</Label>
+                      <Input
+                        type="number"
+                        min="15"
+                        step="1"
+                        value={editableRules?.riderPayout?.roundTripMinFare ?? "35"}
+                        onChange={(e) => updateField("riderPayout.roundTripMinFare", e.target.value)}
+                        className="bg-white border-zinc-300 font-black text-xs shadow-2xs"
+                      />
+                      <p className="text-[10px] text-zinc-500">Min guaranteed fare.</p>
+                    </div>
+
+                    <div className="space-y-1 bg-zinc-50/80 p-3 rounded-2xl border border-zinc-200">
+                      <Label className="text-[11px] font-bold text-zinc-800">Opt-Out Pickup %</Label>
+                      <Input
+                        type="number"
+                        min="10"
+                        max="80"
+                        step="5"
+                        value={editableRules?.riderPayout?.optOutPickupSharePercent ?? "40"}
+                        onChange={(e) => {
+                          const pk = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                          updateField("riderPayout.optOutPickupSharePercent", e.target.value);
+                          updateField("riderPayout.optOutDeliverySharePercent", String(100 - pk));
+                        }}
+                        className="bg-white border-zinc-300 font-black text-xs shadow-2xs"
+                      />
+                      <p className="text-[10px] text-zinc-500">Captain 2 gets {100 - Number(editableRules?.riderPayout?.optOutPickupSharePercent ?? 40)}%.</p>
+                    </div>
                   </div>
                 </div>
 

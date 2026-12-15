@@ -280,13 +280,8 @@ class Smart2RideEngine:
         clean_city = extract_clean_city(city_raw) or extract_clean_city(partner_city) or normalize_city_name(city_raw) or normalize_city_name(partner_city) or ""
         
         from app.services.distance_rate_engine import distance_rate_engine
-        fare_calc = distance_rate_engine.calculate_trip_fare(
-            distance_km=distance_km,
-            is_rain=bool(order.get("isRain")),
-            is_express=bool(order.get("isExpress")),
-            city=clean_city.title(),
-        )
-        base_pickup_earning = max(30, int(round(fare_calc.totalFare)))
+        rate_cfg = distance_rate_engine.get_config()
+        single_rider_mode = bool(rate_cfg.get("singleRiderMode", True))
 
         # Extract Express Pickup & Bonus allocations from parent order
         is_express = bool(order.get("isExpress") or (order.get("pickup") or {}).get("express"))
@@ -296,7 +291,31 @@ class Smart2RideEngine:
         rider_express_bonus = float(order.get("riderExpressBonus") or (round(express_fee * (rider_share_pct / 100.0), 2) if is_express else 0.0))
         partner_express_bonus = float(order.get("partnerExpressBonus") or (round(express_fee * (partner_share_pct / 100.0), 2) if is_express else 0.0))
 
-        pickup_earning = base_pickup_earning + int(round(rider_express_bonus))
+        if single_rider_mode:
+            fare_calc = distance_rate_engine.calculate_round_trip_fare(
+                distance_km=distance_km,
+                is_rain=bool(order.get("isRain")),
+                is_express=False,
+                city=clean_city.title(),
+            )
+            round_trip_total = round(float(fare_calc.totalFare) + rider_express_bonus, 2)
+            opt_pk_pct = float(rate_cfg.get("optOutPickupSharePercent", 40.0))
+            pickup_share = round(round_trip_total * (opt_pk_pct / 100.0), 2)
+            delivery_share = round(round_trip_total - pickup_share, 2)
+            base_pickup_earning = int(round(float(fare_calc.totalFare)))
+            pickup_earning = round_trip_total
+        else:
+            fare_calc = distance_rate_engine.calculate_trip_fare(
+                distance_km=distance_km,
+                is_rain=bool(order.get("isRain")),
+                is_express=bool(order.get("isExpress")),
+                city=clean_city.title(),
+            )
+            base_pickup_earning = max(30, int(round(fare_calc.totalFare)))
+            pickup_earning = base_pickup_earning + int(round(rider_express_bonus))
+            round_trip_total = round(float(pickup_earning) * 2.0, 2)
+            pickup_share = float(pickup_earning)
+            delivery_share = float(pickup_earning)
 
         # Preserve existing order pickup OTP if already generated
         existing_pickup = (order.get("otp") or {}).get("pickup")
@@ -360,6 +379,12 @@ class Smart2RideEngine:
                 "contactPhone": partner_phone,
             },
             "distanceKm": distance_km,
+            "singleRiderMode": single_rider_mode,
+            "payoutMode": "ON_ROUND_TRIP_COMPLETION" if single_rider_mode else "PER_LEG",
+            "payoutStatus": "PENDING_DELIVERY" if single_rider_mode else "PENDING",
+            "roundTripTotalFare": round_trip_total,
+            "pickupLegPayout": pickup_share,
+            "deliveryLegPayout": delivery_share,
             "estimatedEarning": pickup_earning,
             "fare": pickup_earning,
             "baseFare": base_pickup_earning,
@@ -406,6 +431,12 @@ class Smart2RideEngine:
             "dispatchOtp": str(handover_otp.get("code") if isinstance(handover_otp, dict) else handover_otp),
             "otp.pickup": pickup_otp,
             "otp.handover": handover_otp,
+            "singleRiderMode": single_rider_mode,
+            "payoutMode": "ON_ROUND_TRIP_COMPLETION" if single_rider_mode else "PER_LEG",
+            "riderPayoutStatus": "PENDING_DELIVERY" if single_rider_mode else "PENDING",
+            "roundTripTotalFare": round_trip_total,
+            "pickupLegPayout": pickup_share,
+            "deliveryLegPayout": delivery_share,
         }
         if current_status_now not in (
             lifecycle.PICKUP_RIDER_ACCEPTED,
@@ -516,13 +547,32 @@ class Smart2RideEngine:
         clean_city = extract_clean_city(city_raw) or extract_clean_city(partner_city) or normalize_city_name(city_raw) or normalize_city_name(partner_city) or ""
         
         from app.services.distance_rate_engine import distance_rate_engine
-        fare_calc = distance_rate_engine.calculate_trip_fare(
-            distance_km=distance_km,
-            is_rain=bool(order.get("isRain")),
-            is_express=bool(order.get("isExpress")),
-            city=clean_city.title(),
-        )
-        delivery_earning = max(30, int(round(fare_calc.totalFare)))
+        rate_cfg = distance_rate_engine.get_config()
+        single_rider_mode = bool(order.get("singleRiderMode") if order.get("singleRiderMode") is not None else rate_cfg.get("singleRiderMode", True))
+        if single_rider_mode:
+            fare_calc = distance_rate_engine.calculate_round_trip_fare(
+                distance_km=distance_km,
+                is_rain=bool(order.get("isRain")),
+                is_express=False,
+                city=clean_city.title(),
+            )
+            rider_express_bonus = float(order.get("riderExpressBonus") or 0.0)
+            round_trip_total = float(order.get("roundTripTotalFare") or round(float(fare_calc.totalFare) + rider_express_bonus, 2))
+            opt_pk_pct = float(rate_cfg.get("optOutPickupSharePercent", 40.0))
+            pickup_share = float(order.get("pickupLegPayout") or round(round_trip_total * (opt_pk_pct / 100.0), 2))
+            delivery_share = round(round_trip_total - pickup_share, 2)
+            delivery_earning = round_trip_total
+        else:
+            fare_calc = distance_rate_engine.calculate_trip_fare(
+                distance_km=distance_km,
+                is_rain=bool(order.get("isRain")),
+                is_express=bool(order.get("isExpress")),
+                city=clean_city.title(),
+            )
+            delivery_earning = max(30, int(round(fare_calc.totalFare)))
+            round_trip_total = delivery_earning * 2.0
+            pickup_share = delivery_earning
+            delivery_share = delivery_earning
 
         # Preserve existing dispatch and delivery OTPs if already generated
         existing_dispatch = (order.get("otp") or {}).get("dispatch")
@@ -575,12 +625,17 @@ class Smart2RideEngine:
             )
 
         if has_opted_out or not orig_rider_id:
-            # Reassignment Flow: Captain 1 opted out at store arrival. Captain 2 gets +20% extra bonus!
             preferred_rider_id = None
             attempted_rider_ids = [str(orig_rider_id)] if orig_rider_id else []
-            extra_bonus_percent = 20
-            extra_bonus_amount = round(delivery_earning * 0.20, 2)
-            delivery_earning = round(delivery_earning + extra_bonus_amount, 2)
+            if single_rider_mode:
+                # Single-rider fixed pool split: Captain 2 gets remaining 60% delivery share (no cost doubling)
+                extra_bonus_percent = 0
+                extra_bonus_amount = 0.0
+                delivery_earning = delivery_share
+            else:
+                extra_bonus_percent = 20
+                extra_bonus_amount = round(delivery_earning * 0.20, 2)
+                delivery_earning = round(delivery_earning + extra_bonus_amount, 2)
             is_reassigned = True
             ride_status = "SEARCHING_RIDER"
             assigned_rider_id = None
@@ -627,8 +682,14 @@ class Smart2RideEngine:
                 "contactPhone": cust_phone,
             },
             "distanceKm": distance_km,
+            "singleRiderMode": single_rider_mode,
+            "payoutMode": "ON_ROUND_TRIP_COMPLETION" if single_rider_mode else "PER_LEG",
+            "roundTripTotalFare": round_trip_total,
+            "pickupLegPayout": pickup_share,
+            "deliveryLegPayout": delivery_share,
             "estimatedEarning": delivery_earning,
             "fare": delivery_earning,
+            "baseFare": delivery_share if is_reassigned else delivery_earning,
             "fareBreakdown": fare_calc.to_dict(),
             "amount": float((order.get("pricing") or {}).get("finalTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("total_amount") or order.get("totalAmount") or order.get("amount") or 0),
             "totalAmount": float((order.get("pricing") or {}).get("finalTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("total_amount") or order.get("totalAmount") or order.get("amount") or 0),
@@ -2011,48 +2072,75 @@ class Smart2RideEngine:
 
         now = lifecycle.now_iso()
 
-        # 1. Fetch Pickup Ride to determine full configured pickup earning
+        # 1. Fetch Pickup Ride & resolve Payout Mode (Single-Rider Round-Trip vs Legacy Per-Leg)
         ride_1 = await database.find_one(RIDES_COLLECTION, {"orderId": canonical_id, "rideType": "pickup"})
         pickup_rider_id = str((ride_1 or {}).get("riderId") or order.get("assignedRiderId") or order.get("riderId") or "")
-        pickup_fare = float((ride_1 or {}).get("fare") or (ride_1 or {}).get("estimatedEarning") or 35.0)
+        from app.services.distance_rate_engine import distance_rate_engine
+        rate_cfg = distance_rate_engine.get_config()
+        single_rider_mode = bool(
+            order.get("singleRiderMode")
+            if order.get("singleRiderMode") is not None
+            else ((ride_1 or {}).get("singleRiderMode") if (ride_1 or {}).get("singleRiderMode") is not None else rate_cfg.get("singleRiderMode", True))
+        )
+        pickup_fare = float(order.get("roundTripTotalFare") or (ride_1 or {}).get("roundTripTotalFare") or (ride_1 or {}).get("fare") or (ride_1 or {}).get("estimatedEarning") or 40.0)
 
-        # 2. Settle 100% of Pickup Leg payout into Rider 1 wallet (NO deduction)
+        # 2. Single-Rider Full-Cycle Model: Do NOT credit wallet at store drop; unlock 100% upon delivery!
         if pickup_rider_id:
             try:
                 from app.db.rider_repositories import rider_wallet_repository, rider_notification_repository
                 code_str = order.get("code") or canonical_id[:8]
-                existing_credit = await database.find_one(
-                    "rider_wallet_transactions",
-                    {"$or": [{"riderId": pickup_rider_id}, {"rider_id": pickup_rider_id}], "orderCode": code_str, "kind": "pickup_fare"}
-                )
-                if not existing_credit:
-                    await rider_wallet_repository.credit(
+                if single_rider_mode:
+                    await rider_earnings_ledger.record_entry(
+                        order_id=canonical_id,
                         rider_id=pickup_rider_id,
-                        amount=pickup_fare,
-                        title=f"Pickup Leg Fare (100% full) · #{code_str}",
-                        order_code=code_str,
-                        kind="pickup_fare",
+                        trip_type="ROUND_TRIP_PICKUP",
+                        base_earning=pickup_fare,
+                        deduction=0.0,
+                        deduction_percentage=0.0,
+                        transfer_amount=0.0,
+                        final_earning=0.0,
+                        reason="Store handover confirmed — full round-trip payout unlocks upon customer delivery",
+                        status="PENDING_DELIVERY",
+                        metadata={"handoverOtpVerified": True, "lockedRoundTripPayout": pickup_fare, "at": now},
                     )
-                # Immutable Rider Earnings Ledger: 100% Pickup Leg Settlement
-                await rider_earnings_ledger.record_entry(
-                    order_id=canonical_id,
-                    rider_id=pickup_rider_id,
-                    trip_type="PICKUP",
-                    base_earning=pickup_fare,
-                    deduction=0.0,
-                    deduction_percentage=0.0,
-                    transfer_amount=0.0,
-                    final_earning=pickup_fare,
-                    reason="Customer to Store pickup completed successfully",
-                    status="SETTLED",
-                    metadata={"handoverOtpVerified": True, "at": now},
-                )
-                await rider_notification_repository.create(
-                    rider_id=pickup_rider_id,
-                    title="🎉 Pickup Leg Settled (100%)",
-                    message=f"Pickup for order #{code_str} confirmed at store. ₹{pickup_fare:.2f} credited to your wallet in full.",
-                    kind="payment",
-                )
+                    await rider_notification_repository.create(
+                        rider_id=pickup_rider_id,
+                        title="📦 Store Drop Confirmed · Payout Locked",
+                        message=f"Store handover for #{code_str} verified. Deliver clothes back to customer to unlock your full ₹{pickup_fare:.2f} payout.",
+                        kind="order",
+                    )
+                else:
+                    existing_credit = await database.find_one(
+                        "rider_wallet_transactions",
+                        {"$or": [{"riderId": pickup_rider_id}, {"rider_id": pickup_rider_id}], "orderCode": code_str, "kind": "pickup_fare"}
+                    )
+                    if not existing_credit:
+                        await rider_wallet_repository.credit(
+                            rider_id=pickup_rider_id,
+                            amount=pickup_fare,
+                            title=f"Pickup Leg Fare (100% full) · #{code_str}",
+                            order_code=code_str,
+                            kind="pickup_fare",
+                        )
+                    await rider_earnings_ledger.record_entry(
+                        order_id=canonical_id,
+                        rider_id=pickup_rider_id,
+                        trip_type="PICKUP",
+                        base_earning=pickup_fare,
+                        deduction=0.0,
+                        deduction_percentage=0.0,
+                        transfer_amount=0.0,
+                        final_earning=pickup_fare,
+                        reason="Customer to Store pickup completed successfully",
+                        status="SETTLED",
+                        metadata={"handoverOtpVerified": True, "at": now},
+                    )
+                    await rider_notification_repository.create(
+                        rider_id=pickup_rider_id,
+                        title="🎉 Pickup Leg Settled (100%)",
+                        message=f"Pickup for order #{code_str} confirmed at store. ₹{pickup_fare:.2f} credited to your wallet in full.",
+                        kind="payment",
+                    )
             except Exception as w_err:
                 logger.error("Error settling pickup rider fare: %s", w_err)
 
@@ -2074,8 +2162,13 @@ class Smart2RideEngine:
                     "expectedReadyAt": timeline_info.get("expectedReadyAt"),
                     "processingCategory": timeline_info.get("category"),
                     "currentProcessingStage": timeline_info.get("currentStageId", "sorting"),
-                    "pickupLegSettled": True,
-                    "pickupLegEarning": pickup_fare,
+                    "singleRiderMode": single_rider_mode,
+                    "payoutMode": "ON_ROUND_TRIP_COMPLETION" if single_rider_mode else "PER_LEG",
+                    "riderPayoutStatus": "PENDING_DELIVERY" if single_rider_mode else "PICKUP_SETTLED",
+                    "roundTripPendingPayout": pickup_fare if single_rider_mode else 0.0,
+                    "roundTripTotalFare": pickup_fare,
+                    "pickupLegSettled": not single_rider_mode,
+                    "pickupLegEarning": 0.0 if single_rider_mode else pickup_fare,
                     "updatedAt": now,
                 }
             },
@@ -2087,8 +2180,9 @@ class Smart2RideEngine:
                     "status": "COMPLETED",
                     "otp.handover": handover_record,
                     "droppedAtStoreAt": now,
-                    "isSettled": True,
-                    "settledEarning": pickup_fare,
+                    "isSettled": not single_rider_mode,
+                    "payoutStatus": "PENDING_DELIVERY" if single_rider_mode else "SETTLED",
+                    "settledEarning": 0.0 if single_rider_mode else pickup_fare,
                     "updatedAt": now,
                 }
             },
@@ -2569,58 +2663,121 @@ class Smart2RideEngine:
                 )
                 logger.info("Captain %s collected COD cash: ₹%.2f (added to floating cash)", rider_id, collected_amount)
 
-        # Settle Delivery Leg payout and Rider 2 Reassignment Pool
+        # Settle Full Round-Trip Payout (1-Rider Mode) or Reassigned Delivery Share
+        ride_1 = await database.find_one(RIDES_COLLECTION, {"orderId": canonical_id, "rideType": "pickup"})
         ride_2 = await database.find_one(RIDES_COLLECTION, {"orderId": canonical_id, "rideType": {"$in": ["delivery", "handover_delivery"]}})
-        reassignment_pool = float(order.get("reassignmentPool") or (ride_2 or {}).get("extraBonusAmount") or 0.0)
-        is_reassigned_delivery = bool(reassignment_pool > 0 or order.get("isReassigned") or (ride_2 or {}).get("isReassigned"))
+        from app.services.distance_rate_engine import distance_rate_engine
+        rate_cfg = distance_rate_engine.get_config()
+        single_rider_mode = bool(
+            order.get("singleRiderMode")
+            if order.get("singleRiderMode") is not None
+            else ((ride_2 or {}).get("singleRiderMode") if (ride_2 or {}).get("singleRiderMode") is not None else rate_cfg.get("singleRiderMode", True))
+        )
 
-        stored_fare = float((ride_2 or {}).get("fare") or (ride_2 or {}).get("estimatedEarning") or 35.0)
+        reassignment_pool = float(order.get("reassignmentPool") or (ride_2 or {}).get("extraBonusAmount") or 0.0)
+        is_reassigned_delivery = bool(
+            reassignment_pool > 0
+            or order.get("isReassigned")
+            or order.get("riderDeliveryOptOut")
+            or (ride_2 or {}).get("isReassigned")
+        )
+
+        stored_fare = float((ride_2 or {}).get("fare") or (ride_2 or {}).get("estimatedEarning") or order.get("roundTripTotalFare") or (ride_1 or {}).get("roundTripTotalFare") or 40.0)
         base_delivery = float((ride_2 or {}).get("baseFare") or (ride_2 or {}).get("baseDeliveryPayout") or (
             stored_fare - reassignment_pool if is_reassigned_delivery and reassignment_pool > 0 and stored_fare > reassignment_pool else stored_fare
         ))
 
-        if is_reassigned_delivery and reassignment_pool > 0:
-            final_delivery_payout = round(base_delivery + reassignment_pool, 2)
-            payout_title = f"Delivery Fare + Reassignment Bonus (+₹{reassignment_pool:.2f}) · #{order.get('code')}"
-            reason_str = f"Reassigned delivery completed successfully (+20% bonus pool ₹{reassignment_pool:.2f} transferred)"
-            transfer_amt = reassignment_pool
+        if is_reassigned_delivery:
+            if single_rider_mode:
+                final_delivery_payout = float((ride_2 or {}).get("deliveryLegPayout") or stored_fare)
+                payout_title = f"Reassigned Delivery Share (60%) · #{order.get('code')}"
+                reason_str = "Reassigned delivery completed successfully (60% fixed pool share)"
+                transfer_amt = 0.0
+                payout_kind = "delivery_fare"
+                ref_id = f"delivery_fare_{canonical_id}_{rider_id}"
+            else:
+                final_delivery_payout = round(base_delivery + reassignment_pool, 2)
+                payout_title = f"Delivery Fare + Reassignment Bonus (+₹{reassignment_pool:.2f}) · #{order.get('code')}"
+                reason_str = f"Reassigned delivery completed successfully (+20% bonus pool ₹{reassignment_pool:.2f} transferred)"
+                transfer_amt = reassignment_pool
+                payout_kind = "delivery_fare"
+                ref_id = f"delivery_fare_{canonical_id}_{rider_id}"
+        elif single_rider_mode:
+            round_trip_total = float(order.get("roundTripTotalFare") or (ride_1 or {}).get("roundTripTotalFare") or stored_fare)
+            final_delivery_payout = round_trip_total
+            payout_title = f"Full Round-Trip Fare (100%) · #{order.get('code')}"
+            reason_str = "Complete pickup & doorstep delivery round-trip settled (100%)"
+            transfer_amt = 0.0
+            payout_kind = "round_trip_fare"
+            ref_id = f"round_trip_fare_{canonical_id}_{rider_id}"
         else:
             final_delivery_payout = base_delivery
             payout_title = f"Delivery Leg Fare (100% full) · #{order.get('code')}"
             reason_str = "Doorstep delivery completed successfully"
             transfer_amt = 0.0
+            payout_kind = "delivery_fare"
+            ref_id = f"delivery_fare_{canonical_id}_{rider_id}"
 
         if rider_id:
             try:
                 from app.db.rider_repositories import rider_wallet_repository, rider_notification_repository
                 code_str = order.get("code") or canonical_id[:8]
-                await rider_wallet_repository.credit(
-                    rider_id=rider_id,
-                    amount=final_delivery_payout,
-                    title=payout_title,
-                    order_code=code_str,
-                    order_id=canonical_id,
-                    kind="delivery_fare",
-                    reference_id=f"delivery_fare_{canonical_id}_{rider_id}",
+                # Guard against double-crediting if pickup_fare or round_trip_fare already settled earlier
+                prior_txns = await database.find_many(
+                    "rider_wallet_transactions",
+                    {"$or": [{"riderId": rider_id}, {"rider_id": rider_id}], "$or": [{"orderId": canonical_id}, {"orderCode": code_str}]},
                 )
+                already_settled_rt = any(
+                    str(tx.get("kind") or "").lower() == "round_trip_fare" or str(tx.get("referenceId") or "") == ref_id
+                    for tx in (prior_txns or [])
+                )
+                prior_pickup_paid = sum(
+                    float(tx.get("amount") or 0.0)
+                    for tx in (prior_txns or [])
+                    if str(tx.get("kind") or "").lower() == "pickup_fare"
+                )
+                net_credit_now = 0.0 if already_settled_rt else max(0.0, round(final_delivery_payout - prior_pickup_paid, 2))
+
+                if net_credit_now > 0:
+                    await rider_wallet_repository.credit(
+                        rider_id=rider_id,
+                        amount=net_credit_now,
+                        title=payout_title,
+                        order_code=code_str,
+                        order_id=canonical_id,
+                        kind=payout_kind,
+                        reference_id=ref_id,
+                    )
                 await rider_earnings_ledger.record_entry(
                     order_id=canonical_id,
                     rider_id=rider_id,
-                    trip_type="DELIVERY",
-                    base_earning=base_delivery,
+                    trip_type="ROUND_TRIP" if (single_rider_mode and not is_reassigned_delivery) else "DELIVERY",
+                    base_earning=final_delivery_payout,
                     deduction=0.0,
                     deduction_percentage=0.0,
                     transfer_amount=transfer_amt,
-                    final_earning=final_delivery_payout,
+                    final_earning=net_credit_now,
                     reason=reason_str,
                     status="SETTLED",
-                    metadata={"deliveryOtpVerified": True, "at": now},
+                    metadata={"deliveryOtpVerified": True, "singleRiderMode": single_rider_mode, "at": now},
                 )
                 await rider_notification_repository.create(
                     rider_id=rider_id,
-                    title="🎉 Delivery Leg Settled",
-                    message=f"Delivery for order #{code_str} completed. ₹{final_delivery_payout:.2f} credited to your wallet in full.",
+                    title="🎉 Full Round-Trip Settled (100%)" if (single_rider_mode and not is_reassigned_delivery) else "🎉 Delivery Leg Settled",
+                    message=(
+                        f"Order #{code_str} delivered! Full round-trip payout ₹{final_delivery_payout:.2f} credited to your wallet."
+                        if (single_rider_mode and not is_reassigned_delivery)
+                        else f"Delivery for order #{code_str} completed. ₹{net_credit_now:.2f} credited to your wallet in full."
+                    ),
                     kind="payment",
+                )
+                await database.collection(ORDERS_COLLECTION).update_one(
+                    {"_id": canonical_id},
+                    {"$set": {"riderPayoutStatus": "SETTLED", "roundTripSettled": True, "roundTripPendingPayout": 0.0, "updatedAt": now}},
+                )
+                await database.collection(RIDES_COLLECTION).update_many(
+                    {"orderId": canonical_id},
+                    {"$set": {"isSettled": True, "payoutStatus": "SETTLED", "updatedAt": now}},
                 )
             except Exception as r_payout_err:
                 logger.error("Error crediting delivery rider payout: %s", r_payout_err)
@@ -2735,25 +2892,49 @@ class Smart2RideEngine:
         drop_lng = float(drop_loc.get("lng") or drop_loc.get("longitude") or 0.0)
         drop_addr = str(drop_loc.get("address") or drop_loc.get("line") or order.get("deliveryAddress") or "Customer Doorstep")
 
-        # Pickup leg payout is 100% PROTECTED (Customer -> Store completed by Rider 1)
+        # Resolve Single-Rider Round-Trip Pool vs Legacy 2-Leg Split
         ride_1 = await database.find_one(RIDES_COLLECTION, {"orderId": canonical_id, "rideType": "pickup"})
+        from app.services.distance_rate_engine import distance_rate_engine
+        rate_cfg = distance_rate_engine.get_config()
+        single_rider_mode = bool(
+            order.get("singleRiderMode")
+            if order.get("singleRiderMode") is not None
+            else ((ride_1 or {}).get("singleRiderMode") if (ride_1 or {}).get("singleRiderMode") is not None else rate_cfg.get("singleRiderMode", True))
+        )
+
         cust_loc = order.get("pickupLocation") or order.get("customerLocation") or {}
         c_lat = float(cust_loc.get("lat") or cust_loc.get("latitude") or p_lat)
         c_lng = float(cust_loc.get("lng") or cust_loc.get("longitude") or p_lng)
         pickup_dist_km = max(0.5, haversine_distance_km(c_lat, c_lng, p_lat, p_lng))
-        calc_pickup = round(25.0 + max(0.0, pickup_dist_km * 8.0), 2)
-        pickup_gross_payout = float((ride_1 or {}).get("estimatedEarning") or (ride_1 or {}).get("fare") or calc_pickup)
-        # ZERO deduction from pickup leg!
-        net_pickup_payout = pickup_gross_payout
-        penalty_deduction = 0.0
-
-        # Delivery leg payout: 20% deduction applies ONLY to the failed delivery leg
         delivery_dist_km = max(0.5, haversine_distance_km(p_lat, p_lng, drop_lat, drop_lng))
-        base_delivery_payout = round(25.0 + max(0.0, delivery_dist_km * 8.0), 2)
-        delivery_deduction_20 = round(base_delivery_payout * 0.20, 2)
-        rider_1_delivery_payout = round(base_delivery_payout - delivery_deduction_20, 2)
-        reassignment_pool = delivery_deduction_20
-        new_rider_delivery_payout = round(base_delivery_payout + reassignment_pool, 2)
+
+        if single_rider_mode:
+            rt_total = float(
+                order.get("roundTripTotalFare")
+                or (ride_1 or {}).get("roundTripTotalFare")
+                or (ride_1 or {}).get("fare")
+                or distance_rate_engine.calculate_round_trip_fare(distance_km=max(pickup_dist_km, delivery_dist_km)).totalFare
+            )
+            opt_pk_pct = float(rate_cfg.get("optOutPickupSharePercent", 40.0))
+            pickup_gross_payout = round(rt_total * (opt_pk_pct / 100.0), 2)
+            net_pickup_payout = pickup_gross_payout
+            penalty_deduction = 0.0
+            base_delivery_payout = round(rt_total - pickup_gross_payout, 2)
+            delivery_deduction_20 = 0.0
+            rider_1_delivery_payout = 0.0
+            reassignment_pool = 0.0
+            new_rider_delivery_payout = base_delivery_payout
+        else:
+            calc_pickup = round(25.0 + max(0.0, pickup_dist_km * 8.0), 2)
+            pickup_gross_payout = float((ride_1 or {}).get("estimatedEarning") or (ride_1 or {}).get("fare") or calc_pickup)
+            net_pickup_payout = pickup_gross_payout
+            penalty_deduction = 0.0
+
+            base_delivery_payout = round(25.0 + max(0.0, delivery_dist_km * 8.0), 2)
+            delivery_deduction_20 = round(base_delivery_payout * 0.20, 2)
+            rider_1_delivery_payout = round(base_delivery_payout - delivery_deduction_20, 2)
+            reassignment_pool = delivery_deduction_20
+            new_rider_delivery_payout = round(base_delivery_payout + reassignment_pool, 2)
 
         # Generate secure 4-digit Dispatch OTP for Partner -> Rider 2 handover
         dispatch_otp = generate_secure_4digit_otp()

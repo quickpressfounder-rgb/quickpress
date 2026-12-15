@@ -134,9 +134,9 @@ async def test_low_aov_orders_protect_50_inr_floor_without_leaking():
         )
         _assert_zero_margin_leak(quote)
         inflow = quote["commission"] + quote["customerDeliveryFee"] + quote["platformFee"] + quote["handlingFee"]
-        # Default 2km distance: pickup ₹35 + dropoff ₹35 + ~2% PG
+        # Default 2km single-rider round-trip = ₹40 + ~2% PG
         pg_est = round(quote["customerPayable"] * 0.02, 2)
-        assert round(inflow - 70.0 - pg_est, 2) >= MIN_PLATFORM_NET_EARNING_INR
+        assert round(inflow - 40.0 - pg_est, 2) >= MIN_PLATFORM_NET_EARNING_INR
 
 
 @pytest.mark.asyncio
@@ -156,15 +156,14 @@ async def test_gold_tier_12_percent_order_keeps_partner_payout_and_protects_marg
 
     # Partner sees exact 12% commission (₹60 on ₹500 subtotal)
     assert quote["commission"] == 60.0
-    # 3km pickup + dropoff: 35 + 8 = 43 each -> ₹86 2-ride + ~2% PG (~₹13.30) + ₹50 floor = ~₹149.30 required.
-    # Customer fees (delivery + platform + handling) must cover the gap above ₹60 commission!
+    # Single-rider 3km round-trip = 40 + 8 = ₹48 + ~2% PG (~₹12.80) + ₹50 floor = ~₹110.80 required.
     total_cust_fees = quote["customerDeliveryFee"] + quote["platformFee"] + quote["handlingFee"]
-    assert quote["commission"] + total_cust_fees >= 86.0 + round(quote["customerPayable"] * 0.02, 2) + 50.0 - 0.05
+    assert quote["commission"] + total_cust_fees >= 48.0 + round(quote["customerPayable"] * 0.02, 2) + 50.0 - 0.05
 
 
 @pytest.mark.asyncio
-async def test_quickpress_plus_free_delivery_mov_guard_blocks_low_aov_and_allows_high_aov():
-    """QuickPress Plus waives delivery ONLY when expected_commission - direct_cost >= ₹50."""
+async def test_quickpress_plus_free_delivery_mov_guard_blocks_low_aov_and_allows_249_up_to_8km():
+    """QuickPress Plus grants ₹0 delivery for ₹249+ within 8km, and blocks < ₹249 or > 8km."""
     await _reset_db()
     now_iso = datetime.now(timezone.utc).isoformat()
     exp_iso = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
@@ -173,12 +172,12 @@ async def test_quickpress_plus_free_delivery_mov_guard_blocks_low_aov_and_allows
         {
             "_id": "qp-plus",
             "name": "QuickPress Plus",
-            "price": 199,
+            "price": 249,
             "duration_days": 30,
-            "monthly_order_limit": 15,
-            "discount_percent": 0,
+            "monthly_order_limit": 5,
+            "discount_percent": 15,
             "free_pickup": True,
-            "free_delivery_min_order": 0,
+            "free_delivery_min_order": 249,
             "priority_processing": True,
         }
     )
@@ -193,24 +192,139 @@ async def test_quickpress_plus_free_delivery_mov_guard_blocks_low_aov_and_allows
         }
     )
 
-    # 1. Unknown/small order (₹250): expected commission ₹62.50 - ₹70 2-ride < ₹50 -> free delivery BLOCKED
-    perks_small = await membership_repository.get_user_membership_perks("cust-plus-1", cart_subtotal=250.0)
-    _assert_zero_margin_leak(perks_small)
-    assert perks_small["active"] is True
-    assert perks_small["free_delivery_min"] > 250
+    # 1. Below ₹249 MOV (e.g. ₹149): Free delivery is BLOCKED
+    perks_too_small = await membership_repository.get_user_membership_perks("cust-plus-1", cart_subtotal=149.0, distance_km=2.0)
+    _assert_zero_margin_leak(perks_too_small)
+    assert perks_too_small["active"] is True
+    assert perks_too_small["free_delivery_min"] == 249
+    charges_too_small = await cart_repository.charges("cust-plus-1", items_subtotal=149, distance_km=2.0)
+    assert charges_too_small.delivery > 0
 
-    charges_small = await cart_repository.charges("cust-plus-1", items_subtotal=250)
-    _assert_zero_margin_leak(charges_small)
-    assert charges_small.delivery > 0
+    # 2. ₹249 order within 8 km (e.g. 5km & 8km): ₹0 Free Delivery UNLOCKED + no extra % discount below ₹499
+    perks_249 = await membership_repository.get_user_membership_perks("cust-plus-1", cart_subtotal=249.0, distance_km=8.0)
+    _assert_zero_margin_leak(perks_249)
+    assert perks_249["free_delivery_min"] == 249
+    assert perks_249["discount_percent"] == 0  # Extra % discount withheld below ₹499 to prevent double loss
+    charges_249 = await cart_repository.charges("cust-plus-1", items_subtotal=249, distance_km=8.0)
+    _assert_zero_margin_leak(charges_249)
+    assert charges_249.delivery == 0
 
-    # 2. Large high-margin order (₹800 @ 25% = ₹200 commission, ~₹95 direct cost -> ₹105 margin >= ₹50): WAIVED!
-    perks_large = await membership_repository.get_user_membership_perks("cust-plus-1", cart_subtotal=800.0)
-    _assert_zero_margin_leak(perks_large)
-    assert perks_large["free_delivery_min"] == 0
+    # 3. ₹249 order BEYOND 8 km (e.g. 10km): Free delivery blocked cleanly by Margin Guard
+    charges_far = await cart_repository.charges("cust-plus-1", items_subtotal=249, distance_km=10.0)
+    assert charges_far.delivery > 0
 
-    charges_large = await cart_repository.charges("cust-plus-1", items_subtotal=800)
-    _assert_zero_margin_leak(charges_large)
-    assert charges_large.delivery == 0
+    # 4. ₹600 order (>= ₹499) unlocks both Free Delivery AND 15% member discount
+    perks_high = await membership_repository.get_user_membership_perks("cust-plus-1", cart_subtotal=600.0, distance_km=5.0)
+    assert perks_high["discount_percent"] == 15
+    charges_high = await cart_repository.charges("cust-plus-1", items_subtotal=600, distance_km=5.0)
+    assert charges_high.delivery == 0
+
+
+@pytest.mark.asyncio
+async def test_single_rider_full_round_trip_payout_on_delivery_only():
+    """1-Rider mode: ₹0 credited at store handover OTP; 100% full payout credited once on delivery OTP."""
+    await _reset_db()
+    from app.services.smart_2ride_engine import RIDES_COLLECTION, create_otp_record, smart_2ride_engine
+
+    await database.collection("rider_profiles").insert_one(
+        {"_id": "cap-rt-1", "riderId": "cap-rt-1", "fullName": "Ravi Captain", "phone": "+919911223344", "walletBalance": 0.0}
+    )
+    await database.collection("partner_profiles").insert_one(
+        {
+            "_id": "prt-rt-1",
+            "partnerId": "prt-rt-1",
+            "businessName": "CleanPro Hub",
+            "address": "MG Road",
+            "latitude": 27.808,
+            "longitude": 78.646,
+            "verified": True,
+        }
+    )
+    order_doc = {
+        "_id": "ord-rt-1",
+        "code": "QPRT01",
+        "userId": "cust-rt-1",
+        "partnerId": "prt-rt-1",
+        "partner": {"id": "prt-rt-1", "name": "CleanPro Hub", "latitude": 27.808, "longitude": 78.646, "address": "MG Road"},
+        "address": {"line": "Civil Lines", "latitude": 27.810, "longitude": 78.648, "city": "Kasganj"},
+        "status": "picked_up",
+        "singleRiderMode": True,
+        "roundTripTotalFare": 40.0,
+        "pickupLegPayout": 16.0,
+        "deliveryLegPayout": 24.0,
+        "riderId": "cap-rt-1",
+        "assignedRiderId": "cap-rt-1",
+        "rider": {"id": "cap-rt-1", "name": "Ravi Captain"},
+        "otp": {"handover": create_otp_record("1111"), "delivery": create_otp_record("2222")},
+        "totals": {"itemsTotal": 249, "delivery": 0, "handling": 25, "grandTotal": 289},
+        "financialSnapshot": {"itemsSubtotal": 249.0, "commission": 62.25, "platformFee": 10.0, "handlingFee": 15.0, "grandTotal": 289.0},
+    }
+    await database.collection("customer_orders").insert_one(dict(order_doc))
+    await database.collection(RIDES_COLLECTION).insert_one(
+        {
+            "_id": "ride-pk-ord-rt-1",
+            "orderId": "ord-rt-1",
+            "rideType": "pickup",
+            "riderId": "cap-rt-1",
+            "singleRiderMode": True,
+            "roundTripTotalFare": 40.0,
+            "fare": 40.0,
+            "estimatedEarning": 40.0,
+            "status": "IN_PROGRESS",
+        }
+    )
+
+    # 1. Handover at Partner Store -> ZERO wallet credit yet!
+    await smart_2ride_engine.verify_handover_otp("ord-rt-1", "1111", "prt-rt-1")
+    txns_after_handover = await database.find_many("rider_wallet_transactions", {"riderId": "cap-rt-1"})
+    assert len(txns_after_handover) == 0
+
+    # 2. Partner marks ready & dispatches clothes back -> Delivery OTP credits 100% Full ₹40.00 ONCE!
+    await database.collection(RIDES_COLLECTION).insert_one(
+        {
+            "_id": "ride-dl-ord-rt-1",
+            "orderId": "ord-rt-1",
+            "rideType": "delivery",
+            "riderId": "cap-rt-1",
+            "singleRiderMode": True,
+            "roundTripTotalFare": 40.0,
+            "fare": 40.0,
+            "estimatedEarning": 40.0,
+            "status": "ACCEPTED",
+        }
+    )
+    await database.collection("customer_orders").update_one(
+        {"_id": "ord-rt-1"},
+        {"$set": {"status": "out_for_delivery", "dispatchOtpVerified": True}},
+    )
+    await smart_2ride_engine.verify_delivery_otp("ord-rt-1", "2222", "cap-rt-1")
+    txns_after_delivery = await database.find_many("rider_wallet_transactions", {"riderId": "cap-rt-1"})
+    assert len(txns_after_delivery) == 1
+    assert txns_after_delivery[0]["kind"] == "round_trip_fare"
+    assert float(txns_after_delivery[0]["amount"]) == 40.0
+
+    # 3. Emergency opt-out uses fixed 40%/60% pool split (NO double payout!)
+    opt_order = {
+        "_id": "ord-rt-opt",
+        "code": "QPRT02",
+        "userId": "cust-rt-2",
+        "partnerId": "prt-rt-1",
+        "partner": {"id": "prt-rt-1", "name": "CleanPro Hub", "latitude": 27.808, "longitude": 78.646, "address": "MG Road"},
+        "address": {"line": "Civil Lines", "latitude": 27.810, "longitude": 78.648, "city": "Kasganj"},
+        "status": "processing_started",
+        "singleRiderMode": True,
+        "roundTripTotalFare": 50.0,
+        "riderId": "cap-rt-opt-1",
+        "assignedRiderId": "cap-rt-opt-1",
+    }
+    await database.collection("customer_orders").insert_one(dict(opt_order))
+    await database.collection(RIDES_COLLECTION).insert_one(
+        {"_id": "ride-pk-ord-rt-opt", "orderId": "ord-rt-opt", "rideType": "pickup", "riderId": "cap-rt-opt-1", "singleRiderMode": True, "roundTripTotalFare": 50.0, "fare": 50.0, "status": "COMPLETED"}
+    )
+    re_res = await smart_2ride_engine.request_delivery_reassignment("ord-rt-opt", "cap-rt-opt-1", "vehicle_breakdown")
+    assert re_res["ok"] is True
+    assert float(re_res["pickupLegPayout"]) == 20.0   # 40% of ₹50
+    assert float(re_res["deliveryLegPayout"]) == 30.0 # 60% of ₹50 (fixed total = ₹50)
 
 
 @pytest.mark.asyncio
@@ -387,7 +501,7 @@ async def test_b2b_order_excluded_from_retail_margin_guard():
         order_type="b2b",
     )
     _assert_zero_margin_leak(quote)
-    assert quote["customerDeliveryFee"] == 60.0  # Standard 5-8km slab untouched by 2-ride surcharge
+    assert quote["customerDeliveryFee"] == 50.0  # Standard 5-8km slab untouched by retail surcharge
 
 
 @pytest.mark.asyncio

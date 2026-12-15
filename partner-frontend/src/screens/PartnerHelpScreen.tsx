@@ -599,8 +599,8 @@ export function PartnerHelpScreen() {
                     <p className="mt-0.5">{t("Always verify the captain's 4-digit code before handing over packed garments.", "Always verify the captain's 4-digit code before handing over packed garments.")}</p>
                   </div>
                   <div className="rounded-xl bg-[#F6F7F9] p-3">
-                    <p className="font-bold text-zinc-950">{t("Auto-Reassignment SOP", "Auto-Reassignment SOP")}</p>
-                    <p className="mt-0.5">{t("Delayed pickups auto-reassign to the nearest standby captain within 15 mins.", "Delayed pickups auto-reassign to the nearest standby captain within 15 mins.")}</p>
+                    <p className="font-bold text-zinc-950">{t("Continuous Captain Delivery SOP", "Continuous Captain Delivery SOP")}</p>
+                    <p className="mt-0.5">{t("Same Captain returns for doorstep delivery once ready; standby captains auto-assign on Captain opt-out.", "Same Captain returns for doorstep delivery once ready; standby captains auto-assign on Captain opt-out.")}</p>
                   </div>
                 </div>
                 <button

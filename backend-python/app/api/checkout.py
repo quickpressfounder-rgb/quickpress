@@ -150,13 +150,14 @@ async def get_checkout(
         rem_orders = int(membership_perks.get("remaining_orders") or 0)
         tot_orders = int(membership_perks.get("total_orders") or 0)
         free_del_applied = bool(charges.delivery == 0 and raw_subtotal > 0)
-        eff_free_min = int(membership_perks.get("free_delivery_min") or 0)
+        eff_free_min = int(membership_perks.get("free_delivery_min") or 249)
+        disc_pct_val = int(membership_perks.get("discount_percent") or 0)
         mbs_info = CheckoutMembershipInfo(
             active=True,
             planId=str(membership_perks.get("plan_id") or "gold"),
             planName=plan_name,
             badge=f"{plan_name} Member",
-            discountPercent=int(membership_perks.get("discount_percent") or 0),
+            discountPercent=disc_pct_val,
             discountAmount=float(member_discount_amount),
             freePickupApplied=bool(membership_perks.get("free_pickup")),
             freeDeliveryApplied=free_del_applied,
@@ -164,9 +165,9 @@ async def get_checkout(
             remainingOrders=rem_orders,
             totalOrders=tot_orders,
             message=(
-                f"{plan_name} Membership Active: Free Delivery Applied & {membership_perks.get('discount_percent')}% Extra Savings ({rem_orders}/{tot_orders} orders left this month)"
+                f"{plan_name} Active: ₹0 Free Delivery Applied ({rem_orders}/{tot_orders} free orders left)"
                 if free_del_applied
-                else f"{plan_name} Membership Active: {membership_perks.get('discount_percent')}% Extra Savings · Free Delivery on orders above ₹{eff_free_min} ({rem_orders}/{tot_orders} orders left this month)"
+                else f"{plan_name} Active: Free Delivery up to 8 km on ₹{eff_free_min}+ orders ({rem_orders}/{tot_orders} left)"
             ),
         )
 

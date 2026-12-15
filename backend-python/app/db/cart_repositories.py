@@ -184,7 +184,7 @@ class CartRepository:
         if subtotal_val > 0:
             try:
                 from app.services.margin_guard_service import margin_guard_service
-                from app.services.commission_engine import get_partner_monthly_order_count
+                from app.services.commission_engine import commission_engine
 
                 partner_comm_override = None
                 partner_rating = None
@@ -202,7 +202,7 @@ class CartRepository:
                             partner_comm_override = float(p_doc["commissionPercent"])
                         if p_doc.get("rating") is not None:
                             partner_rating = float(p_doc["rating"])
-                        partner_monthly_orders = await get_partner_monthly_order_count(resolved_partner_id)
+                        partner_monthly_orders = await commission_engine.get_partner_monthly_order_count(resolved_partner_id)
 
                 comm_cfg = rules.get("commission", {}) if isinstance(rules, dict) else {}
                 payout_pct = comm_cfg.get("partnerPayoutPercent")
@@ -214,10 +214,15 @@ class CartRepository:
                 tier_rules = comm_cfg.get("tiers") if isinstance(comm_cfg.get("tiers"), dict) else None
                 pg_rate = float(rules.get("settlement", {}).get("gatewayFeePercent", 2.0) or 2.0) / 100.0
 
+                d_cfg = rules.get("delivery", {}) if isinstance(rules, dict) else {}
+                rp_cfg = rules.get("riderPayout", {}) if isinstance(rules, dict) else {}
                 member_disc_pct = int(perks.get("discount_percent") or 0) if is_member else 0
                 disc_val = float(discount) + (round(subtotal_val * (member_disc_pct / 100.0)) if member_disc_pct > 0 else 0)
+                plus_mov_val = float(d_cfg.get("plusFreeDeliveryMinOrder", 249.0))
+                plus_max_km_val = float(d_cfg.get("plusFreeDeliveryMaxKm", 8.0))
+                plus_quota_val = int(perks.get("remaining_orders") or 0) if is_member else 0
                 eligible_free = (
-                    (is_member and subtotal_val >= int(perks.get("free_delivery_min") or 0))
+                    (is_member and plus_quota_val > 0 and subtotal_val >= plus_mov_val and distance_km <= plus_max_km_val)
                     or (subtotal_val >= free_thresh)
                 )
                 mg_eval = margin_guard_service.evaluate_quote_margin(
@@ -237,6 +242,10 @@ class CartRepository:
                     is_member=is_member,
                     eligible_for_free_delivery=eligible_free,
                     configured_free_delivery_min=free_thresh,
+                    plus_free_delivery_min_order=plus_mov_val,
+                    plus_free_delivery_max_km=plus_max_km_val,
+                    plus_quota_remaining=plus_quota_val,
+                    single_rider_mode=bool(rp_cfg.get("singleRiderMode", True)),
                 )
                 delivery = int(round(mg_eval["customerDeliveryFee"]))
                 handling = int(round(mg_eval["handlingFee"] + mg_eval["platformFee"]))

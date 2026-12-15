@@ -1010,22 +1010,43 @@ class SettlementEngine:
         partner_id = str(partner_info.get("id") or order.get("partnerId") or order.get("partner_id") or "store-1")
         partner_name = str(partner_info.get("name") or "QuickPress Partner Store")
         
-        # 3. Rider(s) Identification & Earnings
+        # 3. Rider(s) Identification & Earnings (respects Single-Rider Round-Trip vs Legacy 2-Ride)
         rides = await database.find_many("rides", {"orderId": canonical_id})
         ride_payouts = []
         total_rider_payout = 0.0
-        
-        for r in rides:
-            r_id = r.get("riderId") or r.get("assignedRiderId") or r.get("offeredRiderId")
-            r_fare = float(r.get("estimatedEarning") or 45.0)
-            if r_id:
+        is_single_rider_rt = bool(
+            order.get("singleRiderMode")
+            or any(r.get("singleRiderMode") for r in (rides or []))
+        ) and not bool(order.get("isReassigned") or order.get("riderDeliveryOptOut"))
+
+        if is_single_rider_rt and rides:
+            rt_rider_id = None
+            rt_fare = float(order.get("roundTripTotalFare") or 0.0)
+            for r in rides:
+                if not rt_rider_id:
+                    rt_rider_id = r.get("riderId") or r.get("assignedRiderId") or r.get("offeredRiderId")
+                if rt_fare <= 0:
+                    rt_fare = float(r.get("roundTripTotalFare") or r.get("estimatedEarning") or r.get("fare") or 40.0)
+            if rt_rider_id:
                 ride_payouts.append({
-                    "rideId": r.get("_id"),
-                    "riderId": r_id,
-                    "rideType": r.get("rideType", "delivery"),
-                    "fare": r_fare,
+                    "rideId": rides[0].get("_id"),
+                    "riderId": rt_rider_id,
+                    "rideType": "round_trip",
+                    "fare": rt_fare,
                 })
-                total_rider_payout += r_fare
+                total_rider_payout = rt_fare
+        else:
+            for r in rides:
+                r_id = r.get("riderId") or r.get("assignedRiderId") or r.get("offeredRiderId")
+                r_fare = float(r.get("estimatedEarning") or 45.0)
+                if r_id:
+                    ride_payouts.append({
+                        "rideId": r.get("_id"),
+                        "riderId": r_id,
+                        "rideType": r.get("rideType", "delivery"),
+                        "fare": r_fare,
+                    })
+                    total_rider_payout += r_fare
         
         if not ride_payouts:
             single_rider_id = str((order.get("rider") or {}).get("id") or order.get("rider_id") or order.get("riderId") or "")
@@ -1142,8 +1163,13 @@ class SettlementEngine:
             if not rid or fare <= 0:
                 continue
             r_type = str(rp.get("rideType") or "delivery").lower()
+            is_round_trip = r_type == "round_trip"
             is_pickup_leg = "pickup" in r_type
-            ref_id = f"{'pickup_fare' if is_pickup_leg else 'delivery_fare'}_{canonical_id}_{rid}"
+            ref_id = (
+                f"round_trip_fare_{canonical_id}_{rid}"
+                if is_round_trip
+                else f"{'pickup_fare' if is_pickup_leg else 'delivery_fare'}_{canonical_id}_{rid}"
+            )
 
             existing_rider_txns = await database.find_many(
                 "rider_wallet_transactions",
@@ -1151,8 +1177,9 @@ class SettlementEngine:
             )
             already_paid_leg = any(
                 str(tx.get("referenceId") or tx.get("reference_id") or "") == ref_id
+                or (is_round_trip and str(tx.get("kind") or "").lower() in ("round_trip_fare", "delivery_fare", "trip"))
                 or (is_pickup_leg and (str(tx.get("kind") or "").lower() == "pickup_fare" or "pickup" in str(tx.get("title") or "").lower()))
-                or ((not is_pickup_leg) and (str(tx.get("kind") or "").lower() in ("delivery_fare", "trip") or "delivery leg" in str(tx.get("title") or "").lower() or "trip fare payout" in str(tx.get("title") or "").lower()))
+                or ((not is_pickup_leg and not is_round_trip) and (str(tx.get("kind") or "").lower() in ("delivery_fare", "trip") or "delivery leg" in str(tx.get("title") or "").lower() or "trip fare payout" in str(tx.get("title") or "").lower()))
                 for tx in (existing_rider_txns or [])
             )
             if already_paid_leg:
@@ -1162,8 +1189,8 @@ class SettlementEngine:
             await rider_wallet_repository.credit(
                 rider_id=rid,
                 amount=fare,
-                title=f"Trip Fare Payout · Order #{order_code}",
-                kind="trip",
+                title=(f"Full Round-Trip Fare · Order #{order_code}" if is_round_trip else f"Trip Fare Payout · Order #{order_code}"),
+                kind=("round_trip_fare" if is_round_trip else "trip"),
                 order_code=order_code,
                 order_id=canonical_id,
                 reference_id=ref_id,

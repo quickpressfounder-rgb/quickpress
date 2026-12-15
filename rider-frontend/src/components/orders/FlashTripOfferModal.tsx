@@ -25,6 +25,8 @@ export interface FlashOfferData {
   rideId?: string;
   orderCode?: string;
   rideType?: string;
+  singleRiderMode?: boolean;
+  roundTripTotalFare?: number;
   baseFare?: number;
   fare: number;
   isExpress?: boolean;
@@ -284,12 +286,16 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
                 isDeliveryLeg ? "text-emerald-700" : "text-slate-500"
               }`}
             >
-              {isDeliveryLeg ? t("Store Delivery · Leg 2") : t("Laundry Pickup · Leg 1")}
+              {isDeliveryLeg
+                ? t("Store Delivery · Leg 2")
+                : offer.singleRiderMode !== false
+                  ? t("Full Round-Trip · Pickup & Delivery")
+                  : t("Laundry Pickup · Leg 1")}
             </span>
 
             <div className="flex items-baseline gap-2 mt-0.5">
               <span className="text-3xl font-bold font-mono text-slate-950 leading-none tracking-tight tabular-nums">
-                ₹{baseFare}
+                ₹{offer.roundTripTotalFare ?? baseFare}
               </span>
               {bonus > 0 && (
                 <span className="text-base font-bold text-emerald-700 leading-none tracking-tight tabular-nums">
@@ -297,6 +303,12 @@ export const FlashTripOfferModal: React.FC<FlashTripOfferModalProps> = ({
                 </span>
               )}
             </div>
+
+            {!isDeliveryLeg && offer.singleRiderMode !== false && (
+              <div className="text-[11px] font-semibold text-emerald-700 mt-1">
+                {t("Full payout unlocks on doorstep delivery")}
+              </div>
+            )}
 
             {offer.fareBreakdownText && (
               <div className="text-xs font-medium text-slate-500 mt-1 tabular-nums truncate">

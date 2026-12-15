@@ -328,6 +328,23 @@ class AutomationService:
         distance_km = float((order.get("deliveryInfo") or {}).get("distanceKm") or 2.5)
         rider_fare = round(30.0 + (distance_km * 10.0), 2)  # Base ₹30 + ₹10/km
 
+        # Idempotency guard: if canonical settlement_engine or smart_2ride_engine already
+        # settled this order, never double-insert duplicate wallet transactions.
+        existing_stl = await database.find_one("order_settlements", {"orderId": order_id})
+        existing_rider_tx = (
+            await database.find_one(
+                "rider_wallet_transactions",
+                {
+                    "orderId": order_id,
+                    "kind": {"$in": ["round_trip_fare", "delivery_fare", "trip", "pickup_fare"]},
+                },
+            )
+            if rider_id
+            else None
+        )
+        if existing_stl or existing_rider_tx or order.get("roundTripSettled"):
+            return {"status": "already_settled", "orderId": order_id}
+
         # 3. Insert Partner Wallet Transaction
         partner_tx_id = f"tx-p-{uuid.uuid4().hex[:8]}"
         partner_tx = {

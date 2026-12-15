@@ -1,5 +1,28 @@
 # QuickPress — Engineering Work History
 
+## Session: December 15, 2026 (1-Rider Full Round-Trip Payout + QuickPress Plus ₹249+ up to 8 km Free Delivery)
+
+### Single-Rider Round-Trip Fulfillment, Lowered Delivery Base Rates & QuickPress Plus 8 km Integration
+
+1. **1-Rider Full Round-Trip Fare & Delayed Delivery Payout ([distance_rate_engine.py](backend-python/app/services/distance_rate_engine.py), [smart_2ride_engine.py](backend-python/app/services/smart_2ride_engine.py), [settlement_engine.py](backend-python/app/services/settlement_engine.py), [automation_service.py](backend-python/app/services/automation_service.py)):**
+   - Added `singleRiderMode` (`roundTripBaseFare = ₹40` up to 2 km, `roundTripExtraKmRate = ₹8/km`, `roundTripMinFare = ₹35`, `optOutPickupSharePercent = 40%`, `optOutDeliverySharePercent = 60%`) to `DistanceRateEngine` via shared `_calculate_fare_internal` helper + `calculate_round_trip_fare()`.
+   - Updated `verify_handover_otp` so Captain 1 receives **₹0 at store handover** (locked `PENDING_DELIVERY` entry + notification) and receives **100% Full Round-Trip Payout** once on `verify_delivery_otp` (`kind="round_trip_fare"`).
+   - Fixed `request_delivery_reassignment` so emergency opt-out splits the fixed pool (`40%` Captain 1 pickup / `60%` Captain 2 delivery) with zero double payout, and patched `automation_service.execute_financial_settlement` idempotency guard so it never double-credits orders already settled by `smart_2ride_engine` / `settlement_engine`.
+
+2. **QuickPress Plus `₹249+` up to `8 km` Free Delivery & Customer Base Lowering ([unified_finance_service.py](backend-python/app/services/unified_finance_service.py), [margin_guard_service.py](backend-python/app/services/margin_guard_service.py), [membership_repositories.py](backend-python/app/db/membership_repositories.py), [cart_repositories.py](backend-python/app/db/cart_repositories.py), [checkout.py](backend-python/app/api/checkout.py), [order_repositories.py](backend-python/app/db/order_repositories.py)):**
+   - Lowered default customer base delivery slabs (`0-2km ₹25`, `2-5km ₹35`, `5-8km ₹50`, `8-12km ₹75`, `12+km ₹100`).
+   - Configured QuickPress Plus `₹249+` Free Delivery up to `8.0 km` (monthly cap active, extra `%` discount withheld below `₹499` to prevent double subsidy loss) while preserving zero API leakage of internal `membershipSubsidyUsed` metrics.
+
+3. **Admin, Rider, Customer & Partner UI Integration ([UnifiedStakeholderRulesEngine.tsx](admin-frontend/src/components/finance/UnifiedStakeholderRulesEngine.tsx), [finance-engine.tsx](admin-frontend/src/routes/finance-engine.tsx), [finance-api.ts](admin-frontend/src/api/finance-api.ts), [FlashTripOfferModal.tsx](rider-frontend/src/components/orders/FlashTripOfferModal.tsx), [GoToPickupHUD.tsx](rider-frontend/src/components/dashboard/GoToPickupHUD.tsx), [RiderUnableToDeliverModal.tsx](rider-frontend/src/components/orders/RiderUnableToDeliverModal.tsx), [RiderOrdersScreen.tsx](rider-frontend/src/screens/RiderOrdersScreen.tsx), [membership-api.ts](customer-frontend/src/api/customer/membership-api.ts), [PartnerHelpScreen.tsx](partner-frontend/src/screens/PartnerHelpScreen.tsx)):**
+   - Added editable Admin Finance controls for `singleRiderMode`, `roundTripBaseFare`, `roundTripExtraKmRate`, `roundTripMinFare`, `optOutPickupSharePercent`, `plusFreeDeliveryMinOrder`, `plusFreeDeliveryMaxKm`, `plusMonthlyFreeDeliveryCap`, and `plusDiscountMinOrder` (auto-syncing to `DistanceRateEngine`).
+   - Updated Rider Offer Popup, Store Drop HUD (`Full Round-Trip Locked · Pays on Delivery`), and Unable-to-Deliver modal (`40%/60%` fixed pool split policy), Customer Membership `₹249+ up to 8 km` copy, and Partner Help SOP.
+
+4. **Verification ([test_margin_guard.py](backend-python/tests/test_margin_guard.py)):**
+   - Backend: `venv/bin/python -m pytest tests/test_margin_guard.py tests/test_unified_finance_engine.py tests/test_finance_rules_precision.py tests/test_vip_membership_tiers.py tests/test_loyalty_scratch_flow.py tests/test_rating_payout_commission_engine.py tests/test_order_lifecycle_e2e.py tests/test_partner_real_settlements.py tests/test_distance_rate_engine.py tests/test_zomato_wave_dispatch.py tests/test_b2b_admin_engine.py -v` -> **65 passed in 54.00s**.
+   - Frontends: `npm run build` succeeded cleanly across `admin-frontend`, `rider-frontend`, `customer-frontend`, and `partner-frontend`.
+
+---
+
 ## Session: December 15, 2026 (Silent Backend-Only Platform Margin Guard — Min ₹50/Order Net Contribution)
 
 ### Silent Platform Margin Guard (`backend-python/` Only — Zero Frontend/Public DTO Exposure)

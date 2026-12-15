@@ -136,6 +136,10 @@ export interface ActiveOrderData {
   isHandoverTransfer?: boolean;
   handoverOtp?: string;
   pickupLegPayout?: number;
+  singleRiderMode?: boolean;
+  payoutStatus?: string;
+  roundTripTotalFare?: number;
+  roundTripPendingPayout?: number;
   isReassigned?: boolean;
   extraBonusAmount?: number;
   reassignmentPool?: number;
@@ -3254,7 +3258,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       {t("Hand over clothes bag to {storeName}", { storeName: partnerStoreName })}
                     </h4>
                     <p className="text-[11px] text-slate-600 font-medium max-w-xs mx-auto leading-relaxed">
-                      {t('Hand over sealed bag to store staff and tap below. Once partner clicks "Start Processing", handover completes & your pickup payout is credited.')}
+                      {t('Hand over sealed bag to store staff and tap below. Once partner clicks "Start Processing", handover completes & your full round-trip payout is locked for delivery.')}
                     </p>
                   </div>
 
@@ -3324,20 +3328,41 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   </span>
                 </div>
 
-                {/* 1. Pickup Leg Payout Credited Confirmation */}
-                <div className="flex items-center justify-between p-2.5 bg-emerald-50 border border-emerald-200 rounded-2xl">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
-                    <span className="text-xs font-bold text-emerald-950">
-                      {t("Pickup Payout Credited: ₹{amount}", {
-                        amount: (order.pickupLegPayout || safeFare / 2 || 35).toFixed(2),
-                      })}
+                {/* 1. Round-Trip Locked Status vs Legacy Pickup Credited Confirmation */}
+                {order.singleRiderMode !== false && order.payoutStatus !== "SETTLED" ? (
+                  <div className="flex items-center justify-between p-2.5 bg-amber-50 border border-amber-200 rounded-2xl">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="size-4 text-amber-600 shrink-0" />
+                      <span className="text-xs font-bold text-amber-950">
+                        {t("Full Round-Trip Locked: ₹{amount}", {
+                          amount: (
+                            order.roundTripTotalFare ||
+                            order.roundTripPendingPayout ||
+                            safeFare ||
+                            40
+                          ).toFixed(2),
+                        })}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-black text-amber-900 bg-white px-2 py-0.5 rounded-full border border-amber-200">
+                      {t("Pays on Delivery")}
                     </span>
                   </div>
-                  <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                    {t("✓ Wallet")}
-                  </span>
-                </div>
+                ) : (
+                  <div className="flex items-center justify-between p-2.5 bg-emerald-50 border border-emerald-200 rounded-2xl">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                      <span className="text-xs font-bold text-emerald-950">
+                        {t("Pickup Payout Credited: ₹{amount}", {
+                          amount: (order.pickupLegPayout || safeFare / 2 || 35).toFixed(2),
+                        })}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
+                      {t("✓ Wallet")}
+                    </span>
+                  </div>
+                )}
 
                 {/* 2. Live Turnaround SLA Countdown Card */}
                 <div className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-2.5">

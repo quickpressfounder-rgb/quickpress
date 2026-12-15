@@ -54,6 +54,10 @@ export interface FinancialRules {
     expressDeliveryFee?: number;
     slabs: Array<{ minKm: number; maxKm: number; fee: number }>;
     freeDeliveryThreshold: number;
+    plusFreeDeliveryMinOrder?: number;
+    plusFreeDeliveryMaxKm?: number;
+    plusMonthlyFreeDeliveryCap?: number;
+    plusDiscountMinOrder?: number;
     subsidyFundingSource: "QUICKPRESS_FUNDED" | "PARTNER_FUNDED" | "SHARED_FUNDED";
     nightSurge: number;
     rainSurge: number;
@@ -189,6 +193,13 @@ export interface FinancialRules {
     }>;
   };
   riderPayout?: {
+    singleRiderMode?: boolean;
+    roundTripBaseFare?: number;
+    roundTripBaseDistanceKm?: number;
+    roundTripExtraKmRate?: number;
+    roundTripMinFare?: number;
+    optOutPickupSharePercent?: number;
+    optOutDeliverySharePercent?: number;
     basePay: number;
     baseDistanceKm: number;
     perKmRate: number;

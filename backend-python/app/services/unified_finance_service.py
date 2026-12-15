@@ -218,7 +218,14 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
 
     # 5. RIDER PAYOUT & EARNINGS ENGINE
     "riderPayout": {
-        "basePay": 25.0,
+        "singleRiderMode": True,
+        "roundTripBaseFare": 40.0,
+        "roundTripBaseDistanceKm": 2.0,
+        "roundTripExtraKmRate": 8.0,
+        "roundTripMinFare": 35.0,
+        "optOutPickupSharePercent": 40.0,
+        "optOutDeliverySharePercent": 60.0,
+        "basePay": 40.0,
         "baseDistanceKm": 2.0,
         "perKmRate": 8.0,
         "pickupEarning": 10.0,
@@ -242,19 +249,23 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
 
     # 6. DELIVERY & DISTANCE ENGINE
     "delivery": {
-        "baseFee": 30.0,
+        "baseFee": 25.0,
         "baseDistanceKm": 2.0,
         "perKmRate": 8.0,
-        "minimumDeliveryFee": 25.0,
+        "minimumDeliveryFee": 20.0,
         "expressDeliveryFee": 40.0,
         "slabs": [
-            {"minKm": 0.0, "maxKm": 2.0, "fee": 30.0},
-            {"minKm": 2.0, "maxKm": 5.0, "fee": 40.0},
-            {"minKm": 5.0, "maxKm": 8.0, "fee": 60.0},
-            {"minKm": 8.0, "maxKm": 12.0, "fee": 90.0},
-            {"minKm": 12.0, "maxKm": 999.0, "fee": 120.0},
+            {"minKm": 0.0, "maxKm": 2.0, "fee": 25.0},
+            {"minKm": 2.0, "maxKm": 5.0, "fee": 35.0},
+            {"minKm": 5.0, "maxKm": 8.0, "fee": 50.0},
+            {"minKm": 8.0, "maxKm": 12.0, "fee": 75.0},
+            {"minKm": 12.0, "maxKm": 999.0, "fee": 100.0},
         ],
         "freeDeliveryThreshold": 499.0,
+        "plusFreeDeliveryMinOrder": 249.0,
+        "plusFreeDeliveryMaxKm": 8.0,
+        "plusMonthlyFreeDeliveryCap": 5,
+        "plusDiscountMinOrder": 499.0,
         "marginProtectionEnabled": True,
         "targetPlatformProfit": 50.0,
         "subsidyFundingSource": "QUICKPRESS_FUNDED",  # QUICKPRESS_FUNDED | PARTNER_FUNDED | SHARED_FUNDED
@@ -590,6 +601,28 @@ class UnifiedFinanceService:
         except Exception:
             pass
 
+        # 1b. Live sync Single-Rider Round-Trip rates to DistanceRateEngine
+        try:
+            from app.services.distance_rate_engine import distance_rate_engine
+            rp = merged.get("riderPayout", {}) or {}
+            dist_sync: Dict[str, Any] = {}
+            if "singleRiderMode" in rp:
+                dist_sync["singleRiderMode"] = bool(rp["singleRiderMode"])
+            if "roundTripBaseFare" in rp:
+                dist_sync["roundTripBaseFare"] = float(rp["roundTripBaseFare"])
+            if "roundTripBaseDistanceKm" in rp:
+                dist_sync["roundTripBaseDistanceKm"] = float(rp["roundTripBaseDistanceKm"])
+            if "roundTripExtraKmRate" in rp:
+                dist_sync["roundTripExtraKmRate"] = float(rp["roundTripExtraKmRate"])
+            if "roundTripMinFare" in rp:
+                dist_sync["roundTripMinFare"] = float(rp["roundTripMinFare"])
+            if "optOutPickupSharePercent" in rp:
+                dist_sync["optOutPickupSharePercent"] = float(rp["optOutPickupSharePercent"])
+            if dist_sync:
+                await distance_rate_engine.update_config(dist_sync)
+        except Exception as dist_err:
+            logger.warning("Failed to sync distance_rate_engine in update_rules: %s", dist_err)
+
         # 2. Synchronize mirrored DB collections for legacy cart/admin consumers
         try:
             p = merged.get("pricing", {})
@@ -658,6 +691,7 @@ class UnifiedFinanceService:
         partner_rating: Optional[float] = None,
         is_b2b: bool = False,
         order_type: str = "retail",
+        plus_quota_remaining: int = 5,
         include_internal_guard: bool = False,
     ) -> Dict[str, Any]:
         """Calculates exact checkout breakdown conforming to TRD section 4, 5, 6, 11, 12, 13."""
@@ -850,6 +884,10 @@ class UnifiedFinanceService:
             is_member=is_member,
             eligible_for_free_delivery=is_eligible_for_free,
             configured_free_delivery_min=free_thresh,
+            plus_free_delivery_min_order=float(delivery_cfg.get("plusFreeDeliveryMinOrder", 249.0)),
+            plus_free_delivery_max_km=float(delivery_cfg.get("plusFreeDeliveryMaxKm", 8.0)),
+            plus_quota_remaining=plus_quota_remaining,
+            single_rider_mode=bool(rules.get("riderPayout", {}).get("singleRiderMode", True)),
             is_b2b=is_b2b,
             order_type=order_type,
             rider_express_bonus=rider_express_bonus,

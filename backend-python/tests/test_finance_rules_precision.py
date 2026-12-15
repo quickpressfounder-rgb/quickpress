@@ -77,11 +77,11 @@ def test_delivery_distance_slabs():
                 return s["fee"]
         return 120.0
 
-    assert get_fee(1.5) == 30.0, "0-2km must be ₹30"
-    assert get_fee(3.8) == 40.0, "2-5km must be ₹40"
-    assert get_fee(7.2) == 60.0, "5-8km must be ₹60"
-    assert get_fee(10.5) == 90.0, "8-12km must be ₹90"
-    assert get_fee(15.0) == 120.0, "12+km must be ₹120"
+    assert get_fee(1.5) == 25.0, "0-2km must be ₹25"
+    assert get_fee(3.8) == 35.0, "2-5km must be ₹35"
+    assert get_fee(7.2) == 50.0, "5-8km must be ₹50"
+    assert get_fee(10.5) == 75.0, "8-12km must be ₹75"
+    assert get_fee(15.0) == 100.0, "12+km must be ₹100"
 
 
 def test_double_entry_zero_loss_settlement():

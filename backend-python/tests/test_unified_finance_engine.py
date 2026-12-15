@@ -47,9 +47,9 @@ async def test_checkout_pricing_and_intra_state_gst():
     )
 
     assert price_res["itemsSubtotal"] == 120.0
-    assert price_res["actualDeliveryFee"] == 40.0
+    assert price_res["actualDeliveryFee"] == 35.0
     # Margin Guard elevates customerDeliveryFee silently to protect ₹50 floor on ₹120 order
-    assert price_res["customerDeliveryFee"] >= 40.0
+    assert price_res["customerDeliveryFee"] >= 35.0
     assert price_res["taxableLaundry"] == 100.0  # 120 - 20 coupon
     assert price_res["laundryGst"] == 5.0  # 5% of 100
     expected_service_fees = (
@@ -80,7 +80,7 @@ async def test_free_delivery_subsidy_and_inter_state_igst():
     assert price_res["grossServiceValue"] == 1000.0
     assert price_res["isFreeDelivery"] is True
     assert price_res["customerDeliveryFee"] == 0.0
-    assert price_res["deliverySubsidy"] == 60.0
+    assert price_res["deliverySubsidy"] == 50.0
     assert price_res["deliverySubsidySource"] == "QUICKPRESS_FUNDED"
     # Inter-state
     assert price_res["cgst"] == 0.0

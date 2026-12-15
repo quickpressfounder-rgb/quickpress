@@ -51,6 +51,8 @@ INTERNAL_MARGIN_KEYS: Tuple[str, ...] = (
     "internalPlatformNetEarning",
     "actualRealizedMargin",
     "maxSafeLoyaltyInr",
+    "membershipSubsidyUsed",
+    "plusFreeDeliveryRadiusApplied",
 )
 
 _NON_PG_MODES = frozenset({"cod", "cash", "wallet", "qp_wallet", "cash_on_delivery"})
@@ -109,13 +111,49 @@ def estimate_2_ride_cost(
     rider_express_bonus: float = 0.0,
     is_rain: bool = False,
     city: Optional[str] = None,
-) -> Dict[str, float]:
-    """Estimate total 2-ride fleet payout using live DistanceRateEngine (0% rider commission)."""
+    single_rider_mode: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """Estimate total fleet payout using live DistanceRateEngine (0% rider commission).
+
+    When `single_rider_mode` is True (and no separate pickup/dropoff overrides were passed),
+    uses the unified 1-Rider Round-Trip fare (`calculate_round_trip_fare`, e.g. ₹40 base + ₹8/km).
+    """
     dist = max(0.1, float(distance_km or 2.0))
+    cfg = distance_rate_engine.get_config()
+    eff_single_rider = (
+        bool(single_rider_mode)
+        if single_rider_mode is not None
+        else (pickup_fare is None and dropoff_fare is None and bool(cfg.get("singleRiderMode", True)))
+    )
+    bonus = round(max(0.0, float(rider_express_bonus or 0.0)), 2)
+
+    if eff_single_rider and pickup_fare is None and dropoff_fare is None:
+        rt_total = round(
+            float(
+                distance_rate_engine.calculate_round_trip_fare(
+                    distance_km=dist,
+                    is_rain=is_rain,
+                    is_express=False,
+                    city=city,
+                ).totalFare
+            ),
+            2,
+        )
+        opt_pk_pct = float(cfg.get("optOutPickupSharePercent", 40.0))
+        est_pickup = round(rt_total * (opt_pk_pct / 100.0), 2)
+        est_dropoff = round(rt_total - est_pickup, 2)
+        total = round(rt_total + bonus, 2)
+        return {
+            "singleRiderMode": True,
+            "estPickupFare": est_pickup,
+            "estDropoffFare": est_dropoff,
+            "estExpressRiderBonus": bonus,
+            "est2RideCost": total,
+        }
+
     if pickup_fare is not None:
         est_pickup = round(max(0.0, float(pickup_fare)), 2)
     else:
-        # Express bonus is accounted for via rider_express_bonus to avoid double counting.
         est_pickup = round(
             float(
                 distance_rate_engine.calculate_trip_fare(
@@ -143,9 +181,9 @@ def estimate_2_ride_cost(
             2,
         )
 
-    bonus = round(max(0.0, float(rider_express_bonus or 0.0)), 2)
     total = round(est_pickup + est_dropoff + bonus, 2)
     return {
+        "singleRiderMode": False,
         "estPickupFare": est_pickup,
         "estDropoffFare": est_dropoff,
         "estExpressRiderBonus": bonus,
@@ -186,6 +224,10 @@ class MarginGuardService:
         is_member: bool = False,
         eligible_for_free_delivery: bool = False,
         configured_free_delivery_min: float = 499.0,
+        plus_free_delivery_min_order: float = 249.0,
+        plus_free_delivery_max_km: float = 8.0,
+        plus_quota_remaining: int = 5,
+        single_rider_mode: Optional[bool] = None,
         is_b2b: bool = False,
         order_type: str = "retail",
         pickup_fare: Optional[float] = None,
@@ -277,8 +319,18 @@ class MarginGuardService:
             rider_express_bonus=rider_express_bonus,
             is_rain=is_rain,
             city=city,
+            single_rider_mode=single_rider_mode,
         )
         est_2_ride_cost = float(ride_est["est2RideCost"])
+
+        # Determine whether QuickPress Plus ₹249+ up to 8 km subscription-pool free delivery applies
+        plus_radius_eligible = (
+            bool(is_member)
+            and bool(eligible_for_free_delivery)
+            and subtotal >= float(plus_free_delivery_min_order or 249.0)
+            and float(distance_km or 0.0) <= float(plus_free_delivery_max_km or 8.0)
+            and int(plus_quota_remaining or 0) > 0
+        )
 
         # Converge PG fee + fee shortfall over 3 fixed-point passes so PG fee on
         # the customer payable never erodes the ₹50 net floor.
@@ -308,10 +360,10 @@ class MarginGuardService:
             shortfall = max(0.0, round(required_inflow - expected_commission, 2))
 
             # QuickPress Plus / Free Delivery Guard:
-            # Only waive delivery fee if commission alone clears direct cost + ₹50 floor.
-            can_waive_delivery = (
-                bool(eligible_for_free_delivery)
-                and (expected_commission - total_direct_cost) >= floor
+            # 1) Plus member with subtotal >= ₹249 and distance <= 8km unlocks ₹0 delivery (subsidized cleanly via Plus subscription pool).
+            # 2) Otherwise waive only if expected_partner_commission - total_direct_cost >= floor.
+            can_waive_delivery = bool(eligible_for_free_delivery) and (
+                plus_radius_eligible or (expected_commission - total_direct_cost) >= floor
             )
 
             if can_waive_delivery:
@@ -342,19 +394,27 @@ class MarginGuardService:
         # Compute dynamic safe free-delivery MOV at the active commission rate
         safe_rate = max(0.01, effective_comm_rate)
         safe_mov_exact = math.ceil((total_direct_cost + floor) / safe_rate) if comm_base >= 0 else 0
-        # For discount offsets, reflect baseline required gross order value
         baseline_cfg_mov = float(configured_free_delivery_min or 0.0)
         dynamic_free_mov = float(max(baseline_cfg_mov, float(safe_mov_exact)))
-        if eligible_for_free_delivery and is_free_delivery and is_member:
-            # Member's current basket clears the ₹50 floor cleanly
+        if is_member and float(distance_km or 0.0) <= float(plus_free_delivery_max_km or 8.0) and int(plus_quota_remaining or 0) > 0:
+            dynamic_free_mov = float(plus_free_delivery_min_order or 249.0)
+        elif eligible_for_free_delivery and is_free_delivery and is_member:
             dynamic_free_mov = 0.0
 
         total_inflow = round(expected_commission + delivery_and_handling_fee, 2)
         projected_net_margin = round(total_inflow - total_direct_cost, 2)
+        membership_subsidy_used = (
+            max(0.0, round(floor - projected_net_margin, 2))
+            if (is_free_delivery and plus_radius_eligible and projected_net_margin < floor)
+            else 0.0
+        )
 
         snapshot = {
             "floorInr": floor,
             "b2bExcluded": False,
+            "singleRiderMode": bool(ride_est.get("singleRiderMode")),
+            "plusFreeDeliveryRadiusApplied": bool(is_free_delivery and plus_radius_eligible),
+            "membershipSubsidyUsed": membership_subsidy_used,
             "paymentMode": str(payment_mode or "upi").lower(),
             "itemsSubtotal": round(subtotal, 2),
             "commissionBase": round(comm_base, 2),
@@ -483,33 +543,55 @@ class MarginGuardService:
         cust_extra = float(snap.get("convenienceFee") or 0.0) + float(snap.get("packagingFee") or 0.0) + float(snap.get("serviceCharge") or 0.0)
         actual_customer_fees = round(max(0.0, cust_del + cust_plat + cust_hand + cust_extra), 2)
 
-        # 3. Actual 2-Ride Payout
+        # 3. Actual Rider Payout (respects Single-Rider Round-Trip vs 2-Ride)
         rides: List[Dict[str, Any]] = []
         if order_id:
             rides = await database.find_many("rides", {"orderId": order_id}) or []
 
-        if rides:
-            actual_2_ride_payout = round(
-                sum(
-                    float(
-                        r.get("actualFare")
-                        or r.get("finalFare")
-                        or r.get("riderEarning")
-                        or r.get("estimatedEarning")
-                        or 0.0
-                    )
-                    for r in rides
-                ),
-                2,
-            )
-        elif isinstance(stl_doc, dict) and stl_doc.get("totalRiderPayout") is not None:
+        is_single_rider_rt = bool(
+            order.get("singleRiderMode")
+            or (audit_doc or {}).get("singleRiderMode")
+            or any(r.get("singleRiderMode") for r in rides)
+        ) and not bool(order.get("isReassigned") or order.get("riderDeliveryOptOut"))
+
+        if isinstance(stl_doc, dict) and stl_doc.get("totalRiderPayout") is not None:
             actual_2_ride_payout = round(float(stl_doc["totalRiderPayout"]), 2)
+        elif rides:
+            if is_single_rider_rt:
+                actual_2_ride_payout = round(
+                    max(
+                        float(
+                            r.get("roundTripTotalFare")
+                            or r.get("actualFare")
+                            or r.get("finalFare")
+                            or r.get("riderEarning")
+                            or r.get("estimatedEarning")
+                            or 0.0
+                        )
+                        for r in rides
+                    ),
+                    2,
+                )
+            else:
+                actual_2_ride_payout = round(
+                    sum(
+                        float(
+                            r.get("actualFare")
+                            or r.get("finalFare")
+                            or r.get("riderEarning")
+                            or r.get("estimatedEarning")
+                            or 0.0
+                        )
+                        for r in rides
+                    ),
+                    2,
+                )
         elif snap.get("actualRiderPayout") is not None:
             actual_2_ride_payout = round(float(snap["actualRiderPayout"]), 2)
         elif audit_doc and audit_doc.get("est2RideCost") is not None:
             actual_2_ride_payout = round(float(audit_doc["est2RideCost"]), 2)
         else:
-            actual_2_ride_payout = float(snap.get("riderAmount") or snap.get("estimatedRiderPayout") or 70.0)
+            actual_2_ride_payout = float(snap.get("riderAmount") or snap.get("estimatedRiderPayout") or 40.0)
 
         # 4. Actual PG Fee
         pay_obj = order.get("payment") or {}

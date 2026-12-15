@@ -26,11 +26,20 @@ SETTINGS_DOC_ID = "global_distance_rate_config"
 
 DEFAULT_DISTANCE_RATE_CONFIG: Dict[str, Any] = {
     # 1. Base Distance & Extra KM Slabs
-    "baseFare": 35.0,             # Base price in ₹
+    "baseFare": 35.0,             # Base price in ₹ (legacy single-leg reference)
     "baseDistanceKm": 2.0,        # Initial distance covered in base fare
     "extraKmRate": 8.0,           # Price per km beyond base distance (₹/km)
     "minimumFare": 30.0,          # Absolute floor guarantee
     "maximumFareCap": 600.0,      # Runaway ceiling protection
+
+    # 1b. Single-Rider Full Round-Trip Payout Model
+    "singleRiderMode": True,          # Same Captain completes pickup + return delivery for 1 full payout
+    "roundTripBaseFare": 40.0,        # Full round-trip base fare (0-2 km radius)
+    "roundTripBaseDistanceKm": 2.0,   # Radius covered in round-trip base fare
+    "roundTripExtraKmRate": 8.0,      # Extra round-trip ₹/km beyond base distance
+    "roundTripMinFare": 35.0,         # Absolute minimum round-trip floor guarantee
+    "optOutPickupSharePercent": 40.0, # Emergency opt-out split: Captain 1 share on store leave
+    "optOutDeliverySharePercent": 60.0, # Emergency opt-out split: Captain 2 delivery share
 
     # 2. Dynamic Surge Model
     "surgeEnabled": True,         # Master toggle
@@ -154,6 +163,26 @@ class DistanceRateEngine:
         if "maximumFareCap" in payload:
             current["maximumFareCap"] = max(current["minimumFare"], float(payload["maximumFareCap"]))
 
+        # 1b. Single-Rider Round-Trip Model
+        if "singleRiderMode" in payload:
+            current["singleRiderMode"] = bool(payload["singleRiderMode"])
+        if "roundTripBaseFare" in payload:
+            current["roundTripBaseFare"] = max(0.0, float(payload["roundTripBaseFare"]))
+        if "roundTripBaseDistanceKm" in payload:
+            current["roundTripBaseDistanceKm"] = max(0.1, float(payload["roundTripBaseDistanceKm"]))
+        if "roundTripExtraKmRate" in payload:
+            current["roundTripExtraKmRate"] = max(0.0, float(payload["roundTripExtraKmRate"]))
+        if "roundTripMinFare" in payload:
+            current["roundTripMinFare"] = max(0.0, float(payload["roundTripMinFare"]))
+        if "optOutPickupSharePercent" in payload:
+            pk_pct = max(0.0, min(100.0, float(payload["optOutPickupSharePercent"])))
+            current["optOutPickupSharePercent"] = pk_pct
+            current["optOutDeliverySharePercent"] = round(100.0 - pk_pct, 2)
+        if "optOutDeliverySharePercent" in payload and "optOutPickupSharePercent" not in payload:
+            dl_pct = max(0.0, min(100.0, float(payload["optOutDeliverySharePercent"])))
+            current["optOutDeliverySharePercent"] = dl_pct
+            current["optOutPickupSharePercent"] = round(100.0 - dl_pct, 2)
+
         # 2. Surge Pricing
         if "surgeEnabled" in payload:
             current["surgeEnabled"] = bool(payload["surgeEnabled"])
@@ -256,6 +285,61 @@ class DistanceRateEngine:
         city: Optional[str] = None,
         current_time_str: Optional[str] = None,
     ) -> FareBreakdown:
+        """Calculates precise single-leg trip fare with complete mathematical breakdown."""
+        return self._calculate_fare_internal(
+            distance_km=distance_km,
+            timestamp=timestamp,
+            is_rain=is_rain,
+            is_express=is_express,
+            waiting_minutes=waiting_minutes,
+            vehicle_type=vehicle_type,
+            city=city,
+            current_time_str=current_time_str,
+        )
+
+    def calculate_round_trip_fare(
+        self,
+        distance_km: float,
+        timestamp: Optional[datetime] = None,
+        is_rain: bool = False,
+        is_express: bool = False,
+        waiting_minutes: int = 0,
+        vehicle_type: str = "bike",
+        city: Optional[str] = None,
+        current_time_str: Optional[str] = None,
+    ) -> FareBreakdown:
+        """Calculates 1-Rider full round-trip (pickup + return delivery) combined fare."""
+        cfg = self.get_config()
+        return self._calculate_fare_internal(
+            distance_km=distance_km,
+            timestamp=timestamp,
+            is_rain=is_rain,
+            is_express=is_express,
+            waiting_minutes=waiting_minutes,
+            vehicle_type=vehicle_type,
+            city=city,
+            current_time_str=current_time_str,
+            base_fare_override=float(cfg.get("roundTripBaseFare", 40.0)),
+            base_dist_override=float(cfg.get("roundTripBaseDistanceKm", 2.0)),
+            extra_rate_override=float(cfg.get("roundTripExtraKmRate", 8.0)),
+            min_floor_override=float(cfg.get("roundTripMinFare", 35.0)),
+        )
+
+    def _calculate_fare_internal(
+        self,
+        distance_km: float,
+        timestamp: Optional[datetime] = None,
+        is_rain: bool = False,
+        is_express: bool = False,
+        waiting_minutes: int = 0,
+        vehicle_type: str = "bike",
+        city: Optional[str] = None,
+        current_time_str: Optional[str] = None,
+        base_fare_override: Optional[float] = None,
+        base_dist_override: Optional[float] = None,
+        extra_rate_override: Optional[float] = None,
+        min_floor_override: Optional[float] = None,
+    ) -> FareBreakdown:
         """Calculates precise trip fare with complete mathematical breakdown."""
         cfg = self.get_config()
 
@@ -274,9 +358,10 @@ class DistanceRateEngine:
             target_local_time = dt.time()
 
         # 1. Base Distance & Extra KM Component
-        base_fare = float(cfg["baseFare"])
-        base_dist = float(cfg["baseDistanceKm"])
-        extra_rate = float(cfg["extraKmRate"])
+        base_fare = float(base_fare_override if base_fare_override is not None else cfg["baseFare"])
+        base_dist = float(base_dist_override if base_dist_override is not None else cfg["baseDistanceKm"])
+        extra_rate = float(extra_rate_override if extra_rate_override is not None else cfg["extraKmRate"])
+        min_floor = float(min_floor_override if min_floor_override is not None else cfg.get("minimumFare", 30.0))
         dist = max(0.1, round(float(distance_km), 2))
 
         extra_km = max(0.0, round(dist - base_dist, 2))
@@ -352,7 +437,6 @@ class DistanceRateEngine:
         raw_total = round(subtotal_before_vehicle * v_multiplier, 2)
 
         # 8. Clamp Minimum Floor & Maximum Cap
-        min_floor = float(cfg.get("minimumFare", 30.0))
         max_cap = float(cfg.get("maximumFareCap", 600.0))
 
         is_clamped_min = False

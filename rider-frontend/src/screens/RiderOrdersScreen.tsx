@@ -54,6 +54,9 @@ export interface OrderOfferItem {
   orderCode?: string;
   type?: string;
   rideType?: string;
+  singleRiderMode?: boolean;
+  roundTripTotalFare?: number;
+  payoutStatus?: string;
   isTransfer?: boolean;
   isReassigned?: boolean;
   isReassignedBonus?: boolean;
@@ -568,7 +571,10 @@ export function RiderOrdersScreen() {
             dropAddress: r.dropAddress || r.dropLocation?.address || "Delivery Address",
             pickupDistanceKm: Number(r.pickupDistanceKm ?? r.distanceKm ?? 0.8),
             dropDistanceKm: Number(r.dropDistanceKm ?? r.distanceKm ?? 2.5),
-            fare: Number(r.estimatedEarning || r.fare || 45),
+            fare: Number(r.roundTripTotalFare || r.estimatedEarning || r.fare || 40),
+            singleRiderMode: Boolean(r.singleRiderMode ?? true),
+            roundTripTotalFare: Number(r.roundTripTotalFare || r.estimatedEarning || r.fare || 40),
+            payoutStatus: r.payoutStatus || r.riderPayoutStatus,
             amount: Number(r.amount || r.total_amount || 0),
             paymentMode: r.paymentMode || r.payment_method || "cod",
             customerName: r.customerName || "Customer",
@@ -906,8 +912,11 @@ export function RiderOrdersScreen() {
       distanceMeters: Math.round((offer.pickupDistanceKm || 1.2) * 1000),
       pickupDistanceKm: offer.pickupDistanceKm || 1.2,
       dropDistanceKm: offer.dropDistanceKm || 2.5,
-      fare: offer.fare || 45.0,
-      amount: offer.amount || offer.fare || 45.0,
+      fare: offer.roundTripTotalFare || offer.fare || 40.0,
+      singleRiderMode: offer.singleRiderMode ?? true,
+      roundTripTotalFare: offer.roundTripTotalFare || offer.fare || 40.0,
+      payoutStatus: offer.payoutStatus || "PENDING_DELIVERY",
+      amount: offer.amount || offer.fare || 40.0,
       paymentMode: offer.paymentMode || "cod",
       items: offer.items || [],
       placedAt: offer.placedAt || new Date().toISOString(),
