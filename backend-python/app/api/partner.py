@@ -1157,6 +1157,8 @@ async def get_partner_verification_status(
             "phone": prof.get("phone") or prof.get("mobile") or (u_doc.get("phone") if u_doc else "") or "",
             "email": prof.get("email") or (u_doc.get("email") if u_doc else "") or "",
             "shopAddress": prof.get("address") or "",
+            "gstRegistrationType": prof.get("gstRegistrationType") or ("regular" if prof.get("gstin") else "unregistered"),
+            "is_gst_registered": bool(prof.get("is_gst_registered") or prof.get("isGstRegistered") or prof.get("gstin")),
             "gstin": prof.get("gstin") or "",
             "pan": prof.get("pan") or "",
             "aadhaar": prof.get("aadhaar") or "",
@@ -2865,8 +2867,23 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
 
     await _assert_partner_phone_available(clean_phone, user.id)
 
-    # 4. GSTIN Uniqueness Check
+    # 4. Option A GST Registration Type, GSTIN & PAN validation
+    from app.services.marketplace_tax_service import is_valid_gstin, is_valid_pan, resolve_partner_tax_profile
+
+    clean_reg_type = str(getattr(payload, "gstRegistrationType", None) or ("regular" if payload.gstin else "unregistered")).strip().lower()
+    if clean_reg_type not in ("unregistered", "regular", "composition"):
+        clean_reg_type = "unregistered"
     clean_gstin = str(payload.gstin or "").replace(" ", "").strip().upper()
+    if clean_reg_type in ("regular", "composition"):
+        if not clean_gstin or not is_valid_gstin(clean_gstin):
+            raise HTTPException(
+                status_code=400,
+                detail="A valid 15-character GSTIN is required for Regular or Composition GST registration.",
+            )
+    if clean_pan and not is_valid_pan(clean_pan):
+        raise HTTPException(status_code=400, detail="PAN must be a valid 10-character alphanumeric PAN (e.g., ABCDE1234F).")
+    p_tax_resolved = resolve_partner_tax_profile({"gstRegistrationType": clean_reg_type, "gstin": clean_gstin, "pan": clean_pan})
+
     if clean_gstin and len(clean_gstin) == 15:
         existing_gstin = await database.find_one("partner_profiles", {"gstin": clean_gstin, **conflict_filter})
         if not existing_gstin:
@@ -2935,8 +2952,11 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         "isEmailVerified": True,
         "isPhoneVerified": True,
         "category": payload.category,
-        "gstin": payload.gstin,
-        "pan": clean_pan,
+        "gstRegistrationType": p_tax_resolved["gstRegistrationType"],
+        "is_gst_registered": p_tax_resolved["isGstRegistered"],
+        "isGstRegistered": p_tax_resolved["isGstRegistered"],
+        "gstin": p_tax_resolved["gstin"],
+        "pan": p_tax_resolved["pan"],
         "aadhaar": clean_aadhaar,
         "ownerPhoto": payload.ownerPhoto or logo_val,
         "aadhaarFront": payload.aadhaarFront,
@@ -3834,9 +3854,31 @@ async def submit_kyc_change_request(payload: dict, partner_id: str = Depends(_pa
         "businessName", "ownerName", "phone", "email",
         "pan", "panCard", "aadhaar", "aadhaarFront", "aadhaarBack",
         "bankName", "accountHolder", "accountNumber", "ifsc", "chequePhoto",
-        "gstin", "address", "city", "area", "pincode"
+        "gstRegistrationType", "gstin", "address", "city", "area", "pincode"
     )
+    from app.services.marketplace_tax_service import is_valid_gstin, is_valid_pan
+
     updates = {k: v for k, v in payload.items() if k in allowed and v is not None}
+    if "gstRegistrationType" in updates:
+        reg_t = str(updates["gstRegistrationType"] or "").strip().lower()
+        if reg_t not in ("unregistered", "regular", "composition"):
+            raise HTTPException(status_code=400, detail="Invalid gstRegistrationType. Use unregistered, regular, or composition.")
+        updates["gstRegistrationType"] = reg_t
+        if reg_t in ("regular", "composition"):
+            g_val = str(updates.get("gstin") or "").replace(" ", "").strip().upper()
+            if not is_valid_gstin(g_val):
+                raise HTTPException(status_code=400, detail="Valid 15-character GSTIN is required for Regular or Composition registration.")
+            updates["gstin"] = g_val
+    elif "gstin" in updates and str(updates["gstin"] or "").strip():
+        g_val = str(updates["gstin"]).replace(" ", "").strip().upper()
+        if not is_valid_gstin(g_val):
+            raise HTTPException(status_code=400, detail="GSTIN must be a valid 15-character GST identification number.")
+        updates["gstin"] = g_val
+    if "pan" in updates and str(updates["pan"] or "").strip():
+        p_val = str(updates["pan"]).replace(" ", "").strip().upper()
+        if not is_valid_pan(p_val):
+            raise HTTPException(status_code=400, detail="PAN must be a valid 10-character PAN (e.g., ABCDE1234F).")
+        updates["pan"] = p_val
     reason = str(payload.get("reason") or "Partner requested KYC and document update")
     req = await approval_engine.submit_change_request(
         partner_id=partner_id,
@@ -3879,6 +3921,10 @@ async def get_gst_report(
     )
     profile = await database.find_one("partner_profiles", {"_id": partner_id}) or {}
 
+    from app.services.marketplace_tax_service import compute_partner_fy_gmv_status, resolve_partner_tax_profile
+
+    p_tax = resolve_partner_tax_profile(profile)
+    fy_gmv_status = await compute_partner_fy_gmv_status(partner_id, partner_doc=profile, preloaded_orders=orders)
     delivered_orders = [o for o in orders if o.get("status") in ["delivered", "completed"]]
     gross_sales = sum(
         float(o.get("totals", {}).get("grandTotal") or o.get("amount") or 0)
@@ -3891,16 +3937,17 @@ async def get_gst_report(
     order_count = len(orders)
     delivered_count = len(delivered_orders)
 
-    taxable_value = round(gross_sales / 1.18, 2) if gross_sales > 0 else 0.0
-    total_gst = round(gross_sales - taxable_value, 2)
+    item_rate = float(p_tax["itemGstRate"])
+    taxable_value = round(gross_sales / (1.0 + item_rate), 2) if (gross_sales > 0 and item_rate > 0) else round(gross_sales, 2)
+    total_gst = round(gross_sales - taxable_value, 2) if item_rate > 0 else 0.0
     cgst = round(total_gst / 2, 2)
-    sgst = round(total_gst / 2, 2)
+    sgst = round(total_gst - cgst, 2)
 
-    platform_commission = round(gross_sales * 0.15, 2)
+    platform_commission = round(taxable_value * 0.25, 2)
     gst_on_commission = round(platform_commission * 0.18, 2)
-    tcs_gst = round(taxable_value * 0.01, 2)
-    tds_194o = round(gross_sales * 0.01, 2)
-    net_partner_payout = round(gross_sales - platform_commission - gst_on_commission - tcs_gst - tds_194o, 2)
+    tcs_gst = round(taxable_value * float(p_tax["tcsRate"]), 2)
+    tds_194o = round(taxable_value * float(p_tax["tdsRate"]), 2)
+    net_partner_payout = round(taxable_value + total_gst - platform_commission - gst_on_commission - tcs_gst - tds_194o, 2)
 
     period_str = month if isinstance(month, str) and month else datetime.now(timezone.utc).strftime("%B %Y")
 
@@ -3908,22 +3955,28 @@ async def get_gst_report(
         "period": period_str,
         "partnerId": partner_id,
         "storeName": profile.get("businessName") or "QuickPress Partner Store",
-        "gstin": profile.get("gstin") or "—",
-        "sacCode": "999799",
+        "gstRegistrationType": p_tax["gstRegistrationType"],
+        "isGstRegistered": p_tax["isGstRegistered"],
+        "gstin": p_tax["gstin"] or "Unregistered / Composition",
+        "pan": p_tax["pan"] or "—",
+        "sacCode": "9997",
         "orderCount": order_count,
         "deliveredCount": delivered_count,
         "grossSales": gross_sales,
         "deliveredSales": delivered_sales,
         "taxableValue": taxable_value,
-        "gstRate": 18.0,
+        "gstRate": round(item_rate * 100.0, 1),
         "cgst": cgst,
         "sgst": sgst,
         "totalGst": total_gst,
         "platformCommission": platform_commission,
         "gstOnCommission": gst_on_commission,
-        "itcClaimable": gst_on_commission,
+        "itcClaimable": gst_on_commission if p_tax["canCollectItemGst"] else 0.0,
         "tcsGst": tcs_gst,
         "tds194o": tds_194o,
+        "tdsRatePct": round(float(p_tax["tdsRate"]) * 100.0, 2),
+        "tcsRatePct": round(float(p_tax["tcsRate"]) * 100.0, 2),
+        "fyGmvStatus": fy_gmv_status,
         "netPartnerPayout": max(0.0, net_partner_payout),
         "generatedAt": _now(),
     }

@@ -17,7 +17,7 @@ Provides:
    - PATCH /api/b2b/admin/orders/{order_id}/weigh-in — Record Scale Readings & Discrepancy Flag
    - PATCH /api/b2b/admin/orders/{order_id}/status — Progress Logistics Delivery Status
    - GET  /api/b2b/admin/invoices — Monthly GST B2B Tax Invoices & Aging Receivables
-   - POST /api/b2b/admin/invoices/generate — Auto-Compile GST Tax Invoice (HSN 9987)
+   - POST /api/b2b/admin/invoices/generate — Auto-Compile GST Tax Invoice (SAC 9997)
    - POST /api/b2b/admin/invoices/{invoice_id}/pay — Record Offline Bank UTR Payment
    - GET  /api/b2b/admin/invoices/{invoice_id}/pdf — Download GST Tax Invoice PDF
    - POST /api/b2b/admin/leads/{lead_id}/trial — Schedule 20 kg Free Commercial Trial
@@ -940,7 +940,7 @@ async def list_b2b_invoices(
 
 @router.post("/admin/invoices/generate", status_code=status.HTTP_201_CREATED)
 async def generate_b2b_monthly_invoice(payload: B2BInvoiceGeneratePayload) -> Dict[str, Any]:
-    """Auto-compile completed orders into a GST B2B Tax Invoice (HSN 9987)."""
+    """Auto-compile completed orders into a GST B2B Tax Invoice (SAC 9997)."""
     now_iso = datetime.now(timezone.utc).isoformat()
     client = await database.find_one(B2B_CLIENTS_COL, {"$or": [{"_id": payload.b2bId}, {"b2bId": payload.b2bId}, {"id": payload.b2bId}]})
     if not client:
@@ -975,7 +975,7 @@ async def generate_b2b_monthly_invoice(payload: B2BInvoiceGeneratePayload) -> Di
     items = [
         {
             "description": f"Commercial Linen Sanitization & Heavy Laundry Processing ({total_kg:.1f} kg verified net weight)",
-            "sac": "9987",
+            "sac": "9997",
             "qty": f"{total_kg:.1f} kg",
             "rate": rate_per_kg,
             "amount": subtotal,

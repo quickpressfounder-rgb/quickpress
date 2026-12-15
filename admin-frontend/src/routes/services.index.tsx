@@ -628,10 +628,10 @@ export function ServicesPage() {
                 {activeTab === "services"
                   ? `Showing ${filteredServices.length} Services`
                   : activeTab === "partner_rates"
-                  ? `Showing ${filteredPartnerRates.length} Store Rates`
-                  : activeTab === "service_approvals"
-                  ? `${filteredServiceApprovals.length} Pending`
-                  : `${categoryIntelligence.length} Categories`}
+                    ? `Showing ${filteredPartnerRates.length} Store Rates`
+                    : activeTab === "service_approvals"
+                      ? `${filteredServiceApprovals.length} Pending`
+                      : `${categoryIntelligence.length} Categories`}
               </span>
             </div>
           </div>
@@ -767,18 +767,16 @@ export function ServicesPage() {
                   <button
                     type="button"
                     onClick={() => setViewMode("table")}
-                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${
-                      viewMode === "table" ? "bg-white text-zinc-900 shadow-2xs" : "text-zinc-500"
-                    }`}
+                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${viewMode === "table" ? "bg-white text-zinc-900 shadow-2xs" : "text-zinc-500"
+                      }`}
                   >
                     <List className="size-3.5" /> Table
                   </button>
                   <button
                     type="button"
                     onClick={() => setViewMode("grid")}
-                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${
-                      viewMode === "grid" ? "bg-white text-zinc-900 shadow-2xs" : "text-zinc-500"
-                    }`}
+                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${viewMode === "grid" ? "bg-white text-zinc-900 shadow-2xs" : "text-zinc-500"
+                      }`}
                   >
                     <LayoutGrid className="size-3.5" /> Cards
                   </button>

@@ -128,6 +128,7 @@ class CreatePartnerPayload(BaseModel):
     city: str
     zone: Optional[str] = "Main Zone"
     address: Optional[str] = None
+    gstRegistrationType: Optional[str] = "unregistered"
     gstin: Optional[str] = None
     pan: Optional[str] = None
     commissionRate: Optional[float] = 18.0
@@ -145,6 +146,7 @@ class AdminPartnerUpdatePayload(BaseModel):
     pincode: Optional[str] = None
     pan: Optional[str] = None
     aadhaar: Optional[str] = None
+    gstRegistrationType: Optional[str] = None
     gstin: Optional[str] = None
     experience: Optional[str] = None
     bankName: Optional[str] = None

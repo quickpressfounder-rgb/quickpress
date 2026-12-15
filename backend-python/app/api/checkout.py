@@ -108,23 +108,50 @@ def payment_methods(balance: int, payable: int) -> list[PaymentMethodResponse]:
 @router.get("/checkout", response_model=CheckoutResponse)
 async def get_checkout(
     couponDiscount: int = Query(default=0, ge=0),
+    distanceKm: float = Query(default=2.5, ge=0.0, le=50.0),
     user: User = Depends(current_user),
 ) -> CheckoutResponse:
     addresses = await address_repository.list(user.id)
+    selected_addr = next((a for a in addresses if a.isDefault), addresses[0] if addresses else None)
     items = await cart_repository.lines(user.id)
     raw_subtotal = sum(it.price * it.qty for it in items)
     partner_id = next((it.partnerId for it in items if it.partnerId), None)
+
+    calc_dist_km = float(distanceKm or 2.5)
+    p_doc = None
+    if partner_id:
+        p_doc = (
+            await database.find_one("partner_profiles", {"_id": partner_id})
+            or await database.find_one("partner_profiles", {"partnerId": partner_id})
+            or await database.find_one("partners", {"_id": partner_id})
+        )
+        c_lat = getattr(selected_addr, "latitude", None) if selected_addr else None
+        c_lng = getattr(selected_addr, "longitude", None) if selected_addr else None
+        p_lat = (p_doc or {}).get("latitude") or (p_doc or {}).get("lat")
+        p_lng = (p_doc or {}).get("longitude") or (p_doc or {}).get("lng")
+        if c_lat is not None and c_lng is not None and p_lat is not None and p_lng is not None:
+            try:
+                from app.db.order_repositories import haversine_km
+                dist = round(haversine_km((float(c_lat), float(c_lng)), (float(p_lat), float(p_lng))), 1)
+                if dist > 0:
+                    calc_dist_km = max(0.5, min(50.0, dist))
+            except Exception:
+                pass
+
     charges = await cart_repository.charges(
         user.id,
         items_subtotal=raw_subtotal,
+        distance_km=calc_dist_km,
         partner_id=partner_id,
     )
     coupons = await cart_repository.coupons(user.id)
 
-    # Evaluate live customer membership perks & quota (Margin-Guard MOV applied silently)
+    # Evaluate live customer membership perks & quota (tiered MOV: 0-5km ₹249 / 5-8km ₹399)
     membership_perks = await membership_repository.get_user_membership_perks(
         user.id,
         cart_subtotal=float(raw_subtotal),
+        distance_km=calc_dist_km,
+        partner_doc=p_doc,
     )
     is_active_member = bool(membership_perks.get("active"))
     
@@ -151,6 +178,8 @@ async def get_checkout(
         tot_orders = int(membership_perks.get("total_orders") or 0)
         free_del_applied = bool(charges.delivery == 0 and raw_subtotal > 0)
         eff_free_min = int(membership_perks.get("free_delivery_min") or 249)
+        dist_band = str(membership_perks.get("free_delivery_distance_band") or "0–5 km")
+        max_km_val = float(membership_perks.get("free_delivery_max_km") or 8.0)
         disc_pct_val = int(membership_perks.get("discount_percent") or 0)
         mbs_info = CheckoutMembershipInfo(
             active=True,
@@ -164,10 +193,17 @@ async def get_checkout(
             priorityProcessing=bool(membership_perks.get("priority_processing")),
             remainingOrders=rem_orders,
             totalOrders=tot_orders,
+            freeDeliveryMinOrder=eff_free_min,
+            freeDeliveryDistanceBand=dist_band,
+            freeDeliveryMaxKm=max_km_val,
             message=(
                 f"{plan_name} Active: ₹0 Free Delivery Applied ({rem_orders}/{tot_orders} free orders left)"
                 if free_del_applied
-                else f"{plan_name} Active: Free Delivery up to 8 km on ₹{eff_free_min}+ orders ({rem_orders}/{tot_orders} left)"
+                else (
+                    f"{plan_name}: Add ₹{max(0, eff_free_min - raw_subtotal)} more (₹{eff_free_min}+ for {dist_band} stores) for ₹0 Free Delivery"
+                    if calc_dist_km <= max_km_val
+                    else f"{plan_name} Active ({rem_orders}/{tot_orders} left) · Long-distance (>8 km) standard delivery applies"
+                )
             ),
         )
 

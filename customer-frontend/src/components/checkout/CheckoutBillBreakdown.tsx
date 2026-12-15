@@ -84,17 +84,11 @@ export function CheckoutBillBreakdown({
             </div>
           </div>
 
-          {/* Handling, Packaging & Platform Fee */}
+          {/* Consolidated Platform Fee */}
           {combinedFee > 0 && (
             <div className="flex justify-between items-center">
               <span>
-                {packagingFee > 0
-                  ? "Handling, Packaging & Platform Fee"
-                  : handlingFee > 0 && platformFee > 0
-                  ? "Handling & Platform Fee"
-                  : handlingFee > 0
-                  ? "Handling Fee"
-                  : "Platform Fee"}
+                {packagingFee > 0 ? "Platform & Packaging Fee" : "Platform Fee"}
               </span>
               <span className="font-bold text-zinc-950 tabular-nums">₹{combinedFee}</span>
             </div>

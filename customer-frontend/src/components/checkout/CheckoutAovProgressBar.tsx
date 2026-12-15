@@ -5,6 +5,7 @@ interface CheckoutAovProgressBarProps {
   freeDeliveryThreshold: number;
   baseDeliveryFee: number;
   isFreeDelivery: boolean;
+  distanceBandLabel?: string;
   onAddMore: () => void;
 }
 
@@ -13,9 +14,10 @@ export function CheckoutAovProgressBar({
   freeDeliveryThreshold,
   baseDeliveryFee,
   isFreeDelivery,
+  distanceBandLabel,
   onAddMore,
 }: CheckoutAovProgressBarProps) {
-  if (itemsSubtotal <= 0) return null;
+  if (itemsSubtotal <= 0 || freeDeliveryThreshold <= 0) return null;
 
   const percent = isFreeDelivery
     ? 100
@@ -31,7 +33,11 @@ export function CheckoutAovProgressBar({
           </p>
         ) : (
           <p className="text-xs font-bold text-emerald-950">
-            Add <span className="text-[#059669] tabular-nums">₹{shortfall}</span> more for free delivery
+            Add <span className="text-[#059669] tabular-nums">₹{shortfall}</span> more{" "}
+            {distanceBandLabel ? (
+              <span className="font-semibold text-zinc-600">(₹{freeDeliveryThreshold}+ for {distanceBandLabel} stores) </span>
+            ) : null}
+            for ₹0 Free Delivery
           </p>
         )}
 

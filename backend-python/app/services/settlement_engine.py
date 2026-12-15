@@ -333,9 +333,23 @@ class SettlementEngine:
         else:
             from app.services.unified_finance_service import unified_finance_service
             fin_rules = await unified_finance_service.get_active_rules()
-        laundry_gst_rate = float(fin_rules.get("gst", {}).get("laundryGstRate", 0.05))
-        platform_gst_rate = float(fin_rules.get("gst", {}).get("platformGstRate", 0.18))
-        tcs_rate = float(fin_rules.get("gst", {}).get("tcsRate", 0.01))
+        from app.services.marketplace_tax_service import resolve_partner_tax_profile
+
+        p_tax = resolve_partner_tax_profile(profile)
+        has_explicit_partner_tax = bool(
+            profile.get("gstRegistrationType")
+            or profile.get("is_gst_registered") is not None
+            or profile.get("isGstRegistered") is not None
+            or profile.get("gstin")
+        )
+        laundry_gst_rate = (
+            float(p_tax["itemGstRate"])
+            if has_explicit_partner_tax
+            else float(fin_rules.get("gst", {}).get("laundryGstRate", p_tax["itemGstRate"]))
+        )
+        platform_gst_rate = float(fin_rules.get("gst", {}).get("commissionGstRate", fin_rules.get("gst", {}).get("platformGstRate", 0.18)))
+        tds_rate = float(p_tax["tdsRate"])
+        tcs_rate = float(p_tax["tcsRate"])
 
         # Standard QuickPress laundry partner commission from fin_rules (default 25.0%)
         standard_rate = float(fin_rules.get("commission", {}).get("standardRate", 0.25))
@@ -452,10 +466,10 @@ class SettlementEngine:
             cancellation_fee = 0.0
             order_level_deductions = round(platform_commission + damage_penalty + cancellation_fee, 2)
 
-            # --- (D) Tax Deductions ---
+            # --- (D) Option A Tax Deductions (18% Commission GST + Sec 194-O TDS + Sec 52 TCS) ---
             gst_on_service_fee = round(platform_commission * platform_gst_rate, 2)
-            tds_194o = round(net_order_value * tcs_rate, 2) if net_order_value > 0 else 0.0
-            gst_tcs = round(net_order_value * tcs_rate, 2) if net_order_value > 0 else 0.0
+            tds_194o = round(gross_items * tds_rate, 2) if gross_items > 0 else 0.0
+            gst_tcs = round(gross_items * tcs_rate, 2) if gross_items > 0 else 0.0
             tax_deductions_total = round(gst_on_service_fee + tds_194o + gst_tcs, 2)
 
             # --- (E) Investments in Growth ---
@@ -502,10 +516,11 @@ class SettlementEngine:
             totals = o.get("totals") or {}
 
             val = float((settle and settle.get("itemsSubtotal")) or snap.get("itemsSubtotal") or totals.get("itemsTotal") or o.get("total") or o.get("totalAmount") or 0.0)
-            comm = float((settle and settle.get("platformCommission")) or snap.get("platformEstimatedCommission") or round(val * comm_rate, 2))
-            gst_on_comm = round(comm * platform_gst_rate, 2)
-            tcs_deduct = round(val * tcs_rate, 2) if val > 0 else 0.0
-            net_earn = float((settle and settle.get("partnerNetEarning")) or snap.get("partnerEstimatedEarnings") or round(val - comm - gst_on_comm - tcs_deduct, 2))
+            comm = float((settle and settle.get("platformCommission")) or snap.get("platformEstimatedCommission") or snap.get("commission") or round(val * comm_rate, 2))
+            gst_on_comm = float((settle and settle.get("commissionGst")) or snap.get("commissionGst") or round(comm * platform_gst_rate, 2))
+            tds_deduct = float((settle and settle.get("tdsDeduction")) or snap.get("tdsDeduction") or (round(val * tds_rate, 2) if val > 0 else 0.0))
+            tcs_deduct = float((settle and settle.get("tcsDeduction")) or snap.get("tcsDeduction") or (round(val * tcs_rate, 2) if val > 0 else 0.0))
+            net_earn = float((settle and settle.get("partnerNetEarning")) or snap.get("partnerEstimatedEarnings") or snap.get("partnerAmount") or max(0.0, round(val - comm - gst_on_comm - tds_deduct - tcs_deduct, 2)))
 
             dt_str = str(o.get("createdAt") or o.get("placedAt") or o.get("deliveredAt") or datetime.now(timezone.utc).isoformat())[:16].replace("T", " ")
 
@@ -995,20 +1010,66 @@ class SettlementEngine:
 
         now_iso = datetime.now(timezone.utc).isoformat()
         
-        # 1. Financial Snapshot from order or compute fallback
-        snap = order.get("financialSnapshot") or {}
-        items_subtotal = float(snap.get("itemsSubtotal") or order.get("subtotal") or order.get("total") or 149.0)
-        grand_total = float(snap.get("grandTotal") or order.get("grand_total") or order.get("total") or 149.0)
-        
-        comm_rate = financial_engine.get_commission_rate(10)
-        platform_commission = float(snap.get("platformEstimatedCommission") or round(items_subtotal * comm_rate, 2))
-        tcs_deduction = round(items_subtotal * 0.01, 2)
-        partner_net = float(snap.get("partnerEstimatedEarnings") or round(items_subtotal - platform_commission - tcs_deduction, 2))
-        
-        # 2. Partner Identification
+        # 1. Partner Identification & Profile Resolution (Single Shared Tax Helper)
         partner_info = order.get("partner") or {}
         partner_id = str(partner_info.get("id") or order.get("partnerId") or order.get("partner_id") or "store-1")
         partner_name = str(partner_info.get("name") or "QuickPress Partner Store")
+        partner_profile = (
+            await database.find_one("partner_profiles", {"_id": partner_id})
+            or await database.find_one("partner_profiles", {"partnerId": partner_id})
+            or await database.find_one("partners", {"_id": partner_id})
+        )
+
+        # 2. Financial Snapshot or Unified Option A Calculator (same helper for snapshot & fallback paths)
+        from app.services.marketplace_tax_service import compute_option_a_tax_and_settlement
+        from app.services.unified_finance_service import unified_finance_service
+
+        fin_rules = await unified_finance_service.get_active_rules()
+        comm_cfg = fin_rules.get("commission", {})
+        gst_cfg = fin_rules.get("gst", {})
+
+        snap = order.get("financialSnapshot") or {}
+        items_subtotal = float(snap.get("itemsSubtotal") or (order.get("totals") or {}).get("itemsTotal") or order.get("subtotal") or order.get("total") or 149.0)
+        discount_val = float(snap.get("discount") or (order.get("totals") or {}).get("discount") or 0.0)
+        grand_total = float(snap.get("grandTotal") or (order.get("totals") or {}).get("grandTotal") or order.get("grand_total") or order.get("total") or 149.0)
+
+        p_comm_override = (partner_profile or {}).get("commissionRate") or (partner_profile or {}).get("commissionPercent")
+        if p_comm_override is not None:
+            comm_rate = float(p_comm_override) / 100.0 if float(p_comm_override) > 1.0 else float(p_comm_override)
+        elif snap.get("commissionRate") is not None:
+            comm_rate = float(snap["commissionRate"])
+        else:
+            comm_rate = float(comm_cfg.get("standardRate", 0.25))
+
+        opt_a = compute_option_a_tax_and_settlement(
+            items_subtotal=items_subtotal,
+            discount_amount=discount_val,
+            customer_delivery_fee=float(snap.get("deliveryFee") or (order.get("totals") or {}).get("delivery") or 0.0),
+            customer_platform_fee=float(snap.get("platformFee") or (order.get("totals") or {}).get("handling") or 0.0),
+            commission_rate=comm_rate,
+            partner_doc=partner_profile,
+            customer_state=str((order.get("address") or {}).get("cityLine") or "Uttar Pradesh"),
+            partner_state=str((partner_profile or {}).get("state") or "Uttar Pradesh"),
+            partner_express_bonus=float(order.get("partnerExpressBonus") or snap.get("partnerExpressBonus") or 0.0),
+            commission_gst_rate=float(gst_cfg.get("commissionGstRate", 0.18)),
+        )
+
+        platform_commission = float(
+            snap.get("commission")
+            if snap.get("commission") is not None
+            else (snap.get("platformEstimatedCommission") or opt_a["platformCommission"])
+        )
+        commission_gst = float(snap.get("commissionGst") if snap.get("commissionGst") is not None else round(platform_commission * float(gst_cfg.get("commissionGstRate", 0.18)), 2))
+        tds_rate = float(snap.get("tdsRate") if snap.get("tdsRate") is not None else opt_a["tdsRate"])
+        tcs_rate = float(snap.get("tcsRate") if snap.get("tcsRate") is not None else opt_a["tcsRate"])
+        tds_deduction = float(snap.get("tdsDeduction") if snap.get("tdsDeduction") is not None else opt_a["tdsDeduction"])
+        tcs_deduction = float(snap.get("tcsDeduction") if snap.get("tcsDeduction") is not None else opt_a["tcsDeduction"])
+        laundry_gst_val = float(snap.get("laundryGst") if snap.get("laundryGst") is not None else opt_a["laundryGst"])
+        partner_net = float(
+            snap.get("partnerAmount")
+            if snap.get("partnerAmount") is not None
+            else (snap.get("partnerEstimatedEarnings") or opt_a["partnerNetShare"])
+        )
         
         # 3. Rider(s) Identification & Earnings (respects Single-Rider Round-Trip vs Legacy 2-Ride)
         rides = await database.find_many("rides", {"orderId": canonical_id})
@@ -1079,6 +1140,14 @@ class SettlementEngine:
             "rides": ride_payouts,
             "totalRiderPayout": total_rider_payout,
             "platformCommission": platform_commission,
+            "commissionGst": commission_gst,
+            "tdsRate": tds_rate,
+            "tcsRate": tcs_rate,
+            "tdsDeduction": tds_deduction,
+            "tcsDeduction": tcs_deduction,
+            "laundryGst": laundry_gst_val,
+            "sacCode": "9997",
+            "gstRegistrationType": opt_a["partnerTaxProfile"]["gstRegistrationType"],
             "platformNetMargin": platform_net_margin,
             "grandTotal": grand_total,
             "itemsSubtotal": items_subtotal,

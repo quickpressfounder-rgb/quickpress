@@ -200,14 +200,21 @@ async def test_quickpress_plus_free_delivery_mov_guard_blocks_low_aov_and_allows
     charges_too_small = await cart_repository.charges("cust-plus-1", items_subtotal=149, distance_km=2.0)
     assert charges_too_small.delivery > 0
 
-    # 2. ₹249 order within 8 km (e.g. 5km & 8km): ₹0 Free Delivery UNLOCKED + no extra % discount below ₹499
-    perks_249 = await membership_repository.get_user_membership_perks("cust-plus-1", cart_subtotal=249.0, distance_km=8.0)
+    # 2. ₹249 order within 0-5 km (e.g. 4.5 km): ₹0 Free Delivery UNLOCKED + no extra % discount below ₹499
+    perks_249 = await membership_repository.get_user_membership_perks("cust-plus-1", cart_subtotal=249.0, distance_km=4.5)
     _assert_zero_margin_leak(perks_249)
     assert perks_249["free_delivery_min"] == 249
     assert perks_249["discount_percent"] == 0  # Extra % discount withheld below ₹499 to prevent double loss
-    charges_249 = await cart_repository.charges("cust-plus-1", items_subtotal=249, distance_km=8.0)
+    charges_249 = await cart_repository.charges("cust-plus-1", items_subtotal=249, distance_km=4.5)
     _assert_zero_margin_leak(charges_249)
     assert charges_249.delivery == 0
+
+    # 2b. 5-8 km band requires ₹399+ MOV (₹249 blocked; ₹399 unlocks ₹0 delivery)
+    charges_8km_249 = await cart_repository.charges("cust-plus-1", items_subtotal=249, distance_km=7.5)
+    assert charges_8km_249.delivery > 0
+    assert charges_8km_249.freeDeliveryMinOrder == 399
+    charges_8km_399 = await cart_repository.charges("cust-plus-1", items_subtotal=399, distance_km=7.5)
+    assert charges_8km_399.delivery == 0
 
     # 3. ₹249 order BEYOND 8 km (e.g. 10km): Free delivery blocked cleanly by Margin Guard
     charges_far = await cart_repository.charges("cust-plus-1", items_subtotal=249, distance_km=10.0)

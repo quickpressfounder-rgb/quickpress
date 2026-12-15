@@ -125,10 +125,10 @@ export function PartnerSuspendedScreen() {
     } catch (err: any) {
       toast.error(
         err.message ||
-          t(
-            "Failed to submit appeal. Please try again.",
-            "Failed to submit appeal. Please try again."
-          )
+        t(
+          "Failed to submit appeal. Please try again.",
+          "Failed to submit appeal. Please try again."
+        )
       );
     } finally {
       setSubmittingAppeal(false);
@@ -354,24 +354,24 @@ export function PartnerSuspendedScreen() {
             </button>
 
             <div className="grid grid-cols-2 gap-2.5">
-            {/* WhatsApp */}
-            <button
-              type="button"
-              onClick={handleWhatsApp}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-3 py-3 text-xs font-black text-white shadow-md hover:bg-emerald-700 active:scale-[0.98] transition-all"
-            >
-              <MessageCircle className="size-4" />
-              <span>{t("WhatsApp Support", "WhatsApp Support")}</span>
-            </button>
+              {/* WhatsApp */}
+              <button
+                type="button"
+                onClick={handleWhatsApp}
+                className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-3 py-3 text-xs font-black text-white shadow-md hover:bg-emerald-700 active:scale-[0.98] transition-all"
+              >
+                <MessageCircle className="size-4" />
+                <span>{t("WhatsApp Support", "WhatsApp Support")}</span>
+              </button>
 
-            {/* Helpline */}
-            <a
-              href="tel:+919258730561"
-              className="flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-3 py-3 text-xs font-black text-slate-200 hover:bg-slate-700 active:scale-[0.98] transition-all"
-            >
-              <Phone className="size-4" />
-              <span>{t("Call Helpline", "Call Helpline")}</span>
-            </a>
+              {/* Helpline */}
+              <a
+                href="tel:+919258730561"
+                className="flex items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 px-3 py-3 text-xs font-black text-slate-200 hover:bg-slate-700 active:scale-[0.98] transition-all"
+              >
+                <Phone className="size-4" />
+                <span>{t("Call Helpline", "Call Helpline")}</span>
+              </a>
             </div>
           </div>
 

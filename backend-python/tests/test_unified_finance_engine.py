@@ -36,11 +36,11 @@ async def clean_finance_test_data():
 
 @pytest.mark.asyncio
 async def test_checkout_pricing_and_intra_state_gst():
-    """Validates distance slabs, 5% laundry GST, 18% service GST, and intra-state CGST/SGST split."""
+    """Validates distance slabs, Option A 0% unregistered laundry GST, 18% service GST, and CGST/SGST split."""
     items = [{"price": 60.0, "quantity": 2}]  # Subtotal 120.0 (< 149 free delivery threshold)
     price_res = await unified_finance_service.calculate_checkout_price(
         items=items,
-        distance_km=3.5,  # Matches 2-5km slab: ₹40 delivery fee
+        distance_km=3.5,  # Matches 2-5km slab: ₹35 delivery fee
         coupon_discount=20.0,
         customer_state="Uttar Pradesh",
         partner_state="Uttar Pradesh",
@@ -51,7 +51,7 @@ async def test_checkout_pricing_and_intra_state_gst():
     # Margin Guard elevates customerDeliveryFee silently to protect ₹50 floor on ₹120 order
     assert price_res["customerDeliveryFee"] >= 35.0
     assert price_res["taxableLaundry"] == 100.0  # 120 - 20 coupon
-    assert price_res["laundryGst"] == 5.0  # 5% of 100
+    assert price_res["laundryGst"] == 0.0  # Option A Unregistered default 0%
     expected_service_fees = (
         price_res["customerDeliveryFee"]
         + price_res["platformFee"]
@@ -59,7 +59,7 @@ async def test_checkout_pricing_and_intra_state_gst():
     )
     expected_svc_gst = round(expected_service_fees * 0.18, 2)
     assert price_res["serviceGst"] == expected_svc_gst
-    assert price_res["totalGst"] == round(5.0 + expected_svc_gst, 2)
+    assert price_res["totalGst"] == round(0.0 + expected_svc_gst, 2)
     assert price_res["cgst"] == round(price_res["totalGst"] / 2.0, 2)
     assert round(price_res["cgst"] + price_res["sgst"], 2) == price_res["totalGst"]
     assert price_res["igst"] == 0.0

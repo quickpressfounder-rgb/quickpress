@@ -607,7 +607,38 @@ async def update_partner(partner_id: str, payload: AdminPartnerUpdatePayload, us
     target_id = existing["_id"]
     data = {k: v for k, v in payload.model_dump().items() if v is not None}
     if data:
+        if any(k in data for k in ("gstRegistrationType", "gstin", "pan")):
+            from app.services.marketplace_tax_service import is_valid_gstin, is_valid_pan, resolve_partner_tax_profile
+
+            merged_tax_input = {**existing, **data}
+            if "gstRegistrationType" in data:
+                reg_t = str(data["gstRegistrationType"] or "").strip().lower()
+                if reg_t not in ("unregistered", "regular", "composition"):
+                    raise HTTPException(status_code=400, detail="gstRegistrationType must be unregistered, regular, or composition.")
+                if reg_t in ("regular", "composition"):
+                    cand_gstin = str(data.get("gstin") or existing.get("gstin") or "").replace(" ", "").strip().upper()
+                    if not is_valid_gstin(cand_gstin):
+                        raise HTTPException(status_code=400, detail="Valid 15-character GSTIN is required for Regular or Composition registration.")
+                    data["gstin"] = cand_gstin
+            elif "gstin" in data and str(data["gstin"] or "").strip():
+                cand_gstin = str(data["gstin"]).replace(" ", "").strip().upper()
+                if not is_valid_gstin(cand_gstin):
+                    raise HTTPException(status_code=400, detail="Valid 15-character GSTIN is required.")
+                data["gstin"] = cand_gstin
+            if "pan" in data and str(data["pan"] or "").strip():
+                cand_pan = str(data["pan"]).replace(" ", "").strip().upper()
+                if not is_valid_pan(cand_pan):
+                    raise HTTPException(status_code=400, detail="Valid 10-character PAN is required.")
+                data["pan"] = cand_pan
+
+            tax_prof = resolve_partner_tax_profile({**existing, **data})
+            data["gstRegistrationType"] = tax_prof["gstRegistrationType"]
+            data["is_gst_registered"] = tax_prof["isGstRegistered"]
+            data["isGstRegistered"] = tax_prof["isGstRegistered"]
+
         await database.update("partner_profiles", {"_id": target_id}, data)
+        await database.update("partners", {"_id": target_id}, data)
+        await database.update("admin_partners", {"_id": target_id}, data)
         try:
             from app.services.settlement_engine import _FINANCE_OVERVIEW_CACHE, _partner_cands
             _FINANCE_OVERVIEW_CACHE.pop(target_id, None)

@@ -517,5 +517,147 @@ class GeneralLedgerService:
             metadata={"membership_id": membership_id, "period": month_period},
         )
 
+    # -------------------------------------------------------------------------
+    # 9. SECTION 34 CREDIT NOTE REVERSAL (POST-INVOICE CANCEL / PARTIAL REFUND)
+    # -------------------------------------------------------------------------
+    async def post_credit_note_reversal(
+        self,
+        *,
+        credit_note_id: str,
+        order_id: str,
+        customer_id: str,
+        partner_id: Optional[str],
+        refund_total: float,
+        gst_reversal: float = 0.0,
+        commission_reversal: float = 0.0,
+        partner_payable_reversal: float = 0.0,
+        tds_reversal: float = 0.0,
+        tcs_reversal: float = 0.0,
+        created_by: str = "system",
+    ) -> List[Dict[str, Any]]:
+        """Posts a strict balanced Sec 34 Credit Note reversal on partial/post-delivery refund."""
+        await self._check_period_lock(_now_iso())
+
+        lines: List[Dict[str, Any]] = []
+        if partner_payable_reversal > 0:
+            lines.append({
+                "account_code": 2010,
+                "debit": round(partner_payable_reversal, 2),
+                "credit": 0.0,
+                "party_type": "PARTNER",
+                "party_id": partner_id or "unassigned",
+                "description": f"Partner payable reversed via Sec 34 Credit Note {credit_note_id}",
+            })
+        if commission_reversal > 0:
+            lines.append({
+                "account_code": 4010,
+                "debit": round(commission_reversal, 2),
+                "credit": 0.0,
+                "party_type": "PLATFORM",
+                "party_id": "quickpress",
+                "description": f"Platform commission reversed via Credit Note {credit_note_id}",
+            })
+        if gst_reversal > 0:
+            lines.append({
+                "account_code": 2040,
+                "debit": round(gst_reversal, 2),
+                "credit": 0.0,
+                "party_type": "TAX_AUTHORITY",
+                "party_id": "GSTIN_UP",
+                "description": f"Output GST reversed under Sec 34 Credit Note {credit_note_id}",
+            })
+        if tds_reversal > 0:
+            lines.append({
+                "account_code": 2041,
+                "debit": round(tds_reversal, 2),
+                "credit": 0.0,
+                "party_type": "TAX_AUTHORITY",
+                "party_id": "ITD_194O",
+                "description": f"Sec 194-O TDS reversed via Credit Note {credit_note_id}",
+            })
+        if tcs_reversal > 0:
+            lines.append({
+                "account_code": 2042,
+                "debit": round(tcs_reversal, 2),
+                "credit": 0.0,
+                "party_type": "TAX_AUTHORITY",
+                "party_id": "GST_TCS_52",
+                "description": f"Sec 52 GST TCS reversed via Credit Note {credit_note_id}",
+            })
+
+        debit_sum = round(sum(l["debit"] for l in lines), 2)
+        residual_refund = round(max(0.0, float(refund_total or 0.0)) - debit_sum, 2)
+        if residual_refund > 0:
+            lines.append({
+                "account_code": 5040,
+                "debit": residual_refund,
+                "credit": 0.0,
+                "party_type": "PLATFORM",
+                "party_id": "quickpress",
+                "description": f"Platform refund absorption on Credit Note {credit_note_id}",
+            })
+
+        total_refund_credit = round(sum(l["debit"] for l in lines), 2)
+        if total_refund_credit <= 0:
+            return []
+
+        lines.append({
+            "account_code": 1020,
+            "debit": 0.0,
+            "credit": total_refund_credit,
+            "party_type": "CUSTOMER",
+            "party_id": customer_id,
+            "description": f"Customer refund disbursed for Credit Note {credit_note_id}",
+        })
+
+        return await general_ledger_repository.post_journal_batch(
+            reference_type="CREDIT_NOTE_REVERSAL",
+            reference_id=order_id,
+            lines=lines,
+            description=f"Sec 34 Credit Note {credit_note_id} reversal for Order #{order_id}",
+            created_by=created_by,
+            metadata={"credit_note_id": credit_note_id},
+        )
+
+    async def verify_order_ledger_balance(self, order_id: str) -> Dict[str, Any]:
+        """Verify automated per-order Total Debit == Total Credit invariant across all journal lines."""
+        from app.db.client import database
+
+        entries = await database.find_many("general_ledger", {"reference_id": order_id})
+        total_debit = round(sum(float(e.get("debit") or 0.0) for e in entries), 2)
+        total_credit = round(sum(float(e.get("credit") or 0.0) for e in entries), 2)
+        diff = round(total_debit - total_credit, 2)
+        balanced = (total_debit == total_credit)
+        if not balanced:
+            try:
+                from app.db.client import database
+                import uuid
+                await database.insert_one(
+                    "financial_anomalies",
+                    {
+                        "_id": f"anom-ordgl-{order_id}-{uuid.uuid4().hex[:6]}",
+                        "type": "LEDGER_DRIFT_MISMATCH",
+                        "severity": "CRITICAL",
+                        "orderId": order_id,
+                        "totalDebit": total_debit,
+                        "totalCredit": total_credit,
+                        "diffInr": diff,
+                        "status": "OPEN",
+                        "title": "LEDGER_DRIFT_MISMATCH",
+                        "message": f"Order {order_id} double-entry drift: Debits ₹{total_debit:.2f} != Credits ₹{total_credit:.2f}",
+                        "createdAt": _now_iso(),
+                    },
+                )
+            except Exception as err:
+                logger.warning("Could not log order ledger drift anomaly for %s: %s", order_id, err)
+        return {
+            "orderId": order_id,
+            "entriesCount": len(entries),
+            "totalDebit": total_debit,
+            "totalCredit": total_credit,
+            "diff": diff,
+            "balanced": balanced,
+        }
+
 
 general_ledger_service = GeneralLedgerService()

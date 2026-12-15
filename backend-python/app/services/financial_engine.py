@@ -30,20 +30,21 @@ DEFAULT_FINANCIAL_CONFIG: Dict[str, Any] = {
     "standardCommissionRate": 0.25,  # 25% platform commission (75% partner payout)
     "silverCommissionRate": 0.22,    # 22% for 100-300 orders/month
     "goldCommissionRate": 0.20,      # 20% for >300 orders/month
-    "tcsRate": 0.01,                 # 1% Section 194-O TCS
-    "tdsRate": 0.01,                 # 1% Section 194-C TDS
+    "tcsRate": 0.005,                # 0.5% Section 52 GST TCS (Regular GSTIN only)
+    "tdsRate": 0.001,                # 0.1% Section 194-O TDS (valid PAN; 5% Sec 206AA fallback)
 
     # Customer Delivery & Convenience
     "baseDeliveryFee": 30.0,         # Within base distance (extra charge below minimum order)
     "baseDeliveryRadiusKm": 5.0,     # Base radius in KM
     "extraKmRate": 8.0,              # Per KM above base radius
     "freeDeliveryThreshold": 149.0,  # Free delivery order minimum (e.g. ₹149)
-    "handlingFee": 15.0,             # Platform handling & packaging
+    "platformFee": 15.0,             # Consolidated Platform Fee
+    "handlingFee": 0.0,              # Consolidated into Platform Fee
     "expressTurnaroundMultiplier": 1.35, # +35% for 24-hr express
 
     # Taxes
-    "laundryGstRate": 0.05,          # 5% GST on fabric cleaning
-    "serviceGstRate": 0.18,          # 18% GST on delivery & handling
+    "laundryGstRate": 0.0,           # 0% default Unregistered/Composition (18% Regular)
+    "serviceGstRate": 0.18,          # 18% GST on delivery & platform fees
 
     # Rider Trip Earnings
     "riderBaseFare": 30.0,           # Minimum base pickup/drop fare

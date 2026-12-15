@@ -271,9 +271,9 @@ PLAN_SEED: List[Dict[str, Any]] = [
         "yearly_price": 5990,
         "validity_days": 30,
         "yearly_validity_days": 365,
-        "monthly_order_limit": 999,
+        "monthly_order_limit": 50,
         "monthly_weight_limit_kg": 999,
-        "free_express_count": 999,
+        "free_express_count": 50,
         "discount_percent": 25,
         "cashback_percent": 10,
         "free_delivery_min_order": 249,
@@ -449,6 +449,7 @@ class MembershipRepository:
         payment_mode: str = "upi",
         partner_commission_rate: Optional[float] = None,
         partner_monthly_orders: int = 0,
+        partner_doc: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Evaluate active membership perks for cart & checkout."""
         m = await database.collection(MEMBERSHIPS).find_one({"user_id": user_id})
@@ -499,11 +500,16 @@ class MembershipRepository:
         raw_free_min = int(plan_doc.get("free_delivery_min_order") or 249)
         free_pickup = bool(plan_doc.get("free_pickup", True))
 
-        # Apply QuickPress Plus ₹249+ up to 8 km Free Delivery & Double-Discount Guard
+        # Apply split QuickPress Plus Free Delivery MOV Guard:
+        # 0–5 km -> ₹249+ MOV; 5–8 km -> ₹399+ MOV; Fair-use Elite cap = 50 orders/mo
+        dist_val = max(0.0, float(distance_km or 2.0))
         effective_free_min = raw_free_min
         plus_max_km = 8.0
+        plus_base_max_km = 5.0
+        plus_mov_8km = 399.0
         plus_disc_min_order = 499.0
         effective_discount_pct = discount_pct
+        distance_band = "0–5 km"
         try:
             from app.services.margin_guard_service import margin_guard_service
             from app.services.unified_finance_service import unified_finance_service
@@ -514,9 +520,14 @@ class MembershipRepository:
             p_cfg = rules.get("pricing", {})
             fees_cfg = rules.get("fees", {})
             rp_cfg = rules.get("riderPayout", {})
-            plus_mov_rule = float(d_cfg.get("plusFreeDeliveryMinOrder", raw_free_min or 249.0))
+            gst_cfg = rules.get("gst", {})
+            plus_mov_5km = float(d_cfg.get("plusFreeDeliveryMinOrder", raw_free_min or 249.0))
+            plus_base_max_km = float(d_cfg.get("plusFreeDeliveryBaseMaxKm", 5.0))
+            plus_mov_8km = float(d_cfg.get("plusFreeDelivery8KmMinOrder", 399.0))
             plus_max_km = float(d_cfg.get("plusFreeDeliveryMaxKm", 8.0))
             plus_disc_min_order = float(d_cfg.get("plusDiscountMinOrder", 499.0))
+            plus_mov_rule = plus_mov_8km if dist_val > plus_base_max_km else plus_mov_5km
+            distance_band = "5–8 km" if (dist_val > plus_base_max_km and dist_val <= plus_max_km) else ("8+ km" if dist_val > plus_max_km else "0–5 km")
             if raw_free_min <= 0:
                 raw_free_min = int(round(plus_mov_rule))
 
@@ -536,10 +547,10 @@ class MembershipRepository:
             disc_amt = round(eval_subtotal * (effective_discount_pct / 100.0), 2) if eval_subtotal > 0 else 0.0
             mg_eval = margin_guard_service.evaluate_quote_margin(
                 items_subtotal=eval_subtotal,
-                distance_km=distance_km,
+                distance_km=dist_val,
                 base_delivery_fee=float(d_cfg.get("baseFee", 25.0)),
-                base_platform_fee=float(fees_cfg.get("platformFee", p_cfg.get("platformFee", 10.0))),
-                base_handling_fee=float(fees_cfg.get("handlingFee", p_cfg.get("handlingFee", 15.0))),
+                base_platform_fee=float(fees_cfg.get("platformFee", p_cfg.get("platformFee", 15.0))),
+                base_handling_fee=float(fees_cfg.get("handlingFee", p_cfg.get("handlingFee", 0.0))),
                 discount_amount=disc_amt,
                 payment_mode=payment_mode,
                 pg_fee_rate=pg_rate,
@@ -547,10 +558,14 @@ class MembershipRepository:
                 partner_monthly_orders=partner_monthly_orders,
                 base_commission_rate=base_comm_rate,
                 tier_rules=tier_rules,
+                partner_doc=partner_doc,
+                commission_gst_rate=float(gst_cfg.get("commissionGstRate", 0.18)),
                 is_member=True,
                 eligible_for_free_delivery=free_pickup and remaining > 0 and (cart_subtotal is None or eval_subtotal >= plus_mov_rule),
                 configured_free_delivery_min=plus_mov_rule,
-                plus_free_delivery_min_order=plus_mov_rule,
+                plus_free_delivery_min_order=plus_mov_5km,
+                plus_free_delivery_base_max_km=plus_base_max_km,
+                plus_free_delivery_8km_min_order=plus_mov_8km,
                 plus_free_delivery_max_km=plus_max_km,
                 plus_quota_remaining=remaining,
                 single_rider_mode=bool(rp_cfg.get("singleRiderMode", True)),
@@ -571,6 +586,7 @@ class MembershipRepository:
             "discount_min_order": int(round(plus_disc_min_order)),
             "free_pickup": free_pickup,
             "free_delivery_min": effective_free_min,
+            "free_delivery_distance_band": distance_band,
             "free_delivery_max_km": plus_max_km,
             "priority_processing": bool(plan_doc.get("priority_processing") or plan_id in ("gold", "premium", "platinum", "elite")),
             "remaining_orders": remaining,
@@ -788,7 +804,11 @@ class MembershipRepository:
         expires_at: Optional[str] = None,
         payment_reference: Optional[str] = None,
         renewal_at: Optional[str] = None,
+        tax_breakdown: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
+        from app.services.marketplace_tax_service import compute_subscription_gst_breakdown
+
+        computed_tax = tax_breakdown or (compute_subscription_gst_breakdown(amount) if amount > 0 else {})
         document = {
             "_id": f"mtx-{uuid.uuid4().hex[:12]}",
             "user_id": user_id,
@@ -799,6 +819,14 @@ class MembershipRepository:
             "amount": amount,
             "payment_status": payment_status,
             "payment_reference": payment_reference,
+            "sac_code": computed_tax.get("sacCode", "999799"),
+            "taxable_value": computed_tax.get("taxableValue", 0.0),
+            "gst_amount": computed_tax.get("totalGst", 0.0),
+            "cgst": computed_tax.get("cgst", 0.0),
+            "sgst": computed_tax.get("sgst", 0.0),
+            "igst": computed_tax.get("igst", 0.0),
+            "gst_rate": computed_tax.get("gstRate", 0.18),
+            "tax_breakdown": computed_tax,
             "subscribed_at": utcnow().isoformat(),
             "renewal_at": renewal_at,
             "expires_at": expires_at,
@@ -903,6 +931,9 @@ class MembershipRepository:
             upsert=True,
         )
 
+        from app.services.marketplace_tax_service import compute_subscription_gst_breakdown
+
+        sub_tax = compute_subscription_gst_breakdown(amount) if amount > 0 else {}
         transaction = await self._record(
             user_id=user.id,
             plan_id=plan.id,
@@ -916,6 +947,7 @@ class MembershipRepository:
             expires_at=expires_at.isoformat(),
             payment_reference=payment_reference,
             renewal_at=now.isoformat() if kind == "renew" else None,
+            tax_breakdown=sub_tax,
         )
 
         membership = await self.current(user)

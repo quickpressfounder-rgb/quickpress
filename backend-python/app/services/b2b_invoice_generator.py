@@ -4,7 +4,7 @@ Produces official Indian GST Tax Invoices under Section 31 of CGST Act, 2017:
 - Company details (Legal entity name, trade name, CIN, PAN, GSTIN, registered office, state code)
   pulled live from the Admin Settings repository
 - Institutional client details (Corporate entity name, GSTIN, PAN, billing address, contact person)
-- HSN/SAC Code 9987 (Laundry, cleaning and textile services)
+- SAC Code 9997 (Laundry, cleaning and textile services)
 - Itemized linen volume, commercial weight rates, processing add-ons
 - Dual GST breakdown (9% CGST + 9% SGST for intra-state or 18% IGST for inter-state)
 - Bank NEFT/RTGS remittance details and double-entry reconciliation metadata
@@ -245,7 +245,7 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
         Spacer(1, 2),
         Paragraph(f"<b>Billing Period:</b> {period}", table_cell),
         Paragraph(f"<b>Place of Supply:</b> {company.get('state', 'Uttar Pradesh')} ({company.get('state_code', '09')})", table_cell),
-        Paragraph("<b>HSN / SAC Code:</b> 9987 (Textile & Linen Cleaning)", table_cell),
+        Paragraph("<b>SAC Code:</b> 9997 (Textile & Linen Cleaning)", table_cell),
         Paragraph(f"<b>Payment Credit Terms:</b> {c_terms}", table_cell),
         Paragraph("<b>Reverse Charge:</b> Applicable: No", table_cell),
         Paragraph("<b>Commercial Hub:</b> Central Laundry Facility", table_cell),
@@ -265,7 +265,7 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
     story.append(meta_table)
     story.append(Spacer(1, 10))
 
-    # 3. Line Items Table (HSN 9987)
+    # 3. Line Items Table (SAC 9997)
     items: List[Dict[str, Any]] = invoice_data.get("items") or []
     if not items:
         # Default compiled batch item
@@ -275,7 +275,7 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
         items = [
             {
                 "description": f"Commercial Linen Sanitization & Heavy Wash Batch ({tot_kg:.1f} kg verified net weight)",
-                "sac": "9987",
+                "sac": "9997",
                 "qty": f"{tot_kg:.1f} kg" if tot_kg > 0 else "1 Month",
                 "rate": rate if tot_kg > 0 else subt,
                 "amount": subt,
@@ -296,7 +296,7 @@ def generate_b2b_invoice_pdf(invoice_data: Dict[str, Any], client_data: Optional
     subtotal = 0.0
     for idx, itm in enumerate(items, start=1):
         desc = itm.get("description", "Commercial Laundry Service")
-        sac = itm.get("sac", "9987")
+        sac = itm.get("sac", "9997")
         qty = str(itm.get("qty", "1"))
         rate_val = float(itm.get("rate", 0.0))
         amt = float(itm.get("amount", 0.0))

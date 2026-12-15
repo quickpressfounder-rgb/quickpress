@@ -38,6 +38,8 @@ import {
   fetchGeneralLedger,
   fetchChartOfAccounts,
   fetchTaxCenter,
+  generateGstr8Report,
+  generateForm26qReport,
   type AccountingStatementsResponse,
 } from "@/api/finance-api";
 
@@ -1111,18 +1113,100 @@ export function OfficialReportsView() {
            ========================================================================= */}
         {activeReportTab === "gst-reports" && (
           <div className="space-y-4">
-            <div className="screen-only-toolbar flex items-center justify-between border-b border-zinc-200 pb-3">
+            <div className="screen-only-toolbar flex items-center justify-between border-b border-zinc-200 pb-3 flex-wrap gap-2">
               <div>
                 <h3 className="text-base font-black text-zinc-950 tracking-tight">
                   Statutory GST &amp; Income Tax Compliance Statements
                 </h3>
                 <p className="text-xs text-zinc-500">
-                  GSTR-1 Outward Supplies, Section 52 TCS, and Section 194-O TDS Returns Summary
+                  SAC 9997 Supplies, Monthly GSTR-8 (0.5% Sec 52 TCS), and Form 26Q (Sec 194-O TDS) Exports
                 </p>
               </div>
-              <Badge className="bg-purple-50 text-purple-800 border border-purple-300 font-bold text-xs">
-                GSTIN: 09AABCQ3390H1ZA
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs font-bold"
+                  onClick={async () => {
+                    try {
+                      const res = await generateGstr8Report();
+                      const blob = new Blob([res.csvData], { type: "text/csv;charset=utf-8;" });
+                      const a = document.createElement("a");
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `QuickPress-GSTR8-${res.period}.csv`;
+                      a.click();
+                      toast.success("Downloaded GSTR-8 CSV");
+                    } catch {
+                      toast.error("Failed to export GSTR-8 CSV");
+                    }
+                  }}
+                >
+                  <Download className="size-3.5 mr-1" /> GSTR-8 CSV
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs font-bold"
+                  onClick={async () => {
+                    try {
+                      const res = await generateGstr8Report();
+                      const blob = new Blob([JSON.stringify(res, null, 2)], { type: "application/json" });
+                      const a = document.createElement("a");
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `QuickPress-GSTR8-${res.period}.json`;
+                      a.click();
+                      toast.success("Downloaded GSTR-8 JSON");
+                    } catch {
+                      toast.error("Failed to export GSTR-8 JSON");
+                    }
+                  }}
+                >
+                  <Download className="size-3.5 mr-1" /> GSTR-8 JSON
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs font-bold"
+                  onClick={async () => {
+                    try {
+                      const res = await generateForm26qReport();
+                      const blob = new Blob([res.csvData], { type: "text/csv;charset=utf-8;" });
+                      const a = document.createElement("a");
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `QuickPress-Form26Q-${res.period}.csv`;
+                      a.click();
+                      toast.success("Downloaded Form 26Q CSV");
+                    } catch {
+                      toast.error("Failed to export Form 26Q CSV");
+                    }
+                  }}
+                >
+                  <Download className="size-3.5 mr-1" /> Form 26Q CSV
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs font-bold"
+                  onClick={async () => {
+                    try {
+                      const res = await generateForm26qReport();
+                      const blob = new Blob([JSON.stringify(res, null, 2)], { type: "application/json" });
+                      const a = document.createElement("a");
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `QuickPress-Form26Q-${res.period}.json`;
+                      a.click();
+                      toast.success("Downloaded Form 26Q JSON");
+                    } catch {
+                      toast.error("Failed to export Form 26Q JSON");
+                    }
+                  }}
+                >
+                  <Download className="size-3.5 mr-1" /> Form 26Q JSON
+                </Button>
+                <Badge className="bg-purple-50 text-purple-800 border border-purple-300 font-bold text-xs">
+                  GSTIN: 09AABCQ3390H1ZA
+                </Badge>
+              </div>
             </div>
 
             <div className="border border-zinc-200 rounded-xl overflow-hidden text-xs">

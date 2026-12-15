@@ -178,8 +178,8 @@ async def test_cross_project_finance_engine_synchronization():
     # Commission rate for 1 order (< 50) is 20% standard rate => platform_commission is 210.0
     # 18% platform GST on 210.0 is 37.8
     assert breakdown["taxDeductionsD"]["gstOnServiceFees18"] == 37.8
-    # 2% TCS on 1050.0 is 21.0
-    assert breakdown["taxDeductionsD"]["tds194o"] == 21.0
+    # No partner PAN in test fixture -> Sec 206AA 5% TDS on pre-GST 1000.0 = 50.0 (unregistered => 0% TCS)
+    assert breakdown["taxDeductionsD"]["tds194o"] == 50.0
 
     # 6. Check Rider Incentives reflect new rules
     r_inc = rider_incentives()

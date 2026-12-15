@@ -6,7 +6,7 @@ customer frontend (`@/lib/invoice-api`) without a mapping layer.
 
 from __future__ import annotations
 
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -22,6 +22,8 @@ class InvoiceParty(BaseModel):
     email: str = ""
     addressLine: str = ""
     city: str = ""
+    gstin: str = ""
+    gstRegistrationType: str = "unregistered"
 
 
 class InvoiceGst(BaseModel):
@@ -30,7 +32,8 @@ class InvoiceGst(BaseModel):
     gstin: str = ""
     placeOfSupply: str = ""
     hsnCode: str = "9997"
-    taxRate: float = 18.0
+    sacCode: str = "9997"
+    taxRate: float = 0.0
     cgst: float = 0
     sgst: float = 0
     igst: float = 0
@@ -82,6 +85,9 @@ class Invoice(BaseModel):
     totals: InvoiceTotals = Field(default_factory=InvoiceTotals)
     payment: InvoicePayment = Field(default_factory=InvoicePayment)
     notes: str = ""
+    sectionA: Dict[str, Any] = Field(default_factory=dict)
+    sectionB: Dict[str, Any] = Field(default_factory=dict)
+    creditNotes: List[Dict[str, Any]] = Field(default_factory=list)
     downloadCount: int = 0
     shareCount: int = 0
     createdAt: str

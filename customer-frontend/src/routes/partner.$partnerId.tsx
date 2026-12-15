@@ -566,11 +566,10 @@ function PartnerDetailScreen() {
       <div className="relative mx-auto w-full max-w-md">
         {/* Top bar — transparent floating over cover banner until scrolled past hero */}
         <header
-          className={`fixed top-0 inset-x-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-2 px-4 pb-3 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] app-header-safe transition-all duration-200 ${
-            scrolledPastHero || !data
+          className={`fixed top-0 inset-x-0 z-30 mx-auto w-full max-w-md flex items-center justify-between gap-2 px-4 pb-3 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.5rem))] app-header-safe transition-all duration-200 ${scrolledPastHero || !data
               ? "bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md shadow-[0_2px_12px_-2px_rgba(0,0,0,0.08)]"
               : "bg-gradient-to-b from-black/50 via-black/20 to-transparent"
-          }`}
+            }`}
         >
           <button
             type="button"
@@ -582,18 +581,16 @@ function PartnerDetailScreen() {
                 navigate({ to: "/home" });
               }
             }}
-            className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-[0.94] ${
-              scrolledPastHero || !data
+            className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-[0.94] ${scrolledPastHero || !data
                 ? "bg-zinc-100 text-zinc-900 hover:bg-zinc-200"
                 : "bg-white/92 text-zinc-900 shadow-sm hover:bg-white"
-            }`}
+              }`}
           >
             <ArrowLeft className="size-5" />
           </button>
           <p
-            className={`min-w-0 flex-1 truncate text-center text-sm font-extrabold tracking-tight text-foreground transition-opacity duration-200 ${
-              scrolledPastHero ? "opacity-100" : "opacity-0 pointer-events-none"
-            }`}
+            className={`min-w-0 flex-1 truncate text-center text-sm font-extrabold tracking-tight text-foreground transition-opacity duration-200 ${scrolledPastHero ? "opacity-100" : "opacity-0 pointer-events-none"
+              }`}
           >
             {data?.partner.name ?? "Laundry partner"}
           </p>
@@ -603,27 +600,24 @@ function PartnerDetailScreen() {
               aria-label={favorite ? "Remove partner from favourites" : "Add partner to favourites"}
               aria-pressed={favorite}
               onClick={() => void toggleFavorite()}
-              className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-[0.9] ${
-                scrolledPastHero || !data
+              className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-[0.9] ${scrolledPastHero || !data
                   ? "bg-zinc-100 hover:bg-zinc-200"
                   : "bg-white/92 shadow-sm hover:bg-white"
-              }`}
+                }`}
             >
               <Heart
-                className={`size-5 transition-all duration-200 ${
-                  favorite ? "scale-110 fill-current text-destructive" : "text-zinc-900"
-                }`}
+                className={`size-5 transition-all duration-200 ${favorite ? "scale-110 fill-current text-destructive" : "text-zinc-900"
+                  }`}
               />
             </button>
             <button
               type="button"
               aria-label="Share partner"
               onClick={() => void share()}
-              className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-[0.9] ${
-                scrolledPastHero || !data
+              className={`flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-[0.9] ${scrolledPastHero || !data
                   ? "bg-zinc-100 text-zinc-900 hover:bg-zinc-200"
                   : "bg-white/92 text-zinc-900 shadow-sm hover:bg-white"
-              }`}
+                }`}
             >
               {shared ? <Check className="size-5 text-brand-green" /> : <Share2 className="size-5" />}
             </button>
@@ -713,16 +707,14 @@ function PartnerDetailScreen() {
                     </span>
                   </button>
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${
-                      data.partner.open
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${data.partner.open
                         ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
                         : "bg-amber-50 text-amber-800 border-amber-200/80"
-                    }`}
+                      }`}
                   >
                     <span
-                      className={`size-1.5 rounded-full ${
-                        data.partner.open ? "bg-emerald-600" : "bg-amber-600"
-                      }`}
+                      className={`size-1.5 rounded-full ${data.partner.open ? "bg-emerald-600" : "bg-amber-600"
+                        }`}
                     />
                     {data.partner.open ? "Open now" : "Closed"}
                   </span>
@@ -788,11 +780,10 @@ function PartnerDetailScreen() {
                         key={cat}
                         type="button"
                         onClick={() => setActiveCategory(cat)}
-                        className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-bold transition-all duration-200 active:scale-[0.96] ${
-                          active
+                        className={`shrink-0 rounded-full border px-3.5 py-1 text-xs font-bold transition-all duration-200 active:scale-[0.96] ${active
                             ? "border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950"
                             : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
-                        }`}
+                          }`}
                       >
                         {cat}
                       </button>
@@ -844,9 +835,8 @@ function PartnerDetailScreen() {
                               <div
                                 id={`service-card-${service.id}`}
                                 key={service.id}
-                                className={`flex items-start gap-3.5 py-4 first:pt-3 last:pb-1 transition-all duration-300 ${
-                                  isHighlighted ? "rounded-2xl bg-emerald-50/60 px-2.5 -mx-2.5 ring-2 ring-emerald-500/40" : ""
-                                }`}
+                                className={`flex items-start gap-3.5 py-4 first:pt-3 last:pb-1 transition-all duration-300 ${isHighlighted ? "rounded-2xl bg-emerald-50/60 px-2.5 -mx-2.5 ring-2 ring-emerald-500/40" : ""
+                                  }`}
                               >
                                 {/* Left Content */}
                                 <div className="min-w-0 flex-1">
@@ -973,9 +963,8 @@ function PartnerDetailScreen() {
                       >
                         <span>View weekly schedule</span>
                         <ChevronDown
-                          className={`size-4 transition-transform duration-200 ${
-                            showWeeklyHours ? "rotate-180" : ""
-                          }`}
+                          className={`size-4 transition-transform duration-200 ${showWeeklyHours ? "rotate-180" : ""
+                            }`}
                         />
                       </button>
                       {showWeeklyHours ? (
@@ -1420,26 +1409,23 @@ function Stepper({
 }) {
   return (
     <div
-      className={`flex items-center justify-between rounded-2xl border transition-all duration-300 ${
-        qty > 0 ? "border-primary bg-primary/10" : "border-border bg-muted/60"
-      } ${large ? "px-4 py-2.5" : "px-2 py-1.5"}`}
+      className={`flex items-center justify-between rounded-2xl border transition-all duration-300 ${qty > 0 ? "border-primary bg-primary/10" : "border-border bg-muted/60"
+        } ${large ? "px-4 py-2.5" : "px-2 py-1.5"}`}
     >
       <button
         type="button"
         aria-label="Decrease quantity"
         disabled={qty === 0}
         onClick={() => onStep(-1)}
-        className={`flex items-center justify-center rounded-xl bg-card text-foreground shadow-soft transition-all duration-300 active:scale-[0.88] disabled:opacity-40 ${
-          large ? "size-10" : "size-7"
-        }`}
+        className={`flex items-center justify-center rounded-xl bg-card text-foreground shadow-soft transition-all duration-300 active:scale-[0.88] disabled:opacity-40 ${large ? "size-10" : "size-7"
+          }`}
       >
         <Minus className={large ? "size-4" : "size-3.5"} />
       </button>
       <span
         key={qty}
-        className={`animate-pop font-bold tabular-nums text-foreground ${
-          large ? "text-xl" : "text-sm"
-        }`}
+        className={`animate-pop font-bold tabular-nums text-foreground ${large ? "text-xl" : "text-sm"
+          }`}
       >
         {qty}
       </span>
@@ -1447,9 +1433,8 @@ function Stepper({
         type="button"
         aria-label="Increase quantity"
         onClick={() => onStep(1)}
-        className={`flex items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-cta transition-all duration-300 active:scale-[0.88] ${
-          large ? "size-10" : "size-7"
-        }`}
+        className={`flex items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-cta transition-all duration-300 active:scale-[0.88] ${large ? "size-10" : "size-7"
+          }`}
       >
         <Plus className={large ? "size-4" : "size-3.5"} />
       </button>

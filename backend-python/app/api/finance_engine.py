@@ -65,6 +65,17 @@ async def update_financial_rules(
     return res
 
 
+@router.post("/rules/sync-marketplace-defaults", summary="Idempotent Sync of Option A Tax & Guard DB Defaults")
+async def sync_marketplace_defaults(
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Safely updates stale DB financial_rules, fare_rate_settings, membership_plans & partner tax defaults."""
+    from scripts.sync_marketplace_tax_and_guard import run_marketplace_sync
+
+    admin_id = getattr(user, "id", None) or getattr(user, "email", None) or "super_admin"
+    return await run_marketplace_sync(admin_id=str(admin_id))
+
+
 # --------------------------------------------------------------------------
 # 2. PRICING & GST CALCULATION (CUSTOMER & CHECKOUT)
 # --------------------------------------------------------------------------
@@ -530,6 +541,42 @@ async def generate_gstr1_report(period: Optional[str] = Query(default=None)) -> 
 async def generate_gstr3b_report(period: Optional[str] = Query(default=None)) -> Dict[str, Any]:
     """Generates official GST Portal-compatible GSTR-3B summary JSON schema and CSV report."""
     return await unified_finance_service.generate_gstr3b_report(period=period)
+
+
+@router.get("/reports/gstr8", summary="Generate Monthly GSTR-8 TCS Report")
+async def generate_gstr8_report(
+    period: Optional[str] = Query(default=None),
+    format: str = Query(default="json"),
+):
+    """Generates Monthly GSTR-8 TCS return (0.5% Sec 52 grouped by Partner GSTIN) in JSON or CSV."""
+    from fastapi import Response
+
+    report = await unified_finance_service.generate_gstr8_report(period=period)
+    if str(format).lower() == "csv":
+        return Response(
+            content=report["csvData"],
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="QuickPress-GSTR8-{report["period"]}.csv"'},
+        )
+    return report
+
+
+@router.get("/reports/form26q", summary="Generate Monthly Form 26Q Sec 194-O TDS Report")
+async def generate_form26q_report(
+    period: Optional[str] = Query(default=None),
+    format: str = Query(default="json"),
+):
+    """Generates Monthly Form 26Q Sec 194-O TDS report grouped by Partner PAN in JSON or CSV."""
+    from fastapi import Response
+
+    report = await unified_finance_service.generate_form26q_report(period=period)
+    if str(format).lower() == "csv":
+        return Response(
+            content=report["csvData"],
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="QuickPress-Form26Q-{report["period"]}.csv"'},
+        )
+    return report
 
 
 @router.get("/customer-deposits/summary", summary="Customer Deposits & Wallet Advances Ledger")

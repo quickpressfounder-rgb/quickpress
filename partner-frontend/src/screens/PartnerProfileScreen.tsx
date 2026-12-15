@@ -222,6 +222,7 @@ export function PartnerProfileScreen() {
     aadhaar: "",
     aadhaarFront: "",
     aadhaarBack: "",
+    gstRegistrationType: "unregistered",
     gstin: "",
     bankName: "",
     accountHolder: "",
@@ -246,6 +247,7 @@ export function PartnerProfileScreen() {
         aadhaar: profile.aadhaar || "",
         aadhaarFront: profile.aadhaarFront || "",
         aadhaarBack: profile.aadhaarBack || "",
+        gstRegistrationType: (profile as any).gstRegistrationType || (profile.gstin ? "regular" : "unregistered"),
         gstin: profile.gstin || "",
         bankName: profile.bankName || "",
         accountHolder: profile.accountHolder || profile.businessName || "",
@@ -2547,7 +2549,19 @@ export function PartnerProfileScreen() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="font-semibold text-zinc-500 block mb-1">GSTIN (Optional)</label>
+                          <label className="font-semibold text-zinc-500 block mb-1">GST Registration Type</label>
+                          <select
+                            value={kycForm.gstRegistrationType}
+                            onChange={(e) => setKycForm({ ...kycForm, gstRegistrationType: e.target.value })}
+                            className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2 text-xs font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
+                          >
+                            <option value="unregistered">Unregistered (0% Item GST)</option>
+                            <option value="regular">Regular GSTIN (18% Item GST + 0.5% TCS)</option>
+                            <option value="composition">Composition Scheme (0% Item GST)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="font-semibold text-zinc-500 block mb-1">GSTIN (15-Char when Regular/Composition)</label>
                           <input
                             type="text"
                             maxLength={15}
@@ -2827,21 +2841,26 @@ export function PartnerProfileScreen() {
                 <span className="font-black text-zinc-900">₹{gstReport?.grossSales || 0}</span>
               </div>
               <div className="flex justify-between py-1">
+                <span className="text-zinc-500">Tax Mode (SAC 9997):</span>
+                <span className="font-bold text-zinc-900 uppercase">{(gstReport as any)?.gstRegistrationType || "unregistered"} ({gstReport?.gstRate || 0}% GST)</span>
+              </div>
+              <div className="flex justify-between py-1">
                 <span className="text-zinc-500">Taxable Value:</span>
                 <span className="font-bold text-zinc-800">₹{gstReport?.taxableValue || 0}</span>
               </div>
               <div className="flex justify-between py-1">
-                <span className="text-zinc-500">CGST (9%):</span>
-                <span className="font-bold text-zinc-800">₹{gstReport?.cgst || 0}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-zinc-500">SGST (9%):</span>
-                <span className="font-bold text-zinc-800">₹{gstReport?.sgst || 0}</span>
+                <span className="text-zinc-500">TDS (Sec 194-O) / TCS (Sec 52):</span>
+                <span className="font-bold text-rose-600">-₹{((gstReport as any)?.tds194o || 0) + ((gstReport as any)?.tcsGst || 0)}</span>
               </div>
               <div className="flex justify-between py-1 border-t border-zinc-200 pt-1.5">
-                <span className="text-zinc-600 font-bold">Platform Fee (15%):</span>
-                <span className="font-bold text-rose-600">-₹{gstReport?.platformCommission || 0}</span>
+                <span className="text-zinc-600 font-bold">Commission &amp; 18% GST:</span>
+                <span className="font-bold text-rose-600">-₹{(gstReport?.platformCommission || 0) + ((gstReport as any)?.gstOnCommission || 0)}</span>
               </div>
+              {(gstReport as any)?.fyGmvStatus?.alertLevel && (gstReport as any)?.fyGmvStatus?.alertLevel !== "none" && (
+                <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
+                  {(gstReport as any).fyGmvStatus.alertMessage}
+                </div>
+              )}
               <div className="flex justify-between py-1 border-t border-zinc-200 pt-1.5">
                 <span className="text-zinc-900 font-black">Net Partner Settlement:</span>
                 <span className="font-black text-emerald-700 text-sm">₹{gstReport?.netPartnerPayout || 0}</span>

@@ -190,29 +190,51 @@ class InvoiceRepository:
 
         return False
 
-    async def _build(self, user: Optional[User], order: Dict[str, Any]) -> Dict[str, Any]:
-        """Derive an invoice document from an order. Called once per order."""
+    async def _build(self, user: Optional[User], order: Dict[str, Any], *, force: bool = False) -> Optional[Dict[str, Any]]:
+        """Derive a Section A + Section B Option A tax invoice on order completion (delivered/completed)."""
+        order_status = str(order.get("status") or "placed").lower()
+        # Only issue final tax invoices upon delivery/completion (pre-delivery cancellations require no Credit Note)
+        if order_status == "cancelled" or (not force and order_status not in ("delivered", "completed")):
+            return None
+
+        from app.services.marketplace_tax_service import SAC_LAUNDRY_PRIMARY, resolve_partner_tax_profile
+
         totals = order.get("totals") or {}
-        items_total = _money(totals.get("itemsTotal"))
-        discount = _money(totals.get("discount"))
-        delivery = _money(totals.get("delivery"))
+        snap = order.get("financialSnapshot") or {}
+        items_total = _money(snap.get("itemsSubtotal") or totals.get("itemsTotal"))
+        discount = _money(snap.get("discount") or totals.get("discount"))
+        delivery = _money(snap.get("deliveryFee") if snap.get("deliveryFee") is not None else totals.get("delivery"))
         pickup = _money(totals.get("pickup"))
-        handling = _money(totals.get("handling"))
-        taxes = _money(totals.get("gst"))
-        grand_total = _money(totals.get("grandTotal"))
-        taxable = round(max(items_total - discount, 0) + delivery + pickup + handling, 2)
+        handling = _money(snap.get("platformFee") if snap.get("platformFee") is not None else totals.get("handling"))
 
         partner = order.get("partner") or {}
+        part_id = str(partner.get("id") or order.get("partnerId") or order.get("partner_id") or "")
+        p_doc = None
+        if part_id:
+            p_doc = (
+                await database.find_one("partner_profiles", {"_id": part_id})
+                or await database.find_one("partner_profiles", {"partnerId": part_id})
+                or await database.find_one("partners", {"_id": part_id})
+            )
+        merged_partner = {**partner, **(p_doc or {})}
+        p_tax = resolve_partner_tax_profile(merged_partner)
+
+        laundry_taxable = round(max(items_total - discount, 0.0), 2)
+        platform_taxable = round(max(delivery + pickup + handling, 0.0), 2)
+        item_gst_rate = float(p_tax["itemGstRate"])
+        laundry_gst = _money(snap.get("laundryGst") if snap.get("laundryGst") is not None else round(laundry_taxable * item_gst_rate, 2))
+        service_gst = _money(snap.get("serviceGst") if snap.get("serviceGst") is not None else round(platform_taxable * 0.18, 2))
+        taxes = round(laundry_gst + service_gst, 2)
+        if _money(totals.get("gst")) > 0 and snap.get("totalGst") is None:
+            taxes = _money(totals.get("gst"))
+        grand_total = _money(snap.get("grandTotal") or totals.get("grandTotal") or round(laundry_taxable + platform_taxable + taxes, 2))
+        taxable = round(laundry_taxable + platform_taxable, 2)
+
         customer = order.get("customer") or {}
         address = order.get("address") or {}
         payment = order.get("payment") or {}
         method = str(payment.get("method") or payment.get("mode") or "cod")
         status_paid = bool(payment.get("paid"))
-        order_status = str(order.get("status") or "placed").lower()
-
-        # Cancelled orders do NOT get tax invoices
-        if order_status == "cancelled":
-            return None
 
         if status_paid:
             invoice_status = "paid"
@@ -225,18 +247,54 @@ class InvoiceRepository:
         order_key = str(order.get("_id") or order.get("id") or order.get("code"))
         order_code = str(order.get("code") or order_key)
         cust_id = str(order.get("userId") or customer.get("id") or (getattr(user, "id", "") if user else ""))
-        part_id = str(partner.get("id") or order.get("partnerId") or order.get("partner_id") or "")
+
+        is_interstate = False
+        inv_num = await self._next_number()
+        sec_a_cgst = round(laundry_gst / 2.0, 2) if not is_interstate else 0.0
+        sec_a_sgst = round(laundry_gst - sec_a_cgst, 2) if not is_interstate else 0.0
+        sec_b_cgst = round(service_gst / 2.0, 2) if not is_interstate else 0.0
+        sec_b_sgst = round(service_gst - sec_b_cgst, 2) if not is_interstate else 0.0
+
+        section_a = {
+            "title": "Section A — Laundry Services (On behalf of Partner Store)",
+            "issuerName": partner.get("name") or (p_doc or {}).get("businessName") or "QuickPress Partner Hub",
+            "partnerGstin": p_tax["gstin"] or p_tax["gstRegistrationType"].upper(),
+            "gstRegistrationType": p_tax["gstRegistrationType"],
+            "sacCode": SAC_LAUNDRY_PRIMARY,
+            "taxableValue": laundry_taxable,
+            "gstRate": round(item_gst_rate * 100.0, 1),
+            "cgst": sec_a_cgst,
+            "sgst": sec_a_sgst,
+            "igst": 0.0,
+            "totalGst": laundry_gst,
+            "total": round(laundry_taxable + laundry_gst, 2),
+        }
+        section_b = {
+            "title": "Section B — Platform & Logistics Services (QuickPress Technologies Pvt Ltd)",
+            "issuerName": "QuickPress Technologies Pvt Ltd",
+            "gstin": COMPANY_GSTIN,
+            "sacCode": "9983",
+            "taxableValue": platform_taxable,
+            "deliveryFee": delivery,
+            "platformFee": handling,
+            "gstRate": 18.0,
+            "cgst": sec_b_cgst,
+            "sgst": sec_b_sgst,
+            "igst": 0.0,
+            "totalGst": service_gst,
+            "total": round(platform_taxable + service_gst, 2),
+        }
 
         document: Dict[str, Any] = {
             "_id": f"inv-{order_code}",
             "user_id": cust_id,
             "customer_id": cust_id,
             "partner_id": part_id,
-            "invoice_number": await self._next_number(),
+            "invoice_number": inv_num,
             "order_id": order_key,
             "order_number": order_code,
             "status": invoice_status,
-            "invoice_date": _iso(order.get("createdAt")) or now,
+            "invoice_date": _iso(order.get("deliveredAt") or order.get("updatedAt") or order.get("createdAt")) or now,
             "service_label": order.get("serviceLabel") or "Laundry & Dry Cleaning",
             "customer": {
                 "name": customer.get("name") or (getattr(user, "name", "") if user else "") or "Customer",
@@ -247,22 +305,28 @@ class InvoiceRepository:
             },
             "partner": {
                 "id": part_id,
-                "name": partner.get("name") or partner.get("businessName") or "QuickPress Partner Hub",
-                "phone": partner.get("phone") or "",
-                "email": partner.get("email") or "",
-                "addressLine": partner.get("addressLine") or partner.get("address") or "",
-                "city": partner.get("city") or "",
+                "name": partner.get("name") or (p_doc or {}).get("businessName") or "QuickPress Partner Hub",
+                "phone": partner.get("phone") or (p_doc or {}).get("phone") or "",
+                "email": partner.get("email") or (p_doc or {}).get("email") or "",
+                "addressLine": partner.get("addressLine") or partner.get("address") or (p_doc or {}).get("address") or "",
+                "city": partner.get("city") or (p_doc or {}).get("city") or "",
+                "gstin": p_tax["gstin"] or p_tax["gstRegistrationType"].upper(),
+                "gstRegistrationType": p_tax["gstRegistrationType"],
             },
             "gst": {
                 "gstin": COMPANY_GSTIN,
                 "placeOfSupply": address.get("state") or partner.get("state") or "Uttar Pradesh",
-                "hsnCode": "9997",
-                "taxRate": TAX_RATE,
-                "cgst": round(taxes / 2, 2),
-                "sgst": round(taxes / 2, 2),
+                "hsnCode": SAC_LAUNDRY_PRIMARY,
+                "sacCode": SAC_LAUNDRY_PRIMARY,
+                "taxRate": round(item_gst_rate * 100.0, 1),
+                "cgst": round(sec_a_cgst + sec_b_cgst, 2),
+                "sgst": round(sec_a_sgst + sec_b_sgst, 2),
                 "igst": 0.0,
                 "totalTax": taxes,
             },
+            "sectionA": section_a,
+            "sectionB": section_b,
+            "creditNotes": [],
             "items": [
                 {
                     "id": str(line.get("id") or f"line-{index + 1}"),
@@ -292,7 +356,7 @@ class InvoiceRepository:
                 "paidAt": _iso(order.get("updatedAt")) if status_paid else None,
                 "transactionId": payment.get("transactionId"),
             },
-            "notes": "This is a computer generated invoice and does not require a physical signature.",
+            "notes": "Option A Marketplace Tax Invoice (SAC 9997 / 9983). Issued upon delivery completion.",
             "download_count": 0,
             "share_count": 0,
             "created_at": now,
@@ -321,6 +385,9 @@ class InvoiceRepository:
             totals=InvoiceTotals(**(document.get("totals") or {})),
             payment=InvoicePayment(**(document.get("payment") or {})),
             notes=document.get("notes") or "",
+            sectionA=document.get("sectionA") or {},
+            sectionB=document.get("sectionB") or {},
+            creditNotes=document.get("creditNotes") or [],
             downloadCount=int(document.get("download_count") or 0),
             shareCount=int(document.get("share_count") or 0),
             createdAt=_iso(document.get("created_at")) or "",
@@ -333,8 +400,15 @@ class InvoiceRepository:
         if order is None:
             raise InvoiceError("Order not found", 404)
 
-        if str(order.get("status") or "").lower() == "cancelled":
+        order_status = str(order.get("status") or "").lower()
+        if order_status == "cancelled":
             raise InvoiceError("Invoice is not available for cancelled orders", 400)
+        if order_status not in ("delivered", "completed"):
+            existing_inv = await database.collection(INVOICES).find_one(
+                {"$or": [{"order_id": str(order.get("_id") or "")}, {"order_number": str(order.get("code") or "")}]}
+            )
+            if not existing_inv:
+                raise InvoiceError("Final Tax Invoice is generated only once the order is delivered.", 409)
 
         if not await self._can_access_order(user, order):
             raise InvoiceError("Order not found", 404)
@@ -396,7 +470,7 @@ class InvoiceRepository:
 
         active_orders = [
             order for order in orders
-            if str(order.get("status") or "").lower() != "cancelled"
+            if str(order.get("status") or "").lower() in ("delivered", "completed")
         ]
 
         for order in active_orders:
@@ -470,7 +544,7 @@ class InvoiceRepository:
 
         active_orders = [
             order for order in orders
-            if str(order.get("status") or "").lower() != "cancelled"
+            if str(order.get("status") or "").lower() in ("delivered", "completed")
         ]
 
         for order in active_orders:
@@ -612,6 +686,158 @@ class InvoiceRepository:
         pdf_bytes = generate_invoice_pdf(payload)
         safe_number = invoice_model.invoiceNumber.replace("/", "-")
         return pdf_bytes, f"QuickPress-{safe_number}.pdf"
+
+    async def issue_credit_note(
+        self,
+        *,
+        order_id: str,
+        refund_amount: float,
+        reason: str = "Post-delivery refund / adjustment",
+        created_by: str = "system",
+    ) -> Optional[Dict[str, Any]]:
+        """Issue a Section 34 CGST Act Credit Note on post-invoice cancellation or partial refund."""
+        order = await self._resolve_order(order_id)
+        if not order:
+            return None
+        order_status = str(order.get("status") or "").lower()
+        order_key = str(order.get("_id") or order.get("id") or order_id)
+        order_code = str(order.get("code") or order_key)
+
+        existing_inv = await database.collection(INVOICES).find_one(
+            {"$or": [{"_id": f"inv-{order_code}"}, {"order_id": order_key}, {"order_number": order_code}]}
+        )
+        # Pre-delivery cancellations have no issued tax invoice -> no Sec 34 Credit Note required
+        if not existing_inv and order_status not in ("delivered", "completed"):
+            return None
+
+        if not existing_inv:
+            existing_inv = await self._build(None, order, force=True)
+        if not existing_inv:
+            return None
+
+        fin = await database.find_one("order_financials", {"_id": order_key}) or {}
+        stl = await database.find_one("order_settlements", {"orderId": order_key}) or {}
+        snap = order.get("financialSnapshot") or {}
+
+        grand_total = max(
+            1.0,
+            float(
+                (existing_inv.get("totals") or {}).get("grandTotal")
+                or fin.get("customerPayable")
+                or snap.get("grandTotal")
+                or (order.get("totals") or {}).get("grandTotal")
+                or 1.0
+            ),
+        )
+        ref_amt = round(max(0.0, float(refund_amount or 0.0)), 2)
+        if ref_amt <= 0:
+            return None
+        ratio = min(1.0, round(ref_amt / grand_total, 6))
+
+        sec_a = existing_inv.get("sectionA") or {}
+        sec_b = existing_inv.get("sectionB") or {}
+        orig_laundry_gst = float(sec_a.get("totalGst") or fin.get("laundryGst") or snap.get("laundryGst") or 0.0)
+        orig_service_gst = float(sec_b.get("totalGst") or fin.get("serviceGst") or snap.get("serviceGst") or 0.0)
+        orig_comm = float(stl.get("platformCommission") or fin.get("quickpressCommission") or snap.get("commission") or 0.0)
+        orig_comm_gst = float(stl.get("commissionGst") or fin.get("commissionGst") or snap.get("commissionGst") or 0.0)
+        orig_tds = float(stl.get("tdsDeduction") or fin.get("tdsAmount") or snap.get("tdsDeduction") or 0.0)
+        orig_tcs = float(stl.get("tcsDeduction") or fin.get("tcsAmount") or snap.get("tcsDeduction") or 0.0)
+        orig_partner_net = float(stl.get("partnerNetEarning") or fin.get("partnerSettlement") or snap.get("partnerAmount") or 0.0)
+
+        rev_laundry_gst = round(orig_laundry_gst * ratio, 2)
+        rev_service_gst = round(orig_service_gst * ratio, 2)
+        rev_total_gst = round(rev_laundry_gst + rev_service_gst, 2)
+        rev_comm = round(orig_comm * ratio, 2)
+        rev_comm_gst = round(orig_comm_gst * ratio, 2)
+        rev_tds = round(orig_tds * ratio, 2)
+        rev_tcs = round(orig_tcs * ratio, 2)
+        rev_partner_net = round(orig_partner_net * ratio, 2)
+
+        existing_cns = existing_inv.get("creditNotes") or []
+        seq = len(existing_cns) + 1
+        cn_id = f"cn-{order_code}-{seq}"
+        cn_number = f"CN/QP/{order_code[:8].upper()}/{seq:02d}"
+        now = _iso(utcnow())
+
+        cn_doc = {
+            "_id": cn_id,
+            "creditNoteNumber": cn_number,
+            "section": "Section 34 CGST Act",
+            "originalInvoiceNumber": existing_inv.get("invoice_number") or existing_inv.get("invoiceNumber"),
+            "orderId": order_key,
+            "orderCode": order_code,
+            "partnerId": str(existing_inv.get("partner_id") or ""),
+            "customerId": str(existing_inv.get("customer_id") or ""),
+            "sacCode": "9997",
+            "refundAmount": ref_amt,
+            "proportionalRatio": ratio,
+            "reversedLaundryGst": rev_laundry_gst,
+            "reversedServiceGst": rev_service_gst,
+            "reversedTotalGst": rev_total_gst,
+            "reversedCommission": rev_comm,
+            "reversedCommissionGst": rev_comm_gst,
+            "reversedTds": rev_tds,
+            "reversedTcs": rev_tcs,
+            "reversedPartnerNet": rev_partner_net,
+            "reason": reason,
+            "createdBy": created_by,
+            "createdAt": now,
+        }
+        await database.collection("credit_notes").update_one({"_id": cn_id}, {"$set": cn_doc}, upsert=True)
+
+        # Update settlement record proportionally if settled
+        if stl:
+            new_stl_partner = max(0.0, round(float(stl.get("partnerNetEarning") or 0.0) - rev_partner_net, 2))
+            new_stl_comm = max(0.0, round(float(stl.get("platformCommission") or 0.0) - rev_comm, 2))
+            new_stl_tds = max(0.0, round(float(stl.get("tdsDeduction") or 0.0) - rev_tds, 2))
+            new_stl_tcs = max(0.0, round(float(stl.get("tcsDeduction") or 0.0) - rev_tcs, 2))
+            await database.collection("order_settlements").update_one(
+                {"orderId": order_key},
+                {
+                    "$set": {
+                        "partnerNetEarning": new_stl_partner,
+                        "platformCommission": new_stl_comm,
+                        "tdsDeduction": new_stl_tds,
+                        "tcsDeduction": new_stl_tcs,
+                        "creditNoteId": cn_id,
+                        "creditNoteNumber": cn_number,
+                        "updatedAt": now,
+                    }
+                },
+            )
+
+        # Post balanced Sec 34 Credit Note reversal into General Ledger
+        try:
+            from app.services.general_ledger_service import general_ledger_service
+
+            await general_ledger_service.post_credit_note_reversal(
+                credit_note_id=cn_number,
+                order_id=order_key,
+                customer_id=str(existing_inv.get("customer_id") or "guest"),
+                partner_id=str(existing_inv.get("partner_id") or "") or None,
+                refund_total=ref_amt,
+                gst_reversal=rev_total_gst,
+                commission_reversal=rev_comm,
+                partner_payable_reversal=rev_partner_net,
+                tds_reversal=rev_tds,
+                tcs_reversal=rev_tcs,
+                created_by=created_by,
+            )
+        except Exception as gl_err:
+            logger.warning("Credit note GL reversal warning for %s: %s", order_key, gl_err)
+
+        updated_cns = [*existing_cns, cn_doc]
+        await database.collection(INVOICES).update_one(
+            {"_id": existing_inv["_id"]},
+            {
+                "$set": {
+                    "creditNotes": updated_cns,
+                    "status": "refunded" if ratio >= 0.999 else existing_inv.get("status", "paid"),
+                    "updated_at": now,
+                }
+            },
+        )
+        return cn_doc
 
 
 invoice_repository = InvoiceRepository()

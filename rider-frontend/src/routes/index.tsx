@@ -35,7 +35,7 @@ function RiderSplashScreen() {
           window.localStorage.getItem("quickpress.session.rider") ||
           window.sessionStorage.getItem("quickpress.session.rider");
         if (raw) sess = JSON.parse(raw);
-      } catch {}
+      } catch { }
     }
 
     let targetRoute = "/auth";
@@ -52,7 +52,7 @@ function RiderSplashScreen() {
     // Preload target route bundle immediately for zero-lag transition
     try {
       router.preloadRoute({ to: targetRoute as any });
-    } catch {}
+    } catch { }
 
     // Ultra-snappy Zomato-style splash display (280ms) with hard fallback if router stalls
     const timer = setTimeout(() => {

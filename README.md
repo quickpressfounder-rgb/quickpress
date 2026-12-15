@@ -45,7 +45,7 @@ QuickPress transforms fragmented local laundromats into verified digital fulfill
 | **Customers** | Doorstep laundry & specialty care booking (`Standard` & `15-Min Express`), live map tracking, dual-pin OTP handovers, digital receipts, loyalty scratch cards, and `QuickPress Plus` savings | Customer Web + Android/iOS (`com.quickpress.customer`) |
 | **Laundromat Partners** | Zero marketing overhead, live incoming order ring/lockscreen alerts, rate card & store hours studio, GST/settlement transparency, volume-based fee discounts, and rating quality bonuses | Partner Console + Android/iOS (`com.quickpress.partner`) |
 | **Delivery Captains (Riders)** | **0% platform commission** (100% net fare + 100% customer tips), micro-zone pod fairness, surge pay, quality bonuses, and COD ledger tracking | Captain App + Android/iOS (`com.quickpress.rider`) |
-| **Enterprise B2B Clients & Admin** | Bulk contract pricing (hotels, hostels, salons, hospitals), dual-scale weigh-in verification, HSN `9987` GST tax invoices, city-level operations, and real-time financial reconciliation | Admin Console + B2B Portal |
+| **Enterprise B2B Clients & Admin** | Bulk contract pricing (hotels, hostels, salons, hospitals), dual-scale weigh-in verification, SAC `9997` GST tax invoices, city-level operations, and real-time financial reconciliation | Admin Console + B2B Portal |
 
 ### Revenue Model & Monetization Streams
 
@@ -54,7 +54,7 @@ QuickPress transforms fragmented local laundromats into verified digital fulfill
 2. **QuickPress Plus Memberships (Recurring Subscription Revenue):**
    - Multi-tier customer membership plans (`Free`, `Silver`, `Gold`, `Premium` — monthly & annual billing cycles stored in `membership_plans`) unlocking free pickup/delivery thresholds, express priority, and member perks.
 3. **B2B Commercial Contracts (High-Volume Predictable Revenue):**
-   - Corporate & institutional accounts billed against negotiated per-kg/per-piece rate cards with credit limits, 20 kg free commercial trials, and monthly GST invoices (`HSN 9987`).
+   - Corporate & institutional accounts billed against negotiated per-kg/per-piece rate cards with credit limits, 20 kg free commercial trials, and monthly GST invoices (`SAC 9997`).
 4. **Express Priority & Surge Delivery Fees:**
    - Convenience/delivery charges and rush-hour surge pricing managed via `distance_rate_engine.py` and `surge_engine.py`.
 5. **Partner Growth & Supplies:**

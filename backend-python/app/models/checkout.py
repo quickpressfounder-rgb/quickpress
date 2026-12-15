@@ -62,6 +62,9 @@ class CheckoutMembershipInfo(BaseModel):
     priorityProcessing: bool = False
     remainingOrders: int = 0
     totalOrders: int = 0
+    freeDeliveryMinOrder: int = 249
+    freeDeliveryDistanceBand: str = "0–5 km"
+    freeDeliveryMaxKm: float = 8.0
     message: str = ""
 
 

@@ -325,29 +325,35 @@ export function CheckoutPage() {
     : 0;
   const clubPlanPrice = (!isMember && clubAddon) ? 99 : 0;
 
-  const freeDeliveryThreshold = financeRules?.delivery?.freeDeliveryThreshold ?? 499;
-  const isEligibleForFree = itemsSubtotal >= freeDeliveryThreshold || isEffectiveMember;
-  const baseDeliveryFee = financeRules?.delivery?.slabs?.[0]?.fee ?? (financeRules?.delivery?.baseFee ?? 30);
-  
-  // Margin Protection
-  const marginProtectionEnabled = (financeRules as any)?.delivery?.marginProtectionEnabled !== false;
-  const targetProfit = Number((financeRules as any)?.delivery?.targetPlatformProfit ?? 50);
-  const commRate = Number(financeRules?.commission?.platformCommissionPercent ?? 15) / 100;
-  const estPlatformInflow = (itemsSubtotal * commRate) + 25;
-  const availableSubsidy = marginProtectionEnabled ? Math.max(0, estPlatformInflow - targetProfit) : baseDeliveryFee;
-  
-  const isFreeDelivery = isEligibleForFree && (availableSubsidy >= baseDeliveryFee || !marginProtectionEnabled);
-  const customerDelCharge = isFreeDelivery
-    ? 0
-    : isEligibleForFree && marginProtectionEnabled
-    ? Math.max(0, Math.round(baseDeliveryFee - availableSubsidy))
-    : baseDeliveryFee;
+  const serverCharges = cart.charges as any;
+  const freeDeliveryDistanceBand = String(
+    serverCharges?.freeDeliveryDistanceBand || (isEffectiveMember ? "5–8 km" : "")
+  );
+  const freeDeliveryThreshold = Number(
+    serverCharges?.freeDeliveryMinOrder ??
+      (isEffectiveMember
+        ? ((financeRules as any)?.delivery?.plusFreeDelivery8KmMinOrder ?? 249)
+        : (financeRules?.delivery?.freeDeliveryThreshold ?? 499))
+  );
+  const isEligibleForFree = itemsSubtotal >= freeDeliveryThreshold;
+  const baseDeliveryFee = financeRules?.delivery?.slabs?.[0]?.fee ?? (financeRules?.delivery?.baseFee ?? 25);
+
+  const serverDelFee = serverCharges?.delivery;
+  const isFreeDelivery =
+    itemsSubtotal > 0 &&
+    (typeof serverDelFee === "number" ? serverDelFee === 0 : isEligibleForFree);
+  const customerDelCharge =
+    typeof serverDelFee === "number"
+      ? serverDelFee
+      : isFreeDelivery
+      ? 0
+      : baseDeliveryFee;
   const deliveryFee = itemsSubtotal > 0 ? customerDelCharge : 0;
-  
-  // Handling fee
-  const isHandlingFeeEnabled = (financeRules as any)?.fees?.handlingFeeEnabled !== false;
+
+  // Consolidated Platform Fee (backend combines platform + handling when active)
+  const isHandlingFeeEnabled = Boolean((financeRules as any)?.fees?.handlingFeeEnabled);
   const handlingFee = (itemsSubtotal > 0 && isHandlingFeeEnabled)
-    ? (financeRules?.fees?.handlingFee ?? financeRules?.pricing?.handlingFee ?? 15)
+    ? (financeRules?.fees?.handlingFee ?? financeRules?.pricing?.handlingFee ?? 0)
     : 0;
 
   // Packaging fee
@@ -355,7 +361,7 @@ export function CheckoutPage() {
   const packagingFeeAmount = Number((financeRules as any)?.fees?.packagingFee ?? (financeRules?.pricing as any)?.packagingFee ?? 0);
   const packagingFee = (itemsSubtotal > 0 && isPackagingFeeEnabled && packagingFeeAmount > 0) ? packagingFeeAmount : 0;
 
-  const platformFee = itemsSubtotal > 0 ? (financeRules?.pricing?.platformFee ?? 10) : 0;
+  const platformFee = itemsSubtotal > 0 ? (financeRules?.pricing?.platformFee ?? 15) : 0;
 
   const expressFee = financeRules?.pricing?.universalExpressPrice ?? financeRules?.expressPickup?.fee ?? 49;
   const isExpressEnabled = financeRules?.expressPickup?.enabled !== false;
@@ -374,8 +380,12 @@ export function CheckoutPage() {
   const isSurgeWaived = Boolean(isEffectiveMember && isSurgeActive);
   const surgeFee = itemsSubtotal > 0 && isSurgeActive ? (isSurgeWaived ? 0 : surgeBaseAmount) : 0;
 
-  // GST
-  const laundryGst = Math.round(Math.max(0, itemsSubtotal - couponDiscount - memberDiscount) * (financeRules?.gst?.laundryGstRate ?? 0.05));
+  // GST (Option A: laundry GST 0% unregistered / 18% regular; 18% on platform & delivery fees)
+  const activeLaundryGstRate =
+    typeof serverCharges?.gstRate === "number"
+      ? serverCharges.gstRate
+      : (financeRules?.gst?.laundryGstRate ?? 0.0);
+  const laundryGst = Math.round(Math.max(0, itemsSubtotal - couponDiscount - memberDiscount) * activeLaundryGstRate);
   const serviceGst = Math.round((deliveryFee + handlingFee + packagingFee + platformFee + currentExpressFee + surgeFee) * (financeRules?.gst?.platformGstRate ?? 0.18));
   const gst = laundryGst + serviceGst;
 
@@ -821,6 +831,7 @@ export function CheckoutPage() {
           freeDeliveryThreshold={freeDeliveryThreshold}
           baseDeliveryFee={baseDeliveryFee}
           isFreeDelivery={isFreeDelivery}
+          distanceBandLabel={isEffectiveMember ? freeDeliveryDistanceBand : undefined}
           onAddMore={handleAddMoreItems}
         />
 

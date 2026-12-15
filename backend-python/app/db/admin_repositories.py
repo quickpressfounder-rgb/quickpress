@@ -921,6 +921,18 @@ class AdminPartnerRepository:
             rej_reason = doc.get("rejectionReason") or doc.get("kycReason") or ""
             clean_partner_code = format_partner_id(pid)
 
+            from app.services.marketplace_tax_service import current_indian_fy_window, evaluate_fy_gmv_threshold, resolve_partner_tax_profile
+
+            p_tax = resolve_partner_tax_profile(doc)
+            _, fy_start, fy_end = current_indian_fy_window()
+            fy_gmv = sum(
+                float((o.get("financialSnapshot") or {}).get("itemsSubtotal") or (o.get("totals") or {}).get("itemsTotal") or 0.0)
+                for o in deliv_orders
+                if not str(o.get("deliveredAt") or o.get("createdAt") or "")[:10]
+                or (fy_start <= str(o.get("deliveredAt") or o.get("createdAt") or "")[:10] <= fy_end)
+            )
+            gmv_alert = evaluate_fy_gmv_threshold(fy_gmv, p_tax["gstRegistrationType"])
+
             enhanced.append({
                 "id": clean_partner_code,
                 "rawId": pid,
@@ -957,7 +969,16 @@ class AdminPartnerRepository:
                 "pincode": doc.get("pincode") or "",
                 "area": doc.get("area") or "",
                 "aadhaar": doc.get("aadhaar") or "",
-                "pan": doc.get("pan") or "",
+                "pan": p_tax["pan"] or doc.get("pan") or "",
+                "gstin": p_tax["gstin"] or doc.get("gstin") or "",
+                "gstRegistrationType": p_tax["gstRegistrationType"],
+                "isGstRegistered": p_tax["isGstRegistered"],
+                "tdsRatePct": round(float(p_tax["tdsRate"]) * 100.0, 2),
+                "tcsRatePct": round(float(p_tax["tcsRate"]) * 100.0, 2),
+                "fyGmv": gmv_alert["fyGmv"],
+                "fyGmvUtilizationPct": gmv_alert["utilizationPercent"],
+                "gstThresholdAlertLevel": gmv_alert["alertLevel"],
+                "gstThresholdAlertMessage": gmv_alert["alertMessage"],
                 "bankName": doc.get("bankName") or "",
                 "accountNumber": doc.get("accountNumber") or "",
                 "ifsc": doc.get("ifsc") or "",
@@ -1308,7 +1329,16 @@ class AdminPartnerRepository:
                 "pincode": doc.get("pincode") or "",
                 "area": doc.get("area") or "",
                 "aadhaar": doc.get("aadhaar") or "",
-                "pan": doc.get("pan") or "",
+                "pan": p_tax["pan"] or doc.get("pan") or "",
+                "gstin": p_tax["gstin"] or doc.get("gstin") or "",
+                "gstRegistrationType": p_tax["gstRegistrationType"],
+                "isGstRegistered": p_tax["isGstRegistered"],
+                "tdsRatePct": round(float(p_tax["tdsRate"]) * 100.0, 2),
+                "tcsRatePct": round(float(p_tax["tcsRate"]) * 100.0, 2),
+                "fyGmv": gmv_alert["fyGmv"],
+                "fyGmvUtilizationPct": gmv_alert["utilizationPercent"],
+                "gstThresholdAlertLevel": gmv_alert["alertLevel"],
+                "gstThresholdAlertMessage": gmv_alert["alertMessage"],
                 "bankName": doc.get("bankName") or "",
                 "accountNumber": doc.get("accountNumber") or "",
                 "ifsc": doc.get("ifsc") or "",
@@ -1440,8 +1470,10 @@ class AdminPartnerRepository:
             ],
             "kyc": {
                 "status": "Verified" if doc.get("isVerified") else ("Submitted" if doc.get("isOnboarded") else "Pending"),
-                "gstin": doc.get("gstin") or "Not Provided",
-                "pan": doc.get("pan") or "Not Provided",
+                "gstRegistrationType": doc.get("gstRegistrationType") or ("regular" if doc.get("gstin") else "unregistered"),
+                "isGstRegistered": bool(doc.get("is_gst_registered") or doc.get("isGstRegistered") or doc.get("gstin")),
+                "gstin": doc.get("gstin") or "",
+                "pan": doc.get("pan") or "",
                 "aadhaar": doc.get("aadhaar") or "Not Provided",
                 "aadhaarMasked": doc.get("aadhaarMasked") or (f"XXXX XXXX {str(doc.get('aadhaar'))[-4:]}" if doc.get("aadhaar") else "Not Provided"),
                 "aadhaarVerified": bool(doc.get("aadhaar")),
@@ -1927,6 +1959,9 @@ class AdminPartnerRepository:
     async def create(self, data: Dict[str, Any], admin_id: str) -> Dict[str, Any]:
         partner_id = f"PRT-{str(uuid.uuid4())[:8].upper()}"
         now = now_iso()
+        from app.services.marketplace_tax_service import resolve_partner_tax_profile
+
+        p_tax = resolve_partner_tax_profile(data)
         doc = {
             "_id": partner_id,
             "partnerId": partner_id,
@@ -1938,9 +1973,12 @@ class AdminPartnerRepository:
             "city": data.get("city"),
             "zone": data.get("zone") or "Main Zone",
             "address": data.get("address") or "",
-            "gstin": data.get("gstin") or "",
-            "pan": data.get("pan") or "",
-            "commissionRate": data.get("commissionRate", 18.0),
+            "gstRegistrationType": p_tax["gstRegistrationType"],
+            "is_gst_registered": p_tax["isGstRegistered"],
+            "isGstRegistered": p_tax["isGstRegistered"],
+            "gstin": p_tax["gstin"],
+            "pan": p_tax["pan"],
+            "commissionRate": data.get("commissionRate", 25.0),
             "status": "active",
             "kycStatus": "verified",
             "isVerified": True,

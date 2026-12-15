@@ -724,6 +724,7 @@ export function BusinessRegistrationScreen() {
   const [shopName, setShopName] = useState("");
   const [businessType, setBusinessType] = useState<string>("Laundry");
   const [experience, setExperience] = useState<string>("1 - 3 years");
+  const [gstRegistrationType, setGstRegistrationType] = useState<"unregistered" | "regular" | "composition">("unregistered");
   const [gstin, setGstin] = useState("");
   const [verifyingGst, setVerifyingGst] = useState(false);
   const [gstVerified, setGstVerified] = useState(false);
@@ -1895,6 +1896,7 @@ export function BusinessRegistrationScreen() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         category: (BUSINESS_TYPES.find((b) => b.id === businessType)?.category || "laundry") as BusinessCategory,
+        gstRegistrationType,
         ...(cleanGstin ? { gstin: cleanGstin } : {}),
         address: shopAddress.trim(),
         city: city.trim(),
@@ -2973,32 +2975,43 @@ export function BusinessRegistrationScreen() {
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold text-neutral-700">GSTIN Number</label>
-                    <span className="text-[10px] text-neutral-400">Optional (&lt;40L)</span>
+                    <label className="text-xs font-bold text-neutral-700">GST Registration Status</label>
+                    <span className="text-[10px] text-neutral-400">Option A Tax Compliance</span>
                   </div>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      maxLength={15}
-                      value={gstin}
-                      onChange={(e) => {
-                        setGstin(e.target.value.toUpperCase());
-                        if (gstVerified) setGstVerified(false);
-                      }}
-                      placeholder="15-digit GSTIN"
-                      className="flex-1 px-3 py-2 font-mono uppercase rounded-xl border border-neutral-200 text-xs font-semibold"
-                    />
-                    {gstin.length === 15 && !gstVerified && (
-                      <button
-                        type="button"
-                        onClick={handleVerifyGst}
-                        disabled={verifyingGst}
-                        className="px-2.5 py-2 bg-primary hover:bg-primary-dark text-white rounded-xl text-xs font-bold cursor-pointer"
-                      >
-                        {verifyingGst ? <Loader2 className="w-3 h-3 animate-spin" /> : "Verify"}
-                      </button>
-                    )}
-                  </div>
+                  <select
+                    value={gstRegistrationType}
+                    onChange={(e) => setGstRegistrationType(e.target.value as "unregistered" | "regular" | "composition")}
+                    className="w-full px-3 py-2 rounded-xl border border-neutral-200 text-xs font-semibold bg-white mb-2"
+                  >
+                    <option value="unregistered">Unregistered (&lt; ₹20L turnover · 0% item GST)</option>
+                    <option value="regular">Regular GSTIN (18% item GST + 0.5% TCS)</option>
+                    <option value="composition">Composition Scheme (0% item GST · 0% TCS)</option>
+                  </select>
+                  {gstRegistrationType !== "unregistered" && (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        maxLength={15}
+                        value={gstin}
+                        onChange={(e) => {
+                          setGstin(e.target.value.toUpperCase());
+                          if (gstVerified) setGstVerified(false);
+                        }}
+                        placeholder="15-digit GSTIN"
+                        className="flex-1 px-3 py-2 font-mono uppercase rounded-xl border border-neutral-200 text-xs font-semibold"
+                      />
+                      {gstin.length === 15 && !gstVerified && (
+                        <button
+                          type="button"
+                          onClick={handleVerifyGst}
+                          disabled={verifyingGst}
+                          className="px-2.5 py-2 bg-primary hover:bg-primary-dark text-white rounded-xl text-xs font-bold cursor-pointer"
+                        >
+                          {verifyingGst ? <Loader2 className="w-3 h-3 animate-spin" /> : "Verify"}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -64,6 +64,12 @@ export type BackendPartnerItem = {
   area?: string;
   aadhaar?: string;
   pan?: string;
+  gstin?: string;
+  gstRegistrationType?: "unregistered" | "regular" | "composition" | string;
+  isGstRegistered?: boolean;
+  fyGmv?: number;
+  gstThresholdAlertLevel?: "none" | "warning" | "critical" | "breached" | string;
+  gstThresholdAlertMessage?: string;
   bankName?: string;
   accountNumber?: string;
   ifsc?: string;

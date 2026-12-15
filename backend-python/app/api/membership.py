@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import logging
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.core.deps import current_user, optional_user
+from app.db.client import database
 from app.db.membership_repositories import MembershipConflict, membership_repository
 from app.models.membership import (
     CancelPayload,
@@ -38,6 +39,31 @@ from app.services import razorpay_client
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["membership"])
+
+
+@router.get("/membership/transactions/{tx_id}/invoice/pdf")
+@router.get("/membership/invoice/{tx_id}/pdf")
+async def download_membership_invoice_pdf(
+    tx_id: str,
+    user: User = Depends(current_user),
+) -> Response:
+    """Download an 18% GST Tax Invoice PDF for a QuickPress Plus subscription transaction."""
+    tx = await database.find_one("membership_transactions", {"_id": tx_id, "user_id": user.id})
+    if not tx:
+        raise HTTPException(status_code=404, detail="Subscription transaction not found.")
+    from app.services.invoice_pdf_generator import generate_subscription_invoice_pdf
+
+    user_doc = await database.find_one("users", {"_id": user.id}) or {
+        "name": getattr(user, "display_name", None) or "Valued Member",
+        "phone": user.phone,
+    }
+    pdf_bytes = generate_subscription_invoice_pdf(tx, user_doc)
+    safe_name = f"QuickPress-Plus-{tx_id}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
 
 
 @router.get("/membership/plans", response_model=MembershipPlansResponse)

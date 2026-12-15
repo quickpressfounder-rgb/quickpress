@@ -155,17 +155,30 @@ class PartnerApprovalEngine:
 
         # 3b. Comprehensive KYC & Documents Update
         elif req_type == "kyc_update":
+            from app.services.marketplace_tax_service import resolve_partner_tax_profile
+
             allowed_fields = (
                 "businessName", "ownerName", "phone", "email",
                 "pan", "panCard", "aadhaar", "aadhaarFront", "aadhaarBack",
                 "bankName", "accountHolder", "accountHolderName", "accountNumber", "ifsc", "ifscCode", "chequePhoto",
-                "gstin", "address", "city", "area", "pincode"
+                "gstRegistrationType", "gstin", "address", "city", "area", "pincode"
             )
             kyc_patch = {k: v for k, v in changes.items() if k in allowed_fields and v is not None}
             if kyc_patch:
                 kyc_patch["updatedAt"] = now_iso
                 kyc_patch["isVerified"] = True
                 kyc_patch["kycStatus"] = "verified"
+
+                if any(k in kyc_patch for k in ("gstRegistrationType", "gstin", "pan")):
+                    tax_prof = resolve_partner_tax_profile(kyc_patch)
+                    kyc_patch["gstRegistrationType"] = tax_prof["gstRegistrationType"]
+                    kyc_patch["is_gst_registered"] = tax_prof["isGstRegistered"]
+                    kyc_patch["isGstRegistered"] = tax_prof["isGstRegistered"]
+                    if tax_prof["gstin"]:
+                        kyc_patch["gstin"] = tax_prof["gstin"]
+                    if tax_prof["pan"]:
+                        kyc_patch["pan"] = tax_prof["pan"]
+                        kyc_patch["panNumber"] = tax_prof["pan"]
 
                 # Normalize bank fields if present
                 if "ifsc" in kyc_patch and "ifscCode" not in kyc_patch:

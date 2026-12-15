@@ -350,10 +350,10 @@ def generate_invoice_pdf(data: Dict[str, Any], output_target: Any = None) -> byt
     story.append(Paragraph(cust_block_text, text_reg))
     story.append(Spacer(1, 10))
 
-    # Service Description & HSN
-    sac_code = data.get("sac_code") or "999791"
+    # Service Description & SAC
+    sac_code = data.get("sac_code") or "9997"
     service_desc = data.get("service_description") or "Laundry and Dry Cleaning Services"
-    hsn_block_text = f"""<b>HSN/SAC Code :</b> {sac_code}<br/>
+    hsn_block_text = f"""<b>SAC Code :</b> {sac_code}<br/>
 <b>Service Description :</b> {service_desc}"""
     story.append(Paragraph(hsn_block_text, text_reg))
     story.append(Spacer(1, 12))
@@ -375,18 +375,21 @@ def generate_invoice_pdf(data: Dict[str, Any], output_target: Any = None) -> byt
 
     items_list = data.get("items") or []
     if not items_list:
-        service_label = data.get("service_name") or "Laundry & Dry Cleaning Service"
-        ride_charge = float(data.get("ride_charge") or data.get("total_amount") or 184.80)
-        net_val = round(ride_charge / 1.05, 2)
+        serv_name = data.get("service_name") or "Laundry & Dry Cleaning Service"
+        ride_charge = float(data.get("ride_charge") or data.get("total_amount") or 249.0)
+        item_gst_r = float(data.get("item_gst_rate") or 0.0)
+        divisor = 1.0 + (item_gst_r / 100.0)
+        net_val = round(ride_charge / divisor, 2) if divisor > 0 else ride_charge
         tax_val = round((ride_charge - net_val) / 2, 2)
+        half_pct = f"{round(item_gst_r / 2.0, 1):g}%"
         items_list = [{
-            "name": f"1 x {service_label}",
+            "name": f"1 x {serv_name}",
             "gross_value": net_val,
             "discount": 0.0,
             "net_value": net_val,
-            "cgst_rate": "2.5%",
+            "cgst_rate": half_pct,
             "cgst_amt": tax_val,
-            "sgst_rate": "2.5%",
+            "sgst_rate": half_pct,
             "sgst_amt": tax_val,
             "total": ride_charge,
         }]
@@ -647,8 +650,8 @@ QuickPress Helpline : {COMPANY_PHONE} &nbsp;|&nbsp; {COMPANY_EMAIL}"""
             "",
         ],
         [
-            Paragraph("<b>HSN Code:</b> 999799", table_cell),
-            Paragraph("<b>Supply Description:</b> Other Services N.E.C / Platform Convenience", table_cell),
+            Paragraph("<b>SAC Code:</b> 9983 / 999799", table_cell),
+            Paragraph("<b>Supply Description:</b> Marketplace Platform Fee & Doorstep Logistics (SAC 9968/9983)", table_cell),
         ],
     ]
     p2_serv_table = Table(p2_serv_grid, colWidths=[200, 323])
@@ -821,7 +824,14 @@ def build_invoice_pdf_payload(invoice: Any, order: Optional[Dict[str, Any]] = No
 
     part_addr = partner.get("addressLine") or partner.get("city") or "QuickPress Partner Store Hub, Uttar Pradesh"
 
-    # Map items from invoice or order
+    # Map items from invoice or order (respect Option A Partner GST 0% unregistered/composition vs 18% regular)
+    sec_a = inv_dict.get("sectionA") or {}
+    sec_b = inv_dict.get("sectionB") or {}
+    item_gst_pct = float(sec_a.get("gstRate") if sec_a.get("gstRate") is not None else gst.get("taxRate", 0.0))
+    half_gst_pct = round(item_gst_pct / 2.0, 1)
+    rate_label = f"{half_gst_pct:g}%"
+    item_rate_dec = item_gst_pct / 100.0
+
     raw_items = inv_dict.get("items") or ord_dict.get("items") or []
     mapped_items = []
     if raw_items:
@@ -832,23 +842,24 @@ def build_invoice_pdf_payload(invoice: Any, order: Optional[Dict[str, Any]] = No
             item_tot = float(itm.get("total") or (float(itm.get("unitPrice", 0)) * qty))
             item_disc = round(discount * (item_tot / total_raw_val), 2) if discount > 0 else 0.0
             net_val = round(item_tot - item_disc, 2)
-            cgst_val = round(net_val * 0.025, 2)
-            sgst_val = round(net_val * 0.025, 2)
+            cgst_val = round(net_val * (item_rate_dec / 2.0), 2)
+            sgst_val = round(net_val * (item_rate_dec / 2.0), 2)
             final_item_tot = round(net_val + cgst_val + sgst_val, 2)
             mapped_items.append({
                 "name": f"{qty} x {name}",
                 "gross_value": item_tot,
                 "discount": item_disc,
                 "net_value": net_val,
-                "cgst_rate": "2.5%",
+                "cgst_rate": rate_label,
                 "cgst_amt": cgst_val,
-                "sgst_rate": "2.5%",
+                "sgst_rate": rate_label,
                 "sgst_amt": sgst_val,
                 "total": final_item_tot,
             })
     else:
         serv_name = inv_dict.get("serviceLabel") or "Laundry and Dry Cleaning Services"
-        base_val = round(ride_charge / 1.05, 2)
+        divisor = 1.0 + item_rate_dec
+        base_val = round(ride_charge / divisor, 2) if divisor > 0 else ride_charge
         cgst_val = round((ride_charge - base_val) / 2, 2)
         sgst_val = round((ride_charge - base_val) / 2, 2)
         mapped_items.append({
@@ -856,15 +867,15 @@ def build_invoice_pdf_payload(invoice: Any, order: Optional[Dict[str, Any]] = No
             "gross_value": base_val,
             "discount": discount,
             "net_value": base_val,
-            "cgst_rate": "2.5%",
+            "cgst_rate": rate_label,
             "cgst_amt": cgst_val,
-            "sgst_rate": "2.5%",
+            "sgst_rate": rate_label,
             "sgst_amt": sgst_val,
             "total": ride_charge,
         })
 
     partner_legal = partner.get("legalName") or partner.get("name") or "Authorized Laundromat Partner"
-    partner_gstin = gst.get("gstin") or partner.get("gstin") or "UNREGISTERED"
+    partner_gstin = sec_a.get("partnerGstin") or partner.get("gstin") or "UNREGISTERED"
     comp = get_live_company_profile()
 
     return {
@@ -877,8 +888,10 @@ def build_invoice_pdf_payload(invoice: Any, order: Optional[Dict[str, Any]] = No
         "distance": ord_dict.get("distance") or "2.28 kms",
         "duration": ord_dict.get("duration") or "5.92 mins",
         "service_name": inv_dict.get("serviceLabel") or "Laundry and Dry Cleaning Services",
+        "sac_code": sec_a.get("sacCode") or gst.get("sacCode") or "9997",
+        "item_gst_rate": item_gst_pct,
         "ride_charge": f"{ride_charge:.2f}",
-        "booking_fee": f"{booking_fee:.2f}",
+        "booking_fee": f"{float(sec_b.get('total') or (booking_fee * 1.18)):.2f}",
         "discount": f"{discount:.2f}",
         "payment_method": payment.get("methodLabel") or payment.get("method") or "UPI",
         "invoice_no": invoice_num,
@@ -1537,3 +1550,92 @@ def generate_commission_invoice_csv(data: Dict[str, Any]) -> str:
         f"{grand_total:.2f}",
     ])
     return out.getvalue()
+
+
+def generate_subscription_invoice_pdf(tx_doc: Dict[str, Any], user_doc: Optional[Dict[str, Any]] = None) -> bytes:
+    """Generate an 18% GST Tax Invoice PDF for QuickPress Plus subscription purchases."""
+    from app.services.marketplace_tax_service import compute_subscription_gst_breakdown
+
+    comp = get_live_company_profile()
+    gross_amount = float(tx_doc.get("amount") or 0.0)
+    tax = tx_doc.get("tax_breakdown") or compute_subscription_gst_breakdown(gross_amount)
+    taxable_val = float(tax.get("taxableValue") or 0.0)
+    cgst = float(tax.get("cgst") or 0.0)
+    sgst = float(tax.get("sgst") or 0.0)
+    igst = float(tax.get("igst") or 0.0)
+    total_gst = float(tax.get("totalGst") or 0.0)
+
+    customer_name = str((user_doc or {}).get("name") or (user_doc or {}).get("display_name") or "Valued Member")
+    customer_phone = str((user_doc or {}).get("phone") or "—")
+    plan_name = str(tx_doc.get("plan_name") or "QuickPress Plus")
+    cycle = str(tx_doc.get("billing_cycle") or "monthly").title()
+    tx_id = str(tx_doc.get("_id") or tx_doc.get("id") or "MTX-QP")
+    inv_no = f"QP-SUB-{tx_id.replace('mtx-', '').upper()}"
+    inv_date = _format_date(str(tx_doc.get("subscribed_at") or datetime.now().isoformat()))
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
+    styles = getSampleStyleSheet()
+    title_s = ParagraphStyle("SubTitle", parent=styles["Heading2"], textColor=colors.HexColor("#0f172a"), fontSize=15, spaceAfter=4)
+    sub_s = ParagraphStyle("SubMeta", parent=styles["Normal"], textColor=colors.HexColor("#475569"), fontSize=9, leading=13)
+    cell_s = ParagraphStyle("SubCell", parent=styles["Normal"], fontSize=9, leading=12)
+    cell_b = ParagraphStyle("SubCellB", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=9, leading=12)
+
+    story = [
+        Paragraph(f"<b>{comp['legal_name']}</b> — Subscription Tax Invoice", title_s),
+        Paragraph(
+            f"<b>GSTIN:</b> {comp['gstin']} &nbsp;|&nbsp; <b>PAN:</b> {comp['pan']}<br/>"
+            f"<b>Address:</b> {comp['address']}<br/>"
+            f"<b>Invoice No:</b> {inv_no} &nbsp;|&nbsp; <b>Date:</b> {inv_date} &nbsp;|&nbsp; <b>SAC:</b> 999799",
+            sub_s,
+        ),
+        Spacer(1, 12),
+        Paragraph(
+            f"<b>Billed To:</b> {customer_name} ({customer_phone})<br/>"
+            f"<b>Place of Supply:</b> {comp['state']} ({comp['state_code']}) &nbsp;|&nbsp; <b>Payment Ref:</b> {tx_doc.get('payment_reference') or tx_id}",
+            sub_s,
+        ),
+        Spacer(1, 12),
+    ]
+
+    rows = [
+        [
+            Paragraph("<b>Description</b>", cell_b),
+            Paragraph("<b>SAC</b>", cell_b),
+            Paragraph("<b>Taxable (INR)</b>", cell_b),
+            Paragraph("<b>CGST 9%</b>", cell_b),
+            Paragraph("<b>SGST 9%</b>", cell_b),
+            Paragraph("<b>IGST 18%</b>", cell_b),
+            Paragraph("<b>Total (INR)</b>", cell_b),
+        ],
+        [
+            Paragraph(f"{plan_name} Membership ({cycle} Plan)", cell_s),
+            Paragraph("999799", cell_s),
+            Paragraph(_fmt_money(taxable_val), cell_s),
+            Paragraph(_fmt_money(cgst), cell_s),
+            Paragraph(_fmt_money(sgst), cell_s),
+            Paragraph(_fmt_money(igst), cell_s),
+            Paragraph(f"<b>{_fmt_money(gross_amount)}</b>", cell_b),
+        ],
+    ]
+    tbl = Table(rows, colWidths=[165, 50, 72, 58, 58, 58, 62])
+    tbl.setStyle(
+        TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eff6ff")),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ])
+    )
+    story.extend([
+        tbl,
+        Spacer(1, 12),
+        Paragraph(
+            f"Total GST Included (18%): <b>₹{_fmt_money(total_gst)}</b> &nbsp;|&nbsp; Status: <b>{str(tx_doc.get('payment_status') or 'PAID').upper()}</b><br/>"
+            "This is a computer-generated GST tax invoice by QuickPress Technologies Pvt Ltd.",
+            sub_s,
+        ),
+    ])
+    doc.build(story)
+    return buffer.getvalue()

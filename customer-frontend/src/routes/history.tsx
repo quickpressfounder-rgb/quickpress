@@ -192,11 +192,10 @@ function HistoryScreen() {
                   type="button"
                   onClick={() => setFilter(item.id)}
                   aria-pressed={isActive}
-                  className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold tracking-tight transition-all duration-300 active:scale-[0.94] ${
-                    isActive
+                  className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold tracking-tight transition-all duration-300 active:scale-[0.94] ${isActive
                       ? "bg-zinc-900 text-white"
                       : "bg-muted text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </button>

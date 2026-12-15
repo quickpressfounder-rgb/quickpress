@@ -522,6 +522,9 @@ function PartnersPage() {
   const [kycModalOpen, setKycModalOpen] = useState(false);
   const [kycStatusVal, setKycStatusVal] = useState("Verified");
   const [kycReasonVal, setKycReasonVal] = useState("");
+  const [taxRegTypeVal, setTaxRegTypeVal] = useState("unregistered");
+  const [taxGstinVal, setTaxGstinVal] = useState("");
+  const [taxPanVal, setTaxPanVal] = useState("");
 
   const [commissionModalOpen, setCommissionModalOpen] = useState(false);
   const [commissionRateVal, setCommissionRateVal] = useState("25.0");
@@ -646,8 +649,28 @@ function PartnersPage() {
   });
 
   const kycMutation = useMutation({
-    mutationFn: ({ id, status, reason }: { id: string; status: string; reason?: string }) =>
-      updatePartnerKyc(id, { status, ...(reason ? { reason } : {}) }),
+    mutationFn: async ({
+      id,
+      status,
+      reason,
+      gstRegistrationType,
+      gstin,
+      pan,
+    }: {
+      id: string;
+      status: string;
+      reason?: string;
+      gstRegistrationType?: string;
+      gstin?: string;
+      pan?: string;
+    }) => {
+      await updatePartner(id, {
+        ...(gstRegistrationType ? { gstRegistrationType } : {}),
+        ...(gstin !== undefined ? { gstin } : {}),
+        ...(pan !== undefined ? { pan } : {}),
+      });
+      return updatePartnerKyc(id, { status, ...(reason ? { reason } : {}) });
+    },
     onSuccess: () => {
       toast.success("KYC status updated!");
       setKycModalOpen(false);
@@ -1306,6 +1329,16 @@ function PartnersPage() {
                             />
                             {profile.header.isOnline || profile.header.isOpen ? "Online & Open" : "Offline"}
                           </span>
+                          {(selectedPartner as any)?.gstThresholdAlertLevel &&
+                            (selectedPartner as any).gstThresholdAlertLevel !== "none" && (
+                              <span
+                                title={(selectedPartner as any).gstThresholdAlertMessage || "FY ₹20L GST Threshold Alert"}
+                                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold border bg-rose-50 text-rose-700 border-rose-200"
+                              >
+                                <AlertTriangle className="size-3" />
+                                GST Alert ({String((selectedPartner as any).gstThresholdAlertLevel).toUpperCase()})
+                              </span>
+                            )}
                           <button
                             type="button"
                             onClick={() => {
@@ -1500,10 +1533,15 @@ function PartnersPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => setKycModalOpen(true)}
+                          onClick={() => {
+                            setTaxRegTypeVal(String((profile.kyc as any)?.gstRegistrationType || (selectedPartner as any)?.gstRegistrationType || "unregistered"));
+                            setTaxGstinVal(String(profile.kyc?.gstin || (selectedPartner as any)?.gstin || ""));
+                            setTaxPanVal(String(profile.kyc?.pan || (selectedPartner as any)?.pan || ""));
+                            setKycModalOpen(true);
+                          }}
                           className="h-8 rounded-lg bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50 font-semibold text-xs"
                         >
-                          Update KYC
+                          Update KYC &amp; GST
                         </Button>
                         <Button
                           size="sm"
@@ -1873,7 +1911,16 @@ function PartnersPage() {
                         <DetailRow label="Workshop Area" value={`${profile.specs?.floorAreaSqFt || 1200} sq. ft.`} />
                         <DetailRow label="Washers / Dryers" value={`${profile.specs?.washersCount || 6} Washers (${profile.specs?.washersCapacityKg || 60} kg) • ${profile.specs?.dryersCount || 4} Dryers`} />
                         <DetailRow label="Daily Processing Cap" value={`${profile.specs?.dailyProcessingCapacityKg || 150} kg / day • ${profile.specs?.staffCount || 5} Staff`} />
+                        <DetailRow
+                          label="GST Registration Mode"
+                          value={
+                            <span className="font-mono uppercase">
+                              {(profile.kyc as any)?.gstRegistrationType || (selectedPartner as any)?.gstRegistrationType || "unregistered"}
+                            </span>
+                          }
+                        />
                         <DetailRow label="GSTIN Registration" value={<span className="font-mono">{profile.kyc?.gstin || profile.header.gstin || "Exempt / Not Provided"}</span>} />
+                        <DetailRow label="Business PAN" value={<span className="font-mono">{profile.kyc?.pan || (selectedPartner as any)?.pan || "Missing (5% Sec 206AA TDS)"}</span>} />
                       </div>
                     </div>
 
@@ -3835,6 +3882,41 @@ function PartnersPage() {
               </Select>
             </div>
             <div>
+              <label className="font-bold text-zinc-800">GST Registration Type (Option A)</label>
+              <Select value={taxRegTypeVal} onValueChange={setTaxRegTypeVal}>
+                <SelectTrigger className="mt-1 bg-zinc-50 border-zinc-200">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unregistered">Unregistered (0% Item GST · 0% TCS)</SelectItem>
+                  <SelectItem value="regular">Regular GSTIN (18% Item GST · 0.5% TCS)</SelectItem>
+                  <SelectItem value="composition">Composition Scheme (0% Item GST · 0% TCS)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="font-bold text-zinc-800">GSTIN (15-Char)</label>
+                <Input
+                  value={taxGstinVal}
+                  maxLength={15}
+                  onChange={(e) => setTaxGstinVal(e.target.value.toUpperCase())}
+                  placeholder="09ABCDE1234F1Z5"
+                  className="mt-1 bg-zinc-50 border-zinc-200 font-mono uppercase"
+                />
+              </div>
+              <div>
+                <label className="font-bold text-zinc-800">PAN (10-Char · 0.1% TDS)</label>
+                <Input
+                  value={taxPanVal}
+                  maxLength={10}
+                  onChange={(e) => setTaxPanVal(e.target.value.toUpperCase())}
+                  placeholder="ABCDE1234F"
+                  className="mt-1 bg-zinc-50 border-zinc-200 font-mono uppercase"
+                />
+              </div>
+            </div>
+            <div>
               <label className="font-bold text-zinc-800">Verification Notes</label>
               <Input
                 value={kycReasonVal}
@@ -3849,10 +3931,20 @@ function PartnersPage() {
               Cancel
             </Button>
             <Button
-              onClick={() => selectedId && kycMutation.mutate({ id: selectedId, status: kycStatusVal, reason: kycReasonVal })}
+              onClick={() =>
+                selectedId &&
+                kycMutation.mutate({
+                  id: selectedId,
+                  status: kycStatusVal,
+                  reason: kycReasonVal,
+                  gstRegistrationType: taxRegTypeVal,
+                  gstin: taxGstinVal.trim(),
+                  pan: taxPanVal.trim(),
+                })
+              }
               className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
             >
-              Update KYC
+              Update KYC &amp; Tax
             </Button>
           </DialogFooter>
         </DialogContent>

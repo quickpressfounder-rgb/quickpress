@@ -560,7 +560,7 @@ class Smart2RideEngine:
             round_trip_total = float(order.get("roundTripTotalFare") or round(float(fare_calc.totalFare) + rider_express_bonus, 2))
             opt_pk_pct = float(rate_cfg.get("optOutPickupSharePercent", 40.0))
             pickup_share = float(order.get("pickupLegPayout") or round(round_trip_total * (opt_pk_pct / 100.0), 2))
-            delivery_share = round(round_trip_total - pickup_share, 2)
+            delivery_share = round(max(round_trip_total - pickup_share, 30.0), 2)
             delivery_earning = round_trip_total
         else:
             fare_calc = distance_rate_engine.calculate_trip_fare(
@@ -628,10 +628,10 @@ class Smart2RideEngine:
             preferred_rider_id = None
             attempted_rider_ids = [str(orig_rider_id)] if orig_rider_id else []
             if single_rider_mode:
-                # Single-rider fixed pool split: Captain 2 gets remaining 60% delivery share (no cost doubling)
+                # Single-rider fixed pool split: Captain 2 gets max(60% share, ₹30.0 floor) so return leg is always accepted quickly
                 extra_bonus_percent = 0
                 extra_bonus_amount = 0.0
-                delivery_earning = delivery_share
+                delivery_earning = round(max(float(delivery_share or 0.0), 30.0), 2)
             else:
                 extra_bonus_percent = 20
                 extra_bonus_amount = round(delivery_earning * 0.20, 2)
@@ -2919,10 +2919,11 @@ class Smart2RideEngine:
             pickup_gross_payout = round(rt_total * (opt_pk_pct / 100.0), 2)
             net_pickup_payout = pickup_gross_payout
             penalty_deduction = 0.0
-            base_delivery_payout = round(rt_total - pickup_gross_payout, 2)
+            raw_del_share = round(rt_total - pickup_gross_payout, 2)
+            base_delivery_payout = round(max(raw_del_share, 30.0), 2)
             delivery_deduction_20 = 0.0
             rider_1_delivery_payout = 0.0
-            reassignment_pool = 0.0
+            reassignment_pool = max(0.0, round(base_delivery_payout - raw_del_share, 2))
             new_rider_delivery_payout = base_delivery_payout
         else:
             calc_pickup = round(25.0 + max(0.0, pickup_dist_km * 8.0), 2)

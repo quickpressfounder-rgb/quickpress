@@ -1370,6 +1370,16 @@ function MembershipScreen() {
                                 >
                                   {item.paymentStatus}
                                 </span>
+                                {item.amount > 0 && item.paymentStatus === "paid" ? (
+                                  <a
+                                    href={`/api/membership/transactions/${encodeURIComponent(item.id)}/invoice/pdf`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="mt-1 block text-[10px] font-bold text-[#0C831F] hover:underline"
+                                  >
+                                    GST Invoice PDF
+                                  </a>
+                                ) : null}
                               </div>
                             </div>
                           </article>

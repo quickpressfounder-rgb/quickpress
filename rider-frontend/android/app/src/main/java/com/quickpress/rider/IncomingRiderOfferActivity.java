@@ -281,3 +281,4 @@ public class IncomingRiderOfferActivity extends Activity {
         super.onDestroy();
     }
 }
+

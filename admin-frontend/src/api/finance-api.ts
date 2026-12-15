@@ -1528,6 +1528,38 @@ export async function generateGstr3bReport(period?: string): Promise<{
   return await apiGetJson(url);
 }
 
+export async function generateGstr8Report(period?: string): Promise<{
+  ok: boolean;
+  reportType: string;
+  period: string;
+  legalEntity: string;
+  gstin: string;
+  rows: any[];
+  totalTaxableSupplies: number;
+  totalTcsPayable: number;
+  csvData: string;
+  generatedAt: string;
+}> {
+  const url = period ? `/api/finance-engine/reports/gstr8?period=${encodeURIComponent(period)}` : "/api/finance-engine/reports/gstr8";
+  return await apiGetJson(url);
+}
+
+export async function generateForm26qReport(period?: string): Promise<{
+  ok: boolean;
+  reportType: string;
+  period: string;
+  legalEntity: string;
+  deductorPan: string;
+  rows: any[];
+  totalGrossCredited: number;
+  totalTdsPayable: number;
+  csvData: string;
+  generatedAt: string;
+}> {
+  const url = period ? `/api/finance-engine/reports/form26q?period=${encodeURIComponent(period)}` : "/api/finance-engine/reports/form26q";
+  return await apiGetJson(url);
+}
+
 export interface BusinessExpense {
   id: string;
   title: string;

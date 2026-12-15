@@ -35,9 +35,8 @@ export function ShopStatusBadge({ status }: { status: ShopStatusId }) {
   const meta = shopStatusMeta(status);
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wider ${
-        TONE_CLASS[meta.tone] ?? TONE_CLASS["muted"]
-      }`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wider ${TONE_CLASS[meta.tone] ?? TONE_CLASS["muted"]
+        }`}
     >
       <span className={`size-2 rounded-full ${meta.tone === "green" ? "bg-emerald-500" : "bg-current"}`} />
       {t(meta.label, meta.label)}

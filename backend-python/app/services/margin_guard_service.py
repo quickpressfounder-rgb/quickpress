@@ -221,10 +221,15 @@ class MarginGuardService:
         base_commission_rate: Optional[float] = None,
         tier_rules: Optional[Dict[str, Any]] = None,
         commission_base_amount: Optional[float] = None,
+        partner_doc: Optional[Dict[str, Any]] = None,
+        commission_gst_rate: float = 0.18,
+        commission_gst_exclusive: bool = True,
         is_member: bool = False,
         eligible_for_free_delivery: bool = False,
         configured_free_delivery_min: float = 499.0,
         plus_free_delivery_min_order: float = 249.0,
+        plus_free_delivery_base_max_km: float = 5.0,
+        plus_free_delivery_8km_min_order: float = 399.0,
         plus_free_delivery_max_km: float = 8.0,
         plus_quota_remaining: int = 5,
         single_rider_mode: Optional[bool] = None,
@@ -235,7 +240,7 @@ class MarginGuardService:
         rider_express_bonus: float = 0.0,
         is_rain: bool = False,
         city: Optional[str] = None,
-        laundry_gst: float = 0.0,
+        laundry_gst: Optional[float] = None,
         service_gst_rate: float = 0.18,
         gst_enabled: bool = True,
         gst_inclusive: bool = False,
@@ -248,10 +253,25 @@ class MarginGuardService:
         `dynamicFreeDeliveryMinOrder`) AND `marginGuardSnapshot` for internal
         backend persistence ONLY.
         """
+        from app.services.marketplace_tax_service import resolve_partner_tax_profile
+
         floor = get_min_platform_net_earning_inr(floor_inr)
         subtotal = max(0.0, float(items_subtotal or 0.0))
         taxable_laundry = max(0.0, round(subtotal - max(0.0, float(discount_amount or 0.0)), 2))
         comm_base = max(0.0, float(commission_base_amount)) if commission_base_amount is not None else taxable_laundry
+
+        p_tax = resolve_partner_tax_profile(partner_doc)
+        if laundry_gst is not None:
+            eff_laundry_gst = float(laundry_gst)
+        elif gst_enabled and float(p_tax["itemGstRate"]) > 0.0:
+            item_rate = float(p_tax["itemGstRate"])
+            eff_laundry_gst = (
+                round(taxable_laundry - (taxable_laundry / (1.0 + item_rate)), 2)
+                if gst_inclusive
+                else round(taxable_laundry * item_rate, 2)
+            )
+        else:
+            eff_laundry_gst = 0.0
 
         if partner_commission_rate is not None:
             raw_r = float(partner_commission_rate)
@@ -273,6 +293,14 @@ class MarginGuardService:
             effective_comm_rate = float(tier_eval["commissionRate"])
             tier_name = str(tier_eval.get("tier") or "Standard")
         expected_commission = round(comm_base * effective_comm_rate, 2)
+        eff_comm_gst_rate = float(commission_gst_rate or 0.0) if gst_enabled else 0.0
+        # Under Option A Exclusive: Partner is billed 18% GST on top of commission; QuickPress retains ex-GST commission.
+        # Under Inclusive: commission contains GST, so true ex-GST platform commission is divided by (1 + rate).
+        expected_commission_ex_gst = (
+            expected_commission
+            if (commission_gst_exclusive or eff_comm_gst_rate <= 0.0)
+            else round(expected_commission / (1.0 + eff_comm_gst_rate), 2)
+        )
         comm_eval = {"commissionRate": effective_comm_rate, "commissionAmount": expected_commission, "tier": tier_name}
 
         b_del = round(max(0.0, float(base_delivery_fee or 0.0)), 2)
@@ -294,6 +322,7 @@ class MarginGuardService:
                 "dynamicFreeDeliveryMinOrder": float(configured_free_delivery_min or 0.0),
                 "freeDeliveryBlockedByGuard": False,
                 "expectedPartnerCommission": expected_commission,
+                "expectedPartnerCommissionExGst": expected_commission_ex_gst,
                 "effectiveCommissionRate": effective_comm_rate,
                 "partnerTier": comm_eval.get("tier"),
                 "estPgFee": 0.0,
@@ -301,12 +330,13 @@ class MarginGuardService:
                 "totalDirectCost": 0.0,
                 "requiredInflow": 0.0,
                 "shortfall": 0.0,
-                "projectedNetMargin": expected_commission,
+                "projectedNetMargin": expected_commission_ex_gst,
                 "b2bExcluded": True,
                 "marginGuardSnapshot": {
                     "b2bExcluded": True,
                     "floorInr": floor,
                     "expectedPartnerCommission": expected_commission,
+                    "expectedPartnerCommissionExGst": expected_commission_ex_gst,
                     "effectiveCommissionRate": effective_comm_rate,
                     "evaluatedAt": datetime.now(timezone.utc).isoformat(),
                 },
@@ -323,17 +353,25 @@ class MarginGuardService:
         )
         est_2_ride_cost = float(ride_est["est2RideCost"])
 
-        # Determine whether QuickPress Plus ₹249+ up to 8 km subscription-pool free delivery applies
+        # Split QuickPress Plus Free-Delivery MOV Rule:
+        # 0.0–5.0 km -> ₹249+ MOV; 5.0–8.0 km -> ₹399+ MOV; > 8.0 km -> Margin Guard enforces full floor.
+        dist_val = max(0.0, float(distance_km or 2.0))
+        plus_base_max = float(plus_free_delivery_base_max_km or 5.0)
+        plus_max = float(plus_free_delivery_max_km or 8.0)
+        plus_mov_5km = float(plus_free_delivery_min_order or 249.0)
+        plus_mov_8km = float(plus_free_delivery_8km_min_order or 399.0)
+        effective_plus_mov = plus_mov_8km if dist_val > plus_base_max else plus_mov_5km
+
         plus_radius_eligible = (
             bool(is_member)
             and bool(eligible_for_free_delivery)
-            and subtotal >= float(plus_free_delivery_min_order or 249.0)
-            and float(distance_km or 0.0) <= float(plus_free_delivery_max_km or 8.0)
+            and subtotal >= effective_plus_mov
+            and dist_val <= plus_max
             and int(plus_quota_remaining or 0) > 0
         )
 
         # Converge PG fee + fee shortfall over 3 fixed-point passes so PG fee on
-        # the customer payable never erodes the ₹50 net floor.
+        # the post-tax customer payable (0% or 18% laundry GST + 18% fee GST) never erodes ₹50 net profit.
         cand_del = 0.0 if eligible_for_free_delivery else b_del
         platform_fee = b_plat
         handling_fee = b_hand
@@ -351,19 +389,19 @@ class MarginGuardService:
                 if (gst_enabled and not gst_inclusive)
                 else 0.0
             )
-            prelim_payable = taxable_laundry + float(laundry_gst or 0.0) + prelim_service_fees + prelim_svc_gst
+            prelim_payable = taxable_laundry + eff_laundry_gst + prelim_service_fees + prelim_svc_gst
             new_pg_fee = _estimate_pg_fee(prelim_payable, payment_mode=payment_mode, pg_fee_rate=pg_fee_rate)
             est_pg_fee = new_pg_fee
 
             total_direct_cost = round(est_2_ride_cost + est_pg_fee + loyalty_res, 2)
             required_inflow = round(total_direct_cost + floor, 2)
-            shortfall = max(0.0, round(required_inflow - expected_commission, 2))
+            shortfall = max(0.0, round(required_inflow - expected_commission_ex_gst, 2))
 
             # QuickPress Plus / Free Delivery Guard:
-            # 1) Plus member with subtotal >= ₹249 and distance <= 8km unlocks ₹0 delivery (subsidized cleanly via Plus subscription pool).
-            # 2) Otherwise waive only if expected_partner_commission - total_direct_cost >= floor.
+            # 1) Plus member within 8km & tiered MOV (₹249 <=5km, ₹399 5–8km) unlocks ₹0 delivery.
+            # 2) Otherwise waive only if post-tax ex-GST commission - total_direct_cost >= floor.
             can_waive_delivery = bool(eligible_for_free_delivery) and (
-                plus_radius_eligible or (expected_commission - total_direct_cost) >= floor
+                plus_radius_eligible or (expected_commission_ex_gst - total_direct_cost) >= floor
             )
 
             if can_waive_delivery:
@@ -391,17 +429,18 @@ class MarginGuardService:
         delivery_and_handling_fee = round(customer_delivery_fee + platform_fee + handling_fee, 2)
         delivery_subsidy = b_del if is_free_delivery else 0.0
 
-        # Compute dynamic safe free-delivery MOV at the active commission rate
-        safe_rate = max(0.01, effective_comm_rate)
+        # Compute dynamic safe free-delivery MOV at the active post-tax commission rate
+        safe_comm_rate = effective_comm_rate if (commission_gst_exclusive or eff_comm_gst_rate <= 0.0) else (effective_comm_rate / (1.0 + eff_comm_gst_rate))
+        safe_rate = max(0.01, safe_comm_rate)
         safe_mov_exact = math.ceil((total_direct_cost + floor) / safe_rate) if comm_base >= 0 else 0
         baseline_cfg_mov = float(configured_free_delivery_min or 0.0)
         dynamic_free_mov = float(max(baseline_cfg_mov, float(safe_mov_exact)))
-        if is_member and float(distance_km or 0.0) <= float(plus_free_delivery_max_km or 8.0) and int(plus_quota_remaining or 0) > 0:
-            dynamic_free_mov = float(plus_free_delivery_min_order or 249.0)
+        if is_member and dist_val <= plus_max and int(plus_quota_remaining or 0) > 0:
+            dynamic_free_mov = float(effective_plus_mov)
         elif eligible_for_free_delivery and is_free_delivery and is_member:
             dynamic_free_mov = 0.0
 
-        total_inflow = round(expected_commission + delivery_and_handling_fee, 2)
+        total_inflow = round(expected_commission_ex_gst + delivery_and_handling_fee, 2)
         projected_net_margin = round(total_inflow - total_direct_cost, 2)
         membership_subsidy_used = (
             max(0.0, round(floor - projected_net_margin, 2))
@@ -421,6 +460,9 @@ class MarginGuardService:
             "effectiveCommissionRate": round(effective_comm_rate, 4),
             "partnerTier": comm_eval.get("tier"),
             "expectedPartnerCommission": round(expected_commission, 2),
+            "expectedPartnerCommissionExGst": round(expected_commission_ex_gst, 2),
+            "partnerGstRegistrationType": p_tax["gstRegistrationType"],
+            "estLaundryGst": eff_laundry_gst,
             "estPickupFare": ride_est["estPickupFare"],
             "estDropoffFare": ride_est["estDropoffFare"],
             "estExpressRiderBonus": ride_est["estExpressRiderBonus"],
@@ -450,8 +492,10 @@ class MarginGuardService:
             "isFreeDelivery": is_free_delivery,
             "deliverySubsidy": delivery_subsidy,
             "dynamicFreeDeliveryMinOrder": dynamic_free_mov,
+            "freeDeliveryDistanceBand": ("5–8 km" if (is_member and dist_val > plus_base_max and dist_val <= plus_max) else "0–5 km"),
             "freeDeliveryBlockedByGuard": free_blocked,
             "expectedPartnerCommission": round(expected_commission, 2),
+            "expectedPartnerCommissionExGst": round(expected_commission_ex_gst, 2),
             "effectiveCommissionRate": round(effective_comm_rate, 4),
             "partnerTier": comm_eval.get("tier"),
             "estPgFee": est_pg_fee,

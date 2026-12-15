@@ -109,14 +109,17 @@ class CartRepository:
         partner_id: Optional[str] = None,
         payment_mode: str = "upi",
     ) -> CartChargesResponse:
-        # 1. Primary: Live Unified Financial Rules (Admin Governed)
-        delivery = 30
-        handling = 15
-        platform_fee_val = 5.0
-        gst_rate = 0.05
+        # 1. Primary: Live Unified Financial Rules (Option A GST + Consolidated Platform Fee)
+        delivery = 25
+        handling = 0
+        platform_fee_val = 15.0
+        gst_rate = 0.0
+        service_gst_rate = 0.18
         pickup = 0
         discount = 0
         free_thresh = 499.0
+        dynamic_free_mov = 499
+        distance_band = "0–5 km"
         rules: Dict[str, Any] = {}
 
         try:
@@ -126,27 +129,29 @@ class CartRepository:
             p = rules.get("pricing", {})
             f = rules.get("fees", {})
             g = rules.get("gst", {})
-            delivery = int(round(float(d.get("baseFee", 30.0))))
-            handling = int(round(float(f.get("handlingFee", p.get("handlingFee", 15.0)))))
-            platform_fee_val = float(f.get("platformFee", p.get("platformFee", 5.0)))
-            gst_rate = float(g.get("laundryGstRate", 0.05))
+            delivery = int(round(float(d.get("baseFee", 25.0))))
+            handling = int(round(float(f.get("handlingFee", p.get("handlingFee", 0.0)))))
+            platform_fee_val = float(f.get("platformFee", p.get("platformFee", 15.0)))
+            gst_rate = float(g.get("laundryGstRate", 0.0))
+            service_gst_rate = float(g.get("platformGstRate", 0.18))
             free_thresh = float(d.get("freeDeliveryThreshold", 499.0))
+            dynamic_free_mov = int(round(free_thresh))
         except Exception:
             # Fallback to admin_settings / cart_settings
             admin_doc = await database.collection("admin_settings").find_one({"_id": "platform"})
             document = await database.collection(SETTINGS_COLLECTION).find_one({"_id": "default"})
             document = document or DEFAULT_CHARGES
             if admin_doc:
-                delivery = int(admin_doc.get("deliveryFee") or admin_doc.get("default_delivery_fee") or document.get("delivery", 29))
-                handling = int(admin_doc.get("handlingFee") or admin_doc.get("default_handling_fee") or document.get("handling", 15))
-                gst_pct = float(admin_doc.get("gstPercent") or admin_doc.get("tax_percentage") or 5)
+                delivery = int(admin_doc.get("deliveryFee") or admin_doc.get("default_delivery_fee") or document.get("delivery", 25))
+                handling = int(admin_doc.get("handlingFee") or admin_doc.get("default_handling_fee") or document.get("handling", 0))
+                gst_pct = float(admin_doc.get("gstPercent") or admin_doc.get("tax_percentage") or 0)
                 gst_rate = gst_pct / 100.0 if gst_pct > 1 else gst_pct
                 pickup = int(admin_doc.get("pickupFee") or document.get("pickup", 0))
                 discount = int(admin_doc.get("defaultDiscount") or document.get("discount", 0))
             else:
-                delivery = int(document.get("delivery") or 29)
-                handling = int(document.get("handling") or 15)
-                gst_rate = float(document.get("gstRate") or 0.05)
+                delivery = int(document.get("delivery") or 25)
+                handling = int(document.get("handling") or 0)
+                gst_rate = float(document.get("gstRate") or 0.0)
                 pickup = int(document.get("pickup") or 0)
                 discount = int(document.get("discount") or 0)
 
@@ -161,6 +166,20 @@ class CartRepository:
             except Exception:
                 resolved_subtotal = 0
 
+        p_doc: Optional[Dict[str, Any]] = None
+        if resolved_partner_id:
+            try:
+                p_doc = (
+                    await database.find_one("partner_profiles", {"_id": resolved_partner_id})
+                    or await database.find_one("partner_profiles", {"partnerId": resolved_partner_id})
+                    or await database.find_one("partners", {"_id": resolved_partner_id})
+                )
+            except Exception:
+                p_doc = None
+        if isinstance(p_doc, dict):
+            from app.services.marketplace_tax_service import resolve_partner_tax_profile
+            gst_rate = float(resolve_partner_tax_profile(p_doc)["itemGstRate"])
+
         # Check active membership perks
         is_member = False
         perks: Dict[str, Any] = {}
@@ -172,10 +191,14 @@ class CartRepository:
                     cart_subtotal=float(resolved_subtotal) if resolved_subtotal is not None else None,
                     distance_km=distance_km,
                     payment_mode=payment_mode,
+                    partner_doc=p_doc,
                 )
                 is_member = bool(perks.get("active"))
                 if is_member and perks.get("free_pickup"):
                     pickup = 0
+                if is_member:
+                    dynamic_free_mov = int(perks.get("free_delivery_min") or 249)
+                    distance_band = str(perks.get("free_delivery_distance_band") or "0–5 km")
             except Exception:
                 pass
 
@@ -189,20 +212,15 @@ class CartRepository:
                 partner_comm_override = None
                 partner_rating = None
                 partner_monthly_orders = 0
+                if isinstance(p_doc, dict):
+                    if p_doc.get("commissionRate") is not None:
+                        partner_comm_override = float(p_doc["commissionRate"])
+                    elif p_doc.get("commissionPercent") is not None:
+                        partner_comm_override = float(p_doc["commissionPercent"])
+                    if p_doc.get("rating") is not None:
+                        partner_rating = float(p_doc["rating"])
                 if resolved_partner_id:
-                    p_doc = (
-                        await database.find_one("partner_profiles", {"_id": resolved_partner_id})
-                        or await database.find_one("partner_profiles", {"partnerId": resolved_partner_id})
-                        or await database.find_one("partners", {"_id": resolved_partner_id})
-                    )
-                    if isinstance(p_doc, dict):
-                        if p_doc.get("commissionRate") is not None:
-                            partner_comm_override = float(p_doc["commissionRate"])
-                        elif p_doc.get("commissionPercent") is not None:
-                            partner_comm_override = float(p_doc["commissionPercent"])
-                        if p_doc.get("rating") is not None:
-                            partner_rating = float(p_doc["rating"])
-                        partner_monthly_orders = await commission_engine.get_partner_monthly_order_count(resolved_partner_id)
+                    partner_monthly_orders = await commission_engine.get_partner_monthly_order_count(resolved_partner_id)
 
                 comm_cfg = rules.get("commission", {}) if isinstance(rules, dict) else {}
                 payout_pct = comm_cfg.get("partnerPayoutPercent")
@@ -216,13 +234,17 @@ class CartRepository:
 
                 d_cfg = rules.get("delivery", {}) if isinstance(rules, dict) else {}
                 rp_cfg = rules.get("riderPayout", {}) if isinstance(rules, dict) else {}
+                g_cfg = rules.get("gst", {}) if isinstance(rules, dict) else {}
                 member_disc_pct = int(perks.get("discount_percent") or 0) if is_member else 0
                 disc_val = float(discount) + (round(subtotal_val * (member_disc_pct / 100.0)) if member_disc_pct > 0 else 0)
-                plus_mov_val = float(d_cfg.get("plusFreeDeliveryMinOrder", 249.0))
+                plus_mov_5km = float(d_cfg.get("plusFreeDeliveryMinOrder", 249.0))
+                plus_base_max_km = float(d_cfg.get("plusFreeDeliveryBaseMaxKm", 5.0))
+                plus_mov_8km = float(d_cfg.get("plusFreeDelivery8KmMinOrder", 399.0))
                 plus_max_km_val = float(d_cfg.get("plusFreeDeliveryMaxKm", 8.0))
                 plus_quota_val = int(perks.get("remaining_orders") or 0) if is_member else 0
+                eff_plus_mov = plus_mov_8km if distance_km > plus_base_max_km else plus_mov_5km
                 eligible_free = (
-                    (is_member and plus_quota_val > 0 and subtotal_val >= plus_mov_val and distance_km <= plus_max_km_val)
+                    (is_member and plus_quota_val > 0 and subtotal_val >= eff_plus_mov and distance_km <= plus_max_km_val)
                     or (subtotal_val >= free_thresh)
                 )
                 mg_eval = margin_guard_service.evaluate_quote_margin(
@@ -239,16 +261,22 @@ class CartRepository:
                     partner_rating=partner_rating,
                     base_commission_rate=base_comm_rate,
                     tier_rules=tier_rules,
+                    partner_doc=p_doc,
+                    commission_gst_rate=float(g_cfg.get("commissionGstRate", 0.18)),
                     is_member=is_member,
                     eligible_for_free_delivery=eligible_free,
                     configured_free_delivery_min=free_thresh,
-                    plus_free_delivery_min_order=plus_mov_val,
+                    plus_free_delivery_min_order=plus_mov_5km,
+                    plus_free_delivery_base_max_km=plus_base_max_km,
+                    plus_free_delivery_8km_min_order=plus_mov_8km,
                     plus_free_delivery_max_km=plus_max_km_val,
                     plus_quota_remaining=plus_quota_val,
                     single_rider_mode=bool(rp_cfg.get("singleRiderMode", True)),
                 )
                 delivery = int(round(mg_eval["customerDeliveryFee"]))
                 handling = int(round(mg_eval["handlingFee"] + mg_eval["platformFee"]))
+                dynamic_free_mov = int(round(float(mg_eval.get("dynamicFreeDeliveryMinOrder") or eff_plus_mov)))
+                distance_band = str(mg_eval.get("freeDeliveryDistanceBand") or distance_band)
             except Exception:
                 if is_member and perks.get("free_delivery_min", 0) == 0:
                     delivery = 0
@@ -260,7 +288,10 @@ class CartRepository:
             delivery=delivery,
             handling=handling,
             gstRate=gst_rate,
+            serviceGstRate=service_gst_rate,
             discount=discount,
+            freeDeliveryMinOrder=dynamic_free_mov,
+            freeDeliveryDistanceBand=distance_band,
         )
 
     async def coupons(self, user_id: Optional[str] = None) -> List[CartCouponResponse]:
@@ -512,7 +543,7 @@ def compute_totals(
     charges: CartChargesResponse,
     coupon_discount: int = 0,
 ) -> CartTotalsResponse:
-    """Same arithmetic as `computeTotals()` in `backend/src/customer/cart-api.ts`."""
+    """Compute Option A customer totals: laundry GST (0%/18%) + platform/delivery service GST (18%)."""
     count = sum(item.qty for item in items)
     items_total = sum(item.price * item.qty for item in items)
     active = count > 0
@@ -521,8 +552,13 @@ def compute_totals(
     handling = charges.handling if active else 0
     discount = min(charges.discount, items_total) if active else 0
     coupon = min(max(coupon_discount, 0), max(0, items_total - discount)) if active else 0
-    taxable = max(0, items_total + pickup + delivery + handling - discount - coupon)
-    gst = round(taxable * charges.gstRate)
+    laundry_taxable = max(0, items_total - discount - coupon)
+    services_taxable = max(0, pickup + delivery + handling)
+    laundry_gst = round(laundry_taxable * float(charges.gstRate or 0.0))
+    svc_gst_rate = float(getattr(charges, "serviceGstRate", 0.18) or 0.18)
+    service_gst = round(services_taxable * svc_gst_rate)
+    gst = laundry_gst + service_gst
+    taxable = laundry_taxable + services_taxable
     return CartTotalsResponse(
         count=count,
         itemsTotal=items_total,

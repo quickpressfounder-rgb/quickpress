@@ -764,7 +764,7 @@ class OrderRepository:
             is_express=is_express_order,
             is_member=is_member,
             customer_state=str(getattr(address, "cityLine", None) or getattr(address, "city", None) or "Uttar Pradesh"),
-            partner_state="Uttar Pradesh",
+            partner_state=str((p_doc or {}).get("state") or "Uttar Pradesh"),
             payment_mode=("wallet" if is_wallet_payment else mode),
             partner_commission_rate=partner_comm_override,
             partner_monthly_orders=partner_monthly_orders_val,
@@ -772,6 +772,8 @@ class OrderRepository:
             is_b2b=bool(getattr(payload, "isB2B", False)),
             plus_quota_remaining=int(membership_perks.get("remaining_orders") or 0),
             include_internal_guard=True,
+            partner_id=partner.id,
+            partner_doc=p_doc,
         )
         mg_snapshot = fin_calc.pop("_marginGuardSnapshot", None)
 
@@ -808,6 +810,14 @@ class OrderRepository:
             "expressPartnerSharePercent": fin_calc.get("expressPartnerSharePercent", 20.0),
             "expressRiderSharePercent": fin_calc.get("expressRiderSharePercent", 80.0),
             "commission": fin_calc.get("commission", 0.0),
+            "commissionRate": fin_calc.get("commissionRate", 0.25),
+            "commissionGst": fin_calc.get("commissionGst", 0.0),
+            "tdsRate": fin_calc.get("tdsRate", 0.001),
+            "tcsRate": fin_calc.get("tcsRate", 0.0),
+            "tdsDeduction": fin_calc.get("tdsDeduction", 0.0),
+            "tcsDeduction": fin_calc.get("tcsDeduction", 0.0),
+            "sacCode": fin_calc.get("sacCode", "9997"),
+            "partnerGstRegistrationType": fin_calc.get("partnerGstRegistrationType", "unregistered"),
             "partnerAmount": fin_calc.get("partnerAmount", 0.0),
             "riderAmount": fin_calc.get("riderAmount", 0.0),
             "gatewayFee": fin_calc.get("gatewayFee", 0.0),

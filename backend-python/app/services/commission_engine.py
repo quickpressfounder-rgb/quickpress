@@ -158,7 +158,8 @@ class CommissionEngine:
             partner_rating=p_rating,
             partner_reviews_count=p_reviews_count,
         )
-        tcs_rate = float(rules.get("gst", {}).get("tcsRate", 0.01))
+        tcs_rate = float(rules.get("gst", {}).get("tcsRate", 0.005))
+        tds_rate = float(rules.get("gst", {}).get("tdsRate", 0.001))
         standard_rate = float(rules.get("commission", {}).get("standardRate", 0.25))
 
         # Calculate historical savings compared to Standard rate
@@ -256,14 +257,27 @@ class CommissionEngine:
         )
         customer_discount = float((order.get("totals") or {}).get("discount") or order.get("discount") or 0.0)
 
-        # 3. Partner Commission & Tax Deductions using live rules
-        platform_gst_rate = float(rules.get("gst", {}).get("platformGstRate", 0.18))
-        tcs_rate = float(rules.get("gst", {}).get("tcsRate", 0.01))
+        # 3. Partner Commission & Option A Tax Deductions using shared calculator
+        from app.services.marketplace_tax_service import resolve_partner_tax_profile
+
+        partner_prof_doc = (
+            await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"partnerId": p_id}]})
+            or await database.find_one("partners", {"$or": [{"_id": p_id}, {"partnerId": p_id}]})
+            or {}
+        )
+        p_tax = resolve_partner_tax_profile(partner_prof_doc)
+        platform_gst_rate = float(rules.get("gst", {}).get("commissionGstRate", rules.get("gst", {}).get("platformGstRate", 0.18)))
+        tds_rate_eff = float(p_tax["tdsRate"])
+        tcs_rate_eff = float(p_tax["tcsRate"])
 
         partner_commission = round(items_subtotal * partner_comm_rate, 2)
         gst_on_platform_commission = round(partner_commission * platform_gst_rate, 2)
-        tcs_deduction = round(items_subtotal * tcs_rate, 2)
-        partner_net_earning = max(0.0, round(items_subtotal - partner_commission - tcs_deduction, 2))
+        tds_deduction = round(items_subtotal * tds_rate_eff, 2)
+        tcs_deduction = round(items_subtotal * tcs_rate_eff, 2)
+        partner_net_earning = max(
+            0.0,
+            round(items_subtotal - partner_commission - gst_on_platform_commission - tds_deduction - tcs_deduction, 2),
+        )
 
         # 4. Captain (Rider) Payout, Rating Tier Bonus & Commission Control
         rider_info = order.get("rider") or {}
@@ -306,8 +320,8 @@ class CommissionEngine:
         rider_commission_deduction = round((rider_base_fare * rider_comm_rate) + rider_fixed_fee, 2)
         rider_net_payout = max(0.0, round(rider_base_fare - rider_commission_deduction + rider_tip + captain_quality_bonus, 2))
 
-        # 5. Customer Fees & Taxes
-        laundry_gst = float((order.get("totals") or {}).get("laundryGst") or round(items_subtotal * 0.05, 2))
+        # 5. Customer Fees & Option A Taxes
+        laundry_gst = float((order.get("totals") or {}).get("laundryGst") or round(items_subtotal * float(p_tax["itemGstRate"]), 2))
         handling_fee = float((order.get("totals") or {}).get("handling") or 15.0)
         service_gst = float((order.get("totals") or {}).get("serviceGst") or round((delivery_fee + handling_fee) * 0.18, 2))
 
@@ -343,7 +357,13 @@ class CommissionEngine:
                 "itemsGrossSubtotal": items_subtotal,
                 "platformCommissionAmount": partner_commission,
                 "gstOnCommission18": gst_on_platform_commission,
+                "tdsDeduction194O": tds_deduction,
+                "tdsRatePct": round(tds_rate_eff * 100, 2),
+                "tcsDeductionSec52": tcs_deduction,
                 "tcsDeduction1Pct": tcs_deduction,
+                "tcsRatePct": round(tcs_rate_eff * 100, 2),
+                "gstRegistrationType": p_tax["gstRegistrationType"],
+                "sacCode": "9997",
                 "netStoreEarning": partner_net_earning,
                 "settlementStatus": "SETTLED" if order.get("status") in ("delivered", "completed") else "PENDING_DELIVERY",
             },

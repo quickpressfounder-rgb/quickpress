@@ -45,7 +45,9 @@ CHART_OF_ACCOUNTS: Dict[int, Dict[str, str]] = {
     2010: {"name": "Partner Wallet Payables", "type": "LIABILITY"},
     2020: {"name": "Rider Wallet Payables", "type": "LIABILITY"},
     2030: {"name": "Customer Wallet Liabilities", "type": "LIABILITY"},
-    2040: {"name": "GST Output Tax Payable (CGST + SGST)", "type": "LIABILITY"},
+    2040: {"name": "GST Output Tax Payable (CGST + SGST + IGST)", "type": "LIABILITY"},
+    2041: {"name": "Income Tax TDS Payable (Sec 194-O)", "type": "LIABILITY"},
+    2042: {"name": "GST TCS Payable (Sec 52)", "type": "LIABILITY"},
     2050: {"name": "Deferred / Unearned Membership Revenue", "type": "LIABILITY"},
 
     # 3000-3999: EQUITY
@@ -157,11 +159,36 @@ class GeneralLedgerRepository:
         total_debit = round(total_debit, 2)
         total_credit = round(total_credit, 2)
 
-        # Floating point tolerance check (exact penny balance)
-        if abs(total_debit - total_credit) > 0.01:
-            raise ValueError(
-                f"Double-entry balance check failed! Total Debits (₹{total_debit:.2f}) != Total Credits (₹{total_credit:.2f})."
+        # Strict Double-Entry Zero-Drift Invariant (exact paisa equality)
+        if round(total_debit, 2) != round(total_credit, 2):
+            mismatch_inr = round(total_debit - total_credit, 2)
+            err_msg = (
+                f"Double-entry balance check failed! Total Debits (₹{total_debit:.2f}) != "
+                f"Total Credits (₹{total_credit:.2f}) [diff ₹{mismatch_inr:.2f}]."
             )
+            try:
+                now_iso = _now_iso()
+                await database.insert_one(
+                    "financial_anomalies",
+                    {
+                        "_id": f"anom-gl-{uuid.uuid4().hex[:10]}",
+                        "type": "LEDGER_DRIFT_MISMATCH",
+                        "severity": "CRITICAL",
+                        "referenceType": reference_type.upper(),
+                        "referenceId": str(reference_id),
+                        "totalDebit": total_debit,
+                        "totalCredit": total_credit,
+                        "diffInr": mismatch_inr,
+                        "status": "OPEN",
+                        "title": "LEDGER_DRIFT_MISMATCH",
+                        "message": err_msg,
+                        "createdAt": now_iso,
+                        "updatedAt": now_iso,
+                    },
+                )
+            except Exception as log_err:
+                logger.warning("Failed to persist LEDGER_DRIFT_MISMATCH anomaly: %s", log_err)
+            raise ValueError(err_msg)
 
         # Atomic insert of all balanced lines
         for doc in normalized_lines:
