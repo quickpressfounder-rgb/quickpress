@@ -7,6 +7,7 @@ import {
   Clock,
   Eye,
   ImagePlus,
+  Info,
   Loader2,
   MapPin,
   Pencil,
@@ -21,7 +22,9 @@ import { toast } from "sonner";
 
 import {
   fetchOperationsConfig,
+  fetchPartnerApprovalRequests,
   updateOperationsConfig,
+  type PartnerApprovalRequest,
 } from "@/api/partner/partner-operations-api";
 import {
   fetchBusinessSettings,
@@ -119,6 +122,8 @@ function ShopManagementContent() {
 
   // Status update lock
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [pendingProfileApproval, setPendingProfileApproval] =
+    useState<PartnerApprovalRequest | null>(null);
 
   // Editable Profile Modal Draft State
   const [profileDraft, setProfileDraft] = useState({
@@ -189,23 +194,30 @@ function ShopManagementContent() {
     });
   }, [area, profile.city, profile.area]);
 
-  // Load real operational toggles & slot capacity from backend
+  // Load real operational toggles, slot capacity & pending profile approval requests
   useEffect(() => {
     let active = true;
-    Promise.allSettled([fetchOperationsConfig(), fetchBusinessSettings()]).then(
-      ([opsRes, settingsRes]) => {
-        if (!active) return;
-        const ops = opsRes.status === "fulfilled" ? opsRes.value : null;
-        const cfg = settingsRes.status === "fulfilled" ? settingsRes.value : null;
-        setOpsDraft({
-          slotCapacity: ops?.slotCapacity ?? 25,
-          rushHour: ops?.rushHour ?? false,
-          autoAccept: ops?.autoAccept ?? cfg?.acceptingNewOrders ?? true,
-          soundAlerts: ops?.soundAlerts ?? true,
-          autoScheduleEnabled: cfg?.autoScheduleEnabled ?? true,
-        });
-      },
-    );
+    Promise.allSettled([
+      fetchOperationsConfig(),
+      fetchBusinessSettings(),
+      fetchPartnerApprovalRequests(),
+    ]).then(([opsRes, settingsRes, approvalsRes]) => {
+      if (!active) return;
+      const ops = opsRes.status === "fulfilled" ? opsRes.value : null;
+      const cfg = settingsRes.status === "fulfilled" ? settingsRes.value : null;
+      const reqs = approvalsRes.status === "fulfilled" ? approvalsRes.value : [];
+      setOpsDraft({
+        slotCapacity: ops?.slotCapacity ?? 25,
+        rushHour: ops?.rushHour ?? false,
+        autoAccept: ops?.autoAccept ?? cfg?.acceptingNewOrders ?? true,
+        soundAlerts: ops?.soundAlerts ?? true,
+        autoScheduleEnabled: cfg?.autoScheduleEnabled ?? true,
+      });
+      const pendingReq = reqs.find(
+        (r) => r.status === "pending" && r.requestType === "profile_update",
+      );
+      setPendingProfileApproval(pendingReq || null);
+    });
     return () => {
       active = false;
     };
@@ -341,19 +353,41 @@ function ShopManagementContent() {
       toast.error(t("Store name needs at least 2 characters", "Store name needs at least 2 characters"));
       return;
     }
+    const nextName = profileDraft.name.trim();
+    const nextPhone = profileDraft.contactNumber.trim();
+    const nextEmail = profileDraft.email.trim();
+    const sensitiveChanged =
+      nextName !== (profile.name || "").trim() ||
+      nextPhone !== (profile.contactNumber || "").trim() ||
+      nextEmail !== (profile.email || "").trim();
+
     setSavingProfile(true);
     try {
       await updateProfile({
-        name: profileDraft.name.trim(),
+        name: nextName,
         category: profileDraft.category,
-        contactNumber: profileDraft.contactNumber.trim(),
-        email: profileDraft.email.trim(),
+        contactNumber: nextPhone,
+        email: nextEmail,
         gstNumber: profileDraft.gstNumber.trim().toUpperCase(),
         address: profileDraft.address.trim(),
         description: profileDraft.description.trim(),
       });
       setEditModalOpen(false);
-      setSuccess(t("Store profile saved", "Store profile saved"));
+      if (sensitiveChanged) {
+        const reqs = await fetchPartnerApprovalRequests().catch(() => []);
+        const pendingReq = reqs.find(
+          (r) => r.status === "pending" && r.requestType === "profile_update",
+        );
+        if (pendingReq) setPendingProfileApproval(pendingReq);
+        toast.info(
+          t(
+            "Store Name, Phone, or Email sent for Admin review; instant details updated.",
+            "Store Name, Phone, or Email sent for Admin review; instant details updated.",
+          ),
+        );
+      } else {
+        setSuccess(t("Store profile saved", "Store profile saved"));
+      }
     } catch (err) {
       toast.error(
         err instanceof Error
@@ -727,10 +761,17 @@ function ShopManagementContent() {
                             {t("Store Info & GSTIN", "Store Info & GSTIN")}
                           </span>
                         </div>
-                        <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#0055FF] shrink-0">
-                          {t("Edit", "Edit")}
-                          <ChevronRight className="size-3.5" />
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {pendingProfileApproval && (
+                            <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              {t("Review Pending", "Review Pending")}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#0055FF]">
+                            {t("Edit", "Edit")}
+                            <ChevronRight className="size-3.5" />
+                          </span>
+                        </div>
                       </button>
 
                       <button
@@ -1396,10 +1437,28 @@ function ShopManagementContent() {
               </button>
             </div>
 
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[11px] font-medium text-amber-950">
+              <Info className="size-3.5 shrink-0 mt-0.5 text-amber-700" />
+              <span>
+                {pendingProfileApproval
+                  ? t(
+                      "Your recent Store Name/Phone/Email update is pending Admin review. Category, GSTIN, Address & Tagline update immediately.",
+                      "Your recent Store Name/Phone/Email update is pending Admin review. Category, GSTIN, Address & Tagline update immediately.",
+                    )
+                  : t(
+                      "Store Name, Phone & Email updates go for Admin review before going live. Category, GSTIN, Address & Tagline update immediately.",
+                      "Store Name, Phone & Email updates go for Admin review before going live. Category, GSTIN, Address & Tagline update immediately.",
+                    )}
+              </span>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-zinc-500 mb-1">
-                  {t("Store Display Name", "Store Display Name")} *
+                <label className="flex items-center justify-between gap-1 text-[11px] font-bold text-zinc-500 mb-1">
+                  <span>{t("Store Display Name", "Store Display Name")} *</span>
+                  <span className="rounded bg-amber-50 px-1.5 py-0.2 text-[9px] font-bold text-amber-700">
+                    {t("Admin Review", "Admin Review")}
+                  </span>
                 </label>
                 <input
                   type="text"
@@ -1426,8 +1485,11 @@ function ShopManagementContent() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-zinc-500 mb-1">
-                  {t("Customer Phone", "Customer Phone")}
+                <label className="flex items-center justify-between gap-1 text-[11px] font-bold text-zinc-500 mb-1">
+                  <span>{t("Customer Phone", "Customer Phone")}</span>
+                  <span className="rounded bg-amber-50 px-1.5 py-0.2 text-[9px] font-bold text-amber-700">
+                    {t("Admin Review", "Admin Review")}
+                  </span>
                 </label>
                 <input
                   type="tel"
@@ -1459,8 +1521,11 @@ function ShopManagementContent() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-zinc-500 mb-1">
-                {t("Contact Email", "Contact Email")}
+              <label className="flex items-center justify-between gap-1 text-[11px] font-bold text-zinc-500 mb-1">
+                <span>{t("Contact Email", "Contact Email")}</span>
+                <span className="rounded bg-amber-50 px-1.5 py-0.2 text-[9px] font-bold text-amber-700">
+                  {t("Admin Review", "Admin Review")}
+                </span>
               </label>
               <input
                 type="email"
