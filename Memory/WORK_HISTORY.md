@@ -1,5 +1,14 @@
 # QuickPress — Engineering Work History
 
+## Session: December 15, 2026 (Comprehensive README — Business Plan & Engineering Architecture)
+
+### Root Documentation Upgrade ([README.md](README.md))
+- Replaced the outdated initial monorepo stub in [README.md](README.md) with a complete, codebase-verified guide covering:
+  - **Business Plan & Marketplace Model:** 4-sided value proposition (Customer, Partner, Captain, B2B Enterprise/Admin), monetization streams, tiered Partner commissions (`18%` Standard / `15%` Silver / `12%` Gold + rating modifiers), `0%` Captain commission guarantee, deterministic settlement formula (`(A + B) - (C + D + E + F)` with GST, Sec 194-O TDS, TCS), `QuickPress Plus` memberships, Loyalty Scratch Cards (`10 pts = ₹1`), and B2B HSN `9987` contracts.
+  - **Engineering Architecture:** Monorepo app matrix with exact active app versions (`Customer v1.0.8`, `Partner v1.0.13`, `Rider v1.0.17`, `Admin v1.0.3`, `Website v1.0.0`), Python 3.12 + FastAPI + Supabase PostgreSQL (`asyncpg` JSONB/GIN) stack, Zomato-style concentric wave dispatch + Smart 2-Ride workflow, Admin Governance & Approval Engine, local dev/build commands, and `build_all_apks.py` / `build_all_ios.py` release pipelines.
+
+---
+
 ## Session: December 15, 2026 (Partner APK v1.0.13 Release)
 
 ### Signed Partner App APK & AAB Release (`v1.0.13`, `versionCode 13`)
