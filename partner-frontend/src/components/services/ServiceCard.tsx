@@ -1,25 +1,23 @@
-import { Clock3, IndianRupee, Pencil, TrendingUp } from "lucide-react";
+import { ChevronRight, Clock3, IndianRupee, Pencil, Tag } from "lucide-react";
 import { toast } from "sonner";
-import { useLanguage } from "../../lib/i18n";
 
 import {
   categoryLabel,
   formatTurnaround,
-  formatUpdated,
-  unitSuffix,
   type ManagedService,
   type ServiceOffer,
 } from "../../data/partner-services-mock";
+import { useLanguage } from "../../lib/i18n";
 import { serviceIcon } from "./service-icons";
 
-/** Pure White Zomato Merchant Service & Rate Card item */
+/** Clean #F6F7F9 + #0055FF Partner Service & Rate Card item (no extra badge clutter). */
 export function ServiceCard({
   service,
   offers = [],
-  index = 0,
   onToggle,
   onToggleEnabled,
   onEdit,
+  onAddOffer,
   onViewDetails,
   onOpenDetails,
 }: {
@@ -29,6 +27,7 @@ export function ServiceCard({
   onToggle?: () => void;
   onToggleEnabled?: (id: string) => void;
   onEdit?: () => void;
+  onAddOffer?: () => void;
   onViewDetails?: () => void;
   onOpenDetails?: (s: ManagedService) => void;
 }) {
@@ -42,8 +41,8 @@ export function ServiceCard({
       toast.error(
         t(
           "Yeh service Admin review ke liye pending hai. Approval ke baad hi live hogi!",
-          "Yeh service Admin review ke liye pending hai. Approval ke baad hi live hogi!"
-        )
+          "Yeh service Admin review ke liye pending hai. Approval ke baad hi live hogi!",
+        ),
       );
       return;
     }
@@ -52,7 +51,11 @@ export function ServiceCard({
         ? t(service.rejectionReason, service.rejectionReason)
         : t("Please edit and resubmit.", "Please edit and resubmit.");
       toast.error(
-        t("Service Admin ne reject kar di: {reason}", { reason }, `Service Admin ne reject kar di: ${reason}`)
+        t(
+          "Service Admin ne reject kar di: {reason}",
+          { reason },
+          `Service Admin ne reject kar di: ${reason}`,
+        ),
       );
       return;
     }
@@ -72,130 +75,120 @@ export function ServiceCard({
   };
 
   return (
-    <article
-      className="card-soft animate-rise group flex flex-col justify-between border border-zinc-200/90 bg-white p-5 shadow-xs transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md rounded-2xl relative select-none"
-      style={{ animationDelay: `${(index % 6) * 50}ms` }}
-    >
+    <article className="flex flex-col justify-between rounded-[20px] border border-zinc-200/90 bg-white p-4 transition-colors hover:border-zinc-300 select-none">
       <div>
-        <div className="flex items-start gap-3.5">
-          <span
-            className={`flex size-12 shrink-0 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-105 border ${isPending
-              ? "bg-amber-50 text-amber-800 border-amber-200"
-              : isRejected
-                ? "bg-rose-50 text-rose-800 border-rose-200"
-                : service.enabled
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200/80 shadow-2xs"
-                  : "bg-zinc-100 text-zinc-500 border-zinc-200"
-              }`}
-          >
-            <Icon className="size-5.5" strokeWidth={2.2} />
-          </span>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="truncate text-base font-black tracking-tight text-zinc-950">
-                  {t(service.name, service.name)}
-                </h3>
-                <p className="mt-0.5 text-[10.5px] font-bold uppercase tracking-wider text-zinc-500">
-                  {t(categoryLabel(service.category), categoryLabel(service.category))}
-                </p>
-              </div>
-
-              {/* Instant In-Stock / Availability Switch (Zomato Style) */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={service.enabled}
-                aria-label={t("Toggle {name}", { name: service.name }, `Toggle ${service.name}`)}
-                onClick={handleToggle}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isPending
-                  ? "bg-amber-300 cursor-not-allowed opacity-80"
-                  : isRejected
-                    ? "bg-rose-300 cursor-not-allowed opacity-80"
-                    : service.enabled
-                      ? "bg-emerald-600 shadow-xs"
-                      : "bg-zinc-300"
-                  }`}
-              >
-                <span
-                  className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${service.enabled && !isPending && !isRejected ? "translate-x-5" : "translate-x-0"
-                    }`}
-                />
-              </button>
-            </div>
-
-            <p className="mt-2 line-clamp-2 text-xs font-medium leading-relaxed text-zinc-600">
-              {t(service.description, service.description)}
-            </p>
-          </div>
-        </div>
-
-        {/* Badges strip */}
-        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-          <StatusPill
-            enabled={service.enabled}
-            pendingApproval={isPending}
-            {...(service.approvalStatus !== undefined ? { approvalStatus: service.approvalStatus } : {})}
-            {...(service.rejectionReason !== undefined ? { rejectionReason: service.rejectionReason } : {})}
-          />
-          <Chip
-            icon={Clock3}
-            label={t(formatTurnaround(service.estimatedHours), formatTurnaround(service.estimatedHours))}
-          />
-          {service.ordersThisMonth > 0 ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-bold tracking-tight text-emerald-800">
-              <TrendingUp className="size-3 text-emerald-600" />
-              {service.ordersThisMonth} {t("orders", "orders")}
-            </span>
-          ) : null}
-          {offers.map((offer) => (
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
             <span
-              key={offer.id}
-              className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-black tracking-tight text-emerald-900"
+              className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
+                isPending
+                  ? "bg-amber-50 text-amber-700"
+                  : isRejected
+                    ? "bg-rose-50 text-rose-700"
+                    : service.enabled
+                      ? "bg-[#F4F7FF] text-[#0055FF]"
+                      : "bg-[#F6F7F9] text-zinc-500"
+              }`}
             >
-              {offer.type === "flat"
-                ? t("₹{value} off", { value: offer.value }, `₹${offer.value} off`)
-                : t("{value}% off", { value: offer.value }, `${offer.value}% off`)}
+              <Icon className="size-4.5" strokeWidth={2.2} />
             </span>
-          ))}
-        </div>
-      </div>
 
-      {/* Price & Action Buttons */}
-      <div className="mt-4 flex items-end justify-between gap-3 border-t border-zinc-100 pt-3.5">
-        <div>
-          <span className="flex items-center gap-0.5 text-xl font-black tracking-tight text-zinc-950">
-            <IndianRupee className="size-4.5 text-zinc-800" strokeWidth={2.4} />
-            {service.price}
-            <span className="text-xs font-bold text-zinc-500 ml-0.5">
-              {t(unitSuffix(service.unit), unitSuffix(service.unit))}
-            </span>
-          </span>
-          <p className="text-[10.5px] font-medium text-zinc-500 mt-0.5">
-            {t("Updated", "Updated")} {t(formatUpdated(service.updatedMinutesAgo), formatUpdated(service.updatedMinutesAgo))} · {t("Min", "Min")} ₹{service.minOrderValue}
-          </p>
-        </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate text-[14px] font-extrabold tracking-tight text-zinc-950">
+                {t(service.name, service.name)}
+              </h3>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500 truncate">
+                <span>{t(categoryLabel(service.category), categoryLabel(service.category))}</span>
+                <span>·</span>
+                <Clock3 className="size-3 shrink-0 text-zinc-400" />
+                <span>{t(formatTurnaround(service.estimatedHours), formatTurnaround(service.estimatedHours))}</span>
+              </p>
+            </div>
+          </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+          {/* Clean iOS Switch */}
           <button
             type="button"
-            onClick={handleView}
-            className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-800 transition-all hover:bg-zinc-50 active:scale-95 cursor-pointer shadow-2xs"
+            role="switch"
+            aria-checked={service.enabled && !isPending && !isRejected}
+            aria-label={t("Toggle {name}", { name: service.name }, `Toggle ${service.name}`)}
+            onClick={handleToggle}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+              isPending
+                ? "bg-amber-300 cursor-not-allowed opacity-80"
+                : isRejected
+                  ? "bg-rose-300 cursor-not-allowed opacity-80"
+                  : service.enabled
+                    ? "bg-[#0055FF]"
+                    : "bg-zinc-300"
+            }`}
           >
-            {t("Details", "Details")}
+            <span
+              className={`inline-block size-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                service.enabled && !isPending && !isRejected ? "translate-x-5.5" : "translate-x-0.5"
+              }`}
+            />
           </button>
+        </div>
+
+        {/* Review status or concise note only when relevant */}
+        {isPending ? (
+          <p className="mt-2.5 text-[11px] font-bold text-amber-700">
+            {t("Pending Admin verification", "Pending Admin verification")}
+          </p>
+        ) : isRejected ? (
+          <p className="mt-2.5 text-[11px] font-bold text-rose-600 line-clamp-2">
+            {t("Rejected:", "Rejected:")}{" "}
+            {service.rejectionReason || t("Update rate and resubmit.", "Update rate and resubmit.")}
+          </p>
+        ) : offers[0] ? (
+          <p className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0055FF]">
+            <Tag className="size-3" />
+            <span>{offers[0].title}</span>
+          </p>
+        ) : service.description ? (
+          <p className="mt-2.5 line-clamp-1 text-[11.5px] font-medium text-zinc-500">
+            {t(service.description, service.description)}
+          </p>
+        ) : null}
+      </div>
+
+      {/* Price & Crisp Actions Row */}
+      <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-zinc-100 pt-3">
+        <div className="flex items-baseline gap-0.5 text-zinc-950 tabular-nums">
+          <IndianRupee className="size-3.5 self-center text-zinc-800" strokeWidth={2.5} />
+          <span className="text-[17px] font-black tracking-tight">{service.price}</span>
+          <span className="text-[11px] font-semibold text-zinc-500 ml-0.5">/{service.unit}</span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
           {onEdit && (
             <button
               type="button"
               onClick={onEdit}
-              aria-label={t("Edit {name}", { name: service.name }, `Edit ${service.name}`)}
-              className="flex items-center gap-1 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-800 transition-all hover:bg-emerald-100 active:scale-95 cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#F4F7FF] hover:bg-[#EBF1FF] px-3 py-1.5 text-[11.5px] font-bold text-[#0055FF] transition-colors cursor-pointer"
             >
-              <Pencil className="size-3 text-emerald-600" />
-              {t("Edit", "Edit")}
+              <Pencil className="size-3" />
+              <span>{t("Edit", "Edit")}</span>
             </button>
           )}
+          {onAddOffer && (
+            <button
+              type="button"
+              onClick={onAddOffer}
+              className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-[#F6F7F9] hover:bg-zinc-200/60 px-2.5 py-1.5 text-[11.5px] font-bold text-zinc-700 transition-colors cursor-pointer"
+            >
+              <span>{t("Offer", "Offer")}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleView}
+            className="inline-flex items-center gap-0.5 rounded-xl px-2 py-1.5 text-[11.5px] font-bold text-zinc-500 hover:text-zinc-950 transition-colors cursor-pointer"
+          >
+            <span>{t("Details", "Details")}</span>
+            <ChevronRight className="size-3.5" />
+          </button>
         </div>
       </div>
     </article>
@@ -216,7 +209,7 @@ export function StatusPill({
   const { t } = useLanguage();
   if (pendingApproval || approvalStatus === "pending") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-black tracking-tight text-amber-800 border border-amber-300">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800 border border-amber-200">
         <span className="size-1.5 rounded-full bg-amber-500" />
         {t("Pending Approval", "Pending Approval")}
       </span>
@@ -226,7 +219,7 @@ export function StatusPill({
     return (
       <span
         title={rejectionReason ? t(rejectionReason, rejectionReason) : undefined}
-        className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10.5px] font-black tracking-tight text-rose-800 border border-rose-300"
+        className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10.5px] font-bold text-rose-800 border border-rose-200"
       >
         <span className="size-1.5 rounded-full bg-rose-500" />
         {t("Rejected", "Rejected")}
@@ -235,30 +228,14 @@ export function StatusPill({
   }
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-black tracking-tight border ${enabled
-        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-        : "border-zinc-200 bg-zinc-100 text-zinc-600"
-        }`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${
+        enabled
+          ? "border-[#DBE4FF] bg-[#F4F7FF] text-[#0055FF]"
+          : "border-zinc-200 bg-zinc-100 text-zinc-600"
+      }`}
     >
-      <span
-        className={`size-1.5 rounded-full ${enabled ? "bg-emerald-600" : "bg-zinc-400"}`}
-      />
+      <span className={`size-1.5 rounded-full ${enabled ? "bg-[#0055FF]" : "bg-zinc-400"}`} />
       {enabled ? t("Live Online", "Live Online") : t("Paused", "Paused")}
-    </span>
-  );
-}
-
-function Chip({
-  icon: Icon,
-  label,
-}: {
-  icon: typeof Clock3;
-  label: string;
-}) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-[10.5px] font-semibold tracking-tight text-zinc-700">
-      <Icon className="size-3 text-zinc-500" />
-      {label}
     </span>
   );
 }

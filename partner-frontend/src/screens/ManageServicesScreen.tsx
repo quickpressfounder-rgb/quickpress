@@ -1,77 +1,37 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  AlertCircle,
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  Edit2,
-  Layers,
-  Menu,
-  Percent,
-  Plus,
-  QrCode,
-  RotateCcw,
-  Search,
-  Shirt,
-  Sparkles,
-  Tag,
-  ToggleLeft,
-  ToggleRight,
-  UtensilsCrossed,
-  WifiOff,
-  X,
-  Zap,
-} from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { Layers, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { fetchPartnerProfile } from "@/api/partner/partner-profile-api";
 import { Toaster } from "@/shared/ui/sonner";
-
-import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { PullToRefresh } from "../components/dashboard/PullToRefresh";
-import { SectionHeading } from "../components/PartnerPrimitives";
+import { PartnerLayout } from "../components/layout/PartnerLayout";
+import { OfferSheet } from "../components/services/OfferSheet";
+import { QuickAddCatalogModal } from "../components/services/QuickAddCatalogModal";
 import { ServiceCard } from "../components/services/ServiceCard";
 import { ServiceDetailsSheet } from "../components/services/ServiceDetailsSheet";
 import { ServiceEmptyState } from "../components/services/ServiceEmptyState";
-import { ServiceGridSkeleton } from "../components/services/ServiceSkeletons";
 import { ServiceSuccessOverlay } from "../components/services/ServiceSuccessOverlay";
-import { ServiceToolbar } from "../components/services/ServiceToolbar";
-import { OfferSheet } from "../components/services/OfferSheet";
-import { QuickAddCatalogModal } from "../components/services/QuickAddCatalogModal";
 import {
-  matchesServiceFilter,
-  matchesServiceQuery,
   sortServices,
   usePartnerServices,
-  type ServiceFilterId,
-  type ServiceSortId,
 } from "../context/PartnerServicesContext";
-import { partnerRoutes } from "../navigation/partner-routes";
-import { fetchPartnerProfile, toggleStoreStatus } from "@/api/partner/partner-profile-api";
 import { usePartnerResource } from "../hooks/use-partner-resource";
-import { usePartnerContext } from "../context/PartnerContext";
 import { useLanguage } from "../lib/i18n";
-
-function getServiceIcon(_name: string, _category?: string) {
-  return "";
-}
+import { partnerRoutes } from "../navigation/partner-routes";
 
 export function ManageServicesScreen() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [mounted, setMounted] = useState(false);
-  const { isOnline, toggleOnline } = usePartnerContext();
   const { data: profile } = usePartnerResource(fetchPartnerProfile);
   const {
     services,
     offers,
     isLoading,
     isOffline,
-    activeCount,
     refresh,
-    toggleOffline,
     toggleService,
     offersFor,
     addOffer,
@@ -79,10 +39,9 @@ export function ManageServicesScreen() {
 
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<ServiceFilterId[]>([]);
-  const [sort, setSort] = useState<ServiceSortId>("popularity");
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [offerSheetOpen, setOfferSheetOpen] = useState(false);
+  const [offerPresetId, setOfferPresetId] = useState<string | undefined>(undefined);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -90,46 +49,50 @@ export function ManageServicesScreen() {
     setMounted(true);
   }, []);
 
-  const handleToggleStore = async () => {
-    try {
-      await toggleOnline();
-      toast.success(isOnline ? t("Store is now OFFLINE", "Store is now OFFLINE") : t("Store is now ONLINE", "Store is now ONLINE"));
-    } catch {
-      toast.error(t("Failed to update store status", "Failed to update store status"));
-    }
-  };
-
   const pendingCount = useMemo(
     () => services.filter((s) => s.pendingApproval || s.approvalStatus === "pending").length,
-    [services]
+    [services],
   );
   const rejectedCount = useMemo(
     () => services.filter((s) => s.approvalStatus === "rejected").length,
-    [services]
+    [services],
   );
   const trueLiveCount = useMemo(
-    () => services.filter((s) => s.enabled && !s.pendingApproval && s.approvalStatus !== "pending" && s.approvalStatus !== "rejected").length,
-    [services]
+    () =>
+      services.filter(
+        (s) =>
+          s.enabled &&
+          !s.pendingApproval &&
+          s.approvalStatus !== "pending" &&
+          s.approvalStatus !== "rejected",
+      ).length,
+    [services],
   );
 
-  const CATEGORY_TABS = useMemo(() => [
-    { id: "all", label: `${t("All", "All")} (${services.length})` },
-    ...(pendingCount > 0 ? [{ id: "pending", label: `${t("Pending", "Pending")} (${pendingCount})` }] : []),
-    { id: "wash", label: t("Wash & Fold", "Wash & Fold") },
-    { id: "iron", label: t("Steam Iron", "Steam Iron") },
-    { id: "dry", label: t("Dry Clean", "Dry Clean") },
-    { id: "shoe", label: t("Shoe Clean", "Shoe Clean") },
-    { id: "offers", label: `${t("Offers", "Offers")} (${offers.length})` },
-    { id: "paused", label: `${t("Paused", "Paused")} (${services.length - trueLiveCount - pendingCount - rejectedCount})` },
-    ...(rejectedCount > 0 ? [{ id: "rejected", label: `${t("Rejected", "Rejected")} (${rejectedCount})` }] : []),
-  ], [services.length, pendingCount, rejectedCount, trueLiveCount, offers.length, t]);
+  const CATEGORY_TABS = useMemo(
+    () => [
+      { id: "all", label: `${t("All", "All")} (${services.length})` },
+      ...(pendingCount > 0 ? [{ id: "pending", label: `${t("Pending", "Pending")} (${pendingCount})` }] : []),
+      { id: "wash", label: t("Wash & Fold", "Wash & Fold") },
+      { id: "iron", label: t("Steam Iron", "Steam Iron") },
+      { id: "dry", label: t("Dry Clean", "Dry Clean") },
+      { id: "shoe", label: t("Shoe Clean", "Shoe Clean") },
+      { id: "offers", label: `${t("Offers", "Offers")} (${offers.length})` },
+      {
+        id: "paused",
+        label: `${t("Paused", "Paused")} (${services.length - trueLiveCount - pendingCount - rejectedCount})`,
+      },
+      ...(rejectedCount > 0 ? [{ id: "rejected", label: `${t("Rejected", "Rejected")} (${rejectedCount})` }] : []),
+    ],
+    [services.length, pendingCount, rejectedCount, trueLiveCount, offers.length, t],
+  );
 
   const visible = useMemo(() => {
     let list = services;
-    if (categoryFilter === "active") {
-      list = list.filter((s) => s.enabled && !s.pendingApproval && s.approvalStatus !== "pending");
-    } else if (categoryFilter === "paused") {
-      list = list.filter((s) => !s.enabled && !s.pendingApproval && s.approvalStatus !== "pending" && s.approvalStatus !== "rejected");
+    if (categoryFilter === "paused") {
+      list = list.filter(
+        (s) => !s.enabled && !s.pendingApproval && s.approvalStatus !== "pending" && s.approvalStatus !== "rejected",
+      );
     } else if (categoryFilter === "pending") {
       list = list.filter((s) => s.pendingApproval || s.approvalStatus === "pending");
     } else if (categoryFilter === "rejected") {
@@ -137,29 +100,44 @@ export function ManageServicesScreen() {
     } else if (categoryFilter === "offers") {
       list = list.filter((s) => offersFor(s.id).length > 0);
     } else if (categoryFilter === "wash") {
-      list = list.filter((s) => s.name.toLowerCase().includes("wash") || s.category?.toLowerCase().includes("wash"));
+      list = list.filter(
+        (s) => s.name.toLowerCase().includes("wash") || s.category?.toLowerCase().includes("wash"),
+      );
     } else if (categoryFilter === "iron") {
-      list = list.filter((s) => s.name.toLowerCase().includes("iron") || s.name.toLowerCase().includes("press") || s.category?.toLowerCase().includes("iron"));
+      list = list.filter(
+        (s) =>
+          s.name.toLowerCase().includes("iron") ||
+          s.name.toLowerCase().includes("press") ||
+          s.category?.toLowerCase().includes("iron"),
+      );
     } else if (categoryFilter === "dry") {
-      list = list.filter((s) => s.name.toLowerCase().includes("dry") || s.category?.toLowerCase().includes("dry"));
+      list = list.filter(
+        (s) => s.name.toLowerCase().includes("dry") || s.category?.toLowerCase().includes("dry"),
+      );
     } else if (categoryFilter === "shoe") {
-      list = list.filter((s) => s.name.toLowerCase().includes("shoe") || s.name.toLowerCase().includes("sneaker"));
+      list = list.filter(
+        (s) => s.name.toLowerCase().includes("shoe") || s.name.toLowerCase().includes("sneaker"),
+      );
     }
 
-    const filtered = list.filter(
-      (service) =>
-        matchesServiceQuery(service, query) &&
-        filters.every((filter) => matchesServiceFilter(service, filter)),
-    );
-    return sortServices(filtered, sort);
-  }, [services, categoryFilter, query, filters, sort, offersFor]);
+    const q = query.trim().toLowerCase();
+    const filtered = q
+      ? list.filter(
+          (service) =>
+            service.name.toLowerCase().includes(q) ||
+            service.category?.toLowerCase().includes(q) ||
+            service.description?.toLowerCase().includes(q),
+        )
+      : list;
+
+    return sortServices(filtered, "popularity");
+  }, [services, categoryFilter, query, offersFor]);
 
   const detailsService = services.find((service) => service.id === detailsId) ?? null;
-  const isSearching = query.trim().length > 0 || filters.length > 0;
+  const isSearching = query.trim().length > 0 || categoryFilter !== "all";
 
   const resetSearch = () => {
     setQuery("");
-    setFilters([]);
     setCategoryFilter("all");
   };
 
@@ -167,379 +145,162 @@ export function ManageServicesScreen() {
     <PartnerLayout
       activeTab="services"
       title={t("Services & Rate Card", "Services & Rate Card")}
-      subtitle={`${trueLiveCount} / ${services.length} ${t("Live Services", "services live in customer catalog")}`}
+      subtitle={`${trueLiveCount} / ${services.length} ${t("live", "live")}`}
       searchQuery={query}
       onSearchChange={setQuery}
     >
-      {/* ========================================================================= */}
-      {/* MOBILE ZOMATO MERCHANT MENU & SERVICES VIEW (< md)                        */}
-      {/* ========================================================================= */}
-      <div className="min-h-screen bg-zinc-50/50 pb-28 text-zinc-900 md:hidden">
-        {/* Sticky Top Header matching Zomato Merchant Detail */}
-        <header className="sticky top-0 z-30 bg-white px-4 pb-3 border-b border-zinc-200/90 shadow-2xs app-header-safe">
-          <div className="flex items-center justify-between">
-            <div className="min-w-0 flex-1">
-              <h1 className="truncate text-base font-black tracking-tight text-zinc-950">
-                {mounted ? (profile?.businessName || profile?.ownerName || "QuickPress Partner") : "QuickPress Partner"}
-              </h1>
-              <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-500 flex items-center gap-1.5">
-                <span>{mounted && profile?.city ? `${profile.city}` : t("Catalog & Rates", "Catalog & Rates")}</span>
-                <span>•</span>
-                <span className="font-bold text-emerald-700">{mounted ? activeCount : services.length} {t("Live Services", "Live Services")}</span>
-              </p>
-            </div>
+      <div className="min-h-full bg-[#F6F7F9] pb-28 md:pb-12 text-zinc-950">
+        {/* Unified Clean Sticky Header */}
+        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md app-header-safe">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="flex h-14 items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="truncate text-[15px] sm:text-base font-extrabold tracking-tight text-zinc-950">
+                  {t("Services & Rate Card", "Services & Rate Card")}
+                </h1>
+                <p className="text-[11px] font-semibold text-zinc-500 tabular-nums truncate">
+                  {mounted ? `${trueLiveCount} of ${services.length} live` : t("Loading...", "Loading...")}
+                  {mounted && profile?.city ? ` · ${profile.city}` : ""}
+                </p>
+              </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <Link
-                to={partnerRoutes.profile}
-                className="flex size-9 items-center justify-center rounded-xl bg-white border border-zinc-200 text-zinc-800 active:scale-95 shadow-2xs cursor-pointer hover:bg-zinc-50"
-                title="Store Settings"
-              >
-                <Menu className="size-4.5" />
-              </Link>
-            </div>
-          </div>
-
-          {/* Quick Action Toolbar: Add Service + Admin Catalog */}
-          <div className="mt-3 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCatalogModalOpen(true)}
-              className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 py-2.5 px-3 text-xs font-bold text-zinc-900 active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <Layers className="size-3.5" />
-              <span>{t("From Catalog", "From Catalog")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate({ to: partnerRoutes.serviceNew })}
-              className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 py-2.5 px-3 text-xs font-bold text-white shadow-xs active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <Plus className="size-3.5" strokeWidth={2.5} />
-              <span>{t("+ Add Service", "+ Add Service")}</span>
-            </button>
-          </div>
-
-          {/* Search Input Bar */}
-          <div className="relative mt-3">
-            <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("Search laundry service, category, or garment...", "Search laundry service, category, or garment...")}
-              className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-10 pr-8 text-xs font-medium text-zinc-800 placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none transition-colors"
-            />
-            {query ? (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 cursor-pointer"
-              >
-                <X className="size-3.5" />
-              </button>
-            ) : null}
-          </div>
-
-          {/* Category Horizontal Filter Carousel */}
-          <div className="no-scrollbar -mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5">
-            {CATEGORY_TABS.map((cat) => {
-              const isActive = categoryFilter === cat.id;
-              return (
+              <div className="flex items-center gap-2 shrink-0">
                 <button
-                  key={cat.id}
                   type="button"
-                  onClick={() => setCategoryFilter(cat.id)}
-                  className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-bold transition-all active:scale-95 cursor-pointer ${
-                    isActive
-                      ? "bg-zinc-950 text-white font-black shadow-2xs"
-                      : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
-                  }`}
+                  onClick={() => setCatalogModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-[#F6F7F9] hover:bg-zinc-200/60 px-3 py-2 text-[11.5px] font-bold text-zinc-900 transition-colors cursor-pointer"
                 >
-                  {cat.label}
+                  <Layers className="size-3.5" />
+                  <span className="hidden xs:inline">{t("Catalog", "Catalog")}</span>
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  onClick={() => navigate({ to: partnerRoutes.serviceNew })}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3.5 py-2 text-[11.5px] font-extrabold text-white transition-colors cursor-pointer"
+                >
+                  <Plus className="size-3.5" strokeWidth={2.5} />
+                  <span>{t("Add Service", "Add Service")}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Search & Pill Filters */}
+            <div className="space-y-2.5 pb-2.5 pt-0.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t(
+                    "Search laundry service, category, or garment...",
+                    "Search laundry service, category, or garment...",
+                  )}
+                  className="h-9.5 w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] pl-9 pr-8 text-xs font-medium text-zinc-950 placeholder:text-zinc-400 focus:border-[#0055FF] focus:bg-white focus:outline-none"
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                ) : null}
+              </div>
+
+              <nav className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {CATEGORY_TABS.map((cat) => {
+                  const isActive = categoryFilter === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat.id)}
+                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11.5px] font-bold transition-all cursor-pointer tabular-nums ${
+                        isActive
+                          ? "bg-[#0055FF] text-white shadow-[0_3px_10px_-2px_rgba(0,85,255,0.35)]"
+                          : "bg-[#F6F7F9] text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/60"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
           </div>
         </header>
 
-        {/* Mobile Services Card List (Exact Zomato Menu Aesthetic) */}
-        <div className="space-y-3 p-4">
-          {!mounted || isLoading ? (
-            <div className="space-y-3">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-32 animate-pulse rounded-2xl bg-white border border-zinc-200 p-4" />
-              ))}
-            </div>
-          ) : visible.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-zinc-200 bg-white p-8 text-center shadow-2xs">
-              <Layers className="mx-auto size-10 text-zinc-300" />
-              <h3 className="mt-3 text-sm font-black text-zinc-900">
-                {isSearching ? t("No matching services", "No matching services") : t("No services in this category", "No services in this category")}
-              </h3>
-              <p className="mt-1 text-xs text-zinc-500">
-                {isSearching ? t("Try adjusting your search query.", "Try adjusting your search query.") : t("Add your first laundry service rate.", "Add your first laundry service rate.")}
-              </p>
-              <button
-                type="button"
-                onClick={isSearching ? resetSearch : () => navigate({ to: partnerRoutes.serviceNew })}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-4 py-2 text-xs font-black text-white active:scale-95 cursor-pointer shadow-2xs"
-              >
-                {isSearching ? t("Reset filters", "Reset filters") : t("+ Add Service", "+ Add Service")}
-              </button>
-            </div>
-          ) : (
-            visible.map((svc) => {
-              const svcOffers = offersFor(svc.id);
-              return (
-                <div
-                  key={svc.id}
-                  className="rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-2xs hover:shadow-xs transition-all"
-                >
-                  {/* Top Row: Quality Indicator, Title & Live Toggle */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        {/* Iconic Veg / Quality Laundry Dot Indicator */}
-                        <span className="flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-emerald-600 bg-white p-0.5">
-                          <span className="size-2 rounded-full bg-emerald-600" />
-                        </span>
-
-                        <h3 className="truncate text-sm font-black text-zinc-950 tracking-tight">
-                          {svc.name}
-                        </h3>
-
-                        {(svc.pendingApproval || svc.approvalStatus === "pending") && (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-black text-amber-800 shrink-0 border border-amber-300">
-                            ⏳ Under Review
-                          </span>
-                        )}
-                        {svc.approvalStatus === "rejected" && (
-                          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[9px] font-black text-rose-800 shrink-0 border border-rose-300" title={svc.rejectionReason}>
-                            Rejected
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Pricing & Turnaround Pill */}
-                      <div className="mt-2 flex items-center gap-2 flex-wrap">
-                        <span className="text-base font-black text-zinc-950 tracking-tight">
-                          ₹{svc.price} <span className="text-xs font-semibold text-zinc-500">/{svc.unit}</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-600 border border-zinc-200/60">
-                          <Clock className="size-3 text-zinc-500" />
-                          <span>{svc.estimatedHours ? `${svc.estimatedHours}h SLA` : "24h SLA"}</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200/70">
-                          <Zap className="size-3 text-amber-600" />
-                          <span>Express: ₹{Math.round(svc.price * 1.5)} /{svc.unit} (12h)</span>
-                        </span>
-                      </div>
-
-                      {/* Rejection / Note / Description */}
-                      {svc.rejectionReason && svc.approvalStatus === "rejected" ? (
-                        <p className="mt-1 line-clamp-2 text-[11px] font-semibold text-rose-600 bg-rose-50 rounded-lg px-2 py-1 border border-rose-200">
-                          Reason: {svc.rejectionReason}
-                        </p>
-                      ) : svc.description ? (
-                        <p className="mt-1 line-clamp-1 text-xs text-zinc-500 font-medium">
-                          {svc.description}
-                        </p>
-                      ) : null}
-
-                      {/* Active Offer Pill */}
-                      {svcOffers[0] && (
-                        <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-black text-indigo-700 border border-indigo-200">
-                          <Percent className="size-3 text-indigo-600" />
-                          <span>{svcOffers[0].title}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Right: Instant In-Stock / Live Switch */}
-                    <div className="shrink-0 flex flex-col items-end gap-2">
-                      <button
-                        type="button"
-                        disabled={Boolean(svc.pendingApproval || svc.approvalStatus === "pending" || svc.approvalStatus === "rejected")}
-                        onClick={() => {
-                          if (svc.pendingApproval || svc.approvalStatus === "pending") {
-                            toast.error("Yeh service Admin verification ke liye pending hai. Approval ke baad hi live hogi!");
-                            return;
-                          }
-                          if (svc.approvalStatus === "rejected") {
-                            toast.error(`Service Admin ne reject kar di: ${svc.rejectionReason || "Please edit and resubmit."}`);
-                            return;
-                          }
-                          const wasEnabled = svc.enabled;
-                          void toggleService(svc.id)
-                            .then(() => {
-                              toast.success(`${svc.name} ${wasEnabled ? "paused" : "is now LIVE"}`);
-                            })
-                            .catch((err) => toast.error(err?.message || "Failed to update status"));
-                        }}
-                        className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black shadow-2xs transition-all active:scale-95 cursor-pointer ${
-                          svc.pendingApproval || svc.approvalStatus === "pending"
-                            ? "bg-amber-100 text-amber-900 border border-amber-300 cursor-not-allowed opacity-90"
-                            : svc.approvalStatus === "rejected"
-                            ? "bg-rose-100 text-rose-800 border border-rose-300 cursor-not-allowed opacity-90"
-                            : svc.enabled
-                            ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                            : "bg-zinc-200 text-zinc-700 hover:bg-zinc-300"
-                        }`}
-                      >
-                        <span
-                          className={`size-2 rounded-full ${
-                            svc.enabled ? "bg-white" : "bg-zinc-400"
-                          }`}
-                        />
-                        <span>{svc.enabled ? "LIVE" : "PAUSED"}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Card Bottom Row: Action Buttons */}
-                  <div className="mt-3 pt-3 border-t border-zinc-100 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate({
-                            to: partnerRoutes.serviceEdit,
-                            params: { serviceId: svc.id },
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
-                      >
-                        <Edit2 className="size-3 text-zinc-600" />
-                        <span>Edit Rate</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setOfferSheetOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold text-zinc-700 hover:bg-zinc-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
-                      >
-                        <Tag className="size-3 text-emerald-600" />
-                        <span>Discount</span>
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setDetailsId(svc.id)}
-                      className="text-xs font-bold text-zinc-500 hover:text-zinc-900 px-2 py-1 cursor-pointer"
-                    >
-                      Details ›
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      {/* ========================================================================= */}
-      {/* DESKTOP MENU & SERVICES VIEW (>= md)                                      */}
-      {/* ========================================================================= */}
-      <div className="hidden mx-auto w-full max-w-7xl px-4 py-4 md:block md:px-8 md:py-6 select-none">
-        <PullToRefresh onRefresh={refresh}>
-          {/* Zomato-style Sticky Category Tabs Bar (Desktop) */}
-          <div className="md:sticky md:top-14 md:z-20 bg-white/95 backdrop-blur-md flex items-center gap-2 overflow-x-auto py-3 border-b border-zinc-200/80">
-            {CATEGORY_TABS.map((tab) => {
-              const isActive = categoryFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setCategoryFilter(tab.id)}
-                  className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-all active:scale-95 cursor-pointer shrink-0 ${
-                    isActive
-                      ? "border-2 border-zinc-950 bg-zinc-950 text-white font-black shadow-xs"
-                      : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
-            <div className="relative w-72 lg:w-96">
-              <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search service name, category, or garment..."
-                className="h-11 w-full rounded-2xl border border-zinc-200 bg-zinc-50/70 pl-10 pr-4 text-xs font-medium text-zinc-900 transition-all placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none shadow-2xs"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
-                >
-                  <X className="size-4" />
-                </button>
-              ) : null}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCatalogModalOpen(true)}
-                className="flex items-center gap-2 rounded-2xl border border-zinc-200 bg-white hover:bg-zinc-50 px-4 py-2.5 text-xs font-bold tracking-tight text-zinc-900 transition-all active:scale-95 cursor-pointer"
-              >
-                <Layers className="size-4" />
-                <span>{t("From Admin Catalog", "From Admin Catalog")}</span>
-              </button>
-              <Link
-                to={partnerRoutes.serviceNew}
-                className="flex items-center gap-2 rounded-2xl bg-zinc-950 hover:bg-zinc-800 px-4.5 py-2.5 text-xs font-black tracking-tight text-white shadow-md transition-all active:scale-95 cursor-pointer"
-              >
-                <Plus className="size-4" />
-                <span>{t("+ Add Service", "+ Add Service")}</span>
-              </Link>
-            </div>
-          </div>
-
-          <div className="mt-6 pb-12">
+        {/* Unified Responsive Grid */}
+        <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
+          <PullToRefresh onRefresh={refresh}>
             {!mounted || isLoading ? (
-              <ServiceGridSkeleton />
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {[1, 2, 3, 4, 5, 6].map((i) => (
+                  <div
+                    key={i}
+                    className="h-36 animate-pulse rounded-[20px] border border-zinc-200/80 bg-white p-4"
+                  />
+                ))}
+              </div>
             ) : isOffline ? (
               <ServiceEmptyState variant="offline" onAction={() => void refresh()} />
             ) : visible.length === 0 ? (
               <ServiceEmptyState
                 variant={isSearching ? "no-results" : "no-services"}
-                onAction={isSearching ? resetSearch : () => navigate({ to: partnerRoutes.serviceNew })}
+                onAction={
+                  isSearching ? resetSearch : () => navigate({ to: partnerRoutes.serviceNew })
+                }
               />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {visible.map((service, index) => (
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {visible.map((svc, idx) => (
                   <ServiceCard
-                    key={service.id}
-                    service={service}
-                    offers={offersFor(service.id)}
-                    index={index}
-                    onToggleEnabled={toggleService}
+                    key={svc.id}
+                    service={svc}
+                    offers={offersFor(svc.id)}
+                    index={idx}
+                    onToggle={() => {
+                      const wasEnabled = svc.enabled;
+                      void toggleService(svc.id)
+                        .then(() => {
+                          toast.success(`${svc.name} ${wasEnabled ? "paused" : "is now live"}`);
+                        })
+                        .catch((err) => toast.error(err?.message || "Failed to update status"));
+                    }}
+                    onEdit={() =>
+                      navigate({
+                        to: partnerRoutes.serviceEdit,
+                        params: { serviceId: svc.id },
+                      })
+                    }
+                    onAddOffer={() => {
+                      setOfferPresetId(svc.id);
+                      setOfferSheetOpen(true);
+                    }}
                     onOpenDetails={(s) => setDetailsId(s.id)}
                   />
                 ))}
               </div>
             )}
-          </div>
-        </PullToRefresh>
+          </PullToRefresh>
+        </div>
       </div>
 
       {offerSheetOpen ? (
         <OfferSheet
           services={services}
-          onClose={() => setOfferSheetOpen(false)}
+          {...(offerPresetId ? { presetServiceId: offerPresetId } : {})}
+          onClose={() => {
+            setOfferSheetOpen(false);
+            setOfferPresetId(undefined);
+          }}
           onCreate={(offer) => {
             addOffer(offer);
             setOfferSheetOpen(false);
+            setOfferPresetId(undefined);
             setSuccess(`Offer "${offer.title}" added to service`);
           }}
         />
@@ -562,11 +323,7 @@ export function ManageServicesScreen() {
         }}
       />
 
-      <QuickAddCatalogModal
-        open={catalogModalOpen}
-        onClose={() => setCatalogModalOpen(false)}
-      />
-
+      <QuickAddCatalogModal open={catalogModalOpen} onClose={() => setCatalogModalOpen(false)} />
       <ServiceSuccessOverlay message={success} onDone={() => setSuccess(null)} />
       <Toaster />
     </PartnerLayout>

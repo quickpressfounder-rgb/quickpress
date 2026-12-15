@@ -1,17 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Check, Clock, Layers, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, Check, Clock, Layers, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { Toaster } from "@/shared/ui/sonner";
 import { fetchCategoryWiseMasterCatalog } from "@/api/partner/partner-services-api";
-import {
-  findMatchingPartnerService,
-  toCatalogTemplate,
-  type CatalogTemplate,
-} from "../lib/catalog-helpers";
-
-import { PartnerTopBar } from "../components/PartnerTopBar";
+import { Toaster } from "@/shared/ui/sonner";
 import {
   ServiceForm,
   emptyServiceForm,
@@ -21,8 +14,13 @@ import {
 } from "../components/services/ServiceForm";
 import { ServiceSuccessOverlay } from "../components/services/ServiceSuccessOverlay";
 import { usePartnerServices } from "../context/PartnerServicesContext";
-import { partnerRoutes } from "../navigation/partner-routes";
+import {
+  findMatchingPartnerService,
+  toCatalogTemplate,
+  type CatalogTemplate,
+} from "../lib/catalog-helpers";
 import { useLanguage } from "../lib/i18n";
+import { partnerRoutes } from "../navigation/partner-routes";
 
 export function AddServiceScreen() {
   const navigate = useNavigate();
@@ -194,8 +192,8 @@ export function AddServiceScreen() {
       } as any);
       setSuccess(
         t(
-          "✓ Service submitted for Admin approval! Admin verification ke baad live hogi.",
-          "✓ Service submitted for Admin approval!",
+          "Service submitted for Admin approval! Admin verification ke baad live hogi.",
+          "Service submitted for Admin approval!",
         ),
       );
     } catch (err) {
@@ -206,63 +204,79 @@ export function AddServiceScreen() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-background">
-      <div className="relative mx-auto w-full max-w-md md:max-w-3xl">
-        <PartnerTopBar
-          title={t("Add Service", "Add Service")}
-          subtitle={t("Pick from Admin Catalog or create custom rate", "Pick from Admin Catalog or create custom rate")}
-          onBack={() => navigate({ to: partnerRoutes.services })}
-        />
-
-        <div className="px-4 sm:px-5 pb-32 pt-4 space-y-4">
-          {/* Admin Approval Notice */}
-          <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950">
-            <strong>{t("Admin Approval Required:", "Admin Approval Required:")}</strong>{" "}
-            {t(
-              "All added services stay in Pending Review until QuickPress Admin approves them to go live.",
-              "All added services stay in Pending Review until QuickPress Admin approves them to go live.",
-            )}
+    <main className="min-h-screen bg-[#F6F7F9] text-zinc-950">
+      {/* Clean Sticky Header */}
+      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md app-header-safe">
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => navigate({ to: partnerRoutes.services })}
+            aria-label="Back"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-zinc-900 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
+          >
+            <ArrowLeft className="size-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="truncate text-[15px] font-extrabold tracking-tight text-zinc-950">
+              {t("Add Service", "Add Service")}
+            </h1>
+            <p className="truncate text-[11px] font-semibold text-zinc-500">
+              {t("Pick from Admin catalog or set custom rate", "Pick from Admin catalog or set custom rate")}
+            </p>
           </div>
+        </div>
+      </header>
 
-          {/* Mode Tabs: Admin Catalog vs Custom Service */}
-          <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-200 bg-zinc-100 p-1">
-            <button
-              type="button"
-              onClick={() => setModeTab("catalog")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer ${
-                modeTab === "catalog"
-                  ? "bg-white text-zinc-950 shadow-2xs"
-                  : "text-zinc-600 hover:text-zinc-950"
-              }`}
-            >
-              <Layers className="size-3.5" />
-              <span>{t("Admin Catalog", "Admin Catalog")} ({catalogItems.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setModeTab("custom")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer ${
-                modeTab === "custom"
-                  ? "bg-white text-zinc-950 shadow-2xs"
-                  : "text-zinc-600 hover:text-zinc-950"
-              }`}
-            >
-              <Plus className="size-3.5" />
-              <span>{t("Custom Service", "Custom Service")}</span>
-            </button>
-          </div>
+      <div className="mx-auto w-full max-w-3xl px-4 pb-28 pt-4 sm:px-6 space-y-3.5">
+        {/* Mode Switcher */}
+        <div className="grid grid-cols-2 gap-1 rounded-[14px] border border-zinc-200 bg-white p-1">
+          <button
+            type="button"
+            onClick={() => setModeTab("catalog")}
+            className={`flex items-center justify-center gap-1.5 rounded-[10px] py-2 text-xs font-bold transition-colors cursor-pointer ${
+              modeTab === "catalog" ? "bg-[#0055FF] text-white" : "text-zinc-600 hover:text-zinc-950"
+            }`}
+          >
+            <Layers className="size-3.5" />
+            <span>
+              {t("Admin Catalog", "Admin Catalog")} ({catalogItems.length})
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setModeTab("custom")}
+            className={`flex items-center justify-center gap-1.5 rounded-[10px] py-2 text-xs font-bold transition-colors cursor-pointer ${
+              modeTab === "custom" ? "bg-[#0055FF] text-white" : "text-zinc-600 hover:text-zinc-950"
+            }`}
+          >
+            <Plus className="size-3.5" />
+            <span>{t("Custom Service", "Custom Service")}</span>
+          </button>
+        </div>
 
-          {modeTab === "catalog" ? (
-            <div className="space-y-3">
-              {/* Catalog Search Bar */}
+        {/* Review Note */}
+        <p className="px-1 text-[11.5px] font-medium text-zinc-500">
+          {t(
+            "Added services stay in Admin review before going live on your customer storefront.",
+            "Added services stay in Admin review before going live on your customer storefront.",
+          )}
+        </p>
+
+        {modeTab === "catalog" ? (
+          <div className="space-y-3">
+            {/* Search & Category Pills Card */}
+            <div className="rounded-[20px] border border-zinc-200/90 bg-white p-3 space-y-2.5">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
                 <input
                   type="text"
                   value={catalogSearch}
                   onChange={(e) => setCatalogSearch(e.target.value)}
-                  placeholder={t("Search Admin catalog (e.g. Shirt, Blazer, Dry Clean)...", "Search Admin catalog...")}
-                  className="h-10 w-full rounded-xl border border-zinc-200 bg-white pl-10 pr-8 text-xs font-medium text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+                  placeholder={t(
+                    "Search Admin catalog (Shirt, Blazer, Dry Clean)...",
+                    "Search Admin catalog (Shirt, Blazer, Dry Clean)...",
+                  )}
+                  className="h-9.5 w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] pl-9 pr-8 text-xs font-medium text-zinc-950 placeholder:text-zinc-400 focus:border-[#0055FF] focus:bg-white focus:outline-none"
                 />
                 {catalogSearch ? (
                   <button
@@ -276,9 +290,8 @@ export function AddServiceScreen() {
                 ) : null}
               </div>
 
-              {/* Admin Category Filter Pills */}
               {categoryTabs.length > 1 ? (
-                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
+                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
                   {categoryTabs.map((cat) => {
                     const active = selectedCategory === cat.id;
                     return (
@@ -286,10 +299,10 @@ export function AddServiceScreen() {
                         key={cat.id}
                         type="button"
                         onClick={() => setSelectedCategory(cat.id)}
-                        className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`shrink-0 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition-colors cursor-pointer tabular-nums ${
                           active
-                            ? "bg-zinc-950 text-white"
-                            : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
+                            ? "bg-[#0055FF] text-white shadow-[0_3px_10px_-2px_rgba(0,85,255,0.35)]"
+                            : "bg-[#F6F7F9] text-zinc-600 hover:text-zinc-950"
                         }`}
                       >
                         {cat.label} ({cat.count})
@@ -298,161 +311,166 @@ export function AddServiceScreen() {
                   })}
                 </div>
               ) : null}
+            </div>
 
-              {/* Catalog Items List */}
-              {loadingCatalog ? (
-                <div className="space-y-2.5">
-                  {[1, 2, 3, 4].map((idx) => (
-                    <div key={idx} className="h-24 rounded-2xl border border-zinc-200 bg-white animate-pulse" />
-                  ))}
-                </div>
-              ) : filteredCatalog.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-zinc-200 bg-white p-8 text-center space-y-3">
-                  <p className="text-xs font-semibold text-zinc-600">
-                    {t("No matching services found in Admin Master Catalog.", "No matching services found in Admin Master Catalog.")}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setModeTab("custom")}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-4 py-2 text-xs font-bold text-white cursor-pointer"
-                  >
-                    <Plus className="size-3.5" />
-                    {t("Create Custom Service", "Create Custom Service")}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {filteredCatalog.map((tpl) => {
-                    const existingMatch = findMatchingPartnerService(tpl, services);
-                    const isPending = Boolean(
-                      existingMatch && (existingMatch.pendingApproval || existingMatch.approvalStatus === "pending"),
-                    );
-                    const isRejected = existingMatch?.approvalStatus === "rejected";
-                    const isSubmitting = submittingCatalogId === tpl.id;
-                    const priceDraft =
-                      rateInputs[tpl.id] ?? (tpl.price > 0 ? String(Math.round(tpl.price)) : "");
+            {/* Catalog Items */}
+            {loadingCatalog ? (
+              <div className="space-y-2.5">
+                {[1, 2, 3, 4].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-24 animate-pulse rounded-[20px] border border-zinc-200/80 bg-white"
+                  />
+                ))}
+              </div>
+            ) : filteredCatalog.length === 0 ? (
+              <div className="rounded-[20px] border border-zinc-200/90 bg-white p-8 text-center space-y-3">
+                <p className="text-xs font-semibold text-zinc-600">
+                  {t("No matching services found in Admin catalog.", "No matching services found in Admin catalog.")}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setModeTab("custom")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0055FF] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                >
+                  <Plus className="size-3.5" />
+                  {t("Create Custom Service", "Create Custom Service")}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredCatalog.map((tpl) => {
+                  const existingMatch = findMatchingPartnerService(tpl, services);
+                  const isPending = Boolean(
+                    existingMatch &&
+                      (existingMatch.pendingApproval || existingMatch.approvalStatus === "pending"),
+                  );
+                  const isRejected = existingMatch?.approvalStatus === "rejected";
+                  const isSubmitting = submittingCatalogId === tpl.id;
+                  const priceDraft =
+                    rateInputs[tpl.id] ?? (tpl.price > 0 ? String(Math.round(tpl.price)) : "");
 
-                    return (
-                      <div
-                        key={tpl.id}
-                        className="rounded-2xl border border-zinc-200 bg-white p-3.5 space-y-3"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-sm font-bold text-zinc-950 truncate">
-                                {t(tpl.name, tpl.name)}
-                              </h3>
-                              <span className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-semibold text-zinc-600">
-                                {t(tpl.categoryName, tpl.categoryName)}
-                              </span>
-                            </div>
+                  return (
+                    <div
+                      key={tpl.id}
+                      className="rounded-[20px] border border-zinc-200/90 bg-white p-4 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-[14px] font-extrabold text-zinc-950 truncate">
+                            {t(tpl.name, tpl.name)}
+                          </h3>
+                          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500">
+                            <span>{t(tpl.categoryName, tpl.categoryName)}</span>
+                            <span>·</span>
+                            <Clock className="size-3 text-zinc-400" />
+                            <span>
+                              {tpl.estimatedHours}h · /{t(tpl.unit, tpl.unit)}
+                            </span>
+                          </p>
+                          {tpl.description && (
                             <p className="mt-1 line-clamp-1 text-xs text-zinc-500">
                               {t(tpl.description, tpl.description)}
                             </p>
-                            <div className="mt-1.5 flex items-center gap-2 text-[11px] font-medium text-zinc-500">
-                              <span className="inline-flex items-center gap-1">
-                                <Clock className="size-3 text-zinc-400" />
-                                {tpl.estimatedHours}h · /{t(tpl.unit, tpl.unit)}
-                              </span>
-                            </div>
-                          </div>
-
-                          {existingMatch ? (
-                            <span
-                              className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-bold ${
-                                isPending
-                                  ? "border-amber-300 bg-amber-50 text-amber-800"
-                                  : isRejected
-                                    ? "border-rose-300 bg-rose-50 text-rose-700"
-                                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              }`}
-                            >
-                              {isPending ? (
-                                t("Pending Approval", "Pending Approval")
-                              ) : isRejected ? (
-                                t("Rejected", "Rejected")
-                              ) : (
-                                <>
-                                  <Check className="size-3" />
-                                  {t("Live", "Live")}
-                                </>
-                              )}
-                            </span>
-                          ) : null}
+                          )}
                         </div>
 
-                        {!existingMatch ? (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100">
-                            <div className="flex items-center gap-2">
-                              <label className="flex items-center gap-1 rounded-xl border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-xs font-bold text-zinc-900 focus-within:border-zinc-900 focus-within:bg-white">
-                                <span className="text-zinc-500">₹</span>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  placeholder={t("Your rate", "Your rate")}
-                                  value={priceDraft}
-                                  onChange={(e) =>
-                                    setRateInputs((prev) => ({ ...prev, [tpl.id]: e.target.value }))
-                                  }
-                                  aria-label={`Store rate for ${tpl.name}`}
-                                  className="w-20 bg-transparent text-xs font-bold text-zinc-950 outline-none tabular-nums"
-                                />
-                                <span className="text-[11px] font-medium text-zinc-500">
-                                  /{tpl.unit}
-                                </span>
-                              </label>
+                        {existingMatch ? (
+                          <span
+                            className={`shrink-0 inline-flex items-center gap-1 text-[11px] font-bold ${
+                              isPending
+                                ? "text-amber-700"
+                                : isRejected
+                                  ? "text-rose-600"
+                                  : "text-emerald-600"
+                            }`}
+                          >
+                            {!isPending && !isRejected && <Check className="size-3.5" />}
+                            {isPending
+                              ? t("Pending Review", "Pending Review")
+                              : isRejected
+                                ? t("Rejected", "Rejected")
+                                : t("Added", "Added")}
+                          </span>
+                        ) : null}
+                      </div>
 
-                              <button
-                                type="button"
-                                onClick={() => handleCustomizeCatalogItem(tpl)}
-                                className="rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
-                              >
-                                {t("Edit details", "Edit details")}
-                              </button>
-                            </div>
+                      {!existingMatch ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-zinc-100">
+                          <div className="flex items-center gap-2">
+                            <label className="flex items-center gap-1 rounded-xl border border-zinc-200 bg-[#F6F7F9] px-2.5 py-1.5 text-xs font-bold text-zinc-950 focus-within:border-[#0055FF] focus-within:bg-white">
+                              <span className="text-zinc-500">₹</span>
+                              <input
+                                type="number"
+                                min={1}
+                                placeholder={t("Rate", "Rate")}
+                                value={priceDraft}
+                                onChange={(e) =>
+                                  setRateInputs((prev) => ({ ...prev, [tpl.id]: e.target.value }))
+                                }
+                                aria-label={`Store rate for ${tpl.name}`}
+                                className="w-16 bg-transparent text-xs font-extrabold text-zinc-950 outline-none tabular-nums"
+                              />
+                              <span className="text-[11px] font-semibold text-zinc-500">
+                                /{tpl.unit}
+                              </span>
+                            </label>
 
                             <button
                               type="button"
-                              disabled={isSubmitting}
-                              onClick={() => void handleSubmitCatalogItem(tpl)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 px-3.5 py-2 text-xs font-bold text-white transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
+                              onClick={() => handleCustomizeCatalogItem(tpl)}
+                              className="rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
                             >
-                              <Plus className="size-3.5" />
-                              <span>
-                                {isSubmitting ? t("Submitting...", "Submitting...") : t("Add for Approval", "Add for Approval")}
-                              </span>
+                              {t("Customize", "Customize")}
                             </button>
                           </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          ) : (
-            <ServiceForm mode="create" values={values} errors={errors} onChange={change} />
-          )}
-        </div>
 
-        {/* Sticky Bottom CTA */}
-        <div className="glass-panel fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-md px-5 pb-5 pt-3 md:max-w-3xl">
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => void handleSubmitCatalogItem(tpl)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-[#0055FF] hover:bg-[#0044CC] px-3.5 py-1.5 text-xs font-bold text-white transition-colors active:scale-95 disabled:opacity-50 cursor-pointer"
+                          >
+                            <Plus className="size-3.5" />
+                            <span>
+                              {isSubmitting ? t("Adding...", "Adding...") : t("Add Service", "Add Service")}
+                            </span>
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 sm:p-5">
+            <ServiceForm mode="create" values={values} errors={errors} onChange={change} />
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Sticky Action */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/80 bg-white/95 backdrop-blur-md px-4 py-3">
+        <div className="mx-auto max-w-3xl">
           {modeTab === "custom" ? (
             <button
               type="button"
               onClick={() => void submitCustom()}
               disabled={isSaving}
-              className="ripple flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-sm font-black tracking-tight text-primary-foreground transition-all duration-300 active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+              className="flex w-full items-center justify-center gap-2 rounded-[13px] bg-[#0055FF] hover:bg-[#0044CC] py-3 text-xs font-extrabold text-white transition-colors active:scale-[0.98] disabled:opacity-60 cursor-pointer"
             >
               <Plus className="size-4" />
-              {isSaving ? t("Submitting...", "Submitting...") : t("Submit for Admin Approval", "Submit for Admin Approval")}
+              {isSaving
+                ? t("Submitting...", "Submitting...")
+                : t("Submit for Admin Approval", "Submit for Admin Approval")}
             </button>
           ) : (
             <button
               type="button"
               onClick={() => navigate({ to: partnerRoutes.services })}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-zinc-200 bg-white px-4 py-3 text-xs font-bold text-zinc-900 hover:bg-zinc-50 transition-colors cursor-pointer"
+              className="flex w-full items-center justify-center gap-2 rounded-[13px] border border-zinc-200 bg-[#F6F7F9] hover:bg-zinc-200/60 py-2.5 text-xs font-bold text-zinc-900 transition-colors cursor-pointer"
             >
               {t("Done · Back to Services", "Done · Back to Services")}
             </button>

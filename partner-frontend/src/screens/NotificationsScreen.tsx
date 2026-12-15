@@ -1,28 +1,17 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
-  BellRing,
+  BellOff,
   CheckCheck,
-  CheckCircle2,
-  Clock,
-  Filter,
+  ChevronRight,
   Gift,
   PackageCheck,
-  Sparkles,
-  Trash2,
   TriangleAlert,
   Wallet,
-  ChevronRight,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { Toaster } from "@/shared/ui/sonner";
-import { PartnerLayout } from "../components/layout/PartnerLayout";
-import { PartnerListSkeleton } from "../components/PartnerSkeletons";
-import { usePartnerResource } from "../hooks/use-partner-resource";
-import { useLanguage } from "../lib/i18n";
-import { partnerRoutes } from "../navigation/partner-routes";
 import {
   fetchPartnerNotifications,
   isStoreStatusNotification,
@@ -30,13 +19,20 @@ import {
   markSingleNotificationRead,
   toPartnerNotification,
 } from "@/api/partner/partner-profile-api";
-import { subscribePartnerNotifications } from "../lib/partner-socket";
 import type { PartnerNotification } from "@/shared/types/partner";
+import { Toaster } from "@/shared/ui/sonner";
+import { PullToRefresh } from "../components/dashboard/PullToRefresh";
+import { PartnerLayout } from "../components/layout/PartnerLayout";
+import { PartnerListSkeleton } from "../components/PartnerSkeletons";
+import { usePartnerResource } from "../hooks/use-partner-resource";
+import { useLanguage } from "../lib/i18n";
+import { subscribePartnerNotifications } from "../lib/partner-socket";
+import { partnerRoutes } from "../navigation/partner-routes";
 
 function formatNotificationTime(
   rawTime: string | undefined,
   t: (key: string, fallback?: string) => string,
-  formatLocaleDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string
+  formatLocaleDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string,
 ): string {
   if (!rawTime) return t("Just now", "Just now");
   try {
@@ -73,77 +69,56 @@ const KIND_META: Record<
   {
     icon: typeof PackageCheck;
     label: string;
-    badgeBg: string;
-    badgeText: string;
-    iconBg: string;
-    iconColor: string;
-    borderColor: string;
+    iconClass: string;
   }
 > = {
   order: {
     icon: PackageCheck,
     label: "Order",
-    badgeBg: "bg-emerald-50 border border-emerald-200/80",
-    badgeText: "text-emerald-700",
-    iconBg: "bg-emerald-500/15",
-    iconColor: "text-emerald-600",
-    borderColor: "border-emerald-500/30",
+    iconClass: "bg-[#F4F7FF] text-[#0055FF]",
   },
   payout: {
     icon: Wallet,
     label: "Payout",
-    badgeBg: "bg-blue-50 border border-blue-200/80",
-    badgeText: "text-blue-700",
-    iconBg: "bg-blue-500/15",
-    iconColor: "text-blue-600",
-    borderColor: "border-blue-500/30",
+    iconClass: "bg-emerald-50 text-emerald-700",
   },
   alert: {
     icon: TriangleAlert,
     label: "Alert",
-    badgeBg: "bg-amber-50 border border-amber-200/80",
-    badgeText: "text-amber-800",
-    iconBg: "bg-amber-500/15",
-    iconColor: "text-amber-600",
-    borderColor: "border-amber-500/30",
+    iconClass: "bg-amber-50 text-amber-700",
   },
   promo: {
     icon: Gift,
     label: "Offer",
-    badgeBg: "bg-purple-50 border border-purple-200/80",
-    badgeText: "text-purple-700",
-    iconBg: "bg-purple-500/15",
-    iconColor: "text-purple-600",
-    borderColor: "border-purple-500/30",
+    iconClass: "bg-[#F6F7F9] text-zinc-700",
   },
 };
 
 export function NotificationsScreen() {
-  const { t, language, formatLocaleDate } = useLanguage();
+  const { t, formatLocaleDate } = useLanguage();
   const navigate = useNavigate();
-  const { data: items, setData } = usePartnerResource(fetchPartnerNotifications);
+  const { data: items, setData, reload } = usePartnerResource(fetchPartnerNotifications);
   const [selectedFilter, setSelectedFilter] = useState<FilterKind>("all");
 
-  // Clear corrupted cached non-array data from localStorage if any
   useEffect(() => {
     try {
       const cacheKey = "qp_resource_fetchPartnerNotifications";
       const raw = window.localStorage.getItem(cacheKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed)) {
-          window.localStorage.removeItem(cacheKey);
-        }
+      if (raw && !Array.isArray(JSON.parse(raw))) {
+        window.localStorage.removeItem(cacheKey);
       }
     } catch {}
   }, []);
 
-  // Guarantee that items is always a safe array (excluding Store Online/Offline status alerts)
   const safeItems = useMemo<PartnerNotification[]>(() => {
     let rawList: PartnerNotification[] = [];
     if (Array.isArray(items)) rawList = items;
     else if (items && typeof items === "object") {
-      const anyItems = items as any;
+      const anyItems = items as {
+        items?: PartnerNotification[];
+        notifications?: PartnerNotification[];
+        data?: PartnerNotification[];
+      };
       if (Array.isArray(anyItems.items)) rawList = anyItems.items;
       else if (Array.isArray(anyItems.notifications)) rawList = anyItems.notifications;
       else if (Array.isArray(anyItems.data)) rawList = anyItems.data;
@@ -151,7 +126,6 @@ export function NotificationsScreen() {
     return rawList.filter((item) => !isStoreStatusNotification(item));
   }, [items]);
 
-  // Realtime notification event subscription
   useEffect(() => {
     const unsub = subscribePartnerNotifications((incoming) => {
       try {
@@ -170,9 +144,10 @@ export function NotificationsScreen() {
     return unsub;
   }, [setData]);
 
-  const unreadCount = useMemo(() => {
-    return safeItems.filter((i) => !i.read).length;
-  }, [safeItems]);
+  const unreadCount = useMemo(
+    () => safeItems.filter((i) => !i.read).length,
+    [safeItems],
+  );
 
   const filteredItems = useMemo(() => {
     if (selectedFilter === "all") return safeItems;
@@ -181,7 +156,7 @@ export function NotificationsScreen() {
 
   const handleReadAll = async () => {
     if (unreadCount === 0 || safeItems.length === 0) {
-      toast.info(t("All notifications are already marked as read", "All notifications are already marked as read"));
+      toast.info(t("All notifications are already read", "All notifications are already read"));
       return;
     }
     setData(safeItems.map((item) => ({ ...item, read: true })));
@@ -193,24 +168,21 @@ export function NotificationsScreen() {
     }
   };
 
-  const handleMarkItemRead = (id: string, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setData(
-      safeItems.map((item) => (item.id === id ? { ...item, read: true } : item))
-    );
-  };
-
   const handleNotificationClick = async (item: PartnerNotification) => {
     if (!item.read) {
-      handleMarkItemRead(item.id);
+      setData(safeItems.map((entry) => (entry.id === item.id ? { ...entry, read: true } : entry)));
       try {
         await markSingleNotificationRead(item.id);
       } catch (e) {
         console.warn("Failed to mark single notification read:", e);
       }
     }
-    // Deep links
-    if (item.kind === "order" || item.title.toLowerCase().includes("order")) {
+    if (item.orderId) {
+      void navigate({
+        to: partnerRoutes.orderDetails,
+        params: { orderId: item.orderId },
+      });
+    } else if (item.kind === "order" || item.title.toLowerCase().includes("order")) {
       void navigate({ to: partnerRoutes.orders });
     } else if (
       item.kind === "payout" ||
@@ -230,190 +202,186 @@ export function NotificationsScreen() {
   };
 
   return (
-    <PartnerLayout activeTab="dashboard" hideBottomNav={false}>
-      {/* Top Mobile & Desktop Sticky Bar */}
-      <div className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md app-header-safe">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleGoBack}
-              aria-label={t("Back", "Back")}
-              className="flex size-10 items-center justify-center rounded-2xl border border-zinc-200/80 bg-white text-zinc-700 shadow-2xs transition-all hover:bg-zinc-100 active:scale-95 cursor-pointer"
-            >
-              <ArrowLeft className="size-5" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-black tracking-tight text-zinc-900">
-                  {t("Notifications", "Notifications")}
-                </h1>
-                {unreadCount > 0 && (
-                  <span className="flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-black text-white shadow-xs">
-                    {unreadCount} {t("New", "New")}
-                  </span>
-                )}
+    <PartnerLayout
+      activeTab="dashboard"
+      title={t("Notifications", "Notifications")}
+      subtitle={
+        unreadCount > 0
+          ? `${unreadCount} ${t("unread", "unread")}`
+          : t("All caught up", "All caught up")
+      }
+    >
+      <div className="min-h-full bg-[#F6F7F9] pb-24 md:pb-12 text-zinc-950">
+        {/* Sticky Clean Header */}
+        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md app-header-safe">
+          <div className="mx-auto max-w-4xl px-4 sm:px-6">
+            <div className="flex h-14 items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={handleGoBack}
+                  aria-label={t("Back", "Back")}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-zinc-900 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
+                >
+                  <ArrowLeft className="size-4" />
+                </button>
+                <div className="min-w-0">
+                  <h1 className="text-[15px] sm:text-base font-extrabold tracking-tight text-zinc-950 truncate">
+                    {t("Notifications", "Notifications")}
+                  </h1>
+                  <p className="text-[11px] font-semibold text-zinc-500 tabular-nums truncate">
+                    {unreadCount > 0
+                      ? `${unreadCount} ${t("unread updates", "unread updates")}`
+                      : t("All caught up", "All caught up")}
+                  </p>
+                </div>
               </div>
-              <p className="text-[11px] font-medium text-zinc-500">
-                {t("Live store alerts, order bookings & payouts", "Live store alerts, order bookings & payouts")}
-              </p>
-            </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={() => void handleReadAll()}
-            disabled={unreadCount === 0}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-              unreadCount > 0
-                ? "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 active:scale-95 shadow-2xs"
-                : "border border-zinc-200 bg-zinc-50 text-zinc-400 cursor-not-allowed opacity-60"
-            }`}
-          >
-            <CheckCheck className="size-3.5" />
-            <span className="hidden xs:inline">{t("Mark all read", "Mark all read")}</span>
-            <span className="xs:hidden">{t("Read all", "Read all")}</span>
-          </button>
-        </div>
-
-        {/* Filter Pills */}
-        <div className="no-scrollbar mx-auto flex max-w-4xl gap-2 overflow-x-auto px-4 pb-2.5 sm:px-6">
-          {(
-            [
-              { id: "all", label: "All" },
-              { id: "order", label: "Orders" },
-              { id: "payout", label: "Payouts" },
-              { id: "alert", label: "Alerts" },
-              { id: "promo", label: "Offers" },
-            ] as const
-          ).map((tab) => {
-            const isActive = selectedFilter === tab.id;
-            const count =
-              tab.id === "all"
-                ? safeItems.length
-                : safeItems.filter((i) => i.kind === tab.id).length;
-
-            return (
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setSelectedFilter(tab.id)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black transition-all cursor-pointer active:scale-95 ${
-                  isActive
-                    ? "bg-zinc-950 text-white shadow-xs"
-                    : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300"
+                onClick={() => void handleReadAll()}
+                disabled={unreadCount === 0}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11.5px] font-bold transition-colors shrink-0 ${
+                  unreadCount > 0
+                    ? "bg-[#F4F7FF] text-[#0055FF] hover:bg-[#EBF1FF] cursor-pointer"
+                    : "bg-[#F6F7F9] text-zinc-400 cursor-not-allowed"
                 }`}
               >
-                <span>{t(tab.label, tab.label)}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[9px] font-black ${
-                    isActive ? "bg-white/20 text-white" : "bg-zinc-100 text-zinc-600"
-                  }`}
-                >
-                  {count}
-                </span>
+                <CheckCheck className="size-3.5" />
+                <span>{t("Mark read", "Mark read")}</span>
               </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Main List Container */}
-      <div className="mx-auto w-full max-w-4xl px-4 py-4 sm:px-6">
-        {!items ? (
-          <div className="space-y-3 pt-2">
-            <PartnerListSkeleton />
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <div className="mt-8 flex flex-col items-center justify-center rounded-3xl border border-dashed border-zinc-300 bg-white p-10 text-center shadow-sm">
-            <div className="flex size-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200">
-              <BellRing className="size-7" />
             </div>
-            <h3 className="mt-4 text-base font-black text-zinc-900">
-              {selectedFilter === "all" ? t("All Caught Up!", "All Caught Up!") : t(`No ${selectedFilter} updates`, `No ${selectedFilter} updates`)}
-            </h3>
-            <p className="mt-1 max-w-xs text-xs text-zinc-500 font-medium">
-              {selectedFilter === "all"
-                ? t("You don't have any new notifications right now. Upcoming laundry orders and settlement receipts will appear here in real-time.", "You don't have any new notifications right now. Upcoming laundry orders and settlement receipts will appear here in real-time.")
-                : t(`There are currently no notifications in the ${selectedFilter} category.`, `There are currently no notifications in the ${selectedFilter} category.`)}
-            </p>
-            {selectedFilter !== "all" && (
-              <button
-                type="button"
-                onClick={() => setSelectedFilter("all")}
-                className="mt-4 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-black text-white hover:bg-zinc-800 transition-all cursor-pointer"
-              >
-                {t("View all notifications", "View all notifications")}
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-3 pt-1 pb-12">
-            {filteredItems.map((item) => {
-              const meta = KIND_META[item.kind] || KIND_META.alert;
-              const Icon = meta.icon;
 
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => handleNotificationClick(item)}
-                  className={`group relative flex items-start gap-3.5 rounded-2xl border p-4 transition-all hover:shadow-md cursor-pointer ${
-                    !item.read
-                      ? "border-emerald-400/60 bg-gradient-to-r from-emerald-50/60 via-white to-white shadow-xs"
-                      : "border-zinc-200/90 bg-white hover:border-zinc-300"
-                  }`}
-                >
-                  {/* Left Icon Badge */}
-                  <span
-                    className={`flex size-11 shrink-0 items-center justify-center rounded-2xl ${meta.iconBg} ${meta.iconColor} transition-transform group-hover:scale-105`}
+            {/* Clean Single-Row Filter Strip */}
+            <nav className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-2.5 pt-0.5">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "order", label: "Orders" },
+                  { id: "payout", label: "Payouts" },
+                  { id: "alert", label: "Alerts" },
+                  { id: "promo", label: "Offers" },
+                ] as const
+              ).map((tab) => {
+                const isActive = selectedFilter === tab.id;
+                const count =
+                  tab.id === "all"
+                    ? safeItems.length
+                    : safeItems.filter((i) => i.kind === tab.id).length;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSelectedFilter(tab.id)}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11.5px] font-bold transition-all cursor-pointer tabular-nums ${
+                      isActive
+                        ? "bg-[#0055FF] text-white shadow-[0_3px_10px_-2px_rgba(0,85,255,0.35)]"
+                        : "bg-[#F6F7F9] text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/60"
+                    }`}
                   >
-                    <Icon className="size-5.5" strokeWidth={2.2} />
-                  </span>
+                    {t(tab.label, tab.label)}
+                    {count > 0 ? ` · ${count}` : ""}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </header>
 
-                  {/* Body Content */}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${meta.badgeBg} ${meta.badgeText}`}
-                      >
-                        {t(meta.label, meta.label)}
-                      </span>
-                      {!item.read && (
-                        <span className="flex items-center gap-1 text-[10px] font-extrabold text-emerald-700">
-                          <span className="size-1.5 rounded-full bg-emerald-500" />
-                          {t("Unread", "Unread")}
-                        </span>
+        {/* Main Notifications Feed */}
+        <div className="mx-auto w-full max-w-4xl px-4 py-4 sm:px-6 sm:py-6">
+          <PullToRefresh onRefresh={async () => { await reload(); }}>
+            {!items ? (
+              <PartnerListSkeleton />
+            ) : filteredItems.length === 0 ? (
+              <div className="rounded-[20px] border border-zinc-200/90 bg-white p-10 text-center space-y-2">
+                <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[#F6F7F9] text-zinc-400">
+                  <BellOff className="size-5" />
+                </div>
+                <h3 className="text-sm font-extrabold text-zinc-950">
+                  {t("No notifications here", "No notifications here")}
+                </h3>
+                <p className="mx-auto max-w-xs text-xs font-medium text-zinc-500">
+                  {selectedFilter === "all"
+                    ? t(
+                        "Order bookings, payout settlements, and account alerts will appear here.",
+                        "Order bookings, payout settlements, and account alerts will appear here.",
+                      )
+                    : t(
+                        "No notifications in this category right now.",
+                        "No notifications in this category right now.",
                       )}
-                      <span className="ml-auto flex items-center gap-1 text-[10px] font-bold text-zinc-400">
-                        <Clock className="size-3" />
-                        {formatNotificationTime(item.time, t, formatLocaleDate)}
-                      </span>
-                    </div>
+                </p>
+                {selectedFilter !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFilter("all")}
+                    className="mt-2 inline-flex rounded-xl bg-[#0055FF] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                  >
+                    {t("View all", "View all")}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-[20px] border border-zinc-200/90 bg-white divide-y divide-zinc-100">
+                {filteredItems.map((item) => {
+                  const meta = KIND_META[item.kind] || KIND_META.alert;
+                  const Icon = meta.icon;
 
-                    <h4
-                      className={`mt-1.5 text-sm tracking-tight ${
-                        !item.read
-                          ? "font-black text-zinc-950"
-                          : "font-bold text-zinc-800"
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => void handleNotificationClick(item)}
+                      className={`group flex w-full items-start gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50/80 cursor-pointer ${
+                        !item.read ? "bg-[#F4F7FF]/45" : "bg-white"
                       }`}
                     >
-                      {item.title}
-                    </h4>
+                      <span
+                        className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${meta.iconClass}`}
+                      >
+                        <Icon className="size-4.5" strokeWidth={2.2} />
+                      </span>
 
-                    <p className="mt-0.5 text-xs font-medium text-zinc-600 leading-relaxed">
-                      {item.body}
-                    </p>
-                  </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-zinc-500">
+                            {t(meta.label, meta.label)}
+                          </span>
+                          <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400 tabular-nums">
+                            {!item.read && (
+                              <span
+                                className="size-2 rounded-full bg-[#0055FF]"
+                                aria-label="Unread"
+                              />
+                            )}
+                            <span>{formatNotificationTime(item.time, t, formatLocaleDate)}</span>
+                          </div>
+                        </div>
 
-                  {/* Right Action Hint */}
-                  <div className="flex items-center self-center shrink-0 pl-1 text-zinc-400 group-hover:text-zinc-700 transition-colors">
-                    <ChevronRight className="size-4.5 group-hover:translate-x-0.5 transition-transform" />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                        <h4
+                          className={`mt-0.5 text-[13.5px] leading-snug tracking-tight ${
+                            !item.read ? "font-extrabold text-zinc-950" : "font-bold text-zinc-800"
+                          }`}
+                        >
+                          {item.title}
+                        </h4>
+
+                        {item.body && (
+                          <p className="mt-0.5 text-xs font-medium text-zinc-500 leading-relaxed line-clamp-2">
+                            {item.body}
+                          </p>
+                        )}
+                      </div>
+
+                      <ChevronRight className="size-4 shrink-0 self-center text-zinc-300 group-hover:text-zinc-600 transition-colors" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </PullToRefresh>
+        </div>
       </div>
 
       <Toaster />

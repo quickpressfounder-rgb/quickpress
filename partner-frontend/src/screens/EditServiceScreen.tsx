@@ -1,25 +1,22 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Save, Tag } from "lucide-react";
+import { ArrowLeft, Info, Save, Tag } from "lucide-react";
 import { useState } from "react";
-
-import { Toaster } from "@/shared/ui/sonner";
-
 import { toast } from "sonner";
 
-import { PartnerTopBar } from "../components/PartnerTopBar";
+import { Toaster } from "@/shared/ui/sonner";
+import { OfferSheet } from "../components/services/OfferSheet";
 import { ServiceEmptyState } from "../components/services/ServiceEmptyState";
-import { ServiceFormSkeleton } from "../components/services/ServiceSkeletons";
 import {
   ServiceForm,
   validateServiceForm,
   type ServiceFormErrors,
   type ServiceFormValues,
 } from "../components/services/ServiceForm";
+import { ServiceFormSkeleton } from "../components/services/ServiceSkeletons";
 import { ServiceSuccessOverlay } from "../components/services/ServiceSuccessOverlay";
-import { OfferSheet } from "../components/services/OfferSheet";
 import { usePartnerServices } from "../context/PartnerServicesContext";
-import { partnerRoutes } from "../navigation/partner-routes";
 import { useLanguage } from "../lib/i18n";
+import { partnerRoutes } from "../navigation/partner-routes";
 
 export function EditServiceScreen({ serviceId }: { serviceId: string }) {
   const navigate = useNavigate();
@@ -75,7 +72,12 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
         enabled: form.enabled,
         imageLabel: form.imageLabel || null,
       });
-      setSuccess(t("✓ Service update submitted for Admin approval! Admin verification ke baad live hogi.", "✓ Service update submitted for Admin approval!"));
+      setSuccess(
+        t(
+          "Service update submitted for Admin approval! Admin verification ke baad live hogi.",
+          "Service update submitted for Admin approval!",
+        ),
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("Failed to update service", "Failed to update service"));
     } finally {
@@ -84,65 +86,99 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
   };
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-background">
-      <div className="pointer-events-none absolute -top-40 left-1/2 size-[26rem] -translate-x-1/2 rounded-full bg-primary/12 blur-3xl" />
+    <main className="min-h-screen bg-[#F6F7F9] text-zinc-950">
+      {/* Sticky Clean Header */}
+      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md app-header-safe">
+        <div className="mx-auto flex h-14 max-w-2xl items-center gap-3 px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => navigate({ to: partnerRoutes.services })}
+            aria-label="Back"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-zinc-900 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
+          >
+            <ArrowLeft className="size-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="truncate text-[15px] font-extrabold tracking-tight text-zinc-950">
+              {service
+                ? `${t("Edit", "Edit")} ${t(service.name, service.name)}`
+                : t("Edit Service", "Edit Service")}
+            </h1>
+            <p className="truncate text-[11px] font-semibold text-zinc-500">
+              {t("Update rate, turnaround & availability", "Update rate, turnaround & availability")}
+            </p>
+          </div>
+        </div>
+      </header>
 
-      <div className="relative mx-auto w-full max-w-md md:max-w-2xl">
-        <PartnerTopBar
-          title={service ? `${t("Edit", "Edit")} ${t(service.name, service.name)}` : t("Edit Service", "Edit Service")}
-          subtitle={t("Update pricing, timing & availability", "Update pricing, timing & availability")}
-          onBack={() => navigate({ to: partnerRoutes.services })}
-        />
-
+      <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-4 sm:px-6">
         {isLoading && !service ? (
           <ServiceFormSkeleton />
         ) : !service || !form ? (
-          <div className="px-5 pb-32 pt-6">
+          <div className="pt-4">
             <ServiceEmptyState
               variant="no-results"
               onAction={() => navigate({ to: partnerRoutes.services })}
             />
           </div>
         ) : (
-          <>
-            <div className="animate-slide-up px-5 pb-36 pt-4">
-              {(service.pendingApproval || service.approvalStatus === "pending") && (
-                <div className="mb-4 rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 font-medium">
-                  ⏳ <strong>{t("Admin Review Pending:", "Admin Review Pending:")}</strong> {t("This service has changes currently under review. Further edits will update your pending request.", "This service has changes currently under review. Further edits will update your pending request.")}
-                </div>
-              )}
-              {service.approvalStatus === "rejected" && (
-                <div className="mb-4 rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-900 font-medium">
-                  <strong>{t("Admin Rejected:", "Admin Rejected:")}</strong> {service.rejectionReason || t("Verification failed. Please update the details and resubmit.", "Verification failed. Please update the details and resubmit.")}
-                </div>
-              )}
+          <div className="space-y-3.5">
+            {(service.pendingApproval || service.approvalStatus === "pending") && (
+              <div className="flex items-start gap-2 rounded-[16px] border border-amber-200 bg-amber-50/80 p-3.5 text-xs font-medium text-amber-950">
+                <Info className="size-4 shrink-0 mt-0.5 text-amber-700" />
+                <span>
+                  {t(
+                    "This service has changes currently under Admin review. Saving will update your pending request.",
+                    "This service has changes currently under Admin review. Saving will update your pending request.",
+                  )}
+                </span>
+              </div>
+            )}
 
+            {service.approvalStatus === "rejected" && (
+              <div className="flex items-start gap-2 rounded-[16px] border border-rose-200 bg-rose-50/80 p-3.5 text-xs font-medium text-rose-900">
+                <Info className="size-4 shrink-0 mt-0.5 text-rose-600" />
+                <span>
+                  <strong>{t("Admin Rejected:", "Admin Rejected:")}</strong>{" "}
+                  {service.rejectionReason ||
+                    t("Please update details and resubmit.", "Please update details and resubmit.")}
+                </span>
+              </div>
+            )}
+
+            <div className="rounded-[20px] border border-zinc-200/90 bg-white p-4 sm:p-5">
               <ServiceForm mode="edit" values={form} errors={errors} onChange={change} />
-
-              <button
-                type="button"
-                onClick={() => setOfferSheetOpen(true)}
-                className="ripple mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-xs font-bold tracking-tight text-foreground transition-all duration-300 hover:border-primary/60 active:scale-[0.98]"
-              >
-                <Tag className="size-3.5" />
-                {t("Add an offer for this service", "Add an offer for this service")}
-              </button>
             </div>
 
-            <div className="glass-panel fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-md px-5 pb-5 pt-3 md:max-w-2xl">
-              <button
-                type="button"
-                onClick={() => void submit()}
-                disabled={isSaving}
-                className="ripple flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-sm font-black tracking-tight text-primary-foreground transition-all duration-300 active:scale-[0.98] disabled:opacity-60"
-              >
-                <Save className="size-4" />
-                {isSaving ? t("Submitting...", "Submitting...") : t("Submit Changes for Admin Approval", "Submit Changes for Admin Approval")}
-              </button>
-            </div>
-          </>
+            <button
+              type="button"
+              onClick={() => setOfferSheetOpen(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-[16px] border border-[#DBE4FF] bg-[#F4F7FF] hover:bg-[#EBF1FF] px-4 py-3 text-xs font-bold text-[#0055FF] transition-colors cursor-pointer"
+            >
+              <Tag className="size-3.5" />
+              {t("Add promotional offer for this service", "Add promotional offer for this service")}
+            </button>
+          </div>
         )}
       </div>
+
+      {service && form && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/80 bg-white/95 backdrop-blur-md px-4 py-3">
+          <div className="mx-auto max-w-2xl">
+            <button
+              type="button"
+              onClick={() => void submit()}
+              disabled={isSaving}
+              className="flex w-full items-center justify-center gap-2 rounded-[13px] bg-[#0055FF] hover:bg-[#0044CC] py-3 text-xs font-extrabold text-white transition-colors active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+            >
+              <Save className="size-4" />
+              {isSaving
+                ? t("Submitting...", "Submitting...")
+                : t("Submit Changes for Admin Approval", "Submit Changes for Admin Approval")}
+            </button>
+          </div>
+        </div>
+      )}
 
       {offerSheetOpen && service ? (
         <OfferSheet
