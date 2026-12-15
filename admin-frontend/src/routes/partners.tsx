@@ -524,7 +524,7 @@ function PartnersPage() {
   const [kycReasonVal, setKycReasonVal] = useState("");
 
   const [commissionModalOpen, setCommissionModalOpen] = useState(false);
-  const [commissionRateVal, setCommissionRateVal] = useState("18.0");
+  const [commissionRateVal, setCommissionRateVal] = useState("25.0");
 
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [walletAmount, setWalletAmount] = useState("");
@@ -3885,7 +3885,7 @@ function PartnersPage() {
               Cancel
             </Button>
             <Button
-              onClick={() => selectedId && commissionMutation.mutate({ id: selectedId, rate: parseFloat(commissionRateVal) || 18.0 })}
+              onClick={() => selectedId && commissionMutation.mutate({ id: selectedId, rate: parseFloat(commissionRateVal) || 25.0 })}
               className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
             >
               Save Rate

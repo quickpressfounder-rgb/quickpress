@@ -202,11 +202,11 @@ DEFAULT_UNIFIED_RULES: Dict[str, Any] = {
     # 4. COMMISSION ENGINE (SINGLE UNIFIED PLATFORM COMMISSION)
     "commission": {
         "partnerCommissionType": "percentage",
-        "partnerPayoutPercent": 85.0,
-        "platformCommissionPercent": 15.0,
-        "standardRate": 0.18,
-        "silverRate": 0.15,
-        "goldRate": 0.12,
+        "partnerPayoutPercent": 75.0,
+        "platformCommissionPercent": 25.0,
+        "standardRate": 0.25,
+        "silverRate": 0.22,
+        "goldRate": 0.20,
         "silverThreshold": 100,
         "goldThreshold": 300,
         "fixedAmountPerOrder": 0.0,
@@ -571,9 +571,9 @@ class UnifiedFinanceService:
                 "minimumOrderValue": float(p.get("minimumOrderValue", 99.0)),
                 "laundryGstRate": float(g.get("laundryGstRate", 0.05)),
                 "serviceGstRate": float(g.get("platformGstRate", 0.18)),
-                "standardCommissionRate": float(c.get("platformCommissionPercent") or 15.0) / 100.0 if float(c.get("platformCommissionPercent", 15.0)) > 1.0 else float(c.get("standardRate", 0.15)),
-                "silverCommissionRate": float(c.get("silverRate", 0.15)),
-                "goldCommissionRate": float(c.get("goldRate", 0.12)),
+                "standardCommissionRate": float(c.get("standardRate") if c.get("standardRate") is not None else (float(c.get("platformCommissionPercent") or 25.0) / 100.0)),
+                "silverCommissionRate": float(c.get("silverRate", 0.22)),
+                "goldCommissionRate": float(c.get("goldRate", 0.20)),
                 "silverCommissionThreshold": int(c.get("silverThreshold", 100)),
                 "goldCommissionThreshold": int(c.get("goldThreshold", 300)),
                 "riderBaseFare": float(rp.get("basePay", 25.0)),
@@ -583,6 +583,12 @@ class UnifiedFinanceService:
             })
         except Exception as e:
             logger.warning("Failed to sync financial_engine in update_rules: %s", e)
+
+        try:
+            from app.services.settlement_engine import _FINANCE_OVERVIEW_CACHE
+            _FINANCE_OVERVIEW_CACHE.clear()
+        except Exception:
+            pass
 
         # 2. Synchronize mirrored DB collections for legacy cart/admin consumers
         try:
@@ -1029,13 +1035,13 @@ class UnifiedFinanceService:
         gold_th = int(comm_cfg.get("goldThreshold", 300))
         silver_th = int(comm_cfg.get("silverThreshold", 100))
         if monthly_partner_orders >= gold_th:
-            comm_rate = float(comm_cfg.get("goldRate", 0.12))
+            comm_rate = float(comm_cfg.get("goldRate", 0.20))
             partner_tier = "Gold"
         elif monthly_partner_orders >= silver_th:
-            comm_rate = float(comm_cfg.get("silverRate", 0.15))
+            comm_rate = float(comm_cfg.get("silverRate", 0.22))
             partner_tier = "Silver"
         else:
-            comm_rate = float(comm_cfg.get("standardRate", 0.18))
+            comm_rate = float(comm_cfg.get("standardRate", 0.25))
             partner_tier = "Standard"
 
         # Calculate initial estimated commission & earnings
@@ -1876,14 +1882,15 @@ class UnifiedFinanceService:
         # Partner calculations
         comm_rules = rules.get("commission", {})
         tiers = comm_rules.get("tiers", [])
-        matched_tier = "Silver"
-        comm_rate = 0.15
+        default_rate = float(comm_rules.get("standardRate", 0.25))
+        matched_tier = "Standard"
+        comm_rate = default_rate
         for t in tiers:
             min_ord = t.get("minMonthlyOrders", 0)
             max_ord = t.get("maxMonthlyOrders", 999999)
             if min_ord <= partner_monthly_orders <= max_ord:
-                matched_tier = t.get("name", "Silver")
-                comm_rate = float(t.get("rate", 0.15))
+                matched_tier = t.get("name", "Standard")
+                comm_rate = float(t.get("rate", default_rate))
                 break
 
         partner_gross = subtotal

@@ -1,5 +1,25 @@
 # QuickPress — Engineering Work History
 
+## Session: December 15, 2026 (Default 25% Partner Commission & Admin Finance Controls)
+
+### Platform Default Partner Commission Upgrade (`25%` Standard / `22%` Silver / `20%` Gold) & Live Admin Panel Controls
+
+1. **Backend Defaults & Real-Time Admin Sync ([unified_finance_service.py](backend-python/app/services/unified_finance_service.py), [commission_engine.py](backend-python/app/services/commission_engine.py), [financial_engine.py](backend-python/app/services/financial_engine.py), [settlement_engine.py](backend-python/app/services/settlement_engine.py), [admin_repositories.py](backend-python/app/db/admin_repositories.py)):**
+   - Updated platform default commission rules to `25%` Standard (`0.25`, partner payout `75%`), `22%` Silver (`0.22`), and `20%` Gold (`0.20`).
+   - Updated `unified_finance_service.update_rules` to clear `settlement_engine._FINANCE_OVERVIEW_CACHE` immediately on save.
+   - Updated `admin_partner_repository.update_commission` so per-partner commission updates sync consistently to `admin_partners`, `partner_profiles`, `financial_rules.commission.partnerOverrides`, and invalidate partner finance caches.
+
+2. **Admin Console Commission Controls ([UnifiedStakeholderRulesEngine.tsx](admin-frontend/src/components/finance/UnifiedStakeholderRulesEngine.tsx), [finance-engine.tsx](admin-frontend/src/routes/finance-engine.tsx), [partners.tsx](admin-frontend/src/routes/partners.tsx)):**
+   - Added **National Default Commission & Tier Slabs** (`Standard Tier %`, `Silver Tier %`, `Gold Tier %`, `Silver/Gold Order Thresholds`) directly inside Admin Finance Engine -> Rules -> Partner tab alongside Zone overrides.
+   - Fixed `prepareRulesForSave` in `finance-engine.tsx` so changing `standardPercent` directly computes `standardRate`, `platformCommissionPercent`, `platformCommissionRate`, and `partnerPayoutPercent = 100 - standardPercent`.
+   - Synced [README.md](README.md) commission tables with `25% / 22% / 20%`.
+
+3. **Verification:**
+   - Passed `python3 -m py_compile` on all 5 modified Python files (`exit 0`).
+   - Passed `npm run build:admin` (`✓ built in 2.24s`, `exit 0`).
+
+---
+
 ## Session: December 15, 2026 (Comprehensive README — Business Plan & Engineering Architecture)
 
 ### Root Documentation Upgrade ([README.md](README.md))
@@ -5006,7 +5026,6 @@
 
 2. **Root Cause Analysis & Resolved Defects:**
    - **Defect 1 (Premature Geolocation Cutoff):** In `customer-frontend/src/api/customer/location.ts`, `getCurrentDeviceLocation` hard-capped `maxWait` to `Math.min(gpsTimeout, 4000)`, causing requests to reject with `TIMEOUT` in 4 seconds before the user could review and approve the browser's native location permission prompt dialog.
-   - **Defect 2 (Unconstrained Leaflet Drag Re-render Loop):** In `customer-frontend/src/shared/ui/google-map.tsx`, Leaflet was listening directly to `map.on("move", handleMove)`, firing state updates 60 times/second during every drag gesture. This triggered debounced reverse geocoding on every pixel, setting `resolving = true` and creating an infinite animation/pan loop between `center` updates and `map.panTo()`.
    - **Defect 3 (MapPicker Confirm Button Lockout):** In `customer-frontend/src/components/MapPicker.tsx`, the Confirm Location button was disabled with `disabled={!point || resolving}`. If reverse geocoding was slow, hanging, or executing, the button remained permanently locked on *"Locating Address…"*, preventing customers from confirming their chosen pin.
    - **Defect 4 (Null Point Freeze on GPS Failure):** In `MapPicker.tsx`, `point` initialized to `null` if `initial` and `readLocation()` lacked coordinates. If GPS failed or was denied and IP detection returned without numeric coordinates, `setPoint` was never called, keeping `point` as `null` and permanently disabling the confirmation CTA.
    - **Defect 5 (Missing Lat/Lng in Address Detection):** In `addresses-api.ts`, `detectCurrentLocation` lacked reliable operational default coordinates if both device GPS and IP geolocations timed out, causing `addresses.tsx` to open `MapPicker` with an undefined `initial` point.

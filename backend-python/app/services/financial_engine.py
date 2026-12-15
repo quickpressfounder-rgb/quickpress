@@ -27,9 +27,9 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_FINANCIAL_CONFIG: Dict[str, Any] = {
     # Platform Commissions
-    "standardCommissionRate": 0.15,  # 15% platform commission (85% partner payout)
-    "silverCommissionRate": 0.15,    # 15% for 100-300 orders/month
-    "goldCommissionRate": 0.12,      # 12% for >300 orders/month
+    "standardCommissionRate": 0.25,  # 25% platform commission (75% partner payout)
+    "silverCommissionRate": 0.22,    # 22% for 100-300 orders/month
+    "goldCommissionRate": 0.20,      # 20% for >300 orders/month
     "tcsRate": 0.01,                 # 1% Section 194-O TCS
     "tdsRate": 0.01,                 # 1% Section 194-C TDS
 

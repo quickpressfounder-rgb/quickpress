@@ -37,9 +37,9 @@ class CommissionEngine:
         comm_cfg = (rules or {}).get("commission", {})
         gold_th = int(comm_cfg.get("goldThreshold", 300))
         silver_th = int(comm_cfg.get("silverThreshold", 100))
-        gold_rate = float(comm_cfg.get("goldRate", 0.12))
-        silver_rate = float(comm_cfg.get("silverRate", 0.15))
-        standard_rate = float(comm_cfg.get("standardRate", 0.18))
+        gold_rate = float(comm_cfg.get("goldRate", 0.20))
+        silver_rate = float(comm_cfg.get("silverRate", 0.22))
+        standard_rate = float(comm_cfg.get("standardRate", 0.25))
 
         overrides = comm_cfg.get("partnerOverrides") or {}
         custom_rate: Optional[float] = None
@@ -49,7 +49,7 @@ class CommissionEngine:
             if pid_str in overrides:
                 entry = overrides[pid_str]
                 if isinstance(entry, dict):
-                    custom_rate = float(entry.get("rate", entry.get("commissionRate", 0.18)))
+                    custom_rate = float(entry.get("rate", entry.get("commissionRate", standard_rate)))
                     custom_reason = entry.get("reason", "Admin Custom Override")
                 elif isinstance(entry, (int, float)):
                     custom_rate = float(entry)
@@ -159,7 +159,7 @@ class CommissionEngine:
             partner_reviews_count=p_reviews_count,
         )
         tcs_rate = float(rules.get("gst", {}).get("tcsRate", 0.01))
-        standard_rate = float(rules.get("commission", {}).get("standardRate", 0.18))
+        standard_rate = float(rules.get("commission", {}).get("standardRate", 0.25))
 
         # Calculate historical savings compared to Standard rate
         all_commissions = await database.find_many("platform_commissions", {"partnerId": partner_id})

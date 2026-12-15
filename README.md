@@ -50,7 +50,7 @@ QuickPress transforms fragmented local laundromats into verified digital fulfill
 ### Revenue Model & Monetization Streams
 
 1. **Marketplace Order Commission (Primary B2C Revenue):**
-   - Tiered partner commission (`18%` Standard -> `15%` Silver -> `12%` Gold) adjusted dynamically by Bayesian store rating modifiers and Super Admin custom overrides.
+   - Tiered partner commission (`25%` Standard -> `22%` Silver -> `20%` Gold) adjusted dynamically by Bayesian store rating modifiers and Super Admin custom overrides.
 2. **QuickPress Plus Memberships (Recurring Subscription Revenue):**
    - Multi-tier customer membership plans (`Free`, `Silver`, `Gold`, `Premium` — monthly & annual billing cycles stored in `membership_plans`) unlocking free pickup/delivery thresholds, express priority, and member perks.
 3. **B2B Commercial Contracts (High-Volume Predictable Revenue):**
@@ -66,9 +66,9 @@ Defined and persisted live in [`commission_engine.py`](backend-python/app/servic
 
 | Partner Tier | Monthly Completed Orders | Base Platform Fee | Additional Incentives |
 | --- | --- | --- | --- |
-| **Standard** | `0 – 99` orders/month | **18%** | Standard search visibility + rating tier modifier |
-| **Silver** | `100 – 299` orders/month | **15%** | Priority ranking + rating modifier + quality bonuses |
-| **Gold** | `300+` orders/month | **12%** | Top search placement + dedicated account manager |
+| **Standard** | `0 – 99` orders/month | **25%** | Standard search visibility + rating tier modifier |
+| **Silver** | `100 – 299` orders/month | **22%** | Priority ranking + rating modifier + quality bonuses |
+| **Gold** | `300+` orders/month | **20%** | Top search placement + dedicated account manager |
 
 - **Bayesian Rating Incentive:** Stores achieving high verified customer ratings (`4.7★+`) unlock extra commission fee reductions and per-order quality bonuses (`rating_metrics_engine.py`).
 - **Delivery Captain Guarantee:** Riders retain **100% of net delivery fare + 100% of customer tips** with **0% platform commission deduction**, plus instant 5-star quality bonuses credited straight to the rider wallet.
@@ -159,7 +159,7 @@ All critical business logic lives inside [`backend-python/app/services/`](backen
 | --- | --- |
 | `order_lifecycle.py` & `order_timeline_engine.py` | 7-stage garment workflow state machine & 5s polling SLA guard (`5m` Partner acceptance SLA, `2m` Rider acceptance SLA) |
 | `zomato_dispatch_engine.py` & `smart_2ride_engine.py` | Concentric wave rider matching across spatial pods, priority fairness scoring, and split pickup/drop-off rides |
-| `commission_engine.py` & `rating_metrics_engine.py` | Tiered Partner commission (`18%/15%/12%`), Admin overrides, Bayesian `4.7★+` incentives, and `0%` Captain commission |
+| `commission_engine.py` & `rating_metrics_engine.py` | Tiered Partner commission (`25%/22%/20%` editable live in Admin Finance Engine), Admin overrides, Bayesian `4.7★+` incentives, and `0%` Captain commission |
 | `settlement_engine.py` & `unified_finance_service.py` | Automated double-entry ledgers, weekly/instant payouts, UTR records, and Tax Invoice / GSTR exports |
 | `general_ledger_service.py` & `financial_anomaly_service.py` | Double-entry accounting balance checks, reconciliation (`reconciliation_api.py`), and anomaly alerts |
 | `cod_risk_service.py` | Captain Cash-on-Delivery float ceiling tracking and deposit risk control |

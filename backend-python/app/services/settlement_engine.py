@@ -337,8 +337,8 @@ class SettlementEngine:
         platform_gst_rate = float(fin_rules.get("gst", {}).get("platformGstRate", 0.18))
         tcs_rate = float(fin_rules.get("gst", {}).get("tcsRate", 0.01))
 
-        # Standard QuickPress laundry partner commission from fin_rules (default 15.0%)
-        standard_rate = float(fin_rules.get("commission", {}).get("standardRate", 0.15))
+        # Standard QuickPress laundry partner commission from fin_rules (default 25.0%)
+        standard_rate = float(fin_rules.get("commission", {}).get("standardRate", 0.25))
         partner_comm = profile.get("commissionRate") or profile.get("commission_rate")
         if partner_comm is not None:
             try:
@@ -843,7 +843,7 @@ class SettlementEngine:
         days_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
         partner_comm = profile.get("commissionRate") or profile.get("commission_rate")
-        standard_comm = float(fin_rules.get("commission", {}).get("standardRate", 0.15))
+        standard_comm = float(fin_rules.get("commission", {}).get("standardRate", 0.25))
         if partner_comm is not None:
             try:
                 p_rate = float(partner_comm)

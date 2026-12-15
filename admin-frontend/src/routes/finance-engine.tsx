@@ -267,10 +267,14 @@ export const DEFAULT_FINANCIAL_RULES: any = {
     ],
   },
   commission: {
-    partnerCommissionType: "percentage",
-    partnerPayoutPercent: "85",
-    platformCommissionPercent: "15",
-    standardPercent: "15",
+    partnerCommissionType: "tier",
+    partnerPayoutPercent: "75",
+    platformCommissionPercent: "25",
+    standardPercent: "25",
+    silverPercent: "22",
+    goldPercent: "20",
+    silverThreshold: "100",
+    goldThreshold: "300",
     fixedAmountPerOrder: "0",
     captainCommissionRate: 0.0,
     categoryOverrides: [],
@@ -521,11 +525,11 @@ function mapServerRulesToForm(data: FinancialRules): any {
     },
     commission: {
       partnerCommissionType: String(data.commission?.partnerCommissionType ?? "tier"),
-      partnerPayoutPercent: String(data.commission?.partnerPayoutPercent ?? (data.commission?.platformCommissionPercent ? 100 - Number(data.commission.platformCommissionPercent) : (data.commission?.standardRate ? Math.round((1 - data.commission.standardRate) * 100) : 85))),
-      platformCommissionPercent: String(data.commission?.platformCommissionPercent ?? (data.commission?.platformCommissionRate ? Math.round(data.commission.platformCommissionRate * 100) : 15)),
-      standardPercent: String(Math.round((data.commission?.standardRate ?? 0.18) * 10000) / 100),
-      silverPercent: String(Math.round((data.commission?.silverRate ?? 0.15) * 10000) / 100),
-      goldPercent: String(Math.round((data.commission?.goldRate ?? 0.12) * 10000) / 100),
+      partnerPayoutPercent: String(data.commission?.partnerPayoutPercent ?? (data.commission?.platformCommissionPercent ? 100 - Number(data.commission.platformCommissionPercent) : (data.commission?.standardRate ? Math.round((1 - data.commission.standardRate) * 100) : 75))),
+      platformCommissionPercent: String(data.commission?.platformCommissionPercent ?? (data.commission?.platformCommissionRate ? Math.round(data.commission.platformCommissionRate * 100) : (data.commission?.standardRate ? Math.round(data.commission.standardRate * 10000) / 100 : 25))),
+      standardPercent: String(Math.round((data.commission?.standardRate ?? 0.25) * 10000) / 100),
+      silverPercent: String(Math.round((data.commission?.silverRate ?? 0.22) * 10000) / 100),
+      goldPercent: String(Math.round((data.commission?.goldRate ?? 0.20) * 10000) / 100),
       silverThreshold: String(data.commission?.silverThreshold ?? 100),
       goldThreshold: String(data.commission?.goldThreshold ?? 300),
       fixedAmountPerOrder: String(data.commission?.fixedAmountPerOrder ?? 0),
@@ -774,32 +778,45 @@ function prepareRulesForSave(raw: any): FinancialRules {
         active: Boolean(t.active !== false),
       })),
     },
-    commission: {
-      partnerCommissionType: String(raw?.commission?.partnerCommissionType || "tier"),
-      partnerPayoutPercent: Number(raw?.commission?.partnerPayoutPercent) || 85,
-      platformCommissionPercent: Number(raw?.commission?.platformCommissionPercent) || (100 - (Number(raw?.commission?.partnerPayoutPercent) || 85)),
-      standardRate: raw?.commission?.partnerPayoutPercent ? (100 - Number(raw?.commission?.partnerPayoutPercent)) / 100 : ((parseFloat(raw?.commission?.standardPercent) || 18) / 100),
-      silverRate: (parseFloat(raw?.commission?.silverPercent) || 0) / 100,
-      goldRate: (parseFloat(raw?.commission?.goldPercent) || 0) / 100,
-      silverThreshold: Number(raw?.commission?.silverThreshold) || 100,
-      goldThreshold: Number(raw?.commission?.goldThreshold) || 300,
-      fixedAmountPerOrder: Number(raw?.commission?.fixedAmountPerOrder) || 0,
-      captainCommissionRate: 0.0,
-      platformCommissionRate: (parseFloat(raw?.commission?.platformCommissionPercent) || 15) / 100,
-      categoryOverrides: (raw?.commission?.categoryOverrides || []).map((c: any) => ({
-        id: String(c.id),
-        category: String(c.category),
-        rate: (parseFloat(c.ratePercent) || 0) / 100,
-        active: Boolean(c.active !== false),
-      })),
-      cityAreaOverrides: (raw?.commission?.cityAreaOverrides || []).map((c: any) => ({
-        id: String(c.id),
-        city: String(c.city),
-        area: String(c.area),
-        rate: (parseFloat(c.ratePercent) || 0) / 100,
-        active: Boolean(c.active !== false),
-      })),
-    },
+    commission: (() => {
+      const parsedStd = parseFloat(raw?.commission?.standardPercent);
+      const parsedPlat = parseFloat(raw?.commission?.platformCommissionPercent);
+      const effStdPct = Number.isFinite(parsedStd)
+        ? parsedStd
+        : Number.isFinite(parsedPlat)
+          ? parsedPlat
+          : 25;
+      const parsedSilver = parseFloat(raw?.commission?.silverPercent);
+      const parsedGold = parseFloat(raw?.commission?.goldPercent);
+      const effSilverPct = Number.isFinite(parsedSilver) ? parsedSilver : Math.max(0, effStdPct - 3);
+      const effGoldPct = Number.isFinite(parsedGold) ? parsedGold : Math.max(0, effStdPct - 5);
+      return {
+        partnerCommissionType: String(raw?.commission?.partnerCommissionType || "tier"),
+        partnerPayoutPercent: Math.max(0, Math.round((100 - effStdPct) * 100) / 100),
+        platformCommissionPercent: effStdPct,
+        standardRate: effStdPct / 100,
+        silverRate: effSilverPct / 100,
+        goldRate: effGoldPct / 100,
+        silverThreshold: Number(raw?.commission?.silverThreshold) || 100,
+        goldThreshold: Number(raw?.commission?.goldThreshold) || 300,
+        fixedAmountPerOrder: Number(raw?.commission?.fixedAmountPerOrder) || 0,
+        captainCommissionRate: 0.0,
+        platformCommissionRate: effStdPct / 100,
+        categoryOverrides: (raw?.commission?.categoryOverrides || []).map((c: any) => ({
+          id: String(c.id),
+          category: String(c.category),
+          rate: (parseFloat(c.ratePercent) || 0) / 100,
+          active: Boolean(c.active !== false),
+        })),
+        cityAreaOverrides: (raw?.commission?.cityAreaOverrides || []).map((c: any) => ({
+          id: String(c.id),
+          city: String(c.city),
+          area: String(c.area),
+          rate: (parseFloat(c.ratePercent) || 0) / 100,
+          active: Boolean(c.active !== false),
+        })),
+      };
+    })(),
     delivery: {
       baseFee: Number(raw?.delivery?.baseFee) || 0,
       baseDistanceKm: Number(raw?.delivery?.baseDistanceKm) || 2.0,

@@ -317,10 +317,18 @@ export function UnifiedStakeholderRulesEngine({
       : (editableRules?.pricing?.minimumOrderValue ?? 99)
   );
 
+  const globalStandardCommission = Number(
+    editableRules?.commission?.standardPercent ??
+      editableRules?.commission?.platformCommissionPercent ??
+      25,
+  );
+  const globalSilverThreshold = Number(editableRules?.commission?.silverThreshold ?? 100);
+  const globalGoldThreshold = Number(editableRules?.commission?.goldThreshold ?? 300);
+
   const effectivePartnerCommission = Number(
     isAreaScope && activeAreaOverride?.partnerCommissionPercent !== undefined
       ? activeAreaOverride.partnerCommissionPercent
-      : (100 - (Number(editableRules?.commission?.partnerPayoutPercent) || 85))
+      : globalStandardCommission
   );
 
   const effectiveRiderBasePay = Number(
@@ -921,10 +929,100 @@ export function UnifiedStakeholderRulesEngine({
                   </Badge>
                 </div>
 
+                <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-black text-indigo-950 uppercase tracking-wide">
+                        National Default Commission &amp; Tier Slabs
+                      </h4>
+                      <p className="text-[10.5px] text-indigo-900/75 font-medium">
+                        Applies platform-wide across all Partner settlements, rate cards &amp; GST invoices.
+                      </p>
+                    </div>
+                    <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200 text-[10px] font-bold">
+                      Default: {globalStandardCommission}%
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1 bg-white p-3 rounded-xl border border-indigo-200/80">
+                      <Label className="text-[11px] font-black text-zinc-900">Standard Tier (%)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        max="50"
+                        step="0.5"
+                        value={editableRules?.commission?.standardPercent ?? "25"}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const num = parseFloat(val);
+                          updateField("commission.standardPercent", val);
+                          updateField("commission.platformCommissionPercent", val);
+                          if (Number.isFinite(num)) {
+                            updateField("commission.partnerPayoutPercent", String(Math.max(0, 100 - num)));
+                          }
+                        }}
+                        className="h-9 bg-zinc-50 border-zinc-300 font-black text-sm text-indigo-950"
+                      />
+                      <p className="text-[10px] text-zinc-500">0 – {globalSilverThreshold - 1} orders/mo</p>
+                    </div>
+
+                    <div className="space-y-1 bg-white p-3 rounded-xl border border-zinc-200">
+                      <Label className="text-[11px] font-bold text-zinc-800">Silver Tier (%)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        max="50"
+                        step="0.5"
+                        value={editableRules?.commission?.silverPercent ?? "22"}
+                        onChange={(e) => updateField("commission.silverPercent", e.target.value)}
+                        className="h-9 bg-zinc-50 border-zinc-300 font-bold text-sm"
+                      />
+                      <p className="text-[10px] text-zinc-500">
+                        From{" "}
+                        <input
+                          type="number"
+                          min="1"
+                          value={globalSilverThreshold}
+                          onChange={(e) => updateField("commission.silverThreshold", e.target.value)}
+                          className="w-12 rounded border border-zinc-200 bg-zinc-50 px-1 text-center font-bold text-zinc-800"
+                          aria-label="Silver tier order threshold"
+                        />{" "}
+                        orders/mo
+                      </p>
+                    </div>
+
+                    <div className="space-y-1 bg-white p-3 rounded-xl border border-zinc-200">
+                      <Label className="text-[11px] font-bold text-zinc-800">Gold Tier (%)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        max="50"
+                        step="0.5"
+                        value={editableRules?.commission?.goldPercent ?? "20"}
+                        onChange={(e) => updateField("commission.goldPercent", e.target.value)}
+                        className="h-9 bg-zinc-50 border-zinc-300 font-bold text-sm"
+                      />
+                      <p className="text-[10px] text-zinc-500">
+                        From{" "}
+                        <input
+                          type="number"
+                          min="1"
+                          value={globalGoldThreshold}
+                          onChange={(e) => updateField("commission.goldThreshold", e.target.value)}
+                          className="w-12 rounded border border-zinc-200 bg-zinc-50 px-1 text-center font-bold text-zinc-800"
+                          aria-label="Gold tier order threshold"
+                        />{" "}
+                        orders/mo
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5 bg-emerald-50/50 p-4 rounded-2xl border border-emerald-200">
                     <div className="flex items-center justify-between">
-                      <Label className="text-xs font-black text-emerald-950">Platform Take Rate / Commission (%)</Label>
+                      <Label className="text-xs font-black text-emerald-950">Zone Take Rate Override (%)</Label>
                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                         {effectivePartnerCommission}% Net
                       </span>

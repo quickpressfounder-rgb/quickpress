@@ -1839,8 +1839,35 @@ class AdminPartnerRepository:
 
     async def update_commission(self, partner_id: str, rate: float, service_rates: Optional[Dict[str, float]], admin_id: str) -> Dict[str, Any]:
         now = now_iso()
-        changes = {"commissionRate": rate, "serviceCommissionRates": service_rates or {}, "updatedAt": now}
+        normalized_decimal = (float(rate) / 100.0) if float(rate) > 1.0 else float(rate)
+        normalized_decimal = max(0.0, min(0.50, round(normalized_decimal, 4)))
+        changes = {"commissionRate": normalized_decimal, "serviceCommissionRates": service_rates or {}, "updatedAt": now}
         await database.update(self.collection, {"_id": partner_id}, changes, upsert=True)
+        await database.update(
+            "partner_profiles",
+            {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]},
+            changes,
+        )
+        try:
+            from app.services.unified_finance_service import unified_finance_service
+            from app.services.settlement_engine import invalidate_partner_finance_cache
+            rules = await unified_finance_service.get_active_rules()
+            comm = dict(rules.get("commission") or {})
+            overrides = dict(comm.get("partnerOverrides") or {})
+            overrides[str(partner_id)] = {
+                "rate": normalized_decimal,
+                "reason": f"Admin Custom Rate ({round(normalized_decimal * 100, 1)}%)",
+                "updatedBy": admin_id,
+                "updatedAt": now,
+            }
+            await unified_finance_service.update_rules(
+                {"commission": {"partnerOverrides": overrides}},
+                updated_by=admin_id,
+                reason=f"Partner {partner_id} commission set to {round(normalized_decimal * 100, 1)}%",
+            )
+            invalidate_partner_finance_cache(partner_id)
+        except Exception:
+            pass
 
         await database.insert("admin_audit_logs", {
             "id": new_id("audit"),
@@ -1848,10 +1875,10 @@ class AdminPartnerRepository:
             "entityType": "partner",
             "entityId": partner_id,
             "action": "PARTNER_COMMISSION_UPDATED",
-            "commissionRate": rate,
+            "commissionRate": normalized_decimal,
             "createdAt": now,
         })
-        return {"ok": True, "commissionRate": rate}
+        return {"ok": True, "commissionRate": normalized_decimal, "commissionRatePct": round(normalized_decimal * 100, 1)}
 
     async def adjust_wallet(self, partner_id: str, amount: float, tx_type: str, reason: str, admin_id: str) -> Dict[str, Any]:
         now = now_iso()
