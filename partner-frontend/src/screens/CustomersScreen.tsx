@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Phone, Search, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -188,80 +188,118 @@ export function CustomersScreen() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {filtered.map((customer) => (
-                          <tr key={customer.id} className="transition-colors hover:bg-zinc-50/70">
-                            <td className="px-5 py-3.5">
-                              <div className="flex items-center gap-3">
-                                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#DBE4FF] bg-[#F4F7FF] text-xs font-extrabold text-[#0055FF]">
-                                  {customer.name.slice(0, 1).toUpperCase()}
+                        {filtered.map((customer) => {
+                          const hasPhone = /\d{7,}/.test(customer.phone || "");
+                          const targetOrderId = customer.lastOrderId || customer.lastOrderCode;
+                          return (
+                            <tr key={customer.id} className="transition-colors hover:bg-zinc-50/70">
+                              <td className="px-5 py-3.5">
+                                <div className="flex items-center gap-3">
+                                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#DBE4FF] bg-[#F4F7FF] text-xs font-extrabold text-[#0055FF]">
+                                    {(customer.name || "C").slice(0, 1).toUpperCase()}
+                                  </div>
+                                  <span className="font-bold text-zinc-950">{customer.name}</span>
                                 </div>
-                                <span className="font-bold text-zinc-950">{customer.name}</span>
-                              </div>
-                            </td>
-                            <td className="px-5 py-3.5 font-mono font-semibold text-zinc-600">
-                              {customer.phone}
-                            </td>
-                            <td className="px-5 py-3.5 text-center font-bold text-[#0055FF] tabular-nums">
-                              {customer.totalOrders}
-                            </td>
-                            <td className="px-5 py-3.5 text-right font-extrabold text-zinc-950 tabular-nums">
-                              ₹{customer.totalSpent.toLocaleString("en-IN")}
-                            </td>
-                            <td className="px-5 py-3.5">
-                              <p className="font-bold text-zinc-950 tabular-nums">
-                                {customer.lastOrderCode}
-                              </p>
-                              <p className="text-[10.5px] font-medium text-zinc-400 tabular-nums">
-                                {customer.lastOrderDate ? customer.lastOrderDate.slice(0, 10) : "Recent"}
-                              </p>
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                              <td className="px-5 py-3.5 font-mono font-semibold text-zinc-600">
+                                {hasPhone ? (
+                                  <a
+                                    href={`tel:${customer.phone}`}
+                                    className="inline-flex items-center gap-1.5 hover:text-[#0055FF] transition-colors"
+                                  >
+                                    <span>{customer.phone}</span>
+                                  </a>
+                                ) : (
+                                  <span>—</span>
+                                )}
+                              </td>
+                              <td className="px-5 py-3.5 text-center font-bold text-[#0055FF] tabular-nums">
+                                {customer.totalOrders}
+                              </td>
+                              <td className="px-5 py-3.5 text-right font-extrabold text-zinc-950 tabular-nums">
+                                ₹{customer.totalSpent.toLocaleString("en-IN")}
+                              </td>
+                              <td className="px-5 py-3.5">
+                                {targetOrderId ? (
+                                  <Link
+                                    to={partnerRoutes.orderDetails}
+                                    params={{ orderId: targetOrderId }}
+                                    className="font-bold text-[#0055FF] hover:underline tabular-nums"
+                                  >
+                                    {customer.lastOrderCode || targetOrderId}
+                                  </Link>
+                                ) : (
+                                  <p className="font-bold text-zinc-950 tabular-nums">—</p>
+                                )}
+                                <p className="text-[10.5px] font-medium text-zinc-400 tabular-nums">
+                                  {customer.lastOrderDate ? customer.lastOrderDate.slice(0, 10) : "Recent"}
+                                </p>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
 
                   {/* Mobile Card List */}
                   <div className="overflow-hidden rounded-[20px] border border-zinc-200/90 bg-white divide-y divide-zinc-100 md:hidden">
-                    {filtered.map((customer) => (
-                      <div key={customer.id} className="p-4 space-y-2.5">
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#DBE4FF] bg-[#F4F7FF] text-sm font-extrabold text-[#0055FF]">
-                              {customer.name.slice(0, 1).toUpperCase()}
+                    {filtered.map((customer) => {
+                      const hasPhone = /\d{7,}/.test(customer.phone || "");
+                      const targetOrderId = customer.lastOrderId || customer.lastOrderCode;
+                      return (
+                        <div key={customer.id} className="p-4 space-y-2.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#DBE4FF] bg-[#F4F7FF] text-sm font-extrabold text-[#0055FF]">
+                                {(customer.name || "C").slice(0, 1).toUpperCase()}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="truncate text-[13.5px] font-extrabold text-zinc-950">
+                                  {customer.name}
+                                </p>
+                                <p className="font-mono text-[11.5px] font-semibold text-zinc-500">
+                                  {hasPhone ? customer.phone : t("Phone unavailable", "Phone unavailable")}
+                                </p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="truncate text-[13.5px] font-extrabold text-zinc-950">
-                                {customer.name}
-                              </p>
-                              <p className="font-mono text-[11.5px] font-semibold text-zinc-500">
-                                {customer.phone}
-                              </p>
-                            </div>
+                            {hasPhone && (
+                              <a
+                                href={`tel:${customer.phone}`}
+                                aria-label={`Call ${customer.name}`}
+                                className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-zinc-800 hover:bg-[#F4F7FF] hover:text-[#0055FF] transition-colors"
+                              >
+                                <Phone className="size-4" />
+                              </a>
+                            )}
                           </div>
-                          {customer.phone && (
-                            <a
-                              href={`tel:${customer.phone}`}
-                              aria-label={`Call ${customer.name}`}
-                              className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-zinc-800 hover:bg-[#F4F7FF] hover:text-[#0055FF] transition-colors"
-                            >
-                              <Phone className="size-4" />
-                            </a>
-                          )}
-                        </div>
 
-                        <div className="flex items-center justify-between text-[11.5px] tabular-nums">
-                          <span className="font-semibold text-zinc-500">
-                            {customer.totalOrders}{" "}
-                            {customer.totalOrders === 1 ? t("order", "order") : t("orders", "orders")} ·{" "}
-                            {customer.lastOrderCode}
-                          </span>
-                          <span className="font-extrabold text-zinc-950">
-                            ₹{customer.totalSpent.toLocaleString("en-IN")}
-                          </span>
+                          <div className="flex items-center justify-between text-[11.5px] tabular-nums">
+                            <div className="flex items-center gap-1 font-semibold text-zinc-500">
+                              <span>
+                                {customer.totalOrders}{" "}
+                                {customer.totalOrders === 1 ? t("order", "order") : t("orders", "orders")}
+                              </span>
+                              {targetOrderId ? (
+                                <>
+                                  <span>·</span>
+                                  <Link
+                                    to={partnerRoutes.orderDetails}
+                                    params={{ orderId: targetOrderId }}
+                                    className="font-bold text-[#0055FF] hover:underline"
+                                  >
+                                    {customer.lastOrderCode || targetOrderId}
+                                  </Link>
+                                </>
+                              ) : null}
+                            </div>
+                            <span className="font-extrabold text-zinc-950">
+                              ₹{customer.totalSpent.toLocaleString("en-IN")}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </>
               )}

@@ -32,6 +32,7 @@ import {
   closePartnerAccount,
   fetchBusinessSettings,
   fetchPartnerSecuritySessions,
+  getCachedPartnerProfile,
   revokeOtherPartnerSessions,
   updateBusinessSettings,
   type PartnerSessionItem,
@@ -209,6 +210,14 @@ export function BusinessSettingsScreen() {
     }
   };
 
+  const resetClosureDialog = () => {
+    setCloseAccountOpen(false);
+    setClosureError(null);
+    setPanInput("");
+    setDobInput("");
+    setConfirmCheck(false);
+  };
+
   const handleExecuteAccountClosure = async () => {
     setClosureError(null);
     const cleanPan = panInput.replace(/[\s-]/g, "").trim().toUpperCase();
@@ -264,6 +273,7 @@ export function BusinessSettingsScreen() {
 
   const patch = async (next: Partial<BusinessSettings>, message: string) => {
     if (!settings) return;
+    const previousSettings = settings;
     const nextSettings = { ...settings, ...next };
     if (typeof next.isStoreOpen === "boolean") {
       nextSettings.manualOverride = true;
@@ -276,23 +286,19 @@ export function BusinessSettingsScreen() {
     }
     setData(nextSettings);
 
-    if (typeof next.isStoreOpen === "boolean") {
-      await setOnline(next.isStoreOpen);
-    } else if (typeof next.acceptingNewOrders === "boolean" && !next.acceptingNewOrders) {
-      await setOnline(false);
-    }
-
     try {
       const res = await updateBusinessSettings(next);
-      if (res.settings) {
-        setData(res.settings);
-        if (typeof res.settings.isStoreOpen === "boolean") {
-          await setOnline(res.settings.isStoreOpen);
-        }
+      const saved = res.settings || nextSettings;
+      setData(saved);
+      if (typeof next.isStoreOpen === "boolean") {
+        await setOnline(saved.isStoreOpen);
+      } else if (typeof next.acceptingNewOrders === "boolean" && !next.acceptingNewOrders) {
+        await setOnline(false);
       }
       toast.success(message);
     } catch {
-      toast.error("Failed to save setting");
+      setData(previousSettings);
+      toast.error(t("Failed to save setting", "Failed to save setting"));
     }
   };
 
@@ -798,10 +804,7 @@ export function BusinessSettingsScreen() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setCloseAccountOpen(false);
-                  setClosureError(null);
-                }}
+                onClick={resetClosureDialog}
                 className="flex size-8 items-center justify-center rounded-full bg-[#F6F7F9] text-zinc-600 hover:bg-zinc-200 cursor-pointer"
               >
                 <X className="size-4" />
@@ -887,10 +890,7 @@ export function BusinessSettingsScreen() {
             <div className="flex gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => {
-                  setCloseAccountOpen(false);
-                  setClosureError(null);
-                }}
+                onClick={resetClosureDialog}
                 disabled={closing}
                 className="flex-1 h-10.5 rounded-xl border border-zinc-200 bg-white text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
               >
@@ -1081,6 +1081,7 @@ export function BusinessSettingsScreen() {
           deliveryRadiusKm={settings.deliveryRadiusKm || 10}
           servicePincodes={settings.servicePincodes || []}
           sectors={settings.sectors || []}
+          city={getCachedPartnerProfile()?.city || ""}
           onSave={async (patchData) => {
             await patch(patchData, "Coverage radius and pincodes updated");
           }}

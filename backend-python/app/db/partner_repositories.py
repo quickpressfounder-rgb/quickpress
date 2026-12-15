@@ -347,7 +347,20 @@ class PartnerRepository:
         return doc
 
     async def update_settings(self, partner_id: str, changes: Dict[str, Any]) -> Dict[str, Any]:
-        changes = {k: v for k, v in changes.items() if v is not None}
+        nullable_reset_keys = {
+            "manualOverrideAction",
+            "manualOverrideDate",
+            "manualOverrideAt",
+            "pauseMode",
+            "pauseReason",
+            "autoResumeAt",
+        }
+        clear_override = changes.get("manualOverride") is False
+        changes = {
+            k: v
+            for k, v in changes.items()
+            if v is not None or (clear_override and k in nullable_reset_keys)
+        }
         doc = await database.update(SETTINGS, {"_id": partner_id}, changes, upsert=True)
         # Dual-sync relevant operational fields to partner_profiles, catalog_partners, and admin_partners
         sync_keys = {
@@ -1627,41 +1640,110 @@ class PartnerWalletRepository:
             return await self.wallet(partner_id)
 
 
+def _partner_id_candidates(partner_id: str) -> List[str]:
+    clean = str(partner_id or "").strip()
+    candidates = {clean} if clean else set()
+    if clean.upper().startswith("PRT-"):
+        candidates.add(clean[4:])
+    elif clean and clean.isalnum():
+        candidates.add(f"PRT-{clean}")
+    return list(candidates)
+
+
+def _normalize_partner_review(doc: Dict[str, Any], fallback_partner_id: str) -> Dict[str, Any]:
+    normalized = dict(doc)
+    rev_id = str(normalized.get("id") or normalized.get("_id") or "")
+    normalized["id"] = rev_id
+    normalized["partnerId"] = str(normalized.get("partnerId") or fallback_partner_id)
+    normalized["customerName"] = str(
+        normalized.get("customerName")
+        or normalized.get("authorName")
+        or normalized.get("name")
+        or "Verified Customer"
+    )
+    normalized["rating"] = float(normalized.get("rating") or 5.0)
+    normalized["comment"] = str(normalized.get("comment") or normalized.get("text") or "")
+    normalized["date"] = str(
+        normalized.get("date")
+        or normalized.get("createdAt")
+        or normalized.get("created_at")
+        or _now()
+    )
+    return normalized
+
+
 class PartnerReviewRepository:
     async def list(self, partner_id: str) -> List[Dict[str, Any]]:
-        return await database.find_sorted(
-            REVIEWS, {"partnerId": partner_id}, sort=[("date", -1)]
-        )
+        candidates = _partner_id_candidates(partner_id)
+        docs = await database.find_many(REVIEWS, {"partnerId": {"$in": candidates}})
+        normalized = [_normalize_partner_review(d, partner_id) for d in docs]
+        normalized.sort(key=lambda d: str(d.get("date") or ""), reverse=True)
+        return normalized
 
     async def add_reply(self, review_id: str, reply: str, partner_id: str) -> Optional[Dict[str, Any]]:
         now_str = datetime.now(timezone.utc).isoformat()
+        candidates = _partner_id_candidates(partner_id)
+        query = {
+            "$and": [
+                {"$or": [{"_id": review_id}, {"id": review_id}]},
+                {"partnerId": {"$in": candidates}},
+            ]
+        }
+        existing = await database.find_one(REVIEWS, query)
+        if existing is None:
+            return None
+        target_id = existing.get("_id")
         await database.collection(REVIEWS).update_one(
-            {"id": review_id, "partnerId": partner_id},
-            {"$set": {"reply": reply, "repliedAt": now_str}}
+            {"_id": target_id},
+            {"$set": {"reply": reply, "repliedAt": now_str}},
         )
-        return await database.find_one(REVIEWS, {"id": review_id, "partnerId": partner_id})
+        updated = await database.find_one(REVIEWS, {"_id": target_id})
+        if updated is None:
+            updated = {**existing, "reply": reply, "repliedAt": now_str}
+        return _normalize_partner_review(updated, partner_id)
 
 
 class PartnerCustomerRepository:
     async def list(self, partner_id: str) -> List[Dict[str, Any]]:
-        orders = [lifecycle.to_partner_order(d) for d in await partner_order_repository._orders_for(partner_id)]
+        candidates = set(_partner_id_candidates(partner_id))
+        raw_orders = await partner_order_repository._orders_for(partner_id)
+        orders = [lifecycle.to_partner_order(d) for d in raw_orders]
+        orders.sort(
+            key=lambda o: str(o.get("placedAtRaw") or o.get("placedAt") or o.get("createdAt") or ""),
+            reverse=True,
+        )
         customer_map: Dict[str, Dict[str, Any]] = {}
         for o in orders:
-            phone = o.get("customerPhone") or "No Phone"
-            name = o.get("customerName") or "Customer"
-            cid = phone
+            status_val = str(o.get("canonicalStatus") or o.get("status") or "").lower()
+            order_pid = str(o.get("partnerId") or "").strip()
+            # Skip unaccepted broadcast orders that aren't explicitly targeted to this store
+            if status_val in ("placed", "pending_partner_acceptance", "new") and order_pid and order_pid not in candidates:
+                continue
+
+            raw_phone = str(o.get("customerPhone") or "").strip()
+            name = str(o.get("customerName") or "").strip() or "Customer"
+            cid = raw_phone if raw_phone else f"cust-{name.lower().replace(' ', '_')}"
+            order_ts = str(o.get("placedAtRaw") or o.get("placedAt") or o.get("createdAt") or "")
+            order_id = str(o.get("id") or o.get("_id") or "")
+            order_code = str(o.get("code") or order_id or "")
+
             if cid not in customer_map:
                 customer_map[cid] = {
                     "id": cid,
                     "name": name,
-                    "phone": phone,
+                    "phone": raw_phone,
                     "totalOrders": 0,
                     "totalSpent": 0,
-                    "lastOrderDate": o.get("placedAt") or "",
-                    "lastOrderCode": o.get("code") or "",
+                    "lastOrderId": order_id,
+                    "lastOrderDate": order_ts,
+                    "lastOrderCode": order_code,
                 }
+            elif customer_map[cid]["name"] in ("Customer", "") and name not in ("Customer", ""):
+                customer_map[cid]["name"] = name
+
             customer_map[cid]["totalOrders"] += 1
-            customer_map[cid]["totalSpent"] += int(o.get("amount") or 0)
+            if status_val not in ("cancelled", "rejected"):
+                customer_map[cid]["totalSpent"] += int(float(o.get("amount") or 0))
         return list(customer_map.values())
 
 

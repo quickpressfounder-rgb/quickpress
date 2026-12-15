@@ -299,6 +299,10 @@ export async function uploadPartnerGalleryPhoto(image: string): Promise<{ url: s
   return apiPostJson<{ url: string; field: string }>("/api/uploads/partner/gallery", { image });
 }
 
+export async function uploadPartnerServiceImage(image: string): Promise<{ url: string }> {
+  return apiPostJson<{ url: string; field: string }>("/api/uploads/partner/service", { image });
+}
+
 export type ToggleStoreStatusOptions = {
   reason?: string;
   durationMinutes?: number;

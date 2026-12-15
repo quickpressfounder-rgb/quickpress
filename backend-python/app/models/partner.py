@@ -397,6 +397,7 @@ class PartnerReviewResponse(BaseModel):
     date: str
     reply: Optional[str] = None
     repliedAt: Optional[str] = None
+    orderId: Optional[str] = None
     orderCode: Optional[str] = None
     serviceName: Optional[str] = None
     tags: Optional[List[str]] = None

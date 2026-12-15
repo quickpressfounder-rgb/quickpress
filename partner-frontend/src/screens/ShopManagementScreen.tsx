@@ -356,18 +356,18 @@ function ShopManagementContent() {
     const nextName = profileDraft.name.trim();
     const nextPhone = profileDraft.contactNumber.trim();
     const nextEmail = profileDraft.email.trim();
-    const sensitiveChanged =
-      nextName !== (profile.name || "").trim() ||
-      nextPhone !== (profile.contactNumber || "").trim() ||
-      nextEmail !== (profile.email || "").trim();
+    const nameChanged = nextName !== (profile.name || "").trim();
+    const phoneChanged = nextPhone !== (profile.contactNumber || "").trim();
+    const emailChanged = nextEmail !== (profile.email || "").trim();
+    const sensitiveChanged = nameChanged || phoneChanged || emailChanged;
 
     setSavingProfile(true);
     try {
       await updateProfile({
-        name: nextName,
+        ...(nameChanged ? { name: nextName } : {}),
         category: profileDraft.category,
-        contactNumber: nextPhone,
-        email: nextEmail,
+        ...(phoneChanged ? { contactNumber: nextPhone } : {}),
+        ...(emailChanged ? { email: nextEmail } : {}),
         gstNumber: profileDraft.gstNumber.trim().toUpperCase(),
         address: profileDraft.address.trim(),
         description: profileDraft.description.trim(),

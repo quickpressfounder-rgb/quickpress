@@ -1,4 +1,7 @@
-import { AlignLeft, Clock3, ImageIcon, IndianRupee, Layers, Tag, Wallet } from "lucide-react";
+import { Clock3, ImageIcon, Layers, Tag } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { uploadPartnerServiceImage } from "@/api/partner/partner-profile-api";
 import { useLanguage } from "../../lib/i18n";
 
 import {
@@ -84,8 +87,29 @@ export function ServiceForm({
   onChange: <K extends keyof ServiceFormValues>(key: K, value: ServiceFormValues[K]) => void;
 }) {
   const { t } = useLanguage();
+  const [uploadingImage, setUploadingImage] = useState(false);
   const isCreate = mode === "create";
   const lockedUnitLabel = SERVICE_UNITS.find((unit) => unit.id === values.unit)?.label;
+
+  const handleImagePick = async (dataUrl: string) => {
+    if (!dataUrl) {
+      onChange("imageLabel", "");
+      return;
+    }
+    onChange("imageLabel", dataUrl);
+    setUploadingImage(true);
+    try {
+      const res = await uploadPartnerServiceImage(dataUrl);
+      if (res?.url) {
+        onChange("imageLabel", res.url);
+        toast.success(t("Service photo uploaded!", "Service photo uploaded!"));
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("Failed to upload image", "Failed to upload image"));
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -203,12 +227,12 @@ export function ServiceForm({
 
       <SectionCard title={t("Service image", "Service image")}>
         <UploadTile
-          label={t("Service Image", "Service Image")}
-          hint={t("Placeholder only — upload wires up later", "Placeholder only — upload wires up later")}
+          label={uploadingImage ? t("Uploading photo...", "Uploading photo...") : t("Service Image", "Service Image")}
+          hint={t("Tap to upload garment/service photo", "Tap to upload garment/service photo")}
           icon={ImageIcon}
           aspect="wide"
           value={values.imageLabel}
-          onPick={(name) => onChange("imageLabel", name)}
+          onPick={(dataUrl) => void handleImagePick(dataUrl)}
           onClear={() => onChange("imageLabel", "")}
         />
       </SectionCard>

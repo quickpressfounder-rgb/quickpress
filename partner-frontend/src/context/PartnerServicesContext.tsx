@@ -1,7 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { PartnerServiceRate } from "@/shared/types/partner";
+import {
+  createOffer,
+  deleteOffer,
+  fetchOffersList,
+  type PartnerOffer,
+} from "@/api/partner/partner-operations-api";
 import {
   createPartnerService,
   deletePartnerService,
@@ -219,8 +225,8 @@ type ServicesContextValue = {
   addService: (draft: ServiceDraft) => Promise<ManagedService>;
   updateService: (id: string, patch: Partial<ServiceDraft>) => Promise<void>;
   removeService: (id: string) => Promise<void>;
-  addOffer: (offer: Omit<ServiceOffer, "id">) => void;
-  removeOffer: (id: string) => void;
+  addOffer: (offer: Omit<ServiceOffer, "id">) => Promise<ServiceOffer>;
+  removeOffer: (id: string) => Promise<void>;
 };
 
 const ServicesContext = createContext<ServicesContextValue | null>(null);
@@ -244,10 +250,28 @@ function writeCachedServices(list: ManagedService[]) {
   } catch { }
 }
 
+function toServiceOffer(raw: PartnerOffer): ServiceOffer {
+  return {
+    id: String(raw.id),
+    serviceId: String(raw.serviceId || ""),
+    type: raw.type || "percent",
+    value: Number(raw.value ?? raw.discountPercent ?? 0),
+    title: String(raw.title || raw.code || "Store Offer"),
+    validTill: String(raw.validTill || "No end date"),
+  };
+}
+
 export function PartnerServicesProvider({ children }: { children: ReactNode }) {
-  const [services, setServices] = useState<ManagedService[]>([]);
+  const [services, setServices] = useState<ManagedService[]>(() =>
+    isOperationalRoute() && hasActiveSessionToken("partner") ? readCachedServices() : [],
+  );
+  const hasServicesRef = useRef(services.length > 0);
+  hasServicesRef.current = services.length > 0;
   const [offers, setOffers] = useState<ServiceOffer[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState<boolean>(() => {
+    if (!isOperationalRoute() || !hasActiveSessionToken("partner")) return false;
+    return readCachedServices().length === 0;
+  });
   const [isOffline, setIsOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -257,11 +281,18 @@ export function PartnerServicesProvider({ children }: { children: ReactNode }) {
       return;
     }
     setError(null);
+    if (!hasServicesRef.current) {
+      setIsLoading(true);
+    }
     try {
-      const items = await fetchPartnerServices();
+      const [items, offerItems] = await Promise.all([
+        fetchPartnerServices(),
+        fetchOffersList().catch(() => [] as PartnerOffer[]),
+      ]);
       const mapped = items.map(toManagedService);
       setServices(mapped);
       writeCachedServices(mapped);
+      setOffers(offerItems.filter((o) => Boolean(o.serviceId)).map(toServiceOffer));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load services");
     } finally {
@@ -273,10 +304,6 @@ export function PartnerServicesProvider({ children }: { children: ReactNode }) {
     if (!isOperationalRoute() || !hasActiveSessionToken("partner")) {
       setIsLoading(false);
       return;
-    }
-    const cached = readCachedServices();
-    if (cached.length > 0) {
-      setServices(cached);
     }
     void load();
   }, [load]);
@@ -335,10 +362,23 @@ export function PartnerServicesProvider({ children }: { children: ReactNode }) {
         await deletePartnerService(id);
         await load();
       },
-      addOffer: (offer) =>
-        // No offers endpoint exists on the backend yet; offers stay client-side.
-        setOffers((prev) => [{ ...offer, id: `ofr-${Date.now()}` }, ...prev]),
-      removeOffer: (id) => setOffers((prev) => prev.filter((offer) => offer.id !== id)),
+      addOffer: async (offer) => {
+        const created = await createOffer({
+          serviceId: offer.serviceId,
+          type: offer.type,
+          value: offer.value,
+          title: offer.title,
+          validTill: offer.validTill,
+          discountPercent: offer.type === "flat" ? 0 : offer.value,
+        });
+        const mapped = toServiceOffer(created);
+        setOffers((prev) => [mapped, ...prev.filter((o) => o.id !== mapped.id)]);
+        return mapped;
+      },
+      removeOffer: async (id) => {
+        await deleteOffer(id);
+        setOffers((prev) => prev.filter((offer) => offer.id !== id));
+      },
     }),
     [services, offers, isLoading, isOffline, error, refresh, load],
   );

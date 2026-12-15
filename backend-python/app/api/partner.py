@@ -2421,6 +2421,8 @@ async def reply_to_review(
     if not reply_text:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reply cannot be empty")
     doc = await partner_review_repository.add_reply(review_id, reply_text, partner_id)
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found for this partner store")
     return {"ok": True, "message": "Reply saved successfully", "review": doc}
 
 
@@ -3943,26 +3945,58 @@ async def download_gst_statement(
 @router.get("/offers")
 async def get_offers(partner_id: str = Depends(_partner_id)) -> dict:
     docs = await database.find_many("partner_offers", {"partnerId": partner_id})
-    return {"offers": docs or []}
+    offers = []
+    for raw in docs or []:
+        item = dict(raw)
+        item["id"] = str(item.get("id") or item.get("_id") or "")
+        if item.get("value") is None:
+            item["value"] = float(item.get("discountPercent") or 0)
+        if not item.get("title"):
+            item["title"] = str(item.get("code") or "Store Offer")
+        if not item.get("type"):
+            item["type"] = "percent"
+        offers.append(item)
+    return {"offers": offers}
 
 
 @router.post("/offers")
 async def create_offer(payload: dict, partner_id: str = Depends(_partner_id)) -> dict:
-    code = str(payload.get("code", "")).upper().strip()
-    discount = int(payload.get("discountPercent", 10))
-    min_amount = float(payload.get("minOrderAmount", 199))
-    valid_till = str(payload.get("validTill", "31 Dec 2026"))
+    title = str(payload.get("title") or "").strip()
+    raw_code = str(payload.get("code") or "").upper().strip()
+    offer_type = str(payload.get("type") or "percent").strip().lower()
+    if offer_type not in ("flat", "percent", "limited", "festival"):
+        offer_type = "percent"
 
-    if not code:
-        raise HTTPException(status_code=400, detail="Offer code is required")
+    raw_val = payload.get("value") if payload.get("value") is not None else payload.get("discountPercent", 10)
+    value_num = float(raw_val or 0)
+    if value_num <= 0:
+        raise HTTPException(status_code=400, detail="Offer discount value must be greater than 0")
+    if offer_type != "flat" and value_num > 90:
+        raise HTTPException(status_code=400, detail="Percentage discount must be 90% or less")
+
+    if not raw_code and not title:
+        raise HTTPException(status_code=400, detail="Offer title or code is required")
+
+    if not raw_code:
+        slug = "".join(ch for ch in title.upper() if ch.isalnum())[:8] or "QP"
+        raw_code = f"{slug}{int(value_num)}"
+
+    discount_pct = int(round(value_num)) if offer_type != "flat" else int(payload.get("discountPercent") or 0)
+    min_amount = float(payload.get("minOrderAmount") or 199)
+    valid_till = str(payload.get("validTill") or "No end date").strip() or "No end date"
+    service_id = str(payload.get("serviceId") or "").strip() or None
 
     offer_id = f"off-{uuid.uuid4().hex[:6]}"
     doc = {
         "_id": offer_id,
         "id": offer_id,
         "partnerId": partner_id,
-        "code": code,
-        "discountPercent": discount,
+        "code": raw_code,
+        "title": title or raw_code,
+        "type": offer_type,
+        "value": value_num,
+        "serviceId": service_id,
+        "discountPercent": discount_pct,
         "minOrderAmount": min_amount,
         "validTill": valid_till,
         "isActive": True,
@@ -3974,7 +4008,15 @@ async def create_offer(payload: dict, partner_id: str = Depends(_partner_id)) ->
 
 @router.delete("/offers/{offer_id}")
 async def delete_offer(offer_id: str, partner_id: str = Depends(_partner_id)) -> dict:
-    await database.delete("partner_offers", {"id": offer_id, "partnerId": partner_id})
+    await database.delete_one(
+        "partner_offers",
+        {
+            "$and": [
+                {"$or": [{"id": offer_id}, {"_id": offer_id}]},
+                {"partnerId": partner_id},
+            ]
+        },
+    )
     return {"success": True, "deletedId": offer_id}
 
 

@@ -61,6 +61,10 @@ export interface PartnerGstReport {
 export interface PartnerOffer {
   id: string;
   code: string;
+  title?: string;
+  type?: "flat" | "percent" | "limited" | "festival";
+  value?: number;
+  serviceId?: string | null;
   discountPercent: number;
   minOrderAmount: number;
   validTill: string;
@@ -160,9 +164,13 @@ export async function fetchOffersList(): Promise<PartnerOffer[]> {
 }
 
 export async function createOffer(payload: {
-  code: string;
-  discountPercent: number;
-  minOrderAmount: number;
+  code?: string;
+  title?: string;
+  type?: "flat" | "percent" | "limited" | "festival";
+  value?: number;
+  serviceId?: string | null;
+  discountPercent?: number;
+  minOrderAmount?: number;
   validTill: string;
 }): Promise<PartnerOffer> {
   return await apiPostJson<PartnerOffer>("/api/partner/offers", payload);

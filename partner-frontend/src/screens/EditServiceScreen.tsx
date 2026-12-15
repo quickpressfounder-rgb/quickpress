@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Info, Save, Tag } from "lucide-react";
+import { ArrowLeft, Info, Save, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -21,13 +21,15 @@ import { partnerRoutes } from "../navigation/partner-routes";
 export function EditServiceScreen({ serviceId }: { serviceId: string }) {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const { services, isLoading, getService, updateService, addOffer } = usePartnerServices();
+  const { services, isLoading, getService, updateService, removeService, addOffer } = usePartnerServices();
   const service = getService(serviceId);
 
   const [values, setValues] = useState<ServiceFormValues | null>(null);
   const [errors, setErrors] = useState<ServiceFormErrors>({});
   const [success, setSuccess] = useState<string | null>(null);
   const [offerSheetOpen, setOfferSheetOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const form: ServiceFormValues | null =
     values ??
@@ -52,6 +54,21 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
   };
 
   const [isSaving, setIsSaving] = useState(false);
+
+  const handleDeleteService = async () => {
+    if (!service) return;
+    setIsDeleting(true);
+    try {
+      await removeService(service.id);
+      setConfirmDeleteOpen(false);
+      toast.success(t("Service removed from rate card", "Service removed from rate card"));
+      void navigate({ to: partnerRoutes.services });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("Failed to delete service", "Failed to delete service"));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const submit = async () => {
     if (!form || !service) return;
@@ -158,6 +175,15 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
               <Tag className="size-3.5" />
               {t("Add promotional offer for this service", "Add promotional offer for this service")}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-[16px] border border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 px-4 py-3 text-xs font-bold text-rose-600 transition-colors cursor-pointer"
+            >
+              <Trash2 className="size-3.5" />
+              {t("Remove service from rate card", "Remove service from rate card")}
+            </button>
           </div>
         )}
       </div>
@@ -185,12 +211,54 @@ export function EditServiceScreen({ serviceId }: { serviceId: string }) {
           services={services}
           presetServiceId={service.id}
           onClose={() => setOfferSheetOpen(false)}
-          onCreate={(offer) => {
-            addOffer(offer);
+          onCreate={async (offer) => {
+            await addOffer(offer);
             setOfferSheetOpen(false);
-            setSuccess("Offer created for this session");
+            setSuccess(t("Offer saved to store rate card", "Offer saved to store rate card"));
           }}
         />
+      ) : null}
+
+      {confirmDeleteOpen && service ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-sm rounded-3xl border border-zinc-200 bg-white p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+                <Trash2 className="size-5" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold text-zinc-950">
+                  {t("Remove Service?", "Remove Service?")}
+                </h3>
+                <p className="mt-1 text-xs font-medium text-zinc-500">
+                  {t(
+                    '"{name}" will be permanently removed from your store rate card.',
+                    { name: service.name },
+                    `"${service.name}" will be permanently removed from your store rate card.`,
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setConfirmDeleteOpen(false)}
+                className="h-10 rounded-xl border border-zinc-200 bg-white text-xs font-bold text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+              >
+                {t("Cancel", "Cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => void handleDeleteService()}
+                className="h-10 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-extrabold text-white disabled:opacity-50 cursor-pointer"
+              >
+                {isDeleting ? t("Removing...", "Removing...") : t("Remove", "Remove")}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       <ServiceSuccessOverlay

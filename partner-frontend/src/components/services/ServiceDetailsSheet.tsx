@@ -1,5 +1,5 @@
-import { Clock3, IndianRupee, ImageIcon, Info, Layers, Tag, TrendingUp, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { Clock3, IndianRupee, ImageIcon, Info, Layers, Tag, Trash2, TrendingUp, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useLanguage } from "../../lib/i18n";
 
 import { ReviewRow } from "../PartnerFormPrimitives";
@@ -65,16 +65,23 @@ export function ServiceDetailsSheet({
   open = true,
   onClose,
   onEdit,
+  onRemoveOffer,
 }: {
   service?: ManagedService | null;
   offers?: ServiceOffer[];
   open?: boolean;
   onClose: () => void;
   onEdit?: () => void;
+  onRemoveOffer?: (offerId: string) => Promise<void> | void;
 }) {
   const { t } = useLanguage();
+  const [removingOfferId, setRemovingOfferId] = useState<string | null>(null);
   if (!service || !open) return null;
   const Icon = serviceIcon(service.icon);
+  const isImageUrl = Boolean(
+    service.imageLabel &&
+      (service.imageLabel.startsWith("http") || service.imageLabel.startsWith("data:")),
+  );
 
   return (
     <ServiceSheet title={t(service.name, service.name)} icon={<Icon className="size-4" />} onClose={onClose}>
@@ -117,8 +124,21 @@ export function ServiceDetailsSheet({
         />
         <ReviewRow
           label={t("Service image", "Service image")}
-          value={service.imageLabel ? t(service.imageLabel, service.imageLabel) : t("No image uploaded", "No image uploaded")}
+          value={
+            isImageUrl
+              ? t("Uploaded", "Uploaded")
+              : service.imageLabel
+                ? t(service.imageLabel, service.imageLabel)
+                : t("No image uploaded", "No image uploaded")
+          }
         />
+        {isImageUrl && service.imageLabel ? (
+          <img
+            src={service.imageLabel}
+            alt={service.name}
+            className="mt-2 h-24 w-full rounded-xl object-cover border border-border"
+          />
+        ) : null}
       </div>
 
       <div className="mt-4">
@@ -137,7 +157,7 @@ export function ServiceDetailsSheet({
                 key={offer.id}
                 className="flex items-center justify-between gap-3 rounded-2xl bg-muted px-3 py-2.5"
               >
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1">
                   <span className="block truncate text-[0.72rem] font-bold tracking-tight text-foreground">
                     {t(offer.title, offer.title)}
                   </span>
@@ -146,9 +166,29 @@ export function ServiceDetailsSheet({
                     {t(offer.validTill, offer.validTill)}
                   </span>
                 </span>
-                <span className="shrink-0 text-[0.72rem] font-black text-brand-green-dark">
-                  {offer.type === "flat" ? `₹${offer.value}` : `${offer.value}%`}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[0.72rem] font-black text-brand-green-dark">
+                    {offer.type === "flat" ? `₹${offer.value}` : `${offer.value}%`}
+                  </span>
+                  {onRemoveOffer ? (
+                    <button
+                      type="button"
+                      disabled={removingOfferId === offer.id}
+                      onClick={async () => {
+                        setRemovingOfferId(offer.id);
+                        try {
+                          await onRemoveOffer(offer.id);
+                        } finally {
+                          setRemovingOfferId(null);
+                        }
+                      }}
+                      aria-label={t("Remove offer", "Remove offer")}
+                      className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>

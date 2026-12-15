@@ -14,6 +14,11 @@ import { ServiceDetailsSheet } from "../components/services/ServiceDetailsSheet"
 import { ServiceEmptyState } from "../components/services/ServiceEmptyState";
 import { ServiceSuccessOverlay } from "../components/services/ServiceSuccessOverlay";
 import {
+  SERVICE_CATEGORIES,
+  categoryLabel,
+  type ServiceCategoryId,
+} from "../data/partner-services-mock";
+import {
   sortServices,
   usePartnerServices,
 } from "../context/PartnerServicesContext";
@@ -35,6 +40,7 @@ export function ManageServicesScreen() {
     toggleService,
     offersFor,
     addOffer,
+    removeOffer,
   } = usePartnerServices();
 
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -69,14 +75,22 @@ export function ManageServicesScreen() {
     [services],
   );
 
+  const activeCategories = useMemo(() => {
+    const present = new Set<ServiceCategoryId>();
+    for (const s of services) {
+      if (s.category) present.add(s.category);
+    }
+    if (present.size === 0) {
+      return SERVICE_CATEGORIES.slice(0, 4);
+    }
+    return SERVICE_CATEGORIES.filter((c) => present.has(c.id));
+  }, [services]);
+
   const CATEGORY_TABS = useMemo(
     () => [
       { id: "all", label: `${t("All", "All")} (${services.length})` },
       ...(pendingCount > 0 ? [{ id: "pending", label: `${t("Pending", "Pending")} (${pendingCount})` }] : []),
-      { id: "wash", label: t("Wash & Fold", "Wash & Fold") },
-      { id: "iron", label: t("Steam Iron", "Steam Iron") },
-      { id: "dry", label: t("Dry Clean", "Dry Clean") },
-      { id: "shoe", label: t("Shoe Clean", "Shoe Clean") },
+      ...activeCategories.map((c) => ({ id: `cat:${c.id}`, label: t(c.label, categoryLabel(c.id)) })),
       { id: "offers", label: `${t("Offers", "Offers")} (${offers.length})` },
       {
         id: "paused",
@@ -84,7 +98,7 @@ export function ManageServicesScreen() {
       },
       ...(rejectedCount > 0 ? [{ id: "rejected", label: `${t("Rejected", "Rejected")} (${rejectedCount})` }] : []),
     ],
-    [services.length, pendingCount, rejectedCount, trueLiveCount, offers.length, t],
+    [services.length, pendingCount, rejectedCount, trueLiveCount, offers.length, activeCategories, t],
   );
 
   const visible = useMemo(() => {
@@ -99,25 +113,9 @@ export function ManageServicesScreen() {
       list = list.filter((s) => s.approvalStatus === "rejected");
     } else if (categoryFilter === "offers") {
       list = list.filter((s) => offersFor(s.id).length > 0);
-    } else if (categoryFilter === "wash") {
-      list = list.filter(
-        (s) => s.name.toLowerCase().includes("wash") || s.category?.toLowerCase().includes("wash"),
-      );
-    } else if (categoryFilter === "iron") {
-      list = list.filter(
-        (s) =>
-          s.name.toLowerCase().includes("iron") ||
-          s.name.toLowerCase().includes("press") ||
-          s.category?.toLowerCase().includes("iron"),
-      );
-    } else if (categoryFilter === "dry") {
-      list = list.filter(
-        (s) => s.name.toLowerCase().includes("dry") || s.category?.toLowerCase().includes("dry"),
-      );
-    } else if (categoryFilter === "shoe") {
-      list = list.filter(
-        (s) => s.name.toLowerCase().includes("shoe") || s.name.toLowerCase().includes("sneaker"),
-      );
+    } else if (categoryFilter.startsWith("cat:")) {
+      const catId = categoryFilter.slice(4);
+      list = list.filter((s) => s.category === catId);
     }
 
     const q = query.trim().toLowerCase();
@@ -297,11 +295,11 @@ export function ManageServicesScreen() {
             setOfferSheetOpen(false);
             setOfferPresetId(undefined);
           }}
-          onCreate={(offer) => {
-            addOffer(offer);
+          onCreate={async (offer) => {
+            await addOffer(offer);
             setOfferSheetOpen(false);
             setOfferPresetId(undefined);
-            setSuccess(`Offer "${offer.title}" added to service`);
+            setSuccess(`Offer "${offer.title}" saved to store`);
           }}
         />
       ) : null}
@@ -311,6 +309,14 @@ export function ManageServicesScreen() {
         open={Boolean(detailsService)}
         offers={detailsService ? offersFor(detailsService.id) : []}
         onClose={() => setDetailsId(null)}
+        onRemoveOffer={async (offerId) => {
+          try {
+            await removeOffer(offerId);
+            toast.success(t("Offer removed", "Offer removed"));
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : t("Failed to remove offer", "Failed to remove offer"));
+          }
+        }}
         onEdit={() => {
           if (detailsService) {
             const id = detailsService.id;

@@ -309,14 +309,18 @@ class NotificationRepository:
                 ids.append(f"PRT-{p_str}")
 
         query = {
-            "_id": notification_id,
-            "$or": [
-                {"user_id": {"$in": ids}},
-                {"accountId": {"$in": ids}},
-                {"partner_id": {"$in": ids}},
-                {"partnerId": {"$in": ids}},
-                {"audience": {"$in": ["all", "everyone", "partner", "partners", "all_partner"]}},
-            ],
+            "$and": [
+                {"$or": [{"_id": notification_id}, {"id": notification_id}]},
+                {
+                    "$or": [
+                        {"user_id": {"$in": ids}},
+                        {"accountId": {"$in": ids}},
+                        {"partner_id": {"$in": ids}},
+                        {"partnerId": {"$in": ids}},
+                        {"audience": {"$in": ["all", "everyone", "partner", "partners", "all_partner"]}},
+                    ]
+                },
+            ]
         }
         res = await self._c.update_one(query, {"$set": {"read": True, "read_at": utcnow().isoformat()}})
         return bool(res)

@@ -79,35 +79,34 @@ export async function submitPartnerReviewReply(
   replyText: string
 ): Promise<PartnerReview> {
   const cleanReply = replyText.trim();
-  const now = new Date().toISOString();
+  const res = await apiPostJson<{ ok?: boolean; message?: string; review?: PartnerReview }>(
+    `/api/partner/reviews/${encodeURIComponent(reviewId)}/reply`,
+    { reply: cleanReply },
+  );
 
-  // Update local storage first for instant optimistic response
+  const now = new Date().toISOString();
+  const serverReview = res?.review;
   const current = loadLocalReviews();
   let updatedReview: PartnerReview | null = null;
   const nextList = current.map((r) => {
     if (r.id === reviewId) {
       updatedReview = {
         ...r,
-        reply: cleanReply,
-        repliedAt: now,
+        ...(serverReview || {}),
+        reply: serverReview?.reply ?? cleanReply,
+        repliedAt: serverReview?.repliedAt ?? now,
       };
       return updatedReview;
     }
     return r;
   });
-  saveLocalReviews(nextList);
-
-  // Sync to backend API asynchronously
-  try {
-    await apiPostJson(`/api/partner/reviews/${encodeURIComponent(reviewId)}/reply`, {
-      reply: cleanReply,
-    });
-  } catch {
-    // Local persisted copy is valid
+  if (updatedReview) {
+    saveLocalReviews(nextList);
   }
 
   return (
-    updatedReview || {
+    updatedReview ||
+    serverReview || {
       id: reviewId,
       customerName: "Customer",
       rating: 5,

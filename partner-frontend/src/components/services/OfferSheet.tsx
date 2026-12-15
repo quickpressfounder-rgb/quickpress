@@ -1,5 +1,6 @@
-import { Tag } from "lucide-react";
+import { Loader2, Tag } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { useLanguage } from "../../lib/i18n";
 
 import { ChoiceChip, FormField } from "../PartnerFormPrimitives";
@@ -11,7 +12,7 @@ import {
 } from "../../data/partner-services-mock";
 import { ServiceSheet } from "./ServiceDetailsSheet";
 
-/** Create-offer sheet (UI only — no pricing engine wired). */
+/** Create-offer sheet — wired to live `/api/partner/offers`. */
 export function OfferSheet({
   services,
   presetServiceId,
@@ -21,7 +22,7 @@ export function OfferSheet({
   services: ManagedService[];
   presetServiceId?: string;
   onClose: () => void;
-  onCreate: (offer: Omit<ServiceOffer, "id">) => void;
+  onCreate: (offer: Omit<ServiceOffer, "id">) => Promise<void> | void;
 }) {
   const { t } = useLanguage();
   const [serviceId, setServiceId] = useState(presetServiceId ?? services[0]?.id ?? "");
@@ -30,11 +31,12 @@ export function OfferSheet({
   const [title, setTitle] = useState("");
   const [validTill, setValidTill] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const isFlat = type === "flat";
   const selectedOfferHint = OFFER_TYPES.find((option) => option.id === type)?.hint;
 
-  const submit = () => {
+  const submit = async () => {
     const amount = Number(value);
     if (!serviceId) return setError(t("Pick a service for this offer", "Pick a service for this offer"));
     if (!Number.isFinite(amount) || amount <= 0)
@@ -44,13 +46,22 @@ export function OfferSheet({
     if (title.trim().length < 3)
       return setError(t("Give the offer a short name", "Give the offer a short name"));
     setError(null);
-    onCreate({
-      serviceId,
-      type,
-      value: amount,
-      title: title.trim(),
-      validTill: validTill.trim() || t("No end date", "No end date"),
-    });
+    setSubmitting(true);
+    try {
+      await onCreate({
+        serviceId,
+        type,
+        value: amount,
+        title: title.trim(),
+        validTill: validTill.trim() || t("No end date", "No end date"),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t("Failed to create offer", "Failed to create offer");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -135,8 +146,8 @@ export function OfferSheet({
 
         <p className="text-[0.68rem] font-medium text-muted-foreground">
           {t(
-            "Offers are not saved to your store yet — they stay on this device for this session only.",
-            "Offers are not saved to your store yet — they stay on this device for this session only."
+            "Saved directly to your store rate card & customer storefront offers.",
+            "Saved directly to your store rate card & customer storefront offers."
           )}
         </p>
 
@@ -147,17 +158,20 @@ export function OfferSheet({
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="ripple rounded-2xl border border-border bg-card px-4 py-3 text-xs font-bold tracking-tight text-foreground transition-all duration-300 active:scale-[0.97]"
+            className="ripple rounded-2xl border border-border bg-card px-4 py-3 text-xs font-bold tracking-tight text-foreground transition-all duration-300 active:scale-[0.97] disabled:opacity-50 cursor-pointer"
           >
             {t("Cancel", "Cancel")}
           </button>
           <button
             type="button"
-            onClick={submit}
-            className="ripple rounded-2xl bg-primary px-4 py-3 text-xs font-black tracking-tight text-primary-foreground transition-all duration-300 active:scale-[0.97]"
+            disabled={submitting}
+            onClick={() => void submit()}
+            className="ripple inline-flex items-center justify-center gap-1.5 rounded-2xl bg-primary px-4 py-3 text-xs font-black tracking-tight text-primary-foreground transition-all duration-300 active:scale-[0.97] disabled:opacity-60 cursor-pointer"
           >
-            {t("Create Offer", "Create Offer")}
+            {submitting ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            <span>{submitting ? t("Saving...", "Saving...") : t("Create Offer", "Create Offer")}</span>
           </button>
         </div>
       </div>

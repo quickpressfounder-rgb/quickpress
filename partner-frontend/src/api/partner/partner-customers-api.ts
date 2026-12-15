@@ -6,6 +6,7 @@ export type PartnerCustomer = {
   phone: string;
   totalOrders: number;
   totalSpent: number;
+  lastOrderId?: string;
   lastOrderDate: string;
   lastOrderCode: string;
 };

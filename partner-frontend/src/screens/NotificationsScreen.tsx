@@ -107,7 +107,7 @@ export function NotificationsScreen() {
       if (raw && !Array.isArray(JSON.parse(raw))) {
         window.localStorage.removeItem(cacheKey);
       }
-    } catch {}
+    } catch { }
   }, []);
 
   const safeItems = useMemo<PartnerNotification[]>(() => {
@@ -159,37 +159,59 @@ export function NotificationsScreen() {
       toast.info(t("All notifications are already read", "All notifications are already read"));
       return;
     }
+    const snapshot = safeItems;
     setData(safeItems.map((item) => ({ ...item, read: true })));
     try {
       await markNotificationsRead();
       toast.success(t("All notifications marked as read", "All notifications marked as read"));
     } catch {
+      setData(snapshot);
       toast.error(t("Failed to mark notifications read", "Failed to mark notifications read"));
     }
   };
 
   const handleNotificationClick = async (item: PartnerNotification) => {
     if (!item.read) {
+      const snapshot = safeItems;
       setData(safeItems.map((entry) => (entry.id === item.id ? { ...entry, read: true } : entry)));
       try {
         await markSingleNotificationRead(item.id);
       } catch (e) {
+        setData(snapshot);
         console.warn("Failed to mark single notification read:", e);
       }
     }
+    const lowerTitle = item.title.toLowerCase();
+    const lowerBody = (item.body || "").toLowerCase();
+    const text = `${lowerTitle} ${lowerBody}`;
     if (item.orderId) {
       void navigate({
         to: partnerRoutes.orderDetails,
         params: { orderId: item.orderId },
       });
-    } else if (item.kind === "order" || item.title.toLowerCase().includes("order")) {
+    } else if (item.kind === "order" || lowerTitle.includes("order") || lowerTitle.includes("pickup")) {
       void navigate({ to: partnerRoutes.orders });
     } else if (
       item.kind === "payout" ||
-      item.title.toLowerCase().includes("payout") ||
-      item.title.toLowerCase().includes("settl")
+      lowerTitle.includes("payout") ||
+      lowerTitle.includes("settl") ||
+      lowerTitle.includes("wallet")
     ) {
       void navigate({ to: partnerRoutes.earnings });
+    } else if (text.includes("review") || text.includes("rating")) {
+      void navigate({ to: partnerRoutes.reviews });
+    } else if (text.includes("service") || text.includes("rate card") || text.includes("catalog")) {
+      void navigate({ to: partnerRoutes.services });
+    } else if (text.includes("ticket") || text.includes("support")) {
+      void navigate({ to: partnerRoutes.help });
+    } else if (
+      text.includes("kyc") ||
+      text.includes("profile") ||
+      text.includes("approval") ||
+      text.includes("bank") ||
+      text.includes("store")
+    ) {
+      void navigate({ to: partnerRoutes.shop });
     }
   };
 
@@ -241,11 +263,10 @@ export function NotificationsScreen() {
                 type="button"
                 onClick={() => void handleReadAll()}
                 disabled={unreadCount === 0}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11.5px] font-bold transition-colors shrink-0 ${
-                  unreadCount > 0
-                    ? "bg-[#F4F7FF] text-[#0055FF] hover:bg-[#EBF1FF] cursor-pointer"
-                    : "bg-[#F6F7F9] text-zinc-400 cursor-not-allowed"
-                }`}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11.5px] font-bold transition-colors shrink-0 ${unreadCount > 0
+                  ? "bg-[#F4F7FF] text-[#0055FF] hover:bg-[#EBF1FF] cursor-pointer"
+                  : "bg-[#F6F7F9] text-zinc-400 cursor-not-allowed"
+                  }`}
               >
                 <CheckCheck className="size-3.5" />
                 <span>{t("Mark read", "Mark read")}</span>
@@ -273,11 +294,10 @@ export function NotificationsScreen() {
                     key={tab.id}
                     type="button"
                     onClick={() => setSelectedFilter(tab.id)}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11.5px] font-bold transition-all cursor-pointer tabular-nums ${
-                      isActive
-                        ? "bg-[#0055FF] text-white shadow-[0_3px_10px_-2px_rgba(0,85,255,0.35)]"
-                        : "bg-[#F6F7F9] text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/60"
-                    }`}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11.5px] font-bold transition-all cursor-pointer tabular-nums ${isActive
+                      ? "bg-[#0055FF] text-white shadow-[0_3px_10px_-2px_rgba(0,85,255,0.35)]"
+                      : "bg-[#F6F7F9] text-zinc-600 hover:text-zinc-950 hover:bg-zinc-200/60"
+                      }`}
                   >
                     {t(tab.label, tab.label)}
                     {count > 0 ? ` · ${count}` : ""}
@@ -304,13 +324,13 @@ export function NotificationsScreen() {
                 <p className="mx-auto max-w-xs text-xs font-medium text-zinc-500">
                   {selectedFilter === "all"
                     ? t(
-                        "Order bookings, payout settlements, and account alerts will appear here.",
-                        "Order bookings, payout settlements, and account alerts will appear here.",
-                      )
+                      "Order bookings, payout settlements, and account alerts will appear here.",
+                      "Order bookings, payout settlements, and account alerts will appear here.",
+                    )
                     : t(
-                        "No notifications in this category right now.",
-                        "No notifications in this category right now.",
-                      )}
+                      "No notifications in this category right now.",
+                      "No notifications in this category right now.",
+                    )}
                 </p>
                 {selectedFilter !== "all" && (
                   <button
@@ -333,9 +353,8 @@ export function NotificationsScreen() {
                       key={item.id}
                       type="button"
                       onClick={() => void handleNotificationClick(item)}
-                      className={`group flex w-full items-start gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50/80 cursor-pointer ${
-                        !item.read ? "bg-[#F4F7FF]/45" : "bg-white"
-                      }`}
+                      className={`group flex w-full items-start gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50/80 cursor-pointer ${!item.read ? "bg-[#F4F7FF]/45" : "bg-white"
+                        }`}
                     >
                       <span
                         className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${meta.iconClass}`}
@@ -360,9 +379,8 @@ export function NotificationsScreen() {
                         </div>
 
                         <h4
-                          className={`mt-0.5 text-[13.5px] leading-snug tracking-tight ${
-                            !item.read ? "font-extrabold text-zinc-950" : "font-bold text-zinc-800"
-                          }`}
+                          className={`mt-0.5 text-[13.5px] leading-snug tracking-tight ${!item.read ? "font-extrabold text-zinc-950" : "font-bold text-zinc-800"
+                            }`}
                         >
                           {item.title}
                         </h4>
