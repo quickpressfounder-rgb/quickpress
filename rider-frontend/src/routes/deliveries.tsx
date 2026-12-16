@@ -45,6 +45,12 @@ function CaptainActiveDeliveryRoute() {
   const handleTripEnd = () => {
     try {
       localStorage.removeItem("qp_active_rider_order");
+      const nextTab = localStorage.getItem("qp_open_tab_once");
+      if (nextTab === "waiting") {
+        localStorage.removeItem("qp_open_tab_once");
+        navigate({ to: "/orders", search: { tab: "waiting" } as any });
+        return;
+      }
     } catch {}
     navigate({ to: "/dashboard" });
   };
@@ -67,6 +73,7 @@ function CaptainActiveDeliveryRoute() {
         onOpenDrawer={() => setIsDrawerOpen(true)}
         onTripCompleted={handleTripEnd}
         onCancelTrip={handleTripEnd}
+        onBackToTrips={() => navigate({ to: "/orders", search: { tab: "waiting" } as any })}
       />
     </>
   );

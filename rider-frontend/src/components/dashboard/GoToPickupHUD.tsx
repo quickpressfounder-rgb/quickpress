@@ -105,6 +105,7 @@ import {
   fetchDispatchOtp,
   fetchRiderOrder,
   isPickupLegSupersededStatus,
+  upsertWaitingOrderFromPayload,
   confirmArrivalAtPickup,
   confirmPickup,
   confirmDelivery,
@@ -814,17 +815,39 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             order.rideType !== "delivery" &&
             order.rideType !== "handover_delivery" &&
             isPickupLegSupersededStatus(s, Boolean((liveOrder as any)?.partnerHandoverConfirmed));
-        if (["delivered", "completed", "cancelled", "failed"].includes(s) || isPickupHandedOff) {
+        const isTerminalOrReassigned = [
+          "delivered",
+          "completed",
+          "cancelled",
+          "failed",
+          "delivery_rider_reassigning",
+          "delivery_reassignment_required",
+        ].includes(s);
+        if (isTerminalOrReassigned || isPickupHandedOff) {
+          const isWaitingProcessing =
+            isPickupHandedOff &&
+            !isTerminalOrReassigned &&
+            !["ready_for_delivery", "ready", "out_for_delivery", "delivery_otp_pending"].includes(s);
           try {
+            if (isWaitingProcessing) {
+              upsertWaitingOrderFromPayload(liveOrder, order, true);
+            }
             localStorage.removeItem("qp_active_rider_order");
             localStorage.removeItem("qp_active_delivery_order");
             window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
           } catch { }
           toast.info(
-            isPickupHandedOff
-              ? t("Trip #{code} pickup completed and handed to store.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })
-              : t("Trip #{code} is already completed/closed.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })
+            isWaitingProcessing
+              ? t("Handover confirmed! Order #{code} moved to Waiting tab.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })
+              : isPickupHandedOff
+                ? t("Trip #{code} pickup completed and handed to store.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })
+                : t("Trip #{code} is already completed/closed.", { code: order.orderCode || targetId.slice(-6).toUpperCase() })
           );
+          if (isWaitingProcessing) {
+            onBackToTrips?.();
+            navigateRef.current({ to: "/orders", search: { tab: "waiting" } as any });
+            return;
+          }
           if (onTripCompletedRef.current) {
             onTripCompletedRef.current();
           } else if (onCancelTripRef.current) {
@@ -1039,7 +1062,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           if (data.processingEstimateMinutes) {
             setProcessingTotalSecs(data.processingEstimateMinutes * 60);
           }
-          if (isWaitingPartnerHandoverConfirmRef.current || stage === "arrived_store") {
+          if (isWaitingPartnerHandoverConfirmRef.current || stage === "arrived_store" || !isDeliveryRide) {
             setIsWaitingPartnerHandoverConfirm(false);
             setIsInAppNavActive(false);
             unlockAudioContext();
@@ -1922,26 +1945,27 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
     // Save into Orders Waiting Tab with Live Turnaround Timer (ONLY after Partner accepts handover)
     try {
-      const rawWait = localStorage.getItem("qp_waiting_orders");
-      const list = rawWait ? JSON.parse(rawWait) : [];
-      const waitingList = Array.isArray(list) ? list : [];
-      const waitingEntry = {
-        orderId: order.orderId,
-        orderCode: order.orderCode || (order.orderId ? order.orderId.slice(-6).toUpperCase() : "ORDER"),
-        partnerName: partnerStoreName,
-        partnerAddress: partnerStoreAddress,
-        customerName: order.customerName,
-        dropAddress: order.dropAddress || order.pickupAddress,
-        status: "processing",
-        pickupPayout: order.pickupLegPayout || safeFare / 2 || 35,
-        garmentsCount: doorstepPieces,
-        processingStartedAt: procStartedIso,
-        estimatedReadyAt: estReadyIso,
-        processingEstimateMinutes: estMins,
-        rawOrder: { ...order, partnerHandoverConfirmed: true },
-      };
-      const filtered = waitingList.filter((w: any) => String(w.orderId) !== String(order.orderId));
-      localStorage.setItem("qp_waiting_orders", JSON.stringify([waitingEntry, ...filtered]));
+      upsertWaitingOrderFromPayload(
+        {
+          orderId: order.orderId,
+          orderCode: order.orderCode,
+          partnerName: partnerStoreName,
+          partnerAddress: partnerStoreAddress,
+          customerName: order.customerName,
+          dropAddress: order.dropAddress || order.pickupAddress,
+          status: "processing_started",
+          canonicalStatus: "processing_started",
+          pickupLegPayout: order.pickupLegPayout || safeFare / 2 || 35,
+          garmentsCount: doorstepPieces,
+          processingStartedAt: procStartedIso,
+          estimatedReadyAt: estReadyIso,
+          expectedReadyAt: estReadyIso,
+          processingEstimateMinutes: estMins,
+          partnerHandoverConfirmed: true,
+        },
+        order,
+        true
+      );
       localStorage.removeItem("qp_active_rider_order");
       localStorage.removeItem("qp_active_delivery_order");
       window.dispatchEvent(new CustomEvent("qp:waiting_orders_updated"));

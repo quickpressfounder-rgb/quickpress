@@ -32,7 +32,7 @@ function writeCachedRiderOrders(orders: RiderOrder[]) {
 /** GET /api/rider/orders with 120 FPS offline-first cache */
 export async function fetchRiderOrders(): Promise<RiderOrder[]> {
   try {
-    const res = await apiGetJson<RiderOrder[] | { items: RiderOrder[] }>("/api/rider/orders");
+    const res = await apiGetJson<RiderOrder[] | { items: RiderOrder[] }>("/api/rider/orders?page_size=100");
     const items = Array.isArray(res) ? res : (res && Array.isArray((res as any).items) ? (res as any).items : []);
     if (items.length > 0) {
       writeCachedRiderOrders(items);
@@ -40,6 +40,106 @@ export async function fetchRiderOrders(): Promise<RiderOrder[]> {
     return items;
   } catch {
     return readCachedRiderOrders();
+  }
+}
+
+export const WAITING_ORDERS_KEY = "qp_waiting_orders";
+export const OPEN_WAITING_TAB_FLAG_KEY = "qp_open_tab_once";
+
+export function upsertWaitingOrderFromPayload(payload: any, fallback?: any, openWaitingTab = false): any[] {
+  if (typeof window === "undefined") return [];
+  const mergedSource = { ...(fallback || {}), ...(payload || {}) };
+  const id = String(
+    payload?.orderId ||
+      payload?.id ||
+      payload?._id ||
+      fallback?.orderId ||
+      fallback?.id ||
+      ""
+  ).trim();
+  if (!id) return [];
+
+  const nowIso = new Date().toISOString();
+  const estMins = Number(
+    mergedSource.processingEstimateMinutes ||
+      (mergedSource as any)?.processingTimeline?.effectiveDurationHours * 60 ||
+      120
+  );
+  const procStarted =
+    mergedSource.processingStartedAt ||
+    (mergedSource as any)?.processingTimeline?.processingStartedAt ||
+    mergedSource.droppedAtStoreAt ||
+    mergedSource.droppedAtPartnerAt ||
+    mergedSource.updatedAt ||
+    nowIso;
+  const estReady =
+    mergedSource.expectedReadyAt ||
+    mergedSource.estimatedReadyAt ||
+    (mergedSource as any)?.processingTimeline?.expectedReadyAt ||
+    new Date(Date.parse(procStarted) + estMins * 60 * 1000).toISOString();
+
+  const entry = {
+    orderId: id,
+    orderCode: String(
+      mergedSource.orderCode || mergedSource.code || id.slice(-6).toUpperCase()
+    ),
+    partnerName:
+      mergedSource.partnerName ||
+      mergedSource.partner?.name ||
+      "QuickPress Partner Store",
+    partnerAddress:
+      mergedSource.partnerAddress ||
+      mergedSource.partner?.address ||
+      "",
+    customerName:
+      mergedSource.customerName ||
+      mergedSource.customer?.name ||
+      "Customer",
+    dropAddress:
+      mergedSource.deliveryAddress ||
+      mergedSource.dropAddress ||
+      mergedSource.pickupAddress ||
+      "",
+    status: String(
+      mergedSource.canonicalStatus || mergedSource.status || "processing_started"
+    ).toLowerCase(),
+    pickupPayout: Number(
+      mergedSource.pickupLegPayout ||
+        (Number(mergedSource.roundTripTotalFare || mergedSource.fare || 0) > 0
+          ? Number(mergedSource.roundTripTotalFare || mergedSource.fare) / 2
+          : 35)
+    ),
+    garmentsCount: Array.isArray(mergedSource.items)
+      ? mergedSource.items.length
+      : Number(mergedSource.garmentsCount || mergedSource.itemCount || 0),
+    processingStartedAt: procStarted,
+    estimatedReadyAt: estReady,
+    processingEstimateMinutes: estMins,
+    rawOrder: { ...mergedSource, partnerHandoverConfirmed: true },
+  };
+
+  try {
+    const raw = localStorage.getItem(WAITING_ORDERS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    const existing = list.find((w: any) => String(w.orderId || w.id) === id);
+    const combined = {
+      ...(existing || {}),
+      ...entry,
+      rawOrder: { ...(existing?.rawOrder || {}), ...entry.rawOrder },
+    };
+    const nextList = [combined, ...list.filter((w: any) => String(w.orderId || w.id) !== id)];
+    localStorage.setItem(WAITING_ORDERS_KEY, JSON.stringify(nextList));
+    if (openWaitingTab) {
+      localStorage.setItem(OPEN_WAITING_TAB_FLAG_KEY, "waiting");
+    }
+    window.dispatchEvent(new CustomEvent("qp:waiting_orders_updated"));
+    if (openWaitingTab) {
+      window.dispatchEvent(new CustomEvent("qp:open_waiting_tab"));
+    }
+    return nextList;
+  } catch {
+    return [entry];
   }
 }
 

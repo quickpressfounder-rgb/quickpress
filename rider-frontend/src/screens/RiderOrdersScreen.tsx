@@ -28,6 +28,8 @@ import {
   fetchRiderOrders,
   isPickupLegSupersededStatus,
   rejectRiderOrder,
+  upsertWaitingOrderFromPayload,
+  OPEN_WAITING_TAB_FLAG_KEY,
 } from "../api/rider/rider-orders-api";
 import { useRiderContext } from "../context/RiderContext";
 import { useLanguage } from "../lib/i18n";
@@ -124,6 +126,7 @@ interface WaitingOrderItem {
 
 const WAITING_STATUSES = new Set([
   "at_partner",
+  "at-partner",
   "at_store",
   "store_drop_confirmed",
   "store_received",
@@ -284,8 +287,17 @@ export function RiderOrdersScreen() {
   const [isGoToModalOpen, setIsGoToModalOpen] = useState(false);
   const [isGoToActive, setIsGoToActive] = useState(false);
   const [headerTab, setHeaderTab] = useState<OrdersHeaderTab>(() => {
-    if (typeof window !== "undefined" && window.location.search.includes("tab=waiting")) {
-      return "waiting";
+    if (typeof window !== "undefined") {
+      try {
+        const pendingTab = localStorage.getItem(OPEN_WAITING_TAB_FLAG_KEY);
+        if (pendingTab === "waiting") {
+          localStorage.removeItem(OPEN_WAITING_TAB_FLAG_KEY);
+          return "waiting";
+        }
+      } catch { }
+      if (window.location.search.includes("tab=waiting")) {
+        return "waiting";
+      }
     }
     return "available";
   });
@@ -400,8 +412,18 @@ export function RiderOrdersScreen() {
                 const s = String(serverOrder?.canonicalStatus || serverOrder?.status || "").toLowerCase();
                 const isPickupLeg = parsed?.rideType !== "delivery" && parsed?.rideType !== "handover_delivery" && parsed?.currentLeg !== "store_to_customer";
                 const isPickupHandedOffToStore = isPickupLeg && isPickupLegSupersededStatus(s, Boolean(serverOrder?.partnerHandoverConfirmed));
-                const isFinished = ["delivered", "completed", "cancelled", "failed"].includes(s) || isPickupHandedOffToStore;
+                const isTerminal = ["delivered", "completed", "cancelled", "failed", "delivery_rider_reassigning", "delivery_reassignment_required"].includes(s);
+                const isFinished = isTerminal || isPickupHandedOffToStore;
                 if (isFinished) {
+                  const isWaitingProcessing =
+                    isPickupHandedOffToStore &&
+                    !isTerminal &&
+                    !["ready_for_delivery", "ready", "out_for_delivery", "delivery_otp_pending"].includes(s);
+                  if (isWaitingProcessing) {
+                    const updatedWaiting = upsertWaitingOrderFromPayload(serverOrder, parsed, true);
+                    if (updatedWaiting.length > 0) setWaitingOrders(updatedWaiting);
+                    setHeaderTab("waiting");
+                  }
                   localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
                   localStorage.removeItem("qp_active_delivery_order");
                   setActiveOrder(null);
@@ -451,6 +473,9 @@ export function RiderOrdersScreen() {
         }
       }
     } catch { }
+    if (mergedMap.size > 0) {
+      setWaitingOrders(Array.from(mergedMap.values()));
+    }
 
     try {
       const serverOrders = await fetchRiderOrders();
@@ -544,6 +569,9 @@ export function RiderOrdersScreen() {
     void syncWaitingOrders();
     const onWaitingUpdate = () => void syncWaitingOrders();
     const onOpenWaiting = () => {
+      try {
+        localStorage.removeItem(OPEN_WAITING_TAB_FLAG_KEY);
+      } catch { }
       setHeaderTab("waiting");
       void syncWaitingOrders();
     };
@@ -914,6 +942,32 @@ export function RiderOrdersScreen() {
         ev === "order.processing_started" ||
         (WAITING_STATUSES.has(stEvt) && Boolean(eventData?.partnerHandoverConfirmed || (stEvt !== "at_partner" && stEvt !== "at_store")))
       ) {
+        const hId = String(targetOrderId || eventData?.orderId || eventData?.id || eventData?._id || "");
+        const curActive = activeOrderRef.current;
+        const curId = String(curActive?.orderId || (curActive as any)?.id || "");
+        const curIsPickup =
+          Boolean(curActive) &&
+          curActive?.rideType !== "delivery" &&
+          curActive?.rideType !== "handover_delivery" &&
+          (curActive as any)?.currentLeg !== "store_to_customer";
+        if (hId) {
+          const updatedList = upsertWaitingOrderFromPayload(
+            eventData,
+            curId === hId ? curActive : undefined,
+            curId === hId && curIsPickup
+          );
+          if (updatedList.length > 0) setWaitingOrders(updatedList);
+        }
+        if (curId && hId && curId === hId && curIsPickup) {
+          try {
+            localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+            localStorage.removeItem("qp_active_delivery_order");
+          } catch {}
+          activeOrderRef.current = null;
+          setActiveOrder(null);
+          setIsHudMinimized(false);
+          setHeaderTab("waiting");
+        }
         void syncWaitingOrders();
       }
 

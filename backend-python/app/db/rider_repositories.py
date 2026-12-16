@@ -245,9 +245,12 @@ class RiderDeliveryRepository:
             d
             for d in all_orders
             if _is_my_rider((d.get("rider") or {}).get("id"))
+            or _is_my_rider((d.get("pickupRider") or {}).get("id"))
             or _is_my_rider(d.get("riderId"))
             or _is_my_rider(d.get("rider_id"))
             or _is_my_rider(d.get("assignedRiderId"))
+            or _is_my_rider(d.get("pickupRiderId"))
+            or _is_my_rider(d.get("deliveryRiderId"))
             or (_is_my_rider(d.get("originalRiderId")) and not d.get("riderDeliveryOptOut"))
             or (d.get("reassignment") and (_is_my_rider(d.get("reassignment", {}).get("assignedTransferRiderId")) or (_is_my_rider(d.get("reassignment", {}).get("originalRiderId")) and not d.get("riderDeliveryOptOut"))))
         ]
@@ -294,8 +297,17 @@ class RiderDeliveryRepository:
                     doc_copy["rider"] = {"id": rider_id, "status": "assigned"}
                 offer_docs.append(doc_copy)
 
+        terminal_statuses = {
+            lifecycle.DELIVERED,
+            lifecycle.COMPLETED,
+            lifecycle.CANCELLED,
+            lifecycle.REFUNDED,
+            lifecycle.PAYMENT_FAILED,
+        }
         combined = offer_docs + assigned_docs
         combined.sort(key=lambda d: d.get("createdAt") or "", reverse=True)
+        # Keep active, waiting/processing, and ready orders ahead of historical terminal orders so page 1 never hides them
+        combined.sort(key=lambda d: 1 if lifecycle.order_status(d) in terminal_statuses else 0)
         return combined
 
 
