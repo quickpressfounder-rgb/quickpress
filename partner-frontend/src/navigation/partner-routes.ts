@@ -48,6 +48,8 @@ export const partnerRoutes = {
   notifications: "/notifications",
   reviews: "/reviews",
   help: "/help",
+  kyc: "/kyc",
+  refer: "/refer",
 } as const;
 
 /**

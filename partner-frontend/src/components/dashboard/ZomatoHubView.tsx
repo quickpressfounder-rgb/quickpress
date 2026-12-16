@@ -1785,7 +1785,7 @@ export function ZomatoHubView() {
                     type="button"
                     onClick={() => {
                       setShowExploreMoreDrawer(false);
-                      navigate({ to: partnerRoutes.profile });
+                      navigate({ to: partnerRoutes.kyc });
                     }}
                     className="flex flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer hover:bg-zinc-50"
                   >

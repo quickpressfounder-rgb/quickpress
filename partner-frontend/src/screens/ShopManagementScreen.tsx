@@ -640,8 +640,10 @@ function ShopManagementContent() {
                             </button>
                           </div>
 
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-bold ${
+                          <button
+                            type="button"
+                            onClick={() => navigate({ to: partnerRoutes.kyc })}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-bold cursor-pointer hover:opacity-90 active:scale-95 transition-all ${
                               profile.verification === "verified"
                                 ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                                 : "border-amber-200 bg-amber-50 text-amber-700"
@@ -651,7 +653,7 @@ function ShopManagementContent() {
                             {profile.verification === "verified"
                               ? t("Verified Store", "Verified Store")
                               : t("Pending KYC", "Pending KYC")}
-                          </span>
+                          </button>
                         </div>
 
                         <div className="mt-2.5">

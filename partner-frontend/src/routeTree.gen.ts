@@ -16,10 +16,12 @@ import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as EarningsRouteImport } from './routes/earnings'
 import { Route as HelpRouteImport } from './routes/help'
+import { Route as KycRouteImport } from './routes/kyc'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OtpRouteImport } from './routes/otp'
 import { Route as PermissionsRouteImport } from './routes/permissions'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ReferRouteImport } from './routes/refer'
 import { Route as RegistrationRouteImport } from './routes/registration'
 import { Route as RegistrationSubmittedRouteImport } from './routes/registration-submitted'
 import { Route as ReviewsRouteImport } from './routes/reviews'
@@ -71,6 +73,11 @@ const HelpRoute = HelpRouteImport.update({
   path: '/help',
   getParentRoute: () => rootRouteImport,
 } as any)
+const KycRoute = KycRouteImport.update({
+  id: '/kyc',
+  path: '/kyc',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotificationsRoute = NotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
@@ -89,6 +96,11 @@ const PermissionsRoute = PermissionsRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReferRoute = ReferRouteImport.update({
+  id: '/refer',
+  path: '/refer',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegistrationRoute = RegistrationRouteImport.update({
@@ -175,10 +187,12 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/earnings': typeof EarningsRoute
   '/help': typeof HelpRoute
+  '/kyc': typeof KycRoute
   '/notifications': typeof NotificationsRoute
   '/otp': typeof OtpRoute
   '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
+  '/refer': typeof ReferRoute
   '/registration': typeof RegistrationRoute
   '/registration-submitted': typeof RegistrationSubmittedRoute
   '/reviews': typeof ReviewsRoute
@@ -203,10 +217,12 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/earnings': typeof EarningsRoute
   '/help': typeof HelpRoute
+  '/kyc': typeof KycRoute
   '/notifications': typeof NotificationsRoute
   '/otp': typeof OtpRoute
   '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
+  '/refer': typeof ReferRoute
   '/registration': typeof RegistrationRoute
   '/registration-submitted': typeof RegistrationSubmittedRoute
   '/reviews': typeof ReviewsRoute
@@ -231,10 +247,12 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/earnings': typeof EarningsRoute
   '/help': typeof HelpRoute
+  '/kyc': typeof KycRoute
   '/notifications': typeof NotificationsRoute
   '/otp': typeof OtpRoute
   '/permissions': typeof PermissionsRoute
   '/profile': typeof ProfileRoute
+  '/refer': typeof ReferRoute
   '/registration': typeof RegistrationRoute
   '/registration-submitted': typeof RegistrationSubmittedRoute
   '/reviews': typeof ReviewsRoute
@@ -261,10 +279,12 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/earnings'
     | '/help'
+    | '/kyc'
     | '/notifications'
     | '/otp'
     | '/permissions'
     | '/profile'
+    | '/refer'
     | '/registration'
     | '/registration-submitted'
     | '/reviews'
@@ -289,10 +309,12 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/earnings'
     | '/help'
+    | '/kyc'
     | '/notifications'
     | '/otp'
     | '/permissions'
     | '/profile'
+    | '/refer'
     | '/registration'
     | '/registration-submitted'
     | '/reviews'
@@ -316,10 +338,12 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/earnings'
     | '/help'
+    | '/kyc'
     | '/notifications'
     | '/otp'
     | '/permissions'
     | '/profile'
+    | '/refer'
     | '/registration'
     | '/registration-submitted'
     | '/reviews'
@@ -345,10 +369,12 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   EarningsRoute: typeof EarningsRoute
   HelpRoute: typeof HelpRoute
+  KycRoute: typeof KycRoute
   NotificationsRoute: typeof NotificationsRoute
   OtpRoute: typeof OtpRoute
   PermissionsRoute: typeof PermissionsRoute
   ProfileRoute: typeof ProfileRoute
+  ReferRoute: typeof ReferRoute
   RegistrationRoute: typeof RegistrationRoute
   RegistrationSubmittedRoute: typeof RegistrationSubmittedRoute
   ReviewsRoute: typeof ReviewsRoute
@@ -414,6 +440,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HelpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/kyc': {
+      id: '/kyc'
+      path: '/kyc'
+      fullPath: '/kyc'
+      preLoaderRoute: typeof KycRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notifications': {
       id: '/notifications'
       path: '/notifications'
@@ -440,6 +473,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refer': {
+      id: '/refer'
+      path: '/refer'
+      fullPath: '/refer'
+      preLoaderRoute: typeof ReferRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/registration': {
@@ -574,10 +614,12 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   EarningsRoute: EarningsRoute,
   HelpRoute: HelpRoute,
+  KycRoute: KycRoute,
   NotificationsRoute: NotificationsRoute,
   OtpRoute: OtpRoute,
   PermissionsRoute: PermissionsRoute,
   ProfileRoute: ProfileRoute,
+  ReferRoute: ReferRoute,
   RegistrationRoute: RegistrationRoute,
   RegistrationSubmittedRoute: RegistrationSubmittedRoute,
   ReviewsRoute: ReviewsRoute,
