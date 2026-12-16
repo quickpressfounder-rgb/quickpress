@@ -261,52 +261,135 @@ export default function App() {
 
   useEffect(() => {
     if (currentPage === "blog" || (currentPage === "careers" && careerJobSlug)) return;
-    const seoByPage: Partial<Record<PageType, { title: string; description: string; path: string }>> = {
+
+    const citySlug = selectedCityName
+      ? selectedCityName.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-")
+      : "india";
+    const seoByPage: Partial<
+      Record<
+        PageType,
+        {
+          title: string;
+          description: string;
+          keywords: string;
+          path: string;
+          schemaType: string;
+          navLabel: string;
+        }
+      >
+    > = {
       home: {
-        title: "QuickPress — India's Fastest 24-Hour Laundry & Dry Cleaning Network",
+        title: "QuickPress | On-Demand Laundry, Steam Ironing & Dry Cleaning Marketplace",
         description:
-          "On-demand doorstep laundry, steam ironing, dry cleaning, and sneaker spa across India with hyperlocal 24-hour turnaround.",
+          "QuickPress (QUICKPRESS TECHNOLOGIES PRIVATE LIMITED) connects households and businesses with vetted local laundromat partners for 15-minute express doorstep pickup, OTP bag tagging, and 24-hour delivery.",
+        keywords:
+          "QuickPress, QuickPress laundry, doorstep laundry pickup, steam ironing near me, dry cleaning Kasganj, wash and fold India",
         path: "/",
+        schemaType: "WebPage",
+        navLabel: "Home",
       },
       about: {
-        title: "About QuickPress — Rebuilding India's Garment Care Infrastructure",
-        description: "Learn how QuickPress connects households and local laundry hubs across India.",
+        title: "About QuickPress — Founder Himanshu Pal & Marketplace Mission",
+        description:
+          "Learn how QuickPress (QUICKPRESS TECHNOLOGIES PRIVATE LIMITED) was built in Kasganj by Founder & CEO Himanshu Pal to modernize neighborhood garment care with 15-minute pickup and OTP tracking.",
+        keywords:
+          "About QuickPress, Himanshu Pal QuickPress, Himanshu Baghel, QUICKPRESS TECHNOLOGIES PRIVATE LIMITED, Kasganj startup",
         path: "/about",
+        schemaType: "AboutPage",
+        navLabel: "About Us",
       },
       "who-we-are": {
-        title: "Who We Are | QuickPress",
-        description: "Meet the team, story, and mission behind QuickPress.",
+        title: "Who We Are | Problems We Solve & Marketplace Architecture — QuickPress",
+        description:
+          "How QuickPress solves missed pickups, garment mix-ups, and fragmented billing through vetted partner hubs, OTP custody, and transparent digital tax invoices.",
+        keywords:
+          "Who We Are QuickPress, QuickPress story, OTP bag tagging, local laundry partners India",
         path: "/who-we-are",
+        schemaType: "AboutPage",
+        navLabel: "Who We Are",
       },
       "b2b-partner": {
-        title: "QuickPress B2B & Commercial Laundry Partnerships",
-        description: "Partner with QuickPress for hotel, salon, hospital, and enterprise laundry operations.",
+        title: "QuickPress B2B & Commercial Laundry Contracts (SAC 9997)",
+        description:
+          "Partner with QuickPress for hotel, hospital, hostel, salon, and corporate laundry logistics with scheduled pickups, batch weigh-ins, and SAC 9997 GST invoices.",
+        keywords:
+          "QuickPress B2B laundry, commercial laundry contracts India, hotel laundry service, hospital linen laundry SAC 9997",
         path: "/b2b",
+        schemaType: "WebPage",
+        navLabel: "B2B Laundry",
       },
       careers: {
-        title: "Careers at QuickPress | Build India's Laundry OS",
-        description: "Explore open roles in engineering, operations, and growth at QuickPress.",
+        title: "Careers at QuickPress | Build Hyperlocal Laundry Infrastructure",
+        description:
+          "Explore live job openings across engineering, hub operations, and partner growth at QUICKPRESS TECHNOLOGIES PRIVATE LIMITED.",
+        keywords: "QuickPress careers, QuickPress jobs, Kasganj tech jobs, startup operations roles India",
         path: "/careers",
+        schemaType: "CollectionPage",
+        navLabel: "Careers",
       },
       contact: {
-        title: "Contact QuickPress Support & Partnerships",
-        description: "Get in touch with QuickPress customer care, partner onboarding, and press desk.",
+        title: "Contact QuickPress Support, Partner Onboarding & Captain Desk",
+        description:
+          "Reach QuickPress customer support, grievance redressal desk (official.quickpress@gmail.com), partner onboarding, or B2B logistics team.",
+        keywords: "QuickPress contact, QuickPress helpline, QuickPress support email, partner onboarding inquiry",
         path: "/contact",
+        schemaType: "ContactPage",
+        navLabel: "Contact Us",
       },
       "investor-relations": {
-        title: "Investor Relations | QuickPress",
-        description: "QuickPress growth metrics, governance, and investor relations overview.",
+        title: "Investor Relations & Governance | QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+        description:
+          "Asset-light 3-sided marketplace unit economics, governance disclosures (CIN: U96010UW2026PTC259787), and institutional investor inquiry desk.",
+        keywords: "QuickPress Investor Relations, QUICKPRESS TECHNOLOGIES PRIVATE LIMITED, CIN U96010UW2026PTC259787",
         path: "/investor-relations",
+        schemaType: "WebPage",
+        navLabel: "Investor Relations",
+      },
+      "report-fraud": {
+        title: "Report Fraud & Security Vigilance Desk | QuickPress",
+        description:
+          "Report suspicious payment links, fake recruitment offers, or unauthorized impersonation directly to the QuickPress Vigilance & Security Desk.",
+        keywords: "Report Fraud QuickPress, QuickPress security desk, fake job alert QuickPress",
+        path: "/report-fraud",
+        schemaType: "WebPage",
+        navLabel: "Report Fraud",
       },
       privacy: {
-        title: "Privacy Policy | QuickPress",
-        description: "QuickPress privacy practices, data security, and user rights.",
+        title: "Privacy Policy (DPDP Act 2023) | QuickPress",
+        description:
+          "QuickPress privacy policy, DPDP Act 2023 compliance, cookie consent controls, data retention, and user grievance redressal.",
+        keywords: "QuickPress Privacy Policy, DPDP Act 2023 laundry app, QuickPress data fiduciary",
         path: "/privacy",
+        schemaType: "WebPage",
+        navLabel: "Privacy Policy",
       },
       terms: {
-        title: "Terms & Conditions | QuickPress",
-        description: "QuickPress service terms, garment care policies, and legal disclosures.",
+        title: "Terms of Service, Garment Care & Cancellation Policy | QuickPress",
+        description:
+          "QuickPress user terms, cancellation rules, OTP pickup/delivery custody verification, partner standards, and 3-tier grievance redressal.",
+        keywords: "QuickPress Terms of Service, QuickPress cancellation refund policy, garment care policy",
         path: "/terms",
+        schemaType: "WebPage",
+        navLabel: "Terms & Policies",
+      },
+      "city-landing": {
+        title: `Laundry, Steam Iron & Dry Cleaning in ${selectedCityName} | QuickPress`,
+        description: `15-minute express doorstep laundry pickup, OTP bag tagging, steam ironing, and dry cleaning in ${selectedCityName} via vetted QuickPress local partners.`,
+        keywords: `QuickPress ${selectedCityName}, laundry service in ${selectedCityName}, dry cleaning ${selectedCityName}, steam ironing ${selectedCityName}`,
+        path:
+          citySlug === "all-india" || citySlug === "india"
+            ? "/laundry-services-in-india"
+            : `/laundry-service-in-${citySlug}`,
+        schemaType: "WebPage",
+        navLabel: selectedCityName,
+      },
+      store: {
+        title: `Verified Partner Store ${partnerStoreId} | QuickPress Marketplace`,
+        description: `Browse live garment care services, rates, and QR booking for QuickPress partner store ${partnerStoreId}.`,
+        keywords: `QuickPress store ${partnerStoreId}, verified laundromat QuickPress`,
+        path: `/store/${encodeURIComponent(partnerStoreId || "store")}`,
+        schemaType: "WebPage",
+        navLabel: `Store ${partnerStoreId}`,
       },
     };
     const slugLookup: Partial<Record<PageType, string>> = {
@@ -322,14 +405,38 @@ export default function App() {
     const meta = seoByPage[currentPage];
     const override = slugLookup[currentPage] ? seoOverrides[slugLookup[currentPage]!] : undefined;
     if (meta) {
+      const resolvedTitle = override?.seoTitle?.trim() || meta.title;
+      const resolvedDescription = override?.metaDescription?.trim() || meta.description;
+      const canonicalUrl = `https://withquickpress.com${meta.path === "/" ? "/" : meta.path}`;
       applyHeadSeo({
-        title: override?.seoTitle?.trim() || meta.title,
-        description: override?.metaDescription?.trim() || meta.description,
-        keywords: override?.focusKeywords?.trim() || undefined,
+        title: resolvedTitle,
+        description: resolvedDescription,
+        keywords: override?.focusKeywords?.trim() || meta.keywords,
         canonicalPath: meta.path,
+        jsonLd: [
+          {
+            "@context": "https://schema.org",
+            "@type": meta.schemaType,
+            name: resolvedTitle,
+            description: resolvedDescription,
+            url: canonicalUrl,
+            isPartOf: { "@id": "https://withquickpress.com/#website" },
+            about: { "@id": "https://withquickpress.com/#organization" },
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Home", item: "https://withquickpress.com/" },
+              ...(meta.path !== "/"
+                ? [{ "@type": "ListItem", position: 2, name: meta.navLabel, item: canonicalUrl }]
+                : []),
+            ],
+          },
+        ],
       });
     }
-  }, [currentPage, seoOverrides, careerJobSlug]);
+  }, [currentPage, seoOverrides, careerJobSlug, selectedCityName, partnerStoreId]);
 
   const navigateTo = (page: PageType) => {
     setCurrentPage(page);

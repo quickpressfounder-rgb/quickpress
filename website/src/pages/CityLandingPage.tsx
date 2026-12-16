@@ -20,252 +20,6 @@ interface CityLandingPageProps {
   cityName?: string;
 }
 
-// Comprehensive Locality Mappings for Major Indian Cities & Metros
-const CITY_LOCALITIES: Record<string, string[]> = {
-  delhi: [
-    "Connaught Place",
-    "South Extension",
-    "Hauz Khas",
-    "Saket",
-    "Dwarka",
-    "Rohini",
-    "Vasant Kunj",
-    "Lajpat Nagar",
-    "Karol Bagh",
-    "Pitampura",
-    "Janakpuri",
-    "Mayur Vihar",
-  ],
-  noida: [
-    "Sector 18",
-    "Sector 62",
-    "Sector 137",
-    "Sector 76",
-    "Sector 50",
-    "Sector 150",
-    "Greater Noida West",
-    "Noida Expressway",
-    "Sector 128",
-    "Sector 104",
-  ],
-  gurgaon: [
-    "Cyber City",
-    "DLF Phase 1-5",
-    "Golf Course Road",
-    "Sohna Road",
-    "Sector 56",
-    "Sushant Lok",
-    "MG Road",
-    "Sector 48",
-    "Golf Course Extension",
-  ],
-  mumbai: [
-    "Bandra West",
-    "Andheri West",
-    "Juhu",
-    "Powai",
-    "Colaba",
-    "Lower Parel",
-    "Dadar",
-    "Malad West",
-    "Thane West",
-    "Navi Mumbai",
-    "Borivali",
-    "Ghatkopar",
-  ],
-  bangalore: [
-    "Koramangala",
-    "Indiranagar",
-    "HSR Layout",
-    "Whitefield",
-    "Electronic City",
-    "Marathahalli",
-    "Bellandur",
-    "JP Nagar",
-    "Jayanagar",
-    "Sarjapur Road",
-  ],
-  bengaluru: [
-    "Koramangala",
-    "Indiranagar",
-    "HSR Layout",
-    "Whitefield",
-    "Electronic City",
-    "Marathahalli",
-    "Bellandur",
-    "JP Nagar",
-    "Jayanagar",
-    "Sarjapur Road",
-  ],
-  hyderabad: [
-    "Gachibowli",
-    "Hitec City",
-    "Madhapur",
-    "Jubilee Hills",
-    "Banjara Hills",
-    "Kondapur",
-    "Kukatpally",
-    "Secunderabad",
-    "Begumpet",
-    "Manikonda",
-  ],
-  pune: [
-    "Kothrud",
-    "Viman Nagar",
-    "Baner",
-    "Wakad",
-    "Hinjawadi",
-    "Koregaon Park",
-    "Aundh",
-    "Hadapsar",
-    "Magarpatta",
-    "Kalyani Nagar",
-  ],
-  lucknow: [
-    "Gomti Nagar",
-    "Hazratganj",
-    "Alambagh",
-    "Indira Nagar",
-    "Mahanagar",
-    "Aliganj",
-    "Ashiyana",
-    "Chowk",
-    "Vibhuti Khand",
-    "Jankipuram",
-  ],
-  jaipur: [
-    "Malviya Nagar",
-    "Vaishali Nagar",
-    "C-Scheme",
-    "Mansarovar",
-    "Raja Park",
-    "Tonk Road",
-    "Vidhyadhar Nagar",
-    "Civil Lines",
-    "Jagatpura",
-  ],
-  chandigarh: [
-    "Sector 17",
-    "Sector 35",
-    "Sector 22",
-    "Sector 8",
-    "Mohali Phase 7",
-    "Panchkula Sector 20",
-    "Zirakpur",
-    "Sector 43",
-  ],
-  kolkata: [
-    "Salt Lake",
-    "New Town",
-    "Park Street",
-    "Ballygunge",
-    "Alipore",
-    "Gariahat",
-    "Dum Dum",
-    "Rajarhat",
-    "Behala",
-    "Howrah",
-  ],
-  kasganj: [
-    "Soron Gate",
-    "Railway Station Road",
-    "Bilram Gate",
-    "Housing Board Colony",
-    "Kaliyanpur",
-    "Ashok Nagar",
-    "Gandhi Murti",
-    "Prabhu Park",
-    "Ganjdundwara Road",
-    "Mission Compound",
-    "Nadarai Gate",
-    "Chungi Chauraha",
-  ],
-  aligarh: [
-    "Civil Lines",
-    "Center Point",
-    "Ramghat Road",
-    "Medical College Road",
-    "Marris Road",
-    "Swarna Jayanti Nagar",
-    "GT Road",
-    "Quarsi",
-  ],
-  agra: [
-    "Sanjay Place",
-    "Fatehabad Road",
-    "Kamla Nagar",
-    "Dayalbagh",
-    "Shahganj",
-    "Sikandra",
-    "Tajganj",
-    "Khandari",
-  ],
-};
-
-const DEFAULT_LOCALITIES = [
-  "City Center",
-  "Commercial District",
-  "IT & Business Park Zone",
-  "Civil Lines",
-  "Sector 1 to 25",
-  "Main Market Area",
-  "Residential Enclaves",
-  "Railway Station Corridor",
-  "University Campus Area",
-  "Expressway & Bypass Road",
-];
-
-const LOCAL_SERVICES = [
-  {
-    id: "wash-fold",
-    title: "Doorstep Wash & Fold Laundry",
-    price: "From ₹49 / kg",
-    turnaround: "24 Hours Standard Turnaround",
-    highlight: "Processed by vetted local laundromat partners with separate bag tagging, clean wash, and hygienic sealed packaging.",
-    tag: "Most Popular",
-  },
-  {
-    id: "steam-iron",
-    title: "Crisp Steam Ironing",
-    price: "From ₹9 / piece",
-    turnaround: "12 - 24 Hours",
-    highlight: "Crisp temperature-controlled steam pressing and hygienic packaging handled by verified local stores.",
-    tag: "Daily Essential",
-  },
-  {
-    id: "dry-cleaning",
-    title: "Specialty Dry Cleaning",
-    price: "From ₹149 / piece",
-    turnaround: "48 Hours Standard",
-    highlight: "Gentle specialist solvent dry cleaning and care-tag inspection for suits, silk sarees, blazers, and wedding wear.",
-    tag: "Fabric Safe",
-  },
-  {
-    id: "shoe-spa",
-    title: "Sneaker & Footwear Care Spa",
-    price: "From ₹199 / pair",
-    turnaround: "48 - 72 Hours",
-    highlight: "Hand-detailed foam scrub, sole groove cleaning, suede nap brushing, and hygienic packaging.",
-    tag: "Deep Restoration",
-  },
-  {
-    id: "blanket-care",
-    title: "Double Blanket, Razai & Quilt Care",
-    price: "From ₹199 / piece",
-    turnaround: "48 Hours",
-    highlight: "Separate heavy-capacity machine washing and hygienic sealed packaging by vetted commercial partners.",
-    tag: "Seasonal Care",
-  },
-  {
-    id: "b2b-contract",
-    title: "Commercial Institutional Laundry",
-    price: "Volume Contract Rates",
-    turnaround: "Scheduled Daily Logistics",
-    highlight: "Separate batch weigh-in tracking, scheduled pickups, and GST tax invoices (SAC 9997) for hotels, hostels, and enterprises.",
-    tag: "Enterprise B2B",
-  },
-];
-
 function formatCityDisplay(raw: string): string {
   if (!raw) return "All India";
   const cleaned = raw.trim().replace(/-/g, " ");
@@ -277,61 +31,66 @@ function formatCityDisplay(raw: string): string {
 
 export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityName = "All India" }: CityLandingPageProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [liveCityAreas, setLiveCityAreas] = useState<string[] | null>(null);
+  const [liveCityAreas, setLiveCityAreas] = useState<string[]>([]);
   const [liveServices, setLiveServices] = useState<
-    Array<{ id: string; title: string; price: string; turnaround: string; highlight: string; tag: string }> | null
-  >(null);
+    Array<{ id: string; title: string; price: string; turnaround: string; highlight: string; tag: string }>
+  >([]);
+  const [isLoadingData, setIsLoadingData] = useState(true);
 
   const displayCity = formatCityDisplay(cityName);
   const cityKey = (cityName || "").toLowerCase().replace(/[^a-z]/g, "");
+  const isNational = !cityName || cityKey === "allindia" || cityKey === "india";
 
   useEffect(() => {
     const controller = new AbortController();
+    setIsLoadingData(true);
 
-    fetch(apiUrl("/api/public/cities"), { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((rows) => {
-        if (!Array.isArray(rows)) return;
-        const matched = rows.find((item) => {
-          const slug = String(item?.slug || item?.name || item?.city || "")
-            .toLowerCase()
-            .replace(/[^a-z]/g, "");
-          return slug && (slug === cityKey || slug.includes(cityKey) || cityKey.includes(slug));
-        });
-        if (matched && Array.isArray(matched.areas) && matched.areas.length > 0) {
-          setLiveCityAreas(matched.areas.map((a: unknown) => String(a)));
-        }
-      })
-      .catch(() => {});
+    Promise.all([
+      fetch(apiUrl("/api/public/cities"), { signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((rows) => {
+          if (!Array.isArray(rows)) return;
+          const matched = rows.find((item) => {
+            const slug = String(item?.slug || item?.name || item?.city || "")
+              .toLowerCase()
+              .replace(/[^a-z]/g, "");
+            return slug && (slug === cityKey || slug.includes(cityKey) || cityKey.includes(slug));
+          });
+          if (matched && Array.isArray(matched.areas)) {
+            setLiveCityAreas(matched.areas.map((a: unknown) => String(a)).filter(Boolean));
+          } else if (rows.length > 0 && isNational) {
+            const allCities = rows
+              .map((item) => String(item?.name || item?.city || "").trim())
+              .filter(Boolean);
+            setLiveCityAreas(allCities);
+          }
+        })
+        .catch(() => {}),
 
-    fetch(apiUrl("/api/public/services"), { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((rows) => {
-        if (!Array.isArray(rows) || rows.length === 0) return;
-        const mapped = rows.slice(0, 6).map((item, idx) => ({
-          id: String(item?.id || `svc-${idx}`),
-          title: String(item?.title || item?.name || "Laundry Care"),
-          price: item?.price ? `From ₹${item.price}` : String(item?.priceLabel || "Standard Rates"),
-          turnaround: String(item?.turnaround || "24 - 48 Hours"),
-          highlight: String(
-            item?.description || "Vetted local laundromat processing with OTP handover and digital tax invoice."
-          ),
-          tag: String(item?.category || "Care Service"),
-        }));
-        setLiveServices(mapped);
-      })
-      .catch(() => {});
+      fetch(apiUrl("/api/public/services"), { signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((rows) => {
+          if (!Array.isArray(rows) || rows.length === 0) return;
+          const mapped = rows.slice(0, 6).map((item, idx) => ({
+            id: String(item?.id || `svc-${idx}`),
+            title: String(item?.title || item?.name || "Laundry Care"),
+            price: item?.price ? `From ₹${item.price}` : String(item?.priceLabel || "Standard Rates"),
+            turnaround: String(item?.turnaround || "24 - 48 Hours"),
+            highlight: String(
+              item?.description || "Vetted local laundromat processing with OTP handover and digital tax invoice."
+            ),
+            tag: String(item?.category || "Care Service"),
+          }));
+          setLiveServices(mapped);
+        })
+        .catch(() => {}),
+    ]).finally(() => setIsLoadingData(false));
 
     return () => controller.abort();
-  }, [cityKey]);
+  }, [cityKey, isNational]);
 
-  const activeAreas = useMemo(
-    () => (liveCityAreas && liveCityAreas.length > 0 ? liveCityAreas : CITY_LOCALITIES[cityKey] || DEFAULT_LOCALITIES),
-    [liveCityAreas, cityKey]
-  );
-  const displayedServices = liveServices && liveServices.length > 0 ? liveServices : LOCAL_SERVICES;
-
-  const isNational = !cityName || cityKey === "allindia" || cityKey === "india";
+  const activeAreas = useMemo(() => liveCityAreas, [liveCityAreas]);
+  const displayedServices = liveServices;
 
   const getH1 = () => {
     const locText = isNational ? "in India" : `in ${displayCity}`;
@@ -372,9 +131,10 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
     },
     {
       q: `Which localities ${isNational ? "are covered by QuickPress" : `in ${displayCity} do you cover`}?`,
-      a: isNational
-        ? "We operate across major metros and urban hubs including Delhi NCR, Mumbai, Bangalore, Hyderabad, Pune, Lucknow, Jaipur, Chandigarh, Kasganj, and are rapidly expanding pan-India."
-        : `We cover all major neighborhoods across ${displayCity} including ${activeAreas.slice(0, 6).join(", ")}, and surrounding districts.`,
+      a:
+        activeAreas.length > 0
+          ? `Live QuickPress pickup zones currently include ${activeAreas.slice(0, 8).join(", ")}. You can verify your exact PIN inside the QuickPress App.`
+          : `Check live PIN coverage directly inside the QuickPress App or tap Schedule Doorstep Pickup to confirm availability in ${displayCity}.`,
     },
     {
       q: "Are my expensive silk sarees, suits, and designer wear safe?",
@@ -430,7 +190,7 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
                 <IconCheck className="size-3.5 text-black" /> OTP Handover &amp; Tagging
               </span>
               <span className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs font-semibold">
-                <IconCheck className="size-3.5 text-black" /> Rated 4.9/5 Across India
+                <IconCheck className="size-3.5 text-black" /> Digital GST Invoices
               </span>
             </div>
 
@@ -472,34 +232,57 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {displayedServices.map((s) => (
-              <div
-                key={s.id}
-                className="flex flex-col justify-between rounded-2xl border-2 border-zinc-200 hover:border-black bg-white p-6 shadow-xs transition-all duration-300"
+          {isLoadingData ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-48 rounded-2xl border border-[#DDE5ED] bg-white animate-pulse" />
+              ))}
+            </div>
+          ) : displayedServices.length === 0 ? (
+            <div className="rounded-2xl border border-[#DDE5ED] bg-white p-8 text-center space-y-3">
+              <p className="text-sm font-bold text-[#0C0C0C]">Live service rates load directly from partner hubs</p>
+              <p className="text-xs text-[#4B5563]">
+                Open the QuickPress Customer App to browse live nearby partner stores and exact item pricing for {displayCity}.
+              </p>
+              <button
+                type="button"
+                onClick={handleGetStartedRedirect}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-5 py-2.5 text-xs font-bold text-white cursor-pointer"
               >
-                <div>
-                  <div className="flex items-center justify-end gap-2">
-                    <span className="text-xs font-semibold text-slate-500">{s.turnaround}</span>
+                <span>Open QuickPress App</span>
+                <IconArrowRight className="size-3.5 text-white" />
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {displayedServices.map((s) => (
+                <div
+                  key={s.id}
+                  className="flex flex-col justify-between rounded-2xl border-2 border-zinc-200 hover:border-black bg-white p-6 shadow-xs transition-all duration-300"
+                >
+                  <div>
+                    <div className="flex items-center justify-end gap-2">
+                      <span className="text-xs font-semibold text-slate-500">{s.turnaround}</span>
+                    </div>
+                    <h3 className="mt-3 text-lg font-black text-slate-950">{s.title}</h3>
+                    <p className="mt-2 text-xs text-slate-600 leading-relaxed">{s.highlight}</p>
                   </div>
-                  <h3 className="mt-3 text-lg font-black text-slate-950">{s.title}</h3>
-                  <p className="mt-2 text-xs text-slate-600 leading-relaxed">{s.highlight}</p>
-                </div>
 
-                <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <div className="text-base font-black text-black">{s.price}</div>
-                  <button
-                    type="button"
-                    onClick={handleGetStartedRedirect}
-                    className="inline-flex items-center gap-1 text-xs font-black text-black hover:underline cursor-pointer"
-                  >
-                    <span>Book</span>
-                    <IconArrowRight className="size-3.5 text-black" />
-                  </button>
+                  <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
+                    <div className="text-base font-black text-black">{s.price}</div>
+                    <button
+                      type="button"
+                      onClick={handleGetStartedRedirect}
+                      className="inline-flex items-center gap-1 text-xs font-black text-black hover:underline cursor-pointer"
+                    >
+                      <span>Book</span>
+                      <IconArrowRight className="size-3.5 text-black" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

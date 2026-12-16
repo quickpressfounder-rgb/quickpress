@@ -218,3 +218,50 @@ async def test_admin_cookie_consents_summary() -> None:
     assert res["summary"]["customPreferences"] == 1
     assert res["summary"]["analyticsOptInRate"] == 50.0
 
+
+def test_public_ai_knowledge_returns_verified_marketplace_metadata() -> None:
+    app = create_app()
+    client = TestClient(app)
+
+    fake_collections = {
+        "admin_categories": [{"name": "Wash & Fold"}, {"name": "Dry Cleaning"}],
+        "admin_services": [
+            {"name": "Wash & Fold", "category": "Wash & Fold", "price": 49, "turnaround": "24h", "isActive": True}
+        ],
+        "admin_cities": [{"name": "Kasganj", "state": "Uttar Pradesh", "isActive": True, "areas": ["Soron Gate"]}],
+    }
+
+    async def fake_find_many(coll: str, _query: dict | None = None) -> list:
+        return list(fake_collections.get(coll, []))
+
+    fake_col = SimpleNamespace(
+        find_one=AsyncMock(
+            return_value={
+                "_id": "global",
+                "company": {
+                    "brandName": "QuickPress",
+                    "legalName": "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+                    "cin": "U96010UW2026PTC259787",
+                    "gstin": "09AABCQ3390H1ZA",
+                    "supportEmail": "official.quickpress@gmail.com",
+                    "supportPhone": "+91 9258730561",
+                },
+            }
+        )
+    )
+    fake_db = SimpleNamespace(find_many=AsyncMock(side_effect=fake_find_many), get_collection=lambda _n: fake_col)
+
+    with patch("app.api.public.database", fake_db):
+        res = client.get("/api/public/ai-knowledge")
+
+    assert res.status_code == 200
+    body = res.json()
+    text_dump = str(body)
+    assert body["entity"]["legalName"] == "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED"
+    assert body["entity"]["cin"] == "U96010UW2026PTC259787"
+    assert body["entity"]["gstin"] == "09AABCQ3390H1ZA"
+    assert body["operatingCities"][0]["city"] == "Kasganj"
+    assert body["pricingCatalog"][0]["service"] == "Wash & Fold"
+    for forbidden in ("RO water", "perchloroethylene", "Italian", "Rishab"):
+        assert forbidden not in text_dump
+

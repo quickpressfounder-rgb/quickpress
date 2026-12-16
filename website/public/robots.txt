@@ -1,4 +1,4 @@
-# QuickPress Robots Configuration (Optimized for Google & AI Search Engines)
+# QuickPress Robots Configuration (Optimized for Google Search, Bing & AI Search Engines)
 User-agent: *
 Allow: /
 Disallow: /api/
@@ -6,7 +6,7 @@ Disallow: /admin/
 Disallow: /ops/
 Disallow: /auth/callback
 
-# Explicit Permissions for Major Search Engine Bots
+# Major Search Engine Bots
 User-agent: Googlebot
 Allow: /
 
@@ -22,7 +22,10 @@ Allow: /
 User-agent: DuckDuckBot
 Allow: /
 
-# Generative AI & Large Language Model (LLM) Crawlers (GEO / Answer Engine Optimization)
+# AI Answer & Generative Engine Crawlers (AEO / GEO)
+User-agent: OAI-SearchBot
+Allow: /
+
 User-agent: GPTBot
 Allow: /
 
@@ -41,6 +44,11 @@ Allow: /
 User-agent: Google-Extended
 Allow: /
 
-# XML Sitemap and LLMs Standard Reference
+# Allow public machine-readable AI context endpoints
+Allow: /api/public/ai-knowledge
+Allow: /api/seo/
+
+# Sitemaps & LLMs Context Standard
 Sitemap: https://withquickpress.com/sitemap.xml
-# LLMs Context Standard: https://withquickpress.com/llms.txt
+# LLMs Standard Context: https://withquickpress.com/llms.txt
+# LLMs Extended Context: https://withquickpress.com/llms-full.txt

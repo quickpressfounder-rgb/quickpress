@@ -25,61 +25,6 @@ interface StoreServiceView {
   details: string[];
 }
 
-const DEFAULT_STORE_SERVICES: StoreServiceView[] = [
-  {
-    id: "wash-fold",
-    title: "Wash & Crisp Fold",
-    price: "₹49 / kg",
-    turnaround: "24 Hours",
-    tagline: "Everyday clothes, gym wear, bedsheets & towels",
-    details: [
-      "Vetted local laundromat processing",
-      "Color separation & fabric-safe care",
-      "Clean drying & neat folding",
-      "Separate bag tagging & sealed packaging",
-    ],
-  },
-  {
-    id: "steam-press",
-    title: "Steam Press & Hanger Care",
-    price: "₹25 / piece",
-    turnaround: "24 Hours",
-    tagline: "Crisp shirts, trousers, suits & ethnic wear",
-    details: [
-      "Temperature-controlled steam ironing",
-      "Safe finishing without scorch",
-      "Collar support & optional hangers",
-      "Clean garment wrap packaging",
-    ],
-  },
-  {
-    id: "dry-clean",
-    title: "Specialty Dry Clean",
-    price: "₹149 / piece",
-    turnaround: "48 Hours",
-    tagline: "Silk sarees, blazers, sherwanis & delicate wear",
-    details: [
-      "Handled by specialty partner workshops",
-      "Stain & collar pre-treatment",
-      "Color & fabric tag inspection",
-      "Protective cover packaging",
-    ],
-  },
-  {
-    id: "shoe-care",
-    title: "Sneaker & Shoe Care",
-    price: "₹199 / pair",
-    turnaround: "48–72 Hours",
-    tagline: "Canvas, leather, suede & sports sneakers",
-    details: [
-      "Gentle manual foam scrub cleaning",
-      "Sole edge & lace detailing",
-      "Interior deodorizing & wipe",
-      "Protective return packaging",
-    ],
-  },
-];
-
 export function StorePage({
   partnerId,
   onOpenModal,
@@ -88,24 +33,17 @@ export function StorePage({
 }: StorePageProps) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [isLoadingStore, setIsLoadingStore] = useState(true);
+  const [storeLoadError, setStoreLoadError] = useState(false);
   const [storeInfo, setStoreInfo] = useState<{
     name: string;
     city: string;
     address: string;
-    rating: number;
+    rating: number | null;
     reviewCount: number;
     isOpen: boolean;
     pickupEta: string;
-  }>({
-    name: "QuickPress Verified Partner Store",
-    city: "Kasganj, Uttar Pradesh",
-    address: "Local Partner Fulfillment Hub",
-    rating: 4.9,
-    reviewCount: 0,
-    isOpen: true,
-    pickupEta: "15 Mins",
-  });
-  const [services, setServices] = useState<StoreServiceView[]>(DEFAULT_STORE_SERVICES);
+  } | null>(null);
+  const [services, setServices] = useState<StoreServiceView[]>([]);
   const [supportChannels, setSupportChannels] = useState<SupportChannels | null>(null);
   const [isDialing, setIsDialing] = useState(false);
 
@@ -120,48 +58,55 @@ export function StorePage({
 
     const loadPartner = async () => {
       setIsLoadingStore(true);
+      setStoreLoadError(false);
       try {
         const [detailRes, servicesRes] = await Promise.all([
           fetch(apiUrl(`/api/partners/${encodeURIComponent(partnerId)}`)),
           fetch(apiUrl(`/api/partners/${encodeURIComponent(partnerId)}/services`)),
         ]);
 
-        if (active && detailRes.ok) {
-          const d = await detailRes.json();
+        if (!detailRes.ok) {
+          if (active) {
+            setStoreInfo(null);
+            setServices([]);
+            setStoreLoadError(true);
+          }
+          return;
+        }
+
+        const d = await detailRes.json();
+        if (active) {
           setStoreInfo({
-            name: d.name || d.shopName || "QuickPress Verified Partner Store",
-            city: d.city || d.area || "Kasganj, Uttar Pradesh",
-            address: d.address || d.landmark || "Local Partner Fulfillment Hub",
-            rating: Number(d.rating || 4.9),
+            name: d.name || d.shopName || partnerId,
+            city: d.city || d.area || "",
+            address: d.address || d.landmark || "",
+            rating: typeof d.rating === "number" && d.rating > 0 ? d.rating : null,
             reviewCount: Number(d.reviewCount || d.reviewsCount || 0),
             isOpen: d.isOpen !== false,
-            pickupEta: d.pickupTime || d.pickupMinutes ? `${d.pickupMinutes} Mins` : "15 Mins",
+            pickupEta: d.pickupTime || (d.pickupMinutes ? `${d.pickupMinutes} Mins` : "15 Mins"),
           });
         }
 
         if (active && servicesRes.ok) {
           const svcList = await servicesRes.json();
-          if (Array.isArray(svcList) && svcList.length > 0) {
+          if (Array.isArray(svcList)) {
             const mapped: StoreServiceView[] = svcList.map((s: any, idx: number) => ({
               id: String(s.id || s._id || idx),
               title: s.name || s.title || "Laundry Service",
-              price: `₹${s.price || s.basePrice || 49} / ${s.unit || "unit"}`,
+              price: s.price || s.basePrice ? `₹${s.price || s.basePrice} / ${s.unit || "unit"}` : "Standard Rate",
               turnaround: s.turnaround || s.deliveryTime || "24 Hours",
               tagline: s.description || s.category || "Verified partner garment care",
-              details: Array.isArray(s.highlights) && s.highlights.length > 0
-                ? s.highlights.slice(0, 4)
-                : [
-                    "Separate bag tagging per Order ID",
-                    "OTP verified pickup & drop",
-                    "Live Captain tracking on map",
-                    "Digital GST invoice on delivery",
-                  ],
+              details: Array.isArray(s.highlights) ? s.highlights.slice(0, 4) : [],
             }));
             setServices(mapped);
           }
         }
       } catch {
-        // Keep clean fallback catalog when offline or store preview ID
+        if (active) {
+          setStoreInfo(null);
+          setServices([]);
+          setStoreLoadError(true);
+        }
       } finally {
         if (active) setIsLoadingStore(false);
       }
@@ -195,10 +140,51 @@ export function StorePage({
   };
 
   const handleShareWhatsApp = async () => {
-    const text = `Book laundry & dry clean from ${storeInfo.name} (${partnerId}) on QuickPress: ${canonicalStoreUrl}`;
+    const label = storeInfo?.name || partnerId;
+    const text = `Book laundry & dry clean from ${label} (${partnerId}) on QuickPress: ${canonicalStoreUrl}`;
     const updated = await openSupportWhatsApp(text, supportChannels);
     if (updated) setSupportChannels(updated);
   };
+
+  if (storeLoadError || (!isLoadingStore && !storeInfo)) {
+    return (
+      <div className="min-h-screen bg-white pt-10 pb-20 font-sans text-[#0C0C0C] overflow-x-clip">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 text-left space-y-6">
+          <button
+            type="button"
+            onClick={onNavigateHome}
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#4B5563] hover:text-[#05AC5F] transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to QuickPress</span>
+          </button>
+
+          <div className="rounded-3xl bg-[#F9FAFC] border border-[#DDE5ED] p-8 text-center space-y-4">
+            <h1 className="text-2xl font-bold text-[#0C0C0C]">Store profile unavailable</h1>
+            <p className="text-sm text-[#4B5563] max-w-md mx-auto">
+              Live details for store <span className="font-mono font-semibold">{partnerId}</span> could not be loaded right now.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onOpenModal("booking")}
+                className="px-5 py-2.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold cursor-pointer"
+              >
+                Book Pickup in QuickPress App
+              </button>
+              <button
+                type="button"
+                onClick={handleDialStoreSupport}
+                className="px-5 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-bold text-[#0C0C0C] cursor-pointer"
+              >
+                Call Support Desk
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white pt-8 sm:pt-12 pb-20 font-sans text-[#0C0C0C] overflow-x-clip">
@@ -222,30 +208,36 @@ export function StorePage({
         <div className="rounded-3xl bg-[#F9FAFC] border border-[#DDE5ED] p-6 sm:p-9 space-y-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                <span
-                  className={`px-3 py-1 rounded-full font-bold ${
-                    storeInfo.isOpen
-                      ? "bg-[#E8F5EE] text-[#048A4C]"
-                      : "bg-zinc-200 text-[#333333]"
-                  }`}
-                >
-                  {storeInfo.isOpen ? "Open for Pickups" : "Currently Closed"}
-                </span>
-                <span className="inline-flex items-center gap-1 font-bold text-[#0C0C0C]">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  {storeInfo.rating.toFixed(1)}
-                  {storeInfo.reviewCount > 0 ? ` (${storeInfo.reviewCount} reviews)` : ""}
-                </span>
-              </div>
+              {storeInfo && (
+                <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                  <span
+                    className={`px-3 py-1 rounded-full font-bold ${
+                      storeInfo.isOpen
+                        ? "bg-[#E8F5EE] text-[#048A4C]"
+                        : "bg-zinc-200 text-[#333333]"
+                    }`}
+                  >
+                    {storeInfo.isOpen ? "Open for Pickups" : "Currently Closed"}
+                  </span>
+                  {storeInfo.rating !== null ? (
+                    <span className="inline-flex items-center gap-1 font-bold text-[#0C0C0C]">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      {storeInfo.rating.toFixed(1)}
+                      {storeInfo.reviewCount > 0 ? ` (${storeInfo.reviewCount} reviews)` : ""}
+                    </span>
+                  ) : null}
+                </div>
+              )}
 
               <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
-                {isLoadingStore ? "Loading Store Details..." : storeInfo.name}
+                {isLoadingStore ? "Loading Store Details..." : storeInfo?.name}
               </h1>
 
-              <p className="text-sm text-[#4B5563]">
-                {storeInfo.address} • {storeInfo.city}
-              </p>
+              {storeInfo && (storeInfo.address || storeInfo.city) ? (
+                <p className="text-sm text-[#4B5563]">
+                  {[storeInfo.address, storeInfo.city].filter(Boolean).join(" • ")}
+                </p>
+              ) : null}
             </div>
 
             <button
@@ -260,7 +252,7 @@ export function StorePage({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-5 border-t border-[#DDE5ED]">
             {[
-              { label: "Express Pickup", value: storeInfo.pickupEta },
+              { label: "Express Pickup", value: storeInfo?.pickupEta || "15 Mins" },
               { label: "Standard Return", value: "24 Hours" },
               { label: "Bag Custody", value: "OTP + Separate Tag" },
               { label: "Billing", value: "Digital GST Invoice" },
@@ -283,34 +275,51 @@ export function StorePage({
               </p>
             </div>
 
-            <div className="space-y-3.5">
-              {services.map((srv) => (
-                <div
-                  key={srv.id}
-                  className="rounded-2xl border border-[#DDE5ED] hover:border-[#05AC5F] bg-white p-5 space-y-3 transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <h3 className="text-base font-bold text-[#0C0C0C]">{srv.title}</h3>
-                      <p className="text-xs text-[#4B5563]">{srv.tagline}</p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-base font-bold text-[#048A4C]">{srv.price}</p>
-                      <p className="text-[11px] font-medium text-[#666666] mt-0.5">{srv.turnaround}</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-[#F4F7F9]">
-                    {srv.details.map((dt) => (
-                      <div key={dt} className="flex items-center gap-2 text-xs text-[#333333]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#05AC5F] shrink-0" />
-                        <span>{dt}</span>
+            {isLoadingStore ? (
+              <div className="space-y-3">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-24 rounded-2xl border border-[#DDE5ED] bg-[#F9FAFC] animate-pulse" />
+                ))}
+              </div>
+            ) : services.length === 0 ? (
+              <div className="rounded-2xl border border-[#DDE5ED] bg-[#F9FAFC] p-8 text-center space-y-2">
+                <p className="text-sm font-bold text-[#0C0C0C]">No active store services published yet</p>
+                <p className="text-xs text-[#4B5563]">
+                  Open the QuickPress Customer App or tap Book Pickup Now to schedule service from nearby active hubs.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {services.map((srv) => (
+                  <div
+                    key={srv.id}
+                    className="rounded-2xl border border-[#DDE5ED] hover:border-[#05AC5F] bg-white p-5 space-y-3 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-1">
+                        <h3 className="text-base font-bold text-[#0C0C0C]">{srv.title}</h3>
+                        <p className="text-xs text-[#4B5563]">{srv.tagline}</p>
                       </div>
-                    ))}
+                      <div className="text-right shrink-0">
+                        <p className="text-base font-bold text-[#048A4C]">{srv.price}</p>
+                        <p className="text-[11px] font-medium text-[#666666] mt-0.5">{srv.turnaround}</p>
+                      </div>
+                    </div>
+
+                    {srv.details.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-[#F4F7F9]">
+                        {srv.details.map((dt) => (
+                          <div key={dt} className="flex items-center gap-2 text-xs text-[#333333]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#05AC5F] shrink-0" />
+                            <span>{dt}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="space-y-5 lg:sticky lg:top-8">

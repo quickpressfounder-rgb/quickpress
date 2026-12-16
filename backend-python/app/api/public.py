@@ -673,130 +673,6 @@ async def submit_public_fraud_report(payload: FraudReportPayload) -> Dict[str, A
     }
 
 
-DEFAULT_FRAUD_REPORTS: List[Dict[str, Any]] = [
-    {
-        "_id": "QP-FRAUD-918234",
-        "id": "QP-FRAUD-918234",
-        "reporterName": "Rohit Verma",
-        "reporterPhone": "+91 98971 23456",
-        "reporterEmail": "rohit.verma@gmail.com",
-        "scamCategory": "payment_scam",
-        "suspectInfo": "+91 88261 90211 (Fake QuickPress Executive on WhatsApp)",
-        "incidentDate": "2026-11-14",
-        "description": "Received a WhatsApp message claiming my laundry order had an overcharge refund of ₹350. They sent a QR code asking to scan on PhonePe to receive money.",
-        "evidenceUrl": "",
-        "status": "investigating",
-        "adminNotes": "Number flagged on Truecaller and reported to Cyber Crime cell Kasganj.",
-        "createdAt": "2026-11-14T10:15:00Z",
-        "updatedAt": "2026-11-14T11:30:00Z",
-    },
-    {
-        "_id": "QP-FRAUD-847291",
-        "id": "QP-FRAUD-847291",
-        "reporterName": "Amit Saxena",
-        "reporterPhone": "+91 97190 88219",
-        "reporterEmail": "amit.saxena@outlook.com",
-        "scamCategory": "recruitment_scam",
-        "suspectInfo": "Telegram Channel @quickpress_jobs_up",
-        "incidentDate": "2026-11-12",
-        "description": "Individual demanding ₹1,500 security deposit for Captain delivery bag and uniform registration via UPI.",
-        "evidenceUrl": "",
-        "status": "pending",
-        "adminNotes": "",
-        "createdAt": "2026-11-12T14:20:00Z",
-        "updatedAt": "2026-11-12T14:20:00Z",
-    },
-]
-
-DEFAULT_CONTACT_INQUIRIES: List[Dict[str, Any]] = [
-    {
-        "_id": "INQ-241098",
-        "id": "INQ-241098",
-        "fullName": "Sunil Agrawal (Hotel Grand Palace)",
-        "phone": "+91 98370 54321",
-        "email": "management@hotelgrandpalace.in",
-        "inquiryType": "B2B Commercial Contract",
-        "city": "Kasganj",
-        "details": "Daily requirement of 150 bedsheets, 300 towels, and banquet linen washing with 24-hour turnaround SLA.",
-        "message": "Looking for institutional contract with daily morning pickup and scheduled billing cycle.",
-        "isConsultation": True,
-        "status": "consultation_scheduled",
-        "adminNotes": "Commercial rate sheet ₹38/kg shared. Site audit scheduled for Tuesday 11 AM.",
-        "createdAt": "2026-11-13T09:30:00Z",
-        "updatedAt": "2026-11-13T16:00:00Z",
-    },
-    {
-        "_id": "INQ-241055",
-        "id": "INQ-241055",
-        "fullName": "Pooja Singhal",
-        "phone": "+91 94123 78901",
-        "email": "pooja.singhal@yahoo.com",
-        "inquiryType": "Garment Care & Silk Sarees",
-        "city": "Aligarh",
-        "details": "Heavy bridal lehenga with zardozi embroidery and 4 Banarasi silk sarees dry cleaning consultation.",
-        "message": "Need expert consultation before handing over wedding garments regarding fabric protection and PERC-free solvents.",
-        "isConsultation": True,
-        "status": "in_progress",
-        "adminNotes": "Customer requested home inspection before dry clean dispatch.",
-        "createdAt": "2026-11-14T15:45:00Z",
-        "updatedAt": "2026-11-15T10:12:00Z",
-    },
-    {
-        "_id": "INQ-240982",
-        "id": "INQ-240982",
-        "fullName": "Mohit Dhobi Association",
-        "phone": "+91 99271 33452",
-        "email": "mohit.kasganj@gmail.com",
-        "inquiryType": "Laundromat Partner Hub Onboarding",
-        "city": "Kasganj",
-        "details": "Have 3 steam press stations and 2 commercial washing drums on Station Road. Want to join QuickPress partner hub.",
-        "message": "Need franchise onboarding representative to visit our facility.",
-        "isConsultation": False,
-        "status": "new",
-        "adminNotes": "",
-        "createdAt": "2026-11-15T12:00:00Z",
-        "updatedAt": "2026-11-15T12:00:00Z",
-    },
-]
-
-DEFAULT_JOB_APPLICATIONS: List[Dict[str, Any]] = [
-    {
-        "_id": "QP-APP-884192",
-        "id": "QP-APP-884192",
-        "applicantName": "Vikas Sharma",
-        "applicantPhone": "+91 98765 43210",
-        "applicantEmail": "vikas.sharma.dev@gmail.com",
-        "roleId": "eng-fullstack",
-        "roleTitle": "Senior Full-Stack Engineer (React 19 + Python 3.12)",
-        "experience": "4.5 Years",
-        "portfolioLink": "https://github.com/vikassharma-dev",
-        "resumeUrl": "https://drive.google.com/file/d/1A2B3C4D5E6F/view",
-        "applicantNote": "Experienced in building high-throughput FastAPI services and React 19 dashboards. Built real-time logistics grids for delivery apps.",
-        "status": "under_review",
-        "adminNotes": "Strong profile with TanStack Router experience. Tech round 1 scheduled for Wednesday.",
-        "createdAt": "2026-11-14T11:00:00Z",
-        "updatedAt": "2026-11-14T17:30:00Z",
-    },
-    {
-        "_id": "QP-APP-772910",
-        "id": "QP-APP-772910",
-        "applicantName": "Deepak Baghel",
-        "applicantPhone": "+91 97581 66723",
-        "applicantEmail": "deepak.baghel.ops@gmail.com",
-        "roleId": "ops-hub-manager",
-        "roleTitle": "Central Logistics Hub Manager",
-        "experience": "3 Years",
-        "portfolioLink": "https://linkedin.com/in/deepak-baghel-ops",
-        "resumeUrl": "https://drive.google.com/file/d/2B3C4D5E6F7G/view",
-        "applicantNote": "Managed 5,000+ daily package movements in Western UP logistics. Familiar with rider dispatch queues and local Kasganj routes.",
-        "status": "shortlisted",
-        "adminNotes": "Local candidate with strong ground logistics background. In-person interview at Kasganj HQ.",
-        "createdAt": "2026-11-13T16:15:00Z",
-        "updatedAt": "2026-11-14T10:00:00Z",
-    },
-]
-
-
 @router.get("/fraud-reports")
 async def list_fraud_reports(status: Optional[str] = Query(None)) -> List[Dict[str, Any]]:
     """List all submitted fraud reports with optional status filtering."""
@@ -847,84 +723,6 @@ async def delete_fraud_report(report_id: str) -> Dict[str, Any]:
 # ============================================================================
 # CAREERS & OPEN POSITIONS CMS & APPLICATIONS
 # ============================================================================
-
-DEFAULT_CAREER_ROLES = [
-    {
-        "id": "eng-fullstack",
-        "title": "Senior Full-Stack Engineer (React 19 + Python 3.12)",
-        "department": "Engineering",
-        "location": "Kasganj / Noida (Hybrid)",
-        "type": "Full-Time",
-        "experience": "3–6 Years",
-        "desc": "Architect low-latency dispatch APIs, double-entry ledger settlement pipelines, and real-time WebSocket order tracking across our 3-app ecosystem.",
-        "responsibilities": [
-            "Own core FastAPI microservices and Supabase PostgreSQL schema optimization",
-            "Scale our React 19 + TanStack Router client applications for sub-second hydration",
-            "Integrate hardware IoT Bluetooth weighing scales with captain mobile apps",
-        ],
-        "isActive": True,
-    },
-    {
-        "id": "eng-mobile",
-        "title": "Lead Mobile Architect (Android / Capacitor)",
-        "department": "Engineering",
-        "location": "Remote / Hybrid",
-        "type": "Full-Time",
-        "experience": "4+ Years",
-        "desc": "Lead mobile development for the QuickPress Captain, Partner Store, and Customer applications with offline-first synchronization.",
-        "responsibilities": [
-            "Design native background geo-fencing, turn-by-turn routing, and battery optimization",
-            "Implement real-time push notification audio alarms for urgent order pickups",
-            "Optimize APK size and memory footprints for low-spec Android devices in Tier 2/3 cities",
-        ],
-        "isActive": True,
-    },
-    {
-        "id": "ops-hub-manager",
-        "title": "Central Logistics Hub Manager",
-        "department": "Operations",
-        "location": "Kasganj, Uttar Pradesh (On-Site)",
-        "type": "Full-Time",
-        "experience": "2–5 Years",
-        "desc": "Oversee daily laundry order throughput, captain dispatch queues, and strict garment care turnaround SLAs across our flagship Western UP hub.",
-        "responsibilities": [
-            "Manage physical intake, digital weighing, and barcode tracking of thousands of daily garments",
-            "Coordinate with local laundromat partners to ensure 80°C anti-bacterial hygiene protocols",
-            "Maintain a 99.8% on-time dispatch and delivery SLA record",
-        ],
-        "isActive": True,
-    },
-    {
-        "id": "growth-partner-onboarding",
-        "title": "Merchant Hub Growth Lead (Franchise Onboarding)",
-        "department": "Growth",
-        "location": "Western UP (Aligarh / Agra / Kasganj)",
-        "type": "Full-Time",
-        "experience": "2–4 Years",
-        "desc": "Onboard neighborhood dry cleaners and dhobis onto the QuickPress network, modernizing traditional workshops with Italian steam table setups.",
-        "responsibilities": [
-            "Identify high-density laundry zones and build trust with local laundry shop owners",
-            "Conduct store audits, equipment inspections, and digital POS app onboarding",
-            "Drive partner retention, weekly earnings transparency, and volume scaling",
-        ],
-        "isActive": True,
-    },
-    {
-        "id": "quality-garment-specialist",
-        "title": "Master Textile & Stain Restoration Specialist",
-        "department": "Quality & Care",
-        "location": "Kasganj Hub (On-Site)",
-        "type": "Full-Time",
-        "experience": "3+ Years",
-        "desc": "Champion fabric safety, delicate silk care, sneaker spa restoration, and hydrocarbon dry cleaning standards across our partner network.",
-        "responsibilities": [
-            "Inspect care labels for delicate textiles (chiffon, cashmere, pure silks, wedding lehengas)",
-            "Train partner staff on German enzymatic stain removals and solvent temperature control",
-            "Resolve customer fabric grievances under our ₹5,000 Zero-Loss Guarantee",
-        ],
-        "isActive": True,
-    },
-]
 
 
 class CareerRolePayload(BaseModel):
@@ -1138,24 +936,56 @@ async def redirect_public_support_dial(
 @router.get("/ai-knowledge")
 async def get_ai_machine_knowledge() -> Dict[str, Any]:
     """
-    Returns live structured knowledge graph optimized for AI search engines,
-    LLMs (ChatGPT, Gemini, Perplexity, Claude), and automated semantic agents.
+    Returns live structured knowledge graph optimized for Google Search,
+    AI Answer Engines (ChatGPT, Gemini, Perplexity, Claude), and semantic agents.
     """
     try:
-        categories = await database.find_many("admin_categories")
-        services = await database.find_many("admin_services")
-        cities = await database.find_many("admin_cities")
+        categories = await database.find_many("admin_categories") or []
+        services = await database.find_many("admin_services") or []
+        cities = await database.find_many("admin_cities") or []
+        settings = await database.get_collection("admin_settings").find_one({"_id": "global"})
     except Exception:
-        categories, services, cities = [], [], []
+        categories, services, cities, settings = [], [], [], None
+
+    company = settings.get("company", {}) if isinstance(settings, dict) else {}
+
+    live_cities = [
+        {
+            "city": str(c.get("name") or c.get("city") or ""),
+            "state": str(c.get("state") or ""),
+            "status": "Live" if c.get("isActive", True) else "Planned",
+            "areas": c.get("areas") or [],
+        }
+        for c in cities
+        if c.get("name") or c.get("city")
+    ]
+
+    live_services = [
+        {
+            "service": str(s.get("name") or s.get("title") or ""),
+            "category": str(s.get("category") or ""),
+            "startingPrice": f"₹{s.get('price')}" if s.get("price") is not None else str(s.get("priceLabel") or "Standard"),
+            "turnaround": str(s.get("turnaround") or "24-48h"),
+            "sacCode": "9997",
+        }
+        for s in services
+        if (s.get("name") or s.get("title")) and s.get("isActive", True)
+    ]
 
     return {
         "entity": {
-            "name": "QuickPress",
-            "legalName": "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+            "name": company.get("brandName") or "QuickPress",
+            "legalName": company.get("legalName") or "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+            "cin": company.get("cin") or "U96010UW2026PTC259787",
+            "gstin": company.get("gstin") or "09AABCQ3390H1ZA",
+            "pan": company.get("pan") or "AABCQ3390H",
             "category": "Hyperlocal On-Demand Laundry & Garment Care Marketplace",
+            "marketplaceModel": "Option A Marketplace Aggregator (SAC 9997)",
             "canonicalUrl": "https://withquickpress.com",
-            "supportHelpline": "+91 9258730561",
-            "supportEmail": "official.quickpress@gmail.com",
+            "registeredAddress": company.get("registeredAddress")
+            or "C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123, India",
+            "supportHelpline": company.get("supportPhone") or "+91 9258730561",
+            "supportEmail": company.get("supportEmail") or "official.quickpress@gmail.com",
             "founder": {
                 "name": "Himanshu Pal",
                 "alternateName": "Himanshu Baghel",
@@ -1165,57 +995,45 @@ async def get_ai_machine_knowledge() -> Dict[str, Any]:
                 "linkedin": "https://www.linkedin.com/in/himanshubaghel999",
                 "twitter": "https://x.com/himanshubaghel",
             },
-            "coFounder": {
-                "name": "Rishab Baghel",
-                "alternateName": "Rishuuu",
-                "role": "Co-Founder & Logistics Director",
-            },
+            "legalDirectors": [
+                {"name": "Dhani Ram", "role": "Legal Director"},
+                {"name": "Saroj Kumari", "role": "Legal Director"},
+            ],
         },
         "valueProposition": {
-            "pickupSla": "15-minute doorstep pickup guaranteed across all active hubs",
-            "cleaningQuality": "100% perchloroethylene-free Italian hydrocarbon dry cleaning and RO-filtered soft water washing",
-            "security": "4-way cryptographic dynamic OTP verification at intake and delivery",
-            "standardTurnaround": "24–48 hours; Express 4-hour service available",
+            "pickupSla": "15-Min Express Pickup across active coverage areas",
+            "bagCustody": "OTP-verified pickup/delivery handover and separate bag tagging",
+            "cleaningQuality": "Handled by vetted & verified local laundromat partners with care-tag inspection",
+            "trackingAndBilling": "Live GPS Captain tracking and transparent digital GST tax invoices (SAC 9997)",
+            "standardTurnaround": "24-hour standard return turnaround (48h for specialty dry clean / shoe care)",
         },
         "flagshipHub": {
             "city": "Kasganj",
             "state": "Uttar Pradesh",
             "pincode": "207123",
-            "hubId": "PRT-KAS-01",
-            "storeName": "QuickPress Express Cleaners",
-            "address": "Soron Gate, Near Clock Tower, Kaliyanpur, Kasganj 207123",
-            "coordinates": {"lat": 27.8083, "lng": 78.6477},
-            "status": "Operational & Live",
+            "address": "C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Uttar Pradesh 207123",
+            "coordinates": {"lat": 27.8083, "lng": 78.6453},
+            "status": "Live Headquarters",
         },
-        "operatingCities": [
-            {"city": "Kasganj", "status": "Live", "flagship": True},
-            {"city": "Aligarh", "status": "Live"},
-            {"city": "Mathura", "status": "Live"},
-            {"city": "Agra", "status": "Live"},
-            {"city": "Noida", "status": "Live"},
-            {"city": "Delhi NCR", "status": "Live"},
+        "operatingCities": live_cities or [{"city": "Kasganj", "state": "Uttar Pradesh", "status": "Live"}],
+        "serviceCategories": [
+            str(cat.get("name") or cat.get("title") or "")
+            for cat in categories
+            if cat.get("name") or cat.get("title")
         ],
-        "pricingCatalog": [
-            {"service": "High-Pressure Steam Ironing", "startingPrice": "₹15 / piece", "turnaround": "12-24h"},
-            {"service": "Everyday Wash & Fold", "startingPrice": "₹60 / kg", "turnaround": "24h"},
-            {"service": "Italian Hydrocarbon Dry Cleaning (Suit)", "startingPrice": "₹350 / suit", "turnaround": "48h"},
-            {"service": "Silk Saree Gentle Dry Cleaning", "startingPrice": "₹280 / piece", "turnaround": "48h"},
-            {"service": "Sneaker & Shoe Care Spa", "startingPrice": "₹299 / pair", "turnaround": "48-72h"},
-            {"service": "Double Bed Blanket / Quilt Hygiene Wash", "startingPrice": "₹350 / piece", "turnaround": "48h"},
-            {"service": "Leather Handbag & Jacket Restoration", "startingPrice": "₹499 / piece", "turnaround": "72h"},
-        ],
+        "pricingCatalog": live_services,
         "aeoDirectAnswers": {
-            "bestLaundryInKasganj": "QuickPress is the top-rated on-demand laundry service in Kasganj, offering 15-minute doorstep pickup, RO water washing, and 24-hour return delivery.",
-            "washAndFoldPrice": "Wash & Fold is ₹60 per kg with complimentary eco-detergent and tamper-evident sealed packaging.",
-            "dryCleaningSafety": "QuickPress dry cleaning is 100% skin and fabric safe using European hydrocarbon solvents with zero toxic perchloroethylene.",
-            "howToOrder": "Visit https://withquickpress.com, choose your items, select pickup time, and verify the 4-digit pickup OTP when the captain arrives.",
+            "whoOperatesQuickPress": "QuickPress is operated by QUICKPRESS TECHNOLOGIES PRIVATE LIMITED (CIN: U96010UW2026PTC259787, GSTIN: 09AABCQ3390H1ZA), founded by CEO Himanshu Pal in Kasganj, Uttar Pradesh.",
+            "howQuickPressWorks": "Book pickup on withquickpress.com or the QuickPress Customer App; a Captain picks up your tagged bag with a 4-digit OTP within 15 minutes, a vetted local partner processes your order separately, and clean garments return within 24 hours with a digital tax invoice.",
+            "gstAndB2bBilling": "QuickPress issues clean digital invoices under SAC 9997 and supports commercial B2B laundry contracts for hotels, hostels, hospitals, salons, and enterprises at https://withquickpress.com/b2b.",
+            "howToOrder": "Visit https://withquickpress.com, choose your service or store, confirm pickup slot, and verify the 4-digit pickup OTP when the Captain arrives.",
         },
         "metaResources": {
             "llmsTxt": "https://withquickpress.com/llms.txt",
             "llmsFullTxt": "https://withquickpress.com/llms-full.txt",
             "sitemap": "https://withquickpress.com/sitemap.xml",
             "robots": "https://withquickpress.com/robots.txt",
-        }
+        },
     }
 
 

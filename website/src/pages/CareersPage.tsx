@@ -245,31 +245,25 @@ export function CareersPage({
       status: "received",
     };
 
-    let generatedTicket = `QP-APP-${Math.floor(100000 + Math.random() * 900000)}`;
-
     try {
       const res = await fetch(apiUrl("/api/public/careers/apply"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        const data = await res.json();
-        generatedTicket = data.applicationId || generatedTicket;
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.detail || "Unable to submit job application right now.");
       }
-    } catch {
-      // Offline fallback cached locally below
-    } finally {
-      try {
-        const cached = JSON.parse(localStorage.getItem("qp_submitted_job_applications") || "[]");
-        cached.unshift({ ...payload, id: generatedTicket, _id: generatedTicket });
-        localStorage.setItem("qp_submitted_job_applications", JSON.stringify(cached.slice(0, 50)));
-      } catch {
-        /* ignore storage quota */
-      }
-
-      setApplicationTicket(generatedTicket);
+      setApplicationTicket(data?.applicationId || data?.id || "SUBMITTED");
       setApplicationSuccess(true);
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Network error submitting application. Please check your connection and try again."
+      );
+    } finally {
       setIsSubmitting(false);
     }
   };

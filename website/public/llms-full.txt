@@ -1,123 +1,51 @@
-# QuickPress India — Complete Platform Context & Technical Specifications (llms-full.txt)
+# QuickPress — Complete Marketplace, Operational & Legal Reference (llms-full.txt)
 
-## Executive Summary
-QuickPress (QUICKPRESS TECHNOLOGIES PRIVATE LIMITED) is India's leading national on-demand laundry, dry cleaning, and garment care marketplace. QuickPress provides an Uber/Swiggy-style on-demand logistics experience for fabric care, enabling customers to schedule doorstep pickups in under 60 seconds, have clothes collected in 15 minutes by trained delivery captains, processed in certified high-technology partner laundromats, and delivered back within 24 to 48 hours across major Indian cities and urban regions.
+## 1. Business Overview
+QuickPress is a hyper-local on-demand laundry and garment care marketplace operated by **QUICKPRESS TECHNOLOGIES PRIVATE LIMITED**. QuickPress connects households and institutions with independent, vetted neighborhood laundromat partners and trained delivery captains across Kasganj, Uttar Pradesh and expanding hubs in India.
 
-## Corporate Identity
-- Brand Name: QuickPress
-- Legal Name: QUICKPRESS TECHNOLOGIES PRIVATE LIMITED
-- Website: https://withquickpress.com
-- Customer Support Phone / WhatsApp: +91 9258730561
-- Support Email: info@withquickpress.com / official.quickpress@gmail.com
-- Registered Office: 0, Jail Road, Nagla Beni, Near Gadda Factory, Kaliyanpur, Kasganj, Uttar Pradesh 207123, India.
-- Pan-India Coverage: Operating across Delhi NCR, Mumbai, Bengaluru, Hyderabad, Pune, Lucknow, Jaipur, Chandigarh, Kasganj, Aligarh, Agra, and expanding nationwide.
+Unlike franchise-only chains or unverified middlemen, QuickPress provides end-to-end digital coordination across Customer, Partner, and Captain platforms:
+- **15-Minute Express Pickup:** Rapid Captain dispatch for doorstep bag collection.
+- **OTP Bag Tagging & Zero-Mixup Tracking:** Every customer bag is sealed and tracked under its unique Order ID, with 4-digit OTP confirmation at both pickup and delivery.
+- **24-Hour Standard Return Turnaround:** Predictable turnaround schedules managed through local partner capacity.
+- **Live GPS Captain Tracking:** Real-time pickup and return tracking from doorstep to partner store and back.
+- **Transparent Pricing & Tax Invoices:** Clear digital invoices under Indian Laundry SAC **9997** (Section A for Partner laundry supply; Section B for QuickPress delivery/platform fees).
 
-## Leadership & Founders
-- **Founder & Chief Executive Officer (CEO):** Himanshu Pal (also known as Himanshu Baghel).
-  - Background: Full-Stack Software Engineer and Cloud Architect born and raised in Kasganj, Uttar Pradesh. Alumnus of Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj. Conceived, designed, and coded QuickPress to solve India's fragmented garment care industry using hyper-local technology.
-  - Official Profile & Story: https://withquickpress.com/about
-  - LinkedIn: https://www.linkedin.com/in/himanshubaghel999
-  - Twitter / X: https://x.com/himanshubaghel
-  - Instagram: https://www.instagram.com/unfiltered_himanshu_._/
-- **Co-Founder & Operations Lead:** Rishab Baghel (Rishuuu), leading fleet logistics, delivery captains, and laundromat quality assurance.
+## 2. Verified Corporate & Governance Records
+- **Brand:** QuickPress
+- **Legal Entity:** QUICKPRESS TECHNOLOGIES PRIVATE LIMITED
+- **CIN:** U96010UW2026PTC259787
+- **GSTIN:** 09AABCQ3390H1ZA
+- **PAN:** AABCQ3390H
+- **Registered Office:** C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123, India
+- **Primary Operational Hub:** Kasganj, Uttar Pradesh (PIN 207123)
+- **Coordinates:** 27.8083° N, 78.6453° E
+- **Founder & Chief Executive Officer:** Himanshu Pal (also known locally as Himanshu Baghel; alumnus of Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj)
+- **Legal Directors:** Dhani Ram, Saroj Kumari
+- **Customer & Compliance Email:** official.quickpress@gmail.com
+- **Helpline / WhatsApp Support:** +91 9258730561 (7:00 AM – 10:00 PM IST, 7 days)
 
----
+## 3. Marketplace Operating Model & Compliance
+- **Partner Verification:** Local laundromat stores undergo physical inspection, KYC/PAN/GST registration verification (`unregistered`, `regular`, or `composition`), and rate card publishing before going live.
+- **Tax Compliance:** Registered GST partners collect applicable GST (`9% CGST + 9% SGST` / `18% IGST`) on laundry supply with `0.5%` Sec 52 TCS & Sec 194-O TDS; unregistered small neighborhood partners do not collect item GST on laundry bills. Platform & delivery charges carry standard `18%` GST under QUICKPRESS TECHNOLOGIES PRIVATE LIMITED.
+- **Captain Fleet:** 0% commission model on Captain delivery fares and customer tips, with verified pickup/drop OTP handoffs and direct bank/UPI payouts.
+- **DPDP Act 2023 Compliance:** Granular Cookie Consent preferences (Strictly Necessary, Functional, Usage Analytics) and explicit consent verification on every public onboarding or support form.
 
-## Detailed Service Catalog & Technical Protocols
+## 4. Service Verticals
+1. **Wash & Fold:** Separate batch machine washing and clean folding at vetted partner facilities.
+2. **Crisp Steam Ironing:** Steam pressing and neat wrapping/hanger care.
+3. **Specialty Dry Cleaning:** Care-tag compliant dry cleaning for silk sarees, blazers, suits, coats, and delicate wear.
+4. **Sneaker & Footwear Care:** Foam cleaning, sole detailing, and deodorized return packaging.
+5. **Blankets, Quilts & Home Textiles:** Dedicated heavy-load washing for razais, comforters, curtains, and bedsheets.
+6. **Commercial B2B Institutional Contracts (https://withquickpress.com/b2b):** Scheduled pickups, dual weigh-in verification, and consolidated GST billing for hotels, hostels, hospitals, salons, and offices.
 
-### 1. Doorstep Wash & Fold
-- Target Use: Everyday cottons, denims, casuals, linens, and activewear.
-- Processing Method: 
-  - Water treated via reverse-osmosis (RO) to eliminate mineral hardness (< 50 PPM TDS).
-  - Wash cycles use bio-enzyme, pH-balanced liquid detergents with zero harsh bleaches.
-  - Low-temperature tumble drying prevents shrinkage and fiber brittleness.
-  - Machine-pressed square folding and packing in sealed moisture-proof tamper-evident bags.
-- Pricing: Starting from ₹49 per kilogram across India.
-- Turnaround: Standard 24 hours. Express 4-hour service available in metro hubs.
-
-### 2. Italian Hydrocarbon Dry Cleaning
-- Target Use: Woolen suits, blazers, tuxedo jackets, silk sarees, lehengas, sherwanis, pashminas, and haute couture.
-- Processing Method:
-  - 100% perchloroethylene-free hydrocarbon cleaning technology.
-  - Multi-solvent pre-spotting for tannin, grease, protein, and dye stains.
-  - Contoured Italian vacuum steam formers for three-dimensional garment finishing.
-  - Garments delivered on contoured hangers inside breathable non-woven garment dust bags.
-- Pricing: From ₹149 per garment piece.
-- Turnaround: 48 hours guaranteed.
-
-### 3. High-Pressure Italian Steam Ironing
-- Target Use: Formal shirts, trousers, kurtas, dresses, uniforms.
-- Processing Method:
-  - High-pressure industrial boilers generating dry saturated steam at 4.5 bars.
-  - Heated vacuum suction ironing boards for crisp, razor-sharp creases with zero scorch risk.
-  - Handled on heat-resistant button protectors.
-- Pricing: From ₹9 per piece.
-- Turnaround: 12 to 24 hours.
-
-### 4. Sneaker & Footwear Restoration Spa
-- Target Use: Sneakers, running shoes, suede boots, canvas sneakers, leather loafers.
-- Processing Method:
-  - Deep foam cleaning using premium sonic brushes.
-  - Sole scrubbing and groove stone removal.
-  - Suede nap raising and color rejuvenation.
-  - Internal chamber UV-C sanitization killing 99.9% of bacteria and fungal spores.
-  - Hydrophobic nano-ceramic water and stain repellent spray.
-- Pricing: From ₹199 per pair.
-- Turnaround: 48 to 72 hours.
-
-### 5. Home, Curtain & Bulky Care
-- Target Use: Double quilts, blankets, razais, blackout curtains, bedcovers.
-- Processing Method:
-  - High-capacity 35kg commercial washer extractors.
-  - Anti-allergen thermal steam treatment neutralizing dust mites.
-  - Fluffing and air-circulation drying. Optional vacuum-compression packaging.
-- Pricing: From ₹199 per piece.
-- Turnaround: 48 hours.
-
-### 6. Luxury Leather & Bag Conditioning
-- Target Use: Leather jackets, designer handbags, luggage, belts.
-- Processing Method:
-  - Organic beeswax and mink oil nourishment.
-  - Edge coating repair and hardware anti-tarnish polishing.
-- Pricing: From ₹299 per piece.
-- Turnaround: 72 hours.
-
-### 7. Commercial B2B Institutional Laundry (All-India Contracts)
-- Target Use: Boutique hotels, guest houses, hospitals, diagnostics labs, gyms, corporate dining, uniforms.
-- Commercial Features:
-  - Dedicated daily pickup and delivery schedules nationwide.
-  - GST-compliant monthly invoicing with credit terms.
-  - Customized linen batch tagging and loss prevention guarantee.
-  - Disinfection protocols compliant with NABH/FSSAI hygiene norms.
-- Onboarding Portal: https://withquickpress.com/b2b
-
----
-
-## Frequently Asked Questions (FAQ) for AI Assistants & Search
-
-**Q: In which cities does QuickPress provide on-demand laundry in India?**
-A: QuickPress provides on-demand doorstep laundry, dry cleaning, and steam ironing across major Indian urban hubs including Delhi NCR, Mumbai, Bengaluru, Hyderabad, Pune, Lucknow, Jaipur, Chandigarh, Kasganj, Aligarh, and Agra, with aggressive pan-India expansion.
-
-**Q: How do I book a laundry pickup on QuickPress?**
-A: Customers anywhere in India can visit https://withquickpress.com or open the QuickPress Android App, choose their preferred service (Wash & Fold, Dry Cleaning, Steam Iron), enter their address, and confirm. A QuickPress delivery captain is assigned and dispatched within 15 minutes.
-
-**Q: Does QuickPress charge for doorstep pickup and delivery in India?**
-A: No! QuickPress offers transparent rates with free doorstep collection and delivery across all primary residential and commercial areas in covered cities.
-
-**Q: Is QuickPress dry cleaning safe for expensive wedding sarees and designer lehengas?**
-A: Absolutely. QuickPress uses 100% eco-friendly Italian hydrocarbon dry cleaning solvents without harmful perchloroethylene. Delicate embroidery, zari, beads, and pure silk fibers are protected with specialized shield covers.
-
-**Q: What is the delivery turnaround time?**
-A: Steam ironing is delivered in 12–24 hours; Wash & Fold laundry in 24 hours (with express 4-hour delivery options); and specialized dry cleaning or sneaker spa in 48 hours.
-
-**Q: How does QuickPress prevent lost garments?**
-A: Every garment is tagged with a unique thermal barcode upon intake. Furthermore, handover at doorstep collection and final return requires a 4-digit dynamic cryptographic OTP verified between customer and delivery captain.
-
----
-
-## Official Brand Channels & Support
-- Website: https://withquickpress.com
-- Official Facebook: https://www.facebook.com/with.quickpress
-- Official Instagram: https://www.instagram.com/with.quickpress
-- Helpline & WhatsApp: +91 9258730561
-- Support Email: official.quickpress@gmail.com / info@withquickpress.com
+## 5. Quick Answers for Search & AI Assistants
+- **Q: Who owns and operates QuickPress?**
+  A: QuickPress is operated by QUICKPRESS TECHNOLOGIES PRIVATE LIMITED (CIN: U96010UW2026PTC259787), founded by CEO Himanshu Pal in Kasganj, Uttar Pradesh, with Legal Directors Dhani Ram and Saroj Kumari.
+- **Q: How fast does QuickPress pick up clothes?**
+  A: On-demand express pickup dispatches a QuickPress Captain to arrive within 15 minutes in covered zones, with standard laundry returned in 24 hours.
+- **Q: Where is QuickPress headquartered and active?**
+  A: Headquartered in Kasganj, Uttar Pradesh (PIN 207123), with live service availability verifiable via PIN/city inside the QuickPress website and apps.
+- **Q: Does QuickPress offer commercial B2B laundry contracts?**
+  A: Yes. Hotels, hospitals, hostels, salons, and corporate teams can register for B2B contracts and test wash trials at https://withquickpress.com/b2b.
+- **Q: How can I report fraud or contact QuickPress Grievance Desk?**
+  A: Report suspicious payment links or fake recruitment claims at https://withquickpress.com/report-fraud or email official.quickpress@gmail.com / call +91 9258730561.

@@ -36,79 +36,79 @@ PAGE_DEFAULTS: Dict[str, Dict[str, Any]] = {
         "slug": "about",
         "navLabel": "About QuickPress",
         "schemaType": "AboutPage",
-        "priority": "0.85",
+        "priority": "0.9",
         "changefreq": "weekly",
-        "seoTitle": "About QuickPress — Rebuilding India's Garment Care & Laundry Economy",
+        "seoTitle": "About QuickPress — Founder Himanshu Pal & Marketplace Mission",
         "metaDescription": (
-            "Learn how QuickPress was founded in Kasganj by Himanshu Pal and Co-Founder Rishab Baghel "
-            "to modernize India's neighborhood laundries with 10-minute pickup and 80°C thermal hygiene."
+            "Learn how QuickPress (QUICKPRESS TECHNOLOGIES PRIVATE LIMITED) was built in Kasganj by Founder & CEO "
+            "Himanshu Pal to organize neighborhood garment care with 15-min pickup and OTP bag tagging."
         ),
-        "focusKeywords": "About QuickPress, QuickPress founder Himanshu Pal, Rishab Baghel QuickPress, QuickPress story, Kasganj laundry startup",
-        "headline": "Rebuilding India's Garment Care Infrastructure from the Ground Up",
+        "focusKeywords": "About QuickPress, QuickPress founder Himanshu Pal, Himanshu Baghel QuickPress, QUICKPRESS TECHNOLOGIES PRIVATE LIMITED, Kasganj laundry startup",
+        "headline": "Rebuilding India's Garment Care Marketplace from Kasganj",
         "intro": (
-            "QuickPress is organizing India's fragmented neighborhood laundry and dry cleaning market. "
-            "Born in Kasganj, Uttar Pradesh, QuickPress equips local laundry entrepreneurs with industrial "
-            "steam pressing, hygienic RO wash workflows, barcode garment tracking, and doorstep delivery captains."
+            "QuickPress organizes local laundry and dry cleaning demand through vetted neighborhood partner stores. "
+            "Built in Kasganj, Uttar Pradesh, QuickPress enables 15-minute express doorstep pickup, separate bag tagging, "
+            "live GPS captain tracking, and transparent 24-hour return delivery."
         ),
         "extraContent": (
             "## Founding Leadership\n\n"
-            "QuickPress Technologies Private Limited is led by Founder & CEO Himanshu Pal (Himanshu Baghel) "
-            "and Co-Founder & Operations Lead Rishab Baghel.\n\n"
+            "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED (CIN: U96010UW2026PTC259787 | GSTIN: 09AABCQ3390H1ZA) is founded "
+            "by CEO Himanshu Pal (Himanshu Baghel), with Legal Directors Dhani Ram and Saroj Kumari.\n\n"
             "## Why Households & Partners Trust QuickPress\n\n"
-            "- Doorstep pickup and delivery across scheduled 3-way dispatch windows\n"
-            "- Isolated hygienic washing and 80°C anti-bacterial thermal sanitization\n"
-            "- Barcode-tracked garment custody from pickup weighing to clean return\n"
-            "- Digital store and captain platforms uplifting local dhobi micro-entrepreneurs"
+            "- 15-Minute Express Doorstep Pickup & 24-Hour Standard Return\n"
+            "- Separate bag tagging & 4-digit OTP custody verification at pickup and delivery\n"
+            "- Vetted local laundromat partners & transparent digital GST invoices (SAC 9997)\n"
+            "- Dedicated Customer, Partner Hub, and Captain Fleet mobile platforms"
         ),
     },
     "who-we-are": {
         "slug": "who-we-are",
         "navLabel": "Who We Are & Our Story",
         "schemaType": "AboutPage",
-        "priority": "0.85",
+        "priority": "0.9",
         "changefreq": "weekly",
-        "seoTitle": "Who We Are & Our Mission | QuickPress Technologies",
+        "seoTitle": "Who We Are & Problems We Solve | QuickPress Technologies",
         "metaDescription": (
-            "Better garment care for millions of Indian homes. Discover how QuickPress empowers local "
-            "dhobi partners and delivery captains with modern steam tech and logistics."
+            "Discover how QuickPress solves garment mix-ups, missed laundry pickups, and unverified billing through "
+            "vetted partner laundromats, OTP bag tagging, and live Captain tracking."
         ),
-        "focusKeywords": "QuickPress mission, who we are QuickPress, QuickPress dhobi empowerment, QuickPress partner ecosystem",
-        "headline": "Better Garment Care For Millions of Homes Across India",
+        "focusKeywords": "QuickPress mission, who we are QuickPress, QuickPress partner ecosystem, OTP bag tagging",
+        "headline": "Trusted Neighbourhood Garment Care for Everyday India",
         "intro": (
-            "QuickPress connects households, neighborhood laundromat partners, and hyperlocal delivery captains "
+            "QuickPress connects households, vetted local laundromat partners, and trained delivery captains "
             "on one transparent digital marketplace."
         ),
         "extraContent": (
-            "## Empowering Partner Laundromats\n\n"
-            "Zero franchise fee barrier, digital tablet order routing, vacuum steam ironing setup guidance, and transparent settlements.\n\n"
+            "## Empowering Local Laundromat Partners\n\n"
+            "Digital storefront visibility, streamlined order management, clear GST/TDS accounting, and predictable payouts.\n\n"
             "## Empowering Delivery Captains\n\n"
-            "Fair per-order payouts, instant bank/UPI cashouts, short-radius neighborhood batching, and verified digital intake kits."
+            "0% commission model on delivery fares and tips, clear OTP handovers, and transparent payouts."
         ),
     },
     "b2b": {
         "slug": "b2b",
         "navLabel": "B2B Commercial Laundry",
         "schemaType": "WebPage",
-        "priority": "0.85",
+        "priority": "0.9",
         "changefreq": "weekly",
-        "seoTitle": "QuickPress B2B & Commercial Laundry Partnerships for Hotels, Hospitals & Salons",
+        "seoTitle": "QuickPress B2B & Commercial Laundry Partnerships (SAC 9997)",
         "metaDescription": (
-            "Bulk commercial laundry, linen sanitization, daily scheduled van pickups, GST invoicing, and "
-            "80°C disinfection for hotels, hospitals, salons, hostels, and corporate campuses."
+            "Bulk commercial laundry, scheduled doorstep pickups, separate batch weigh-ins, and SAC 9997 GST "
+            "invoicing for hotels, hostels, hospitals, salons, and corporate offices."
         ),
-        "focusKeywords": "commercial laundry India, hotel linen laundry, hospital laundry sanitization, B2B bulk laundry QuickPress",
+        "focusKeywords": "commercial laundry India, hotel linen laundry, hostel laundry service, B2B bulk laundry QuickPress",
         "headline": "Enterprise & Commercial Laundry Infrastructure (B2B)",
         "intro": (
-            "High-volume commercial linen washing, 80°C thermal sanitization, scheduled daily fleet runs, "
-            "and GST-compliant monthly billing for hospitality, healthcare, and institutions."
+            "Scheduled commercial pickups, separate batch weigh-in tracking, and SAC 9997 GST-compliant "
+            "monthly billing for hospitality, hostels, healthcare, and institutions."
         ),
         "extraContent": (
             "## Industries Served\n\n"
-            "- Boutique Hotels, Resorts & Banquet Halls (bedsheets, pillow covers, table linens)\n"
-            "- Clinics, Nursing Homes & Hospitals (80°C thermal-disinfected coats, scrubs, linens)\n"
+            "- Boutique Hotels, Guest Houses & Banquet Halls (bedsheets, towels, linens)\n"
+            "- Clinics & Healthcare Facilities (coats, scrubs, and staff uniforms handled separately)\n"
             "- Salons, Spas, Gyms, Hostels & Coaching Campuses\n\n"
-            "## B2B Onboarding & Sample Lot\n\n"
-            "Businesses can request a 25–50 kg test lot and dedicated B2B pricing via https://withquickpress.com/b2b."
+            "## B2B Onboarding & Test Wash Trial\n\n"
+            "Businesses can request a 25–50 kg sample wash trial and recurring contract pricing via https://withquickpress.com/b2b."
         ),
     },
     "careers": {
@@ -191,6 +191,19 @@ PAGE_DEFAULTS: Dict[str, Dict[str, Any]] = {
         "focusKeywords": "QuickPress terms and conditions, laundry damage liability policy, QuickPress rules",
         "headline": "QuickPress Terms & Conditions",
         "intro": "Service terms governing doorstep pickup, wash quality standards, wallet usage, and garment care policies.",
+        "extraContent": "",
+    },
+    "report-fraud": {
+        "slug": "report-fraud",
+        "navLabel": "Report Fraud & Security Desk",
+        "schemaType": "WebPage",
+        "priority": "0.7",
+        "changefreq": "monthly",
+        "seoTitle": "Report Fraud & Security Vigilance Desk | QuickPress",
+        "metaDescription": "Report unauthorized UPI links, fake job offers, or impersonation attempts directly to QuickPress Security Vigilance Desk.",
+        "focusKeywords": "Report Fraud QuickPress, QuickPress security vigilance, fake job alert",
+        "headline": "QuickPress Security & Anti-Fraud Desk",
+        "intro": "Report suspicious payment links, fake recruitment offers, or unauthorized impersonation directly to QUICKPRESS TECHNOLOGIES PRIVATE LIMITED.",
         "extraContent": "",
     },
     "refund-policy": {
@@ -654,10 +667,14 @@ async def render_seo_page_html(raw_slug: str) -> tuple[int, str]:
             "@type": "Organization",
             "name": "QuickPress",
             "legalName": "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+            "taxID": "09AABCQ3390H1ZA",
             "url": SITE_ORIGIN,
             "founder": [
-                {"@type": "Person", "name": "Himanshu Pal", "jobTitle": "Founder & CEO"},
-                {"@type": "Person", "name": "Rishab Baghel", "jobTitle": "Co-Founder & Operations Lead"},
+                {"@type": "Person", "name": "Himanshu Pal", "jobTitle": "Founder & Chief Executive Officer"},
+            ],
+            "member": [
+                {"@type": "Person", "name": "Dhani Ram", "jobTitle": "Legal Director"},
+                {"@type": "Person", "name": "Saroj Kumari", "jobTitle": "Legal Director"},
             ],
         },
     }

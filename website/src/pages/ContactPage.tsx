@@ -172,8 +172,6 @@ export function ContactPage({
 
     setIsSubmitting(true);
     const consultationFlag = isConsultation || inquiryType === "consultation";
-    const prefix = consultationFlag ? "QP-CALL" : "QP-INQ";
-    let generatedTicket = `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const payload = {
       fullName: trimmedName,
@@ -196,26 +194,22 @@ export function ContactPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        const data = await res.json();
-        generatedTicket = data.inquiryId || generatedTicket;
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.detail || "Unable to submit your inquiry right now. Please try again.");
       }
-    } catch {
-      // Fallback to local inquiry cache when offline or API unreachable
-    } finally {
-      try {
-        const cached = JSON.parse(localStorage.getItem("qp_submitted_contact_inquiries") || "[]");
-        cached.unshift({ ...payload, id: generatedTicket, _id: generatedTicket });
-        localStorage.setItem("qp_submitted_contact_inquiries", JSON.stringify(cached.slice(0, 50)));
-      } catch {
-        /* ignore storage failure */
-      }
-
-      setSubmittedTicket(generatedTicket);
+      setSubmittedTicket(data?.inquiryId || data?.id || "SUBMITTED");
       trackEvent("generate_lead", {
         lead_type: "contact_page",
         inquiry_type: payload.inquiryType || "general",
       });
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Network error submitting inquiry. Please check your connection and retry."
+      );
+    } finally {
       setIsSubmitting(false);
     }
   };

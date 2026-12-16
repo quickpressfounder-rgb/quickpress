@@ -114,7 +114,7 @@ export function InvestorRelationsPage({
     }
 
     setIsSubmitting(true);
-    let ticketCode = `QP-INV-${Math.floor(100000 + Math.random() * 900000)}`;
+    setFormError("");
 
     const payload = {
       fullName: `${trimmedName} (${trimmedFirm})`,
@@ -135,21 +135,18 @@ export function InvestorRelationsPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        const data = await res.json();
-        ticketCode = data.inquiryId || ticketCode;
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.detail || "Unable to submit investor inquiry right now.");
       }
-    } catch {
-      // Offline fallback cached locally below
+      setSubmittedTicket(data?.inquiryId || data?.id || "SUBMITTED");
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Network error submitting request. Please retry in a moment."
+      );
     } finally {
-      try {
-        const cached = JSON.parse(localStorage.getItem("qp_submitted_contact_inquiries") || "[]");
-        cached.unshift({ ...payload, id: ticketCode, _id: ticketCode });
-        localStorage.setItem("qp_submitted_contact_inquiries", JSON.stringify(cached.slice(0, 50)));
-      } catch {
-        /* ignore */
-      }
-      setSubmittedTicket(ticketCode);
       setIsSubmitting(false);
     }
   };

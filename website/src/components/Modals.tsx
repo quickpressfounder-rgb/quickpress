@@ -393,8 +393,6 @@ export function PartnerModal({
     }
 
     setIsSubmitting(true);
-    const prefix = roleType === "partner" ? "QP-PRT" : "QP-CAP";
-    let generatedId = `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const structuredDetails =
       roleType === "partner"
@@ -447,23 +445,12 @@ export function PartnerModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        const data = await res.json();
-        generatedId = data.inquiryId || generatedId;
-      }
-    } catch {
-      // Offline backup saved below
-    } finally {
-      try {
-        const cached = JSON.parse(localStorage.getItem("qp_submitted_partner_rider_leads") || "[]");
-        cached.unshift({ ...payload, id: generatedId, createdAt: new Date().toISOString() });
-        localStorage.setItem("qp_submitted_partner_rider_leads", JSON.stringify(cached.slice(0, 50)));
-      } catch {
-        /* ignore quota */
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.detail || "Unable to submit request right now.");
       }
 
-      setTicketId(generatedId);
-      setIsSubmitting(false);
+      setTicketId(data?.inquiryId || data?.id || "SUBMITTED");
       setIsSubmitted(true);
       trackEvent("generate_lead", {
         lead_type: roleType === "partner" ? "partner_modal" : "rider_modal",
@@ -475,6 +462,14 @@ export function PartnerModal({
           ? "Partner shop onboarding request submitted!"
           : "Captain rider onboarding request submitted!"
       );
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Network error submitting request. Please retry in a moment."
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -990,6 +985,7 @@ export function ContactModal({
   const [isConsultation, setIsConsultation] = useState(false);
   const [hasConsent, setHasConsent] = useState(false);
   const [consentError, setConsentError] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
   if (!isOpen) return null;
@@ -1010,8 +1006,9 @@ export function ContactModal({
       return;
     }
     setConsentError(false);
+    setSubmitError("");
     try {
-      await fetch(apiUrl("/api/public/contact-inquiries"), {
+      const res = await fetch(apiUrl("/api/public/contact-inquiries"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1027,16 +1024,22 @@ export function ContactModal({
           sourcePage: "contact_modal",
         }),
       });
-    } catch {
-      // Ignored
-    }
-    setSubmitted(true);
-    trackEvent("generate_lead", {
-      lead_type: "contact_modal",
-      inquiry_type: inquiryType,
-    });
-    if (onSuccess) {
-      onSuccess(`Thank you ${name}! Your inquiry for ${inquiryType.toUpperCase()} has been submitted.`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.detail || "Unable to send inquiry right now.");
+      }
+      setSubmitted(true);
+      trackEvent("generate_lead", {
+        lead_type: "contact_modal",
+        inquiry_type: inquiryType,
+      });
+      if (onSuccess) {
+        onSuccess(`Thank you ${name}! Your inquiry for ${inquiryType.toUpperCase()} has been submitted.`);
+      }
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Network error submitting inquiry. Please try again."
+      );
     }
   };
 
@@ -1107,6 +1110,11 @@ export function ContactModal({
 
             {/* Contact Form */}
             <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+              {submitError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                  {submitError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
@@ -1348,6 +1356,7 @@ export function JobApplyModal({
   const [isConsultation, setIsConsultation] = useState(true);
   const [hasConsent, setHasConsent] = useState(false);
   const [consentError, setConsentError] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   if (!isOpen || !job) return null;
@@ -1359,8 +1368,9 @@ export function JobApplyModal({
       return;
     }
     setConsentError(false);
+    setSubmitError("");
     try {
-      await fetch(apiUrl("/api/public/careers/apply"), {
+      const res = await fetch(apiUrl("/api/public/careers/apply"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1378,11 +1388,17 @@ export function JobApplyModal({
           sourcePage: "careers_modal",
         }),
       });
-    } catch {
-      // Ignored
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.detail || "Unable to submit job application right now.");
+      }
+      setIsSubmitted(true);
+      onShowToast(`Application submitted for ${job.title}!`);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Network error submitting application. Please try again."
+      );
     }
-    setIsSubmitted(true);
-    onShowToast(`Application submitted for ${job.title}!`);
   };
 
   const handleResetAndClose = () => {
@@ -1411,6 +1427,11 @@ export function JobApplyModal({
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-3.5">
+              {submitError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                  {submitError}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Full Name</label>
                 <input

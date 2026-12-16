@@ -22,11 +22,13 @@ export function AreaUnavailableModal({
   const [isConsultation, setIsConsultation] = useState(false);
   const [hasConsent, setHasConsent] = useState(false);
   const [consentError, setConsentError] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleWaitlistSubmit = (e: React.FormEvent) => {
+  const handleWaitlistSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!contactInput.trim()) return;
     if (!hasConsent) {
@@ -34,9 +36,11 @@ export function AreaUnavailableModal({
       return;
     }
     setConsentError(false);
+    setSubmitError("");
+    setIsSubmitting(true);
 
     try {
-      fetch(apiUrl("/api/public/contact-inquiries"), {
+      const res = await fetch(apiUrl("/api/public/contact-inquiries"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -51,13 +55,20 @@ export function AreaUnavailableModal({
           consentAccepted: true,
           sourcePage: "area_unavailable_modal",
         }),
-      }).catch(() => {});
-    } catch {
-      // Ignored
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.detail || "Unable to join waitlist right now.");
+      }
+      setIsSubmitted(true);
+      onShowToast(`You are on the priority waitlist for ${cityName || "your city"}.`);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Network error joining waitlist. Please try again."
+      );
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setIsSubmitted(true);
-    onShowToast(`You are on the priority waitlist for ${cityName || "your city"}.`);
   };
 
   return (
@@ -103,6 +114,11 @@ export function AreaUnavailableModal({
         {/* Priority Waitlist Form */}
         {!isSubmitted ? (
           <form onSubmit={handleWaitlistSubmit} className="space-y-3 mb-6 text-left">
+            {submitError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                {submitError}
+              </div>
+            )}
             <label className="block text-xs font-bold text-gray-800">
               Want QuickPress in {cityName || "your city"}? Get notified on launch:
             </label>
@@ -117,9 +133,10 @@ export function AreaUnavailableModal({
               />
               <button
                 type="submit"
-                className="px-5 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all cursor-pointer shrink-0"
+                disabled={isSubmitting}
+                className="px-5 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all cursor-pointer shrink-0"
               >
-                Notify Me
+                {isSubmitting ? "Joining..." : "Notify Me"}
               </button>
             </div>
 

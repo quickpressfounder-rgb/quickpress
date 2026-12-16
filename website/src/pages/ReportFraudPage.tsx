@@ -150,7 +150,6 @@ export function ReportFraudPage({
     }
 
     setIsSubmitting(true);
-    let generatedTicket = `QP-FRAUD-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const payload = {
       reporterName: trimmedName,
@@ -168,29 +167,25 @@ export function ReportFraudPage({
       createdAt: new Date().toISOString(),
     };
 
+    setFormError("");
     try {
       const res = await fetch(apiUrl("/api/public/fraud-reports"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        generatedTicket = data.ticketId || generatedTicket;
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.detail || "Unable to submit fraud report right now.");
       }
-    } catch {
-      // Local fallback cache below when offline
+      setSubmittedTicket(data?.ticketId || data?.id || "SUBMITTED");
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Network error submitting fraud report. Please retry or email official.quickpress@gmail.com."
+      );
     } finally {
-      try {
-        const cached = JSON.parse(localStorage.getItem("qp_submitted_fraud_reports") || "[]");
-        cached.unshift({ ...payload, id: generatedTicket, _id: generatedTicket });
-        localStorage.setItem("qp_submitted_fraud_reports", JSON.stringify(cached.slice(0, 50)));
-      } catch {
-        /* ignore storage failures */
-      }
-
-      setSubmittedTicket(generatedTicket);
       setIsSubmitting(false);
     }
   };

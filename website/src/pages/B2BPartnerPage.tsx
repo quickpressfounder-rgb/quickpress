@@ -201,43 +201,34 @@ export function B2BPartnerPage({
     if (!validateStep(step)) return;
 
     setIsSubmitting(true);
-    let finalId = `QP-B2B-${Math.floor(100000 + Math.random() * 900000)}`;
+    setFormErrors({});
 
     try {
       const res = await fetch(apiUrl("/api/b2b/register"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, consentAccepted: true, sourcePage: "b2b_partner_page" }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        finalId = data.b2bId || finalId;
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.detail || "Unable to submit B2B onboarding right now.");
       }
-    } catch {
-      // Saved to local backup below when offline
-    } finally {
-      try {
-        const existing = JSON.parse(localStorage.getItem("qp_b2b_leads") || "[]");
-        existing.unshift({
-          ...formData,
-          b2bId: finalId,
-          id: finalId,
-          createdAt: new Date().toISOString(),
-          status: "NEW_INQUIRY",
-        });
-        localStorage.setItem("qp_b2b_leads", JSON.stringify(existing.slice(0, 50)));
-      } catch {
-        /* ignore storage quota */
-      }
-
-      setRegisteredB2BId(finalId);
-      setIsSubmitting(false);
+      setRegisteredB2BId(data?.b2bId || data?.id || "SUBMITTED");
       setSubmissionSuccess(true);
       trackEvent("generate_lead", {
         lead_type: "b2b_partner_registration",
         city: formData.city || "unspecified",
       });
       window.scrollTo({ top: 120, behavior: "smooth" });
+    } catch (err) {
+      setFormErrors({
+        submit:
+          err instanceof Error
+            ? err.message
+            : "Network error submitting B2B application. Please retry in a moment.",
+      });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
