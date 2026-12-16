@@ -1,5 +1,14 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (Pure Light Zomato-Style Website Rebuild — Real Photography, GSAP + Framer Motion + QRCodeSVG)
+- Rebuilt `website/` (`withquickpress.com`) per user feedback to follow pure `zomato.com` light editorial aesthetics with **zero black section backgrounds, zero AI clipart/SVG icons, and zero glowing/pulsing badges** (crisp `#1C1C1C` black text on light surfaces):
+  - Installed `gsap` (`ScrollTrigger`) and `qrcode.react` (`QRCodeSVG`) alongside `framer-motion`, `lenis`, and `lucide-react`; removed synthetic `website/src/components/IsometricServiceIcons.tsx`.
+  - [HomePage.tsx](website/src/pages/HomePage.tsx): White editorial Hero with live GPS/area selector + real garment-care photography (`wash-fold.jpg`, `steam-iron.jpg`, `dry-cleaning.jpg`, `shoe-cleaning.jpg`), GSAP ScrollTrigger floating photo parallax + horizontal 3-stat card, Zomato-style symmetric "What's waiting for you on the app?" layout around [IPhone15OrderTracking.tsx](website/src/components/IPhone15OrderTracking.tsx) (glow halo removed), real-photo Service Catalog synced with `/api/public/services`, warm champagne light `QuickPress Plus` card (`₹249+` for `0–5 km`, `₹399+` for `5–8 km` from `/api/finance-engine/rules`), Eternal-style 3-App Ecosystem cards (`Customer`, `Partner`, `Captain` APKs), clean testimonial marquee, FAQs, and `QRCodeSVG` download card (`/api/public/send-app-link`).
+  - [Navbar.tsx](website/src/components/Navbar.tsx) & [Footer.tsx](website/src/components/Footer.tsx): Clean `#FFFFFF` frosted top bar and `#F4F5F7` light editorial footer with `#1C1C1C` black typography and full Option A statutory corporate disclosures (`QUICKPRESS TECHNOLOGIES PRIVATE LIMITED`, CIN `U96010UW2026PTC259787`, GSTIN `09AABCQ3390H1ZA`).
+- Verified `cd website && npx tsc --noEmit && npm run build` (`exit 0`, built in `1.97s`).
+
+---
+
 ## Session: December 16, 2026 (Hybrid Zomato + Pronto Website Redesign with Framer Motion, Lenis & 3D Isometric SVG Dioramas)
 - Completely rebuilt `website/` UI (`withquickpress.com`) using a 100% free open-source animation stack (`framer-motion`, `lenis`, `lucide-react`) + `Lexend` / `Urbanist` / `Plus Jakarta Sans` typography:
   - Created [IsometricServiceIcons.tsx](website/src/components/IsometricServiceIcons.tsx): 8 animated 3D isometric miniature SVG dioramas (`Wash & Fold`, `Wash & Steam Iron`, `Dry Clean`, `Steam Press`, `Shoe Spa`, `Blankets & Quilts`, `Curtains & Drapes`, `15-Min Express Pickup`) plus 3D metallic `GoldPlusCrown3D` emblem and `QuickPressQrCodeSvg`.

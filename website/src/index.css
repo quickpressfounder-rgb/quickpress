@@ -1,29 +1,22 @@
 @import 'tailwindcss';
 
 :root {
-  /* Core Hybrid Surfaces & Inks (Zomato Editorial + Pronto Precision) */
-  --qp-obsidian: #080C16;
-  --qp-charcoal: #0C0C0C;
-  --qp-pitch: #000000;
-  --qp-surface-0: #FFFFFF;
-  --qp-surface-1: #F9FAFC;
-  --qp-border-cool: #DDE5ED;
-
-  /* QuickPress Brand Accents */
-  --qp-blue: #1E5EFF;
-  --qp-blue-ink: #1244CC;
-  --qp-emerald: #05AC5F;
-  --qp-emerald-ink: #048A4C;
-  --qp-gold-1: #8C6115;
-  --qp-gold-2: #E9C789;
-  --qp-gold-3: #996F25;
+  --surface-white: #FFFFFF;
+  --surface-soft: #F8F9FA;
+  --surface-muted: #F4F5F7;
+  --border-light: #E5E7EB;
+  --ink-black: #1C1C1C;
+  --ink-body: #363636;
+  --ink-muted: #596378;
+  --brand-green: #05AC5F;
+  --brand-blue: #1E5EFF;
 }
 
 html {
   width: 100%;
   min-height: 100%;
   -webkit-text-size-adjust: 100%;
-  scroll-padding-top: 84px;
+  scroll-padding-top: 76px;
 }
 
 body {
@@ -32,7 +25,7 @@ body {
   margin: 0;
   padding: 0;
   background-color: #FFFFFF;
-  color: #0C0C0C;
+  color: #1C1C1C;
   font-family: 'Lexend', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   overflow-x: hidden;
   overflow-x: clip;
@@ -44,6 +37,8 @@ body {
 #root {
   min-height: 100%;
   width: 100%;
+  background-color: #FFFFFF;
+  color: #1C1C1C;
   overflow-x: clip;
 }
 
@@ -51,12 +46,9 @@ body {
   box-sizing: border-box;
 }
 
-h1, h2, .font-display {
+h1, h2, h3, h4, h5, h6 {
   font-family: 'Lexend', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-.font-accent {
-  font-family: 'Urbanist', 'Lexend', sans-serif;
+  color: #1C1C1C;
 }
 
 img, svg, video, canvas, audio, iframe, embed, object {
@@ -68,7 +60,6 @@ p, h1, h2, h3, h4, h5, h6, span, a, li, button {
   overflow-wrap: break-word;
 }
 
-/* Prevent iOS WebKit auto-zoom on form focus */
 @media screen and (-webkit-min-device-pixel-ratio: 0) {
   input[type="text"],
   input[type="search"],
@@ -81,49 +72,8 @@ p, h1, h2, h3, h4, h5, h6, span, a, li, button {
   }
 }
 
-/* ─── Pronto Signature Corner Dot-Grid Textures ─── */
-.qp-dot-grid-light {
-  background-image: radial-gradient(circle, rgba(30, 94, 255, 0.16) 1.3px, transparent 1.5px);
-  background-size: 18px 18px;
-}
-
-.qp-dot-grid-mint {
-  background-image: radial-gradient(circle, rgba(5, 172, 95, 0.22) 1.3px, transparent 1.5px);
-  background-size: 18px 18px;
-}
-
-.qp-dot-grid-dark {
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.14) 1.25px, transparent 1.5px);
-  background-size: 18px 18px;
-}
-
-.qp-dot-mask-corner {
-  -webkit-mask-image: radial-gradient(ellipse 75% 85% at 100% 100%, black 0%, transparent 72%);
-  mask-image: radial-gradient(ellipse 75% 85% at 100% 100%, black 0%, transparent 72%);
-}
-
-.qp-dot-mask-hero {
-  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, black 15%, transparent 80%);
-  mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, black 15%, transparent 80%);
-}
-
-/* ─── Zomato Metallic Gold Typography Gradient ─── */
-.qp-gold-text {
-  background: linear-gradient(105deg, #996F25 0%, #F7DFB2 42%, #E9C789 65%, #996F25 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.qp-gold-subtle-text {
-  background: linear-gradient(135deg, #FEF3E0 0%, #FFFEFC 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* ─── Smooth Dual-Row Marquee (Pronto Pattern) ─── */
-@keyframes qp-marquee-left {
+/* Smooth Editorial Marquee (Zomato/Pronto Clean Light Card Flow) */
+@keyframes z-marquee-left {
   0% {
     transform: translate3d(0, 0, 0);
   }
@@ -132,50 +82,32 @@ p, h1, h2, h3, h4, h5, h6, span, a, li, button {
   }
 }
 
-@keyframes qp-marquee-right {
-  0% {
-    transform: translate3d(-50%, 0, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.qp-marquee-track-left {
+.z-marquee-track {
   display: flex;
   width: max-content;
-  animation: qp-marquee-left 48s linear infinite;
+  animation: z-marquee-left 45s linear infinite;
   will-change: transform;
 }
 
-.qp-marquee-track-right {
-  display: flex;
-  width: max-content;
-  animation: qp-marquee-right 56s linear infinite;
-  will-change: transform;
-}
-
-.qp-marquee-wrap:hover .qp-marquee-track-left,
-.qp-marquee-wrap:hover .qp-marquee-track-right {
+.z-marquee-wrap:hover .z-marquee-track {
   animation-play-state: paused;
 }
 
-.qp-marquee-fade {
-  -webkit-mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent);
-  mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent);
+.z-marquee-fade {
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 5%, black 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 5%, black 95%, transparent);
 }
 
-/* ─── Scrollbar & Accessibility Reveal Compatibility ─── */
 .reveal-on-scroll {
   opacity: 1;
   transform: none;
-  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.5s ease-out, transform 0.5s ease-out;
 }
 
-@keyframes qp-slide-up {
+@keyframes z-fade-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
@@ -183,19 +115,16 @@ p, h1, h2, h3, h4, h5, h6, span, a, li, button {
   }
 }
 
-.animate-slide-up {
-  animation: qp-slide-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
+.animate-slide-up,
 .animate-page-enter {
-  animation: qp-slide-up 0.3s ease-out forwards;
+  animation: z-fade-in 0.3s ease-out forwards;
 }
 
 ::-webkit-scrollbar {
   width: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #F4F7F9;
+  background: #F4F5F7;
 }
 ::-webkit-scrollbar-thumb {
   background: #CBD5E1;
