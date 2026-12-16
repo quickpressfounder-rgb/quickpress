@@ -638,6 +638,14 @@ export function RiderOrdersScreen() {
     };
     window.addEventListener("visibilitychange", handleSync);
     window.addEventListener("focus", handleSync);
+    const handleOfferArrived = () => {
+      if (!activeOrderRef.current) {
+        setHeaderTab("available");
+      }
+      loadOffers(true);
+    };
+    window.addEventListener("qp:rider:offer_arrived", handleOfferArrived);
+    window.addEventListener("qp:rider:view_offer", handleOfferArrived);
 
     let removeCapacitorListener: (() => void) | undefined;
     if (typeof window !== "undefined") {
@@ -667,6 +675,8 @@ export function RiderOrdersScreen() {
       clearInterval(timer);
       window.removeEventListener("visibilitychange", handleSync);
       window.removeEventListener("focus", handleSync);
+      window.removeEventListener("qp:rider:offer_arrived", handleOfferArrived);
+      window.removeEventListener("qp:rider:view_offer", handleOfferArrived);
       removeCapacitorListener?.();
     };
   }, [activeOrder]);
@@ -842,7 +852,7 @@ export function RiderOrdersScreen() {
         city: rawOffer.city || rawOffer.pickupLocation?.city || undefined,
       };
 
-      // Add offer to Live Queue instantly with deduplication (GlobalOrderDispatchListener handles modal & siren)
+      // Add offer to Live Queue instantly with deduplication (GlobalOrderDispatchListener handles ringtone)
       const targetId = String(newOffer.orderId || newOffer.id || "");
       let currentActiveId = activeOrder?.orderId || activeOrder?.id;
       if (!currentActiveId && typeof window !== "undefined") {
@@ -885,6 +895,7 @@ export function RiderOrdersScreen() {
       triggerHaptic();
       playSuccessChime();
       speakText("ऑर्डर स्वीकार कर लिया गया है। पिकअप के लिए प्रस्थान करें।");
+      window.dispatchEvent(new CustomEvent("qp:rider:offer_accepted", { detail: offer }));
     } catch {}
 
     const targetId = offer.orderId || offer.id;
@@ -1054,6 +1065,9 @@ export function RiderOrdersScreen() {
     stopOrderAlertSound();
     triggerHaptic(60);
     const targetId = offer.orderId || offer.id;
+    try {
+      window.dispatchEvent(new CustomEvent("qp:rider:offer_declined", { detail: offer }));
+    } catch {}
     setOffers((prev) => prev.filter((o) => o.id !== offer.id));
     if (!targetId.startsWith("TEST-")) {
       await rejectRiderOrder(targetId).catch(() => {});

@@ -130,7 +130,7 @@ public class RiderOrderRingService extends Service {
             startLoopingAlarmSound();
             startVibration();
         }
-        launchFullScreenOverlay(safeCode, orderId, offerId, amount, customerName, pickupAddress);
+        launchRiderAppDirectly(safeCode, orderId, offerId);
 
         handler.removeCallbacks(autoStopRunnable);
         handler.postDelayed(autoStopRunnable, MAX_RING_DURATION_MS);
@@ -151,16 +151,6 @@ public class RiderOrderRingService extends Service {
             pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
         }
 
-        Intent overlayIntent = new Intent(this, IncomingRiderOfferActivity.class);
-        overlayIntent.putExtra("order_code", orderCode);
-        overlayIntent.putExtra("order_id", orderId);
-        overlayIntent.putExtra("offer_id", offerId);
-        overlayIntent.putExtra("amount", amount);
-        overlayIntent.putExtra("customer_name", customerName);
-        overlayIntent.putExtra("pickup_address", pickupAddress);
-        overlayIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent fullScreenPendingIntent = PendingIntent.getActivity(this, 300, overlayIntent, pendingFlags);
-
         Intent viewIntent = new Intent(this, MainActivity.class);
         viewIntent.setAction("com.quickpress.rider.ACTION_VIEW_OFFER");
         viewIntent.putExtra("qp_action", "view_offer");
@@ -168,7 +158,12 @@ public class RiderOrderRingService extends Service {
         viewIntent.putExtra("order_code", orderCode);
         viewIntent.putExtra("order_id", orderId);
         viewIntent.putExtra("offer_id", offerId);
-        viewIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+        viewIntent.setFlags(
+            Intent.FLAG_ACTIVITY_SINGLE_TOP
+            | Intent.FLAG_ACTIVITY_CLEAR_TOP
+            | Intent.FLAG_ACTIVITY_NEW_TASK
+            | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+        );
         PendingIntent viewPendingIntent = PendingIntent.getActivity(this, 301, viewIntent, pendingFlags);
 
         Intent acceptIntent = new Intent(this, MainActivity.class);
@@ -197,8 +192,8 @@ public class RiderOrderRingService extends Service {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
-            .setContentIntent(fullScreenPendingIntent)
+            .setFullScreenIntent(viewPendingIntent, true)
+            .setContentIntent(viewPendingIntent)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setOngoing(true)
@@ -209,29 +204,26 @@ public class RiderOrderRingService extends Service {
             .build();
     }
 
-    private void launchFullScreenOverlay(
+    private void launchRiderAppDirectly(
         String orderCode,
         String orderId,
-        String offerId,
-        String amount,
-        String customerName,
-        String pickupAddress
+        String offerId
     ) {
         try {
-            Intent overlayIntent = new Intent(this, IncomingRiderOfferActivity.class);
-            overlayIntent.putExtra("order_code", orderCode);
-            overlayIntent.putExtra("order_id", orderId);
-            overlayIntent.putExtra("offer_id", offerId);
-            overlayIntent.putExtra("amount", amount);
-            overlayIntent.putExtra("customer_name", customerName);
-            overlayIntent.putExtra("pickup_address", pickupAddress);
-            overlayIntent.setFlags(
+            Intent appIntent = new Intent(this, MainActivity.class);
+            appIntent.setAction("com.quickpress.rider.ACTION_VIEW_OFFER");
+            appIntent.putExtra("qp_action", "view_offer");
+            appIntent.putExtra("route", "/orders");
+            appIntent.putExtra("order_code", orderCode);
+            appIntent.putExtra("order_id", orderId);
+            appIntent.putExtra("offer_id", offerId);
+            appIntent.setFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             );
-            startActivity(overlayIntent);
+            startActivity(appIntent);
         } catch (Exception ignored) {
             // Android background start restrictions fall back to setFullScreenIntent above.
         }

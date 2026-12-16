@@ -84,15 +84,6 @@
             android:name=".RiderOrderRingService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
-
-        <activity
-            android:name=".IncomingRiderOfferActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:excludeFromRecents="true"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:theme="@style/AppTheme.NoActionBarLaunch" />
     </application>
 
     <!-- Permissions -->

@@ -859,7 +859,7 @@ export function OrdersScreen() {
         </div>
       </div>
 
-      {/* IncomingOrderModal is mounted globally in PartnerOrdersProvider so orders ring & appear on EVERY Partner screen */}
+      {/* New orders ring via PartnerOrdersProvider and are accepted/declined directly in this queue */}
 
       {/* Bag QR Scanner Modal (Live Camera) */}
       {showScanModal ? (

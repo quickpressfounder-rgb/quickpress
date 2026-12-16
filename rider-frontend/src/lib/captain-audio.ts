@@ -333,14 +333,24 @@ function playCaptainRadarSiren(ctx: AudioContext) {
  * Loud, continuous on-the-road radar dispatch siren for assigned trips & offers.
  * Pierces through helmet, heavy traffic, and pocket environments!
  */
-export function playOrderAlertSound() {
+export function playOrderAlertSound(
+  orderCode?: string,
+  amount?: string,
+  customerName?: string,
+  pickupAddress?: string
+) {
   if (isAudioMuted()) return;
 
   // Inside Rider Android APK, delegate to native RiderOrderRingService (single loud custom ringtone, no double-bell)
   const bridge = typeof window !== "undefined" ? (window as any).QuickPressRiderBridge : null;
   if (bridge?.startBackgroundOrderRing) {
     try {
-      bridge.startBackgroundOrderRing("OFFER", "50", "Customer", "Nearby Hub");
+      bridge.startBackgroundOrderRing(
+        orderCode || "OFFER",
+        amount || "50",
+        customerName || "Customer",
+        pickupAddress || "Nearby Hub"
+      );
       return;
     } catch {}
   }
