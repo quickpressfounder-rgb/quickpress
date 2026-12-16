@@ -14,78 +14,78 @@ const GROUND_PROBLEMS = [
   {
     number: "01",
     audience: "Families & Students",
-    title: "Sundays lost to buckets, uncertain turnaround & lost clothes",
+    title: "Sundays wasted washing clothes, lost shirts & late delivery",
     problem:
-      "In growing cities like Kasganj, working families and college students spent hours washing on weekends — or handed clothes to unorganized shops with no weight receipt, mixed bags, unpredictable delivery times, and hidden extra charges.",
+      "In towns like Kasganj, families spent hours washing and drying clothes every Sunday. If they gave clothes to a local shop, bags got mixed up, rates were unclear, and nobody knew when clothes would come back.",
   },
   {
     number: "02",
-    audience: "Local Laundromat Partners",
-    title: "Skilled shops trapped in paper parchi registers & irregular walk-ins",
+    audience: "Local Laundry Shops",
+    title: "Paper notebooks, no new customers & messy payment tracking",
     problem:
-      "Neighborhood wash and press shop owners worked 12+ hours daily over heavy irons, yet lacked digital discovery, order queue tracking, GST billing clarity, and dependable repeat demand beyond their immediate street.",
+      "Hardworking laundry and ironing shop owners worked 12+ hours a day, but kept everything in paper diaries. They only got walk-in customers from nearby streets and often had to wait for pending cash.",
   },
   {
     number: "03",
-    audience: "Delivery Youth (Captains)",
-    title: "Zero structured local earning & unfair platform cuts",
+    audience: "Delivery Riders",
+    title: "Heavy app commissions & long rides for little pay",
     problem:
-      "Local riders looking for dignified daily work faced fragmented errands or steep commission deductions on traditional delivery platforms instead of transparent per-trip payouts on short city routes.",
+      "Local riders wanted honest daily earnings near home, but most delivery apps cut 20%–30% of their income and sent them on long routes that burned too much petrol.",
   },
 ];
 
 const PROBLEM_TO_SOLUTION_ROADMAP = [
   {
     step: "01",
-    phase: "Street Discovery • Kasganj",
+    phase: "Step 1 • On the Streets of Kasganj",
     side: "left" as const,
-    headline: "Identified the Daily Doorstep Bottleneck",
+    headline: "Finding why home pickups failed",
     problemText:
-      "Busy homes and students needed urgent washing and crisp steam ironing without carrying heavy laundry bags across crowded markets.",
+      "People did not want to carry heavy laundry bags to the market in traffic or heat, and there was no fixed price list.",
     whoSolved:
-      "Founder Himanshu Pal (Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj alumnus) mapped real household pickup habits and local market bottlenecks across Kasganj.",
+      "Himanshu Pal (from Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj) talked directly with local families, hostel students, and market shop owners to understand what was missing.",
     solutionShipped:
-      "Launched 15-minute doorstep pickup slots with clear upfront per-kg & per-piece pricing right from the customer's phone.",
+      "Started 15-minute doorstep pickup with clear per-kg and per-piece prices shown right before you book.",
   },
   {
     step: "02",
-    phase: "Zero-Mixup Custody • Ops Design",
+    phase: "Step 2 • Fixing Bag Mix-Ups",
     side: "right" as const,
-    headline: "Replaced Trust Gaps with OTP & Separate Bag Tagging",
+    headline: "Keeping every family's clothes separate and safe",
     problemText:
-      "Customers hesitated to hand over office shirts and delicate sarees because traditional shops often mixed batches or forgot item counts.",
+      "People were scared to give good office shirts or sarees because local shops sometimes lost clothes or mixed two customers' bags together.",
     whoSolved:
-      "QuickPress engineering & early vetted Kasganj laundromat partners tested tag-by-order intake workflows directly inside live neighborhood shops.",
+      "Himanshu Pal worked with trusted laundry shops in Kasganj to create a clean check-in and bag-tagging rule inside every shop.",
     solutionShipped:
-      "Enforced 4-digit Pickup/Delivery OTP handover and dedicated bag tagging per Order ID so household orders never mix inside partner machines.",
+      "Added a 4-digit OTP at pickup and return, plus a separate name tag on every order bag so clothes never mix.",
   },
   {
     step: "03",
-    phase: "3-App Platform • Full-Stack Engineering",
+    phase: "Step 3 • Building 3 Simple Apps",
     side: "left" as const,
-    headline: "Connected Households, Local Shops & Riders in Real Time",
+    headline: "Connecting Customer, Shop & Rider without phone calls",
     problemText:
-      "Manual phone calls and paper notebooks caused missed pickups, delayed status updates, and payment confusion between customer, shop, and rider.",
+      "Calling on phone again and again to ask 'where is my rider?' or 'how much is my bill?' wasted everyone's time.",
     whoSolved:
-      "Himanshu Pal architected a synchronized 3-app stack — Customer App, Partner Store Console, and Captain Rider App — backed by FastAPI and PostgreSQL.",
+      "Himanshu Pal built three easy-to-use apps from scratch — one for Customers, one for Shop Partners, and one for Delivery Captains.",
     solutionShipped:
-      "Automated dispatch waves, live GPS Captain tracking, SAC 9997 digital tax invoices, and exact double-entry financial settlements.",
+      "Customers now watch live rider location on the map, shops manage orders cleanly, and everyone gets a proper bill automatically.",
   },
   {
     step: "04",
-    phase: "Sustainable Economics • Scaling India",
+    phase: "Step 4 • Fair Pay for Everyone",
     side: "right" as const,
-    headline: "Partner Uplift + 0% Commission for Delivery Captains",
+    headline: "Helping local shops grow and giving riders 100% of their fare",
     problemText:
-      "Many platforms scale by squeezing local merchants and riders or relying on unsustainable discounts that break local trust.",
+      "Many apps charge big fees to riders and shops, which makes service expensive for customers or unfair for workers.",
     whoSolved:
-      "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED structured transparent Option A marketplace governance and strict unit economics from day one.",
+      "Under QUICKPRESS TECHNOLOGIES PRIVATE LIMITED, the team set up direct bank payouts and fair rules for all three sides.",
     solutionShipped:
-      "Partners keep clear scheduled payouts with automated GST/TDS compliance, and Captains keep 100% of delivery fares & tips (0% rider commission).",
+      "Local shops get regular orders and clear bank payouts, and Delivery Captains pay 0% commission — they keep every rupee they earn plus tips.",
   },
 ];
 
-type EcosystemTab = "households" | "partners" | "captains";
+type EcosystemTab = "families" | "shops" | "riders";
 
 const BEFORE_AFTER_BY_ROLE: Record<
   EcosystemTab,
@@ -97,70 +97,70 @@ const BEFORE_AFTER_BY_ROLE: Record<
     ctaAction: "booking" | "partner" | "download_app";
   }
 > = {
-  households: {
-    subtitle: "How QuickPress fixes everyday laundry & dry cleaning for families and hostels.",
+  families: {
+    subtitle: "How QuickPress makes laundry easy for homes and students.",
     before: {
-      title: "Before QuickPress (Old Struggle)",
+      title: "Before QuickPress",
       points: [
-        "Hours wasted scrubbing and drying every Sunday morning",
-        "Dropping off bags manually with zero live status or ETA",
-        "No item count confirmation and frequent garment mix-ups",
-        "Arbitrary pricing with no itemized invoice or claim trail",
+        "Wasting every Sunday washing and ironing clothes",
+        "Going to the shop yourself to drop and pick up bags",
+        "Clothes getting mixed up or missing with no proof",
+        "No proper bill or fixed return time",
       ],
     },
     after: {
-      title: "With QuickPress (How We Solved It)",
+      title: "After QuickPress",
       points: [
-        "15-minute doorstep pickup slot with instant Captain assignment",
-        "OTP-verified handover and separate bag tag per Order ID",
-        "Vetted local partner care with realistic 24-hour standard return",
-        "Live GPS tracking + transparent upfront pricing & digital GST invoice",
+        "A rider picks up clothes from your door in 15 minutes",
+        "Your clothes stay in a separate tagged bag with OTP safety",
+        "Clean, steam-ironed clothes return to your home in 24 hours",
+        "Live map tracking and a clear digital bill on your phone",
       ],
     },
-    ctaLabel: "Book Doorstep Pickup",
+    ctaLabel: "Book a Pickup",
     ctaAction: "booking",
   },
-  partners: {
-    subtitle: "How local dhobis & laundry store owners upgrade from paper registers to digital scale.",
+  shops: {
+    subtitle: "How local laundry shops get more orders without paper headaches.",
     before: {
-      title: "Before QuickPress (Shop Bottleneck)",
+      title: "Before QuickPress",
       points: [
-        "Relying only on walk-in street traffic and word of mouth",
-        "Writing cloth counts on paper slips that tear or get lost",
-        "Chasing pending customer cash payments after delivery",
-        "Struggling with GST, TDS records, and tax compliance",
+        "Waiting all day for walk-in customers from nearby lanes",
+        "Writing cloth details on small paper slips that get lost",
+        "Chasing customers for pending cash after delivery",
+        "Doing taxes and GST records by hand",
       ],
     },
     after: {
-      title: "With QuickPress (Partner Engine)",
+      title: "After QuickPress",
       points: [
-        "Steady digital orders routed directly from nearby neighborhoods",
-        "Dedicated Partner App with step-by-step intake & inspection flow",
-        "Automated scheduled bank payouts without payment follow-ups",
-        "Built-in Option A GST/TDS reporting and clean settlement statements",
+        "Regular daily orders straight from nearby homes on your phone",
+        "Easy Partner App showing every customer's bag and cloth count",
+        "Direct, timely bank payouts with zero payment chasing",
+        "Ready-made GST and bill records handled inside the system",
       ],
     },
-    ctaLabel: "Apply as Partner Store",
+    ctaLabel: "Join as Partner Shop",
     ctaAction: "partner",
   },
-  captains: {
-    subtitle: "How neighborhood riders earn cleanly without high platform commissions.",
+  riders: {
+    subtitle: "How local riders earn honestly close to home.",
     before: {
-      title: "Before QuickPress (Rider Struggle)",
+      title: "Before QuickPress",
       points: [
-        "Losing 20%–30% of daily trip income to platform cuts",
-        "Unpredictable long-distance routes burning extra fuel",
-        "Unclear COD handling and delayed bank withdrawals",
-        "Zero customer verification leading to failed doorstep handovers",
+        "Losing 20%–30% of daily earnings to app fees",
+        "Driving far across town and spending extra on petrol",
+        "Waiting days to move cash or earnings to a bank account",
+        "No OTP check at customer doors",
       ],
     },
     after: {
-      title: "With QuickPress (Captain App Fix)",
+      title: "After QuickPress",
       points: [
-        "0% Captain commission — keep 100% of ride fare plus customer tips",
-        "Compact hyperlocal neighborhood zones (< 8 km) saving fuel",
-        "Live digital wallet ledger with clean COD float & instant settlements",
-        "OTP-secured pickup and delivery confirmation on every doorstep visit",
+        "0% commission — riders keep 100% of ride fare and customer tips",
+        "Short nearby trips (under 8 km) that save petrol and time",
+        "Clear daily wallet with easy bank withdrawals",
+        "Simple OTP check at pickup and delivery for safety",
       ],
     },
     ctaLabel: "Download Captain App",
@@ -176,7 +176,7 @@ export function WhoWeArePage({
   onOpenModal: (type: ModalType) => void;
 }) {
   const roadmapRef = useRef<HTMLDivElement>(null);
-  const [activeRole, setActiveRole] = useState<EcosystemTab>("households");
+  const [activeRole, setActiveRole] = useState<EcosystemTab>("families");
   const [activeStepIdx, setActiveStepIdx] = useState<number>(0);
 
   const { scrollYProgress: roadProgress } = useScroll({
@@ -209,7 +209,7 @@ export function WhoWeArePage({
         </span>
       </div>
 
-      {/* ─── 1. Hero: Clear Mission & Ownership ──────────────────────────────── */}
+      {/* ─── 1. Hero: Simple Story & Facts ──────────────────────────────────── */}
       <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-14 text-center">
         <div className="space-y-5">
           <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
@@ -225,15 +225,15 @@ export function WhoWeArePage({
             <span className="text-[#05AC5F]">and how we fixed it.</span>
           </motion.h1>
           <p className="text-base sm:text-lg text-[#4B5563] max-w-2xl mx-auto leading-relaxed">
-            Built in Kasganj, Uttar Pradesh by founder <strong className="text-[#0C0C0C]">Himanshu Pal</strong>, QuickPress connects Indian households, independent local laundromat shops, and 0%-commission Delivery Captains on one organized operating network.
+            Started in Kasganj, UP by <strong className="text-[#0C0C0C]">Himanshu Pal</strong>, QuickPress makes laundry easy for homes, helps local laundry shops get more orders, and lets delivery riders keep 100% of their ride pay.
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 max-w-3xl mx-auto">
             {[
-              { value: "15 Mins", label: "Express Doorstep Pickup" },
-              { value: "24 Hrs", label: "Standard Return Window" },
-              { value: "OTP + Tag", label: "Zero-Mixup Garment Custody" },
-              { value: "0% Cut", label: "Delivery Captain Commission" },
+              { value: "15 Mins", label: "Pickup From Your Door" },
+              { value: "24 Hrs", label: "Clean Clothes Return" },
+              { value: "OTP + Tag", label: "No Cloth Mix-Ups" },
+              { value: "0% Fee", label: "For Delivery Riders" },
             ].map((stat) => (
               <div
                 key={stat.label}
@@ -247,18 +247,18 @@ export function WhoWeArePage({
         </div>
       </section>
 
-      {/* ─── 2. The Ground Problems We Observed (Kya Problem Thi?) ──────────── */}
+      {/* ─── 2. The Ground Problems We Observed ─────────────────────────────── */}
       <section className="py-16 bg-[#F9FAFC] border-y border-[#DDE5ED]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl mb-10 space-y-2 text-left">
             <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
-              01 • THE REAL PROBLEM
+              01 • WHAT WAS THE PROBLEM?
             </span>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
-              Why everyday garment care felt broken across all three sides
+              Three everyday problems we saw in our own city
             </h2>
             <p className="text-sm sm:text-base text-[#4B5563]">
-              Before writing a single line of code, we documented what families, shop owners, and local riders struggled with every single week.
+              Before writing any code, we looked at the real trouble families, local shop owners, and riders faced every week.
             </p>
           </div>
 
@@ -282,18 +282,18 @@ export function WhoWeArePage({
         </div>
       </section>
 
-      {/* ─── 3. Execution Roadmap: Road Me Kaise Aur Kisne Solve Kiya ────────── */}
+      {/* ─── 3. Execution Roadmap: Who Fixed It & How ───────────────────────── */}
       <section ref={roadmapRef} className="py-20 bg-white border-b border-[#DDE5ED] relative overflow-hidden">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
             <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
-              02 • PROBLEM-SOLVING ROADMAP
+              02 • HOW WE SOLVED IT ON THE ROAD
             </span>
             <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C]">
-              How we built the solution step by step
+              Step-by-step from problem to working solution
             </h2>
             <p className="text-sm sm:text-base text-[#4B5563]">
-              Every stage tracks what went wrong on the ground, who stepped in to engineer the fix, and the exact system running live today.
+              Follow the road below to see each problem, who stepped in to fix it, and how it works today.
             </p>
           </div>
 
@@ -361,7 +361,7 @@ export function WhoWeArePage({
                     }`}
                   >
                     <div className="text-xs font-bold uppercase tracking-wider text-[#048A4C]">
-                      STAGE {node.step} • {node.phase}
+                      {node.phase}
                     </div>
                     <h3 className="font-accent text-xl sm:text-2xl font-bold text-[#0C0C0C]">
                       {node.headline}
@@ -370,7 +370,7 @@ export function WhoWeArePage({
                     <div className="space-y-3 pt-1">
                       <div className="rounded-2xl bg-rose-50/70 border border-rose-200 p-3.5">
                         <div className="text-[11px] font-bold uppercase tracking-wider text-rose-700">
-                          What The Problem Was
+                          The Problem
                         </div>
                         <p className="text-xs sm:text-sm text-[#333333] mt-1 leading-relaxed">
                           {node.problemText}
@@ -379,7 +379,7 @@ export function WhoWeArePage({
 
                       <div className="rounded-2xl bg-white border border-[#DDE5ED] p-3.5">
                         <div className="text-[11px] font-bold uppercase tracking-wider text-[#4B5563]">
-                          Who Built &amp; Solved It
+                          Who Solved It
                         </div>
                         <p className="text-xs sm:text-sm text-[#333333] mt-1 leading-relaxed">
                           {node.whoSolved}
@@ -388,7 +388,7 @@ export function WhoWeArePage({
 
                       <div className="rounded-2xl bg-[#F4FBF7] border border-[#BDE2CE] p-3.5">
                         <div className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C]">
-                          Solution Shipped
+                          How We Fixed It
                         </div>
                         <p className="text-xs sm:text-sm text-[#0C0C0C] mt-1 leading-relaxed font-medium">
                           {node.solutionShipped}
@@ -401,12 +401,12 @@ export function WhoWeArePage({
                 const chapterLabel = (
                   <div className="hidden lg:flex flex-col justify-center px-6 text-left">
                     <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#048A4C]">
-                      STAGE {node.step}
+                      STEP {node.step}
                     </span>
                     <div className="text-2xl font-bold tracking-tight text-[#0C0C0C] mt-1">
-                      {node.phase}
+                      {node.headline}
                     </div>
-                    <p className="text-sm text-[#666666] mt-1 max-w-xs">{node.headline}</p>
+                    <p className="text-sm text-[#666666] mt-1 max-w-xs">{node.phase}</p>
                   </div>
                 );
 
@@ -457,22 +457,22 @@ export function WhoWeArePage({
         </div>
       </section>
 
-      {/* ─── 4. Interactive Problem vs Solution Explorer By Stakeholder ─────── */}
+      {/* ─── 4. Simple Before vs After Switcher ──────────────────────────────── */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         <div className="text-center max-w-3xl mx-auto space-y-4 mb-10">
           <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
-            03 • BEFORE VS SOLVED
+            03 • BEFORE VS AFTER
           </span>
           <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
-            How each part of the marketplace works today
+            See what changed for everyone
           </h2>
           <p className="text-sm sm:text-base text-[#4B5563]">{roleData.subtitle}</p>
 
           <div className="inline-flex flex-wrap items-center justify-center gap-1.5 p-1.5 rounded-2xl bg-[#F4F7F9] border border-[#DDE5ED]">
             {[
-              { id: "households" as const, label: "For Households" },
-              { id: "partners" as const, label: "For Partner Shops" },
-              { id: "captains" as const, label: "For Delivery Captains" },
+              { id: "families" as const, label: "For Families" },
+              { id: "shops" as const, label: "For Laundry Shops" },
+              { id: "riders" as const, label: "For Riders" },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -547,26 +547,26 @@ export function WhoWeArePage({
         </AnimatePresence>
       </section>
 
-      {/* ─── 5. Founder & Entity Stewardship Card ────────────────────────────── */}
+      {/* ─── 5. Founder Quote & Company Info ─────────────────────────────────── */}
       <section className="py-12 bg-[#F9FAFC] border-y border-[#DDE5ED]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl bg-white border border-[#DDE5ED] p-7 sm:p-10 space-y-5 text-left">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs font-bold uppercase tracking-wider text-[#048A4C]">
-                BUILT FROM GROUND REALITY • KASGANJ, UP
+                BUILT IN KASGANJ, UTTAR PRADESH
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#666666]">
-                <MapPin className="w-3.5 h-3.5 text-[#05AC5F]" /> Kasganj, Uttar Pradesh
+                <MapPin className="w-3.5 h-3.5 text-[#05AC5F]" /> Kasganj, UP
               </span>
             </div>
 
             <blockquote className="text-lg sm:text-2xl font-bold tracking-tight text-[#0C0C0C] leading-snug">
-              &ldquo;QuickPress wasn&apos;t copied from a metro pitch deck — it was built by fixing real pickup delays, bag mix-ups, and partner settlement headaches on Kasganj streets.&rdquo;
+              &ldquo;We built QuickPress by listening to real families, shop owners, and riders in Kasganj — and fixing every laundry trouble one step at a time.&rdquo;
             </blockquote>
 
             <div className="pt-4 border-t border-[#DDE5ED] flex flex-wrap items-center justify-between gap-3 text-xs text-[#4B5563]">
               <div>
-                Founded &amp; engineered by <strong className="text-[#0C0C0C]">Himanshu Pal</strong> •{" "}
+                Founder: <strong className="text-[#0C0C0C]">Himanshu Pal</strong> •{" "}
                 <strong className="text-[#0C0C0C]">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong>
               </div>
               <div className="tabular-nums font-semibold text-[#0C0C0C]">
@@ -584,13 +584,13 @@ export function WhoWeArePage({
           style={{ background: "linear-gradient(135deg, #E8F5EE 0%, #C5E5D2 100%)" }}
         >
           <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
-            EXPERIENCE QUICKPRESS
+            TRY QUICKPRESS TODAY
           </span>
           <h2 className="text-2xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C] max-w-2xl mx-auto">
-            Ready for 15-minute doorstep pickup &amp; verified garment care?
+            Ready for fast 15-minute pickup at your door?
           </h2>
           <p className="text-sm sm:text-base text-[#1C1C1C] max-w-xl mx-auto">
-            Book your first wash, steam iron, or dry clean order — or join our partner network.
+            Book wash, steam iron, or dry clean in seconds — or talk directly with our support team.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <button
@@ -598,7 +598,7 @@ export function WhoWeArePage({
               onClick={() => onOpenModal("booking")}
               className="px-6 py-3.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <span>Book Doorstep Pickup</span>
+              <span>Book Pickup Now</span>
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
@@ -606,7 +606,7 @@ export function WhoWeArePage({
               onClick={() => onNavigate("contact")}
               className="px-6 py-3.5 rounded-xl bg-white hover:bg-[#F9FAFC] text-[#0C0C0C] border border-[#DDE5ED] font-bold text-sm transition-colors cursor-pointer"
             >
-              Contact Support Desk
+              Contact Support
             </button>
           </div>
         </div>
