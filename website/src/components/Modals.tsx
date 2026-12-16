@@ -437,6 +437,8 @@ export function PartnerModal({
       details: structuredDetails,
       message: structuredDetails,
       isConsultation,
+      consentAccepted: true,
+      sourcePage: "partner_rider_modal",
     };
 
     try {
@@ -1021,6 +1023,8 @@ export function ContactModal({
           details,
           message: message || details || `Inquiry for ${inquiryType}`,
           isConsultation: isConsultation || String(inquiryType) === "consultation",
+          consentAccepted: true,
+          sourcePage: "contact_modal",
         }),
       });
     } catch {
@@ -1370,6 +1374,8 @@ export function JobApplyModal({
           portfolioLink: portfolio,
           applicantNote: note,
           isConsultation,
+          consentAccepted: true,
+          sourcePage: "careers_modal",
         }),
       });
     } catch {

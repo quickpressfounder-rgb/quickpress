@@ -239,6 +239,8 @@ export function CareersPage({
       resumeUrl: trimmedResume,
       applicantNote: applicantNote.trim() || undefined,
       isConsultation,
+      consentAccepted: true,
+      sourcePage: "careers_page",
       createdAt: new Date().toISOString(),
       status: "received",
     };

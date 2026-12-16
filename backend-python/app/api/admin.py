@@ -3456,6 +3456,327 @@ async def admin_delete_contact_inquiry(
     return {"ok": True, "deleted": inquiry_id}
 
 
+# ============================================================================
+# UNIFIED WEBSITE & ONBOARDING LEADS HUB + COOKIE CONSENT AUDIT
+# ============================================================================
+
+_LEAD_COLLECTION_WHITELIST = {
+    "contact_inquiries",
+    "fraud_reports",
+    "job_applications",
+    "b2b_partners",
+    "app_download_leads",
+    "website_contact_messages",
+}
+
+_CATEGORY_LABELS = {
+    "contact_support": "Contact & Support",
+    "partner_onboarding": "Partner Onboarding",
+    "rider_onboarding": "Captain / Rider",
+    "b2b": "B2B Enterprise",
+    "careers": "Careers & Jobs",
+    "investor": "Investor Relations",
+    "consultation": "Expert Consultation",
+    "fraud_report": "Fraud Reports",
+    "waitlist": "Area Waitlist",
+    "app_download": "App Link Requests",
+}
+
+
+def _classify_contact_inquiry_category(inquiry_type: str) -> str:
+    key = (inquiry_type or "").strip().lower()
+    if key == "partner":
+        return "partner_onboarding"
+    if key in {"rider_onboarding", "captain", "rider"}:
+        return "rider_onboarding"
+    if key == "investor":
+        return "investor"
+    if key == "consultation":
+        return "consultation"
+    if key == "waitlist":
+        return "waitlist"
+    if key in {"b2b", "corporate"}:
+        return "b2b"
+    return "contact_support"
+
+
+def _normalize_lead_record(doc: Dict[str, Any], source_collection: str) -> Dict[str, Any]:
+    lead_id = str(doc.get("id") or doc.get("_id") or "")
+    created_at = str(doc.get("createdAt") or "")
+    updated_at = str(doc.get("updatedAt") or created_at)
+
+    if source_collection == "contact_inquiries":
+        inq_type = str(doc.get("inquiryType") or "customer")
+        category = _classify_contact_inquiry_category(inq_type)
+        return {
+            "id": lead_id,
+            "sourceCollection": source_collection,
+            "category": category,
+            "categoryLabel": _CATEGORY_LABELS.get(category, "Contact & Support"),
+            "subCategory": inq_type,
+            "fullName": str(doc.get("fullName") or "Website Visitor"),
+            "phone": str(doc.get("phone") or ""),
+            "email": str(doc.get("email") or ""),
+            "city": str(doc.get("city") or ""),
+            "subject": str(doc.get("details") or doc.get("orderId") or inq_type.replace("_", " ").title()),
+            "message": str(doc.get("message") or doc.get("details") or ""),
+            "isConsultation": bool(doc.get("isConsultation")),
+            "consentAccepted": doc.get("consentAccepted", True),
+            "status": str(doc.get("status") or "new").lower(),
+            "adminNotes": str(doc.get("adminNotes") or ""),
+            "rawData": doc,
+            "createdAt": created_at,
+            "updatedAt": updated_at,
+        }
+
+    if source_collection == "fraud_reports":
+        return {
+            "id": lead_id,
+            "sourceCollection": source_collection,
+            "category": "fraud_report",
+            "categoryLabel": _CATEGORY_LABELS["fraud_report"],
+            "subCategory": str(doc.get("scamCategory") or "other"),
+            "fullName": str(doc.get("reporterName") or "Anonymous Reporter"),
+            "phone": str(doc.get("reporterPhone") or ""),
+            "email": str(doc.get("reporterEmail") or ""),
+            "city": str(doc.get("incidentDate") or ""),
+            "subject": f"Suspect: {doc.get('suspectInfo') or doc.get('scamCategory') or 'Report'}",
+            "message": str(doc.get("description") or ""),
+            "isConsultation": bool(doc.get("isConsultation")),
+            "consentAccepted": doc.get("consentAccepted", True),
+            "status": str(doc.get("status") or "pending").lower(),
+            "adminNotes": str(doc.get("adminNotes") or ""),
+            "rawData": doc,
+            "createdAt": created_at,
+            "updatedAt": updated_at,
+        }
+
+    if source_collection == "job_applications":
+        return {
+            "id": lead_id,
+            "sourceCollection": source_collection,
+            "category": "careers",
+            "categoryLabel": _CATEGORY_LABELS["careers"],
+            "subCategory": str(doc.get("department") or doc.get("roleTitle") or "Careers"),
+            "fullName": str(doc.get("applicantName") or "Candidate"),
+            "phone": str(doc.get("applicantPhone") or ""),
+            "email": str(doc.get("applicantEmail") or ""),
+            "city": str(doc.get("experience") or ""),
+            "subject": str(doc.get("roleTitle") or "Job Application"),
+            "message": str(doc.get("applicantNote") or doc.get("resumeUrl") or ""),
+            "isConsultation": bool(doc.get("isConsultation")),
+            "consentAccepted": doc.get("consentAccepted", True),
+            "status": str(doc.get("status") or "received").lower(),
+            "adminNotes": str(doc.get("adminNotes") or ""),
+            "rawData": doc,
+            "createdAt": created_at,
+            "updatedAt": updated_at,
+        }
+
+    if source_collection == "b2b_partners":
+        contact_name = str(doc.get("contactName") or "")
+        business_name = str(doc.get("businessName") or "Commercial Inquiry")
+        display_name = f"{business_name} ({contact_name})" if contact_name else business_name
+        return {
+            "id": lead_id or str(doc.get("b2bId") or ""),
+            "sourceCollection": source_collection,
+            "category": "b2b",
+            "categoryLabel": _CATEGORY_LABELS["b2b"],
+            "subCategory": str(doc.get("category") or "Enterprise"),
+            "fullName": display_name,
+            "phone": str(doc.get("phone") or doc.get("whatsapp") or ""),
+            "email": str(doc.get("email") or ""),
+            "city": f"{doc.get('city') or ''} {doc.get('pincode') or ''}".strip(),
+            "subject": f"{doc.get('dailyVolume') or 'Bulk'} • {doc.get('frequency') or 'Scheduled'}",
+            "message": str(doc.get("specialNotes") or doc.get("address") or ""),
+            "isConsultation": bool(doc.get("isConsultation") or doc.get("trialRequested")),
+            "consentAccepted": doc.get("consentAccepted", True),
+            "status": str(doc.get("status") or "new_inquiry").lower(),
+            "adminNotes": str(doc.get("adminNotes") or doc.get("notes") or ""),
+            "rawData": doc,
+            "createdAt": created_at,
+            "updatedAt": updated_at,
+        }
+
+    if source_collection == "app_download_leads":
+        apps = doc.get("apps") or []
+        apps_text = ", ".join(str(a) for a in apps) if isinstance(apps, list) else str(apps)
+        return {
+            "id": lead_id,
+            "sourceCollection": source_collection,
+            "category": "app_download",
+            "categoryLabel": _CATEGORY_LABELS["app_download"],
+            "subCategory": str(doc.get("source") or "website"),
+            "fullName": str(doc.get("email") or "App Download Request"),
+            "phone": "",
+            "email": str(doc.get("email") or ""),
+            "city": "",
+            "subject": f"Apps: {apps_text or 'All Apps'}",
+            "message": f"Requested download links for: {apps_text or 'customer, partner, rider'}",
+            "isConsultation": False,
+            "consentAccepted": doc.get("consentAccepted", True),
+            "status": str(doc.get("status") or "sent").lower(),
+            "adminNotes": str(doc.get("adminNotes") or ""),
+            "rawData": doc,
+            "createdAt": created_at,
+            "updatedAt": updated_at,
+        }
+
+    return {
+        "id": lead_id,
+        "sourceCollection": source_collection,
+        "category": "contact_support",
+        "categoryLabel": _CATEGORY_LABELS["contact_support"],
+        "subCategory": str(doc.get("subject") or "Contact Form"),
+        "fullName": str(doc.get("name") or "Website Contact"),
+        "phone": str(doc.get("phone") or ""),
+        "email": str(doc.get("email") or ""),
+        "city": "",
+        "subject": str(doc.get("subject") or "Contact Message"),
+        "message": str(doc.get("message") or ""),
+        "isConsultation": False,
+        "consentAccepted": True,
+        "status": str(doc.get("status") or "new").lower(),
+        "adminNotes": str(doc.get("adminNotes") or ""),
+        "rawData": doc,
+        "createdAt": created_at,
+        "updatedAt": updated_at,
+    }
+
+
+@router.get("/leads")
+async def admin_list_unified_leads(
+    category: Optional[str] = Query("all"),
+    status: Optional[str] = Query("all"),
+    search: Optional[str] = Query(None),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Unified category-wise leads hub aggregated across all public website & onboarding forms."""
+    sources = (
+        ("contact_inquiries", await database.find_many("contact_inquiries", {})),
+        ("fraud_reports", await database.find_many("fraud_reports", {})),
+        ("job_applications", await database.find_many("job_applications", {})),
+        ("b2b_partners", await database.find_many("b2b_partners", {})),
+        ("app_download_leads", await database.find_many("app_download_leads", {})),
+        ("website_contact_messages", await database.find_many("website_contact_messages", {})),
+    )
+
+    all_leads: List[Dict[str, Any]] = []
+    for coll_name, rows in sources:
+        for row in rows or []:
+            all_leads.append(_normalize_lead_record(row, coll_name))
+
+    all_leads.sort(key=lambda item: str(item.get("createdAt", "")), reverse=True)
+
+    category_counts: Dict[str, int] = {cat: 0 for cat in _CATEGORY_LABELS}
+    for lead in all_leads:
+        cat = str(lead.get("category") or "contact_support")
+        category_counts[cat] = category_counts.get(cat, 0) + 1
+
+    filtered = all_leads
+    cat_filter = (category or "all").strip().lower()
+    if cat_filter and cat_filter != "all":
+        filtered = [item for item in filtered if item.get("category") == cat_filter]
+
+    status_filter = (status or "all").strip().lower()
+    if status_filter and status_filter != "all":
+        filtered = [item for item in filtered if status_filter in str(item.get("status", "")).lower()]
+
+    if search and search.strip():
+        q = search.strip().lower()
+        filtered = [
+            item
+            for item in filtered
+            if any(
+                q in str(item.get(field, "")).lower()
+                for field in ("id", "fullName", "phone", "email", "city", "subject", "message", "subCategory")
+            )
+        ]
+
+    return {
+        "leads": filtered,
+        "total": len(all_leads),
+        "filteredTotal": len(filtered),
+        "categoryCounts": category_counts,
+        "categories": [{"id": k, "label": v, "count": category_counts.get(k, 0)} for k, v in _CATEGORY_LABELS.items()],
+    }
+
+
+@router.patch("/leads/{source_collection}/{lead_id}")
+async def admin_update_unified_lead(
+    source_collection: str,
+    lead_id: str,
+    payload: Dict[str, Any] = Body(...),
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Update status or internal notes on any lead across supported source collections."""
+    if source_collection not in _LEAD_COLLECTION_WHITELIST:
+        raise HTTPException(status_code=400, detail="Unsupported lead source collection.")
+
+    changes = {
+        **payload,
+        "updatedAt": now_iso(),
+        "updatedBy": getattr(user, "email", None) or getattr(user, "id", "admin"),
+    }
+    updated = await database.update(source_collection, {"_id": lead_id}, changes)
+    if not updated:
+        updated = await database.update(source_collection, {"id": lead_id}, changes)
+    if not updated and source_collection == "b2b_partners":
+        updated = await database.update(source_collection, {"b2bId": lead_id}, changes)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Lead record not found.")
+
+    return {"ok": True, "id": lead_id, "sourceCollection": source_collection, "updated": changes}
+
+
+@router.delete("/leads/{source_collection}/{lead_id}")
+async def admin_delete_unified_lead(
+    source_collection: str,
+    lead_id: str,
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Delete a lead docket from its source collection."""
+    if source_collection not in _LEAD_COLLECTION_WHITELIST:
+        raise HTTPException(status_code=400, detail="Unsupported lead source collection.")
+
+    res = await database.delete_one(source_collection, {"_id": lead_id})
+    if not res:
+        res = await database.delete_one(source_collection, {"id": lead_id})
+    if not res and source_collection == "b2b_partners":
+        res = await database.delete_one(source_collection, {"b2bId": lead_id})
+    return {"ok": True, "deleted": lead_id, "sourceCollection": source_collection}
+
+
+@router.get("/cookie-consents")
+async def admin_list_cookie_consents(
+    user: User = Depends(require_roles(Role.admin)),
+) -> Dict[str, Any]:
+    """Admin: Audit log of website visitor cookie consent preferences."""
+    try:
+        docs = await database.find_many("cookie_consents", {}) or []
+    except Exception as e:
+        logger.warning(f"Error fetching cookie consents: {e}")
+        docs = []
+
+    docs.sort(key=lambda x: str(x.get("createdAt", "")), reverse=True)
+    total = len(docs)
+    accepted_all = sum(1 for d in docs if d.get("consentStatus") == "accepted_all")
+    rejected_non_essential = sum(1 for d in docs if d.get("consentStatus") == "rejected_non_essential")
+    custom_prefs = sum(1 for d in docs if d.get("consentStatus") == "custom_preferences")
+    analytics_granted = sum(1 for d in docs if d.get("analytics") is True)
+
+    return {
+        "consents": docs[:200],
+        "summary": {
+            "total": total,
+            "acceptedAll": accepted_all,
+            "rejectedNonEssential": rejected_non_essential,
+            "customPreferences": custom_prefs,
+            "analyticsOptInRate": round((analytics_granted / total) * 100, 1) if total > 0 else 0.0,
+        },
+    }
+
+
 
 
 

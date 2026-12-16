@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { apiUrl } from "@/utils/api";
-import { IconClose, IconCheck, IconMapPin } from "./Icons";
+import { IconClose, IconMapPin } from "./Icons";
+import { FormConsentCheckbox } from "./FormConsentCheckbox";
 
 interface AreaUnavailableModalProps {
   isOpen: boolean;
@@ -19,6 +20,8 @@ export function AreaUnavailableModal({
 }: AreaUnavailableModalProps) {
   const [contactInput, setContactInput] = useState("");
   const [isConsultation, setIsConsultation] = useState(false);
+  const [hasConsent, setHasConsent] = useState(false);
+  const [consentError, setConsentError] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   if (!isOpen) return null;
@@ -26,6 +29,11 @@ export function AreaUnavailableModal({
   const handleWaitlistSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!contactInput.trim()) return;
+    if (!hasConsent) {
+      setConsentError(true);
+      return;
+    }
+    setConsentError(false);
 
     try {
       fetch(apiUrl("/api/public/contact-inquiries"), {
@@ -40,6 +48,8 @@ export function AreaUnavailableModal({
           details: `Waitlist for ${cityName || "New Area"}`,
           message: `User requested launch notification for ${cityName || "New Area"}. Consultation requested: ${isConsultation ? "Yes" : "No"}.`,
           isConsultation,
+          consentAccepted: true,
+          sourcePage: "area_unavailable_modal",
         }),
       }).catch(() => {});
     } catch {
@@ -47,7 +57,7 @@ export function AreaUnavailableModal({
     }
 
     setIsSubmitted(true);
-    onShowToast(`🎉 You're on the priority waitlist for ${cityName || "your city"}!`);
+    onShowToast(`You are on the priority waitlist for ${cityName || "your city"}.`);
   };
 
   return (
@@ -114,17 +124,28 @@ export function AreaUnavailableModal({
             </div>
 
             {/* Expansion & Franchise Consultation Checkbox */}
-            <label className="flex items-center gap-2 cursor-pointer select-none p-2.5 rounded-xl border border-zinc-200 hover:border-black bg-zinc-50 transition-all">
+            <label className="flex items-center gap-2 cursor-pointer select-none p-2.5 rounded-xl border border-[#DDE5ED] hover:border-[#05AC5F] bg-[#F9FAFC] transition-colors">
               <input
                 type="checkbox"
                 checked={isConsultation}
                 onChange={(e) => setIsConsultation(e.target.checked)}
-                className="size-4 rounded text-emerald-600 focus:ring-emerald-500 border-zinc-400 accent-[#1A7A3C]"
+                className="size-4 rounded border-[#DDE5ED] accent-[#05AC5F]"
               />
-              <span className="text-[11px] font-bold text-slate-900">
+              <span className="text-[11px] font-bold text-[#0C0C0C]">
                 Request City Franchise / Hub Partnership Consultation
               </span>
             </label>
+
+            <FormConsentCheckbox
+              id="area-waitlist-consent"
+              checked={hasConsent}
+              hasError={consentError}
+              onChange={(checked) => {
+                setHasConsent(checked);
+                if (checked) setConsentError(false);
+              }}
+              label="I agree to QuickPress Terms & Privacy Policy and consent to launch notifications."
+            />
 
             <p className="text-[10px] text-gray-400">
               Zero spam. We'll only send a single launch alert when captains go live in your pincode.

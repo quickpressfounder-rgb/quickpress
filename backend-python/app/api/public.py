@@ -632,6 +632,9 @@ class FraudReportPayload(BaseModel):
     incidentDate: str = ""
     description: str = Field(..., min_length=10, max_length=3000)
     evidenceUrl: Optional[str] = Field("", max_length=2_050_000)
+    isConsultation: bool = False
+    consentAccepted: bool = True
+    sourcePage: Optional[str] = "report_fraud_page"
 
 
 class FraudReportStatusUpdate(BaseModel):
@@ -941,10 +944,14 @@ class JobApplicationPayload(BaseModel):
     applicantEmail: Optional[str] = None
     roleId: Optional[str] = None
     roleTitle: str = Field(..., min_length=2)
+    department: Optional[str] = None
     experience: Optional[str] = "Entry / Mid"
     portfolioLink: Optional[str] = None
     resumeUrl: Optional[str] = None
     applicantNote: Optional[str] = None
+    isConsultation: bool = False
+    consentAccepted: bool = True
+    sourcePage: Optional[str] = "careers_page"
 
 
 @router.get("/careers/jobs")
@@ -1003,6 +1010,8 @@ class ContactInquiryPayload(BaseModel):
     orderId: Optional[str] = None
     details: Optional[str] = None
     isConsultation: bool = False
+    consentAccepted: bool = True
+    sourcePage: Optional[str] = "website"
 
 
 class ContactInquiryStatusUpdate(BaseModel):
@@ -1208,6 +1217,46 @@ async def get_ai_machine_knowledge() -> Dict[str, Any]:
             "robots": "https://withquickpress.com/robots.txt",
         }
     }
+
+
+# ============================================================================
+# COOKIE CONSENT PREFERENCES LOGGER (DPDP ACT 2023)
+# ============================================================================
+
+class CookieConsentPayload(BaseModel):
+    essential: bool = True
+    functional: bool = True
+    analytics: bool = False
+    consentStatus: str = "custom_preferences"
+    policyVersion: str = "DPDP-2026-v1"
+    sourceUrl: Optional[str] = "/"
+
+
+@router.post("/cookie-consent", status_code=201)
+async def record_cookie_consent(payload: CookieConsentPayload) -> Dict[str, Any]:
+    """Public: Persist user cookie consent preferences for compliance auditability."""
+    import random
+    from datetime import datetime, timezone
+
+    consent_id = f"QP-COOKIE-{random.randint(100000, 999999)}"
+    now = datetime.now(timezone.utc).isoformat()
+    doc = {
+        "_id": consent_id,
+        "id": consent_id,
+        "essential": True,
+        "functional": bool(payload.functional),
+        "analytics": bool(payload.analytics),
+        "consentStatus": payload.consentStatus or "custom_preferences",
+        "policyVersion": payload.policyVersion or "DPDP-2026-v1",
+        "sourceUrl": payload.sourceUrl or "/",
+        "createdAt": now,
+    }
+    try:
+        await database.insert("cookie_consents", doc)
+    except Exception as e:
+        logger.warning(f"Could not persist cookie consent: {e}")
+
+    return {"success": True, "consentId": consent_id, "consent": doc}
 
 
 

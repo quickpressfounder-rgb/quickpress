@@ -22,6 +22,7 @@ import {
   PackageCheck,
   Briefcase,
   Star,
+  Inbox,
 } from "lucide-react";
 
 /** Central route map for the QuickPress Admin console. */
@@ -31,6 +32,7 @@ export const adminRoutes = {
   forgotPassword: "/forgot-password",
   dashboard: "/dashboard",
   crm: "/crm",
+  leads: "/leads",
   orders: "/orders",
   customers: "/customers",
   partners: "/partners",
@@ -57,6 +59,7 @@ export const adminRoutes = {
 export const adminNavItems = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, to: adminRoutes.dashboard },
   { id: "crm", label: "Enterprise CRM & Geo", icon: Compass, to: adminRoutes.crm },
+  { id: "leads", label: "Leads", icon: Inbox, to: adminRoutes.leads },
   { id: "promotions", label: "Promotions & Stories", icon: Sparkles, to: adminRoutes.promotions },
   { id: "orders", label: "Orders", icon: ClipboardList, to: adminRoutes.orders },
   { id: "reviews", label: "360° Reviews", icon: Star, to: adminRoutes.reviews },

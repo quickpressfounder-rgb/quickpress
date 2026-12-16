@@ -22,6 +22,7 @@ import { Route as DeliveryKitsRouteImport } from './routes/delivery-kits'
 import { Route as EmailsRouteImport } from './routes/emails'
 import { Route as FinanceEngineRouteImport } from './routes/finance-engine'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as LeadsRouteImport } from './routes/leads'
 import { Route as MembershipsRouteImport } from './routes/memberships'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OrdersRouteImport } from './routes/orders'
@@ -101,6 +102,11 @@ const FinanceEngineRoute = FinanceEngineRouteImport.update({
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LeadsRoute = LeadsRouteImport.update({
+  id: '/leads',
+  path: '/leads',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MembershipsRoute = MembershipsRouteImport.update({
@@ -193,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/emails': typeof EmailsRoute
   '/finance-engine': typeof FinanceEngineRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/leads': typeof LeadsRoute
   '/memberships': typeof MembershipsRoute
   '/notifications': typeof NotificationsRoute
   '/orders': typeof OrdersRoute
@@ -223,6 +230,7 @@ export interface FileRoutesByTo {
   '/emails': typeof EmailsRoute
   '/finance-engine': typeof FinanceEngineRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/leads': typeof LeadsRoute
   '/memberships': typeof MembershipsRoute
   '/notifications': typeof NotificationsRoute
   '/orders': typeof OrdersRoute
@@ -254,6 +262,7 @@ export interface FileRoutesById {
   '/emails': typeof EmailsRoute
   '/finance-engine': typeof FinanceEngineRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/leads': typeof LeadsRoute
   '/memberships': typeof MembershipsRoute
   '/notifications': typeof NotificationsRoute
   '/orders': typeof OrdersRoute
@@ -286,6 +295,7 @@ export interface FileRouteTypes {
     | '/emails'
     | '/finance-engine'
     | '/forgot-password'
+    | '/leads'
     | '/memberships'
     | '/notifications'
     | '/orders'
@@ -316,6 +326,7 @@ export interface FileRouteTypes {
     | '/emails'
     | '/finance-engine'
     | '/forgot-password'
+    | '/leads'
     | '/memberships'
     | '/notifications'
     | '/orders'
@@ -346,6 +357,7 @@ export interface FileRouteTypes {
     | '/emails'
     | '/finance-engine'
     | '/forgot-password'
+    | '/leads'
     | '/memberships'
     | '/notifications'
     | '/orders'
@@ -377,6 +389,7 @@ export interface RootRouteChildren {
   EmailsRoute: typeof EmailsRoute
   FinanceEngineRoute: typeof FinanceEngineRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
+  LeadsRoute: typeof LeadsRoute
   MembershipsRoute: typeof MembershipsRoute
   NotificationsRoute: typeof NotificationsRoute
   OrdersRoute: typeof OrdersRoute
@@ -485,6 +498,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot-password'
       fullPath: '/forgot-password'
       preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/leads': {
+      id: '/leads'
+      path: '/leads'
+      fullPath: '/leads'
+      preLoaderRoute: typeof LeadsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/memberships': {
@@ -609,6 +629,7 @@ const rootRouteChildren: RootRouteChildren = {
   EmailsRoute: EmailsRoute,
   FinanceEngineRoute: FinanceEngineRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
+  LeadsRoute: LeadsRoute,
   MembershipsRoute: MembershipsRoute,
   NotificationsRoute: NotificationsRoute,
   OrdersRoute: OrdersRoute,

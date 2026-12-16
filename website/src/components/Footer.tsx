@@ -55,11 +55,6 @@ export function Footer({
                 </button>
               </li>
               <li>
-                <button type="button" onClick={() => onOpenModal("booking")} className="hover:text-[#048A4C] cursor-pointer text-left">
-                  Book Doorstep Pickup
-                </button>
-              </li>
-              <li>
                 <button type="button" onClick={() => onNavigate("report-fraud")} className="text-red-700 hover:underline cursor-pointer text-left font-medium">
                   Report Fraud
                 </button>
@@ -128,6 +123,19 @@ export function Footer({
               <li>
                 <button type="button" onClick={() => onOpenModal("partner")} className="hover:text-[#048A4C] cursor-pointer text-left">
                   Partner Onboarding
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") {
+                      window.dispatchEvent(new CustomEvent("qp:open-cookie-consent"));
+                    }
+                  }}
+                  className="hover:text-[#048A4C] cursor-pointer text-left"
+                >
+                  Cookie Preferences
                 </button>
               </li>
             </ul>

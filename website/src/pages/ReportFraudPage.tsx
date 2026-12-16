@@ -162,6 +162,8 @@ export function ReportFraudPage({
       description: trimmedDesc,
       evidenceUrl,
       isConsultation,
+      consentAccepted: true,
+      sourcePage: "report_fraud_page",
       status: "pending",
       createdAt: new Date().toISOString(),
     };

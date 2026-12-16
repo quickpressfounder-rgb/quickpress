@@ -72,6 +72,8 @@ class B2BRegisterPayload(BaseModel):
     creditTerms: Optional[str] = Field("NET_15_DAYS", max_length=100)
     trialRequested: bool = Field(True)
     trialDate: Optional[str] = Field(None, max_length=50)
+    isConsultation: bool = Field(False)
+    consentAccepted: bool = Field(True)
     specialNotes: Optional[str] = Field(None, max_length=1000)
 
 
@@ -233,6 +235,8 @@ async def register_b2b_partner(payload: B2BRegisterPayload) -> Dict[str, Any]:
         "creditTerms": payload.creditTerms or "NET_15_DAYS",
         "trialRequested": payload.trialRequested,
         "trialDate": payload.trialDate,
+        "isConsultation": payload.isConsultation,
+        "consentAccepted": payload.consentAccepted,
         "specialNotes": payload.specialNotes,
         "status": "NEW_INQUIRY",
         "accountManager": "Corporate Relations Desk",

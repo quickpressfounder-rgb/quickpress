@@ -125,6 +125,8 @@ export function InvestorRelationsPage({
       details: `Inquiry: ${inquiryType} | Firm: ${trimmedFirm}`,
       message: message.trim() || `Investor inquiry for ${inquiryType}`,
       isConsultation,
+      consentAccepted: true,
+      sourcePage: "investor_relations_page",
     };
 
     try {

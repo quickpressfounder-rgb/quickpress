@@ -184,6 +184,8 @@ export function ContactPage({
       orderId: orderId.trim(),
       message: trimmedMessage,
       isConsultation: consultationFlag,
+      consentAccepted: true,
+      sourcePage: "contact_page",
       status: "new",
       createdAt: new Date().toISOString(),
     };
