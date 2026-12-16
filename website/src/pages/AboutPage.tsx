@@ -221,13 +221,13 @@ export function AboutPage({
                 </div>
               </div>
 
-              {/* Clean Portrait & Executive Details Card */}
+              {/* Free-Standing Portrait & Executive Details */}
               <div className="lg:col-span-5">
-                <div className="rounded-3xl bg-[#F9FAFC] border border-[#DDE5ED] p-5 flex flex-col items-center text-center">
+                <div className="p-2 flex flex-col items-center text-center">
                   <img
                     src="/images/stage-04-delivery.jpg"
                     alt="QuickPress Branded Service Ethos"
-                    className="w-60 h-60 object-contain mix-blend-multiply mb-4"
+                    className="w-64 h-64 object-contain mix-blend-multiply mb-4 select-none pointer-events-none"
                   />
                   <div className="w-full pt-4 border-t border-[#DDE5ED] flex items-center justify-between text-left">
                     <div>
@@ -365,13 +365,13 @@ export function AboutPage({
         </AnimatePresence>
       </section>
 
-      {/* ─── 4. ANIMATED ZIG-ZAG JOURNEY ROADMAP (Interactive Timeline + Characters) ─ */}
+      {/* ─── 4. ANIMATED ZIG-ZAG JOURNEY ROADMAP (Free-Standing Branded Characters) ─ */}
       <section
         ref={roadmapRef}
-        className="py-20 sm:py-28 bg-[#F4F7F9] border-y border-[#DDE5ED] relative overflow-hidden"
+        className="py-20 sm:py-28 bg-white border-y border-[#DDE5ED] relative overflow-hidden"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-14">
+          <div className="text-center max-w-2xl mx-auto mb-14 sm:mb-16">
             <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
               OUR JOURNEY ROADMAP
             </span>
@@ -383,41 +383,7 @@ export function AboutPage({
             </p>
           </div>
 
-          {/* Clickable Milestone Filter Pills */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 mb-14">
-            {JOURNEY_ROADMAP.map((m, idx) => {
-              const isSelected = activeJourneyIdx === idx;
-              return (
-                <button
-                  key={m.year}
-                  type="button"
-                  onClick={() => {
-                    setActiveJourneyIdx(idx);
-                    document.getElementById(`about-roadmap-${m.step}`)?.scrollIntoView({
-                      behavior: "smooth",
-                      block: "center",
-                    });
-                  }}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#05AC5F] border-[#05AC5F] text-white shadow-xs"
-                      : "bg-white border-[#DDE5ED] text-[#0C0C0C] hover:border-[#05AC5F]"
-                  }`}
-                >
-                  <span
-                    className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center ${
-                      isSelected ? "bg-white text-[#048A4C]" : "bg-[#E8F5EE] text-[#048A4C]"
-                    }`}
-                  >
-                    {m.step}
-                  </span>
-                  <span>{m.year}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Winding SVG Road + Alternating Milestones Paired With Branded Characters */}
+          {/* Winding SVG Road + Alternating Milestones Paired With Seamless Cutout Characters */}
           <div className="relative">
             <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-4 bottom-4 w-56 pointer-events-none">
               <svg
@@ -474,15 +440,15 @@ export function AboutPage({
                 const storyCard = (
                   <div
                     onMouseEnter={() => setActiveJourneyIdx(index)}
-                    className={`rounded-3xl bg-white border p-6 sm:p-7 shadow-xs transition-all duration-300 hover:-translate-y-1 text-left ${
-                      isActive ? "border-[#05AC5F] ring-2 ring-[#05AC5F]/15" : "border-[#DDE5ED] hover:border-[#05AC5F]"
+                    className={`rounded-3xl bg-[#F9FAFC] border p-6 sm:p-7 shadow-xs transition-all duration-300 hover:-translate-y-1 text-left ${
+                      isActive ? "border-[#05AC5F] ring-2 ring-[#05AC5F]/15 bg-white" : "border-[#DDE5ED] hover:border-[#05AC5F]"
                     }`}
                   >
-                    <div className="lg:hidden mb-5 rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] p-3 flex justify-center">
+                    <div className="lg:hidden mb-5 flex justify-center">
                       <img
                         src={node.character}
                         alt={node.characterAlt}
-                        className="w-40 h-40 object-contain mix-blend-multiply"
+                        className="w-44 h-44 object-contain mix-blend-multiply select-none"
                       />
                     </div>
 
@@ -516,23 +482,17 @@ export function AboutPage({
 
                 const charFrame = (
                   <motion.div
-                    initial={{ opacity: 0, scale: 0.92 }}
+                    initial={{ opacity: 0, scale: 0.94 }}
                     whileInView={{ opacity: 1, scale: 1 }}
                     viewport={{ once: true, amount: 0.3 }}
                     transition={{ duration: 0.5, delay: 0.08 }}
                     onMouseEnter={() => setActiveJourneyIdx(index)}
-                    className={`hidden lg:flex rounded-3xl bg-white border p-5 flex-col items-center justify-center transition-all duration-300 group cursor-pointer ${
-                      isActive ? "border-[#05AC5F] shadow-md" : "border-[#DDE5ED] hover:border-[#05AC5F]"
-                    }`}
+                    className="hidden lg:flex items-center justify-center group"
                   >
-                    <div className="w-full flex items-center justify-between text-[11px] font-bold text-[#048A4C] mb-1">
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#E8F5EE]">{node.year}</span>
-                      <span className="text-[#666666] font-medium">{node.shortLabel}</span>
-                    </div>
                     <img
                       src={node.character}
                       alt={node.characterAlt}
-                      className="w-56 h-56 object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500 select-none"
+                      className="w-64 h-64 object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500 select-none pointer-events-none"
                     />
                   </motion.div>
                 );

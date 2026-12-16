@@ -1,5 +1,11 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (Roadmap Pill Bar & Character Box Removal + Footer About Us Link)
+- Removed stage filter pills and white bordered card wrappers/badges around character cutouts in `#how-it-works` ([HomePage.tsx](website/src/pages/HomePage.tsx)) and the Journey Roadmap ([AboutPage.tsx](website/src/pages/AboutPage.tsx)), letting every `QuickPress`-branded uniform cutout blend seamlessly directly on `#FFFFFF`.
+- Added prominent **`About Us`** navigation link in the `COMPANY` column of [Footer.tsx](website/src/components/Footer.tsx).
+
+---
+
 ## Session: December 16, 2026 (AboutPage Pronto Upgrade & Animated Zig-Zag Journey Roadmap)
 - Completely upgraded [AboutPage.tsx](website/src/pages/AboutPage.tsx) to match the light Pronto aesthetic + Zig-Zag animated Journey Roadmap:
   - Added clean Hero with branded [hero-pro-namaste.jpg](website/public/images/hero-pro-namaste.jpg) cutout and honest Option A metrics (`15 Mins` Express Pickup | `24 Hrs` Standard Return | `Est. 2024`).

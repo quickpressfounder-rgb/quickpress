@@ -78,13 +78,13 @@ export function Footer({
             </h5>
             <ul className="space-y-2.5 text-xs sm:text-sm text-[#333333]">
               <li>
-                <button type="button" onClick={() => onNavigate("who-we-are")} className="hover:text-[#048A4C] cursor-pointer text-left">
-                  Who We Are
+                <button type="button" onClick={() => onNavigate("about")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  About Us
                 </button>
               </li>
               <li>
-                <button type="button" onClick={() => onNavigate("about")} className="hover:text-[#048A4C] cursor-pointer text-left">
-                  Founder Story
+                <button type="button" onClick={() => onNavigate("who-we-are")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Who We Are
                 </button>
               </li>
               <li>
