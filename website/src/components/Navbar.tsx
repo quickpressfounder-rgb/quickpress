@@ -83,7 +83,8 @@ export function Navbar({
     currentPage === "who-we-are" ||
     currentPage === "careers" ||
     currentPage === "blog" ||
-    currentPage === "investor-relations"
+    currentPage === "investor-relations" ||
+    currentPage === "b2b-partner"
   ) {
     return null;
   }
@@ -124,8 +125,7 @@ export function Navbar({
                 setMobileMenuOpen(false);
                 onNavigate("b2b-partner");
               }}
-              className={`text-[14px] font-medium transition-colors cursor-pointer ${currentPage === "b2b-partner" ? "text-[#05AC5F] font-semibold" : "text-[#333333] hover:text-[#05AC5F]"
-                }`}
+              className="text-[14px] font-medium text-[#333333] hover:text-[#05AC5F] transition-colors cursor-pointer"
             >
               B2B
             </button>
