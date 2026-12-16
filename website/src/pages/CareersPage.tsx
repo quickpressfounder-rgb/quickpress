@@ -16,6 +16,7 @@ import {
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
 import { applyHeadSeo } from "@/utils/seo";
+import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
 
 interface OpenRole {
   id: string;
@@ -88,6 +89,7 @@ export function CareersPage({
   const [resumeUrl, setResumeUrl] = useState("");
   const [applicantNote, setApplicantNote] = useState("");
   const [isConsultation, setIsConsultation] = useState(true);
+  const [hasConsent, setHasConsent] = useState(false);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [applicationSuccess, setApplicationSuccess] = useState(false);
@@ -218,6 +220,10 @@ export function CareersPage({
     }
     if (!trimmedResume) {
       setFormError("Please provide your Resume / CV link (Google Drive, Dropbox, or Notion).");
+      return;
+    }
+    if (!hasConsent) {
+      setFormError("Please tick the consent checkbox before submitting your application.");
       return;
     }
 
@@ -738,6 +744,14 @@ export function CareersPage({
                       Open to a short introductory call before formal interviews
                     </span>
                   </label>
+
+                  <FormConsentCheckbox
+                    id="career-consent"
+                    checked={hasConsent}
+                    onChange={setHasConsent}
+                    hasError={Boolean(formError && !hasConsent)}
+                    label="I agree to QuickPress Terms & Privacy Policy and give consent for QuickPress hiring review."
+                  />
 
                   <button
                     type="submit"

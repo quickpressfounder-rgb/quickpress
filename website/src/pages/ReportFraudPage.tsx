@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
+import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
 import {
   SupportChannels,
   fetchSupportChannels,
@@ -59,6 +60,7 @@ export function ReportFraudPage({
   const [evidenceFileName, setEvidenceFileName] = useState("");
   const [evidencePreview, setEvidencePreview] = useState<string | null>(null);
   const [isConsultation, setIsConsultation] = useState(true);
+  const [hasConsent, setHasConsent] = useState(false);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
@@ -140,6 +142,10 @@ export function ReportFraudPage({
       setFormError(
         "Please enter your name, a valid 10-digit phone number, suspect details, and at least 10 characters describing the incident."
       );
+      return;
+    }
+    if (!hasConsent) {
+      setFormError("Please tick the consent checkbox before submitting your report.");
       return;
     }
 
@@ -535,6 +541,14 @@ export function ReportFraudPage({
                     Request a direct verification call from the QuickPress Vigilance Officer
                   </span>
                 </label>
+
+                <FormConsentCheckbox
+                  id="fraud-consent"
+                  checked={hasConsent}
+                  onChange={setHasConsent}
+                  hasError={Boolean(formError && !hasConsent)}
+                  label="I agree to QuickPress Terms & Privacy Policy and consent to sharing these details with the QuickPress vigilance team."
+                />
 
                 <button
                   type="submit"

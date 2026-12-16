@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { apiUrl } from "@/utils/api";
 import { PageType, ModalType } from "@/types";
+import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
 import {
   SupportChannels,
   fetchSupportChannels,
@@ -64,6 +65,7 @@ export function InvestorRelationsPage({
   const [inquiryType, setInquiryType] = useState("data_room");
   const [message, setMessage] = useState("");
   const [isConsultation, setIsConsultation] = useState(true);
+  const [hasConsent, setHasConsent] = useState(false);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
@@ -104,6 +106,10 @@ export function InvestorRelationsPage({
       setFormError(
         "Please fill in your full name, investment firm, institutional email, and a 10-digit phone number."
       );
+      return;
+    }
+    if (!hasConsent) {
+      setFormError("Please tick the consent checkbox before submitting your request.");
       return;
     }
 
@@ -499,6 +505,13 @@ export function InvestorRelationsPage({
                   Request a 1-on-1 introductory call with the Founder
                 </span>
               </label>
+
+              <FormConsentCheckbox
+                id="inv-consent"
+                checked={hasConsent}
+                onChange={setHasConsent}
+                hasError={Boolean(formError && !hasConsent)}
+              />
 
               <button
                 type="submit"

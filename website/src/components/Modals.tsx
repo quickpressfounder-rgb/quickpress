@@ -4,6 +4,7 @@ import { apiUrl } from "@/utils/api";
 import { trackEvent } from "@/utils/analytics";
 import { ServiceInfo, JobPosition } from "@/types";
 import { IconClose, IconCheck, IconApple, IconGooglePlay } from "./Icons";
+import { FormConsentCheckbox } from "./FormConsentCheckbox";
 import { triggerInstantAppLaunch, isAndroidDevice } from "@/utils/mobileAppRedirect";
 
 const GREEN = "#1A7A3C";
@@ -340,6 +341,7 @@ export function PartnerModal({
   const [preferredShift, setPreferredShift] = useState("Full Day (7 AM - 9 PM)");
 
   const [isConsultation, setIsConsultation] = useState(true);
+  const [hasConsent, setHasConsent] = useState(false);
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -383,6 +385,10 @@ export function PartnerModal({
     }
     if (roleType === "partner" && offeredServices.length === 0) {
       setFormError("Please select at least one service your shop offers.");
+      return;
+    }
+    if (!hasConsent) {
+      setFormError("Please tick the consent checkbox before submitting your application.");
       return;
     }
 
@@ -892,6 +898,14 @@ export function PartnerModal({
                 </span>
               </label>
 
+              <FormConsentCheckbox
+                id="partner-rider-consent"
+                checked={hasConsent}
+                onChange={setHasConsent}
+                hasError={Boolean(formError && !hasConsent)}
+                label="I agree to QuickPress Terms & Privacy Policy and consent to being contacted for Partner / Captain onboarding."
+              />
+
               <div className="pt-2">
                 <button
                   type="submit"
@@ -972,6 +986,8 @@ export function ContactModal({
   const [details, setDetails] = useState("");
   const [message, setMessage] = useState("");
   const [isConsultation, setIsConsultation] = useState(false);
+  const [hasConsent, setHasConsent] = useState(false);
+  const [consentError, setConsentError] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   if (!isOpen) return null;
@@ -987,6 +1003,11 @@ export function ContactModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!hasConsent) {
+      setConsentError(true);
+      return;
+    }
+    setConsentError(false);
     try {
       await fetch(apiUrl("/api/public/contact-inquiries"), {
         method: "POST",
@@ -1235,25 +1256,27 @@ export function ContactModal({
               <div className="p-3 bg-gray-50 rounded-xl border border-gray-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between text-[11px] text-gray-500 gap-2">
                 <div>
                   <span className="font-black text-gray-900 block">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</span>
-                  <span>0, Jail Road, Nagla Beni, Near Gadda Factory, Kaliyanpur, Kasganj, UP - 207123</span>
+                  <span>C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, UP - 207123</span>
                 </div>
                 <div className="text-right sm:text-right font-semibold text-black">
                   official.quickpress@gmail.com
                 </div>
               </div>
 
-              {/* Pre-Screening Consultation Checkbox */}
-              <label className="flex items-center gap-2.5 cursor-pointer select-none p-3 rounded-xl border border-zinc-200 hover:border-black bg-zinc-50 transition-all">
-                <input
-                  type="checkbox"
-                  checked={isConsultation}
-                  onChange={(e) => setIsConsultation(e.target.checked)}
-                  className="size-4 rounded text-emerald-600 focus:ring-emerald-500 border-zinc-400 accent-[#1A7A3C]"
-                />
-                <span className="text-xs font-bold text-slate-900">
-                  Request Pre-Interview Consultation &amp; Culture Sync
-                </span>
-              </label>
+              <FormConsentCheckbox
+                id="contact-modal-consent"
+                checked={hasConsent}
+                onChange={(val) => {
+                  setHasConsent(val);
+                  if (val) setConsentError(false);
+                }}
+                hasError={consentError}
+              />
+              {consentError && !hasConsent && (
+                <p className="text-xs font-semibold text-rose-600">
+                  Please tick the consent box above before submitting.
+                </p>
+              )}
 
               <div className="pt-2">
                 <button
@@ -1319,12 +1342,19 @@ export function JobApplyModal({
   const [portfolio, setPortfolio] = useState("");
   const [note, setNote] = useState("");
   const [isConsultation, setIsConsultation] = useState(true);
+  const [hasConsent, setHasConsent] = useState(false);
+  const [consentError, setConsentError] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   if (!isOpen || !job) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!hasConsent) {
+      setConsentError(true);
+      return;
+    }
+    setConsentError(false);
     try {
       await fetch(apiUrl("/api/public/careers/apply"), {
         method: "POST",
@@ -1433,6 +1463,22 @@ export function JobApplyModal({
                   Request Pre-Interview Consultation &amp; Culture Sync
                 </span>
               </label>
+
+              <FormConsentCheckbox
+                id="job-modal-consent"
+                checked={hasConsent}
+                onChange={(val) => {
+                  setHasConsent(val);
+                  if (val) setConsentError(false);
+                }}
+                hasError={consentError}
+                label="I agree to QuickPress Terms & Privacy Policy and give consent for QuickPress hiring review."
+              />
+              {consentError && !hasConsent && (
+                <p className="text-xs font-semibold text-rose-600">
+                  Please tick the consent box above before submitting.
+                </p>
+              )}
 
               <div className="pt-2">
                 <button

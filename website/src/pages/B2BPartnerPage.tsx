@@ -18,6 +18,7 @@ import {
 import { apiUrl } from "@/utils/api";
 import { trackEvent } from "@/utils/analytics";
 import { PageType, ModalType, B2BPartnerLead } from "@/types";
+import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
 import {
   SupportChannels,
   fetchSupportChannels,
@@ -96,6 +97,7 @@ export function B2BPartnerPage({
   const [submissionSuccess, setSubmissionSuccess] = useState<boolean>(false);
   const [registeredB2BId, setRegisteredB2BId] = useState<string>("");
   const [formData, setFormData] = useState<B2BPartnerLead>(createInitialFormState);
+  const [hasConsent, setHasConsent] = useState<boolean>(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [supportChannels, setSupportChannels] = useState<SupportChannels | null>(null);
   const [isDialing, setIsDialing] = useState<boolean>(false);
@@ -171,6 +173,10 @@ export function B2BPartnerPage({
 
     if (currentStep === 3 && formData.services.length === 0) {
       errors.services = "Select at least one bulk fabric care service.";
+    }
+
+    if (currentStep === 5 && !hasConsent) {
+      errors.consent = "Please tick the consent checkbox before submitting your registration.";
     }
 
     setFormErrors(errors);
@@ -889,6 +895,14 @@ export function B2BPartnerPage({
                       Request a B2B consultation &amp; custom volume rate card review
                     </span>
                   </label>
+
+                  <FormConsentCheckbox
+                    id="b2b-consent"
+                    checked={hasConsent}
+                    onChange={setHasConsent}
+                    hasError={Boolean(formErrors.consent && !hasConsent)}
+                    label="I confirm I am authorized to register this business, agree to QuickPress Commercial SLA, Terms & Privacy Policy, and give consent to be contacted."
+                  />
                 </div>
               )}
 

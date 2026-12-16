@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
+import { FormConsentCheckbox } from "@/components/FormConsentCheckbox";
 import { trackEvent } from "@/utils/analytics";
 import {
   SupportChannels,
@@ -117,6 +118,7 @@ export function ContactPage({
   const [orderId, setOrderId] = useState<string>("");
   const [message, setMessage] = useState<string>("");
   const [isConsultation, setIsConsultation] = useState<boolean>(false);
+  const [hasConsent, setHasConsent] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
@@ -161,6 +163,10 @@ export function ContactPage({
 
     if (!trimmedName || cleanedPhone.length < 10 || !trimmedMessage) {
       setFormError("Please enter your full name, a valid 10-digit phone number, and your message.");
+      return;
+    }
+    if (!hasConsent) {
+      setFormError("Please tick the consent checkbox before submitting your inquiry.");
       return;
     }
 
@@ -624,6 +630,13 @@ export function ContactPage({
                     Request a direct phone callback from the operations coordinator
                   </span>
                 </label>
+
+                <FormConsentCheckbox
+                  id="contact-consent"
+                  checked={hasConsent}
+                  onChange={setHasConsent}
+                  hasError={Boolean(formError && !hasConsent)}
+                />
 
                 <button
                   type="submit"
