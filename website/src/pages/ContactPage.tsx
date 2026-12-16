@@ -1,170 +1,97 @@
 import React, { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Phone,
+  Mail,
+  MessageCircle,
+  Clock,
+  MapPin,
+  ShieldCheck,
+  Store,
+  Building2,
+  Check,
+  ChevronDown,
+  ArrowRight,
+  Copy,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
 import { trackEvent } from "@/utils/analytics";
-import logoLight from "@/assets/quickpress-logo.png";
-
-// Clean, sharp vector outline icons (Strictly NO 3D icons, NO cartoon graphics, NO emojis)
-const IconPhone = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-  </svg>
-);
-
-const IconMail = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect width="20" height="16" x="2" y="4" rx="2" />
-    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-  </svg>
-);
-
-const IconMessageCircle = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-  </svg>
-);
-
-const IconClock = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <polyline points="12 6 12 12 16 14" />
-  </svg>
-);
-
-const IconMapPin = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-    <circle cx="12" cy="10" r="3" />
-  </svg>
-);
-
-const IconShieldCheck = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    <path d="m9 12 2 2 4-4" />
-  </svg>
-);
-
-const IconStore = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7" />
-    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-    <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4" />
-    <path d="M2 7h20" />
-    <path d="M22 7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2" />
-    <path d="M17 7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2" />
-    <path d="M11 7a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2" />
-    <path d="M6 7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2" />
-  </svg>
-);
-
-const IconBuilding = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="4" y="2" width="16" height="20" rx="2" ry="2" />
-    <path d="M9 22v-4h6v4" />
-    <path d="M8 6h.01M16 6h.01M12 6h.01M8 10h.01M16 10h.01M12 10h.01M8 14h.01M16 14h.01M12 14h.01" />
-  </svg>
-);
-
-const IconCheck = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-);
-
-const IconChevronDown = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="6 9 12 15 18 9" />
-  </svg>
-);
-
-const IconArrowRight = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="5" y1="12" x2="19" y2="12" />
-    <polyline points="12 5 19 12 12 19" />
-  </svg>
-);
 
 interface DepartmentChannel {
   id: string;
-  categoryTag: "all" | "customer" | "b2b" | "partner" | "fleet" | "legal";
-  categoryLabel: string;
+  label: string;
   title: string;
   desc: string;
-  phone?: string;
-  phoneDisplay?: string;
-  whatsapp?: string;
   email: string;
-  secondaryEmail?: string;
-  slaBadge: string;
-  icon: (cls?: string) => React.ReactNode;
-  actionType: "call" | "email" | "whatsapp" | "navigate_b2b" | "modal_partner" | "modal_fleet";
+  sla: string;
+  icon: typeof Phone;
+  actionType: "call" | "navigate_b2b" | "modal_partner";
 }
 
 const DEPARTMENT_CHANNELS: DepartmentChannel[] = [
   {
     id: "customer",
-    categoryTag: "customer",
-    categoryLabel: "Customer Support & Orders Desk",
-    title: "Order & Garment Care Desk",
-    desc: "Instant assistance with active laundry pickups, live order tracking, fabric care instructions, special stain treatments, and billing queries.",
-    phone: "+919258730561",
-    phoneDisplay: "+91 9258730561",
-    whatsapp: "919258730561",
+    label: "Orders & Support",
+    title: "Customer Support Desk",
+    desc: "Active pickups, OTP handover queries, fabric care notes, and invoice or refund assistance.",
     email: "official.quickpress@gmail.com",
-    slaBadge: "Sub-10 Min Response",
-    icon: (cls) => <IconPhone className={cls || "w-5 h-5"} />,
+    sla: "10–20 min reply",
+    icon: Phone,
     actionType: "call",
   },
   {
     id: "partner",
-    categoryTag: "partner",
-    categoryLabel: "Partner Stores & Franchise",
-    title: "Laundromat Partners & Hubs",
-    desc: "Connect your verified local laundry store to our hyper-local dispatch grid, separate bag tracking app, and digital GST settlement ledger.",
-    phone: "+919258730561",
-    phoneDisplay: "+91 9258730561",
-    whatsapp: "919258730561",
+    label: "Shop Onboarding",
+    title: "Laundromat Partners",
+    desc: "Connect your local laundry or dry-clean shop to digital orders, OTP tagging, and scheduled payouts.",
     email: "partner@withquickpress.com",
-    slaBadge: "24-Hour Onboarding",
-    icon: (cls) => <IconStore className={cls || "w-5 h-5"} />,
+    sla: "24h onboarding",
+    icon: Store,
     actionType: "modal_partner",
   },
   {
     id: "b2b",
-    categoryTag: "b2b",
-    categoryLabel: "B2B & Institutional Accounts",
-    title: "Corporate & Enterprise Care",
-    desc: "Tailored commercial linen care agreements for hotels, hospitals, student hostels, and corporate uniforms with formal monthly GST invoicing.",
-    phone: "+919258730561",
-    phoneDisplay: "+91 9258730561",
+    label: "Enterprise Billing",
+    title: "B2B & Institutional Care",
+    desc: "Scheduled linen and uniform care for hostels, clinics, hotels, and teams with monthly GST invoices.",
     email: "b2b@withquickpress.com",
-    slaBadge: "Dedicated Account Lead",
-    icon: (cls) => <IconBuilding className={cls || "w-5 h-5"} />,
+    sla: "Dedicated coordinator",
+    icon: Building2,
     actionType: "navigate_b2b",
   },
 ];
 
+const INQUIRY_PURPOSES = [
+  { id: "customer", label: "Customer Care" },
+  { id: "partner", label: "Partner Store" },
+  { id: "b2b", label: "B2B Bulk Care" },
+  { id: "consultation", label: "Callback" },
+  { id: "feedback", label: "Grievance" },
+];
+
 const FAQS = [
   {
-    q: "How fast does QuickPress dispatch a captain for pickup?",
-    a: "Within our active operational zones across Kasganj and Western UP, our average captain dispatch time is between 7 to 12 minutes upon order confirmation.",
+    q: "How fast does a QuickPress Captain reach for doorstep pickup?",
+    a: "In active service zones like Kasganj and nearby areas, express pickups dispatch within ~15 minutes of confirmation, with scheduled pickup slots also available for later in the day.",
   },
   {
-    q: "What if I have delicate garments with special fabric instructions?",
-    a: "You can specify fabric care instructions directly during booking. Our vetted local laundromat and dry cleaning partners inspect care tags individually and finish orders with clean washing, crisp steam ironing, and sealed hygienic packaging.",
+    q: "How do I share special instructions for delicate garments?",
+    a: "Mention fabric or stain notes while booking or share your Order ID in the support form here. Partner hubs check garment tags before washing or steam ironing and keep each customer order tagged in separate bags.",
   },
   {
-    q: "How can my local dry cleaning shop register as a partner?",
-    a: "Submit a Partner Application directly on our website or Partner Portal. Our operations team inspects your facility and modernizes your workshop with digital order tracking within 24–48 hours.",
+    q: "How can a local laundry or dry-clean shop join QuickPress?",
+    a: "Click Apply as Partner on this page or open the Partner portal. Our ops team verifies your shop details, KYC/PAN information, and service catalog within 24–48 hours.",
   },
   {
-    q: "How does QuickPress protect customer privacy during delivery?",
-    a: "We implement strict PII masking. Delivery captains and laundromat staff see only a masked phone number and first name. Order handover requires a secure 4-digit OTP provided at your doorstep.",
+    q: "How are customer privacy and garment handovers protected?",
+    a: "Doorstep pickup and final delivery both use OTP verification, and each bag stays tagged per order ID so items are never mixed between households.",
   },
   {
-    q: "What is your policy for damaged or misplaced items?",
-    a: "Every verified order is protected under the QuickPress Garment Care Guarantee up to ₹5,000 per claim. Our grievance desk resolves claims within 48 business hours with complete transparency.",
+    q: "How do I raise a grievance or report a missing/damaged item?",
+    a: "Select Grievance in the form, enter your Order ID and details, or email official.quickpress@gmail.com directly. Claims are reviewed and resolved within 48 business hours.",
   },
 ];
 
@@ -183,29 +110,38 @@ export function ContactPage({
   const [orderId, setOrderId] = useState<string>("");
   const [message, setMessage] = useState<string>("");
   const [isConsultation, setIsConsultation] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
+  const [copiedTicket, setCopiedTicket] = useState<boolean>(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !phone.trim() || !message.trim()) {
-      alert("Please fill in your Name, Phone Number, and Message.");
+    setFormError("");
+
+    const trimmedName = fullName.trim();
+    const cleanedPhone = phone.replace(/\D/g, "");
+    const trimmedMessage = message.trim();
+
+    if (!trimmedName || cleanedPhone.length < 10 || !trimmedMessage) {
+      setFormError("Please enter your full name, a valid 10-digit phone number, and your message.");
       return;
     }
+
     setIsSubmitting(true);
     const consultationFlag = isConsultation || inquiryType === "consultation";
-    const prefix = consultationFlag ? "QP-CONSULT" : "QP-INQ";
+    const prefix = consultationFlag ? "QP-CALL" : "QP-INQ";
     let generatedTicket = `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const payload = {
-      fullName,
-      phone,
-      email,
+      fullName: trimmedName,
+      phone: cleanedPhone,
+      email: email.trim(),
       inquiryType,
       city,
-      orderId,
-      message,
+      orderId: orderId.trim(),
+      message: trimmedMessage,
       isConsultation: consultationFlag,
       status: "new",
       createdAt: new Date().toISOString(),
@@ -222,15 +158,14 @@ export function ContactPage({
         generatedTicket = data.inquiryId || generatedTicket;
       }
     } catch {
-      // Local fallback
+      // Fallback to local inquiry cache when offline or API unreachable
     } finally {
-      // Cache locally so admin panel can access immediately
       try {
         const cached = JSON.parse(localStorage.getItem("qp_submitted_contact_inquiries") || "[]");
         cached.unshift({ ...payload, id: generatedTicket, _id: generatedTicket });
         localStorage.setItem("qp_submitted_contact_inquiries", JSON.stringify(cached.slice(0, 50)));
       } catch {
-        /* ignore */
+        /* ignore storage failure */
       }
 
       setSubmittedTicket(generatedTicket);
@@ -242,8 +177,17 @@ export function ContactPage({
     }
   };
 
+  const handleCopyTicket = () => {
+    if (!submittedTicket) return;
+    navigator.clipboard?.writeText(submittedTicket).then(() => {
+      setCopiedTicket(true);
+      setTimeout(() => setCopiedTicket(false), 2000);
+    }).catch(() => {});
+  };
+
   const handleResetForm = () => {
     setSubmittedTicket(null);
+    setFormError("");
     setFullName("");
     setPhone("");
     setEmail("");
@@ -253,601 +197,556 @@ export function ContactPage({
   };
 
   return (
-    <div className="pt-16 sm:pt-20 pb-24 bg-white text-zinc-950 font-sans selection:bg-[#22c55e] selection:text-black overflow-hidden space-y-20">
-      {/* ─── Hero Section with Animated Ambient Emerald Radiant Glow ────────── */}
-      <section className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center pt-8 pb-12">
-        {/* Animated Radial Emerald Glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] sm:w-[650px] h-[360px] sm:h-[650px] bg-emerald-100/50 rounded-full blur-3xl pointer-events-none animate-pulse" />
-
-        <div className="relative z-10 space-y-6">
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black text-black tracking-tight leading-[1.08] max-w-5xl mx-auto animate-pop-zoom">
-            We're Here to Help. <br />
-            <span className="text-[#16a34a] inline-block">
-              Let's Connect Directly.
-            </span>
-          </h1>
-
-          <p className="text-base sm:text-xl text-zinc-700 max-w-3xl mx-auto leading-relaxed pt-2 animate-spring-up font-medium">
-            Whether you need urgent order assistance, want to onboard your laundry store, require institutional corporate billing, or need statutory nodal support — connect directly with our dedicated teams.
+    <div className="pt-24 sm:pt-28 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
+      {/* ─── 1. Editorial Header & Direct Reach Strip ────────────────────────── */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12">
+        <div className="max-w-3xl space-y-4">
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+            SUPPORT &amp; PARTNERSHIPS
+          </span>
+          <motion.h1
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            className="text-4xl sm:text-6xl font-bold tracking-[-0.04em] leading-[1.06] text-[#0C0C0C]"
+          >
+            Direct support for{" "}
+            <span className="text-[#05AC5F]">orders, shops &amp; teams.</span>
+          </motion.h1>
+          <p className="text-base sm:text-lg text-[#4B5563] leading-relaxed">
+            Reach our operations desk for active pickup help, local laundromat onboarding, B2B billing, or official grievance resolution.
           </p>
+        </div>
 
-          {/* Quick 1-Click Action Bar: Pure White Floating Pills */}
-          <div className="pt-4 flex flex-wrap items-center justify-center gap-3 sm:gap-4 font-mono text-xs animate-pop-zoom">
-            <a
-              href="tel:+919258730561"
-              className="px-5 py-3 rounded-2xl bg-white border-2 border-zinc-200 hover:border-black text-black shadow-md hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center gap-2.5 font-bold cursor-pointer group"
-            >
-              <div className="w-6 h-6 rounded-lg bg-zinc-100 text-black group-hover:bg-black group-hover:text-white transition-all flex items-center justify-center">
-                <IconPhone className="w-3.5 h-3.5" />
-              </div>
-              <span>Call Helpline</span>
-            </a>
+        {/* 4 Clean Quick-Contact Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-8">
+          <a
+            href="tel:+919258730561"
+            className="rounded-2xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-4 flex items-center gap-3.5 transition-colors cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#E8F5EE] text-[#048A4C] flex items-center justify-center shrink-0">
+              <Phone className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-[#666666]">Support Helpline</div>
+              <div className="text-sm font-bold text-[#0C0C0C] truncate">+91 92587 30561</div>
+            </div>
+          </a>
 
-            <a
-              href="https://wa.me/919258730561?text=Hi%20QuickPress%20Support,%20I%20need%20assistance%20with%20my%20laundry%20order."
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-5 py-3 rounded-2xl bg-white border-2 border-zinc-200 hover:border-black text-black shadow-md hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center gap-2.5 font-bold cursor-pointer group"
-            >
-              <div className="w-6 h-6 rounded-lg bg-zinc-100 text-black group-hover:bg-black group-hover:text-white transition-all flex items-center justify-center">
-                <IconMessageCircle className="w-3.5 h-3.5" />
-              </div>
-              <span>WhatsApp Chat</span>
-            </a>
+          <a
+            href="https://wa.me/919258730561?text=Hi%20QuickPress%20Support,%20I%20need%20help%20with%20my%20order."
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-2xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-4 flex items-center gap-3.5 transition-colors cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#E8F5EE] text-[#048A4C] flex items-center justify-center shrink-0">
+              <MessageCircle className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-[#666666]">WhatsApp Desk</div>
+              <div className="text-sm font-bold text-[#0C0C0C] truncate">Chat with Ops</div>
+            </div>
+          </a>
 
-            <a
-              href="mailto:official.quickpress@gmail.com"
-              className="px-5 py-3 rounded-2xl bg-white border-2 border-zinc-200 hover:border-black text-black shadow-md hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center gap-2.5 font-bold cursor-pointer group"
-            >
-              <div className="w-6 h-6 rounded-lg bg-zinc-100 text-black group-hover:bg-black group-hover:text-white transition-all flex items-center justify-center">
-                <IconMail className="w-3.5 h-3.5" />
-              </div>
-              <span>official.quickpress@gmail.com</span>
-            </a>
+          <a
+            href="mailto:official.quickpress@gmail.com"
+            className="rounded-2xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-4 flex items-center gap-3.5 transition-colors cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#E8F5EE] text-[#048A4C] flex items-center justify-center shrink-0">
+              <Mail className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-[#666666]">Email &amp; Grievance</div>
+              <div className="text-sm font-bold text-[#0C0C0C] truncate">official.quickpress@gmail.com</div>
+            </div>
+          </a>
 
-            <div className="px-5 py-3 rounded-2xl bg-white border-2 border-zinc-200 text-black shadow-md flex items-center gap-2.5 font-bold">
-              <IconMapPin className="w-4 h-4 text-black" />
-              <span>Headquarters: Kasganj, UP</span>
+          <div className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] p-4 flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-white border border-[#DDE5ED] text-[#048A4C] flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-[#666666]">Service Hours</div>
+              <div className="text-sm font-bold text-[#0C0C0C] truncate">7:00 AM – 10:00 PM IST</div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ─── Department Directory ────────────────────────────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll">
-        <div className="mb-8">
-          <h2 className="text-2xl sm:text-3xl font-black text-black tracking-tight">
-            Direct Communication Channels
-          </h2>
-        </div>
-
-        {/* Channels Grid: Pure White Elevated Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {DEPARTMENT_CHANNELS.map((ch) => (
-            <div
-              key={ch.id}
-              className="group rounded-3xl p-7 border-2 border-zinc-200 hover:border-black bg-white hover:shadow-2xl transition-all duration-300 hover:-translate-y-1.5 flex flex-col justify-between animate-pop-zoom space-y-6"
-            >
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-black border border-zinc-200 group-hover:bg-black group-hover:text-white transition-all flex items-center justify-center shadow-xs">
-                    {ch.icon("w-6 h-6 text-black group-hover:text-white transition-colors")}
-                  </div>
-                  <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-black">
-                    {ch.slaBadge}
-                  </span>
-                </div>
-
-                <div>
-                  <span className="text-[11px] font-mono font-bold uppercase text-zinc-500 tracking-wider block mb-1">
-                    {ch.categoryLabel}
-                  </span>
-                  <h3 className="text-xl font-black text-black tracking-tight">{ch.title}</h3>
-                </div>
-
-                <p className="text-xs text-zinc-600 leading-relaxed font-sans font-medium">
-                  {ch.desc}
-                </p>
-
-                {/* Direct Contact Details Block */}
-                <div className="p-4 rounded-2xl bg-white border border-zinc-200 space-y-2 text-xs font-mono">
-                  {ch.phone && (
+      {/* ─── 2. Department Cards (Clean 3-Column Strip) ──────────────────────── */}
+      <section className="py-12 bg-[#F9FAFC] border-y border-[#DDE5ED]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {DEPARTMENT_CHANNELS.map((ch) => {
+              const Icon = ch.icon;
+              return (
+                <div
+                  key={ch.id}
+                  className="rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-6 sm:p-7 flex flex-col justify-between transition-colors text-left space-y-5"
+                >
+                  <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <span className="text-zinc-500">Helpline:</span>
+                      <div className="w-11 h-11 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] text-[#048A4C] flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <span className="text-[11px] font-bold text-[#048A4C] bg-[#E8F5EE] px-2.5 py-1 rounded-full">
+                        {ch.sla}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#666666] block mb-1">
+                        {ch.label}
+                      </span>
+                      <h2 className="font-accent text-xl font-bold text-[#0C0C0C]">{ch.title}</h2>
+                    </div>
+
+                    <p className="text-sm text-[#4B5563] leading-relaxed">{ch.desc}</p>
+                  </div>
+
+                  <div className="pt-4 border-t border-[#F4F7F9] space-y-3">
+                    <div className="text-xs text-[#666666] flex items-center justify-between gap-2">
+                      <span>Email</span>
                       <a
-                        href={`tel:${ch.phone}`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs transition-all cursor-pointer"
+                        href={`mailto:${ch.email}`}
+                        className="font-semibold text-[#0C0C0C] hover:text-[#048A4C] truncate"
                       >
-                        <IconPhone className="w-3 h-3" />
-                        <span>Call Direct</span>
+                        {ch.email}
                       </a>
                     </div>
-                  )}
-                  <div className="flex items-center justify-between">
-                    <span className="text-zinc-500">Email:</span>
-                    <a href={`mailto:${ch.email}`} className="font-bold text-black hover:underline truncate max-w-[170px]" title={ch.email}>
-                      {ch.email}
-                    </a>
+
+                    {ch.actionType === "call" && (
+                      <a
+                        href="tel:+919258730561"
+                        className="w-full py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>Call Support (+91 92587 30561)</span>
+                      </a>
+                    )}
+
+                    {ch.actionType === "modal_partner" && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenModal("partner")}
+                        className="w-full py-3 rounded-xl bg-[#0C0C0C] hover:bg-[#1F2937] text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <span>Apply as Partner Shop</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
+                    {ch.actionType === "navigate_b2b" && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate("b2b-partner")}
+                        className="w-full py-3 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] hover:text-[#048A4C] font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <span>Explore B2B Care</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                  {ch.secondaryEmail && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-zinc-500">Backup:</span>
-                      <a href={`mailto:${ch.secondaryEmail}`} className="font-medium text-zinc-700 hover:underline truncate max-w-[170px]" title={ch.secondaryEmail}>
-                        {ch.secondaryEmail}
-                      </a>
-                    </div>
-                  )}
                 </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="pt-2 border-t border-zinc-100 flex items-center gap-2">
-                {ch.actionType === "call" && ch.phone && (
-                  <a
-                    href={`tel:${ch.phone}`}
-                    className="flex-1 py-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md hover:scale-102 cursor-pointer"
-                  >
-                    <IconPhone className="w-3.5 h-3.5" />
-                    <span>Call Direct</span>
-                  </a>
-                )}
-
-                {ch.whatsapp && (
-                  <a
-                    href={`https://wa.me/${ch.whatsapp}?text=Hi%20QuickPress,%20I%20need%20support%20regarding%20${ch.title}.`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="py-3 px-4 rounded-xl bg-white border-2 border-zinc-200 hover:border-black text-black font-bold text-xs font-mono transition-all flex items-center justify-center gap-1.5 shadow-xs hover:scale-105 cursor-pointer"
-                    title="Chat on WhatsApp"
-                  >
-                    <IconMessageCircle className="w-4 h-4 text-black" />
-                    <span>WhatsApp</span>
-                  </a>
-                )}
-
-                {ch.actionType === "navigate_b2b" && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("b2b-partner")}
-                    className="flex-1 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>Request B2B Quote</span>
-                    <IconArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {ch.actionType === "modal_partner" && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenModal("partner")}
-                    className="flex-1 py-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md hover:scale-102 cursor-pointer"
-                  >
-                    <span>Partner Application</span>
-                    <IconArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {ch.actionType === "modal_fleet" && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenModal("download_app")}
-                    className="flex-1 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>Download Captain App</span>
-                    <IconArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {ch.actionType === "email" && (
-                  <a
-                    href={`mailto:${ch.email}`}
-                    className="flex-1 py-3 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] hover:text-[#048A4C] text-[#0C0C0C] font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <IconMail className="w-3.5 h-3.5" />
-                    <span>Send Legal Notice</span>
-                  </a>
-                )}
-              </div>
-            </div>
-          ))}
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* ─── Interactive Form & Corporate HQ Directory ──────────────────────── */}
-      <section id="inquiry-form-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Left Column: Interactive Priority Support Ticket Form */}
-          <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-10 border-2 border-zinc-200 hover:border-black shadow-xl space-y-6 animate-slide-left transition-all duration-300">
+      {/* ─── 3. Priority Support Ticket Form + Registered Office Directory ───── */}
+      <section id="inquiry-form-section" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: Form */}
+          <div className="lg:col-span-7 rounded-3xl bg-white border border-[#DDE5ED] p-6 sm:p-9 shadow-xs space-y-6 text-left">
             <div>
-              <h2 className="text-2xl sm:text-4xl font-black text-black tracking-tight">
-                Send Us a Message
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
+                Send an inquiry or order query
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-600 mt-1 font-medium">
-                Our central operations team responds to priority inquiries within 10–20 minutes during service hours (7:00 AM – 10:00 PM IST).
+              <p className="text-sm text-[#4B5563] mt-1">
+                Typical response time is 10–20 minutes during service hours (7:00 AM – 10:00 PM IST).
               </p>
             </div>
 
             {submittedTicket ? (
-              <div className="p-8 rounded-3xl bg-white border-2 border-black text-center space-y-5 animate-pop-zoom shadow-xl">
-                <div className="w-16 h-16 rounded-2xl bg-zinc-100 text-black border-2 border-black flex items-center justify-center mx-auto shadow-sm">
-                  <IconCheck className="w-8 h-8 text-black" />
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-2xl bg-[#F4FBF7] border border-[#BDE2CE] p-6 sm:p-8 text-center space-y-5"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-[#05AC5F] text-white flex items-center justify-center mx-auto">
+                  <Check className="w-6 h-6" />
                 </div>
-                <div>
-                  <h3 className="text-2xl font-black text-black">Inquiry Logged Successfully!</h3>
-                  <p className="text-xs text-zinc-700 max-w-md mx-auto leading-relaxed mt-1 font-medium">
-                    Thank you, <strong>{fullName}</strong>. Your inquiry has been routed into our central CRM with a priority tracking code:
+
+                <div className="space-y-1.5">
+                  <h3 className="text-xl font-bold text-[#0C0C0C]">Inquiry received</h3>
+                  <p className="text-sm text-[#333333] max-w-md mx-auto">
+                    Thank you, <strong>{fullName}</strong>. Our operations team has logged your request and will contact <strong>+91 {phone}</strong> shortly.
                   </p>
                 </div>
 
-                <div className="inline-block px-6 py-3 rounded-2xl bg-zinc-100 border-2 border-black font-mono font-black text-base text-black shadow-xs">
-                  {submittedTicket}
-                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyTicket}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-sm font-bold text-[#0C0C0C] cursor-pointer transition-colors"
+                >
+                  <span>Ticket: {submittedTicket}</span>
+                  {copiedTicket ? (
+                    <CheckCircle2 className="w-4 h-4 text-[#05AC5F]" />
+                  ) : (
+                    <Copy className="w-4 h-4 text-[#666666]" />
+                  )}
+                </button>
 
-                <p className="text-xs text-zinc-600 font-mono">
-                  A representative will reach out to <strong>+91 {phone}</strong> promptly.
-                </p>
-
-                <div className="flex flex-wrap justify-center gap-3 pt-2">
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                   <a
-                    href={`https://wa.me/919258730561?text=Hi%20QuickPress,%20I%20just%20submitted%20ticket%20${submittedTicket}%20regarding%20${inquiryType}.%20Name:%20${encodeURIComponent(fullName)}`}
+                    href={`https://wa.me/919258730561?text=Hi%20QuickPress,%20I%20submitted%20ticket%20${submittedTicket}%20(${inquiryType}).%20Name:%20${encodeURIComponent(fullName)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-6 py-3.5 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all flex items-center gap-2 shadow-lg hover:scale-105 cursor-pointer"
+                    className="px-5 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
                   >
-                    <IconMessageCircle className="w-4 h-4 text-black" />
+                    <MessageCircle className="w-4 h-4" />
                     <span>Follow Up on WhatsApp</span>
                   </a>
                   <button
                     type="button"
                     onClick={handleResetForm}
-                    className="px-6 py-3.5 rounded-2xl bg-white border-2 border-zinc-300 hover:border-black text-black font-bold text-xs font-mono uppercase tracking-wider transition-all hover:scale-105 cursor-pointer"
+                    className="px-5 py-3 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] font-bold text-xs transition-colors cursor-pointer"
                   >
                     Submit Another Inquiry
                   </button>
                 </div>
-              </div>
+              </motion.div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-5">
-                {/* Inquiry Category Selector Pills */}
+              <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                {formError && (
+                  <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-semibold text-rose-700 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
                 <div>
-                  <label className="text-xs font-mono font-bold uppercase text-zinc-600 tracking-wider block mb-2">
-                    Select Inquiry Purpose *
+                  <label className="text-xs font-bold text-[#333333] block mb-2">
+                    Inquiry Purpose
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 font-mono">
-                    {[
-                      { id: "customer", label: "Customer Care" },
-                      { id: "consultation", label: "Consultation" },
-                      { id: "partner", label: "Partner Store" },
-                      { id: "b2b", label: "B2B Bulk Care" },
-                      { id: "feedback", label: "Feedback" },
-                    ].map((item) => (
-                      <button
-                        type="button"
-                        key={item.id}
-                        onClick={() => {
-                          setInquiryType(item.id);
-                          if (item.id === "consultation") setIsConsultation(true);
-                        }}
-                        className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all text-center border-2 cursor-pointer ${
-                          inquiryType === item.id
-                            ? "bg-[#22c55e] text-black border-black shadow-md font-black scale-102"
-                            : "bg-white text-zinc-700 border-zinc-200 hover:border-black"
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap gap-2">
+                    {INQUIRY_PURPOSES.map((item) => {
+                      const active = inquiryType === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setInquiryType(item.id);
+                            if (item.id === "consultation") setIsConsultation(true);
+                          }}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? "bg-[#05AC5F] text-white border-[#05AC5F]"
+                              : "bg-[#F9FAFC] text-[#333333] border-[#DDE5ED] hover:border-[#05AC5F]"
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Name & Phone */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-xs font-bold text-zinc-800 block mb-1">
+                    <label htmlFor="contact-full-name" className="text-xs font-bold text-[#333333] block mb-1.5">
                       Full Name *
                     </label>
                     <input
+                      id="contact-full-name"
                       type="text"
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="e.g. Rahul Sharma"
-                      className="w-full px-4 py-3 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black focus:ring-2 focus:ring-black/10 bg-white font-medium transition-colors"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                     />
                   </div>
+
                   <div>
-                    <label className="text-xs font-bold text-zinc-800 block mb-1">
+                    <label htmlFor="contact-phone" className="text-xs font-bold text-[#333333] block mb-1.5">
                       Phone Number *
                     </label>
                     <div className="flex">
-                      <span className="inline-flex items-center px-3.5 rounded-l-xl border-2 border-r-0 border-zinc-200 bg-zinc-50 text-black text-xs font-mono font-bold">
+                      <span className="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-[#DDE5ED] bg-[#F9FAFC] text-[#333333] text-xs font-bold">
                         +91
                       </span>
                       <input
+                        id="contact-phone"
                         type="tel"
                         required
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="82795 38461"
-                        className="w-full px-4 py-3 rounded-r-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black focus:ring-2 focus:ring-black/10 bg-white font-mono font-medium transition-colors"
+                        placeholder="98765 43210"
+                        className="w-full px-3.5 py-2.5 rounded-r-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* Email & City */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-xs font-bold text-zinc-800 block mb-1">
+                    <label htmlFor="contact-email" className="text-xs font-bold text-[#333333] block mb-1.5">
                       Email Address (Optional)
                     </label>
                     <input
+                      id="contact-email"
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="yourname@gmail.com"
-                      className="w-full px-4 py-3 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black focus:ring-2 focus:ring-black/10 bg-white font-medium transition-colors"
+                      placeholder="name@example.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                     />
                   </div>
+
                   <div>
-                    <label className="text-xs font-bold text-zinc-800 block mb-1">
-                      Operational City / Zone *
+                    <label htmlFor="contact-city" className="text-xs font-bold text-[#333333] block mb-1.5">
+                      City / Service Zone
                     </label>
                     <select
+                      id="contact-city"
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
-                      className="w-full px-3 py-3 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black focus:ring-2 focus:ring-black/10 bg-white font-medium transition-colors"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                     >
-                      <option value="Kasganj">Kasganj (Flagship Operations Hub)</option>
+                      <option value="Kasganj">Kasganj (Active Operations Hub)</option>
                       <option value="Western UP">Western UP (Aligarh / Agra / Mathura)</option>
                       <option value="Delhi NCR">Delhi NCR</option>
-                      <option value="Other">Other City / Zone</option>
+                      <option value="Other">Other Indian City</option>
                     </select>
                   </div>
                 </div>
 
-                {/* Order ID */}
                 <div>
-                  <label className="text-xs font-bold text-zinc-800 block mb-1">
-                    Order ID (Optional, if inquiring about an existing order)
+                  <label htmlFor="contact-order-id" className="text-xs font-bold text-[#333333] block mb-1.5">
+                    Order ID (Optional)
                   </label>
                   <input
+                    id="contact-order-id"
                     type="text"
                     value={orderId}
                     onChange={(e) => setOrderId(e.target.value)}
                     placeholder="e.g. QP-ORD-98214"
-                    className="w-full px-4 py-3 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black focus:ring-2 focus:ring-black/10 bg-white font-mono transition-colors"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                   />
                 </div>
 
-                {/* Message */}
                 <div>
-                  <label className="text-xs font-bold text-zinc-800 block mb-1">
-                    Your Message / Inquiry Details *
+                  <label htmlFor="contact-message" className="text-xs font-bold text-[#333333] block mb-1.5">
+                    Message / Details *
                   </label>
                   <textarea
+                    id="contact-message"
                     rows={4}
                     required
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Provide details about your pickup location, service query, store specifications, or corporate requirements..."
-                    className="w-full px-4 py-3 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black focus:ring-2 focus:ring-black/10 bg-white font-medium transition-colors"
+                    placeholder="Share your pickup area, order question, partner store details, or B2B inquiry..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                   />
                 </div>
 
-                {/* Consultation Checkbox */}
-                <label className="flex items-center gap-2.5 cursor-pointer select-none p-3 rounded-xl border border-zinc-200 hover:border-black bg-zinc-50 transition-all">
+                <label className="flex items-center gap-2.5 cursor-pointer select-none p-3.5 rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] hover:border-[#05AC5F] transition-colors">
                   <input
                     type="checkbox"
                     checked={isConsultation}
                     onChange={(e) => setIsConsultation(e.target.checked)}
-                    className="size-4 rounded text-emerald-600 focus:ring-emerald-500 border-zinc-400 accent-[#1A7A3C]"
+                    className="w-4 h-4 rounded border-[#DDE5ED] accent-[#05AC5F]"
                   />
-                  <span className="text-xs font-bold text-black">
-                    Request Expert Consultation &amp; Callback
+                  <span className="text-xs font-semibold text-[#0C0C0C]">
+                    Request a direct phone callback from the operations coordinator
                   </span>
                 </label>
 
-                {/* Submit Button */}
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-4 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-sm font-mono uppercase tracking-wider transition-all duration-300 shadow-xl hover:scale-102 hover:shadow-black/10 cursor-pointer flex items-center justify-center gap-2"
+                  className="w-full py-3.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] disabled:opacity-60 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <span>
                     {isSubmitting
-                      ? "Routing to Support Desk..."
+                      ? "Submitting Inquiry..."
                       : isConsultation || inquiryType === "consultation"
-                      ? "Request Priority Consultation Call"
-                      : "Submit Priority Ticket"}
+                      ? "Request Callback"
+                      : "Submit Support Ticket"}
                   </span>
-                  <IconArrowRight className="w-4 h-4 text-black" />
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
             )}
           </div>
 
-          {/* Right Column: Live Operations Support Desk & Service Assurances */}
-          <div className="lg:col-span-5 space-y-6 animate-slide-right">
-            <div className="p-7 sm:p-8 rounded-3xl bg-white border-2 border-zinc-200 hover:border-black shadow-xl transition-all duration-300 space-y-6 relative overflow-hidden">
-              {/* Subtle top-right ambient emerald accent */}
-              <div className="absolute -top-12 -right-12 w-44 h-44 bg-emerald-100/50 rounded-full blur-2xl pointer-events-none" />
-
-              {/* Header with Live Status Indicator */}
-              <div className="flex items-center justify-between pb-5 border-b border-zinc-100">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-zinc-100 border border-zinc-200 overflow-hidden flex items-center justify-center p-2 shadow-xs">
-                    <img src={logoLight} alt="QuickPress Logo" className="w-full h-auto object-contain" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-black text-black">
-                      Operations Support Desk
-                    </h3>
-                    <p className="text-xs text-zinc-500 font-medium">QuickPress Central Control Grid</p>
-                  </div>
-                </div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-black text-[11px] font-mono font-bold">
-                  <span className="w-2 h-2 rounded-full bg-[#22c55e] animate-ping" />
-                  <span>Live Online</span>
-                </div>
+          {/* Right: Assurances & Official Registered Office */}
+          <div className="lg:col-span-5 space-y-5 text-left">
+            <div className="rounded-3xl bg-[#F9FAFC] border border-[#DDE5ED] p-6 sm:p-7 space-y-5">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] block">
+                  REGISTERED OFFICE &amp; GRIEVANCE
+                </span>
+                <h3 className="text-xl font-bold text-[#0C0C0C] mt-1">
+                  QUICKPRESS TECHNOLOGIES PRIVATE LIMITED
+                </h3>
               </div>
 
-              {/* Core Operational Assurances */}
-              <div className="space-y-3.5">
-                <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200/80 hover:border-black transition-colors">
-                  <div className="w-9 h-9 rounded-xl bg-white border border-zinc-200 text-black flex items-center justify-center shrink-0 shadow-xs">
-                    <IconClock className="w-4 h-4 text-black" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-black text-black">Sub-10 Min Response SLA</h4>
-                    <p className="text-[11px] text-zinc-600 mt-0.5 leading-relaxed font-medium">
-                      Instant routing to active dispatch coordinators for live pickup updates and modifications.
-                    </p>
+              <div className="space-y-4 text-sm">
+                <div className="flex items-start gap-3">
+                  <MapPin className="w-4 h-4 text-[#05AC5F] shrink-0 mt-1" />
+                  <div className="text-[#333333] leading-relaxed">
+                    C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200/80 hover:border-black transition-colors">
-                  <div className="w-9 h-9 rounded-xl bg-white border border-zinc-200 text-black flex items-center justify-center shrink-0 shadow-xs">
-                    <IconShieldCheck className="w-4 h-4 text-black" />
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div className="rounded-xl bg-white border border-[#DDE5ED] p-3">
+                    <div className="text-[11px] font-medium text-[#666666]">CIN</div>
+                    <div className="text-xs font-bold text-[#0C0C0C] mt-0.5 break-all">U96010UW2026PTC259787</div>
                   </div>
-                  <div>
-                    <h4 className="text-xs font-black text-black">₹5,000 Garment Protection Cover</h4>
-                    <p className="text-[11px] text-zinc-600 mt-0.5 leading-relaxed font-medium">
-                      Zero-loss barcode tracking with digital doorstep weighing receipt and item inspection.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200/80 hover:border-black transition-colors">
-                  <div className="w-9 h-9 rounded-xl bg-white border border-zinc-200 text-black flex items-center justify-center shrink-0 shadow-xs">
-                    <IconMapPin className="w-4 h-4 text-black" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-black text-black">Registered Corporate Office</h4>
-                    <p className="text-[11px] text-zinc-600 mt-0.5 leading-relaxed font-medium">
-                      <strong>QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong> (CIN: U96010UW2026PTC259787) • C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123. Daily Operations: 7:00 AM – 10:00 PM IST.
-                    </p>
+                  <div className="rounded-xl bg-white border border-[#DDE5ED] p-3">
+                    <div className="text-[11px] font-medium text-[#666666]">GSTIN</div>
+                    <div className="text-xs font-bold text-[#0C0C0C] mt-0.5">09AABCQ3390H1ZA</div>
                   </div>
                 </div>
               </div>
 
-              {/* Direct Fast Actions */}
-              <div className="pt-2 border-t border-zinc-100 space-y-2.5">
-                <a
-                  href="tel:+919258730561"
-                  className="w-full py-3.5 px-4 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md hover:scale-102 cursor-pointer"
+              <div className="pt-4 border-t border-[#DDE5ED] space-y-3">
+                <div className="flex items-start gap-3">
+                  <ShieldCheck className="w-4 h-4 text-[#048A4C] shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-xs font-bold text-[#0C0C0C]">OTP Bag Tagging &amp; Digital Invoices</div>
+                    <p className="text-xs text-[#4B5563] mt-0.5 leading-relaxed">
+                      Every order includes separate bag tagging, verified doorstep OTP handover, and clear GST invoices.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <Clock className="w-4 h-4 text-[#048A4C] shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-xs font-bold text-[#0C0C0C]">48-Hour Grievance Resolution</div>
+                    <p className="text-xs text-[#4B5563] mt-0.5 leading-relaxed">
+                      Order escalations and quality claims are tracked by ticket ID and settled transparently.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-3xl bg-white border border-[#DDE5ED] p-6 space-y-3">
+              <div className="text-sm font-bold text-[#0C0C0C]">Partner or Corporate Queries?</div>
+              <p className="text-xs text-[#4B5563] leading-relaxed">
+                Onboard your local laundry store or set up scheduled commercial garment care with monthly billing.
+              </p>
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onOpenModal("partner")}
+                  className="px-4 py-2.5 rounded-xl bg-[#0C0C0C] hover:bg-[#1F2937] text-white text-xs font-bold transition-colors cursor-pointer"
                 >
-                  <IconPhone className="w-4 h-4 text-black" />
-                  <span>Call Operations Lead (+91 92587 30561)</span>
-                </a>
-
-                <a
-                  href="https://wa.me/919258730561?text=Hi%20QuickPress%20Support,%20I%20need%20assistance%20with%20my%20order."
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-3 px-4 rounded-xl bg-white border-2 border-zinc-200 hover:border-black text-black font-bold text-xs font-mono transition-all flex items-center justify-center gap-2 shadow-xs hover:scale-102 cursor-pointer"
+                  Partner Registration
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("b2b-partner")}
+                  className="px-4 py-2.5 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] text-xs font-bold transition-colors cursor-pointer"
                 >
-                  <IconMessageCircle className="w-4 h-4 text-black" />
-                  <span>Instant WhatsApp Support Desk</span>
-                </a>
-              </div>
-
-              {/* Informational micro-badge */}
-              <div className="pt-2 text-center">
-                <p className="text-[11px] text-zinc-500 font-sans font-medium">
-                  Looking for business partnerships? Visit our{" "}
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("b2b-partner")}
-                    className="text-black font-black hover:underline cursor-pointer"
-                  >
-                    Partner Hub
-                  </button>{" "}
-                  or explore{" "}
-                  <button
-                    type="button"
-                    onClick={() => onOpenModal("partner")}
-                    className="text-black font-black hover:underline cursor-pointer"
-                  >
-                    Franchise Store Program
-                  </button>
-                  .
-                </p>
+                  B2B Solutions
+                </button>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ─── Frequently Asked Questions (Accordion) ─────────────────────────── */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll">
-        <div className="text-center mb-10 space-y-2">
-          <h2 className="text-3xl sm:text-4xl font-black text-black tracking-tight animate-pop-zoom">
-            Frequently Asked Questions
+      {/* ─── 4. Clean FAQ Accordion ──────────────────────────────────────────── */}
+      <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="text-center mb-8 space-y-2">
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+            COMMON QUESTIONS
+          </span>
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
+            Quick answers before you write in
           </h2>
-          <p className="text-xs sm:text-sm text-zinc-600 font-medium">Quick answers to common questions about pickups, special care, and partnerships.</p>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3 text-left">
           {FAQS.map((faq, idx) => {
             const isOpen = openFaqIndex === idx;
             return (
               <div
                 key={faq.q}
-                className="rounded-2xl border-2 border-zinc-200 bg-white overflow-hidden transition-all shadow-sm hover:border-black hover:shadow-md animate-spring-up"
+                className="rounded-2xl border border-[#DDE5ED] bg-white overflow-hidden transition-colors"
               >
                 <button
                   type="button"
                   onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                  className="w-full p-5 text-left flex items-center justify-between gap-4 cursor-pointer"
+                  className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 cursor-pointer"
                 >
-                  <span className="text-sm font-black text-black">{faq.q}</span>
-                  <IconChevronDown
-                    className={`w-4 h-4 text-black shrink-0 transition-transform duration-300 ${
-                      isOpen ? "rotate-180 text-black font-black" : ""
+                  <span className="text-sm font-bold text-[#0C0C0C]">{faq.q}</span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#4B5563] shrink-0 transition-transform duration-200 ${
+                      isOpen ? "rotate-180 text-[#05AC5F]" : ""
                     }`}
                   />
                 </button>
-                {isOpen && (
-                  <div className="px-5 pb-5 text-xs text-zinc-700 leading-relaxed border-t border-zinc-100 pt-3 animate-fade-in font-medium">
-                    {faq.a}
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-5 pb-4 pt-1 text-sm text-[#4B5563] leading-relaxed border-t border-[#F4F7F9]">
+                        {faq.a}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* ─── Bottom 24x7 WhatsApp & Call Emergency Banner ───────────────────── */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 reveal-on-scroll">
-        <div className="bg-white text-black rounded-3xl p-8 sm:p-12 text-center space-y-6 border-2 border-zinc-200 hover:border-black shadow-xl relative overflow-hidden animate-spring-up transition-all duration-500">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-96 bg-emerald-100/60 rounded-full blur-3xl pointer-events-none" />
-
-          <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-black max-w-2xl mx-auto animate-pop-zoom">
-            Need urgent assistance with an active garment order?
+      {/* ─── 5. Closing Mint Support Strip ───────────────────────────────────── */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-12">
+        <div
+          className="rounded-3xl p-8 sm:p-12 text-center space-y-5 border border-[#BFE3CE]"
+          style={{ background: "linear-gradient(135deg, #E8F5EE 0%, #C5E5D2 100%)" }}
+        >
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+            URGENT PICKUP HELP
+          </span>
+          <h2 className="text-2xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C] max-w-2xl mx-auto">
+            Need immediate help with an ongoing pickup or drop?
           </h2>
-
-          <p className="text-xs sm:text-base text-zinc-600 max-w-xl mx-auto leading-relaxed font-medium">
-            Our operational dispatch hub operates continuously. Reach out right now for instantaneous pickup updates or special instructions.
+          <p className="text-sm sm:text-base text-[#1C1C1C] max-w-xl mx-auto">
+            Connect directly with the Kasganj operations desk by phone or WhatsApp during active service hours.
           </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <a
               href="tel:+919258730561"
-              className="px-8 py-4 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all duration-300 shadow-xl hover:scale-105 hover:shadow-black/10 cursor-pointer flex items-center gap-2"
+              className="px-6 py-3.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <IconPhone className="w-4 h-4 text-black" />
-              <span>Call Helpline</span>
+              <Phone className="w-4 h-4" />
+              <span>Call +91 92587 30561</span>
             </a>
             <a
-              href="https://wa.me/919258730561?text=Hi%20QuickPress%20Emergency%20Desk,%20I%20need%20urgent%20support%20with%20an%20order."
+              href="https://wa.me/919258730561?text=Hi%20QuickPress%20Support,%20I%20need%20urgent%20help%20with%20my%20order."
               target="_blank"
               rel="noopener noreferrer"
-              className="px-8 py-4 rounded-2xl bg-white hover:bg-zinc-50 text-black border-2 border-zinc-300 hover:border-black text-xs font-mono font-bold uppercase tracking-wider transition-all duration-300 shadow-md hover:scale-105 cursor-pointer flex items-center gap-2"
+              className="px-6 py-3.5 rounded-xl bg-white hover:bg-[#F9FAFC] text-[#0C0C0C] border border-[#DDE5ED] font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <IconMessageCircle className="w-4 h-4 text-black" />
-              <span>Chat On WhatsApp</span>
+              <MessageCircle className="w-4 h-4 text-[#05AC5F]" />
+              <span>Chat on WhatsApp</span>
             </a>
           </div>
         </div>

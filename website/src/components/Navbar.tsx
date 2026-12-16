@@ -81,9 +81,8 @@ export function Navbar({
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 h-[73px] bg-white/90 backdrop-blur-md border-b border-[#DDE5ED] transition-shadow duration-200 ${
-        isScrolled ? "shadow-[0_4px_20px_rgba(12,12,12,0.04)]" : ""
-      }`}
+      className={`fixed top-0 left-0 right-0 z-50 h-[73px] bg-white/90 backdrop-blur-md border-b border-[#DDE5ED] transition-shadow duration-200 ${isScrolled ? "shadow-[0_4px_20px_rgba(12,12,12,0.04)]" : ""
+        }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center justify-between gap-4">
         {/* Left Brand Wordmark (Pronto Emerald Style) */}
@@ -116,9 +115,8 @@ export function Navbar({
                 setMobileMenuOpen(false);
                 onNavigate("b2b-partner");
               }}
-              className={`text-[14px] font-medium transition-colors cursor-pointer ${
-                currentPage === "b2b-partner" ? "text-[#05AC5F] font-semibold" : "text-[#333333] hover:text-[#05AC5F]"
-              }`}
+              className={`text-[14px] font-medium transition-colors cursor-pointer ${currentPage === "b2b-partner" ? "text-[#05AC5F] font-semibold" : "text-[#333333] hover:text-[#05AC5F]"
+                }`}
             >
               B2B
             </button>
@@ -128,9 +126,8 @@ export function Navbar({
                 setMobileMenuOpen(false);
                 onNavigate("contact");
               }}
-              className={`text-[14px] font-medium transition-colors cursor-pointer ${
-                currentPage === "contact" ? "text-[#05AC5F] font-semibold" : "text-[#333333] hover:text-[#05AC5F]"
-              }`}
+              className={`text-[14px] font-medium transition-colors cursor-pointer ${currentPage === "contact" ? "text-[#05AC5F] font-semibold" : "text-[#333333] hover:text-[#05AC5F]"
+                }`}
             >
               Contact
             </button>
