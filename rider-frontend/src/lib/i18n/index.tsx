@@ -294,7 +294,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         tag === "INPUT" ||
         tag === "TEXTAREA" ||
         el.hasAttribute("data-no-i18n") ||
-        el.classList?.contains("leaflet-container")
+        el.classList?.contains("leaflet-container") ||
+        el.classList?.contains("maplibregl-map")
       );
     };
 

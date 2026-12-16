@@ -1,16 +1,9 @@
 /**
- * `<GoogleMapView />` — the single live-map surface shared by the customer,
- * partner, rider and admin apps.
- *
- * When `VITE_GOOGLE_MAPS_API_KEY` is configured the real Google map renders
- * with markers, an optional route polyline and an optional service-radius
- * circle. Without a key it renders `fallback` so every existing UI keeps its
- * designed placeholder instead of breaking.
+ * `<GoogleMapView />` — Unified MapLibre GL live-map surface (zero Google JS key popups).
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-
-import { isGoogleMapsConfigured, loadGoogleMaps } from "../lib/google-maps-loader";
+import { useEffect, useRef, type ReactNode } from "react";
+import { createBlinkitMap, type MapLibreController } from "../../lib/maplibre-engine";
 
 export type MapPoint = {
   id?: string;
@@ -23,19 +16,16 @@ export type MapPoint = {
 export type GoogleMapViewProps = {
   center?: MapPoint | undefined;
   markers?: MapPoint[] | undefined;
-  /** Decoded route path — draws a polyline and fits the map to it. */
   path?: { latitude: number; longitude: number }[] | undefined;
-  /** Service radius in kilometres, drawn around `center`. */
   radiusKm?: number | undefined;
   zoom?: number | undefined;
   className?: string | undefined;
   interactive?: boolean | undefined;
-  /** Fires when the user taps the map (address picker / shop location). */
   onPick?: ((point: { latitude: number; longitude: number }) => void) | undefined;
   fallback?: ReactNode | undefined;
 };
 
-const DEFAULT_CENTER: MapPoint = { latitude: 12.9352, longitude: 77.6245 };
+const DEFAULT_CENTER: MapPoint = { latitude: 27.813, longitude: 78.647 };
 
 const TONE_COLOR: Record<NonNullable<MapPoint["tone"]>, string> = {
   primary: "#2563eb",
@@ -47,142 +37,95 @@ export function GoogleMapView({
   center,
   markers = [],
   path,
-  radiusKm,
   zoom = 14,
   className = "h-64",
   interactive = true,
   onPick,
-  fallback = null,
 }: GoogleMapViewProps) {
-  const container = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<any>(null);
-  const overlaysRef = useRef<any[]>([]);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(!isGoogleMapsConfigured());
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const ctrlRef = useRef<MapLibreController | null>(null);
+  const markersRef = useRef<any[]>([]);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
 
-  // Load the SDK and create the map once.
   useEffect(() => {
     let active = true;
-    if (!isGoogleMapsConfigured()) return;
+    if (!containerRef.current) return;
+    const start = center ?? markers[0] ?? DEFAULT_CENTER;
 
-    void loadGoogleMaps().then((ok) => {
-      if (!active) return;
-      if (!ok) {
-        setFailed(true);
+    void createBlinkitMap(containerRef.current, {
+      center: { lat: start.latitude, lng: start.longitude },
+      zoom,
+      interactive,
+      onClickPoint: (pt) => onPickRef.current?.({ latitude: pt.lat, longitude: pt.lng }),
+    }).then((ctrl) => {
+      if (!active) {
+        ctrl.destroy();
         return;
       }
-      const google = (window as any).google;
-      if (!container.current || !google?.maps?.Map) {
-        setFailed(true);
-        return;
-      }
-      const start = center ?? markers[0] ?? DEFAULT_CENTER;
-      mapRef.current = new google.maps.Map(container.current, {
-        center: { lat: start.latitude, lng: start.longitude },
-        zoom,
-        disableDefaultUI: !interactive,
-        gestureHandling: interactive ? "greedy" : "none",
-        clickableIcons: false,
-        streetViewControl: false,
-        mapTypeControl: false,
-        fullscreenControl: false,
-      });
-      setReady(true);
+      ctrlRef.current = ctrl;
     });
 
     return () => {
       active = false;
+      for (const m of markersRef.current) m?.remove?.();
+      markersRef.current = [];
+      ctrlRef.current?.destroy();
+      ctrlRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep the click handler in sync.
   useEffect(() => {
-    if (!ready || !mapRef.current) return;
-    const google = (window as any).google;
-    const listener = mapRef.current.addListener("click", (event: any) => {
-      if (!onPick || !event?.latLng) return;
-      onPick({ latitude: event.latLng.lat(), longitude: event.latLng.lng() });
-    });
-    return () => google?.maps?.event?.removeListener?.(listener);
-  }, [ready, onPick]);
+    const ctrl = ctrlRef.current;
+    if (!ctrl) return;
+    const { map, ml } = ctrl;
 
-  // Redraw markers, polyline and radius whenever inputs change.
-  useEffect(() => {
-    if (!ready || !mapRef.current) return;
-    const google = (window as any).google;
-    const map = mapRef.current;
+    for (const m of markersRef.current) m?.remove?.();
+    markersRef.current = [];
 
-    for (const overlay of overlaysRef.current) overlay.setMap?.(null);
-    overlaysRef.current = [];
-
-    const bounds = new google.maps.LatLngBounds();
+    const bounds = new (ml as any).LngLatBounds();
     let bounded = false;
 
     for (const marker of markers) {
-      const position = { lat: marker.latitude, lng: marker.longitude };
-      const pin = new google.maps.Marker({
-        map,
-        position,
-        title: marker.label ?? "",
-        icon: {
-          path: google.maps.SymbolPath.CIRCLE,
-          scale: 8,
-          fillColor: TONE_COLOR[marker.tone ?? "primary"],
-          fillOpacity: 1,
-          strokeColor: "#ffffff",
-          strokeWeight: 2,
-        },
-      });
-      overlaysRef.current.push(pin);
-      bounds.extend(position);
+      const el = document.createElement("div");
+      el.style.width = "16px";
+      el.style.height = "16px";
+      el.style.borderRadius = "9999px";
+      el.style.backgroundColor = TONE_COLOR[marker.tone ?? "primary"];
+      el.style.border = "2.5px solid #ffffff";
+      el.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
+
+      const m = new (ml as any).Marker({ element: el })
+        .setLngLat([marker.longitude, marker.latitude])
+        .addTo(map);
+      markersRef.current.push(m);
+      bounds.extend([marker.longitude, marker.latitude]);
       bounded = true;
     }
 
     if (path && path.length > 1) {
-      const line = new google.maps.Polyline({
-        map,
-        path: path.map((point) => ({ lat: point.latitude, lng: point.longitude })),
-        strokeColor: TONE_COLOR.primary,
-        strokeOpacity: 0.9,
-        strokeWeight: 5,
+      ctrl.setRoutes({
+        coords: path.map((pt) => [pt.latitude, pt.longitude] as [number, number]),
+        lineColor: TONE_COLOR.primary,
+        casingColor: "#1E3A8A",
       });
-      overlaysRef.current.push(line);
-      for (const point of path) {
-        bounds.extend({ lat: point.latitude, lng: point.longitude });
+      for (const pt of path) {
+        bounds.extend([pt.longitude, pt.latitude]);
         bounded = true;
       }
+    } else {
+      ctrl.clearRoutes();
     }
 
-    const focus = center ?? markers[0];
-    if (radiusKm && radiusKm > 0 && focus) {
-      const circle = new google.maps.Circle({
-        map,
-        center: { lat: focus.latitude, lng: focus.longitude },
-        radius: radiusKm * 1000,
-        strokeColor: TONE_COLOR.secondary,
-        strokeOpacity: 0.7,
-        strokeWeight: 2,
-        fillColor: TONE_COLOR.secondary,
-        fillOpacity: 0.12,
-      });
-      overlaysRef.current.push(circle);
-      bounds.union(circle.getBounds());
-      bounded = true;
+    if (bounded) {
+      try {
+        map.fitBounds(bounds, { padding: 48, maxZoom: 16 });
+      } catch {}
+    } else if (center) {
+      map.jumpTo({ center: [center.longitude, center.latitude], zoom });
     }
+  }, [center, markers, path, zoom]);
 
-    if (center) map.setCenter({ lat: center.latitude, lng: center.longitude });
-    if (bounded && (markers.length > 1 || (path?.length ?? 0) > 1 || radiusKm)) {
-      map.fitBounds(bounds, 48);
-    }
-  }, [ready, markers, path, radiusKm, center]);
-
-  if (failed) return <>{fallback}</>;
-
-  return (
-    <div className={`relative w-full overflow-hidden rounded-3xl bg-muted ${className}`}>
-      <div ref={container} className="absolute inset-0 size-full" />
-      {!ready ? <div className="absolute inset-0 animate-pulse bg-muted" /> : null}
-    </div>
-  );
+  return <div ref={containerRef} className={`w-full overflow-hidden rounded-2xl ${className}`} />;
 }

@@ -79,9 +79,13 @@ import {
   getDistanceKm,
   voiceNavEngine,
   type ManeuverType,
-  ManeuverType as _MT,
 } from "../../lib/voice-navigation-engine";
-import { isGoogleMapsConfigured, loadGoogleMaps } from "../../shared/lib/google-maps-loader";
+import {
+  createBlinkitMap,
+  createCaptainPuckElement,
+  createDestinationPinElement,
+  type MapLibreController,
+} from "../../lib/maplibre-engine";
 import { RiderCancelTripModal } from "../orders/RiderCancelTripModal";
 import { RiderUnableToDeliverModal } from "../orders/RiderUnableToDeliverModal";
 import { RiderHandoverWaitingCard } from "../orders/RiderHandoverWaitingCard";
@@ -194,16 +198,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       : Number(safeOrder.fare ?? (safeOrder as any).estimatedEarning ?? (safeOrder as any).delivery_fee ?? 0) || 0;
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapInstanceRef = useRef<any>(null);
-  const mapEngineRef = useRef<"google" | "leaflet" | null>(null);
-  const googleMapInstanceRef = useRef<any>(null);
-  const googleOverlaysRef = useRef<any[]>([]);
-  const googleTrafficLayerRef = useRef<any>(null);
+  const mapCtrlRef = useRef<MapLibreController | null>(null);
+  const [hudMapReady, setHudMapReady] = useState(false);
   const activeRouteCoordsRef = useRef<[number, number][]>([]);
   const lastRerouteAtRef = useRef<number>(0);
 
   const [navCameraMode, setNavCameraMode] = useState<"follow" | "overview">("follow");
-  const [navTrafficOn, setNavTrafficOn] = useState<boolean>(true);
+  const navCameraModeRef = useRef<"follow" | "overview">("follow");
+  navCameraModeRef.current = navCameraMode;
   const [navMapStyle, setNavMapStyle] = useState<"roadmap" | "satellite">("roadmap");
   const [navVoiceMuted, setNavVoiceMuted] = useState<boolean>(() => voiceNavEngine.getMuted());
   const [routeEtaMins, setRouteEtaMins] = useState<number | null>(null);
@@ -414,12 +416,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [nextTurnDistanceM, setNextTurnDistanceM] = useState<number>(order.distanceMeters || 250);
   const [nextTurnInstruction, setNextTurnInstruction] = useState<string>("");
   const prevCaptainPosRef = useRef<{ lat: number; lng: number } | null>(null);
-  const leafletCaptainMarkerRef = useRef<any>(null);
-  const leafletDestMarkerRef = useRef<any>(null);
-  const leafletRoutePolylineRef = useRef<any>(null);
-  const leafletRouteCasingRef = useRef<any>(null);
-  const lastRouteDestKeyRef = useRef<string>("");
-  const googleCaptainMarkerRef = useRef<any>(null);
+  const captainMarkerRef = useRef<any>(null);
+  const customerMarkerRef = useRef<any>(null);
+  const storeMarkerRef = useRef<any>(null);
 
   const [chatMessages, setChatMessages] = useState<Array<{ sender: "rider" | "customer"; text: string; time: string }>>([]);
   const [inputMsg, setInputMsg] = useState("");
@@ -1246,162 +1245,60 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   };
 
-  // Initialize Official Google Maps JS SDK primarily (with Leaflet fallback only if offline / no key)
+  // Initialize Unified 3D MapLibre GL HUD Map (zero WebView Google Maps JS key errors)
   useEffect(() => {
     let isMounted = true;
+    if (typeof window === "undefined" || !mapContainerRef.current) return;
 
-    async function initMap() {
-      if (typeof window === "undefined" || !mapContainerRef.current) return;
+    const startCenter =
+      validGeo(captainCoords) || validGeo(customerCoords) || validGeo(storeCoords) || { lat: 27.813, lng: 78.647 };
 
-      const startCenter =
-        validGeo(captainCoords) || validGeo(customerCoords) || validGeo(storeCoords) || { lat: 27.813, lng: 78.647 };
-
-      if (isGoogleMapsConfigured()) {
-        try {
-          const ok = await loadGoogleMaps();
-          const google = (window as any).google;
-          if (isMounted && ok && google?.maps?.Map && mapContainerRef.current) {
-            const gMap = new google.maps.Map(mapContainerRef.current, {
-              center: { lat: startCenter.lat, lng: startCenter.lng },
-              zoom: 16.5,
-              disableDefaultUI: true,
-              gestureHandling: "greedy",
-              clickableIcons: false,
-              streetViewControl: false,
-              mapTypeControl: false,
-              fullscreenControl: false,
-              zoomControl: false,
-              styles: [
-                { featureType: "poi.business", stylers: [{ visibility: "off" }] },
-                { featureType: "transit", elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-              ],
-            });
-            try {
-              const tLayer = new google.maps.TrafficLayer();
-              tLayer.setMap(navTrafficOn ? gMap : null);
-              googleTrafficLayerRef.current = tLayer;
-            } catch {}
-
-            googleMapInstanceRef.current = gMap;
-            mapEngineRef.current = "google";
-
-            setTimeout(() => {
-              if (isMounted && gMap) google.maps.event.trigger(gMap, "resize");
-            }, 150);
-            if (typeof ResizeObserver !== "undefined" && mapContainerRef.current) {
-              const ro = new ResizeObserver(() => {
-                if (isMounted && gMap) google.maps.event.trigger(gMap, "resize");
-              });
-              ro.observe(mapContainerRef.current);
-            }
-            await updateGoogleMapLayers(google, gMap, stage, currentLeg);
-            return;
-          }
-        } catch (err) {
-          console.warn("[GoToPickupHUD] Official Google Maps SDK load fallback:", err);
-        }
+    void createBlinkitMap(mapContainerRef.current, {
+      center: { lat: startCenter.lat, lng: startCenter.lng },
+      zoom: 17,
+      pitch: navCameraModeRef.current === "overview" ? 0 : 44,
+      bearing: navCameraModeRef.current === "overview" ? 0 : captainBearingRef.current,
+      layer: navMapStyle,
+      onUserDrag: () => setNavCameraMode("overview"),
+    }).then((ctrl) => {
+      if (!isMounted) {
+        ctrl.destroy();
+        return;
       }
-
-      try {
-        const leafletModule = await import("leaflet");
-        const L = leafletModule.default || leafletModule;
-        await import("leaflet/dist/leaflet.css");
-
-        if (!isMounted || !mapContainerRef.current) return;
-
-        if (mapInstanceRef.current) {
-          try {
-            mapInstanceRef.current.remove();
-          } catch { }
-          mapInstanceRef.current = null;
-        }
-
-        const map = L.map(mapContainerRef.current, {
-          center: [startCenter.lat, startCenter.lng],
-          zoom: 16,
-          zoomControl: false,
-          attributionControl: false,
-        });
-
-        L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
-          maxZoom: 20,
-          subdomains: ["mt0", "mt1", "mt2", "mt3"],
-        }).addTo(map);
-
-        mapInstanceRef.current = map;
-        mapEngineRef.current = "leaflet";
-
-        setTimeout(() => {
-          if (isMounted && map) map.invalidateSize();
-        }, 150);
-        setTimeout(() => {
-          if (isMounted && map) map.invalidateSize();
-        }, 500);
-
-        if (typeof ResizeObserver !== "undefined" && mapContainerRef.current) {
-          const ro = new ResizeObserver(() => {
-            if (isMounted && map) map.invalidateSize();
-          });
-          ro.observe(mapContainerRef.current);
-        }
-
-        await updateMapLayers(L, map, stage, currentLeg);
-      } catch (err) {
-        console.warn("Real map initialization notice:", err);
-      }
-    }
-
-    void initMap();
+      mapCtrlRef.current = ctrl;
+      setHudMapReady(true);
+    });
 
     return () => {
       isMounted = false;
-      for (const ov of googleOverlaysRef.current) ov?.setMap?.(null);
-      googleOverlaysRef.current = [];
-      googleCaptainMarkerRef.current?.setMap?.(null);
-      googleCaptainMarkerRef.current = null;
-      googleTrafficLayerRef.current?.setMap?.(null);
-      googleTrafficLayerRef.current = null;
-      googleMapInstanceRef.current = null;
-      if (mapInstanceRef.current) {
-        try {
-          mapInstanceRef.current.remove();
-        } catch { }
-        mapInstanceRef.current = null;
-      }
+      captainMarkerRef.current?.remove?.();
+      captainMarkerRef.current = null;
+      customerMarkerRef.current?.remove?.();
+      customerMarkerRef.current = null;
+      storeMarkerRef.current?.remove?.();
+      storeMarkerRef.current = null;
+      mapCtrlRef.current?.destroy();
+      mapCtrlRef.current = null;
+      setHudMapReady(false);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync Google MapType & TrafficLayer toggles cleanly
+  // Sync Roadmap <-> Satellite view cleanly
   useEffect(() => {
-    if (mapEngineRef.current === "google" && googleMapInstanceRef.current) {
-      const google = (window as any).google;
-      const gMap = googleMapInstanceRef.current;
-      gMap.setMapTypeId(navMapStyle === "satellite" ? "hybrid" : "roadmap");
-      if (google?.maps?.TrafficLayer) {
-        if (!googleTrafficLayerRef.current) googleTrafficLayerRef.current = new google.maps.TrafficLayer();
-        googleTrafficLayerRef.current.setMap(navTrafficOn ? gMap : null);
-      }
-    }
-  }, [navMapStyle, navTrafficOn]);
+    mapCtrlRef.current?.setLayer(navMapStyle);
+  }, [navMapStyle]);
 
-  // Update Official Google Maps JavaScript API Layers (Real 3-Party Pins + Blinkit Navigation Route + Geofence)
-  const updateGoogleMapLayers = async (
-    google: any,
-    map: any,
+  // Update MapLibre 3D Layers (Real 3-Party Pins + Dual-Layer Blinkit Route + Camera Fit)
+  const updateMapLayers = async (
     currentStage: TripStage,
     leg: "pickup_to_store" | "store_to_customer"
   ) => {
-    if (!map || !google) return;
-    try {
-      for (const ov of googleOverlaysRef.current) {
-        if (ov && ov.setMap) ov.setMap(null);
-      }
-      googleOverlaysRef.current = [];
-      if (googleCaptainMarkerRef.current) {
-        googleCaptainMarkerRef.current.setMap?.(null);
-        googleCaptainMarkerRef.current = null;
-      }
+    const ctrl = mapCtrlRef.current;
+    if (!ctrl) return;
+    const { map, ml } = ctrl;
 
+    try {
       const dest =
         leg === "pickup_to_store"
           ? currentStage === "in_trip" || currentStage === "arrived_store"
@@ -1415,102 +1312,79 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       const realCaptain = validGeo(captainCoords);
       const startPoint = realCaptain || dest;
 
-      // 1. Directional Captain GPS Navigation Arrow Puck (Rotates cleanly with live heading)
-      const captainMarker = new google.maps.Marker({
-        map,
-        position: { lat: startPoint.lat, lng: startPoint.lng },
-        title: t("You (Captain GPS)"),
-        zIndex: 1000,
-        icon: {
-          url: `data:image/svg+xml;utf-8,${encodeURIComponent(`
-            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
-              <circle cx="24" cy="24" r="21" fill="#2563EB" fill-opacity="0.18" />
-              <circle cx="24" cy="24" r="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" />
-              <g transform="rotate(${captainBearingRef.current} 24 24)">
-                <polygon points="24,13 31,31 24,27 17,31" fill="#2563EB" />
-              </g>
-            </svg>
-          `)}`,
-          scaledSize: new google.maps.Size(48, 48),
-          anchor: new google.maps.Point(24, 24),
-        },
-      });
-      googleCaptainMarkerRef.current = captainMarker;
+      // 1. Directional Captain Navigation Arrow Puck
+      if (!captainMarkerRef.current) {
+        captainMarkerRef.current = new (ml as any).Marker({
+          element: createCaptainPuckElement("nav"),
+          rotationAlignment: "map",
+        })
+          .setLngLat([startPoint.lng, startPoint.lat])
+          .setRotation(captainBearingRef.current)
+          .addTo(map);
+      } else {
+        captainMarkerRef.current.setLngLat([startPoint.lng, startPoint.lat]);
+        captainMarkerRef.current.setRotation(captainBearingRef.current);
+      }
 
-      // 2. Real Customer Location Pin
+      // 2. Customer Real Pin
       if (validGeo(customerCoords)) {
-        const custMarker = new google.maps.Marker({
-          map,
-          position: { lat: customerCoords.lat, lng: customerCoords.lng },
-          title: order.customerName || t("Customer"),
-          zIndex: isStoreDrop ? 850 : 920,
-          opacity: isStoreDrop && navCameraMode !== "overview" ? 0.65 : 1,
-          icon: {
-            url: `data:image/svg+xml;utf-8,${encodeURIComponent(`
-              <svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 38 38">
-                <circle cx="19" cy="19" r="15" fill="#E11D48" stroke="#FFFFFF" stroke-width="3" />
-                <circle cx="19" cy="19" r="5.5" fill="#FFFFFF" />
-              </svg>
-            `)}`,
-            scaledSize: new google.maps.Size(38, 38),
-            anchor: new google.maps.Point(19, 19),
-          },
-        });
-        googleOverlaysRef.current.push(custMarker);
+        if (!customerMarkerRef.current) {
+          customerMarkerRef.current = new (ml as any).Marker({
+            element: createDestinationPinElement("customer"),
+            anchor: "bottom",
+          })
+            .setLngLat([customerCoords.lng, customerCoords.lat])
+            .addTo(map);
+        } else {
+          customerMarkerRef.current.setLngLat([customerCoords.lng, customerCoords.lat]);
+        }
+        const el = customerMarkerRef.current.getElement?.();
+        if (el) el.style.opacity = isStoreDrop && navCameraModeRef.current !== "overview" ? "0.65" : "1";
+      } else if (customerMarkerRef.current) {
+        customerMarkerRef.current.remove();
+        customerMarkerRef.current = null;
       }
 
-      // 3. Real Partner Store Location Pin (always visible when Store != Customer in Overview or Store target phase)
+      // 3. Partner Store Real Pin
       if (validGeo(storeCoords)) {
-        const storeMarker = new google.maps.Marker({
-          map,
-          position: { lat: storeCoords.lat, lng: storeCoords.lng },
-          title: partnerStoreName,
-          zIndex: isStoreDrop ? 920 : 860,
-          opacity: isStoreDrop || navCameraMode === "overview" || currentStage === "ready_pickup_store" ? 1 : 0.7,
-          icon: {
-            url: `data:image/svg+xml;utf-8,${encodeURIComponent(`
-              <svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 38 38">
-                <circle cx="19" cy="19" r="15" fill="#0c831f" stroke="#FFFFFF" stroke-width="3" />
-                <circle cx="19" cy="19" r="5.5" fill="#FFFFFF" />
-              </svg>
-            `)}`,
-            scaledSize: new google.maps.Size(38, 38),
-            anchor: new google.maps.Point(19, 19),
-          },
-        });
-        googleOverlaysRef.current.push(storeMarker);
+        if (!storeMarkerRef.current) {
+          storeMarkerRef.current = new (ml as any).Marker({
+            element: createDestinationPinElement("store"),
+            anchor: "bottom",
+          })
+            .setLngLat([storeCoords.lng, storeCoords.lat])
+            .addTo(map);
+        } else {
+          storeMarkerRef.current.setLngLat([storeCoords.lng, storeCoords.lat]);
+        }
+        const el = storeMarkerRef.current.getElement?.();
+        if (el) {
+          el.style.opacity =
+            isStoreDrop || navCameraModeRef.current === "overview" || currentStage === "ready_pickup_store"
+              ? "1"
+              : "0.7";
+        }
+      } else if (storeMarkerRef.current) {
+        storeMarkerRef.current.remove();
+        storeMarkerRef.current = null;
       }
 
-      // 4. <150m Geofence Ring around active destination
       if (validGeo(dest)) {
         const directDistM = validGeo(captainCoords)
           ? getDistanceKm(captainCoords.lat, captainCoords.lng, dest.lat, dest.lng) * 1000
           : 9999;
         setDistanceMeters(Math.round(directDistM));
-        if (directDistM <= 180) {
-          const fence = new google.maps.Circle({
-            map,
-            center: { lat: dest.lat, lng: dest.lng },
-            radius: 120,
-            fillColor: "#10B981",
-            fillOpacity: 0.14,
-            strokeColor: "#0c831f",
-            strokeOpacity: 0.55,
-            strokeWeight: 1.5,
-          });
-          googleOverlaysRef.current.push(fence);
-        }
       }
 
-      // 5. Real Google Routes Street-Following Polyline & Turn Telemetry
+      // 4. Real Street-Following Route Polyline & Turn Telemetry
       if (validGeo(dest) && (Math.abs(startPoint.lat - dest.lat) > 0.0001 || Math.abs(startPoint.lng - dest.lng) > 0.0001)) {
         const routeData = await fetchStreetRoute(startPoint, dest, activeDestTitle);
-        const points =
+        const points: [number, number][] =
           routeData.coordinates.length >= 2
             ? routeData.coordinates
             : [
-                [startPoint.lat, startPoint.lng] as [number, number],
-                [dest.lat, dest.lng] as [number, number],
+                [startPoint.lat, startPoint.lng],
+                [dest.lat, dest.lng],
               ];
         activeRouteCoordsRef.current = points;
         setRouteDistKm(Number(routeData.totalDistanceKm.toFixed(1)));
@@ -1526,86 +1400,84 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           setNextTurnInstruction(s0.instructionEn || s0.instructionHi);
         }
 
-        const pathLatLngs = points.map(([lat, lng]) => ({ lat, lng }));
-        googleOverlaysRef.current.push(
-          new google.maps.Polyline({
-            map,
-            path: pathLatLngs,
-            geodesic: true,
-            strokeColor: "#064E3B",
-            strokeOpacity: 0.9,
-            strokeWeight: 9,
-          }),
-          new google.maps.Polyline({
-            map,
-            path: pathLatLngs,
-            geodesic: true,
-            strokeColor: isStoreDrop ? "#2563EB" : "#10B981",
-            strokeOpacity: 1.0,
-            strokeWeight: 5.5,
-          })
-        );
+        const showDashedPreview =
+          navCameraModeRef.current === "overview" &&
+          leg === "pickup_to_store" &&
+          currentStage === "en_route_pickup" &&
+          validGeo(customerCoords) &&
+          validGeo(storeCoords);
 
-        // Secondary Leg 2 dashed preview during Overview mode
-        if (navCameraMode === "overview" && leg === "pickup_to_store" && currentStage === "en_route_pickup" && validGeo(customerCoords) && validGeo(storeCoords)) {
-          googleOverlaysRef.current.push(
-            new google.maps.Polyline({
-              map,
-              path: [
-                { lat: customerCoords.lat, lng: customerCoords.lng },
-                { lat: storeCoords.lat, lng: storeCoords.lng },
-              ],
-              geodesic: true,
-              strokeOpacity: 0,
-              icons: [
-                {
-                  icon: { path: "M 0,-1 0,1", strokeOpacity: 0.75, strokeColor: "#2563EB", scale: 3 },
-                  offset: "0",
-                  repeat: "12px",
-                },
-              ],
-            })
-          );
-        }
+        ctrl.setRoutes({
+          coords: points,
+          lineColor: isStoreDrop ? "#2563EB" : "#10B981",
+          casingColor: isStoreDrop ? "#1E3A8A" : "#064E3B",
+          secondaryDashedCoords: showDashedPreview
+            ? [
+                [customerCoords.lat, customerCoords.lng],
+                [storeCoords.lat, storeCoords.lng],
+              ]
+            : undefined,
+        });
 
-        if (navCameraMode === "overview") {
-          const bounds = new google.maps.LatLngBounds();
-          pathLatLngs.forEach((pt) => bounds.extend(pt));
-          if (validGeo(storeCoords)) bounds.extend({ lat: storeCoords.lat, lng: storeCoords.lng });
-          if (validGeo(customerCoords)) bounds.extend({ lat: customerCoords.lat, lng: customerCoords.lng });
-          map.fitBounds(bounds, { top: 88, bottom: 56, left: 40, right: 56 });
+        if (navCameraModeRef.current === "overview") {
+          const bounds = new (ml as any).LngLatBounds();
+          points.forEach(([lat, lng]) => bounds.extend([lng, lat]));
+          if (validGeo(storeCoords)) bounds.extend([storeCoords.lng, storeCoords.lat]);
+          if (validGeo(customerCoords)) bounds.extend([customerCoords.lng, customerCoords.lat]);
+          map.fitBounds(bounds, {
+            padding: { top: 88, bottom: 56, left: 40, right: 56 },
+            pitch: 0,
+            bearing: 0,
+            maxZoom: 16.5,
+            duration: 650,
+          });
         } else if (realCaptain) {
           const nearM = getDistanceKm(realCaptain.lat, realCaptain.lng, dest.lat, dest.lng) * 1000;
-          map.panTo({ lat: realCaptain.lat, lng: realCaptain.lng });
-          map.setZoom(nearM <= 150 ? 18 : 17);
+          map.easeTo({
+            center: [realCaptain.lng, realCaptain.lat],
+            zoom: nearM <= 150 ? 18 : 17.2,
+            pitch: 44,
+            bearing: captainBearingRef.current,
+            duration: 600,
+          });
         } else {
-          const bounds = new google.maps.LatLngBounds();
-          pathLatLngs.forEach((pt) => bounds.extend(pt));
-          map.fitBounds(bounds, { top: 88, bottom: 56, left: 40, right: 56 });
+          const bounds = new (ml as any).LngLatBounds();
+          points.forEach(([lat, lng]) => bounds.extend([lng, lat]));
+          map.fitBounds(bounds, { padding: { top: 88, bottom: 56, left: 40, right: 56 }, maxZoom: 16.5 });
         }
       }
-    } catch (err) {
-      console.warn("Error updating Google Map layers:", err);
+    } catch (e) {
+      console.warn("Error updating MapLibre layers:", e);
     }
   };
 
-  // Real-Time Captain Heading, Smooth Camera Follow, and Automatic >45m Off-Route Rerouting
+  // Real-Time Captain Heading, Smooth 3D Camera Follow, and Automatic >45m Off-Route Rerouting
   useEffect(() => {
     const validCap = validGeo(captainCoords);
     if (!validCap) return;
 
     if (prevCaptainPosRef.current) {
-      const b = calculateBearing(
+      const moved = getDistanceKm(
         prevCaptainPosRef.current.lat,
         prevCaptainPosRef.current.lng,
         validCap.lat,
         validCap.lng
       );
-      if (b !== 0) {
-        captainBearingRef.current = b;
+      if (moved >= 0.004) {
+        const b = calculateBearing(
+          prevCaptainPosRef.current.lat,
+          prevCaptainPosRef.current.lng,
+          validCap.lat,
+          validCap.lng
+        );
+        if (b !== 0) {
+          captainBearingRef.current = b;
+        }
+        prevCaptainPosRef.current = validCap;
       }
+    } else {
+      prevCaptainPosRef.current = validCap;
     }
-    prevCaptainPosRef.current = validCap;
 
     const directDistM = validGeo(activeDestCoords)
       ? getDistanceKm(validCap.lat, validCap.lng, activeDestCoords.lat, activeDestCoords.lng) * 1000
@@ -1615,35 +1487,18 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       setRouteDistKm(Number((directDistM / 1000).toFixed(1)));
     }
 
-    if (mapEngineRef.current === "google" && googleMapInstanceRef.current) {
-      const google = (window as any).google;
-      if (googleCaptainMarkerRef.current && google?.maps) {
-        googleCaptainMarkerRef.current.setPosition({ lat: validCap.lat, lng: validCap.lng });
-        googleCaptainMarkerRef.current.setIcon({
-          url: `data:image/svg+xml;utf-8,${encodeURIComponent(`
-            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
-              <circle cx="24" cy="24" r="21" fill="#2563EB" fill-opacity="0.18" />
-              <circle cx="24" cy="24" r="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" />
-              <g transform="rotate(${captainBearingRef.current} 24 24)">
-                <polygon points="24,13 31,31 24,27 17,31" fill="#2563EB" />
-              </g>
-            </svg>
-          `)}`,
-          scaledSize: new google.maps.Size(48, 48),
-          anchor: new google.maps.Point(24, 24),
-        });
-      }
-      if (navCameraMode === "follow") {
-        googleMapInstanceRef.current.panTo({ lat: validCap.lat, lng: validCap.lng });
-        if (directDistM !== null && directDistM <= 150) {
-          googleMapInstanceRef.current.setZoom(18);
-        }
-      }
-    } else if (leafletCaptainMarkerRef.current) {
-      leafletCaptainMarkerRef.current.setLatLng([validCap.lat, validCap.lng]);
-      if (navCameraMode === "follow" && mapInstanceRef.current) {
-        mapInstanceRef.current.panTo([validCap.lat, validCap.lng]);
-      }
+    if (captainMarkerRef.current) {
+      captainMarkerRef.current.setLngLat([validCap.lng, validCap.lat]);
+      captainMarkerRef.current.setRotation(captainBearingRef.current);
+    }
+    if (navCameraMode === "follow" && mapCtrlRef.current) {
+      mapCtrlRef.current.map.easeTo({
+        center: [validCap.lng, validCap.lat],
+        zoom: directDistM !== null && directDistM <= 150 ? 18 : 17.2,
+        pitch: 44,
+        bearing: captainBearingRef.current,
+        duration: 500,
+      });
     }
 
     // Automatic Off-Route Detection (>45m off route polyline -> auto reroute throttled to 6s)
@@ -1655,162 +1510,19 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       const devMeters = distancePointToPolylineMeters(validCap, activeRouteCoordsRef.current);
       if (devMeters > 45) {
         lastRerouteAtRef.current = Date.now();
-        if (mapEngineRef.current === "google" && googleMapInstanceRef.current) {
-          const google = (window as any).google;
-          if (google?.maps) void updateGoogleMapLayers(google, googleMapInstanceRef.current, stage, currentLeg);
-        } else if (mapInstanceRef.current) {
-          void (async () => {
-            const L = (await import("leaflet")).default;
-            await updateMapLayers(L, mapInstanceRef.current, stage, currentLeg);
-          })();
-        }
+        void updateMapLayers(stage, currentLeg);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captainCoords.lat, captainCoords.lng, navCameraMode, stage, currentLeg]);
 
-  // Update map layers with Real Street Route & Dual-Layer Polyline (Rapido / Google Maps Style)
-  const updateMapLayers = async (
-    L: any,
-    map: any,
-    currentStage: TripStage,
-    leg: "pickup_to_store" | "store_to_customer"
-  ) => {
-    if (!map || !L) return;
-    try {
-      // Clear previous overlay layers
-      map.eachLayer((layer: any) => {
-        if (layer.options && !layer.options.subdomains) {
-          map.removeLayer(layer);
-        }
-      });
-
-      const dest =
-        leg === "pickup_to_store"
-          ? currentStage === "in_trip" || currentStage === "arrived_store"
-            ? storeCoords
-            : customerCoords
-          : currentStage === "ready_pickup_store" || (currentStage === "arrived_pickup" && isStorePickupForDelivery)
-            ? storeCoords
-            : customerCoords;
-
-      const isStoreDrop = leg === "pickup_to_store" && currentStage === "in_trip";
-      const realCaptain = validGeo(captainCoords);
-      const startPoint = realCaptain || dest;
-
-      // 1. Directional Captain GPS Navigation Arrow Puck
-      const captainIcon = L.divIcon({
-        className: "custom-rapido-captain-marker",
-        html: `
-          <div style="position: relative; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px;">
-            <div style="position: absolute; width: 44px; height: 44px; border-radius: 9999px; background-color: rgba(37, 99, 235, 0.18);"></div>
-            <div class="captain-heading-pip" style="position: relative; display: flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 9999px; background-color: #FFFFFF; border: 1.5px solid #E2E8F0; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25); transform: rotate(${captainBearingRef.current}deg); transition: transform 0.25s ease;">
-              <svg width="16" height="16" viewBox="0 0 24 24"><polygon points="12,3 20,20 12,16 4,20" fill="#2563EB"/></svg>
-            </div>
-          </div>
-        `,
-        iconSize: [48, 48],
-        iconAnchor: [24, 24],
-      });
-      leafletCaptainMarkerRef.current = L.marker([startPoint.lat, startPoint.lng], { icon: captainIcon, zIndexOffset: 1000 }).addTo(map);
-
-      // 2. Customer Real Pin
-      if (validGeo(customerCoords)) {
-        const custIcon = L.divIcon({
-          className: "custom-pickup-icon",
-          html: `<div style="width:28px;height:28px;border-radius:9999px;background:#E11D48;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;"><div style="width:8px;height:8px;border-radius:9999px;background:#fff;"></div></div>`,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
-        });
-        leafletDestMarkerRef.current = L.marker([customerCoords.lat, customerCoords.lng], { icon: custIcon }).addTo(map);
-      }
-
-      // 3. Partner Store Real Pin
-      if (validGeo(storeCoords)) {
-        const storeIcon = L.divIcon({
-          className: "custom-store-pin",
-          html: `<div style="width:28px;height:28px;border-radius:9999px;background:#0c831f;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;"><div style="width:8px;height:8px;border-radius:9999px;background:#fff;"></div></div>`,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
-        });
-        L.marker([storeCoords.lat, storeCoords.lng], { icon: storeIcon }).addTo(map);
-      }
-
-      // 4. Real Street-Following Route Polyline
-      if (validGeo(dest) && (Math.abs(startPoint.lat - dest.lat) > 0.0001 || Math.abs(startPoint.lng - dest.lng) > 0.0001)) {
-        const routeData = await fetchStreetRoute(startPoint, dest, activeDestTitle);
-        const points =
-          routeData.coordinates.length >= 2
-            ? routeData.coordinates
-            : [
-                [startPoint.lat, startPoint.lng] as [number, number],
-                [dest.lat, dest.lng] as [number, number],
-              ];
-        activeRouteCoordsRef.current = points;
-        setRouteDistKm(Number(routeData.totalDistanceKm.toFixed(1)));
-        setRouteEtaMins(routeData.totalDurationMins);
-        setTrafficDelayMins(routeData.trafficDelayMinutes || 0);
-        if (routeData.totalDistanceMeters > 0) setDistanceMeters(routeData.totalDistanceMeters);
-
-        if (routeData.steps && routeData.steps.length > 0) {
-          const s0 = routeData.steps[0]!;
-          setNextTurnManeuver(s0.maneuver);
-          setNextTurnDistanceM(s0.distanceMeters);
-          setNextStepText(routeData.steps[1]?.instructionEn || routeData.steps[1]?.instructionHi || "");
-          setNextTurnInstruction(s0.instructionEn || s0.instructionHi);
-        }
-
-        leafletRouteCasingRef.current = L.polyline(points, {
-          color: "#064E3B",
-          weight: 9,
-          opacity: 0.9,
-          lineCap: "round",
-          lineJoin: "round",
-        }).addTo(map);
-
-        leafletRoutePolylineRef.current = L.polyline(points, {
-          color: isStoreDrop ? "#2563EB" : "#10B981",
-          weight: 5.5,
-          opacity: 1,
-          lineCap: "round",
-          lineJoin: "round",
-        }).addTo(map);
-
-        if (navCameraMode === "overview") {
-          const allPts = [...points];
-          if (validGeo(storeCoords)) allPts.push([storeCoords.lat, storeCoords.lng]);
-          if (validGeo(customerCoords)) allPts.push([customerCoords.lat, customerCoords.lng]);
-          map.fitBounds(allPts, { padding: [55, 55], maxZoom: 17 });
-        } else if (realCaptain) {
-          map.setView([realCaptain.lat, realCaptain.lng], 17, { animate: true });
-        } else {
-          map.fitBounds(points, { padding: [50, 50], maxZoom: 17 });
-        }
-      }
-      setTimeout(() => {
-        if (map) map.invalidateSize();
-      }, 100);
-    } catch (e) {
-      console.warn("Error updating map layers:", e);
-    }
-  };
-
-  // Trigger layer & route update on stage, leg, camera mode, or hydrated real 3-party coordinates change
+  // Trigger layer & route update on map ready, stage, leg, camera mode, or live coordinate changes
   useEffect(() => {
-    if (mapEngineRef.current === "google" && googleMapInstanceRef.current) {
-      const google = (window as any).google;
-      if (google?.maps) {
-        void updateGoogleMapLayers(google, googleMapInstanceRef.current, stage, currentLeg);
-      }
-      return;
-    }
-    if (mapInstanceRef.current) {
-      void (async () => {
-        const leafletModule = await import("leaflet");
-        const L = leafletModule.default || leafletModule;
-        await updateMapLayers(L, mapInstanceRef.current, stage, currentLeg);
-      })();
-    }
+    if (!hudMapReady) return;
+    void updateMapLayers(stage, currentLeg);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    hudMapReady,
     stage,
     currentLeg,
     navCameraMode,
@@ -1820,22 +1532,19 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     livePartnerCoords?.lng,
   ]);
 
-  // Recenter GPS on Captain Location & Resume Follow-Me Lock
+  // Recenter GPS on Captain Location & Resume 3D Follow-Me Lock
   const handleRecenter = () => {
     triggerHaptic(40);
     setNavCameraMode("follow");
     const target = validGeo(captainCoords) || validGeo(activeDestCoords);
-    if (!target) return;
-    if (mapEngineRef.current === "google" && googleMapInstanceRef.current) {
-      googleMapInstanceRef.current.panTo({ lat: target.lat, lng: target.lng });
-      googleMapInstanceRef.current.setZoom(17);
-      return;
-    }
-    if (mapInstanceRef.current) {
-      mapInstanceRef.current.setView([target.lat, target.lng], 17, {
-        animate: true,
-      });
-    }
+    if (!target || !mapCtrlRef.current) return;
+    mapCtrlRef.current.map.flyTo({
+      center: [target.lng, target.lat],
+      zoom: 17.2,
+      pitch: 44,
+      bearing: captainBearingRef.current,
+      duration: 750,
+    });
   };
 
   // Launch Rapido-Style In-App Turn-by-Turn Voice Navigation (100% In-App, Zero External App Redirects)
@@ -1923,36 +1632,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     return () => window.removeEventListener("qp:native-nav-arrived", onNativeArrived);
   }, []);
 
-  // In-App / Native Blinkit-Style GPS Navigation Mode
+  // In-App Blinkit-Style 3D Turn-by-Turn GPS Navigation Mode (Option 1: MapLibre 3D + Voice TTS)
   const handleStartInAppNavigation = () => {
     stopOrderAlertSound();
     unlockAudioContext();
     triggerHaptic();
     setIsInAppNavActive(true);
-
-    const bridge = typeof window !== "undefined" ? (window as any).QuickPressRiderBridge : null;
-    if (bridge && typeof bridge.openNativeBlinkitNavigation === "function" && activeDestCoords?.lat && activeDestCoords?.lng) {
-      const origin = captainCoords || activeDestCoords;
-      const phase =
-        currentLeg === "pickup_to_store"
-          ? stage === "in_trip"
-            ? t("To Partner Store")
-            : t("To Customer Pickup")
-          : t("To Customer Delivery");
-      bridge.openNativeBlinkitNavigation(
-        origin.lat,
-        origin.lng,
-        activeDestCoords.lat,
-        activeDestCoords.lng,
-        activeDestTitle || "Destination",
-        activeDestAddress || "",
-        order.customerPhone || "",
-        order.orderCode || order.orderId || "",
-        phase
-      );
-      return;
-    }
-
     setShowVoiceNavModal(true);
     const text = `नेविगेशन शुरू हुआ। ${activeDestTitle} की तरफ चलें।`;
     speakText(text);
