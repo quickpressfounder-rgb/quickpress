@@ -800,11 +800,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           setLivePartnerCoords({ lat: plat, lng: plng });
         }
         const s = String((liveOrder as any)?.canonicalStatus || liveOrder?.status || "").toLowerCase();
-        const isPickupHandedOff =
-          currentLeg === "pickup_to_store" &&
-          order.rideType !== "delivery" &&
-          order.rideType !== "handover_delivery" &&
-          isPickupLegSupersededStatus(s);
+          const isPickupHandedOff =
+            currentLeg === "pickup_to_store" &&
+            order.rideType !== "delivery" &&
+            order.rideType !== "handover_delivery" &&
+            isPickupLegSupersededStatus(s, Boolean((liveOrder as any)?.partnerHandoverConfirmed));
         if (["delivered", "completed", "cancelled", "failed"].includes(s) || isPickupHandedOff) {
           try {
             localStorage.removeItem("qp_active_rider_order");
@@ -1649,7 +1649,18 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     setShowVoiceNavModal(false);
     if (isDeliveryRide) {
       if (stage === "en_route_pickup") {
-        handleMarkArrivedAtStore();
+        // Ride-2 Delivery Captain arriving at Store -> show 4-digit Dispatch Code for Partner verification
+        setStage("ready_pickup_store");
+        if (order.orderId && !order.orderId.startsWith("TEST-")) {
+          void fetchDispatchOtp(order.orderId)
+            .then((res) => {
+              if (res?.dispatchOtp) setCaptainDispatchOtp(res.dispatchOtp);
+            })
+            .catch(() => {});
+        }
+        toast.info(t("Arrived at Store! Show your 4-Digit Dispatch Code to Partner."));
+      } else if (stage === "ready_pickup_store") {
+        toast.info(t("Show 4-Digit Dispatch Code to Store Partner to begin Customer Delivery."));
       } else {
         handleReachedAtCustomer();
       }
@@ -1660,7 +1671,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         handleCompleteTrip();
       }
     }
-  }, [isDeliveryRide, stage]);
+  }, [isDeliveryRide, stage, order.orderId]);
 
   const handleNavigationArrivedRef = useRef(handleNavigationArrived);
   handleNavigationArrivedRef.current = handleNavigationArrived;
@@ -1692,9 +1703,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     } else {
       if (isDeliveryRide) {
         if (stage === "en_route_pickup") {
-          handleMarkArrivedAtStore();
+          setStage("ready_pickup_store");
+          toast.info(t("Arrived at Store! Show Dispatch Code to Partner."));
+        } else if (stage === "ready_pickup_store") {
+          toast.info(t("Waiting for Store Partner to enter your Dispatch Code."));
         } else {
-          handleMarkArrivedAtCustomer();
+          handleReachedAtCustomer();
         }
       } else {
         handleMarkArrived();
@@ -2035,6 +2049,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               garmentVerified: isGarmentVerified,
               verifiedPieces: doorstepPieces,
               notes: doorstepNotes,
+              requirePaymentConfirmed: true,
+              cashCollected: isCashCollected || paymentMethodUsed === "cash",
             });
           } catch (e: any) {
             const msg = (e?.message || "").toLowerCase();
@@ -2805,10 +2821,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                             toast.success(t("Customer already paid via Razorpay UPI."));
                             handleReachedAtCustomer();
                           } else {
-                            setIsPaymentConfirmed(true);
-                            setPaymentMethodUsed("cash");
-                            unlockAudioContext();
-                            playSuccessChime();
+                            toast.error(
+                              err?.message ||
+                                t("Could not record cash collection. Check internet and try again.")
+                            );
                           }
                         } finally {
                           isActionLockedRef.current = false;
@@ -4267,11 +4283,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                         playSuccessChime();
                         toast.success(t("Customer already paid via Razorpay UPI."));
                       } else {
-                        setIsCashCollected(true);
-                        setPaymentMethodUsed("cash");
-                        setIsPaymentConfirmed(true);
-                        setIsPaymentSuccessStep(true);
-                        playSuccessChime();
+                        toast.error(
+                          err?.message ||
+                            t("Could not record cash collection. Check internet and try again.")
+                        );
                       }
                     }
                   }}

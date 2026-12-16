@@ -2550,6 +2550,8 @@ class Smart2RideEngine:
         rider_lng: Optional[float] = None,
         garment_verified: bool = True,
         verified_pieces: Optional[int] = None,
+        require_payment_confirmed: bool = False,
+        cash_collected: bool = False,
     ) -> Dict[str, Any]:
         """Phase 3 OTP: Customer provides final Delivery OTP to Rider at doorstep."""
         clean_otp = str(otp or "").strip()
@@ -2588,6 +2590,20 @@ class Smart2RideEngine:
             if current_status in (lifecycle.READY_FOR_DELIVERY, lifecycle.READY, "dispatch_otp_pending"):
                 raise PermissionError("Cannot complete delivery: Order has not been handed over from partner store with Dispatch OTP.")
             raise ValueError(f"Cannot complete delivery while order is in stage '{current_status}'.")
+
+        # Payment-First Gate: Online orders or explicit payment-gated calls must settle payment before Delivery OTP
+        pay_block = order.get("payment") or {}
+        pay_mode = str(order.get("paymentMode") or pay_block.get("mode") or "cod").lower().strip()
+        is_paid_already = bool(
+            pay_block.get("paid")
+            or str(order.get("paymentStatus") or "").lower() == "paid"
+            or order.get("cashCollectedByRider")
+            or cash_collected
+            or pay_mode == "wallet"
+        )
+        is_online_mode = pay_mode in ("online", "upi", "razorpay", "razorpay_qr", "razorpay_upi")
+        if (require_payment_confirmed or is_online_mode) and not is_paid_already:
+            raise ValueError("Payment pending! Collect Razorpay UPI or Cash before verifying Delivery OTP.")
 
         # Geofence Verification Guard at Doorstep Delivery (<250m)
         r_lat, r_lng = rider_lat, rider_lng

@@ -288,13 +288,23 @@ export async function startDelivery(orderId: string, otp?: string) {
 export async function confirmDelivery(
   orderId: string,
   otp: string,
-  options?: { garmentVerified?: boolean; verifiedPieces?: number; notes?: string }
+  options?: {
+    garmentVerified?: boolean;
+    verifiedPieces?: number;
+    notes?: string;
+    requirePaymentConfirmed?: boolean;
+    cashCollected?: boolean;
+  }
 ) {
   const payload = {
     otp,
     garmentVerified: options?.garmentVerified ?? true,
     verifiedPieces: options?.verifiedPieces,
     notes: options?.notes,
+    ...(options?.requirePaymentConfirmed !== undefined
+      ? { requirePaymentConfirmed: options.requirePaymentConfirmed }
+      : {}),
+    ...(options?.cashCollected !== undefined ? { cashCollected: options.cashCollected } : {}),
   };
   try {
     const order = await apiPostJson<RiderOrder>(`/api/rider/orders/${orderId}/deliver`, payload);
@@ -681,8 +691,17 @@ const PICKUP_SUPERSEDED_STATUSES = new Set([
 ]);
 
 /** True once an order has moved past store handover into processing/delivery/reassignment or terminal states. */
-export function isPickupLegSupersededStatus(status?: string | null): boolean {
+export function isPickupLegSupersededStatus(
+  status?: string | null,
+  partnerHandoverConfirmed?: boolean
+): boolean {
   const s = String(status || "").trim().toLowerCase();
+  if (
+    partnerHandoverConfirmed &&
+    (s === "at_partner" || s === "at-partner" || s === "at_store" || s === "store_drop_confirmed" || s === "store_received")
+  ) {
+    return true;
+  }
   return PICKUP_SUPERSEDED_STATUSES.has(s);
 }
 

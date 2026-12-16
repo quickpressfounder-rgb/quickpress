@@ -4388,6 +4388,8 @@ async def deliver_order(
     r_lng = payload.get("longitude") or payload.get("lng")
     garment_verified = payload.get("garmentVerified", True)
     verified_pieces = payload.get("verifiedPieces")
+    require_payment_confirmed = bool(payload.get("requirePaymentConfirmed", False))
+    cash_collected = bool(payload.get("cashCollected", False))
     from app.services.smart_2ride_engine import smart_2ride_engine
     try:
         return await smart_2ride_engine.verify_delivery_otp(
@@ -4398,6 +4400,8 @@ async def deliver_order(
             rider_lng=r_lng,
             garment_verified=garment_verified,
             verified_pieces=verified_pieces,
+            require_payment_confirmed=require_payment_confirmed,
+            cash_collected=cash_collected,
         )
     except (PermissionError, ValueError) as err:
         logger.warning(f"smart_2ride_engine.verify_delivery_otp failed for {order_id} otp={otp}: {err}")

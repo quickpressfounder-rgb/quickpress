@@ -433,7 +433,11 @@ export function OrderTimeline({
                 {step.key === "dispatch" && (
                   <div className="mt-1.5 inline-flex items-center gap-1 bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300 px-2 py-0.5 rounded-md border border-amber-200 dark:border-amber-800 text-[10px] font-mono font-bold">
                     <span>{t("Dispatch OTP:", "Dispatch OTP:")}</span>
-                    <span className="font-black">{dispatchOtp || t("Required at handoff", "Required at handoff")}</span>
+                    <span className="font-black">
+                      {(order as any)?.dispatchOtpVerified
+                        ? `${dispatchOtp || ""} ✓`
+                        : t("Ask Delivery Captain", "Ask Delivery Captain")}
+                    </span>
                   </div>
                 )}
 

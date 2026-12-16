@@ -95,3 +95,38 @@ async def test_handover_gate_holds_payout_until_partner_confirms(monkeypatch):
     await partner_repo.start_processing("prt-hg-1", "ord-hg-1")
     assert len(wallet_credits) == 1
 
+
+@pytest.mark.asyncio
+async def test_payment_first_gate_blocks_unpaid_delivery_otp(monkeypatch):
+    """When require_payment_confirmed=True on an unpaid COD order, verify_delivery_otp rejects until payment settles."""
+    from app.services.smart_2ride_engine import smart_2ride_engine
+
+    unpaid_order = {
+        "_id": "ord-pf-1",
+        "id": "ord-pf-1",
+        "code": "QP-PF01",
+        "status": "out_for_delivery",
+        "dispatchOtpVerified": True,
+        "assignedRiderId": "rdr-pf-1",
+        "paymentMode": "cod",
+        "paymentStatus": "pending",
+        "payment": {"mode": "cod", "paid": False},
+        "otp": {"delivery": {"code": "6543", "verified": False, "attempts": 0, "maxAttempts": 5}},
+        "totals": {"grandTotal": 299.0},
+    }
+
+    async def fake_find_order(oid):
+        return unpaid_order
+
+    async def fake_find_one(col, query):
+        return None
+
+    monkeypatch.setattr("app.services.order_lifecycle.find_order", fake_find_order)
+    monkeypatch.setattr(database, "find_one", fake_find_one)
+
+    with pytest.raises(ValueError, match="Payment pending"):
+        await smart_2ride_engine.verify_delivery_otp(
+            "ord-pf-1", "6543", "rdr-pf-1", require_payment_confirmed=True
+        )
+
+
