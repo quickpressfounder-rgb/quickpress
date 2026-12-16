@@ -125,7 +125,7 @@ export function AboutPage({
   const travelingMarkerTop = useTransform(smoothJourneyProgress, [0, 1], ["4%", "92%"]);
 
   return (
-    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
+    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
       {/* Subtle inline back navigation since top page header is removed */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
         <button
@@ -542,11 +542,10 @@ export function AboutPage({
                   <motion.div
                     id={`about-roadmap-${node.step}`}
                     key={node.step}
-                    initial={{ opacity: 0, y: 24 }}
+                    initial={{ opacity: 0, y: 20 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.25 }}
-                    onViewportEnter={() => setActiveJourneyIdx(index)}
-                    transition={{ duration: 0.5, delay: index * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                     className="relative flex items-center lg:grid lg:grid-cols-12 lg:gap-8 pl-16 lg:pl-0"
                   >
                     <div

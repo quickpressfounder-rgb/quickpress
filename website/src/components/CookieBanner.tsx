@@ -50,7 +50,7 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
 
   return (
     <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:max-w-xl z-50 animate-slide-up">
-      <div className="bg-white text-gray-900 p-5 sm:p-6 rounded-3xl border-2 border-emerald-100 shadow-2xl backdrop-blur-xl">
+      <div className="bg-white text-gray-900 p-5 sm:p-6 rounded-3xl border border-[#DDE5ED] shadow-xl">
         <div className="flex items-start justify-between gap-3 mb-2">
           <div className="flex items-center gap-2.5">
             <IconCookie className="w-5 h-5 text-emerald-600" />

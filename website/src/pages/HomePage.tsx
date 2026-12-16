@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence, useScroll, useSpring, useTransform } from "framer-motion";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ChevronDown,
@@ -25,8 +23,6 @@ import { APK_CUSTOMER_DOWNLOAD_URL } from "@/utils/mobileAppRedirect";
 import customerLogo from "@/assets/quickpress-customer-logo.jpg";
 import partnerLogo from "@/assets/quickpress-partner-blue.png";
 import captainLogo from "@/assets/quickpress-captain-logo.jpg";
-
-gsap.registerPlugin(ScrollTrigger);
 
 const CAPABILITY_ITEMS = [
   "15-MIN EXPRESS PICKUP",
@@ -193,25 +189,6 @@ export function HomePage({
     maxExtKm: 8,
     eliteCap: 50,
   });
-
-  useEffect(() => {
-    const ctx = gsap.context(() => {
-      gsap.utils.toArray<HTMLElement>(".pronto-reveal").forEach((el) => {
-        gsap.from(el, {
-          y: 26,
-          opacity: 0,
-          duration: 0.6,
-          ease: "power3.out",
-          scrollTrigger: {
-            trigger: el,
-            start: "top 86%",
-            once: true,
-          },
-        });
-      });
-    }, pageContainerRef);
-    return () => ctx.revert();
-  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -506,7 +483,7 @@ export function HomePage({
       ═══════════════════════════════════════════════════════════════════════ */}
       <section
         id="app-showcase"
-        className="py-20 sm:py-28 bg-gradient-to-b from-[#F4FBF7] via-white to-[#F9FAFC] border-b border-[#DDE5ED] overflow-hidden"
+        className="py-20 sm:py-28 bg-gradient-to-b from-[#F4FBF7] via-white to-[#F9FAFC] border-b border-[#DDE5ED] overflow-x-clip"
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="max-w-3xl mx-auto mb-12 sm:mb-14 pronto-reveal">
@@ -535,7 +512,7 @@ export function HomePage({
       <section
         id="how-it-works"
         ref={roadmapRef}
-        className="py-20 sm:py-28 bg-white border-b border-[#DDE5ED] relative overflow-hidden"
+        className="py-20 sm:py-28 bg-white border-b border-[#DDE5ED] relative overflow-x-clip"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-14 sm:mb-16 pronto-reveal">
@@ -621,6 +598,8 @@ export function HomePage({
                       <img
                         src={node.character}
                         alt={node.characterAlt}
+                        loading="lazy"
+                        decoding="async"
                         className="w-44 h-44 object-contain mix-blend-multiply select-none"
                       />
                     </div>
@@ -671,20 +650,21 @@ export function HomePage({
                     <img
                       src={node.character}
                       alt={node.characterAlt}
+                      loading="lazy"
+                      decoding="async"
                       className="w-64 h-64 object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500 select-none pointer-events-none"
                     />
                   </motion.div>
                 );
 
                 return (
-                  <motion.div
+                    <motion.div
                     id={`roadmap-step-${node.step}`}
                     key={node.step}
-                    initial={{ opacity: 0, y: 24 }}
+                    initial={{ opacity: 0, y: 20 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.25 }}
-                    onViewportEnter={() => setActiveStageIdx(index)}
-                    transition={{ duration: 0.5, delay: index * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                     className="relative flex items-center lg:grid lg:grid-cols-12 lg:gap-8 pl-16 lg:pl-0"
                   >
                     {/* Mobile Pin */}
@@ -732,7 +712,7 @@ export function HomePage({
       {/* ═══════════════════════════════════════════════════════════════════════
           6. PRONTO DUAL-ROW COUNTER-SCROLLING TESTIMONIAL MARQUEE
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-20 bg-white overflow-hidden">
+      <section className="py-20 bg-white overflow-x-clip">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-12 text-center">
           <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
             OUR TESTIMONIALS
@@ -877,7 +857,7 @@ export function HomePage({
       {/* ═══════════════════════════════════════════════════════════════════════
           8. UPGRADED PRONTO MINT CTA CARD + 3-PHONE FANNED ANIMATED STACK
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-white overflow-hidden">
+      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-white overflow-x-clip">
         <div
           className="max-w-6xl mx-auto rounded-[32px] p-8 sm:p-12 lg:p-16 border border-[#BFE3CE]"
           style={{ background: "linear-gradient(135deg, #E8F5EE 0%, #C5E5D2 100%)" }}

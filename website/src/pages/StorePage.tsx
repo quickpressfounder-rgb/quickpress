@@ -1,5 +1,13 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { ArrowLeft, ArrowRight, Phone, MessageCircle, Copy, CheckCircle2, Star } from "lucide-react";
 import { ModalType } from "@/types";
+import { apiUrl } from "@/utils/api";
+import {
+  SupportChannels,
+  fetchSupportChannels,
+  dialSupportHelpline,
+  openSupportWhatsApp,
+} from "@/utils/supportContact";
 
 interface StorePageProps {
   partnerId: string;
@@ -8,7 +16,16 @@ interface StorePageProps {
   onNavigateHome: () => void;
 }
 
-const STORE_SERVICES = [
+interface StoreServiceView {
+  id: string;
+  title: string;
+  price: string;
+  turnaround: string;
+  tagline: string;
+  details: string[];
+}
+
+const DEFAULT_STORE_SERVICES: StoreServiceView[] = [
   {
     id: "wash-fold",
     title: "Wash & Crisp Fold",
@@ -16,12 +33,11 @@ const STORE_SERVICES = [
     turnaround: "24 Hours",
     tagline: "Everyday clothes, gym wear, bedsheets & towels",
     details: [
-      "Vetted & verified local laundromat processing",
-      "Fabric-safe detergents & color separation",
-      "Clean tumble dry & neat folding",
-      "Separate bag tagging & sealed hygienic packaging",
+      "Vetted local laundromat processing",
+      "Color separation & fabric-safe care",
+      "Clean drying & neat folding",
+      "Separate bag tagging & sealed packaging",
     ],
-    badge: "Most Popular",
   },
   {
     id: "steam-press",
@@ -30,54 +46,37 @@ const STORE_SERVICES = [
     turnaround: "24 Hours",
     tagline: "Crisp shirts, trousers, suits & ethnic wear",
     details: [
-      "Temperature-controlled crisp steam ironing",
-      "Fabric-safe pressing without shine or scorch",
-      "Cardboard collar support & optional hangers",
-      "Hygienic breathable garment packaging",
+      "Temperature-controlled steam ironing",
+      "Safe finishing without scorch",
+      "Collar support & optional hangers",
+      "Clean garment wrap packaging",
     ],
-    badge: "Express Pickup",
   },
   {
     id: "dry-clean",
     title: "Specialty Dry Clean",
     price: "₹149 / piece",
     turnaround: "48 Hours",
-    tagline: "Silk sarees, blazers, sherwanis & designer wear",
+    tagline: "Silk sarees, blazers, sherwanis & delicate wear",
     details: [
-      "Handled by vetted specialty dry-clean partners",
-      "Individual stain & collar pre-treatment",
-      "Fabric-safe color care & inspection",
-      "Steam finish & protective cover packaging",
+      "Handled by specialty partner workshops",
+      "Stain & collar pre-treatment",
+      "Color & fabric tag inspection",
+      "Protective cover packaging",
     ],
-    badge: "Specialist Care",
   },
   {
     id: "shoe-care",
     title: "Sneaker & Shoe Care",
     price: "₹199 / pair",
-    turnaround: "48-72 Hours",
+    turnaround: "48–72 Hours",
     tagline: "Canvas, leather, suede & sports sneakers",
     details: [
-      "Multi-step manual foam scrub cleaning",
-      "Sole edge detailing & lace wash",
-      "Odor-refresh treatment & lining wipe",
-      "Hygienic protective return packaging",
+      "Gentle manual foam scrub cleaning",
+      "Sole edge & lace detailing",
+      "Interior deodorizing & wipe",
+      "Protective return packaging",
     ],
-    badge: "Handcrafted",
-  },
-  {
-    id: "heavy-linen",
-    title: "Blankets, Quilts & Curtains",
-    price: "₹249 / piece",
-    turnaround: "48 Hours",
-    tagline: "Heavy comforters, duvets, woolens & drapes",
-    details: [
-      "Full-cycle commercial partner wash & rinse",
-      "Separate order batch tagging (zero mix-up)",
-      "Gentle fluff-restoration dry cycle",
-      "Clean sealed protective storage packaging",
-    ],
-    badge: "Seasonal Care",
   },
 ];
 
@@ -88,145 +87,223 @@ export function StorePage({
   onNavigateHome,
 }: StorePageProps) {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [isLoadingStore, setIsLoadingStore] = useState(true);
+  const [storeInfo, setStoreInfo] = useState<{
+    name: string;
+    city: string;
+    address: string;
+    rating: number;
+    reviewCount: number;
+    isOpen: boolean;
+    pickupEta: string;
+  }>({
+    name: "QuickPress Verified Partner Store",
+    city: "Kasganj, Uttar Pradesh",
+    address: "Local Partner Fulfillment Hub",
+    rating: 4.9,
+    reviewCount: 0,
+    isOpen: true,
+    pickupEta: "15 Mins",
+  });
+  const [services, setServices] = useState<StoreServiceView[]>(DEFAULT_STORE_SERVICES);
+  const [supportChannels, setSupportChannels] = useState<SupportChannels | null>(null);
+  const [isDialing, setIsDialing] = useState(false);
+
   const canonicalStoreUrl = `https://withquickpress.com/store/${encodeURIComponent(partnerId)}`;
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=${encodeURIComponent(canonicalStoreUrl)}`;
+  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(canonicalStoreUrl)}`;
+
+  useEffect(() => {
+    let active = true;
+    fetchSupportChannels().then((channels) => {
+      if (active && channels) setSupportChannels(channels);
+    });
+
+    const loadPartner = async () => {
+      setIsLoadingStore(true);
+      try {
+        const [detailRes, servicesRes] = await Promise.all([
+          fetch(apiUrl(`/api/partners/${encodeURIComponent(partnerId)}`)),
+          fetch(apiUrl(`/api/partners/${encodeURIComponent(partnerId)}/services`)),
+        ]);
+
+        if (active && detailRes.ok) {
+          const d = await detailRes.json();
+          setStoreInfo({
+            name: d.name || d.shopName || "QuickPress Verified Partner Store",
+            city: d.city || d.area || "Kasganj, Uttar Pradesh",
+            address: d.address || d.landmark || "Local Partner Fulfillment Hub",
+            rating: Number(d.rating || 4.9),
+            reviewCount: Number(d.reviewCount || d.reviewsCount || 0),
+            isOpen: d.isOpen !== false,
+            pickupEta: d.pickupTime || d.pickupMinutes ? `${d.pickupMinutes} Mins` : "15 Mins",
+          });
+        }
+
+        if (active && servicesRes.ok) {
+          const svcList = await servicesRes.json();
+          if (Array.isArray(svcList) && svcList.length > 0) {
+            const mapped: StoreServiceView[] = svcList.map((s: any, idx: number) => ({
+              id: String(s.id || s._id || idx),
+              title: s.name || s.title || "Laundry Service",
+              price: `₹${s.price || s.basePrice || 49} / ${s.unit || "unit"}`,
+              turnaround: s.turnaround || s.deliveryTime || "24 Hours",
+              tagline: s.description || s.category || "Verified partner garment care",
+              details: Array.isArray(s.highlights) && s.highlights.length > 0
+                ? s.highlights.slice(0, 4)
+                : [
+                    "Separate bag tagging per Order ID",
+                    "OTP verified pickup & drop",
+                    "Live Captain tracking on map",
+                    "Digital GST invoice on delivery",
+                  ],
+            }));
+            setServices(mapped);
+          }
+        }
+      } catch {
+        // Keep clean fallback catalog when offline or store preview ID
+      } finally {
+        if (active) setIsLoadingStore(false);
+      }
+    };
+
+    loadPartner();
+    return () => {
+      active = false;
+    };
+  }, [partnerId]);
 
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(canonicalStoreUrl);
       setCopiedLink(true);
       onShowToast("Store link copied to clipboard!");
-      setTimeout(() => setCopiedLink(false), 2500);
+      setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       onShowToast("Could not copy link");
     }
   };
 
-  const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `QuickPress Partner Store Hub (${partnerId})`,
-          text: `Book verified laundry, dry cleaning & steam press directly from QuickPress Partner Hub (${partnerId}):`,
-          url: canonicalStoreUrl,
-        });
-      } catch {
-        handleCopyLink();
-      }
-    } else {
-      handleCopyLink();
+  const handleDialStoreSupport = async () => {
+    setIsDialing(true);
+    try {
+      const updated = await dialSupportHelpline(supportChannels);
+      if (updated) setSupportChannels(updated);
+    } finally {
+      setIsDialing(false);
     }
   };
 
+  const handleShareWhatsApp = async () => {
+    const text = `Book laundry & dry clean from ${storeInfo.name} (${partnerId}) on QuickPress: ${canonicalStoreUrl}`;
+    const updated = await openSupportWhatsApp(text, supportChannels);
+    if (updated) setSupportChannels(updated);
+  };
+
   return (
-    <div className="min-h-screen bg-zinc-50 pt-24 pb-20 font-sans">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Breadcrumb Navigation */}
-        <div className="flex items-center gap-2 text-xs font-semibold text-zinc-500">
+    <div className="min-h-screen bg-white pt-8 sm:pt-12 pb-20 font-sans text-[#0C0C0C] overflow-x-clip">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 text-left">
+        {/* Top Navigation */}
+        <div className="flex items-center justify-between">
           <button
             type="button"
             onClick={onNavigateHome}
-            className="hover:text-zinc-900 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#4B5563] hover:text-[#05AC5F] transition-colors cursor-pointer"
           >
-            Home
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to QuickPress</span>
           </button>
-          <span>/</span>
-          <span>Partner Stores</span>
-          <span>/</span>
-          <span className="text-zinc-900 font-bold uppercase">{partnerId}</span>
+          <span className="text-[11px] font-semibold text-[#666666]">
+            Store ID: {partnerId}
+          </span>
         </div>
 
-        {/* Storefront Hero Banner */}
-        <div className="relative overflow-hidden rounded-3xl bg-white border-2 border-zinc-200 hover:border-black shadow-sm p-6 sm:p-10 transition-all duration-300">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+        {/* Storefront Summary Header */}
+        <div className="rounded-3xl bg-[#F9FAFC] border border-[#DDE5ED] p-6 sm:p-9 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-3">
-              <h1 className="text-2xl sm:text-4xl font-black text-zinc-950 tracking-tight">
-                QuickPress Laundry &amp; Garment Care Hub
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <span
+                  className={`px-3 py-1 rounded-full font-bold ${
+                    storeInfo.isOpen
+                      ? "bg-[#E8F5EE] text-[#048A4C]"
+                      : "bg-zinc-200 text-[#333333]"
+                  }`}
+                >
+                  {storeInfo.isOpen ? "Open for Pickups" : "Currently Closed"}
+                </span>
+                <span className="inline-flex items-center gap-1 font-bold text-[#0C0C0C]">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  {storeInfo.rating.toFixed(1)}
+                  {storeInfo.reviewCount > 0 ? ` (${storeInfo.reviewCount} reviews)` : ""}
+                </span>
+              </div>
+
+              <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
+                {isLoadingStore ? "Loading Store Details..." : storeInfo.name}
               </h1>
 
-              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-zinc-600">
-                <span className="font-mono bg-zinc-100 px-2.5 py-1 rounded-lg text-zinc-900 border border-zinc-200">
-                  Store ID: {partnerId}
-                </span>
-                <span className="inline-flex items-center gap-1 text-black bg-zinc-100 px-2.5 py-1 rounded-lg border border-zinc-200 font-bold">
-                  ★ 5.0 (Verified Storefront)
-                </span>
-                <span className="text-zinc-500">•</span>
-                <span>Doorstep Pickup in 45 Mins</span>
-                <span className="text-zinc-500">•</span>
-                <span>Hyper-Local Route Dispatch</span>
-              </div>
+              <p className="text-sm text-[#4B5563]">
+                {storeInfo.address} • {storeInfo.city}
+              </p>
             </div>
 
-            {/* Top Quick Action */}
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => onOpenModal("booking")}
-                className="px-6 py-3.5 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-sm active:scale-95 transition-all shadow-md cursor-pointer flex items-center gap-2"
-              >
-                <span>Book Pickup Now</span>
-                <span>→</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onOpenModal("booking")}
+              className="px-6 py-3.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
+            >
+              <span>Book Pickup Now</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
 
-          {/* Value Badges Ribbon */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-8 pt-6 border-t border-zinc-100">
-            <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Pickup Speed</p>
-              <p className="text-sm font-black text-zinc-900">Under 45 Minutes</p>
-              <p className="text-[11px] text-zinc-500">Live GPS courier dispatch</p>
-            </div>
-            <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Care Standard</p>
-              <p className="text-sm font-black text-zinc-900">Hygienic Wash &amp; Steam</p>
-              <p className="text-[11px] text-zinc-500">Clean partner processing</p>
-            </div>
-            <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Handover</p>
-              <p className="text-sm font-black text-zinc-900">OTP Verified</p>
-              <p className="text-[11px] text-zinc-500">4-digit pickup &amp; drop PIN</p>
-            </div>
-            <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Guarantee</p>
-              <p className="text-sm font-black text-zinc-900">100% Loss-Free</p>
-              <p className="text-[11px] text-zinc-500">Barcode tag custody seal</p>
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-5 border-t border-[#DDE5ED]">
+            {[
+              { label: "Express Pickup", value: storeInfo.pickupEta },
+              { label: "Standard Return", value: "24 Hours" },
+              { label: "Bag Custody", value: "OTP + Separate Tag" },
+              { label: "Billing", value: "Digital GST Invoice" },
+            ].map((item) => (
+              <div key={item.label} className="rounded-2xl bg-white border border-[#DDE5ED] p-3.5">
+                <div className="text-[11px] font-semibold text-[#666666]">{item.label}</div>
+                <div className="text-sm font-bold text-[#0C0C0C] mt-0.5">{item.value}</div>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* 2-Column Content: Left = Rate Card / Services, Right = QR Standee & Smart App Deep Link */}
+        {/* Services + QR Standee Split */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-          {/* Left Column: Services & Rate Card (2 Cols) */}
-          <div className="lg:col-span-2 space-y-5">
-            <div className="pb-2 border-b border-zinc-200">
-              <h2 className="text-lg font-black text-zinc-950">Store Services &amp; Rate Card</h2>
-              <p className="text-xs text-zinc-500 font-medium">All prices include doorstep pickup, processing, and return delivery</p>
+          <div className="lg:col-span-2 space-y-4">
+            <div className="pb-2 border-b border-[#DDE5ED]">
+              <h2 className="text-xl font-bold text-[#0C0C0C]">Store Services &amp; Rates</h2>
+              <p className="text-xs text-[#666666] mt-0.5">
+                Live menu synced with store catalog — includes OTP-verified doorstep pickup and return.
+              </p>
             </div>
 
             <div className="space-y-3.5">
-              {STORE_SERVICES.map((srv) => (
+              {services.map((srv) => (
                 <div
                   key={srv.id}
-                  className="rounded-2xl border-2 border-zinc-200 hover:border-black bg-white p-5 transition-all duration-300 shadow-xs space-y-3"
+                  className="rounded-2xl border border-[#DDE5ED] hover:border-[#05AC5F] bg-white p-5 space-y-3 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div className="space-y-1">
-                      <h3 className="text-base font-black text-zinc-900">{srv.title}</h3>
-                      <p className="text-xs text-zinc-500">{srv.tagline}</p>
+                      <h3 className="text-base font-bold text-[#0C0C0C]">{srv.title}</h3>
+                      <p className="text-xs text-[#4B5563]">{srv.tagline}</p>
                     </div>
-
                     <div className="text-right shrink-0">
-                      <p className="text-base font-black text-zinc-950">{srv.price}</p>
-                      <p className="text-[10.5px] font-bold text-black mt-0.5">⏱ {srv.turnaround}</p>
+                      <p className="text-base font-bold text-[#048A4C]">{srv.price}</p>
+                      <p className="text-[11px] font-medium text-[#666666] mt-0.5">{srv.turnaround}</p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-zinc-100">
-                    {srv.details.map((dt, i) => (
-                      <div key={i} className="flex items-center gap-2 text-xs text-zinc-600 font-medium">
-                        <span className="size-1.5 rounded-full bg-black shrink-0" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-[#F4F7F9]">
+                    {srv.details.map((dt) => (
+                      <div key={dt} className="flex items-center gap-2 text-xs text-[#333333]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#05AC5F] shrink-0" />
                         <span>{dt}</span>
                       </div>
                     ))}
@@ -236,80 +313,74 @@ export function StorePage({
             </div>
           </div>
 
-          {/* Right Column: Store QR Standee & Smart Deep Link Card (1 Col Sticky) */}
-          <div className="space-y-5 lg:sticky lg:top-28">
-            <div className="rounded-3xl border-2 border-zinc-200 hover:border-black bg-white p-6 shadow-sm text-center space-y-4 transition-all duration-300">
-              <div className="space-y-1">
-                <h3 className="text-base font-black text-zinc-950">Scan with Phone to Order</h3>
-                <p className="text-xs text-zinc-500">
-                  Open your mobile camera or scanner to launch this store directly in the QuickPress Customer App.
+          <div className="space-y-5 lg:sticky lg:top-8">
+            <div className="rounded-3xl border border-[#DDE5ED] bg-[#F9FAFC] p-6 text-center space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-[#0C0C0C]">Scan QR to Order</h3>
+                <p className="text-xs text-[#666666] mt-1">
+                  Open directly on mobile in the QuickPress Customer experience.
                 </p>
               </div>
 
-              {/* Dynamic QR Standee Image */}
-              <div className="mx-auto flex size-52 items-center justify-center rounded-2xl bg-white p-3 shadow-md border border-zinc-200">
+              <div className="mx-auto w-48 h-48 rounded-2xl bg-white p-3 border border-[#DDE5ED] flex items-center justify-center">
                 <img
                   src={qrCodeUrl}
-                  alt={`QuickPress QR Standee - ${partnerId}`}
-                  className="size-full rounded-xl object-contain"
+                  alt={`QuickPress Store QR - ${partnerId}`}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-contain"
                 />
               </div>
 
-              <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-2.5 text-left space-y-1.5">
+              <div className="rounded-xl bg-white border border-[#DDE5ED] p-3 text-left space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Direct Store Link</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#666666]">
+                    Store URL
+                  </span>
                   <button
                     type="button"
                     onClick={handleCopyLink}
-                    className="text-[11px] font-bold text-black hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#048A4C] hover:underline cursor-pointer"
                   >
-                    {copiedLink ? "✓ Copied!" : "Copy Link"}
+                    {copiedLink ? <CheckCircle2 className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedLink ? "Copied" : "Copy"}</span>
                   </button>
                 </div>
-                <div className="text-[11px] font-mono text-zinc-700 truncate select-all bg-white px-2.5 py-1.5 rounded-lg border border-zinc-200">
-                  {canonicalStoreUrl}
-                </div>
+                <div className="text-[11px] text-[#333333] truncate">{canonicalStoreUrl}</div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  className="py-2.5 px-3 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-bold text-zinc-900 transition-all cursor-pointer shadow-2xs"
-                >
-                  Share Store
-                </button>
-                <a
-                  href={`https://wa.me/?text=${encodeURIComponent(`Order laundry & garment care from QuickPress Store Hub (${partnerId}):\n${canonicalStoreUrl}`)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="py-2.5 px-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-xs font-black text-black transition-all cursor-pointer shadow-2xs flex items-center justify-center gap-1.5"
-                >
-                  <span>WhatsApp</span>
-                </a>
-              </div>
+              <button
+                type="button"
+                onClick={handleShareWhatsApp}
+                className="w-full py-2.5 px-4 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-bold text-[#0C0C0C] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <MessageCircle className="w-4 h-4 text-[#05AC5F]" />
+                <span>Share via WhatsApp</span>
+              </button>
 
-              {/* Direct Booking CTA */}
               <button
                 type="button"
                 onClick={() => onOpenModal("booking")}
-                className="w-full py-3.5 px-5 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-sm tracking-wide transition-all shadow-md cursor-pointer block text-center"
+                className="w-full py-3 px-4 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-sm transition-colors cursor-pointer"
               >
                 Schedule Doorstep Pickup
               </button>
             </div>
 
-            {/* Helpline Card */}
-            <div className="rounded-2xl border-2 border-zinc-200 hover:border-black bg-zinc-50 p-4 text-xs space-y-1.5 transition-all">
-              <p className="font-bold text-zinc-900">Need Assistance with this Store?</p>
-              <p className="text-zinc-500">
-                Our central merchant dispatch desk is available 24x7 for pickups and garment inquiries.
+            <div className="rounded-2xl border border-[#DDE5ED] bg-white p-5 space-y-3">
+              <div className="text-sm font-bold text-[#0C0C0C]">Need help with this store?</div>
+              <p className="text-xs text-[#4B5563]">
+                Reach our operations desk for pickup status or store questions.
               </p>
-              <p className="font-bold text-zinc-950 pt-1">
-                Customer Helpline: <a href="tel:+919258730561" className="text-black font-black hover:underline">+91 9258730561</a> ·{" "}
-                <a href="mailto:official.quickpress@gmail.com" className="text-black font-bold hover:underline">official.quickpress@gmail.com</a>
-              </p>
+              <button
+                type="button"
+                onClick={handleDialStoreSupport}
+                disabled={isDialing}
+                className="w-full py-2.5 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-bold text-[#0C0C0C] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Phone className="w-3.5 h-3.5 text-[#05AC5F]" />
+                <span>{isDialing ? "Connecting..." : "Call Support Desk"}</span>
+              </button>
             </div>
           </div>
         </div>

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from "react";
-import Lenis from "lenis";
 import { MotionConfig, AnimatePresence, motion } from "framer-motion";
 import { PageType, ModalType, ServiceInfo } from "@/types";
 import { Navbar } from "@/components/Navbar";
@@ -74,24 +73,7 @@ export default function App() {
     setActiveModal(modal);
   };
 
-  // Initialize buttery-smooth Lenis scrolling (desktop & touch safe)
-  useEffect(() => {
-    const lenis = new Lenis({
-      duration: 1.05,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-    });
-    let rafId = 0;
-    const raf = (time: number) => {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    };
-    rafId = requestAnimationFrame(raf);
-    return () => {
-      cancelAnimationFrame(rafId);
-      lenis.destroy();
-    };
-  }, []);
+  // Native browser compositor scrolling stays active (zero wheel/RAF lag)
 
   // Synchronize hash / pathname with current page
   useEffect(() => {
@@ -264,32 +246,7 @@ export default function App() {
     };
   }, []);
 
-  // Global Zomato-Style Scroll-Driven Reveal Observer across all pages
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-revealed");
-          }
-        });
-      },
-      {
-        threshold: 0.08,
-        rootMargin: "0px 0px -40px 0px",
-      }
-    );
-
-    const timer = setTimeout(() => {
-      const revealElements = document.querySelectorAll(".reveal-on-scroll");
-      revealElements.forEach((el) => observer.observe(el));
-    }, 80);
-
-    return () => {
-      clearTimeout(timer);
-      observer.disconnect();
-    };
-  }, [currentPage]);
+  // Section reveal animations are CSS/GPU composited cleanly without DOM walker overhead
 
   // Track SPA page views cleanly after route sync and document.title updates settle
   useEffect(() => {

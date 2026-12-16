@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { ModalType } from "@/types";
 import {
   IconCheck,
@@ -11,6 +11,8 @@ import {
   IconSparkle,
 } from "@/components/Icons";
 import { handleGetStartedRedirect } from "@/utils/storeRedirect";
+import { apiUrl } from "@/utils/api";
+import { dialSupportHelpline, openSupportWhatsApp } from "@/utils/supportContact";
 
 interface CityLandingPageProps {
   onOpenModal: (modal: ModalType) => void;
@@ -275,10 +277,59 @@ function formatCityDisplay(raw: string): string {
 
 export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityName = "All India" }: CityLandingPageProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [liveCityAreas, setLiveCityAreas] = useState<string[] | null>(null);
+  const [liveServices, setLiveServices] = useState<
+    Array<{ id: string; title: string; price: string; turnaround: string; highlight: string; tag: string }> | null
+  >(null);
 
   const displayCity = formatCityDisplay(cityName);
   const cityKey = (cityName || "").toLowerCase().replace(/[^a-z]/g, "");
-  const activeAreas = CITY_LOCALITIES[cityKey] || DEFAULT_LOCALITIES;
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetch(apiUrl("/api/public/cities"), { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rows) => {
+        if (!Array.isArray(rows)) return;
+        const matched = rows.find((item) => {
+          const slug = String(item?.slug || item?.name || item?.city || "")
+            .toLowerCase()
+            .replace(/[^a-z]/g, "");
+          return slug && (slug === cityKey || slug.includes(cityKey) || cityKey.includes(slug));
+        });
+        if (matched && Array.isArray(matched.areas) && matched.areas.length > 0) {
+          setLiveCityAreas(matched.areas.map((a: unknown) => String(a)));
+        }
+      })
+      .catch(() => {});
+
+    fetch(apiUrl("/api/public/services"), { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((rows) => {
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const mapped = rows.slice(0, 6).map((item, idx) => ({
+          id: String(item?.id || `svc-${idx}`),
+          title: String(item?.title || item?.name || "Laundry Care"),
+          price: item?.price ? `From ₹${item.price}` : String(item?.priceLabel || "Standard Rates"),
+          turnaround: String(item?.turnaround || "24 - 48 Hours"),
+          highlight: String(
+            item?.description || "Vetted local laundromat processing with OTP handover and digital tax invoice."
+          ),
+          tag: String(item?.category || "Care Service"),
+        }));
+        setLiveServices(mapped);
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [cityKey]);
+
+  const activeAreas = useMemo(
+    () => (liveCityAreas && liveCityAreas.length > 0 ? liveCityAreas : CITY_LOCALITIES[cityKey] || DEFAULT_LOCALITIES),
+    [liveCityAreas, cityKey]
+  );
+  const displayedServices = liveServices && liveServices.length > 0 ? liveServices : LOCAL_SERVICES;
 
   const isNational = !cityName || cityKey === "allindia" || cityKey === "india";
 
@@ -336,9 +387,25 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pt-20">
+    <div className="min-h-screen bg-white text-[#0C0C0C] pt-8 sm:pt-12 pb-20 overflow-x-clip">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-4 flex items-center justify-between">
+        <a
+          href="/"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#4B5563] hover:text-[#05AC5F] transition-colors"
+        >
+          <span>← Back to QuickPress</span>
+        </a>
+        <button
+          type="button"
+          onClick={() => onOpenModal("booking")}
+          className="text-xs font-semibold text-[#048A4C] hover:underline cursor-pointer"
+        >
+          Schedule Doorstep Pickup
+        </button>
+      </div>
+
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-emerald-50/70 via-white to-slate-50 py-16 md:py-24 border-b border-slate-200/80">
+      <section className="relative bg-gradient-to-b from-[#F4FBF7] via-white to-[#F9FAFC] py-14 md:py-20 border-y border-[#DDE5ED]">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-col items-center text-center">
             {/* Main H1 */}
@@ -372,21 +439,22 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
               <button
                 type="button"
                 onClick={handleGetStartedRedirect}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] px-7 py-3.5 text-sm font-black text-black shadow-md active:scale-95 transition-all cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-7 py-3.5 text-sm font-bold text-white shadow-xs active:scale-95 transition-all cursor-pointer"
               >
                 <span>Book Doorstep Pickup Now</span>
-                <IconArrowRight className="size-4 text-black" />
+                <IconArrowRight className="size-4 text-white" />
               </button>
-              <a
-                href={`https://wa.me/919258730561?text=${encodeURIComponent(
-                  `Hi QuickPress, I want to book a laundry pickup`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border-2 border-zinc-200 hover:border-black bg-white px-6 py-3.5 text-sm font-bold text-black shadow-2xs hover:bg-slate-50 active:scale-95 transition-all"
+              <button
+                type="button"
+                onClick={() =>
+                  void openSupportWhatsApp(
+                    `Hi QuickPress, I want to book a laundry pickup${isNational ? "" : ` in ${displayCity}`}`
+                  )
+                }
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-[#DDE5ED] hover:border-[#05AC5F] bg-white px-6 py-3.5 text-sm font-bold text-[#0C0C0C] hover:bg-[#F9FAFC] active:scale-95 transition-all cursor-pointer"
               >
-                <span>WhatsApp Booking (+91 9258730561)</span>
-              </a>
+                <span>Book via WhatsApp</span>
+              </button>
             </div>
           </div>
         </div>
@@ -405,7 +473,7 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {LOCAL_SERVICES.map((s) => (
+            {displayedServices.map((s) => (
               <div
                 key={s.id}
                 className="flex flex-col justify-between rounded-2xl border-2 border-zinc-200 hover:border-black bg-white p-6 shadow-xs transition-all duration-300"
@@ -531,12 +599,13 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
               >
                 Book Doorstep Pickup
               </button>
-              <a
-                href="tel:+919258730561"
-                className="rounded-xl border border-[#DDE5ED] hover:border-[#05AC5F] bg-white px-6 py-3 text-xs sm:text-sm font-bold text-[#0C0C0C] active:scale-95 transition-all"
+              <button
+                type="button"
+                onClick={() => void dialSupportHelpline()}
+                className="rounded-xl border border-[#DDE5ED] hover:border-[#05AC5F] bg-white px-6 py-3 text-xs sm:text-sm font-bold text-[#0C0C0C] active:scale-95 transition-all cursor-pointer"
               >
-                Call Support: +91 9258730561
-              </a>
+                Call Support Helpline
+              </button>
             </div>
           </div>
         </div>

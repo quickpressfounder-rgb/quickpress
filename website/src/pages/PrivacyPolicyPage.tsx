@@ -1,6 +1,8 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { PageType, ModalType } from "@/types";
 import { IconMail, IconShield } from "@/components/Icons";
+import { apiUrl } from "@/utils/api";
+import { dialSupportHelpline } from "@/utils/supportContact";
 
 interface PolicySection {
   id: string;
@@ -21,6 +23,34 @@ export function PrivacyPolicyPage({
   const [activeSection, setActiveSection] = useState("s1");
   const [isMobileTocOpen, setIsMobileTocOpen] = useState(false);
   const [lang, setLang] = useState<"en" | "hi">("en");
+  const [legalProfile, setLegalProfile] = useState({
+    legalName: "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED",
+    cin: "U96010UW2026PTC259787",
+    gstin: "09AABCQ3390H1ZA",
+    pan: "AABCQ3390H",
+    registeredAddress:
+      "C/O DHANI RAM, Jail Road Nagla Baini, Kasganj, Kasganj, Etah - 207123, Uttar Pradesh, India",
+    supportEmail: "official.quickpress@gmail.com",
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(apiUrl("/api/public/company-legal-profile"), { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || typeof data !== "object") return;
+        setLegalProfile((prev) => ({
+          legalName: data.legalName || prev.legalName,
+          cin: data.cin || prev.cin,
+          gstin: data.gstin || prev.gstin,
+          pan: data.pan || prev.pan,
+          registeredAddress: data.registeredAddress || prev.registeredAddress,
+          supportEmail: data.supportEmail || prev.supportEmail,
+        }));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const sections: PolicySection[] = useMemo(
     () => [
@@ -48,15 +78,29 @@ export function PrivacyPolicyPage({
         content: (
           <div className="space-y-3">
             <p>
-              QuickPress is operated by <strong>QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong> (CIN: <strong>U96010UW2026PTC259787</strong>).
+              QuickPress is operated by <strong>{legalProfile.legalName}</strong> (CIN: <strong>{legalProfile.cin}</strong>).
             </p>
             <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 text-xs space-y-1.5 font-mono">
-              <p className="font-sans font-bold text-gray-900 text-sm">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</p>
-              <p>Corporate Identity Number (CIN): U96010UW2026PTC259787</p>
-              <p>GSTIN: 09AABCQ3390H1ZA | PAN: AABCQ3390H</p>
-              <p>Registered Office: C/O DHANI RAM, Jail Road Nagla Baini, Kasganj, Kasganj, Etah - 207123, Uttar Pradesh, India</p>
-              <p>Official Phone / Helpline: <a href="tel:+919258730561" className="text-black underline font-bold">+91 9258730561</a></p>
-              <p>Grievance &amp; Compliance Email: <a href="mailto:official.quickpress@gmail.com" className="text-black underline font-bold">official.quickpress@gmail.com</a></p>
+              <p className="font-sans font-bold text-gray-900 text-sm">{legalProfile.legalName}</p>
+              <p>Corporate Identity Number (CIN): {legalProfile.cin}</p>
+              <p>GSTIN: {legalProfile.gstin} | PAN: {legalProfile.pan}</p>
+              <p>Registered Office: {legalProfile.registeredAddress}</p>
+              <p>
+                Official Phone / Helpline:{" "}
+                <button
+                  type="button"
+                  onClick={() => void dialSupportHelpline()}
+                  className="text-black underline font-bold cursor-pointer"
+                >
+                  Call Support Helpline
+                </button>
+              </p>
+              <p>
+                Grievance &amp; Compliance Email:{" "}
+                <a href={`mailto:${legalProfile.supportEmail}`} className="text-black underline font-bold">
+                  {legalProfile.supportEmail}
+                </a>
+              </p>
               <p>Official Website: https://withquickpress.com</p>
             </div>
           </div>
@@ -442,12 +486,22 @@ export function PrivacyPolicyPage({
             <div className="p-4 bg-zinc-50 rounded-2xl border border-zinc-200 text-xs sm:text-sm space-y-1.5 text-zinc-950">
               <p className="font-bold text-black text-sm">Grievance &amp; Compliance Redressal Desk</p>
               <p><strong>Designation:</strong> Grievance Redressal Officer, QuickPress</p>
-              <p><strong>Legal Entity:</strong> QUICKPRESS TECHNOLOGIES PRIVATE LIMITED (Data Fiduciary)</p>
-              <p><strong>CIN:</strong> U96010UW2026PTC259787</p>
-              <p><strong>GSTIN:</strong> 09AABCQ3390H1ZA | <strong>PAN:</strong> AABCQ3390H</p>
-              <p><strong>Registered Office:</strong> C/O DHANI RAM, Jail Road Nagla Baini, Kasganj, Kasganj, Etah - 207123, Uttar Pradesh, India</p>
-              <p><strong>Official Redressal Email:</strong> <a href="mailto:official.quickpress@gmail.com" className="text-black underline font-bold">official.quickpress@gmail.com</a></p>
-              <p><strong>Customer Helpline:</strong> <a href="tel:+919258730561" className="text-black underline font-bold">+91 9258730561</a> (Mon–Sun, 7:00 AM – 10:00 PM IST)</p>
+              <p><strong>Legal Entity:</strong> {legalProfile.legalName} (Data Fiduciary)</p>
+              <p><strong>CIN:</strong> {legalProfile.cin}</p>
+              <p><strong>GSTIN:</strong> {legalProfile.gstin} | <strong>PAN:</strong> {legalProfile.pan}</p>
+              <p><strong>Registered Office:</strong> {legalProfile.registeredAddress}</p>
+              <p><strong>Official Redressal Email:</strong> <a href={`mailto:${legalProfile.supportEmail}`} className="text-black underline font-bold">{legalProfile.supportEmail}</a></p>
+              <p>
+                <strong>Customer Helpline:</strong>{" "}
+                <button
+                  type="button"
+                  onClick={() => void dialSupportHelpline()}
+                  className="text-black underline font-bold cursor-pointer"
+                >
+                  Call Support Helpline
+                </button>{" "}
+                (Mon–Sun, 7:00 AM – 10:00 PM IST)
+              </p>
               <p className="text-zinc-600 text-xs font-semibold pt-1">
                 Statutory SLA: Acknowledgment within 24 hours | Final Resolution within 15–30 days. If your grievance is not resolved satisfactorily, you hold the statutory right to escalate to the <strong>Data Protection Board of India (DPBI)</strong> under Section 13(3) of the DPDP Act, 2023.
               </p>
@@ -464,12 +518,22 @@ export function PrivacyPolicyPage({
           <div className="space-y-3">
             <p>For any queries, feedback, or data privacy requests, you may connect with our team through:</p>
             <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm text-gray-700">
-              <li>Legal Entity: <strong>QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong> (CIN: <strong>U96010UW2026PTC259787</strong>)</li>
-              <li>GSTIN: <strong>09AABCQ3390H1ZA</strong> | PAN: <strong>AABCQ3390H</strong></li>
-              <li>Official Phone / Helpline: <a href="tel:+919258730561" className="text-black font-bold underline">+91 9258730561</a> (Mon–Sun, 7:00 AM – 10:00 PM IST)</li>
-              <li>General Support &amp; Grievance Email: <a href="mailto:official.quickpress@gmail.com" className="text-black font-bold underline">official.quickpress@gmail.com</a></li>
+              <li>Legal Entity: <strong>{legalProfile.legalName}</strong> (CIN: <strong>{legalProfile.cin}</strong>)</li>
+              <li>GSTIN: <strong>{legalProfile.gstin}</strong> | PAN: <strong>{legalProfile.pan}</strong></li>
+              <li>
+                Official Phone / Helpline:{" "}
+                <button
+                  type="button"
+                  onClick={() => void dialSupportHelpline()}
+                  className="text-black font-bold underline cursor-pointer"
+                >
+                  Call Support Helpline
+                </button>{" "}
+                (Mon–Sun, 7:00 AM – 10:00 PM IST)
+              </li>
+              <li>General Support &amp; Grievance Email: <a href={`mailto:${legalProfile.supportEmail}`} className="text-black font-bold underline">{legalProfile.supportEmail}</a></li>
               <li>In-App Support: Available on Customer, Partner, and Captain apps.</li>
-              <li>Physical Registered Office: C/O DHANI RAM, Jail Road Nagla Baini, Kasganj, Kasganj, Etah - 207123, Uttar Pradesh, India</li>
+              <li>Physical Registered Office: {legalProfile.registeredAddress}</li>
             </ul>
           </div>
         ),
@@ -491,7 +555,7 @@ export function PrivacyPolicyPage({
         ),
       },
     ],
-    []
+    [legalProfile]
   );
 
   // Filter sections by search query
@@ -638,7 +702,7 @@ export function PrivacyPolicyPage({
       </div>
 
       {/* Mobile Collapsible TOC Bar */}
-      <div className="lg:hidden sticky top-20 z-30 bg-white/95 backdrop-blur-md border-b border-gray-200 px-4 py-3">
+      <div className="lg:hidden sticky top-0 z-30 bg-white border-b border-[#DDE5ED] px-4 py-3">
         <button
           onClick={() => setIsMobileTocOpen(!isMobileTocOpen)}
           className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200/80 text-xs font-bold text-gray-900 transition-colors"

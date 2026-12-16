@@ -133,17 +133,8 @@ p, h1, h2, h3, h4, h5, h6, span, a, li, button {
   mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent);
 }
 
-@keyframes roadmap-dash-flow {
-  0% {
-    stroke-dashoffset: 0;
-  }
-  100% {
-    stroke-dashoffset: -44;
-  }
-}
-
 .roadmap-dash-flow {
-  animation: roadmap-dash-flow 1.4s linear infinite;
+  opacity: 0.92;
 }
 
 .reveal-on-scroll {
