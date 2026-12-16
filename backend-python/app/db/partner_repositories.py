@@ -1186,6 +1186,23 @@ class PartnerOrderRepository:
         now = lifecycle.now_iso()
         canonical_id = lifecycle.order_id_of(order)
 
+        already_processing_statuses = (
+            lifecycle.PROCESSING_STARTED,
+            lifecycle.PROCESSING,
+            lifecycle.SORTING,
+            lifecycle.WASHING,
+            lifecycle.DRYING,
+            lifecycle.DRY_CLEANING,
+            lifecycle.IRONING,
+            lifecycle.QUALITY_CHECK,
+            lifecycle.PACKED,
+            lifecycle.PROCESSING_COMPLETED,
+            lifecycle.READY_FOR_DELIVERY,
+            lifecycle.READY,
+            lifecycle.OUT_FOR_DELIVERY,
+            lifecycle.DELIVERED,
+        )
+
         from app.services.processing_service import processing_service
         timeline_info = await processing_service.calculate_processing_timeline(order)
         proc_started_at = order.get("processingStartedAt") or timeline_info.get("processingStartedAt") or now
@@ -1197,7 +1214,11 @@ class PartnerOrderRepository:
             "partnerHandoverConfirmedAt": order.get("partnerHandoverConfirmedAt") or now,
             "custody": "partner",
             "riderHandoverComplete": True,
+            "receivedAtStoreAt": order.get("receivedAtStoreAt") or now,
+            "droppedAtPartnerAt": order.get("droppedAtPartnerAt") or now,
             "processingTimeline": order.get("processingTimeline") or timeline_info,
+            "processingStages": order.get("processingStages") or timeline_info.get("stages", []),
+            "currentProcessingStage": order.get("currentProcessingStage") or timeline_info.get("currentStageId", "sorting"),
             "processingStartedAt": proc_started_at,
             "expectedReadyAt": expected_ready_at,
             "estimatedReadyAt": expected_ready_at,
@@ -1205,55 +1226,53 @@ class PartnerOrderRepository:
             "updatedAt": now,
         }
 
-        if current_status in (lifecycle.AT_PARTNER, lifecycle.AT_STORE, lifecycle.STORE_DROP_CONFIRMED):
+        if current_status in already_processing_statuses:
             await database.collection(lifecycle.ORDERS).update_one(
                 {"_id": canonical_id},
                 {"$set": handover_changes},
             )
             updated = await lifecycle.find_order(canonical_id) or {**order, **handover_changes}
         else:
-            allowed_pickup_statuses = (
+            allowed_intake_statuses = (
+                lifecycle.STORE_DROP_CONFIRMED,
+                lifecycle.AT_STORE,
+                lifecycle.AT_PARTNER,
                 lifecycle.PICKED_UP,
                 lifecycle.IN_TRANSIT_TO_STORE,
-                lifecycle.RIDER_ACCEPTED,
-                lifecycle.RIDER_ASSIGNED,
-                lifecycle.PICKUP_RIDER_ACCEPTED,
             )
-            if current_status not in allowed_pickup_statuses:
+            if current_status not in allowed_intake_statuses:
                 raise InvalidTransitionError(
-                    f"Cannot receive laundry when order status is {current_status}. Order must be picked up first."
+                    f"Cannot confirm store handover before Captain reaches the store with garments (Current status: {current_status})."
                 )
 
             updated = await lifecycle.transition(
                 canonical_id,
-                lifecycle.AT_PARTNER,
+                lifecycle.PROCESSING_STARTED,
                 actor_id=partner_id,
                 actor_role="partner",
-                metadata={"receivedAtStoreAt": now, "partnerHandoverConfirmedAt": now},
-                changes={
-                    "receivedAtStoreAt": now,
-                    "droppedAtPartnerAt": order.get("droppedAtPartnerAt") or now,
-                    **handover_changes,
+                metadata={
+                    "receivedAtStoreAt": handover_changes["receivedAtStoreAt"],
+                    "partnerHandoverConfirmedAt": handover_changes["partnerHandoverConfirmedAt"],
+                    "expectedReadyAt": expected_ready_at,
                 },
+                changes=handover_changes,
             )
 
         await self._credit_captain_pickup_payout_once(updated)
 
         try:
             from app.services.socket_service import broadcast_order_event
-            await broadcast_order_event(
-                "order.handover_confirmed",
-                updated,
-                extra_data={
-                    "status": lifecycle.order_status(updated),
-                    "partnerHandoverConfirmed": True,
-                    "processingStartedAt": proc_started_at,
-                    "expectedReadyAt": expected_ready_at,
-                    "estimatedReadyAt": expected_ready_at,
-                    "processingEstimateMinutes": est_minutes,
-                    "riderHandoverComplete": True,
-                },
-            )
+            event_payload = {
+                "status": "processing",
+                "partnerHandoverConfirmed": True,
+                "processingStartedAt": proc_started_at,
+                "expectedReadyAt": expected_ready_at,
+                "estimatedReadyAt": expected_ready_at,
+                "processingEstimateMinutes": est_minutes,
+                "riderHandoverComplete": True,
+            }
+            await broadcast_order_event("order.handover_confirmed", updated, extra_data=event_payload)
+            await broadcast_order_event("order.processing_started", updated, extra_data=event_payload)
         except Exception:
             pass
 
@@ -1333,74 +1352,8 @@ class PartnerOrderRepository:
         return lifecycle.to_partner_order(updated)
 
     async def start_processing(self, partner_id: str, order_id: str) -> Dict[str, Any]:
-        order = await lifecycle.find_order(order_id)
-        if not order:
-            raise PartnerNotFoundError("Order not found")
-        try:
-            lifecycle.assert_partner(order, partner_id)
-        except lifecycle.OrderAuthorizationError as error:
-            raise PartnerAccessError(str(error)) from error
-
-        current_status = lifecycle.order_status(order)
-        allowed_intake_statuses = (
-            lifecycle.STORE_DROP_CONFIRMED,
-            lifecycle.AT_STORE,
-            lifecycle.AT_PARTNER,
-            lifecycle.PICKED_UP,
-            lifecycle.IN_TRANSIT_TO_STORE,
-            lifecycle.RIDER_ACCEPTED,
-            lifecycle.RIDER_ASSIGNED,
-            lifecycle.PICKUP_RIDER_ACCEPTED,
-        )
-        if current_status not in allowed_intake_statuses:
-            raise InvalidTransitionError(
-                f"Cannot start processing before clothes are dropped and confirmed at store (Current status: {current_status})."
-            )
-
-        from app.services.processing_service import processing_service
-        timeline_info = await processing_service.calculate_processing_timeline(order)
-        current_status = lifecycle.order_status(order)
-        now = lifecycle.now_iso()
-
-        updated = await lifecycle.transition(
-            lifecycle.order_id_of(order),
-            lifecycle.PROCESSING_STARTED,
-            actor_id=partner_id,
-            actor_role="partner",
-            metadata={"expectedReadyAt": timeline_info.get("expectedReadyAt")},
-            changes={
-                "processingTimeline": timeline_info,
-                "processingStages": timeline_info.get("stages", []),
-                "currentProcessingStage": timeline_info.get("currentStageId", "sorting"),
-                "expectedReadyAt": timeline_info.get("expectedReadyAt"),
-                "processingStartedAt": timeline_info.get("processingStartedAt") or now,
-                "processingEstimateMinutes": int(timeline_info.get("effectiveDurationHours", 2)) * 60,
-                "riderHandoverComplete": True,
-            },
-        )
-
-        # Settle Captain 1 pickup leg payout upon store handover / processing start
-        await self._credit_captain_pickup_payout_once(order)
-
-        # Broadcast explicit processing started event to Rider so handover completes immediately
-        try:
-            from app.services.socket_service import broadcast_order_event
-            await broadcast_order_event(
-                "order.processing_started",
-                updated,
-                extra_data={
-                    "status": "processing",
-                    "processingStartedAt": timeline_info.get("processingStartedAt") or now,
-                    "expectedReadyAt": timeline_info.get("expectedReadyAt"),
-                    "estimatedReadyAt": timeline_info.get("expectedReadyAt"),
-                    "processingEstimateMinutes": int(timeline_info.get("effectiveDurationHours", 2)) * 60,
-                    "riderHandoverComplete": True,
-                },
-            )
-        except Exception:
-            pass
-
-        return lifecycle.to_partner_order(updated)
+        """Start processing (idempotent once handover confirmation has started the timer)."""
+        return await self.receive_laundry(partner_id, order_id)
 
     async def confirm_handover(self, partner_id: str, order_id: str) -> Dict[str, Any]:
         """Partner store confirms physical receipt and handover of garments from rider at store.
@@ -1512,12 +1465,20 @@ class PartnerOrderRepository:
 
         try:
             from app.services.socket_service import broadcast_order_event
+            continuous_rider_id = (
+                None
+                if updated.get("riderDeliveryOptOut")
+                else (updated.get("assignedRiderId") or updated.get("originalRiderId") or updated.get("riderId"))
+            )
             await broadcast_order_event(
                 "order.ready_for_delivery",
                 updated,
                 extra_data={
                     "status": "ready_for_delivery",
-                    "dispatchOtp": dispatch_otp_record["code"],
+                    "dispatchOtp": dispatch_otp_record["code"] if continuous_rider_id else None,
+                    "assignedRiderId": str(continuous_rider_id) if continuous_rider_id else None,
+                    "continuousRide": bool(continuous_rider_id),
+                    "orderCode": str(updated.get("code") or updated.get("orderCode") or canonical_id[:8]),
                     "readyAt": now,
                 },
             )

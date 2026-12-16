@@ -2090,9 +2090,14 @@ async def complete_order(order_id: str, partner_id: str = Depends(_verified_part
             order_code=doc.get("code"),
             tone="success",
         ))
-        # Trigger Smart 2-Ride Auto-Dispatch: Ride 2 (Delivery: Partner -> Customer)
+        # Trigger Smart 2-Ride Auto-Dispatch synchronously so Continuous Ride 2, Dispatch Code,
+        # socket event (order.ready), and urgent FCM ring are guaranteed live before returning 200.
         from app.services.smart_2ride_engine import smart_2ride_engine
-        asyncio.create_task(smart_2ride_engine.create_ride_2_delivery(order_id))
+        try:
+            await smart_2ride_engine.create_ride_2_delivery(order_id)
+            doc = await partner_order_repository.by_id(partner_id, order_id)
+        except Exception as dispatch_err:
+            logger.warning("Ride 2 delivery dispatch fallback on ready %s: %s", order_id, dispatch_err)
     except PartnerAccessError as error:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
     except PartnerNotFoundError as error:

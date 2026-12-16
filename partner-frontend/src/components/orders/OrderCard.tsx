@@ -136,13 +136,14 @@ export const OrderCard = React.memo(function OrderCard({
   // If clothes are confirmed received by partner store:
   const isReadyToStartProcessing = !isPastStoreIntake && ((isRiderHandedOver && isPartnerHandoverConfirmed) || (order.stage === "at_partner" && isPartnerHandoverConfirmed));
 
-  // Calculate live prep countdown based on estimatedReadyAt or prepTimeMinutes
+  // Calculate live prep countdown based on expectedReadyAt / estimatedReadyAt or prepTimeMinutes
+  const readyAtIso = (order as any).expectedReadyAt || order.estimatedReadyAt;
   const computeInitialCountdown = () => {
-    if (order.estimatedReadyAt) {
-      const diffSecs = Math.floor((new Date(order.estimatedReadyAt).getTime() - Date.now()) / 1000);
-      return Math.max(0, diffSecs);
+    if (readyAtIso) {
+      const diffSecs = Math.floor((new Date(readyAtIso).getTime() - Date.now()) / 1000);
+      if (Number.isFinite(diffSecs)) return Math.max(0, diffSecs);
     }
-    const mins = Number(order.prepTimeMinutes || 20);
+    const mins = Number((order as any).processingEstimateMinutes || order.prepTimeMinutes || 120);
     return mins * 60;
   };
 
@@ -150,7 +151,7 @@ export const OrderCard = React.memo(function OrderCard({
 
   useEffect(() => {
     setCountdown(computeInitialCountdown());
-  }, [order.estimatedReadyAt, order.prepTimeMinutes]);
+  }, [readyAtIso, (order as any).processingEstimateMinutes, order.prepTimeMinutes]);
 
   // Close kebab dropdown on outside click
   useEffect(() => {
@@ -291,18 +292,18 @@ export const OrderCard = React.memo(function OrderCard({
       <div className="mt-1 flex items-center gap-2.5">
         <span
           className={`rounded px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white ${isCancelled
-              ? "bg-rose-600"
-              : isNew
-                ? "bg-blue-600"
-                : isProcessing
-                  ? "bg-[#5B63D3]"
-                  : isReady
-                    ? "bg-emerald-600"
-                    : isOutForDelivery
-                      ? "bg-blue-600"
-                      : isDelivered
-                        ? "bg-emerald-600"
-                        : "bg-[#5B63D3]"
+            ? "bg-rose-600"
+            : isNew
+              ? "bg-blue-600"
+              : isProcessing
+                ? "bg-[#5B63D3]"
+                : isReady
+                  ? "bg-emerald-600"
+                  : isOutForDelivery
+                    ? "bg-blue-600"
+                    : isDelivered
+                      ? "bg-emerald-600"
+                      : "bg-[#5B63D3]"
             }`}
         >
           {isCancelled
@@ -470,22 +471,22 @@ export const OrderCard = React.memo(function OrderCard({
           onClick={handlePrimaryClick}
           disabled={busyAction !== null || isAwaitingCaptainDrop}
           className={`flex-1 py-3 rounded-xl text-center text-sm font-black text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${isCancelled
-              ? "bg-rose-600 hover:bg-rose-700 cursor-pointer"
-              : isNew
-                ? "bg-blue-600 hover:bg-blue-700 cursor-pointer"
-                : isDelivered
-                  ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-                  : isAwaitingCaptainDrop
-                    ? "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
-                    : isReadyToConfirmHandover
-                      ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/30 cursor-pointer"
-                      : isReadyToStartProcessing
+            ? "bg-rose-600 hover:bg-rose-700 cursor-pointer"
+            : isNew
+              ? "bg-blue-600 hover:bg-blue-700 cursor-pointer"
+              : isDelivered
+                ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                : isAwaitingCaptainDrop
+                  ? "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
+                  : isReadyToConfirmHandover
+                    ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/30 cursor-pointer"
+                    : isReadyToStartProcessing
+                      ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
+                      : isProcessing
                         ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
-                        : isProcessing
-                          ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
-                          : isReady
-                            ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-                            : "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                        : isReady
+                          ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                          : "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
             }`}
         >
           {busyAction ? (

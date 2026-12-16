@@ -82,17 +82,19 @@ async def test_handover_gate_holds_payout_until_partner_confirms(monkeypatch):
     assert dropped["partnerHandoverConfirmed"] is False
     assert len(wallet_credits) == 0
 
-    # Step 2: Partner clicks Accept Handover -> confirms handover, sets SLA timer, credits pickup fare ONCE
+    # Step 2: Partner clicks Accept Handover -> immediately enters PROCESSING_STARTED, sets SLA timer, credits pickup fare ONCE
     partner_repo = PartnerOrderRepository()
     confirmed = await partner_repo.receive_laundry("prt-hg-1", "ord-hg-1")
     assert confirmed["partnerHandoverConfirmed"] is True
+    assert confirmed.get("canonicalStatus") == lifecycle.PROCESSING_STARTED
     assert confirmed.get("processingStartedAt")
     assert confirmed.get("expectedReadyAt")
     assert len(wallet_credits) == 1
     assert wallet_credits[0]["amount"] == 35.0
 
-    # Step 3: Partner clicks Start Wash -> MUST NOT double-credit pickup_fare
-    await partner_repo.start_processing("prt-hg-1", "ord-hg-1")
+    # Step 3: Calling Start Wash afterwards is idempotent and MUST NOT double-credit pickup_fare
+    started = await partner_repo.start_processing("prt-hg-1", "ord-hg-1")
+    assert started.get("canonicalStatus") == lifecycle.PROCESSING_STARTED
     assert len(wallet_credits) == 1
 
 
@@ -128,5 +130,117 @@ async def test_payment_first_gate_blocks_unpaid_delivery_otp(monkeypatch):
         await smart_2ride_engine.verify_delivery_otp(
             "ord-pf-1", "6543", "rdr-pf-1", require_payment_confirmed=True
         )
+
+
+@pytest.mark.asyncio
+async def test_continuous_ready_emits_dispatch_otp_and_fcm_and_verify_assigns_rider(monkeypatch):
+    """Mark Ready creates continuous Ride 2 with dispatchOtp + urgent FCM ring, and Partner OTP assigns Captain & OUT_FOR_DELIVERY."""
+    from app.services.smart_2ride_engine import smart_2ride_engine
+    from app.services import order_lifecycle as lifecycle
+
+    order_doc = {
+        "_id": "ord-rd-1",
+        "id": "ord-rd-1",
+        "code": "QP-RD01",
+        "partnerId": "prt-rd-1",
+        "partnerName": "Soron Clean Hub",
+        "partnerAddress": "Soron Gate, Kasganj",
+        "customerName": "Rohan",
+        "customerPhone": "9876543210",
+        "address": "Civil Lines, Kasganj",
+        "status": lifecycle.READY_FOR_DELIVERY,
+        "canonicalStatus": lifecycle.READY_FOR_DELIVERY,
+        "assignedRiderId": "rdr-cont-1",
+        "originalRiderId": "rdr-cont-1",
+        "riderId": "rdr-cont-1",
+        "riderDeliveryOptOut": False,
+        "roundTripTotalFare": 50.0,
+        "pickupLegPayout": 20.0,
+        "deliveryLegPayout": 30.0,
+        "otp": {
+            "dispatch": {"code": "7788", "verified": False, "attempts": 0, "maxAttempts": 5},
+            "delivery": {"code": "2211", "verified": False, "attempts": 0, "maxAttempts": 5},
+        },
+        "totals": {"grandTotal": 299.0},
+    }
+    rides_store = {}
+    broadcasts = []
+    fcm_calls = []
+
+    class FakeCollection:
+        def __init__(self, name):
+            self.name = name
+
+        async def update_one(self, flt, upd, **kwargs):
+            sets = upd.get("$set") or {}
+            if self.name == "customer_orders":
+                for k, v in sets.items():
+                    if k == "otp.dispatch":
+                        order_doc.setdefault("otp", {})["dispatch"] = v
+                    elif k == "otp.delivery":
+                        order_doc.setdefault("otp", {})["delivery"] = v
+                    else:
+                        order_doc[k] = v
+            elif self.name == "rides":
+                rid = flt.get("_id") or f"ride-dl-{order_doc['_id']}"
+                doc = rides_store.setdefault(rid, {"_id": rid})
+                doc.update(sets)
+
+    async def fake_find_order(oid):
+        return order_doc
+
+    async def fake_find_one(col, query):
+        if col == "customer_orders":
+            return order_doc
+        if col == "rides":
+            return next(iter(rides_store.values()), None)
+        return None
+
+    async def fake_broadcast(ev, ord_obj, extra_data=None):
+        broadcasts.append({"event": ev, "extra": extra_data or {}})
+
+    async def fake_record_event(*args, **kwargs):
+        return None
+
+    async def fake_notif(**kwargs):
+        return None
+
+    async def fake_send_fcm(user_ids, title="", body="", data=None, role="rider", **kwargs):
+        fcm_calls.append({"user_ids": user_ids, "title": title, "data": data or {}})
+
+    monkeypatch.setattr("app.services.order_lifecycle.find_order", fake_find_order)
+    monkeypatch.setattr("app.services.order_lifecycle.record_event", fake_record_event)
+    monkeypatch.setattr(database, "find_one", fake_find_one)
+    monkeypatch.setattr(database, "collection", lambda name: FakeCollection(name))
+    monkeypatch.setattr("app.services.smart_2ride_engine.broadcast_order_event", fake_broadcast)
+    monkeypatch.setattr("app.services.socket_service.broadcast_order_event", fake_broadcast)
+    monkeypatch.setattr("app.db.rider_repositories.rider_notification_repository.create", fake_notif)
+    monkeypatch.setattr("app.core.fcm.send_fcm_push", fake_send_fcm)
+    monkeypatch.setattr(smart_2ride_engine, "_schedule_delivery_store_sla_timer", lambda *a, **kw: None)
+
+    ride_doc = await smart_2ride_engine.create_ride_2_delivery("ord-rd-1")
+    assert ride_doc is not None
+    assert ride_doc["status"] == "ACCEPTED"
+    assert ride_doc["riderId"] == "rdr-cont-1"
+
+    ready_ev = next(b for b in broadcasts if b["event"] == "order.ready")
+    assert ready_ev["extra"]["dispatchOtp"] == "7788"
+    assert ready_ev["extra"]["assignedRiderId"] == "rdr-cont-1"
+    assert ready_ev["extra"]["continuousRide"] is True
+
+    # Allow scheduled FCM asyncio task to run
+    import asyncio
+    await asyncio.sleep(0.05)
+    assert len(fcm_calls) >= 1
+    assert fcm_calls[0]["user_ids"] == ["rdr-cont-1"]
+    assert fcm_calls[0]["data"]["ring_bell"] == "true"
+    assert fcm_calls[0]["data"]["dispatchOtp"] == "7788"
+
+    # Partner verifies Dispatch OTP -> rider stays assigned & status flips OUT_FOR_DELIVERY
+    verified = await smart_2ride_engine.verify_partner_dispatch_otp("ord-rd-1", "7788", "prt-rd-1")
+    assert verified["status"] == lifecycle.OUT_FOR_DELIVERY
+    assert verified["dispatchOtpVerified"] is True
+    assert order_doc["assignedRiderId"] == "rdr-cont-1"
+    assert order_doc["deliveryRiderId"] == "rdr-cont-1"
 
 

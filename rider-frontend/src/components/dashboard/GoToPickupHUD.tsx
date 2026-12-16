@@ -53,6 +53,7 @@ import {
 import { toast } from "sonner";
 import { initRiderSocket, subscribeRiderOrders, emitRiderLocation } from "../../lib/rider-socket";
 import { riderLocationEngine } from "../../lib/rider-location-service";
+import { stopBackgroundOrderRing } from "../../lib/captain-device-opt";
 import {
   playArrivalChime,
   playSuccessChime,
@@ -164,6 +165,8 @@ export interface ActiveOrderData {
   processingEstimateMinutes?: number;
   estimatedReadyAt?: string;
   processingStartedAt?: string;
+  expectedReadyAt?: string;
+  stage?: TripStage;
   bagTag?: string;
   bag_tag?: string;
   doorstepPiecesVerified?: boolean;
@@ -485,8 +488,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     if ((order as any).currentLeg && (order as any).currentLeg !== currentLeg) {
       setCurrentLeg((order as any).currentLeg);
     }
+    const incomingDispatch = order.dispatchOtp || (order as any).handoverOtp;
+    if (incomingDispatch && String(incomingDispatch) !== captainDispatchOtp) {
+      setCaptainDispatchOtp(String(incomingDispatch));
+    }
   }, [
     order?.orderId,
+    order?.dispatchOtp,
+    (order as any)?.handoverOtp,
     (order as any)?.stage,
     (order as any)?.showDedicatedOtpScreen,
     (order as any)?.dedicatedOtpMode,
@@ -905,11 +914,17 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           unlockAudioContext();
           playSuccessChime();
           if (isReady) {
+            const dispCode = res?.dispatchOtp || captainDispatchOtp || order.dispatchOtp || "";
             if (res?.dispatchOtp) setCaptainDispatchOtp(res.dispatchOtp);
             setStage("ready_pickup_store");
             setCurrentLeg("store_to_customer");
             playTripAssignedBell();
-            playOrderAlertSound();
+            playOrderAlertSound(
+              order.orderCode || order.orderId?.slice(-6) || "READY",
+              String(Math.round(order.fare || 45)),
+              order.partnerName || "Partner Store",
+              dispCode ? `Dispatch Code: ${dispCode}` : order.partnerAddress || "Reach store"
+            );
             speakLaundryReadyForDelivery();
             toast.success(t("Order Packed & Ready! Show Dispatch Code to Store Partner."));
           } else {
@@ -944,9 +959,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           res?.status === "ready" ||
           res?.isVerified
         ) {
+          const dispCode = res?.dispatchOtp || captainDispatchOtp || order.dispatchOtp || "";
           unlockAudioContext();
           playTripAssignedBell();
-          playOrderAlertSound();
+          playOrderAlertSound(
+            order.orderCode || order.orderId?.slice(-6) || "READY",
+            String(Math.round(order.fare || 45)),
+            order.partnerName || "Partner Store",
+            dispCode ? `Dispatch Code: ${dispCode}` : order.partnerAddress || "Reach store"
+          );
           playSuccessChime();
           speakLaundryReadyForDelivery();
           toast.success(t("Order Packed & Ready! Go to Partner Store to collect package."));
@@ -1038,18 +1059,35 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
         // 2. Partner marked ready -> instantly ring bell & siren alarm, chime & voice alert + sync dispatchOtp
         if (stat === "ready_for_delivery" || stat === "ready" || data?.event === "order.ready_for_delivery" || data?.event === "order.ready") {
-          if (data?.dispatchOtp) setCaptainDispatchOtp(data.dispatchOtp);
+          const dispCode = data?.dispatchOtp || captainDispatchOtp || order.dispatchOtp || "";
+          if (data?.dispatchOtp) {
+            setCaptainDispatchOtp(data.dispatchOtp);
+          } else if (order.orderId && !order.orderId.startsWith("TEST-")) {
+            void fetchDispatchOtp(order.orderId)
+              .then((res) => {
+                if (res?.dispatchOtp) setCaptainDispatchOtp(res.dispatchOtp);
+              })
+              .catch(() => {});
+          }
           unlockAudioContext();
           playTripAssignedBell();
-          playOrderAlertSound();
+          playOrderAlertSound(
+            order.orderCode || order.orderId?.slice(-6) || "READY",
+            String(Math.round(order.fare || 45)),
+            order.partnerName || "Partner Store",
+            dispCode ? `Dispatch Code: ${dispCode}` : order.partnerAddress || "Reach store"
+          );
           playSuccessChime();
           speakLaundryReadyForDelivery();
           toast.success(t("Order Packed & Ready! Show Dispatch Code to Store Partner."));
+          setCurrentLeg("store_to_customer");
           setStage("ready_pickup_store");
         }
 
         // 3. Dispatch OTP verified by Partner -> auto-advance to in_trip with voice & customer navigation
         if (stat === "out_for_delivery" || data?.dispatchOtpVerified || data?.dispatchVerified) {
+          stopOrderAlertSound();
+          stopBackgroundOrderRing();
           unlockAudioContext();
           playSuccessChime();
           speakDispatchOtpVerified();

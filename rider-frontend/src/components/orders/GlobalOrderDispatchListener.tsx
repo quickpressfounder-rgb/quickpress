@@ -70,6 +70,7 @@ export const GlobalOrderDispatchListener: React.FC = () => {
   const declinedOrderIdsRef = useRef<Set<string>>(new Set());
   const seenOfferKeysRef = useRef<Set<string>>(new Set());
   const cancelledAlertedRef = useRef<Set<string>>(new Set());
+  const readyAlertedRef = useRef<Map<string, number>>(new Map());
   const [cancelledAlert, setCancelledAlert] = useState<CancelledOrderAlertInfo | null>(null);
   const activeRingingOfferRef = useRef<ActiveRingingOffer | null>(null);
 
@@ -355,63 +356,126 @@ export const GlobalOrderDispatchListener: React.FC = () => {
         }
       }
 
-      // 2b. Partner completed processing -> Instant Bell Ring ONLY for assigned / offered Captain
+      // 2b. Partner completed processing -> Instant Bell Ring + Auto Dispatch Code ONLY for assigned / offered Captain
       const stLower = String(eventData?.status || "").toLowerCase();
-      if (evType === "order.ready" || stLower === "ready_for_delivery" || stLower === "ready") {
+      if (
+        evType === "order.ready" ||
+        evType === "order.ready_for_delivery" ||
+        stLower === "ready_for_delivery" ||
+        stLower === "ready"
+      ) {
+        const normalizeId = (val: unknown) =>
+          String(val ?? "").trim().replace(/^(rider[-_:]?|rdr[-_:]?)/i, "").toLowerCase();
         const myRiderId = String(
           (session as any)?.riderId ||
           (session as any)?.account?.riderId ||
           (session as any)?.account?.linkedId ||
+          (session as any)?.id ||
+          (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : "") ||
           ""
-        );
+        ).trim();
         const targetRider = String(
           eventData?.assignedRiderId ||
+          eventData?.autoAssignedRiderId ||
           eventData?.riderId ||
           (eventData?.rider || {}).id ||
           ""
+        ).trim();
+        const rId = String(eventData?.orderId || eventData?._id || eventData?.id || "").trim();
+        const orderCode = String(
+          eventData?.orderCode || eventData?.code || (rId ? rId.slice(-6).toUpperCase() : "READY")
         );
-        const rId = String(eventData?.orderId || eventData?._id || eventData?.id || "");
-        const notifyReady = () => {
+        const dispatchOtp = String(
+          eventData?.dispatchOtp ||
+          (typeof eventData?.otp?.dispatch === "object" ? eventData?.otp?.dispatch?.code : eventData?.otp?.dispatch) ||
+          eventData?.handoverOtp ||
+          ""
+        );
+
+        const assignedToMe =
+          Boolean(targetRider && myRiderId) &&
+          (targetRider === myRiderId || normalizeId(targetRider) === normalizeId(myRiderId));
+
+        // If another captain is explicitly assigned to this ready order, do not ring this rider
+        if (targetRider && myRiderId && !assignedToMe) {
+          return;
+        }
+
+        const ringReadyForDelivery = () => {
           try {
-            unlockAudioContext();
-            playTripAssignedBell();
-            playOrderAlertSound();
-            speakLaundryReadyForDelivery();
-            const rawWait = localStorage.getItem("qp_waiting_orders");
-            if (rawWait && rId) {
-              const list = JSON.parse(rawWait);
-              if (Array.isArray(list)) {
-                localStorage.setItem(
-                  "qp_waiting_orders",
-                  JSON.stringify(list.filter((w: any) => String(w.orderId || w.id) !== rId))
-                );
-                window.dispatchEvent(new CustomEvent("qp:waiting_orders_updated"));
-              }
+            const lastAt = readyAlertedRef.current.get(rId) || 0;
+            const shouldPlayAudio = !rId || Date.now() - lastAt > 12_000;
+            if (rId) readyAlertedRef.current.set(rId, Date.now());
+
+            if (shouldPlayAudio) {
+              unlockAudioContext();
+              triggerHaptic([350, 120, 350, 120, 600]);
+              const amountLabel = String(
+                Math.round(Number(eventData?.fare || eventData?.estimatedEarning || eventData?.roundTripTotalFare || 45))
+              );
+              const partnerTitle = String(eventData?.partnerName || eventData?.storeName || "QuickPress Partner Store");
+              const pickupSub = dispatchOtp
+                ? `Dispatch Code: ${dispatchOtp} · ${String(eventData?.partnerAddress || "Reach store to collect")}`
+                : String(eventData?.partnerAddress || "Clothes ready at store");
+              playTripAssignedBell();
+              playOrderAlertSound(orderCode, amountLabel, partnerTitle, pickupSub);
+              window.setTimeout(() => {
+                speakLaundryReadyForDelivery();
+              }, 400);
             }
+
+            // Broadcast full event so RiderOrdersScreen & GoToPickupHUD immediately open Ready Dispatch Code
+            window.dispatchEvent(
+              new CustomEvent("qp:rider:order_ready_dispatch", {
+                detail: {
+                  ...eventData,
+                  orderId: rId,
+                  id: rId,
+                  orderCode,
+                  dispatchOtp: dispatchOtp || undefined,
+                  status: "ready_for_delivery",
+                  stage: "ready_pickup_store",
+                },
+              })
+            );
+            window.dispatchEvent(new CustomEvent("qp:waiting_orders_updated"));
           } catch { }
         };
 
-        // If another captain is explicitly assigned to this ready order, do not ring this rider
-        if (targetRider && myRiderId && targetRider !== myRiderId) {
+        if (assignedToMe || Boolean(eventData?.continuousRide)) {
+          ringReadyForDelivery();
+          // Navigate to /orders so Captain sees the 4-digit Dispatch Code right away
+          try {
+            if (typeof window !== "undefined" && window.location.pathname !== "/orders") {
+              void navigate({ to: "/orders" as any }).catch(() => {});
+            }
+          } catch {}
           return;
         }
-        if (targetRider && myRiderId && targetRider === myRiderId) {
-          notifyReady();
-        }
 
+        // Open delivery pool (e.g. Captain-1 opted out -> offer Ride 2 to Captains)
         fetchRiderOffers()
           .then((offers) => {
             if (Array.isArray(offers) && offers.length > 0) {
               const target = offers.find((o) => String(o.orderId || o.id) === rId) || offers[0];
               if (target) {
-                if (!(targetRider && myRiderId && targetRider === myRiderId)) {
-                  notifyReady();
-                }
+                ringReadyForDelivery();
                 handleIncomingOffer(target);
               }
             }
           })
           .catch(() => { });
+      }
+
+      if (
+        evType === "order.dispatch_verified" ||
+        evType === "order.out_for_delivery" ||
+        stLower === "out_for_delivery"
+      ) {
+        try {
+          stopOrderAlertSound();
+          stopBackgroundOrderRing();
+        } catch {}
       }
 
       // 2c. Listen for ride / order cancellation or expiry

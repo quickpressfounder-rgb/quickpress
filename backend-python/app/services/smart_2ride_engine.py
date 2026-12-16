@@ -507,12 +507,20 @@ class Smart2RideEngine:
 
         # Pickup location for Ride 2 is PARTNER STORE
         # Drop location for Ride 2 is CUSTOMER ADDRESS
-        addr = order.get("address") or {}
+        raw_addr = order.get("address")
+        addr = raw_addr if isinstance(raw_addr, dict) else {}
         cust_lat = float(addr.get("latitude") or addr.get("lat") or 0.0)
         cust_lng = float(addr.get("longitude") or addr.get("lng") or 0.0)
         cust_name = (order.get("customer") or {}).get("name") or addr.get("name") or order.get("customerName") or "Customer"
         cust_phone = (order.get("customer") or {}).get("phone") or addr.get("phone") or order.get("customerPhone") or ""
-        drop_addr = addr.get("line") or addr.get("address") or addr.get("formattedAddress") or "Customer Delivery Location"
+        drop_addr = (
+            addr.get("line")
+            or addr.get("address")
+            or addr.get("formattedAddress")
+            or (raw_addr if isinstance(raw_addr, str) and raw_addr.strip() else None)
+            or order.get("deliveryAddress")
+            or "Customer Delivery Location"
+        )
 
         partner = order.get("partner") or {}
         partner_id = order.get("partnerId") or order.get("partner_id")
@@ -757,21 +765,69 @@ class Smart2RideEngine:
             {"$set": order_update},
         )
 
+        dispatch_otp_code = str(dispatch_otp.get("code") if isinstance(dispatch_otp, dict) else dispatch_otp or "")
+        is_continuous = bool(not has_opted_out and orig_rider_id)
+
+        ready_extra: Dict[str, Any] = {
+            "status": "ready_for_delivery",
+            "rideType": "delivery",
+            "rideId": ride_doc["_id"],
+            "assignedRiderId": assigned_rider_id,
+            "autoAssignedRiderId": assigned_rider_id,
+            "continuousRide": is_continuous,
+            "deliverySlaSeconds": 120 if is_continuous else 0,
+            "orderCode": str(order.get("code") or order.get("orderCode") or canonical_id[:8]),
+            "partnerName": partner_name or "QuickPress Partner Store",
+            "partnerAddress": pickup_addr or "",
+            "customerName": cust_name or "Customer",
+            "pickupAddress": pickup_addr or "",
+            "dropAddress": drop_addr or "",
+            "fare": delivery_earning,
+            "estimatedEarning": delivery_earning,
+            "roundTripTotalFare": float(ride_doc.get("roundTripTotalFare") or delivery_earning),
+            "singleRiderMode": bool(ride_doc.get("singleRiderMode", True)),
+        }
+        if is_continuous and dispatch_otp_code:
+            ready_extra["dispatchOtp"] = dispatch_otp_code
+
         await broadcast_order_event(
             EVENT_ORDER_READY,
             order,
-            extra_data={
-                "rideType": "delivery",
-                "rideId": ride_doc["_id"],
-                "autoAssignedRiderId": assigned_rider_id,
-                "continuousRide": not has_opted_out and bool(orig_rider_id),
-                "deliverySlaSeconds": 120 if (not has_opted_out and orig_rider_id) else 0,
-            },
+            extra_data=ready_extra,
         )
 
-        if not has_opted_out and orig_rider_id:
+        if is_continuous:
             # Start 120-second (2-minute) Store Arrival & Acceptance SLA timer
             self._schedule_delivery_store_sla_timer(canonical_id, str(orig_rider_id), seconds=120)
+
+            # Ring Captain-1 loudly via FCM push even if app is backgrounded/locked
+            try:
+                from app.core.fcm import send_fcm_push
+                asyncio.create_task(
+                    send_fcm_push(
+                        [str(orig_rider_id)],
+                        title=f"Clothes Ready! Dispatch Code: {dispatch_otp_code}",
+                        body=f"Order #{order.get('code') or canonical_id[:8]} packed at {partner_name or 'Partner Store'}. Show code {dispatch_otp_code} to collect & deliver.",
+                        data={
+                            "type": "order.ready_for_delivery",
+                            "kind": "order-ready-dispatch",
+                            "channel_id": "quickpress_urgent_dispatch_v2",
+                            "ring_bell": "true",
+                            "wake_screen": "true",
+                            "orderId": str(canonical_id),
+                            "rideId": str(ride_doc["_id"]),
+                            "orderCode": str(order.get("code") or order.get("orderCode") or canonical_id[:8]),
+                            "dispatchOtp": dispatch_otp_code,
+                            "amount": str(int(round(delivery_earning))),
+                            "customerName": str(partner_name or "Partner Store"),
+                            "pickupAddress": str(pickup_addr or "Partner Store"),
+                            "role": "rider",
+                        },
+                        role="rider",
+                    )
+                )
+            except Exception:
+                pass
 
             # Send in-app notification to the original Captain
             try:
@@ -779,7 +835,7 @@ class Smart2RideEngine:
                 await rider_notification_repository.create(
                     rider_id=str(orig_rider_id),
                     title="📦 Order Packed & Ready for Delivery!",
-                    message=f"Order #{order.get('code') or canonical_id[:8]} packed by store. Please reach store within 2 minutes to collect package.",
+                    message=f"Order #{order.get('code') or canonical_id[:8]} packed by store. Show Dispatch Code {dispatch_otp_code} within 2 minutes to start delivery.",
                     kind="order_ready",
                 )
             except Exception:
@@ -2399,6 +2455,8 @@ class Smart2RideEngine:
                 )
                 if pk_ride and pk_ride.get("riderId"):
                     assigned_rider_id = pk_ride.get("riderId")
+                elif order.get("originalRiderId"):
+                    assigned_rider_id = str(order.get("originalRiderId"))
 
         # Point 4: Physical Garment Custody Security - GPS Proximity Check
         proximity_meters = None
@@ -2484,13 +2542,42 @@ class Smart2RideEngine:
             await broadcast_order_event(
                 "order.dispatch_verified",
                 updated,
-                extra_data={"status": "out_for_delivery", "dispatchOtpVerified": True, "dispatchedToRider": assigned_rider_id},
+                extra_data={
+                    "status": "out_for_delivery",
+                    "dispatchOtpVerified": True,
+                    "dispatchedToRider": assigned_rider_id,
+                    "assignedRiderId": assigned_rider_id,
+                },
             )
             await broadcast_order_event(
                 "order.status_changed",
                 updated,
-                extra_data={"status": "out_for_delivery", "dispatchOtpVerified": True},
+                extra_data={
+                    "status": "out_for_delivery",
+                    "dispatchOtpVerified": True,
+                    "assignedRiderId": assigned_rider_id,
+                },
             )
+            if assigned_rider_id:
+                try:
+                    from app.core.fcm import send_fcm_push
+                    asyncio.create_task(
+                        send_fcm_push(
+                            [str(assigned_rider_id)],
+                            title="",
+                            body="",
+                            data={
+                                "orderId": str(canonical_id),
+                                "orderCode": str(updated.get("code") or updated.get("orderCode") or canonical_id[:8]),
+                                "role": "rider",
+                                "kind": "order-stop-ring",
+                                "type": "order.stop_ring",
+                            },
+                            role="rider",
+                        )
+                    )
+                except Exception:
+                    pass
 
             from app.services.partner_activity_logger import log_partner_activity
             import asyncio

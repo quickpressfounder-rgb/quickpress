@@ -39,6 +39,50 @@ export type OrderAction = {
   timelineLabel?: string;
 };
 
+/** True ONLY once Captain has reached the Partner store and initiated garment drop-off. */
+export function hasRiderHandedOverToStore(order: any): boolean {
+  if (!order) return false;
+  const rawStatus = String(order.canonicalStatus || order.status || "").toLowerCase().trim();
+  const custody = String(order.custody || "").toLowerCase().trim();
+  return Boolean(
+    order.stage === "at_partner" ||
+      rawStatus === "at_partner" ||
+      rawStatus === "at_store" ||
+      rawStatus === "store_received" ||
+      rawStatus === "store_drop_confirmed" ||
+      order.riderHandoverInitiated === true ||
+      Boolean(order.droppedAtPartnerAt || order.droppedAtStoreAt || order.receivedAtStoreAt) ||
+      custody === "partner" ||
+      custody === "partner_store"
+  );
+}
+
+/** True once Partner store has physically confirmed receiving garments from Captain. */
+export function isOrderHandoverConfirmed(order: any, confirmedHandoverIds?: Set<string>): boolean {
+  if (!order) return false;
+  const rawStatus = String(order.canonicalStatus || order.status || "").toLowerCase().trim();
+  return Boolean(
+    order.partnerHandoverConfirmed ||
+      (order.id && confirmedHandoverIds?.has(order.id)) ||
+      (order.code && confirmedHandoverIds?.has(order.code)) ||
+      rawStatus === "store_received" ||
+      Boolean(order.processingStartedAt)
+  );
+}
+
+/** Remaining processing seconds derived from expectedReadyAt / estimatedReadyAt. */
+export function computeRemainingProcessingSeconds(order: any): number {
+  const readyAt = order?.expectedReadyAt || order?.estimatedReadyAt;
+  if (readyAt) {
+    const parsed = new Date(readyAt).getTime();
+    if (Number.isFinite(parsed)) {
+      return Math.max(0, Math.floor((parsed - Date.now()) / 1000));
+    }
+  }
+  const mins = Number(order?.processingEstimateMinutes || order?.prepTimeMinutes || 120);
+  return Math.max(0, mins * 60);
+}
+
 /**
  * Stage → available partner actions. Pure data so the same map drives both
  * the compact card actions and the full order details action bar.

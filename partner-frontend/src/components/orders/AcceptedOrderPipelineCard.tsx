@@ -12,7 +12,11 @@ import {
 import type { ManagedOrder } from "../../data/partner-orders-mock";
 import { inr } from "../../lib/currency";
 import { useLanguage } from "../../lib/i18n";
-import type { OrderActionId } from "./order-actions";
+import {
+  hasRiderHandedOverToStore,
+  isOrderHandoverConfirmed,
+  type OrderActionId,
+} from "./order-actions";
 import {
   CardHandoverOtpInput,
   DirectContactActions,
@@ -70,15 +74,20 @@ export function AcceptedOrderPipelineCard({
   const riderName = rider?.name || rider?.fullName || "";
   const riderPhone = rider?.phone || rider?.mobile || "";
 
-  const isWaitingCaptainPickup =
-    !isConfirmedHandover && (order.stage === "accepted" || order.stage === "pickup_pending");
-  const isAtPartnerReadyToWash = isConfirmedHandover || order.stage === "at_partner";
+  const riderHandedOver = hasRiderHandedOverToStore(order);
+  const handoverConfirmed =
+    isConfirmedHandover || isOrderHandoverConfirmed(order);
+
   const isProcessing =
     order.stage === "processing" ||
     order.stage === "washing" ||
     order.stage === "dry_cleaning" ||
     order.stage === "ironing";
   const isReady = order.stage === "ready";
+  const isWaitingCaptainDrop =
+    !isProcessing && !isReady && !handoverConfirmed && !riderHandedOver && (order.stage === "accepted" || order.stage === "pickup_pending");
+  const isReadyToConfirmHandover = !isProcessing && !isReady && riderHandedOver && !handoverConfirmed;
+  const isAtPartnerReadyToWash = !isProcessing && !isReady && handoverConfirmed && order.stage === "at_partner";
 
   return (
     <section
@@ -249,7 +258,14 @@ export function AcceptedOrderPipelineCard({
           />
 
           <div className="flex items-center gap-2 ml-auto">
-            {isWaitingCaptainPickup ? (
+            {isWaitingCaptainDrop ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-[11px] font-semibold text-zinc-600">
+                <Bike className="size-3.5 text-blue-600" />
+                {t("Captain en route to store — handover unlocks on drop", "Captain en route to store — handover unlocks on drop")}
+              </span>
+            ) : null}
+
+            {isReadyToConfirmHandover ? (
               <button
                 type="button"
                 disabled={busy}

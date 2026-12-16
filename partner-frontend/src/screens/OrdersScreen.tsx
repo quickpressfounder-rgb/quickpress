@@ -29,7 +29,11 @@ import {
   usePartnerOrders,
 } from "../context/PartnerOrdersContext";
 import { useOrderActionHandler } from "../hooks/use-order-action-handler";
-import type { OrderActionId } from "../components/orders/order-actions";
+import {
+  hasRiderHandedOverToStore,
+  isOrderHandoverConfirmed,
+  type OrderActionId,
+} from "../components/orders/order-actions";
 import {
   STAGE_LABEL,
   formatOrderPlacedTime,
@@ -709,11 +713,24 @@ export function OrdersScreen() {
                   <tbody className="divide-y divide-zinc-100 text-xs">
                     {filteredOrders.map((order) => {
                       const placed = formatOrderPlacedTime(order.placedAt);
+                      const riderHandedOver = hasRiderHandedOverToStore(order);
+                      const handoverConfirmed = isOrderHandoverConfirmed(order, confirmedHandoverIds);
+                      const isProcessing = PROCESSING_STAGES.has(order.stage);
                       const isWaitingHandover =
-                        !confirmedHandoverIds.has(order.id) &&
-                        (order.stage === "accepted" || order.stage === "pickup_pending");
+                        !isProcessing &&
+                        order.stage !== "ready" &&
+                        (order.stage as string) !== "ready_for_delivery" &&
+                        !handoverConfirmed &&
+                        riderHandedOver;
                       const isReadyToWash =
-                        confirmedHandoverIds.has(order.id) || order.stage === "at_partner";
+                        !isProcessing &&
+                        handoverConfirmed &&
+                        order.stage === "at_partner";
+                      const isAwaitingCaptainPickup =
+                        !isProcessing &&
+                        !handoverConfirmed &&
+                        !riderHandedOver &&
+                        (order.stage === "accepted" || order.stage === "pickup_pending");
 
                       return (
                         <tr
@@ -817,6 +834,16 @@ export function OrdersScreen() {
                                   className="rounded-lg bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
                                 >
                                   Handover
+                                </button>
+                              ) : isAwaitingCaptainPickup ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    navigate({ to: partnerRoutes.orderDetails, params: { orderId: order.id } })
+                                  }
+                                  className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-600 cursor-pointer"
+                                >
+                                  Awaiting Drop
                                 </button>
                               ) : isReadyToWash ? (
                                 <button

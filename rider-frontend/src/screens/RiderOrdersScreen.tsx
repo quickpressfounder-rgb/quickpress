@@ -45,6 +45,7 @@ import {
 } from "../lib/captain-audio";
 import { toast } from "sonner";
 import { GoToPickupHUD, type ActiveOrderData } from "../components/dashboard/GoToPickupHUD";
+import { stopBackgroundOrderRing } from "../lib/captain-device-opt";
 import { CaptainSidebarDrawer } from "../components/layout/CaptainSidebarDrawer";
 import { ScreenErrorBoundary } from "../components/common/ScreenErrorBoundary";
 
@@ -223,27 +224,27 @@ function buildActiveOrderFromPayload(payload: any, orderId: string, forceDeliver
     fare: Number(payload?.estimatedEarning || payload?.fare || 0),
     amount: Number(
       payload?.totalAmount ??
-        payload?.payableAmount ??
-        payload?.grandTotal ??
-        payload?.codAmount ??
-        payload?.amount ??
-        0
+      payload?.payableAmount ??
+      payload?.grandTotal ??
+      payload?.codAmount ??
+      payload?.amount ??
+      0
     ),
     totalAmount: Number(
       payload?.totalAmount ??
-        payload?.payableAmount ??
-        payload?.grandTotal ??
-        payload?.codAmount ??
-        payload?.amount ??
-        0
+      payload?.payableAmount ??
+      payload?.grandTotal ??
+      payload?.codAmount ??
+      payload?.amount ??
+      0
     ),
     payableAmount: Number(
       payload?.payableAmount ??
-        payload?.totalAmount ??
-        payload?.grandTotal ??
-        payload?.codAmount ??
-        payload?.amount ??
-        0
+      payload?.totalAmount ??
+      payload?.grandTotal ??
+      payload?.codAmount ??
+      payload?.amount ??
+      0
     ),
     bagTag: payload?.bagTag || payload?.bag_tag || payload?.garmentVerification?.doorstepPickup?.bagTag || "",
     paymentMode: payload?.paymentMode || payload?.payment?.mode || "cod",
@@ -258,6 +259,12 @@ function buildActiveOrderFromPayload(payload: any, orderId: string, forceDeliver
     dropCoords: validCoord(payload?.dropCoords?.lat, payload?.dropCoords?.lng) || (isDelivery ? customerCoords : partnerCoords),
     rideType: isDelivery ? "delivery" : (payload?.rideType || "pickup"),
     currentLeg: isDelivery ? "store_to_customer" : "pickup_to_store",
+    stage:
+      canon === "ready_for_delivery" || canon === "ready"
+        ? "ready_pickup_store"
+        : canon === "out_for_delivery"
+          ? "in_trip"
+          : undefined,
     status: canon || payload?.status,
   };
 }
@@ -283,6 +290,59 @@ export function RiderOrdersScreen() {
     return "available";
   });
   const [waitingOrders, setWaitingOrders] = useState<WaitingOrderItem[]>([]);
+  const readyRungIdsRef = useRef<Map<string, number>>(new Map());
+
+  const triggerReadyAlertForOrder = (ord: any, rId: string) => {
+    if (!rId) return;
+    const now = Date.now();
+    const prev = readyRungIdsRef.current.get(rId) || 0;
+    if (now - prev < 15_000) return;
+    readyRungIdsRef.current.set(rId, now);
+    try {
+      const code = String(ord?.orderCode || ord?.code || rId.slice(-6).toUpperCase());
+      const dispOtp = String(
+        ord?.dispatchOtp ||
+        (typeof ord?.otp?.dispatch === "object" ? ord?.otp?.dispatch?.code : ord?.otp?.dispatch) ||
+        ""
+      );
+      const fareLabel = String(Math.round(Number(ord?.estimatedEarning || ord?.fare || 45)));
+      const storeName = String(ord?.partnerName || ord?.storeName || "QuickPress Partner Store");
+      const subLabel = dispOtp
+        ? `Dispatch Code: ${dispOtp} · ${String(ord?.partnerAddress || "Reach store")}`
+        : String(ord?.partnerAddress || "Ready at Partner Store");
+      unlockAudioContext();
+      triggerHaptic([350, 120, 350, 120, 600]);
+      playTripAssignedBell();
+      playOrderAlertSound(code, fareLabel, storeName, subLabel);
+      speakLaundryReadyForDelivery();
+      toast.success(
+        dispOtp
+          ? `Order #${code} Ready! Dispatch Code: ${dispOtp}`
+          : t("Order Packed & Ready! Show Dispatch Code at Store.")
+      );
+    } catch {}
+  };
+
+  const promoteReadyOrderToActive = (ord: any, rId: string) => {
+    if (!rId) return;
+    const deliveryOrder = buildActiveOrderFromPayload(
+      { ...ord, status: ord?.status || "ready_for_delivery", rideType: "delivery" },
+      rId,
+      true
+    );
+    const curActiveId = String(activeOrderRef.current?.orderId || (activeOrderRef.current as any)?.id || "");
+    if (!activeOrderRef.current || curActiveId === rId) {
+      try {
+        localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(deliveryOrder));
+        localStorage.setItem("qp_active_delivery_order", JSON.stringify(deliveryOrder));
+        window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: deliveryOrder }));
+      } catch {}
+      activeOrderRef.current = deliveryOrder;
+      setActiveOrder(deliveryOrder);
+      setIsHudMinimized(false);
+    }
+    setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
+  };
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Restore saved active order on client mount safely and listen for instant active order updates
@@ -306,7 +366,7 @@ export function RiderOrdersScreen() {
         } else {
           try {
             setActiveOrder(JSON.parse(e.newValue));
-          } catch {}
+          } catch { }
         }
       }
     };
@@ -318,11 +378,11 @@ export function RiderOrdersScreen() {
         const parsed = JSON.parse(saved);
         const isTest = Boolean(
           parsed &&
-            (String(parsed.id || "").toUpperCase().includes("TEST") ||
-              String(parsed.orderId || "").toUpperCase().includes("TEST") ||
-              String(parsed.orderCode || "").toUpperCase().includes("TEST") ||
-              String(parsed.customerName || "").toLowerCase().includes("sector 67") ||
-              String(parsed.pickupAddress || "").toLowerCase().includes("sector 67"))
+          (String(parsed.id || "").toUpperCase().includes("TEST") ||
+            String(parsed.orderId || "").toUpperCase().includes("TEST") ||
+            String(parsed.orderCode || "").toUpperCase().includes("TEST") ||
+            String(parsed.customerName || "").toLowerCase().includes("sector 67") ||
+            String(parsed.pickupAddress || "").toLowerCase().includes("sector 67"))
         );
 
         if (isTest) {
@@ -366,7 +426,7 @@ export function RiderOrdersScreen() {
         }
       }
       localStorage.removeItem("qp_test_rider_offer");
-    } catch {}
+    } catch { }
 
     return () => {
       window.removeEventListener("qp:active_order_updated", handleActiveOrderUpdate);
@@ -390,7 +450,7 @@ export function RiderOrdersScreen() {
           if (id) mergedMap.set(id, { ...item, orderId: id });
         }
       }
-    } catch {}
+    } catch { }
 
     try {
       const serverOrders = await fetchRiderOrders();
@@ -429,12 +489,22 @@ export function RiderOrdersScreen() {
             const curActiveId = String(activeOrderRef.current?.orderId || (activeOrderRef.current as any)?.id || "");
             if (!reassignedAway && assignedToMe && ACTIVE_DELIVERY_STATUSES.has(st)) {
               const deliveryOrder = buildActiveOrderFromPayload(ord, id, true);
+              if (st === "ready_for_delivery" || st === "ready") {
+                const alreadyReadyActive =
+                  curActiveId === id &&
+                  ((activeOrderRef.current as any)?.stage === "ready_pickup_store" ||
+                    String(activeOrderRef.current?.status || "").toLowerCase() === "ready_for_delivery" ||
+                    String(activeOrderRef.current?.status || "").toLowerCase() === "ready");
+                if (!alreadyReadyActive) {
+                  triggerReadyAlertForOrder(ord, id);
+                }
+              }
               if (!activeOrderRef.current || curActiveId === id) {
                 mergedMap.delete(id);
                 try {
                   localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(deliveryOrder));
                   localStorage.setItem("qp_active_delivery_order", JSON.stringify(deliveryOrder));
-                } catch {}
+                } catch { }
                 activeOrderRef.current = deliveryOrder;
                 setActiveOrder(deliveryOrder);
                 setIsHudMinimized(false);
@@ -463,9 +533,9 @@ export function RiderOrdersScreen() {
         }
         try {
           localStorage.setItem(WAITING_ORDERS_STORAGE_KEY, JSON.stringify(Array.from(mergedMap.values())));
-        } catch {}
+        } catch { }
       }
-    } catch {}
+    } catch { }
 
     setWaitingOrders(Array.from(mergedMap.values()));
   };
@@ -479,9 +549,19 @@ export function RiderOrdersScreen() {
     };
     window.addEventListener("qp:waiting_orders_updated", onWaitingUpdate);
     window.addEventListener("qp:open_waiting_tab", onOpenWaiting);
+    const onReadyDispatch = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      const rId = String(detail?.orderId || detail?.id || "");
+      if (!rId) return;
+      triggerReadyAlertForOrder(detail, rId);
+      promoteReadyOrderToActive(detail, rId);
+      void syncWaitingOrders();
+    };
+    window.addEventListener("qp:rider:order_ready_dispatch", onReadyDispatch);
     return () => {
       window.removeEventListener("qp:waiting_orders_updated", onWaitingUpdate);
       window.removeEventListener("qp:open_waiting_tab", onOpenWaiting);
+      window.removeEventListener("qp:rider:order_ready_dispatch", onReadyDispatch);
     };
   }, []);
 
@@ -508,7 +588,7 @@ export function RiderOrdersScreen() {
               const p = JSON.parse(saved);
               currentActiveId = p?.orderId || p?.id;
             }
-          } catch {}
+          } catch { }
         }
 
         let declinedMap: Record<string, number> = {};
@@ -517,7 +597,7 @@ export function RiderOrdersScreen() {
         try {
           declinedMap = JSON.parse(localStorage.getItem("qp_declined_offers_v1") || "{}") || {};
           acceptedMap = JSON.parse(localStorage.getItem("qp_accepted_legs_v1") || "{}") || {};
-        } catch {}
+        } catch { }
 
         const validRawOffers = rawOffers.filter((r: any) => {
           if (r.is_demo || r.isDemo || String(r.orderCode || r.code || "").toUpperCase() === "MOCK_DEMO") {
@@ -684,10 +764,10 @@ export function RiderOrdersScreen() {
             }
           });
           removeCapacitorListener = () => {
-            handle.then((h) => h.remove()).catch(() => {});
+            handle.then((h) => h.remove()).catch(() => { });
           };
         })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     const timer = setInterval(() => {
@@ -770,7 +850,7 @@ export function RiderOrdersScreen() {
                 localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
                 localStorage.removeItem("qp_active_delivery_order");
                 window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
-              } catch {}
+              } catch { }
               setIsHudMinimized(false);
               return null;
             }
@@ -790,7 +870,7 @@ export function RiderOrdersScreen() {
           try {
             localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(directOrder));
             localStorage.setItem("qp_active_delivery_order", JSON.stringify(directOrder));
-          } catch {}
+          } catch { }
           activeOrderRef.current = directOrder;
           setActiveOrder(directOrder);
           setIsHudMinimized(false);
@@ -809,18 +889,25 @@ export function RiderOrdersScreen() {
         stEvt === "ready_for_delivery" ||
         stEvt === "ready"
       ) {
-        try {
-          unlockAudioContext();
-          playTripAssignedBell();
-          playOrderAlertSound();
-          speakLaundryReadyForDelivery();
-        } catch {}
+        const myRiderId = session?.riderId || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : "");
+        const targetRider = String(
+          eventData?.assignedRiderId || eventData?.autoAssignedRiderId || eventData?.riderId || eventData?.rider?.id || ""
+        );
         const rId = String(targetOrderId || eventData?.id || eventData?._id || "");
-        if (rId) {
-          setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
+        if (rId && (!targetRider || !myRiderId || sameRiderIdentity(targetRider, myRiderId))) {
+          triggerReadyAlertForOrder(eventData, rId);
+          promoteReadyOrderToActive(eventData, rId);
+          void syncWaitingOrders();
         }
-        toast.success(t("Order Packed & Ready! Accept delivery to view Handover Code."));
-        void syncWaitingOrders();
+      } else if (
+        ev === "order.dispatch_verified" ||
+        ev === "order.out_for_delivery" ||
+        stEvt === "out_for_delivery"
+      ) {
+        try {
+          stopOrderAlertSound();
+          stopBackgroundOrderRing();
+        } catch {}
       } else if (
         ev === "order.handover_confirmed" ||
         ev === "order.processing" ||
@@ -898,7 +985,7 @@ export function RiderOrdersScreen() {
             const p = JSON.parse(saved);
             currentActiveId = p?.orderId || p?.id;
           }
-        } catch {}
+        } catch { }
       }
       if (currentActiveId && (targetId === currentActiveId || (activeOrder?.orderCode && newOffer.orderCode === activeOrder.orderCode))) {
         return;
@@ -932,7 +1019,7 @@ export function RiderOrdersScreen() {
       playSuccessChime();
       speakText("ऑर्डर स्वीकार कर लिया गया है। पिकअप के लिए प्रस्थान करें।");
       window.dispatchEvent(new CustomEvent("qp:rider:offer_accepted", { detail: offer }));
-    } catch {}
+    } catch { }
 
     const targetId = offer.orderId || offer.id;
     toast.success(
@@ -981,7 +1068,7 @@ export function RiderOrdersScreen() {
     if (targetId.startsWith("TEST-")) {
       try {
         localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(newActiveOrder));
-      } catch {}
+      } catch { }
       setActiveOrder(newActiveOrder);
       setIsHudMinimized(false);
       return;
@@ -1034,29 +1121,29 @@ export function RiderOrdersScreen() {
           paymentMode: ord.paymentMode || ord.payment?.mode || newActiveOrder.paymentMode,
           amount: Number(
             ord.totalAmount ??
-              ord.payableAmount ??
-              ord.grandTotal ??
-              ord.codAmount ??
-              ord.amount ??
-              newActiveOrder.amount
+            ord.payableAmount ??
+            ord.grandTotal ??
+            ord.codAmount ??
+            ord.amount ??
+            newActiveOrder.amount
           ),
           totalAmount: Number(
             ord.totalAmount ??
-              ord.payableAmount ??
-              ord.grandTotal ??
-              ord.codAmount ??
-              ord.amount ??
-              newActiveOrder.totalAmount ??
-              newActiveOrder.amount
+            ord.payableAmount ??
+            ord.grandTotal ??
+            ord.codAmount ??
+            ord.amount ??
+            newActiveOrder.totalAmount ??
+            newActiveOrder.amount
           ),
           payableAmount: Number(
             ord.payableAmount ??
-              ord.totalAmount ??
-              ord.grandTotal ??
-              ord.codAmount ??
-              ord.amount ??
-              newActiveOrder.payableAmount ??
-              newActiveOrder.amount
+            ord.totalAmount ??
+            ord.grandTotal ??
+            ord.codAmount ??
+            ord.amount ??
+            newActiveOrder.payableAmount ??
+            newActiveOrder.amount
           ),
           bagTag: ord.bagTag || ord.bag_tag || newActiveOrder.bagTag || "",
           fare: Number(ord.estimatedEarning ?? ord.fare ?? newActiveOrder.fare),
@@ -1065,12 +1152,12 @@ export function RiderOrdersScreen() {
         setIsHudMinimized(false);
         try {
           localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(updatedActiveOrder));
-        } catch {}
+        } catch { }
       } else {
         toast.error(t("Trip could not be claimed or is no longer available."));
         try {
           localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
-        } catch {}
+        } catch { }
         setActiveOrder(null);
         loadOffers(false);
       }
@@ -1078,7 +1165,7 @@ export function RiderOrdersScreen() {
       console.warn("[RiderOrdersScreen] Failed to claim order:", err);
       try {
         localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
-      } catch {}
+      } catch { }
       setActiveOrder(null);
 
       const isConflict =
@@ -1103,10 +1190,10 @@ export function RiderOrdersScreen() {
     const targetId = offer.orderId || offer.id;
     try {
       window.dispatchEvent(new CustomEvent("qp:rider:offer_declined", { detail: offer }));
-    } catch {}
+    } catch { }
     setOffers((prev) => prev.filter((o) => o.id !== offer.id));
     if (!targetId.startsWith("TEST-")) {
-      await rejectRiderOrder(targetId).catch(() => {});
+      await rejectRiderOrder(targetId).catch(() => { });
     }
   };
 
@@ -1139,7 +1226,7 @@ export function RiderOrdersScreen() {
       localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
       localStorage.removeItem("qp_active_delivery_order");
       window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
-    } catch {}
+    } catch { }
     setActiveOrder(null);
     setIsHudMinimized(false);
   }, []);
@@ -1216,11 +1303,10 @@ export function RiderOrdersScreen() {
                 triggerHaptic(15);
                 setHeaderTab("available");
               }}
-              className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                headerTab === "available"
+              className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${headerTab === "available"
                   ? "bg-white text-emerald-700 font-bold shadow-2xs"
                   : "text-slate-600 hover:text-slate-900"
-              }`}
+                }`}
             >
               <span>{t("Available")}</span>
               {totalOrders > 0 && (
@@ -1237,11 +1323,10 @@ export function RiderOrdersScreen() {
                 setHeaderTab("waiting");
                 void syncWaitingOrders();
               }}
-              className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                headerTab === "waiting"
+              className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${headerTab === "waiting"
                   ? "bg-white text-emerald-700 font-bold shadow-2xs"
                   : "text-slate-600 hover:text-slate-900"
-              }`}
+                }`}
             >
               <span>{t("Waiting")}</span>
               {waitingOrders.length > 0 && (
@@ -1257,11 +1342,10 @@ export function RiderOrdersScreen() {
                 triggerHaptic(15);
                 setHeaderTab("active");
               }}
-              className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                headerTab === "active"
+              className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${headerTab === "active"
                   ? "bg-white text-emerald-700 font-bold shadow-2xs"
                   : "text-slate-600 hover:text-slate-900"
-              }`}
+                }`}
             >
               <span>{t("Active")}</span>
               {activeOrder && (
@@ -1280,11 +1364,10 @@ export function RiderOrdersScreen() {
             triggerHaptic(20);
             setIsGoToModalOpen(true);
           }}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold active:scale-95 transition-all cursor-pointer shrink-0 ${
-            isGoToActive
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold active:scale-95 transition-all cursor-pointer shrink-0 ${isGoToActive
               ? "bg-blue-700 border-blue-700 text-white"
               : "bg-white hover:bg-zinc-50 border-zinc-200/90 text-zinc-800"
-          }`}
+            }`}
         >
           <MapPin className={`size-3.5 ${isGoToActive ? "fill-white text-white" : "fill-zinc-900 text-zinc-900"}`} />
           <span>{isGoToActive ? t("Go To Active") : t("Go To")}</span>
@@ -1374,7 +1457,7 @@ export function RiderOrdersScreen() {
               const targetMs = w.estimatedReadyAt
                 ? new Date(w.estimatedReadyAt).getTime()
                 : new Date(w.processingStartedAt || nowMs).getTime() +
-                  (w.processingEstimateMinutes || 120) * 60 * 1000;
+                (w.processingEstimateMinutes || 120) * 60 * 1000;
               const remainingSecs = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
 
               return (
@@ -1430,7 +1513,7 @@ export function RiderOrdersScreen() {
                           try {
                             localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(deliveryOrder));
                             localStorage.setItem("qp_active_delivery_order", JSON.stringify(deliveryOrder));
-                          } catch {}
+                          } catch { }
                           activeOrderRef.current = deliveryOrder;
                           setActiveOrder(deliveryOrder);
                           setIsHudMinimized(false);
@@ -1649,11 +1732,10 @@ export function RiderOrdersScreen() {
                       type="button"
                       disabled={offer.isMissed}
                       onClick={() => handleAccept(offer)}
-                      className={`flex-1 h-11 rounded-full font-extrabold text-sm transition-all flex items-center justify-center shadow-xs ${
-                        offer.isMissed
+                      className={`flex-1 h-11 rounded-full font-extrabold text-sm transition-all flex items-center justify-center shadow-xs ${offer.isMissed
                           ? "bg-zinc-100 text-zinc-400 cursor-not-allowed"
                           : "bg-[#FFC107] hover:bg-[#FBBF24] active:scale-[0.98] text-zinc-950 cursor-pointer"
-                      }`}
+                        }`}
                     >
                       <span>{t("orders.accept", "Accept")}</span>
                     </button>

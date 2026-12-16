@@ -36,6 +36,11 @@ import { subscribePartnerOrders } from "@/lib/partner-socket";
 import type { GarmentDefect } from "@/shared/types/partner";
 
 import { PartnerLayout } from "../components/layout/PartnerLayout";
+import {
+  computeRemainingProcessingSeconds,
+  hasRiderHandedOverToStore,
+  isOrderHandoverConfirmed,
+} from "../components/orders/order-actions";
 import { SwipeSlider } from "../components/ui/SwipeSlider";
 import { OrderActionBar } from "../components/orders/OrderActionBar";
 import { InvoiceSheet } from "../components/orders/OrderSheets";
@@ -435,32 +440,8 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     .toLowerCase()
     .trim();
 
-  const isRiderHandedOver = Boolean(
-    order?.stage === "at_partner" ||
-      rawStatus === "at_partner" ||
-      rawStatus === "at_store" ||
-      rawStatus === "store_received" ||
-      rawStatus === "store_drop_confirmed" ||
-      (order as any)?.riderHandoverInitiated === true ||
-      Boolean((order as any)?.droppedAtPartnerAt || (order as any)?.droppedAtStoreAt) ||
-      (order as any)?.custody === "partner" ||
-      (order as any)?.custody === "partner_store"
-  );
-
-  const isPartnerHandoverConfirmed = Boolean(
-    (order as any)?.partnerHandoverConfirmed ||
-      (order && confirmedHandoverIds?.has(order.id)) ||
-      rawStatus === "store_received"
-  );
-
-  const isReadyToConfirmHandover = Boolean(
-    order && isRiderHandedOver && !isPartnerHandoverConfirmed
-  );
-  const isReadyToStartProcessing = Boolean(
-    order &&
-      ((isRiderHandedOver && isPartnerHandoverConfirmed) ||
-        (order.stage === "at_partner" && isPartnerHandoverConfirmed))
-  );
+  const isRiderHandedOver = hasRiderHandedOverToStore(order);
+  const isPartnerHandoverConfirmed = isOrderHandoverConfirmed(order, confirmedHandoverIds);
 
   const isProcessingStage = Boolean(
     order &&
@@ -476,6 +457,40 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   const isCompletedStage = Boolean(
     order && (order.stage === "completed" || (order.stage as string) === "delivered")
   );
+
+  const isReadyToConfirmHandover = Boolean(
+    order &&
+      !isProcessingStage &&
+      !isReadyStage &&
+      !isCompletedStage &&
+      isRiderHandedOver &&
+      !isPartnerHandoverConfirmed
+  );
+  const isReadyToStartProcessing = Boolean(
+    order &&
+      !isProcessingStage &&
+      !isReadyStage &&
+      !isCompletedStage &&
+      isRiderHandedOver &&
+      isPartnerHandoverConfirmed
+  );
+
+  const [processingSecsLeft, setProcessingSecsLeft] = useState<number>(() =>
+    computeRemainingProcessingSeconds(order)
+  );
+  useEffect(() => {
+    setProcessingSecsLeft(computeRemainingProcessingSeconds(order));
+    if (!isProcessingStage) return;
+    const timer = window.setInterval(() => {
+      setProcessingSecsLeft(computeRemainingProcessingSeconds(order));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    isProcessingStage,
+    (order as any)?.expectedReadyAt,
+    (order as any)?.estimatedReadyAt,
+    (order as any)?.processingEstimateMinutes,
+  ]);
 
   const rLat = Number(
     riderObj?.lat || (order as any)?.rider?.latitude || (order as any)?.rider?.lat
@@ -966,11 +981,17 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                   ) : isProcessingStage ? (
                     <div className="rounded-xl border border-blue-200/80 bg-blue-50/50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <p className="text-xs font-bold text-zinc-950">
-                          {t("Garments actively in washing & finishing cycle", "Garments actively in washing & finishing cycle")}
-                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-xs font-bold text-zinc-950">
+                            {t("Garments actively in washing & finishing cycle", "Garments actively in washing & finishing cycle")}
+                          </p>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-white border border-blue-200 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 tabular-nums">
+                            <Clock className="size-3" />
+                            {`${Math.floor(processingSecsLeft / 3600)}h ${Math.floor((processingSecsLeft % 3600) / 60)}m ${processingSecsLeft % 60}s`}
+                          </span>
+                        </div>
                         <p className="text-[11px] text-zinc-600 mt-0.5">
-                          {t("Need extra time for tough stains? Extend prep ETA or mark ready.", "Need extra time for tough stains? Extend prep ETA or mark ready.")}
+                          {t("You can mark Ready anytime as soon as clothes finish — no need to wait for timer.", "You can mark Ready anytime as soon as clothes finish — no need to wait for timer.")}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -992,41 +1013,64 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         </button>
                       </div>
                     </div>
-                  ) : (
+                  ) : isReadyToStartProcessing ? (
                     <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <p className="text-xs font-bold text-zinc-950">
-                          {isReadyToStartProcessing
-                            ? t("Garments checked in — ready to start wash", "Garments checked in — ready to start wash")
-                            : isReadyToConfirmHandover
-                              ? t("Captain dropped garments — confirm store intake", "Captain dropped garments — confirm store intake")
-                              : t("Captain assigned & picking up garments", "Captain assigned & picking up garments")}
+                          {t("Garments checked in — ready to start wash", "Garments checked in — ready to start wash")}
                         </p>
                         <p className="text-[11px] text-zinc-500 mt-0.5">
                           {t("Verify {count} pieces, tag any defects, and attach Bag Tag QR.", { count: totalPieces }, `Verify ${totalPieces} pieces, tag any defects, and attach Bag Tag QR.`)}
                         </p>
                       </div>
-
-                      {isReadyToStartProcessing ? (
-                        <button
-                          type="button"
-                          onClick={() => handleDetailsAction(order, "start_washing")}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shrink-0 cursor-pointer active:scale-95 transition-all"
-                        >
-                          <WashingMachine className="size-3.5" />
-                          {t("Start Washing", "Start Washing")}
-                        </button>
-                      ) : (
-                        <div className="w-full sm:w-64 shrink-0">
-                          <SwipeSlider
-                            variant="blue"
-                            label={handoverBusy ? t("Confirming...", "Confirming...") : t("Swipe to Confirm Handover", "Swipe to Confirm Handover")}
-                            doneLabel={t("Confirmed", "Confirmed")}
-                            disabled={handoverBusy}
-                            onComplete={handleConfirmShopHandover}
-                          />
+                      <button
+                        type="button"
+                        onClick={() => handleDetailsAction(order, "start_washing")}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shrink-0 cursor-pointer active:scale-95 transition-all"
+                      >
+                        <WashingMachine className="size-3.5" />
+                        {t("Start Washing", "Start Washing")}
+                      </button>
+                    </div>
+                  ) : isReadyToConfirmHandover ? (
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold text-zinc-950">
+                          {t("Captain dropped garments — confirm store intake", "Captain dropped garments — confirm store intake")}
+                        </p>
+                        <p className="text-[11px] text-zinc-500 mt-0.5">
+                          {t("Verify {count} pieces, tag any defects, and start processing timer.", { count: totalPieces }, `Verify ${totalPieces} pieces, tag any defects, and start processing timer.`)}
+                        </p>
+                      </div>
+                      <div className="w-full sm:w-64 shrink-0">
+                        <SwipeSlider
+                          variant="blue"
+                          label={handoverBusy ? t("Confirming...", "Confirming...") : t("Swipe to Confirm Handover", "Swipe to Confirm Handover")}
+                          doneLabel={t("Confirmed", "Confirmed")}
+                          disabled={handoverBusy}
+                          onComplete={handleConfirmShopHandover}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <Bike className="size-4 text-blue-600 shrink-0" />
+                        <div>
+                          <p className="text-xs font-bold text-zinc-950">
+                            {hasAssignedRider
+                              ? t("Captain is picking up & bringing garments to store", "Captain is picking up & bringing garments to store")
+                              : t("Assigning pickup Captain to collect garments", "Assigning pickup Captain to collect garments")}
+                          </p>
+                          <p className="text-[11px] text-zinc-500 mt-0.5">
+                            {t("Confirm Handover will unlock automatically once Captain reaches your store.", "Confirm Handover will unlock automatically once Captain reaches your store.")}
+                          </p>
                         </div>
-                      )}
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-zinc-200 px-3 py-1.5 text-[11px] font-semibold text-zinc-600 shrink-0">
+                        <Clock className="size-3.5" />
+                        {t("Awaiting Store Drop", "Awaiting Store Drop")}
+                      </span>
                     </div>
                   )}
                 </section>

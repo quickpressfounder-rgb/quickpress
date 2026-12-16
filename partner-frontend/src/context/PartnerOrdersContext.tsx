@@ -362,9 +362,32 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
     partnerExpressBonus: Number(order?.partnerExpressBonus || order?.partner_express_bonus) || 0,
     expressPartnerSharePercent: Number(order?.expressPartnerSharePercent || order?.express_partner_share_percent) || 20,
     expectedReadyAt: order?.expectedReadyAt || (order?.processingTimeline || {})?.expectedReadyAt || null,
+    estimatedReadyAt: order?.estimatedReadyAt || order?.expectedReadyAt || (order?.processingTimeline || {})?.expectedReadyAt || null,
     processingStartedAt: order?.processingStartedAt || (order?.processingTimeline || {})?.processingStartedAt || null,
     processingEstimateMinutes: Number(order?.processingEstimateMinutes) || 120,
-    riderHandoverInitiated: Boolean(order?.riderHandoverInitiated || effectiveStatus === "at_partner" || effectiveStatus === "at_store" || effectiveStatus === "store_received"),
+    droppedAtPartnerAt: order?.droppedAtPartnerAt || null,
+    droppedAtStoreAt: order?.droppedAtStoreAt || null,
+    receivedAtStoreAt: order?.receivedAtStoreAt || null,
+    custody: order?.custody || null,
+    dispatchOtp: order?.dispatchOtp || (typeof order?.otp?.dispatch === "object" ? order?.otp?.dispatch?.code : order?.otp?.dispatch) || null,
+    riderHandoverInitiated: Boolean(
+      order?.riderHandoverInitiated ||
+        order?.droppedAtPartnerAt ||
+        order?.droppedAtStoreAt ||
+        effectiveStatus === "at_partner" ||
+        effectiveStatus === "at_store" ||
+        effectiveStatus === "store_received" ||
+        effectiveStatus === "store_drop_confirmed"
+    ),
+    partnerHandoverConfirmed: Boolean(
+      order?.partnerHandoverConfirmed ||
+        effectiveStatus === "store_received" ||
+        effectiveStatus === "processing" ||
+        effectiveStatus === "processing_started" ||
+        effectiveStatus === "washing" ||
+        effectiveStatus === "dry_cleaning" ||
+        effectiveStatus === "ironing"
+    ),
     partnerAccepted: Boolean(order?.partnerAccepted || isAcceptedByMeta),
   } as any;
 }
@@ -1075,18 +1098,28 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       confirmedHandoverIds.current.add(orderId);
       writePersistedSet(HANDOVER_CONFIRMED_ORDERS_KEY, confirmedHandoverIds.current);
       setConfirmedHandoverIdsState(new Set(confirmedHandoverIds.current));
+      processingOrderIds.current.add(orderId);
+      writePersistedSet(PROCESSING_ORDERS_KEY, processingOrderIds.current);
 
-      // INSTANTANEOUS OPTIMISTIC ACTION:
-      // Mark handover confirmed and keep at store so "Start Processing" button displays immediately
+      const nowIso = new Date().toISOString();
+      const targetOrder = orders.find((o) => o.id === orderId || o.code === orderId);
+      const estMins = Number((targetOrder as any)?.processingEstimateMinutes || (targetOrder?.isExpress ? 120 : 180));
+      const expectedIso = (targetOrder as any)?.expectedReadyAt || new Date(Date.now() + estMins * 60_000).toISOString();
+
+      // Confirming store handover starts processing & SLA countdown immediately so "Mark Ready" is available anytime.
       setOrders((prev) =>
         prev.map((o) =>
           o.id === orderId || o.code === orderId
             ? {
               ...o,
-              stage: "at_partner" as OrderStage,
-              status: "store_received",
-              canonicalStatus: "store_received",
+              stage: "washing" as OrderStage,
+              status: "processing",
+              canonicalStatus: "processing",
               partnerHandoverConfirmed: true,
+              processingStartedAt: (o as any).processingStartedAt || nowIso,
+              expectedReadyAt: (o as any).expectedReadyAt || expectedIso,
+              estimatedReadyAt: (o as any).estimatedReadyAt || expectedIso,
+              processingEstimateMinutes: estMins,
             } as any
             : o
         )
@@ -1094,13 +1127,14 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
 
       try {
         await confirmHandoverOrder(orderId);
-        toast.success("Laundry Handover Confirmed! Received from Captain.");
-      } catch (err) {
+        toast.success("Handover Confirmed! Processing timer started — mark ready anytime.");
+      } catch (err: any) {
         console.error("[PartnerOrdersContext] confirmHandover error:", err);
+        toast.error(err?.message || "Wait for Captain to drop clothes at store before confirming handover.");
       }
       void load({ refreshing: true });
     },
-    [load],
+    [load, orders],
   );
 
   const startProcessing = useCallback(
