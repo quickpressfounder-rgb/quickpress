@@ -12,6 +12,7 @@
 import {
   EMPTY_CHARGES,
   EMPTY_TOTALS,
+  clearServerCart,
   deleteCartItem,
   fetchCartState,
   postCartItem,
@@ -318,6 +319,7 @@ export function addCartLine(input: Omit<CartLine, "qty">, qty = 1) {
         itemId: input.id,
         id: input.id,
         qty: finalQty,
+        replace: true,
         name: input.name,
         price: input.price,
         unit: input.unit,
@@ -382,18 +384,15 @@ export function removeCartLine(id: string) {
   void deleteCartItem(id).catch(() => undefined);
 }
 
-/** Remove every line — clears timers and deletes from server. */
+/** Remove every line — clears timers and deletes from server atomically. */
 export function clearCartLines() {
   for (const timer of syncDebounceTimers.values()) {
     clearTimeout(timer);
   }
   syncDebounceTimers.clear();
 
-  const ids = snapshot.lines.map((line) => line.id);
   set({ lines: [] });
-  void (async () => {
-    for (const id of ids) await deleteCartItem(id).catch(() => undefined);
-  })();
+  void clearServerCart().catch(() => undefined);
 }
 
 /** Replace all cart lines immediately (e.g. for reordering) */

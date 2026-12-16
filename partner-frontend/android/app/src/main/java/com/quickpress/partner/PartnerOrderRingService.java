@@ -38,6 +38,7 @@ public class PartnerOrderRingService extends Service {
     private static final long MAX_RING_DURATION_MS = 120_000L;
 
     private MediaPlayer ringPlayer = null;
+    private String activeOrderCode = null;
     private PowerManager.WakeLock wakeLock = null;
     private AudioManager audioManager = null;
     private AudioFocusRequest focusRequest = null;
@@ -97,6 +98,7 @@ public class PartnerOrderRingService extends Service {
         }
 
         final String orderCode = intent != null ? intent.getStringExtra("order_code") : "NEW";
+        final String safeCode = (orderCode != null && !orderCode.trim().isEmpty()) ? orderCode.trim() : "NEW";
         final String amount = intent != null ? intent.getStringExtra("amount") : "";
         final String customerName = intent != null ? intent.getStringExtra("customer_name") : "QuickPress Customer";
         final String customerArea = intent != null ? intent.getStringExtra("customer_area") : "";
@@ -104,8 +106,11 @@ public class PartnerOrderRingService extends Service {
         final String serviceLabel = intent != null ? intent.getStringExtra("service_label") : "Laundry Care";
         final String isExpress = intent != null ? intent.getStringExtra("is_express") : "false";
 
+        final boolean alreadyRingingSame =
+            ringPlayer != null && safeCode.equals(activeOrderCode);
+
         Notification notification = buildUrgentCallNotification(
-            orderCode, amount, customerName, customerArea, itemCount, serviceLabel, isExpress
+            safeCode, amount, customerName, customerArea, itemCount, serviceLabel, isExpress
         );
 
         try {
@@ -123,9 +128,12 @@ public class PartnerOrderRingService extends Service {
         }
 
         acquireWakeLock();
-        startLoopingAlarmSound();
-        startVibration();
-        launchFullScreenOverlay(orderCode, amount, customerName, customerArea, itemCount, serviceLabel, isExpress);
+        if (!alreadyRingingSame) {
+            activeOrderCode = safeCode;
+            startLoopingAlarmSound();
+            startVibration();
+        }
+        launchPartnerAppDirectly(safeCode);
 
         handler.removeCallbacks(autoStopRunnable);
         handler.postDelayed(autoStopRunnable, MAX_RING_DURATION_MS);
@@ -147,22 +155,16 @@ public class PartnerOrderRingService extends Service {
             pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
         }
 
-        Intent overlayIntent = new Intent(this, IncomingPartnerOrderActivity.class);
-        overlayIntent.putExtra("order_code", orderCode);
-        overlayIntent.putExtra("amount", amount);
-        overlayIntent.putExtra("customer_name", customerName);
-        overlayIntent.putExtra("customer_area", customerArea);
-        overlayIntent.putExtra("item_count", itemCount);
-        overlayIntent.putExtra("service_label", serviceLabel);
-        overlayIntent.putExtra("is_express", isExpress);
-        overlayIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent fullScreenPendingIntent = PendingIntent.getActivity(this, 200, overlayIntent, pendingFlags);
-
         Intent viewIntent = new Intent(this, MainActivity.class);
         viewIntent.setAction("com.quickpress.partner.ACTION_VIEW_ORDER");
         viewIntent.putExtra("qp_action", "view_order");
         viewIntent.putExtra("order_code", orderCode);
-        viewIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+        viewIntent.setFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK
+            | Intent.FLAG_ACTIVITY_SINGLE_TOP
+            | Intent.FLAG_ACTIVITY_CLEAR_TOP
+            | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+        );
         PendingIntent viewPendingIntent = PendingIntent.getActivity(this, 201, viewIntent, pendingFlags);
 
         Intent acceptIntent = new Intent(this, MainActivity.class);
@@ -172,51 +174,45 @@ public class PartnerOrderRingService extends Service {
         acceptIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent acceptPendingIntent = PendingIntent.getActivity(this, 202, acceptIntent, pendingFlags);
 
+        Intent muteIntent = new Intent(this, PartnerOrderRingService.class);
+        muteIntent.setAction(ACTION_STOP_RING);
+        PendingIntent mutePendingIntent = PendingIntent.getService(this, 203, muteIntent, pendingFlags);
+
         String displayCode = (orderCode != null && !orderCode.trim().isEmpty()) ? orderCode.trim() : "NEW";
         String priceText = (amount != null && !amount.trim().isEmpty()) ? ("₹" + amount.trim() + " · ") : "";
         String descText = priceText + itemCount + " Items · Tap to accept";
 
-        return new NotificationCompat.Builder(this, "quickpress_urgent_dispatch")
+        return new NotificationCompat.Builder(this, "quickpress_urgent_dispatch_v2")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("New Order #" + displayCode)
             .setContentText(descText)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
-            .setContentIntent(fullScreenPendingIntent)
+            .setFullScreenIntent(viewPendingIntent, true)
+            .setContentIntent(viewPendingIntent)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setOngoing(true)
             .setAutoCancel(false)
             .addAction(R.mipmap.ic_launcher, "ACCEPT ORDER", acceptPendingIntent)
-            .addAction(R.mipmap.ic_launcher, "OPEN", viewPendingIntent)
+            .addAction(R.mipmap.ic_launcher, "MUTE", mutePendingIntent)
             .build();
     }
 
-    private void launchFullScreenOverlay(
-        String orderCode,
-        String amount,
-        String customerName,
-        String customerArea,
-        String itemCount,
-        String serviceLabel,
-        String isExpress
-    ) {
+    private void launchPartnerAppDirectly(String orderCode) {
         try {
-            Intent overlayIntent = new Intent(this, IncomingPartnerOrderActivity.class);
-            overlayIntent.putExtra("order_code", orderCode);
-            overlayIntent.putExtra("amount", amount);
-            overlayIntent.putExtra("customer_name", customerName);
-            overlayIntent.putExtra("customer_area", customerArea);
-            overlayIntent.putExtra("item_count", itemCount);
-            overlayIntent.putExtra("service_label", serviceLabel);
-            overlayIntent.putExtra("is_express", isExpress);
-            overlayIntent.setFlags(
+            Intent appIntent = new Intent(this, MainActivity.class);
+            appIntent.setAction("com.quickpress.partner.ACTION_VIEW_ORDER");
+            appIntent.putExtra("qp_action", "view_order");
+            appIntent.putExtra("order_code", orderCode);
+            appIntent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             );
-            startActivity(overlayIntent);
+            startActivity(appIntent);
         } catch (Exception ignored) {
             // Android 10+ background restrictions fallback cleanly to FullScreenIntent notification posted above
         }
@@ -305,6 +301,8 @@ public class PartnerOrderRingService extends Service {
     }
 
     private void stopSelfCleanly() {
+        activeOrderCode = null;
+        MainActivity.isAlarmRinging = false;
         handler.removeCallbacks(autoStopRunnable);
         try {
             if (ringPlayer != null) {

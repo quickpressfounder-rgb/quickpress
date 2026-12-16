@@ -363,10 +363,20 @@ class CartRepository:
         if not item_id:
             raise ValueError("An item id is required")
 
+        # Guard against cross-store ghost items when customer switches partners
+        target_partner_id = str(payload.partnerId or "").strip()
+        if target_partner_id:
+            existing_lines = await database.find_many(COLLECTION, {"userId": user_id})
+            if any(str(d.get("partnerId") or "").strip() not in ("", target_partner_id) for d in existing_lines):
+                await self.clear(user_id)
+
         line_id = f"{user_id}:{item_id}"
         existing = await database.collection(COLLECTION).find_one({"_id": line_id})
         if existing is not None:
-            qty = max(1, int(existing.get("qty") or 0) + max(1, payload.qty))
+            if getattr(payload, "replace", False):
+                qty = max(1, int(payload.qty or 1))
+            else:
+                qty = max(1, int(existing.get("qty") or 0) + max(1, payload.qty))
             await database.collection(COLLECTION).update_one({"_id": line_id}, {"$set": {"qty": qty}})
             return _line({**existing, "qty": qty})
 
@@ -417,7 +427,10 @@ class CartRepository:
                 return None
             # If not in backend DB yet, add it as a new cart line
             clean_item_id = item_id.split(":")[-1]
-            return await self.add_item(user_id, CartItemPayload(id=clean_item_id, itemId=clean_item_id, qty=qty))
+            return await self.add_item(
+                user_id,
+                CartItemPayload(id=clean_item_id, itemId=clean_item_id, qty=qty, replace=True),
+            )
         if qty <= 0:
             await database.collection(COLLECTION).delete_many({"_id": line_id})
             return None

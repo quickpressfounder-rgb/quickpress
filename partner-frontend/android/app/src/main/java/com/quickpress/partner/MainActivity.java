@@ -684,27 +684,27 @@ public class MainActivity extends BridgeActivity {
             if (manager == null)
                 return;
 
-            // 1. High-Priority Urgent Dispatch Channel for Partner (Locksceen + Alarm Sound
-            // + Vibration)
-            NotificationChannel urgentChannel = new NotificationChannel(
-                    "quickpress_urgent_dispatch",
+            // 1. High-Priority Urgent Dispatch Channel for Partner (Locksceen + FullScreenIntent,
+            // silent channel so PartnerOrderRingService's single MediaPlayer owns the ring sound without double-bell)
+            NotificationChannel urgentChannelV2 = new NotificationChannel(
+                    "quickpress_urgent_dispatch_v2",
                     "QuickPress Urgent Order Alerts",
                     NotificationManager.IMPORTANCE_HIGH);
-            urgentChannel.setDescription("Loud alerts for incoming orders requiring store acceptance");
-            urgentChannel.enableVibration(true);
-            urgentChannel.setVibrationPattern(new long[] { 0, 1000, 500, 1000, 500, 1000 });
-            urgentChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
-            urgentChannel.setBypassDnd(true);
+            urgentChannelV2.setDescription("Loud alerts for incoming orders requiring store acceptance");
+            urgentChannelV2.enableVibration(false);
+            urgentChannelV2.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+            urgentChannelV2.setBypassDnd(true);
+            urgentChannelV2.setSound(null, null);
+            manager.createNotificationChannel(urgentChannelV2);
 
-            Uri defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (defaultSoundUri == null) {
-                defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            }
-            AudioAttributes audioAttributes = new AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .build();
-            urgentChannel.setSound(defaultSoundUri, audioAttributes);
+            // Legacy channel kept compatible if old notifications arrive
+            NotificationChannel urgentChannel = new NotificationChannel(
+                    "quickpress_urgent_dispatch",
+                    "QuickPress Legacy Order Alerts",
+                    NotificationManager.IMPORTANCE_HIGH);
+            urgentChannel.setSound(null, null);
+            urgentChannel.enableVibration(false);
+            urgentChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
             manager.createNotificationChannel(urgentChannel);
 
             // 2. Standard Orders Channel

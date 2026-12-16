@@ -120,18 +120,17 @@ export function startOrderAlarm(
   const safeCode = String(orderCode || "NEW").trim();
   const safeAmt = amount !== undefined && amount !== null ? String(amount) : "";
   const safeCust = String(customerName || "QuickPress Customer").trim();
-  const isHidden =
-    typeof document !== "undefined" && document.visibilityState === "hidden";
 
-  if (isHidden) {
+  // Inside the Android APK, let the Native foreground ring service play ONE consistent bell
+  // (never layer Web Audio chimes on top of the Android ringtone).
+  const bridge = (window as any).QuickPressNativeBridge;
+  if (bridge?.startBackgroundOrderRing) {
     try {
-      const bridge = (window as any).QuickPressNativeBridge;
-      if (bridge?.startBackgroundOrderRing) {
-        bridge.startBackgroundOrderRing(safeCode, safeAmt, safeCust);
-      }
+      bridge.startBackgroundOrderRing(safeCode, safeAmt, safeCust);
     } catch (e) {
       console.warn("[order-alarm] Native startBackgroundOrderRing error:", e);
     }
+    return;
   }
 
   try {

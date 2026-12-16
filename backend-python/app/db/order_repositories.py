@@ -549,24 +549,34 @@ class OrderRepository:
         return final_discount, clean_code
 
     async def create(self, user: User, payload: PlaceOrderPayload) -> OrderResponse:
-        items = await cart_repository.lines(user.id)
-        if not items and payload.items:
+        if payload.items:
+            # Synchronize server cart to match the exact line items & quantities confirmed at Checkout
+            # so stale leftover DB rows or retry accumulations can never inflate an order.
+            await cart_repository.clear(user.id)
+            seen_ids: set[str] = set()
             for it in payload.items:
-                svc = await database.find_one("partner_services", {"_id": it.id}) or await database.find_one("partner_services", {"id": it.id})
-                partner_id = svc.get("partnerId") if svc else None
+                clean_id = str(it.id or "").strip()
+                if not clean_id or clean_id in seen_ids:
+                    continue
+                seen_ids.add(clean_id)
+                svc = await database.find_one("partner_services", {"_id": clean_id}) or await database.find_one("partner_services", {"id": clean_id})
+                partner_id = (svc.get("partnerId") if svc else None) or payload.partnerId
                 await cart_repository.add_item(
                     user.id,
                     CartItemPayload(
-                        id=it.id,
-                        itemId=it.id,
-                        serviceId=it.id,
+                        id=clean_id,
+                        itemId=clean_id,
+                        serviceId=clean_id,
                         partnerId=partner_id,
+                        categoryName=getattr(it, "categoryName", "") or "",
                         name=it.name,
                         price=it.price,
-                        qty=max(1, it.qty),
+                        unit=getattr(it, "unit", "") or "",
+                        qty=max(1, int(it.qty)),
+                        replace=True,
                     ),
                 )
-            items = await cart_repository.lines(user.id)
+        items = await cart_repository.lines(user.id)
 
         if not items:
             raise ValueError("Your cart is empty — add an item before placing the order")
@@ -1042,10 +1052,9 @@ class OrderRepository:
         from app.services.order_notifications import dispatch_order_created_notifications
 
         # ⚡ Instantaneous Zero-Lag Socket Broadcast & Push Notifications (<0.010s):
-        # Fire directly into asyncio event loop microtick so partner & fleet consoles ring immediately.
+        # Fire once into asyncio event loop microtick (avoid duplicate FCM dispatches / double bells).
         asyncio.create_task(broadcast_order_event(EVENT_ORDER_CREATED, document))
         asyncio.create_task(dispatch_order_created_notifications(document))
-        async_task_queue.enqueue(dispatch_order_created_notifications, document)
 
         # Partner Acceptance Gate: Rider assignment will ONLY occur after partner reviews and accepts the order.
         logger.info("Order %s placed successfully. Awaiting partner acceptance before rider dispatch.", code)

@@ -360,32 +360,34 @@ export function startPartnerOrderAlertRing(): void {
   if (isAudioActive) return;
   isAudioActive = true;
 
-  // Immediate first ring (<0.001s)
-  playPartnerOrderChime();
-
-  // Looping interval
-  sirenInterval = setInterval(() => {
-    if (!isAudioActive) {
-      if (sirenInterval) clearInterval(sirenInterval);
-      return;
-    }
+  const ctx = getAudioContext();
+  if (ctx) {
+    // Immediate first ring (<0.001s) via single Web Audio synthesizer
     playPartnerOrderChime();
-  }, 1550);
 
-  // Engine 2: HTML5 Audio fallback for background WebView
-  try {
-    const wavUrl = getPartnerChimeWavUrl();
-    if (wavUrl) {
-      if (!activeHtml5Audio) {
-        activeHtml5Audio = new Audio(wavUrl);
-      } else {
-        activeHtml5Audio.src = wavUrl;
+    sirenInterval = setInterval(() => {
+      if (!isAudioActive) {
+        if (sirenInterval) clearInterval(sirenInterval);
+        return;
       }
-      activeHtml5Audio.loop = true;
-      activeHtml5Audio.volume = 1.0;
-      void activeHtml5Audio.play().catch(() => {});
-    }
-  } catch {}
+      playPartnerOrderChime();
+    }, 1550);
+  } else {
+    // HTML5 WAV fallback ONLY when Web AudioContext is unavailable (never both at once)
+    try {
+      const wavUrl = getPartnerChimeWavUrl();
+      if (wavUrl) {
+        if (!activeHtml5Audio) {
+          activeHtml5Audio = new Audio(wavUrl);
+        } else {
+          activeHtml5Audio.src = wavUrl;
+        }
+        activeHtml5Audio.loop = true;
+        activeHtml5Audio.volume = 1.0;
+        void activeHtml5Audio.play().catch(() => {});
+      }
+    } catch {}
+  }
 
   // Auto safety shutoff after 45 seconds if unacknowledged
   setTimeout(() => {

@@ -120,6 +120,7 @@ class CartItemPayload(BaseModel):
     discountPercent: Optional[int] = None
     processingTime: Optional[str] = None
     qty: int = 1
+    replace: bool = False
 
 
 class CartItemUpdatePayload(BaseModel):

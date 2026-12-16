@@ -26,7 +26,7 @@ import {
   PartnerOrderCancelledAlertModal,
   type PartnerCancelledOrderAlert,
 } from "../components/orders/PartnerOrderCancelledAlertModal";
-import { IncomingOrderModal } from "../components/orders/IncomingOrderModal";
+import { partnerRoutes } from "../navigation/partner-routes";
 
 /* ------------------------------------------------------------------ */
 /* Filter / sort vocabulary                                            */
@@ -1024,14 +1024,14 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       if (!targetCode) return;
       console.log("[PartnerOrdersContext] Received qp:partner:view_order from system notification:", targetCode);
 
-      const match = ordersRef.current.find((o) => o.code === targetCode || o.id === targetCode);
-      if (match) {
-        pendingNotifActionRef.current = null;
-        setIncomingOrder(match);
-      } else {
-        pendingNotifActionRef.current = { action: "view", code: targetCode };
-        void load({ refreshing: true });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("qp:partner:open_orders_tab", { detail: { code: targetCode } }));
+        if (!window.location.pathname.startsWith(partnerRoutes.orders)) {
+          window.history.pushState({}, "", partnerRoutes.orders);
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        }
       }
+      void load({ refreshing: true });
     };
 
     const handleSwMessage = (event: MessageEvent) => {
@@ -1274,22 +1274,18 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
     pendingNotifActionRef.current = null;
     if (pending.action === "accept") {
       void acceptOrder(match.id, 20);
-    } else {
-      setIncomingOrder(match);
+    } else if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("qp:partner:open_orders_tab", { detail: { code: match.code } }));
+      if (!window.location.pathname.startsWith(partnerRoutes.orders)) {
+        window.history.pushState({}, "", partnerRoutes.orders);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
     }
   }, [orders, acceptOrder]);
 
   return (
     <PartnerOrdersContext.Provider value={value}>
       {children}
-      <IncomingOrderModal
-        order={isOperationalRoute() ? incomingOrder : null}
-        onAccept={acceptOrder}
-        onReject={rejectOrder}
-        onDismiss={dismissIncomingOrder}
-        isMuted={isAlarmMuted}
-        onToggleMute={toggleAlarmMute}
-      />
       <PartnerOrderCancelledAlertModal
         alert={cancelledOrderAlert}
         onDismiss={() => {

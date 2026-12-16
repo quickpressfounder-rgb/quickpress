@@ -218,6 +218,7 @@ export type CartItemPayload = {
   categoryName?: string;
   processingTime?: string;
   discountPercent?: number;
+  replace?: boolean;
 };
 
 /** POST /api/cart/items — add an item (or bump it when it is already there). */
@@ -245,6 +246,11 @@ export async function deleteCartItem(id: string): Promise<CartStateResponse | nu
     `/api/cart/items/${encodeURIComponent(id)}`,
   );
   return result && Array.isArray(result.items) ? result : null;
+}
+
+/** DELETE /api/cart — wipes the entire signed-in server cart atomically. */
+export async function clearServerCart(): Promise<void> {
+  await apiDeleteJson<CartStateResponse | null>(CART_API_ENDPOINTS.cartState);
 }
 
 /** POST /api/offers/{code}/apply */

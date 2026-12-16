@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Toaster } from "@/shared/ui/sonner";
+import { canDrawOverlays, canUseFullScreenIntent } from "../lib/merchant-device-opt";
 import { partnerRoutes } from "../navigation/partner-routes";
 import { usePartnerContext } from "../context/PartnerContext";
 import {
@@ -102,15 +103,23 @@ export function OrdersScreen() {
   const {
     orders,
     isLoading,
-    incomingOrder,
     isAlarmMuted,
     toggleAlarmMute,
-    dismissIncomingOrder,
-    acceptOrder,
-    rejectOrder,
     verifyDispatchOtp,
     confirmedHandoverIds,
   } = usePartnerOrders();
+
+  const [needsAutoOpenPerm, setNeedsAutoOpenPerm] = useState(false);
+  useEffect(() => {
+    const checkPerms = () => {
+      const hasNative =
+        typeof window !== "undefined" && Boolean((window as any).QuickPressNativeBridge);
+      setNeedsAutoOpenPerm(hasNative && (!canDrawOverlays() || !canUseFullScreenIntent()));
+    };
+    checkPerms();
+    window.addEventListener("focus", checkPerms);
+    return () => window.removeEventListener("focus", checkPerms);
+  }, []);
 
   const { handleAction, sheetNode, overlay, busy } = useOrderActionHandler();
 
@@ -236,10 +245,16 @@ export function OrdersScreen() {
         setLogoFailed(false);
       }
     };
+    const onOpenOrdersTab = () => {
+      setActiveTab("new");
+      void loadMetrics();
+    };
     window.addEventListener("qp:partner:new_order", onNewOrder);
+    window.addEventListener("qp:partner:open_orders_tab", onOpenOrdersTab);
     window.addEventListener("qp:partner-profile-updated", onProfileUpdated);
     return () => {
       window.removeEventListener("qp:partner:new_order", onNewOrder);
+      window.removeEventListener("qp:partner:open_orders_tab", onOpenOrdersTab);
       window.removeEventListener("qp:partner-profile-updated", onProfileUpdated);
     };
   }, [loadMetrics]);
@@ -321,28 +336,6 @@ export function OrdersScreen() {
     }
     return null;
   }, [orders, spotlightOrderId, activeTab]);
-
-  // Unified Accept handler so accepting from either Incoming Modal OR Order Card transitions cleanly
-  const handleAcceptFromModal = useCallback(
-    async (orderId: string, prepTimeMinutes: number) => {
-      await acceptOrder(orderId, prepTimeMinutes);
-      playPartnerOrderAcceptedTone();
-      setSpotlightOrderId(orderId);
-      if (activeTab === "new") {
-        setActiveTab("accepted");
-      }
-      toast.success("Order accepted — dispatch pipeline active");
-    },
-    [acceptOrder, activeTab]
-  );
-
-  const handleRejectFromModal = useCallback(
-    async (orderId: string, reason: string) => {
-      await rejectOrder(orderId, reason);
-      toast.info(`Order declined (${reason})`);
-    },
-    [rejectOrder]
-  );
 
   const handleWrappedAction = useCallback(
     (order: ManagedOrder, action: OrderActionId) => {
@@ -568,6 +561,17 @@ export function OrdersScreen() {
                 <History className="size-3.5 text-zinc-500" />
                 {t("Analytics", "Analytics")}
               </button>
+
+              {needsAutoOpenPerm ? (
+                <button
+                  type="button"
+                  onClick={() => navigate({ to: partnerRoutes.permissions })}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3 py-2 text-xs font-bold text-amber-900 transition-all active:scale-95 cursor-pointer"
+                >
+                  <Bell className="size-3.5 text-amber-700" />
+                  {t("Enable Auto-Open", "Enable Auto-Open")}
+                </button>
+              ) : null}
             </div>
 
             {/* Desktop Clean Blank Search Box */}
