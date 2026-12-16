@@ -1,5 +1,14 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (Hybrid Zomato + Pronto Website Redesign with Framer Motion, Lenis & 3D Isometric SVG Dioramas)
+- Completely rebuilt `website/` UI (`withquickpress.com`) using a 100% free open-source animation stack (`framer-motion`, `lenis`, `lucide-react`) + `Lexend` / `Urbanist` / `Plus Jakarta Sans` typography:
+  - Created [IsometricServiceIcons.tsx](website/src/components/IsometricServiceIcons.tsx): 8 animated 3D isometric miniature SVG dioramas (`Wash & Fold`, `Wash & Steam Iron`, `Dry Clean`, `Steam Press`, `Shoe Spa`, `Blankets & Quilts`, `Curtains & Drapes`, `15-Min Express Pickup`) plus 3D metallic `GoldPlusCrown3D` emblem and `QuickPressQrCodeSvg`.
+  - Replaced [HomePage.tsx](website/src/pages/HomePage.tsx) with a 10-band Zomato + Pronto Hybrid layout: Dark Obsidian Parallax Hero with live Kasganj GPS/area selector, Concave White Scale Pill, Zomato App Feature Cloud with interactive preview frame, 3D Isometric Searchable Services Grid (wired to `/api/public/services`), Black & Gold `QuickPress Plus` VIP Spotlight (synced dynamically with `/api/finance-engine/rules` `₹249+` for `0–5 km` & `₹399+` for `5–8 km`), Dark `#0C0C0C` "How It Works" band, 3-App Ecosystem Cards (`Customer`, `Partner`, `Captain` APKs), Dual-Row Counter-Scrolling Marquee Reviews, Accordion FAQs, and QR Download CTA Banner (`/api/public/send-app-link`).
+  - Upgraded [Navbar.tsx](website/src/components/Navbar.tsx) (adaptive dark-to-frosted-glass sticky header), [Footer.tsx](website/src/components/Footer.tsx) (Option A statutory corporate footer), [index.css](website/src/index.css), [index.html](website/index.html), and [App.tsx](website/src/App.tsx) (`Lenis` smooth scroll).
+- Verified `cd website && npx tsc --noEmit && npm run build` (`exit 0`, built in `4.32s`).
+
+---
+
 ## Session: December 16, 2026 (Website Marketplace Compliance Cleanup + Live AWS EC2 PostgreSQL Option A Sync)
 
 ### 1. Website Marketplace Compliance, Leadership & Legal Sync (`website/`, commit `f0a6942d`)
