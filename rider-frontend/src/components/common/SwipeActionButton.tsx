@@ -1,5 +1,5 @@
-import React, { useRef, useState, useEffect } from "react";
-import { ChevronRight, ArrowRight, Check, Loader2, Sparkles } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronRight, ArrowRight, Check, Loader2 } from "lucide-react";
 import { useLanguage } from "../../lib/i18n";
 
 export interface SwipeActionButtonProps {
@@ -23,11 +23,26 @@ export function SwipeActionButton({
 }: SwipeActionButtonProps) {
   const { t } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
-  const [dragProgress, setDragProgress] = useState(0); // 0 to 1
+  const thumbRef = useRef<HTMLDivElement>(null);
+  const fillRef = useRef<HTMLDivElement>(null);
+  const labelWrapRef = useRef<HTMLDivElement>(null);
+
+  const draggingRef = useRef(false);
+  const confirmedRef = useRef(false);
+  const pointerIdRef = useRef<number | null>(null);
+  const startClientXRef = useRef(0);
+  const startTimeRef = useRef(0);
+  const dragXRef = useRef(0);
+  const maxDragRef = useRef(220);
+  const hapticTickedRef = useRef(false);
+  const onConfirmRef = useRef(onConfirm);
+  onConfirmRef.current = onConfirm;
+
   const [isDragging, setIsDragging] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
   const isPill = color === "darkNavy";
+  const thumbWidth = isPill ? 44 : 50;
 
   const colorStyles = {
     darkNavy: {
@@ -88,104 +103,187 @@ export function SwipeActionButton({
     },
   }[color];
 
-  const handleStart = (clientX: number) => {
-    if (disabled || loading || confirmed) return;
-    setIsDragging(true);
-  };
+  const measureMax = useCallback(() => {
+    const rectW = containerRef.current?.getBoundingClientRect().width || 300;
+    const max = Math.max(48, Math.round(rectW - thumbWidth - 10));
+    maxDragRef.current = max;
+    return max;
+  }, [thumbWidth]);
 
-  const handleMove = (clientX: number) => {
-    if (!isDragging || !containerRef.current || disabled || loading || confirmed) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const thumbWidth = isPill ? 44 : 52;
-    const maxDrag = Math.max(1, rect.width - thumbWidth - 8);
-    const currentDrag = clientX - rect.left - thumbWidth / 2;
-    const progress = Math.max(0, Math.min(1, currentDrag / maxDrag));
-    if (progress >= 0.72 && dragProgress < 0.72) {
-      try {
-        if (typeof navigator !== "undefined" && navigator.vibrate) {
-          navigator.vibrate(35);
-        }
-      } catch {}
-    }
-    setDragProgress(progress);
-  };
+  const applyVisualX = useCallback(
+    (x: number, animate: boolean) => {
+      const max = Math.max(1, maxDragRef.current);
+      const clamped = Math.max(0, Math.min(max, x));
+      dragXRef.current = clamped;
+      const progress = clamped / max;
 
-  const handleEnd = async () => {
-    if (!isDragging || disabled || loading || confirmed) return;
+      if (thumbRef.current) {
+        thumbRef.current.style.transition = animate
+          ? "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)"
+          : "none";
+        thumbRef.current.style.transform = `translate3d(${clamped}px, 0, 0)`;
+      }
+      if (fillRef.current) {
+        fillRef.current.style.transition = animate
+          ? "width 280ms cubic-bezier(0.22, 1, 0.36, 1)"
+          : "none";
+        fillRef.current.style.width = `${clamped + thumbWidth + 4}px`;
+      }
+      if (labelWrapRef.current) {
+        labelWrapRef.current.style.transition = animate ? "opacity 200ms ease" : "none";
+        labelWrapRef.current.style.opacity = String(Math.max(0.15, 1 - progress * 0.85));
+      }
+    },
+    [thumbWidth],
+  );
+
+  const handleStart = useCallback(
+    (clientX: number, pId: number | null) => {
+      if (disabled || loading || confirmedRef.current || draggingRef.current) return;
+      measureMax();
+      draggingRef.current = true;
+      pointerIdRef.current = pId;
+      startClientXRef.current = clientX;
+      startTimeRef.current = Date.now();
+      hapticTickedRef.current = false;
+      setIsDragging(true);
+      applyVisualX(0, false);
+    },
+    [applyVisualX, disabled, loading, measureMax],
+  );
+
+  const handleMove = useCallback(
+    (clientX: number) => {
+      if (!draggingRef.current || disabled || loading || confirmedRef.current) return;
+      const max = maxDragRef.current || measureMax();
+      const nextX = clientX - startClientXRef.current;
+      applyVisualX(nextX, false);
+
+      if (!hapticTickedRef.current && dragXRef.current >= max * 0.65) {
+        hapticTickedRef.current = true;
+        try {
+          if (typeof navigator !== "undefined" && navigator.vibrate) {
+            navigator.vibrate(30);
+          }
+        } catch {}
+      }
+    },
+    [applyVisualX, disabled, loading, measureMax],
+  );
+
+  const handleEnd = useCallback(async () => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    pointerIdRef.current = null;
     setIsDragging(false);
 
-    if (dragProgress >= 0.72) {
-      setDragProgress(1);
+    const max = measureMax();
+    const elapsedMs = Math.max(16, Date.now() - startTimeRef.current);
+    const velocity = dragXRef.current / elapsedMs;
+    const ok = dragXRef.current >= max * 0.65 || (dragXRef.current >= max * 0.38 && velocity >= 0.45);
+
+    if (ok && !confirmedRef.current) {
+      confirmedRef.current = true;
       setConfirmed(true);
+      applyVisualX(max, true);
+      if (labelWrapRef.current) {
+        labelWrapRef.current.style.opacity = "1";
+      }
       try {
         if (typeof navigator !== "undefined" && navigator.vibrate) {
-          navigator.vibrate([30, 50, 40]);
+          navigator.vibrate([30, 45, 35]);
         }
       } catch {}
-      await onConfirm();
-      setTimeout(() => {
-        setConfirmed(false);
-        setDragProgress(0);
-      }, 1200);
+      try {
+        await onConfirmRef.current();
+      } finally {
+        setTimeout(() => {
+          confirmedRef.current = false;
+          setConfirmed(false);
+          applyVisualX(0, true);
+        }, 900);
+      }
     } else {
-      setDragProgress(0);
+      hapticTickedRef.current = false;
+      applyVisualX(0, true);
     }
-  };
+  }, [applyVisualX, measureMax]);
 
-  // Touch event handlers
-  const onTouchStart = (e: React.TouchEvent) => handleStart(e.touches[0].clientX);
-  const onTouchMove = (e: React.TouchEvent) => handleMove(e.touches[0].clientX);
-  const onTouchEnd = () => handleEnd();
-
-  // Mouse event handlers
-  const onMouseDown = (e: React.MouseEvent) => handleStart(e.clientX);
   useEffect(() => {
-    const onMouseMove = (e: MouseEvent) => {
-      if (isDragging) handleMove(e.clientX);
+    if (!isDragging) return;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (pointerIdRef.current !== null && e.pointerId !== pointerIdRef.current) return;
+      e.preventDefault();
+      handleMove(e.clientX);
     };
-    const onMouseUp = () => {
-      if (isDragging) handleEnd();
+    const onPointerUp = (e: PointerEvent) => {
+      if (pointerIdRef.current !== null && e.pointerId !== pointerIdRef.current) return;
+      void handleEnd();
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const t0 = e.touches[0];
+      if (!t0) return;
+      e.preventDefault();
+      handleMove(t0.clientX);
+    };
+    const onTouchEnd = () => {
+      void handleEnd();
     };
 
-    if (isDragging) {
-      window.addEventListener("mousemove", onMouseMove);
-      window.addEventListener("mouseup", onMouseUp);
-    }
+    window.addEventListener("pointermove", onPointerMove, { passive: false });
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("touchend", onTouchEnd);
+    window.addEventListener("touchcancel", onTouchEnd);
     return () => {
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
     };
-  }, [isDragging, dragProgress]);
+  }, [isDragging, handleMove, handleEnd]);
 
   return (
     <div
       ref={containerRef}
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
-      onMouseDown={onMouseDown}
-      className={`relative h-[56px] w-full select-none overflow-hidden ${
+      onPointerDown={(e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        e.stopPropagation();
+        handleStart(e.clientX, e.pointerId);
+      }}
+      onTouchStart={(e) => {
+        e.stopPropagation();
+        if (draggingRef.current) return;
+        const t0 = e.touches[0];
+        if (t0) handleStart(t0.clientX, null);
+      }}
+      style={{ touchAction: "none", WebkitUserSelect: "none" }}
+      className={`relative h-[56px] w-full select-none touch-none overflow-hidden ${
         isPill ? "rounded-full" : "rounded-2xl"
       } border-2 backdrop-blur-xl transition-all shadow-xl ${colorStyles.trackBg} ${
         isDragging ? colorStyles.glow : ""
-      } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer active:scale-[0.99]"} ${className}`}
+      } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-grab active:cursor-grabbing"} ${className}`}
     >
       {/* Dynamic progress fill bar behind thumb */}
       <div
-        style={{
-          width: `calc(${dragProgress * 100}% + ${44 * (1 - dragProgress)}px)`,
-          transition: isDragging ? "none" : "width 0.35s cubic-bezier(0.34, 1.56, 0.64, 1)",
-        }}
-        className={`absolute inset-y-0 left-0 ${isPill ? "rounded-full" : "rounded-2xl"} ${colorStyles.fillBg} opacity-95`}
+        ref={fillRef}
+        style={{ width: `${thumbWidth + 4}px` }}
+        className={`absolute inset-y-0 left-0 pointer-events-none ${isPill ? "rounded-full" : "rounded-2xl"} ${colorStyles.fillBg} opacity-95`}
       />
 
       {/* Shimmer light reflection layer */}
       <div className="absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-black/20 pointer-events-none" />
 
       {/* Centered Action Label & Hint */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center px-14 pointer-events-none text-center">
+      <div
+        ref={labelWrapRef}
+        className="absolute inset-0 flex flex-col items-center justify-center px-14 pointer-events-none text-center"
+      >
         <span
-          style={{ opacity: 1 - dragProgress * 0.85 }}
           className={`text-sm font-bold tracking-normal transition-opacity flex items-center justify-center gap-2 ${colorStyles.text}`}
         >
           {loading ? (
@@ -201,24 +299,19 @@ export function SwipeActionButton({
           )}
         </span>
         {hint && !loading && !confirmed && color !== "darkNavy" && (
-          <span
-            style={{ opacity: 1 - dragProgress * 0.9 }}
-            className={`text-[10px] font-bold tracking-normal transition-opacity truncate max-w-full ${colorStyles.subtext}`}
-          >
+          <span className={`text-[10px] font-bold tracking-normal truncate max-w-full ${colorStyles.subtext}`}>
             {t(hint)}
           </span>
         )}
       </div>
 
-      {/* Interactive Draggable Thumb */}
+      {/* Interactive Hardware-Accelerated Thumb */}
       <div
-        style={{
-          transform: `translateX(calc(${dragProgress} * (100% - ${isPill ? 44 : 50}px)))`,
-          transition: isDragging ? "none" : "transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1)",
-        }}
-        className={`absolute top-1 left-1 bottom-1 ${
+        ref={thumbRef}
+        style={{ transform: "translate3d(0px, 0, 0)", willChange: "transform" }}
+        className={`pointer-events-none absolute top-1 left-1 bottom-1 ${
           isPill ? "w-[44px] rounded-full" : "w-[50px] rounded-xl"
-        } flex items-center justify-center shadow-lg transition-transform ${colorStyles.thumbBg}`}
+        } flex items-center justify-center shadow-lg ${colorStyles.thumbBg}`}
       >
         {loading ? (
           <Loader2 className="size-5.5 animate-spin" />
@@ -235,4 +328,3 @@ export function SwipeActionButton({
     </div>
   );
 }
-
