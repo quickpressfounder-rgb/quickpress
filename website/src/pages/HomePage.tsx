@@ -482,11 +482,11 @@ export function HomePage({
       {/* ═══════════════════════════════════════════════════════════════════════
           1. PRONTO 2-COLUMN ASYMMETRIC HERO (#FFFFFF — Zero Glow, Crisp Black Type)
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="pt-28 pb-14 sm:pt-32 sm:pb-20 bg-white">
+      <section className="pt-28 pb-0 sm:pt-32 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Column (Exact Pronto Flow) */}
-            <div className="lg:col-span-7 space-y-6 text-left">
+            <div className="lg:col-span-7 space-y-6 text-left pb-10 lg:pb-16">
               <motion.h1
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -656,36 +656,19 @@ export function HomePage({
               </div>
             </div>
 
-            {/* Right Column: Clean Editorial Photography Showcase on Soft Mint Frame */}
-            <div className="lg:col-span-5">
-              <div className="rounded-3xl bg-[#E8F5EE] border border-[#CDE7D8] p-4 sm:p-5">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl overflow-hidden bg-white border border-[#DDE5ED] aspect-[3/4] col-span-2 sm:col-span-1">
-                    <img
-                      src="/images/courier-real.png"
-                      alt="QuickPress Captain doorstep pickup service"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="space-y-3 col-span-2 sm:col-span-1">
-                    <div className="rounded-2xl overflow-hidden bg-white border border-[#DDE5ED] aspect-[4/3]">
-                      <img
-                        src="/images/services/wash-fold.jpg"
-                        alt="Folded clean household laundry"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="rounded-2xl overflow-hidden bg-white border border-[#DDE5ED] aspect-[4/3]">
-                      <img
-                        src="/images/services/steam-iron.jpg"
-                        alt="Crisp steam ironed office shirts"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            {/* Right Column: Pronto-Style Clean Cutout Character (Unboxed, Pure White Seamless Blend) */}
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+              className="lg:col-span-5 flex justify-center lg:justify-end self-end"
+            >
+              <img
+                src="/images/hero-pro-namaste.jpg"
+                alt="QuickPress Verified Garment Care Professional"
+                className="w-full max-w-[380px] sm:max-w-[430px] h-auto object-contain mix-blend-multiply select-none pointer-events-none"
+              />
+            </motion.div>
           </div>
         </div>
       </section>
