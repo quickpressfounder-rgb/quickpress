@@ -249,7 +249,7 @@ fi
 # 8b. Sync Option A tax, SAC 9997, commission & margin guard rules into live AWS Postgres
 echo "[EC2 Deploy] 8b. Running Option A DB sync inside quickpress-backend..."
 sudo docker exec -e PYTHONPATH=/app quickpress-backend python scripts/sync_marketplace_tax_and_guard.py
-sudo docker exec -e PYTHONPATH=/app quickpress-backend python - <<'PY'
+sudo docker exec -i -e PYTHONPATH=/app quickpress-backend python - <<'PY'
 import asyncio, json
 from app.db.client import database
 
