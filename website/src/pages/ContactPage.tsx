@@ -20,6 +20,12 @@ import {
 import { PageType, ModalType } from "@/types";
 import { apiUrl } from "@/utils/api";
 import { trackEvent } from "@/utils/analytics";
+import {
+  SupportChannels,
+  fetchSupportChannels,
+  dialSupportHelpline,
+  openSupportWhatsApp,
+} from "@/utils/supportContact";
 
 interface DepartmentChannel {
   id: string;
@@ -116,87 +122,33 @@ export function ContactPage({
   const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
   const [copiedTicket, setCopiedTicket] = useState<boolean>(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
-  const [supportChannels, setSupportChannels] = useState<{
-    dialUri: string;
-    whatsappBaseUri: string;
-  } | null>(null);
+  const [supportChannels, setSupportChannels] = useState<SupportChannels | null>(null);
   const [isDialing, setIsDialing] = useState<boolean>(false);
 
   // Pre-load dial & WhatsApp URIs from backend so phone numbers stay server-side
   useEffect(() => {
     let active = true;
-    fetch(apiUrl("/api/public/support-contact"))
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data?.dialUri) {
-          setSupportChannels({
-            dialUri: data.dialUri,
-            whatsappBaseUri: data.whatsappBaseUri || "",
-          });
-        }
-      })
-      .catch(() => {
-        // Fallback uses backend redirect endpoint on button click
-      });
+    fetchSupportChannels().then((channels) => {
+      if (active && channels) setSupportChannels(channels);
+    });
     return () => {
       active = false;
     };
   }, []);
 
   const handleDialSupport = async () => {
-    if (supportChannels?.dialUri) {
-      window.location.href = supportChannels.dialUri;
-      return;
-    }
     setIsDialing(true);
     try {
-      const res = await fetch(apiUrl("/api/public/support-contact"));
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.dialUri) {
-          setSupportChannels({
-            dialUri: data.dialUri,
-            whatsappBaseUri: data.whatsappBaseUri || "",
-          });
-          window.location.href = data.dialUri;
-          return;
-        }
-      }
-    } catch {
-      // Fallback to direct backend 302 redirect
+      const updated = await dialSupportHelpline(supportChannels);
+      if (updated) setSupportChannels(updated);
     } finally {
       setIsDialing(false);
     }
-    window.location.href = apiUrl("/api/public/support-contact/dial?channel=call");
   };
 
   const handleOpenWhatsApp = async (prefillText: string) => {
-    const encoded = encodeURIComponent(prefillText);
-    if (supportChannels?.whatsappBaseUri) {
-      window.open(`${supportChannels.whatsappBaseUri}?text=${encoded}`, "_blank", "noopener,noreferrer");
-      return;
-    }
-    try {
-      const res = await fetch(apiUrl("/api/public/support-contact"));
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.whatsappBaseUri) {
-          setSupportChannels({
-            dialUri: data.dialUri || "",
-            whatsappBaseUri: data.whatsappBaseUri,
-          });
-          window.open(`${data.whatsappBaseUri}?text=${encoded}`, "_blank", "noopener,noreferrer");
-          return;
-        }
-      }
-    } catch {
-      // Fallback to backend 302 redirect
-    }
-    window.open(
-      apiUrl(`/api/public/support-contact/dial?channel=whatsapp&text=${encoded}`),
-      "_blank",
-      "noopener,noreferrer"
-    );
+    const updated = await openSupportWhatsApp(prefillText, supportChannels);
+    if (updated) setSupportChannels(updated);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

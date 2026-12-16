@@ -74,8 +74,13 @@ export function Navbar({
     document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
   };
 
-  // Top header removed cleanly on Homepage, About, and Contact pages as requested
-  if (currentPage === "home" || currentPage === "about" || currentPage === "contact") {
+  // Top header removed cleanly on Homepage, About, Contact, and Report Fraud pages as requested
+  if (
+    currentPage === "home" ||
+    currentPage === "about" ||
+    currentPage === "contact" ||
+    currentPage === "report-fraud"
+  ) {
     return null;
   }
 
