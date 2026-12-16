@@ -102,6 +102,7 @@ export function PartnerKycScreen() {
     accountHolder: "",
     accountNumber: "",
     ifsc: "",
+    upiId: "",
     address: "",
     pincode: "",
     chequePhoto: "",
@@ -135,30 +136,33 @@ export function PartnerKycScreen() {
   }, []);
 
   useEffect(() => {
-    if (profile) {
-      setKycForm({
-        businessName: profile.businessName || "",
-        ownerName: profile.ownerName || "",
-        phone: profile.phone || "",
-        email: profile.email || "",
-        pan: profile.pan || "",
-        panCard: profile.panCard || "",
-        aadhaar: profile.aadhaar || "",
-        aadhaarFront: profile.aadhaarFront || "",
-        aadhaarBack: profile.aadhaarBack || "",
-        gstRegistrationType: (profile as any).gstRegistrationType || (profile.gstin ? "regular" : "unregistered"),
-        gstin: profile.gstin || "",
-        bankName: profile.bankName || "",
-        accountHolder: profile.accountHolder || profile.businessName || "",
-        accountNumber: profile.accountNumber || "",
-        ifsc: profile.ifsc || "",
-        address: profile.address || "",
-        pincode: profile.pincode || "",
-        chequePhoto: profile.chequePhoto || "",
-        reason: "",
-      });
+    if (profile || bankData.accountNumber || bankData.bankName) {
+      setKycForm((prev) => ({
+        ...prev,
+        businessName: profile?.businessName || prev.businessName,
+        ownerName: profile?.ownerName || prev.ownerName,
+        phone: profile?.phone || prev.phone,
+        email: profile?.email || prev.email,
+        pan: profile?.pan || prev.pan,
+        panCard: profile?.panCard || prev.panCard,
+        aadhaar: profile?.aadhaar || prev.aadhaar,
+        aadhaarFront: profile?.aadhaarFront || prev.aadhaarFront,
+        aadhaarBack: profile?.aadhaarBack || prev.aadhaarBack,
+        gstRegistrationType:
+          (profile as any)?.gstRegistrationType || (profile?.gstin ? "regular" : prev.gstRegistrationType),
+        gstin: profile?.gstin || prev.gstin,
+        bankName: bankData.bankName || profile?.bankName || prev.bankName,
+        accountHolder:
+          bankData.accountHolderName || profile?.accountHolder || profile?.businessName || prev.accountHolder,
+        accountNumber: bankData.accountNumber || profile?.accountNumber || prev.accountNumber,
+        ifsc: bankData.ifscCode || profile?.ifsc || prev.ifsc,
+        upiId: bankData.upiId || (profile as any)?.upiId || prev.upiId,
+        address: profile?.address || prev.address,
+        pincode: profile?.pincode || prev.pincode,
+        chequePhoto: profile?.chequePhoto || prev.chequePhoto,
+      }));
     }
-  }, [profile]);
+  }, [profile, bankData]);
 
   const cachedProfile = getCachedPartnerProfile();
   const effectiveProfile = profile || cachedProfile;
@@ -188,6 +192,9 @@ export function PartnerKycScreen() {
   const bankNameValue = bankData.bankName || effectiveProfile?.bankName || "";
   const bankAccountValue = bankData.accountNumber || effectiveProfile?.accountNumber || "";
   const bankIfscValue = bankData.ifscCode || effectiveProfile?.ifsc || "";
+  const bankHolderValue =
+    bankData.accountHolderName || effectiveProfile?.accountHolder || effectiveProfile?.ownerName || "";
+  const bankUpiValue = bankData.upiId || (effectiveProfile as any)?.upiId || "";
   const gstinValue = effectiveProfile?.gstin || "";
   const gstType =
     (effectiveProfile as any)?.gstRegistrationType || (gstinValue ? "regular" : "unregistered");
@@ -245,6 +252,7 @@ export function PartnerKycScreen() {
       ["Account Holder", baseHolder, kycForm.accountHolder],
       ["Account Number", profile?.accountNumber || "", kycForm.accountNumber],
       ["IFSC Code", (profile?.ifsc || "").toUpperCase(), kycForm.ifsc.toUpperCase()],
+      ["UPI ID", (bankData.upiId || (profile as any)?.upiId || ""), kycForm.upiId],
       ["PAN Number", (profile?.pan || "").toUpperCase(), kycForm.pan.toUpperCase()],
       ["Aadhaar Number", profile?.aadhaar || "", kycForm.aadhaar],
       [
@@ -521,7 +529,60 @@ export function PartnerKycScreen() {
             )}
           </section>
 
-          {/* 2. Clean Segmented Tab Switcher */}
+          {/* 2. Featured Registered Payout Bank Summary Card */}
+          <section className="rounded-[20px] border border-[#DBE4FF] bg-white p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <Landmark className="size-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#1E40AF]">
+                    {t("Payout Bank", "Payout Bank")}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                      bankNameValue && bankAccountValue
+                        ? bankData.isVerified || isKycVerified
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : "border-blue-200 bg-blue-50 text-[#0055FF]"
+                        : "border-amber-200 bg-amber-50 text-amber-700"
+                    }`}
+                  >
+                    {bankNameValue && bankAccountValue
+                      ? bankData.isVerified || isKycVerified
+                        ? t("Verified", "Verified")
+                        : t("Saved", "Saved")
+                      : t("Setup Required", "Setup Required")}
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-sm font-extrabold text-zinc-950 tabular-nums">
+                  {bankNameValue || bankAccountValue
+                    ? [
+                        bankNameValue || "Bank Account",
+                        bankAccountValue ? `•••• ${String(bankAccountValue).slice(-4)}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : t("Add Registered Bank Account", "Add Registered Bank Account")}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-500 tabular-nums">
+                  {[bankHolderValue, bankIfscValue ? `IFSC ${bankIfscValue}` : "", bankUpiValue ? `UPI ${bankUpiValue}` : ""]
+                    .filter(Boolean)
+                    .join(" · ") || t("For automated 7-day weekly bank settlements", "For automated 7-day weekly bank settlements")}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab("update")}
+              className="shrink-0 rounded-xl border border-[#DBE4FF] bg-[#F4F7FF] hover:bg-[#E7EEFF] px-3.5 py-2 text-xs font-bold text-[#0055FF] cursor-pointer transition-colors"
+            >
+              {bankAccountValue ? t("Edit Bank", "Edit Bank") : t("Add Bank", "Add Bank")}
+            </button>
+          </section>
+
+          {/* 3. Clean Segmented Tab Switcher */}
           <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1.5 rounded-[18px] bg-white border border-zinc-200/90">
             <button
               type="button"
@@ -822,6 +883,12 @@ export function PartnerKycScreen() {
                     </div>
 
                     <div className="rounded-xl bg-[#F6F7F9] border border-zinc-200/80 p-2.5 space-y-1.5 text-[11.5px]">
+                      {bankHolderValue && (
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="text-zinc-500">Account Holder</span>
+                          <strong className="text-zinc-950 truncate">{bankHolderValue}</strong>
+                        </div>
+                      )}
                       <div className="flex justify-between items-center">
                         <span className="text-zinc-500">Account No</span>
                         <strong className="font-mono text-zinc-950 tabular-nums">
@@ -843,6 +910,12 @@ export function PartnerKycScreen() {
                           )}
                         </div>
                       </div>
+                      {bankUpiValue && (
+                        <div className="flex justify-between items-center gap-2">
+                          <span className="text-zinc-500">UPI ID</span>
+                          <strong className="font-mono text-zinc-950 truncate">{bankUpiValue}</strong>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between pt-2.5 border-t border-zinc-100 text-[11.5px]">
@@ -1108,6 +1181,16 @@ export function PartnerKycScreen() {
                         onChange={(e) => setKycForm({ ...kycForm, ifsc: e.target.value.toUpperCase() })}
                         placeholder="e.g. HDFC0002733"
                         className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-mono font-bold uppercase text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="font-semibold text-zinc-500 block mb-1">UPI ID (Optional)</label>
+                      <input
+                        type="text"
+                        value={kycForm.upiId}
+                        onChange={(e) => setKycForm({ ...kycForm, upiId: e.target.value })}
+                        placeholder="e.g. store@okaxis"
+                        className="w-full rounded-xl border border-zinc-200 bg-[#F6F7F9] px-3 py-2.5 text-xs font-mono font-bold text-zinc-950 focus:bg-white focus:border-[#0055FF] outline-none"
                       />
                     </div>
                   </div>

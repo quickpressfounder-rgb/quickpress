@@ -213,6 +213,7 @@ export async function submitKycChangeRequest(payload: {
   accountHolder?: string;
   accountNumber?: string;
   ifsc?: string;
+  upiId?: string;
   chequePhoto?: string;
   gstRegistrationType?: string;
   gstin?: string;

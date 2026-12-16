@@ -5,8 +5,8 @@ import { PartnerKycScreen, type KycTabKey } from "../screens/PartnerKycScreen";
 
 export const Route = createFileRoute("/kyc")({
   beforeLoad: requirePartnerAuth,
-  validateSearch: (search: Record<string, unknown>): { tab?: KycTabKey } => {
-    const raw = typeof search["tab"] === "string" ? search["tab"] : undefined;
+  validateSearch: (search: { tab?: unknown }): { tab?: KycTabKey } => {
+    const raw = typeof search.tab === "string" ? search.tab : undefined;
     if (raw === "documents" || raw === "update" || raw === "history") {
       return { tab: raw };
     }
@@ -22,4 +22,3 @@ export const Route = createFileRoute("/kyc")({
   }),
   component: PartnerKycScreen,
 });
-

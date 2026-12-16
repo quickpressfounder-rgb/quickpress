@@ -3869,7 +3869,7 @@ async def submit_kyc_change_request(payload: dict, partner_id: str = Depends(_pa
     allowed = (
         "businessName", "ownerName", "phone", "email",
         "pan", "panCard", "aadhaar", "aadhaarFront", "aadhaarBack",
-        "bankName", "accountHolder", "accountNumber", "ifsc", "chequePhoto",
+        "bankName", "accountHolder", "accountNumber", "ifsc", "upiId", "chequePhoto",
         "entityType", "gstRegistrationType", "gstin", "address", "city", "area", "pincode"
     )
     from app.services.marketplace_tax_service import is_valid_gstin, is_valid_pan

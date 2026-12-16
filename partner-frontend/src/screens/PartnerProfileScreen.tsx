@@ -97,21 +97,12 @@ import { formatPartnerId } from "../lib/format-ids";
 import {
   fetchOperationsConfig,
   updateOperationsConfig,
-  fetchStaffList,
-  addStaffMember,
-  removeStaffMember,
-  fetchBankDetails,
-  updateBankDetails,
-  fetchGstReport,
   fetchOffersList,
   createOffer,
   deleteOffer,
   fetchPartnerApprovalRequests,
   type PartnerApprovalRequest,
   type PartnerOperationsConfig,
-  type PartnerStaffMember,
-  type PartnerBankAccount,
-  type PartnerGstReport,
   type PartnerOffer,
 } from "../api/partner/partner-operations-api";
 import {
@@ -142,9 +133,6 @@ export function PartnerProfileScreen() {
   // Modals state
   const [showTimingsModal, setShowTimingsModal] = useState(false);
   const [showRadiusModal, setShowRadiusModal] = useState(false);
-  const [showStaffModal, setShowStaffModal] = useState(false);
-  const [showBankModal, setShowBankModal] = useState(false);
-  const [showGstModal, setShowGstModal] = useState(false);
   const [showOffersModal, setShowOffersModal] = useState(false);
   const [showQrStandeeModal, setShowQrStandeeModal] = useState(false);
   const [copiedStoreLink, setCopiedStoreLink] = useState(false);
@@ -183,40 +171,15 @@ export function PartnerProfileScreen() {
     slotCapacity: 25,
   });
 
-  // Sub-data states
-  const [staffList, setStaffList] = useState<PartnerStaffMember[]>([]);
-  const [newStaffName, setNewStaffName] = useState("");
-  const [newStaffPhone, setNewStaffPhone] = useState("");
-  const [newStaffRole, setNewStaffRole] = useState("Store Manager");
-
-  const [bankData, setBankData] = useState<PartnerBankAccount>({
-    bankName: "",
-    accountNumber: "",
-    ifscCode: "",
-    accountHolderName: "",
-    upiId: "",
-    isVerified: false,
-  });
-
-  const [gstReport, setGstReport] = useState<PartnerGstReport | null>(null);
-
   const [offersList, setOffersList] = useState<PartnerOffer[]>([]);
   const [newOfferCode, setNewOfferCode] = useState("");
   const [newOfferDiscount, setNewOfferDiscount] = useState("15");
   const [newOfferMinAmount, setNewOfferMinAmount] = useState("299");
 
-  // Load operations, bank, staff and offers on mount so profile cards stay live
+  // Load operations and offers on mount so profile cards stay live
   useEffect(() => {
     fetchOperationsConfig()
       .then((cfg) => setOpsConfig(cfg))
-      .catch(() => undefined);
-    fetchBankDetails()
-      .then((b) => {
-        if (b) setBankData(b);
-      })
-      .catch(() => undefined);
-    fetchStaffList()
-      .then((list) => setStaffList(list))
       .catch(() => undefined);
     fetchOffersList()
       .then((list) => setOffersList(list))
@@ -312,15 +275,11 @@ export function PartnerProfileScreen() {
     (effectiveProfile?.isVerified || session?.isVerified ? "verified" : "pending")
   ).toLowerCase();
   const isKycVerified = kycStatusRaw === "verified" || kycStatusRaw === "active" || kycStatusRaw === "approved";
-  const isKycPending = kycStatusRaw === "pending" || kycStatusRaw === "under_review" || kycStatusRaw === "submitted";
 
   const aadhaarValue = effectiveProfile?.aadhaar || "";
   const panValue = effectiveProfile?.pan || "";
-  const bankNameValue = bankData.bankName || effectiveProfile?.bankName || "";
-  const bankAccountValue = bankData.accountNumber || effectiveProfile?.accountNumber || "";
-  const bankIfscValue = bankData.ifscCode || effectiveProfile?.ifsc || "";
-  const bankHolderValue = bankData.accountHolderName || effectiveProfile?.accountHolder || effectiveProfile?.ownerName || "";
-  const gstinValue = effectiveProfile?.gstin || "";
+  const bankAccountValue = effectiveProfile?.accountNumber || "";
+  const bankIfscValue = effectiveProfile?.ifsc || "";
   const storePhotoUrl =
     effectiveProfile?.banner ||
     effectiveProfile?.bannerUrl ||
@@ -436,91 +395,6 @@ export function PartnerProfileScreen() {
     }
   };
 
-  // Open & load Staff modal
-  const handleOpenStaff = async () => {
-    setShowStaffModal(true);
-    try {
-      const list = await fetchStaffList();
-      setStaffList(list);
-    } catch { }
-  };
-
-  const handleAddStaff = async () => {
-    if (!newStaffName.trim() || !newStaffPhone.trim()) {
-      toast.error("Please enter staff name and phone number");
-      return;
-    }
-    try {
-      const added = await addStaffMember({
-        name: newStaffName,
-        phone: newStaffPhone,
-        role: newStaffRole,
-      });
-      setStaffList((prev) => [...prev, added]);
-      setNewStaffName("");
-      setNewStaffPhone("");
-      toast.success(`Staff member ${added.name} added successfully!`);
-    } catch {
-      toast.error("Failed to add staff member");
-    }
-  };
-
-  const handleRemoveStaff = async (id: string) => {
-    try {
-      await removeStaffMember(id);
-      setStaffList((prev) => prev.filter((s) => s.id !== id));
-      toast.success("Staff member removed");
-    } catch {
-      toast.error("Failed to remove staff member");
-    }
-  };
-
-  // Open & load Bank details
-  const handleOpenBank = async () => {
-    setShowBankModal(true);
-    try {
-      const b = await fetchBankDetails();
-      setBankData(b);
-    } catch { }
-  };
-
-  const handleSaveBank = async () => {
-    if (!bankData.accountNumber || !bankData.ifscCode) {
-      toast.error("Account Number and IFSC Code are required");
-      return;
-    }
-    try {
-      await updateBankDetails(bankData);
-      setShowBankModal(false);
-      toast.success("Bank & Payout details submitted for Admin Verification! Changes will reflect upon approval.");
-      navigate({ to: partnerRoutes.kyc, search: { tab: "history" } });
-    } catch {
-      toast.error("Failed to save bank details");
-    }
-  };
-
-  // Open & load GST report
-  const handleOpenGst = async () => {
-    setShowGstModal(true);
-    try {
-      const rep = await fetchGstReport();
-      setGstReport(rep);
-    } catch { }
-  };
-
-  const handleDownloadCsv = () => {
-    if (!gstReport) return;
-    const csvContent = `data:text/csv;charset=utf-8,Period,Gross Sales,Taxable Value,CGST (9%),SGST (9%),Total GST (18%),Platform Commission,Net Partner Payout\n"${gstReport.period}",${gstReport.grossSales},${gstReport.taxableValue},${gstReport.cgst},${gstReport.sgst},${gstReport.totalGst},${gstReport.platformCommission},${gstReport.netPartnerPayout}`;
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `QuickPress_GST_Report_${storeName.replace(/\s+/g, "_")}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success("GST Tax Summary Report CSV downloaded!");
-  };
-
   // Open & load Offers modal
   const handleOpenOffers = async () => {
     setShowOffersModal(true);
@@ -595,22 +469,7 @@ export function PartnerProfileScreen() {
           />
           <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/55 via-zinc-950/15 to-zinc-950/60" />
 
-          <div className="app-header-safe absolute inset-x-0 top-0 mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 md:px-6 md:pt-3.5">
-            <button
-              type="button"
-              onClick={() => navigate({ to: partnerRoutes.kyc })}
-              className="inline-flex h-7.5 items-center gap-1.5 rounded-full bg-white/95 px-3 text-[11px] font-bold text-zinc-950 shadow-sm backdrop-blur-md cursor-pointer active:scale-95 transition-transform"
-            >
-              <span
-                className={`size-2 rounded-full ${isKycVerified ? "bg-emerald-500" : "bg-amber-500"
-                  }`}
-              />
-              <span>{isKycVerified ? t("Verified", "Verified") : t("KYC Pending", "KYC Pending")}</span>
-              {partnerId ? (
-                <span className="text-zinc-400 font-semibold tabular-nums">· {partnerId}</span>
-              ) : null}
-            </button>
-
+          <div className="app-header-safe absolute inset-x-0 top-0 mx-auto flex max-w-4xl items-center justify-end gap-3 px-4 md:px-6 md:pt-3.5">
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -749,49 +608,7 @@ export function PartnerProfileScreen() {
 
         {/* Main Profile Body Stack */}
         <div className="mx-auto max-w-4xl space-y-4 px-4 pt-3.5 md:px-6">
-          {/* 3. Featured Registered Payout Bank Card */}
-          <button
-            type="button"
-            onClick={handleOpenBank}
-            className="flex w-full items-center justify-between gap-3 rounded-[20px] border border-[#dbe4ff] bg-gradient-to-br from-[#f4f7ff] to-white px-4 py-3.5 text-left transition-colors hover:border-[#0055FF]/40 active:scale-[0.99] cursor-pointer"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#1e40af]">
-                  {t("Payout Bank", "Payout Bank")}
-                </span>
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${bankNameValue && bankAccountValue
-                    ? bankData.isVerified || isKycVerified
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                      : "border-blue-200 bg-blue-50 text-[#0055FF]"
-                    : "border-amber-200 bg-amber-50 text-amber-700"
-                    }`}
-                >
-                  {bankNameValue && bankAccountValue
-                    ? bankData.isVerified || isKycVerified
-                      ? t("Verified", "Verified")
-                      : t("Saved", "Saved")
-                    : t("Setup", "Setup")}
-                </span>
-              </div>
-              <p className="mt-1 truncate text-sm font-extrabold text-zinc-950 tabular-nums">
-                {bankNameValue || bankAccountValue
-                  ? [bankNameValue || "Bank Account", bankAccountValue].filter(Boolean).join(" · ")
-                  : t("Add Registered Bank Account", "Add Registered Bank Account")}
-              </p>
-              <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-600 tabular-nums">
-                {bankHolderValue || bankIfscValue
-                  ? [bankHolderValue, bankIfscValue ? `IFSC ${bankIfscValue}` : ""]
-                    .filter(Boolean)
-                    .join(" · ")
-                  : bankData.upiId || t("Tap to view or update settlement bank", "Tap to view or update settlement bank")}
-              </p>
-            </div>
-            <ChevronRight className="size-4.5 shrink-0 text-[#0055FF]" />
-          </button>
-
-          {/* 4. Store Operations & Growth (2x2 Bento Grid — Crisp, Zero Descriptions) */}
+          {/* 3. Store Operations & Growth (2x2 Bento Grid — Crisp, Zero Descriptions) */}
           <section>
             <h2 className="px-0.5 pb-2 text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">
               {t("Store Operations & Growth", "Store Operations & Growth")}
@@ -941,50 +758,6 @@ export function PartnerProfileScreen() {
                       {offersList.length} {t("Live", "Live")}
                     </span>
                   ) : null}
-                  <ChevronRight className="size-4 text-zinc-400" />
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenGst}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
-                    <Receipt className="size-4" />
-                  </span>
-                  <span className="truncate text-[13px] font-bold text-zinc-950">
-                    {t("GST & Tax Summary", "GST & Tax Summary")}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {gstinValue ? (
-                    <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
-                      {gstinValue}
-                    </span>
-                  ) : null}
-                  <ChevronRight className="size-4 text-zinc-400" />
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenStaff}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-zinc-50/90 cursor-pointer"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-900">
-                    <Users className="size-4" />
-                  </span>
-                  <span className="truncate text-[13px] font-bold text-zinc-950">
-                    {t("Store Staff Access", "Store Staff Access")}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
-                    {staffList.length} {t("Staff", "Staff")}
-                  </span>
                   <ChevronRight className="size-4 text-zinc-400" />
                 </div>
               </button>
@@ -1360,239 +1133,7 @@ export function PartnerProfileScreen() {
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* MODAL 3: Staff Management & Permissions                       */}
-      {/* ------------------------------------------------------------- */}
-      {showStaffModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div onClick={() => setShowStaffModal(false)} className="absolute inset-0 bg-zinc-950/60 backdrop-blur-xs" />
-          <div className="relative w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
-            <div className="flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="text-sm font-black text-zinc-900">Store Staff Members</h3>
-                <p className="text-[11px] text-zinc-500">Manage employee permissions</p>
-              </div>
-              <button type="button" onClick={() => setShowStaffModal(false)} className="rounded-full bg-zinc-100 p-1.5 text-zinc-500">✕</button>
-            </div>
-
-            {/* Staff List */}
-            <div className="flex-1 overflow-y-auto divide-y divide-zinc-100 space-y-2">
-              {staffList.length === 0 ? (
-                <p className="py-4 text-center text-xs text-zinc-400">No staff members added yet.</p>
-              ) : (
-                staffList.map((s) => (
-                  <div key={s.id} className="flex items-center justify-between py-2">
-                    <div>
-                      <p className="text-xs font-black text-zinc-900">{s.name}</p>
-                      <p className="text-[10px] text-zinc-500">{s.phone} · <span className="font-bold text-emerald-700">{s.role}</span></p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveStaff(s.id)}
-                      className="rounded-lg bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-600 hover:bg-rose-100"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {/* Add New Staff Form */}
-            <div className="shrink-0 rounded-2xl bg-zinc-50 p-3 border border-zinc-200 space-y-2 text-xs">
-              <p className="font-black text-zinc-800">Add New Staff</p>
-              <input
-                type="text"
-                placeholder="Staff Full Name"
-                value={newStaffName}
-                onChange={(e) => setNewStaffName(e.target.value)}
-                className="w-full rounded-xl border border-zinc-200 bg-white p-2 text-xs"
-              />
-              <input
-                type="tel"
-                placeholder="Mobile Phone (+91 ...)"
-                value={newStaffPhone}
-                onChange={(e) => setNewStaffPhone(e.target.value)}
-                className="w-full rounded-xl border border-zinc-200 bg-white p-2 text-xs"
-              />
-              <select
-                value={newStaffRole}
-                onChange={(e) => setNewStaffRole(e.target.value)}
-                className="w-full rounded-xl border border-zinc-200 bg-white p-2 text-xs font-bold"
-              >
-                <option value="Store Manager">Store Manager</option>
-                <option value="Master Washer">Master Washer</option>
-                <option value="Steam Presser">Steam Presser</option>
-                <option value="Front Desk">Front Desk</option>
-              </select>
-
-              <button
-                type="button"
-                onClick={handleAddStaff}
-                className="w-full rounded-xl bg-zinc-950 py-2 font-black text-white active:scale-95"
-              >
-                + Add Staff to Store
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL 4: Bank Account & UPI Details                           */}
-      {/* ------------------------------------------------------------- */}
-      {showBankModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div onClick={() => setShowBankModal(false)} className="absolute inset-0 bg-zinc-950/60 backdrop-blur-xs" />
-          <div className="relative w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-black text-zinc-900">Bank Account & UPI</h3>
-                <p className="text-[11px] text-zinc-500">For direct 7-day weekly payout settlements</p>
-              </div>
-              <button type="button" onClick={() => setShowBankModal(false)} className="rounded-full bg-zinc-100 p-1.5 text-zinc-500">✕</button>
-            </div>
-
-            {/* Admin Verification Notice */}
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-[11px] text-amber-900 flex items-start gap-2.5">
-              <ShieldAlert className="size-4 shrink-0 text-amber-700 mt-0.5" />
-              <p className="leading-relaxed">
-                <strong>Admin Verification Required:</strong> New bank account details must be verified by QuickPress Admin before payout transfers are redirected.
-              </p>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              <div>
-                <label className="font-bold text-zinc-600">Bank Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. State Bank of India / HDFC"
-                  value={bankData.bankName}
-                  onChange={(e) => setBankData({ ...bankData, bankName: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 p-2.5 font-bold"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-zinc-600">Account Number</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 501002348912"
-                  value={bankData.accountNumber}
-                  onChange={(e) => setBankData({ ...bankData, accountNumber: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 p-2.5 font-bold font-mono"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-zinc-600">IFSC Code</label>
-                <input
-                  type="text"
-                  placeholder="e.g. HDFC0001234"
-                  value={bankData.ifscCode}
-                  onChange={(e) => setBankData({ ...bankData, ifscCode: e.target.value.toUpperCase() })}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 p-2.5 font-bold font-mono uppercase"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-zinc-600">Account Holder Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. QuickPress Store Services"
-                  value={bankData.accountHolderName}
-                  onChange={(e) => setBankData({ ...bankData, accountHolderName: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 p-2.5 font-bold"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-zinc-600">UPI ID (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. store@okaxis"
-                  value={bankData.upiId}
-                  onChange={(e) => setBankData({ ...bankData, upiId: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 p-2.5 font-bold font-mono"
-                />
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSaveBank}
-              className="w-full rounded-2xl bg-zinc-950 py-3 text-xs font-black text-white active:scale-95"
-            >
-              Submit for Admin Verification
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL 5: GST & Tax Reports Summary Generator                  */}
-      {/* ------------------------------------------------------------- */}
-      {showGstModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div onClick={() => setShowGstModal(false)} className="absolute inset-0 bg-zinc-950/60 backdrop-blur-xs" />
-          <div className="relative w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-black text-zinc-900">GST & Tax Summary</h3>
-                <p className="text-[11px] text-zinc-500">{gstReport?.period || "Current Month"}</p>
-              </div>
-              <button type="button" onClick={() => setShowGstModal(false)} className="rounded-full bg-zinc-100 p-1.5 text-zinc-500">✕</button>
-            </div>
-
-            <div className="space-y-2 rounded-2xl bg-zinc-50 p-4 border border-zinc-200 text-xs">
-              <div className="flex justify-between py-1">
-                <span className="text-zinc-500">Delivered Orders:</span>
-                <span className="font-black text-zinc-900">{gstReport?.orderCount || 0}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-zinc-500">Gross Sales:</span>
-                <span className="font-black text-zinc-900">₹{gstReport?.grossSales || 0}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-zinc-500">Tax Mode (SAC 9997):</span>
-                <span className="font-bold text-zinc-900 uppercase">{(gstReport as any)?.gstRegistrationType || "unregistered"} ({gstReport?.gstRate || 0}% GST)</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-zinc-500">Entity / PAN:</span>
-                <span className="font-bold text-zinc-800 uppercase">{profile?.entityType === "company_llp_firm" ? "Company/LLP" : "Individual/HUF"} · {profile?.pan || (gstReport as any)?.pan || "—"}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-zinc-500">Taxable Value:</span>
-                <span className="font-bold text-zinc-800">₹{gstReport?.taxableValue || 0}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-zinc-500">TDS (Sec 194-O) / TCS (Sec 52):</span>
-                <span className="font-bold text-rose-600">-₹{((gstReport as any)?.tds194o || 0) + ((gstReport as any)?.tcsGst || 0)}</span>
-              </div>
-              <div className="flex justify-between py-1 border-t border-zinc-200 pt-1.5">
-                <span className="text-zinc-600 font-bold">Commission &amp; 18% GST:</span>
-                <span className="font-bold text-rose-600">-₹{(gstReport?.platformCommission || 0) + ((gstReport as any)?.gstOnCommission || 0)}</span>
-              </div>
-              {(gstReport as any)?.fyGmvStatus?.alertLevel && (gstReport as any)?.fyGmvStatus?.alertLevel !== "none" && (
-                <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
-                  {(gstReport as any).fyGmvStatus.alertMessage}
-                </div>
-              )}
-              <div className="flex justify-between py-1 border-t border-zinc-200 pt-1.5">
-                <span className="text-zinc-900 font-black">Net Partner Settlement:</span>
-                <span className="font-black text-emerald-700 text-sm">₹{gstReport?.netPartnerPayout || 0}</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleDownloadCsv}
-              className="w-full flex items-center justify-center gap-2 rounded-2xl bg-primary hover:bg-primary-dark py-3 text-xs font-black text-white active:scale-95 shadow-md shadow-primary/20 cursor-pointer"
-            >
-              <Download className="size-4" />
-              <span>Download Tax Summary CSV</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* MODAL 6: Special Offers & Promo Codes Manager                 */}
+      {/* MODAL 3: Special Offers & Promo Codes Manager                 */}
       {/* ------------------------------------------------------------- */}
       {showOffersModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
