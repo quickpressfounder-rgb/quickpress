@@ -148,11 +148,10 @@ export function WhoWeArePage({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`px-4 py-2 rounded-xl font-bold transition-all border-2 cursor-pointer ${
-                  activeTab === tab.id
+                className={`px-4 py-2 rounded-xl font-bold transition-all border-2 cursor-pointer ${activeTab === tab.id
                     ? "bg-[#22c55e] text-black border-black shadow-md font-black"
                     : "bg-white text-zinc-700 border-zinc-200 hover:border-black"
-                }`}
+                  }`}
               >
                 {tab.label}
               </button>
@@ -169,7 +168,7 @@ export function WhoWeArePage({
             >
               <div className="space-y-3.5">
                 <div className="flex items-center justify-between">
-                  <div className="w-12 h-12 rounded-2xl bg-zinc-100 border border-zinc-200 text-black flex items-center justify-center group-hover:bg-black group-hover:text-white transition-all shadow-xs">
+                  <div className="w-12 h-12 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] text-[#048A4C] flex items-center justify-center group-hover:bg-[#05AC5F] group-hover:text-white transition-all shadow-xs">
                     {pillar.icon}
                   </div>
                   <span className={`text-[11px] font-mono font-bold px-3 py-1 rounded-full border ${pillar.badgeColor}`}>
@@ -201,7 +200,7 @@ export function WhoWeArePage({
                   <button
                     type="button"
                     onClick={() => onOpenModal("partner")}
-                    className="w-full py-3 rounded-xl bg-black hover:bg-zinc-800 text-white font-bold text-xs font-mono uppercase tracking-wider transition-all cursor-pointer shadow-sm"
+                    className="w-full py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs font-mono uppercase tracking-wider transition-all cursor-pointer shadow-sm"
                   >
                     Apply As Partner Hub
                   </button>
@@ -301,29 +300,28 @@ export function WhoWeArePage({
 
       {/* ─── Bottom CTA Banner ────────────────────────────────────────────── */}
       <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll">
-        <div className="p-8 sm:p-12 rounded-3xl bg-black text-white text-center space-y-6 relative overflow-hidden">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-96 bg-[#22c55e]/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="p-8 sm:p-12 rounded-3xl bg-[#E8F5EE] border border-[#BFE3CE] text-[#0C0C0C] text-center space-y-6 relative overflow-hidden">
 
-          <h2 className="text-2xl sm:text-4xl font-black tracking-tight max-w-2xl mx-auto">
+          <h2 className="text-2xl sm:text-4xl font-black tracking-tight max-w-2xl mx-auto text-[#0C0C0C]">
             Ready to experience India's freshest garment care?
           </h2>
 
-          <p className="text-xs sm:text-base text-zinc-400 max-w-xl mx-auto font-medium">
-            Join thousands of happy households across Kasganj, Noida, and NCR who trust QuickPress for doorstep laundry.
+          <p className="text-xs sm:text-base text-[#333333] max-w-xl mx-auto font-medium">
+            Join households across Kasganj who trust QuickPress for 15-minute doorstep pickup and 24-hour standard delivery.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
             <button
               type="button"
               onClick={() => onOpenModal("booking")}
-              className="px-8 py-4 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all duration-300 shadow-xl hover:scale-105 cursor-pointer"
+              className="px-8 py-4 rounded-2xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs font-mono uppercase tracking-wider transition-all duration-300 shadow-sm cursor-pointer"
             >
-              Book Doorstep Pickup (10 Mins)
+              Book Doorstep Pickup (15 Mins)
             </button>
             <button
               type="button"
               onClick={() => onNavigate("contact")}
-              className="px-8 py-4 rounded-2xl bg-white hover:bg-zinc-100 text-black font-bold text-xs font-mono uppercase tracking-wider transition-all duration-300 shadow-md hover:scale-105 cursor-pointer"
+              className="px-8 py-4 rounded-2xl bg-white hover:bg-[#F9FAFC] border border-[#DDE5ED] text-[#0C0C0C] font-bold text-xs font-mono uppercase tracking-wider transition-all duration-300 cursor-pointer"
             >
               Contact Our Desk
             </button>

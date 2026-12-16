@@ -2,9 +2,7 @@ import React from "react";
 import { PageType, ModalType } from "@/types";
 import {
   IconInstagram,
-  IconFacebook,
   IconLinkedIn,
-  IconTwitter,
   IconYouTube,
   IconApple,
   IconGooglePlay,
@@ -20,178 +18,148 @@ export function Footer({
   onOpenModal: (type: ModalType) => void;
 }) {
   return (
-    <footer className="bg-[#F4F5F7] text-[#1C1C1C] font-sans border-t border-[#E5E7EB] pt-16 pb-12 select-none">
+    <footer className="bg-[#F4F7F9] text-[#0C0C0C] font-sans border-t border-[#DDE5ED] pt-16 pb-12 select-none">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Top Clean Black Brand Wordmark */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-8 border-b border-[#E5E7EB] mb-10">
-          <div>
+        {/* Top 5-Column Pronto Layout on Light Surface */}
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 pb-12 border-b border-[#DDE5ED] text-left">
+          <div className="col-span-2 md:col-span-1 space-y-3">
             <button
               type="button"
               onClick={() => onNavigate("home")}
-              className="text-3xl font-bold tracking-tight inline-flex items-center cursor-pointer text-[#1C1C1C]"
+              className="text-2xl font-bold tracking-tight inline-flex items-center cursor-pointer"
             >
-              <span>Quick</span>
+              <span className="text-[#0C0C0C]">Quick</span>
               <span className="text-[#05AC5F]">Press</span>
             </button>
-            <p className="text-xs sm:text-sm text-[#4B5563] mt-1">
-              On-demand hyper-local laundry &amp; dry cleaning marketplace.
+            <p className="text-xs text-[#666666] leading-relaxed">
+              On-demand doorstep laundry &amp; dry cleaning marketplace in India.
             </p>
-          </div>
-          <div className="flex flex-wrap gap-3 text-xs font-medium text-[#1C1C1C]">
-            <a href="mailto:official.quickpress@gmail.com" className="hover:text-[#05AC5F] transition-colors">
-              official.quickpress@gmail.com
-            </a>
-            <span className="text-[#9CA3AF]">•</span>
-            <a href="tel:+919258730561" className="hover:text-[#05AC5F] transition-colors">
-              +91 9258730561
-            </a>
-          </div>
-        </div>
-
-        {/* Clean 5-Column Directory */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 mb-12 text-left">
-          <div>
-            <h5 className="text-xs font-bold tracking-wider uppercase text-[#1C1C1C] mb-4">
-              Company
-            </h5>
-            <ul className="space-y-2.5 text-xs sm:text-sm text-[#4B5563]">
-              {[
-                { label: "Who We Are", page: "who-we-are" as PageType },
-                { label: "Founder Story", page: "about" as PageType },
-                { label: "Blog & Stories", page: "blog" as PageType },
-                { label: "Work With Us", page: "careers" as PageType },
-                { label: "Investor Relations", page: "investor-relations" as PageType },
-                { label: "Contact Us", page: "contact" as PageType },
-              ].map((item) => (
-                <li key={item.page}>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(item.page)}
-                    className="hover:text-[#1C1C1C] transition-colors cursor-pointer text-left"
-                  >
-                    {item.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-1 text-xs pt-1">
+              <a href="mailto:official.quickpress@gmail.com" className="text-[#048A4C] font-semibold block hover:underline">
+                official.quickpress@gmail.com
+              </a>
+              <a href="tel:+919258730561" className="text-[#0C0C0C] font-medium block hover:text-[#048A4C]">
+                +91 9258730561
+              </a>
+            </div>
           </div>
 
           <div>
-            <h5 className="text-xs font-bold tracking-wider uppercase text-[#1C1C1C] mb-4">
-              Services
+            <h5 className="text-xs font-bold tracking-wider uppercase text-[#0C0C0C] mb-4">
+              SUPPORT
             </h5>
-            <ul className="space-y-2.5 text-xs sm:text-sm text-[#4B5563]">
-              {[
-                "Wash & Fold",
-                "Wash & Steam Iron",
-                "Dry Cleaning",
-                "Steam Press",
-                "Shoe Care",
-                "Blankets & Curtains",
-              ].map((svc) => (
-                <li key={svc}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenModal("booking")}
-                    className="hover:text-[#1C1C1C] transition-colors cursor-pointer text-left"
-                  >
-                    {svc}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h5 className="text-xs font-bold tracking-wider uppercase text-[#1C1C1C] mb-4">
-              For Partners
-            </h5>
-            <ul className="space-y-2.5 text-xs sm:text-sm text-[#4B5563]">
+            <ul className="space-y-2.5 text-xs sm:text-sm text-[#333333]">
               <li>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal("partner")}
-                  className="hover:text-[#1C1C1C] transition-colors cursor-pointer text-left"
-                >
-                  Partner With Us
+                <button type="button" onClick={() => onNavigate("contact")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Help &amp; Contact
                 </button>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("b2b-partner")}
-                  className="hover:text-[#1C1C1C] transition-colors cursor-pointer text-left"
-                >
-                  B2B Enterprise Laundry
+                <button type="button" onClick={() => onOpenModal("booking")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Book Doorstep Pickup
                 </button>
               </li>
               <li>
-                <a href="/apks/QuickPress-Partner.apk" download className="hover:text-[#1C1C1C] transition-colors inline-block">
-                  Partner App (Android APK)
-                </a>
-              </li>
-              <li>
-                <a href="/apks/QuickPress-Captain.apk" download className="hover:text-[#1C1C1C] transition-colors inline-block">
-                  Captain App (Android APK)
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h5 className="text-xs font-bold tracking-wider uppercase text-[#1C1C1C] mb-4">
-              Learn More
-            </h5>
-            <ul className="space-y-2.5 text-xs sm:text-sm text-[#4B5563]">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("privacy")}
-                  className="hover:text-[#1C1C1C] transition-colors cursor-pointer text-left"
-                >
-                  Privacy Policy
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("terms")}
-                  className="hover:text-[#1C1C1C] transition-colors cursor-pointer text-left"
-                >
-                  Terms &amp; Conditions
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("report-fraud")}
-                  className="text-red-700 hover:underline cursor-pointer text-left font-medium"
-                >
+                <button type="button" onClick={() => onNavigate("report-fraud")} className="text-red-700 hover:underline cursor-pointer text-left font-medium">
                   Report Fraud
                 </button>
               </li>
               <li>
-                <a
-                  href="mailto:official.quickpress@gmail.com?subject=Grievance%20Support"
-                  className="hover:text-[#1C1C1C] transition-colors inline-block"
-                >
-                  Grievance Support
+                <a href="mailto:official.quickpress@gmail.com?subject=Grievance" className="hover:text-[#048A4C]">
+                  Grievance Desk
                 </a>
               </li>
             </ul>
           </div>
 
           <div>
-            <h5 className="text-xs font-bold tracking-wider uppercase text-[#1C1C1C] mb-4">
-              Social Links
+            <h5 className="text-xs font-bold tracking-wider uppercase text-[#0C0C0C] mb-4">
+              COMPANY
             </h5>
-            <div className="flex items-center gap-2 mb-5">
+            <ul className="space-y-2.5 text-xs sm:text-sm text-[#333333]">
+              <li>
+                <button type="button" onClick={() => onNavigate("who-we-are")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Who We Are
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate("about")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Founder Story
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate("careers")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Careers
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate("blog")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Blog &amp; Stories
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate("investor-relations")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Investor Relations
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h5 className="text-xs font-bold tracking-wider uppercase text-[#0C0C0C] mb-4">
+              LEGAL
+            </h5>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-[#333333]">
+              <li>
+                <button type="button" onClick={() => onNavigate("privacy")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Privacy Policy
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate("terms")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Terms &amp; Garment Policy
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate("b2b-partner")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  B2B Partner Terms
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onOpenModal("partner")} className="hover:text-[#048A4C] cursor-pointer text-left">
+                  Partner Onboarding
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h5 className="text-xs font-bold tracking-wider uppercase text-[#0C0C0C] mb-4">
+              APPS &amp; SOCIAL
+            </h5>
+            <div className="space-y-2 max-w-[165px] mb-4">
+              <a
+                href={APK_CUSTOMER_DOWNLOAD_URL}
+                download
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] transition-colors text-left"
+              >
+                <IconGooglePlay className="w-4 h-4 text-[#05AC5F] shrink-0" />
+                <span className="text-xs font-bold text-[#0C0C0C]">Android APK</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => handleGetStartedRedirect()}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] transition-colors text-left cursor-pointer"
+              >
+                <IconApple className="w-4 h-4 text-[#0C0C0C] shrink-0" />
+                <span className="text-xs font-bold text-[#0C0C0C]">App Store</span>
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
               {[
-                { name: "LinkedIn", href: "https://linkedin.com/company/quickpress", icon: <IconLinkedIn className="w-3.5 h-3.5 text-[#1C1C1C]" /> },
-                { name: "Instagram", href: "https://www.instagram.com/with.quickpress", icon: <IconInstagram className="w-3.5 h-3.5 text-[#1C1C1C]" /> },
-                { name: "YouTube", href: "https://youtube.com/@quickpress", icon: <IconYouTube className="w-3.5 h-3.5 text-[#1C1C1C]" /> },
-                { name: "Facebook", href: "https://www.facebook.com/with.quickpress", icon: <IconFacebook className="w-3.5 h-3.5 text-[#1C1C1C]" /> },
-                { name: "X", href: "https://x.com/quickpress", icon: <IconTwitter className="w-3.5 h-3.5 text-[#1C1C1C]" /> },
+                { name: "Instagram", href: "https://www.instagram.com/with.quickpress", icon: <IconInstagram className="w-3.5 h-3.5 text-[#0C0C0C]" /> },
+                { name: "LinkedIn", href: "https://linkedin.com/company/quickpress", icon: <IconLinkedIn className="w-3.5 h-3.5 text-[#0C0C0C]" /> },
+                { name: "YouTube", href: "https://youtube.com/@quickpress", icon: <IconYouTube className="w-3.5 h-3.5 text-[#0C0C0C]" /> },
               ].map((s) => (
                 <a
                   key={s.name}
@@ -199,60 +167,67 @@ export function Footer({
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={s.name}
-                  className="w-8 h-8 rounded-full bg-white border border-[#D1D5DB] flex items-center justify-center hover:border-[#1C1C1C] transition-colors"
+                  className="w-8 h-8 rounded-full bg-white border border-[#DDE5ED] flex items-center justify-center hover:border-[#05AC5F] transition-colors"
                 >
                   {s.icon}
                 </a>
               ))}
             </div>
+          </div>
+        </div>
 
-            <div className="space-y-2 max-w-[170px]">
-              <button
-                type="button"
-                onClick={() => handleGetStartedRedirect()}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-white border border-[#D1D5DB] hover:border-[#1C1C1C] transition-colors cursor-pointer text-left text-[#1C1C1C]"
-              >
-                <IconApple className="w-5 h-5 shrink-0 text-[#1C1C1C]" />
-                <div className="leading-tight">
-                  <span className="text-[9px] uppercase tracking-wider text-[#6B7280] block">Download on the</span>
-                  <span className="text-xs font-bold block">App Store</span>
-                </div>
-              </button>
+        {/* Pronto SEO Directory Row: ALL SERVICES + LIVE ZONES */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-8 border-b border-[#DDE5ED] text-left">
+          <div>
+            <h6 className="text-[11px] font-bold tracking-widest uppercase text-[#666666] mb-3">
+              ALL SERVICES
+            </h6>
+            <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-xs text-[#333333]">
+              {[
+                "Wash & Fold",
+                "Wash & Steam Iron",
+                "Specialty Dry Clean",
+                "Crisp Steam Press",
+                "Shoe Spa & Care",
+                "Blankets & Quilts",
+                "Curtains & Drapes",
+                "15-Min Express Pickup",
+              ].map((s) => (
+                <button key={s} type="button" onClick={() => onOpenModal("booking")} className="text-left hover:text-[#048A4C] cursor-pointer">
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
 
-              <a
-                href={APK_CUSTOMER_DOWNLOAD_URL}
-                download
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-white border border-[#D1D5DB] hover:border-[#1C1C1C] transition-colors text-left text-[#1C1C1C]"
-              >
-                <IconGooglePlay className="w-5 h-5 shrink-0 text-[#05AC5F]" />
-                <div className="leading-tight">
-                  <span className="text-[9px] uppercase tracking-wider text-[#6B7280] block">GET IT ON</span>
-                  <span className="text-xs font-bold block">Android APK</span>
-                </div>
+          <div>
+            <h6 className="text-[11px] font-bold tracking-widest uppercase text-[#666666] mb-3">
+              ACTIVE ZONES &amp; APPS
+            </h6>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-2 gap-x-4 text-xs text-[#333333]">
+              <span>Soron Gate, Kasganj</span>
+              <span>Civil Lines, Kasganj</span>
+              <span>Nadrai Gate, Kasganj</span>
+              <span>Awas Vikas Colony</span>
+              <a href="/apks/QuickPress-Partner.apk" download className="text-[#048A4C] font-medium hover:underline">
+                Partner APK
+              </a>
+              <a href="/apks/QuickPress-Captain.apk" download className="text-[#048A4C] font-medium hover:underline">
+                Captain APK
               </a>
             </div>
           </div>
         </div>
 
-        {/* Statutory Corporate Footer Disclosures (Light Grey Surface + Black Text) */}
-        <div className="pt-8 border-t border-[#E5E7EB] text-left space-y-2 text-[11px] text-[#4B5563] leading-relaxed">
-          <p>
-            By continuing past this page, you agree to our Terms of Service, Cookie Policy, Privacy Policy, and Content Policies. All laundry services are fulfilled by independent vetted local partners.
-          </p>
-          <p className="text-[#1C1C1C]">
-            2026 © <strong className="font-bold">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong> • CIN:{" "}
+        {/* Statutory Corporate Disclosures */}
+        <div className="pt-8 text-left space-y-1.5 text-[11px] text-[#666666] leading-relaxed">
+          <p className="text-[#0C0C0C]">
+            QuickPress © 2026 • <strong className="font-bold">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong> • CIN:{" "}
             <span className="font-mono font-semibold">U96010UW2026PTC259787</span> • GSTIN:{" "}
-            <span className="font-mono font-semibold">09AABCQ3390H1ZA</span>. All rights reserved.
+            <span className="font-mono font-semibold">09AABCQ3390H1ZA</span>
           </p>
-          <p className="text-[#4B5563]">
-            Registered Office: C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123 • Grievance Desk:{" "}
-            <a href="mailto:official.quickpress@gmail.com" className="text-[#1C1C1C] underline font-medium">
-              official.quickpress@gmail.com
-            </a>{" "}
-            |{" "}
-            <a href="tel:+919258730561" className="text-[#1C1C1C] underline font-medium">
-              +91 9258730561
-            </a>
+          <p>
+            Registered Office: C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123 • All laundry &amp; dry clean processing is fulfilled by independent vetted local partners.
           </p>
         </div>
       </div>

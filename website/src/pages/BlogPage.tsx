@@ -319,7 +319,7 @@ export function BlogPage({
                 </svg>
                 <span>Featured Video Story</span>
               </div>
-              <div className="aspect-video w-full rounded-xl overflow-hidden bg-black">
+              <div className="aspect-video w-full rounded-xl overflow-hidden bg-[#F4F7F9]">
                 <iframe
                   src={readingBlog.videoUrl.replace("watch?v=", "embed/")}
                   title={readingBlog.title}
@@ -336,17 +336,17 @@ export function BlogPage({
           </div>
 
           {/* CTA Banner */}
-          <div className="p-6 rounded-3xl bg-zinc-950 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="p-6 rounded-3xl bg-[#E8F5EE] border border-[#BFE3CE] text-[#0C0C0C] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-lg font-black">Experience QuickPress 24-Hour Laundry</h2>
-              <p className="text-xs text-zinc-300 mt-1">
+              <h2 className="text-lg font-bold text-[#0C0C0C]">Experience QuickPress 24-Hour Laundry</h2>
+              <p className="text-xs text-[#333333] mt-1">
                 OTP-verified doorstep pickup, separate bag tagging, crisp steam ironing, and live GPS captain tracking.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onOpenModal("booking")}
-              className="px-5 py-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider shrink-0 cursor-pointer"
+              className="px-5 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs font-mono uppercase tracking-wider shrink-0 cursor-pointer"
             >
               Schedule Pickup ➔
             </button>
@@ -362,7 +362,7 @@ export function BlogPage({
                 href={`https://wa.me/?text=${encodeURIComponent(`${readingBlog.title} - Read on QuickPress: ${shareUrl}`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-black hover:text-white transition-all font-bold"
+                className="px-3.5 py-2 rounded-xl bg-[#F4F7F9] hover:bg-[#05AC5F] hover:text-white transition-all font-bold"
               >
                 WhatsApp
               </a>
@@ -370,7 +370,7 @@ export function BlogPage({
                 href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(readingBlog.title)}&url=${encodeURIComponent(shareUrl)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-black hover:text-white transition-all font-bold"
+                className="px-3.5 py-2 rounded-xl bg-[#F4F7F9] hover:bg-[#05AC5F] hover:text-white transition-all font-bold"
               >
                 X (Twitter)
               </a>
@@ -441,7 +441,7 @@ export function BlogPage({
       {/* ─── Hero Slider / Carousel (Zomato-Style Featured Story) ─────────── */}
       {activeSlide && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="relative rounded-3xl overflow-hidden border-2 border-zinc-200 hover:border-black transition-all duration-300 shadow-2xl bg-zinc-950 group">
+          <div className="relative rounded-3xl overflow-hidden border border-[#DDE5ED] hover:border-[#05AC5F] transition-all duration-300 shadow-sm bg-[#F9FAFC] group">
             {/* Background Image with Gradient Overlay */}
             <div className="relative h-[380px] sm:h-[480px] w-full overflow-hidden">
               <img
@@ -674,7 +674,7 @@ export function BlogPage({
                 setSelectedCategory("All");
                 setSearchQuery("");
               }}
-              className="px-4 py-2 rounded-xl bg-black text-white text-xs font-mono font-bold"
+              className="px-4 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-mono font-bold cursor-pointer transition-colors"
             >
               Reset Filters
             </button>

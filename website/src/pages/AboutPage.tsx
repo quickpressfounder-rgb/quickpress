@@ -376,7 +376,7 @@ export function AboutPage({
               type="button"
               onClick={() => setActiveTab("struggle")}
               className={`px-5 py-2.5 rounded-xl text-xs font-mono font-bold transition-all duration-300 cursor-pointer ${activeTab === "struggle"
-                ? "bg-black text-white shadow-lg scale-105"
+                ? "bg-[#05AC5F] text-white shadow-sm"
                 : "bg-white text-zinc-700 hover:text-black"
                 }`}
             >
@@ -441,7 +441,7 @@ export function AboutPage({
           ) : (
             <>
               <div className="group bg-white border-2 border-zinc-200 hover:border-black rounded-3xl p-7 space-y-4 hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 animate-pop-zoom">
-                <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-black flex items-center justify-center font-bold border border-zinc-200 group-hover:bg-black group-hover:text-white transition-all">
+                <div className="w-12 h-12 rounded-2xl bg-[#F4FBF7] text-[#048A4C] flex items-center justify-center font-bold border border-[#CDE7D8] transition-all">
                   <IconCheck className="w-6 h-6 text-black group-hover:text-white transition-colors" />
                 </div>
                 <h3 className="text-lg font-black text-black font-mono">15-Min Express Pickup</h3>
@@ -454,7 +454,7 @@ export function AboutPage({
               </div>
 
               <div className="group bg-white border-2 border-zinc-200 hover:border-black rounded-3xl p-7 space-y-4 hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 animate-pop-zoom">
-                <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-black flex items-center justify-center font-bold border border-zinc-200 group-hover:bg-black group-hover:text-white transition-all">
+                <div className="w-12 h-12 rounded-2xl bg-[#F4FBF7] text-[#048A4C] flex items-center justify-center font-bold border border-[#CDE7D8] transition-all">
                   <IconZap className="w-6 h-6 text-black group-hover:text-white transition-colors" />
                 </div>
                 <h3 className="text-lg font-black text-black font-mono">Crisp Steam Ironing &amp; Care</h3>
@@ -467,7 +467,7 @@ export function AboutPage({
               </div>
 
               <div className="group bg-white border-2 border-zinc-200 hover:border-black rounded-3xl p-7 space-y-4 hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 animate-pop-zoom">
-                <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-black flex items-center justify-center font-bold border border-zinc-200 group-hover:bg-black group-hover:text-white transition-all">
+                <div className="w-12 h-12 rounded-2xl bg-[#F4FBF7] text-[#048A4C] flex items-center justify-center font-bold border border-[#CDE7D8] transition-all">
                   <IconShieldCheck className="w-6 h-6 text-black group-hover:text-white transition-colors" />
                 </div>
                 <h3 className="text-lg font-black text-black font-mono">Separate Bag Tagging &amp; OTP</h3>
@@ -553,7 +553,7 @@ export function AboutPage({
                     <span className="font-mono text-xs font-black text-black">
                       Pillar {pillar.number}
                     </span>
-                    <div className="w-10 h-10 rounded-xl bg-white border-2 border-zinc-200 flex items-center justify-center text-zinc-900 group-hover:bg-black group-hover:text-white group-hover:border-black transition-all shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-[#DDE5ED] flex items-center justify-center text-[#048A4C] transition-all shadow-xs">
                       <pillar.icon className="w-5 h-5" />
                     </div>
                   </div>
@@ -603,7 +603,7 @@ export function AboutPage({
               >
                 <div
                   className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border transition-all ${activeMilestone === idx
-                    ? "bg-black border-black text-white shadow-md"
+                    ? "bg-[#05AC5F] border-[#05AC5F] text-white shadow-sm"
                     : "bg-white border-zinc-200 text-zinc-700"
                     }`}
                 >

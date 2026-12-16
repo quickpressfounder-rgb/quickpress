@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { QRCodeSVG } from "qrcode.react";
@@ -10,19 +11,14 @@ import {
   Search,
   ArrowRight,
   Clock,
-  Tag,
   ShieldCheck,
-  Navigation,
   Shirt,
-  FileText,
-  Crown,
-  CheckCircle2,
-  Mail,
   Star,
+  Mail,
+  CheckCircle2,
 } from "lucide-react";
 import { apiUrl } from "@/utils/api";
 import { PageType, ModalType, ServiceInfo } from "@/types";
-import { IPhone15OrderTracking } from "@/components/IPhone15OrderTracking";
 import { AreaUnavailableModal } from "@/components/AreaUnavailableModal";
 import { IconApple, IconGooglePlay } from "@/components/Icons";
 import { handleGetStartedRedirect } from "@/utils/storeRedirect";
@@ -49,8 +45,8 @@ const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
       "OTP-verified pickup & return",
       "Transparent digital GST invoice",
     ],
-    accentColor: "#1C1C1C",
-    bgLight: "#F8FAFC",
+    accentColor: "#05AC5F",
+    bgLight: "#F4FBF7",
   },
   {
     id: "wash-iron",
@@ -67,8 +63,8 @@ const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
       "Live GPS captain tracking",
       "24-hour standard delivery",
     ],
-    accentColor: "#1C1C1C",
-    bgLight: "#F8FAFC",
+    accentColor: "#05AC5F",
+    bgLight: "#F4FBF7",
   },
   {
     id: "dry-clean",
@@ -85,8 +81,8 @@ const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
       "Breathable cover packaging",
       "OTP handover verification",
     ],
-    accentColor: "#1C1C1C",
-    bgLight: "#F8FAFC",
+    accentColor: "#05AC5F",
+    bgLight: "#F4FBF7",
   },
   {
     id: "steam-press",
@@ -103,8 +99,8 @@ const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
       "Hygienic sealed return",
       "15-min express pickup option",
     ],
-    accentColor: "#1C1C1C",
-    bgLight: "#F8FAFC",
+    accentColor: "#05AC5F",
+    bgLight: "#F4FBF7",
   },
   {
     id: "shoe-care",
@@ -121,8 +117,8 @@ const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
       "Shape-preserving drying",
       "Pair wrapped cleanly for return",
     ],
-    accentColor: "#1C1C1C",
-    bgLight: "#F8FAFC",
+    accentColor: "#05AC5F",
+    bgLight: "#F4FBF7",
   },
   {
     id: "blankets",
@@ -139,8 +135,8 @@ const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
       "Doorstep heavy-bag pickup",
       "Separate customer order batching",
     ],
-    accentColor: "#1C1C1C",
-    bgLight: "#F8FAFC",
+    accentColor: "#05AC5F",
+    bgLight: "#F4FBF7",
   },
   {
     id: "curtains",
@@ -157,8 +153,8 @@ const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
       "Doorstep pickup at your slot",
       "Clear per-panel billing",
     ],
-    accentColor: "#1C1C1C",
-    bgLight: "#F8FAFC",
+    accentColor: "#05AC5F",
+    bgLight: "#F4FBF7",
   },
   {
     id: "express-pickup",
@@ -175,25 +171,24 @@ const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
       "Instant OTP bag sealing",
       "24-hour standard partner delivery",
     ],
-    accentColor: "#1C1C1C",
-    bgLight: "#F8FAFC",
+    accentColor: "#05AC5F",
+    bgLight: "#F4FBF7",
   },
 ];
 
 const SERVICEABLE_LOCALITIES = [
-  { name: "Soron Gate & Central Market, Kasganj", places: "6 Partner Hubs", eta: "15-min pickup", available: true },
-  { name: "Civil Lines & Laxmi Ganj, Kasganj", places: "5 Partner Hubs", eta: "15-min pickup", available: true },
-  { name: "Nadrai Gate & Circular Road, Kasganj", places: "4 Partner Hubs", eta: "20-min pickup", available: true },
-  { name: "Agra Road & Awas Vikas Colony, Kasganj", places: "4 Partner Hubs", eta: "20-min pickup", available: true },
-  { name: "Maroncha Processing Corridor, Kasganj", places: "3 Partner Hubs", eta: "25-min pickup", available: true },
+  { name: "Soron Gate & Central Market, Kasganj", eta: "15-min pickup", available: true },
+  { name: "Civil Lines & Laxmi Ganj, Kasganj", eta: "15-min pickup", available: true },
+  { name: "Nadrai Gate & Circular Road, Kasganj", eta: "20-min pickup", available: true },
+  { name: "Agra Road & Awas Vikas Colony, Kasganj", eta: "20-min pickup", available: true },
+  { name: "Maroncha Processing Corridor, Kasganj", eta: "25-min pickup", available: true },
 ];
 
 const EXPANSION_LOCALITIES = [
-  { name: "Delhi NCR (Gurugram / Noida / Delhi)", places: "Upcoming", eta: "Notify Me", available: false },
-  { name: "Agra (Taj Nagari & Dayalbagh)", places: "Upcoming", eta: "Notify Me", available: false },
-  { name: "Aligarh (AMU & Centre Point)", places: "Upcoming", eta: "Notify Me", available: false },
-  { name: "Bareilly (Civil Lines)", places: "Upcoming", eta: "Notify Me", available: false },
-  { name: "Lucknow (Gomti Nagar)", places: "Upcoming", eta: "Notify Me", available: false },
+  { name: "Delhi NCR (Gurugram / Noida / Delhi)", eta: "Request Area", available: false },
+  { name: "Agra (Taj Nagari & Dayalbagh)", eta: "Request Area", available: false },
+  { name: "Aligarh (AMU & Centre Point)", eta: "Request Area", available: false },
+  { name: "Lucknow (Gomti Nagar)", eta: "Request Area", available: false },
 ];
 
 function getDistanceFromKasganjKm(lat: number, lon: number): number {
@@ -211,60 +206,82 @@ function getDistanceFromKasganjKm(lat: number, lon: number): number {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-const REVIEWS = [
+const CAPABILITY_ITEMS = [
+  "15-MIN EXPRESS PICKUP",
+  "OTP BAG TAGGING",
+  "VETTED LOCAL PARTNERS",
+  "24-HOUR STANDARD DELIVERY",
+  "CRISP STEAM PRESS",
+  "DIGITAL GST INVOICES",
+];
+
+const REVIEWS_ROW_1 = [
   {
     name: "Raghavendra Chauhan",
     area: "Civil Lines, Kasganj",
-    quote: "Ordered Wash & Steam Iron at 9 AM — Captain picked up within 15 minutes and delivered neatly packed the next morning.",
+    quote: "Booked Wash & Steam Iron at 9 AM — Captain picked up in 15 minutes and returned crisply packed next morning.",
   },
   {
     name: "Priya Maheshwari",
     area: "Soron Gate, Kasganj",
-    quote: "Separate OTP bag tagging gave complete peace of mind for silk sarees. Zero mix-ups and clear billing.",
+    quote: "Separate OTP bag tagging gave complete peace of mind for silk sarees. Zero mix-ups and exact billing.",
   },
   {
     name: "Ankit Gupta",
     area: "Awas Vikas Colony",
-    quote: "QuickPress Plus makes weekly family laundry simple with free delivery on orders ₹249+.",
+    quote: "QuickPress Plus pays for itself cleanly — free pickup and return delivery on ₹249+ weekly orders.",
   },
+  {
+    name: "Sneha Varshney",
+    area: "Nadrai Gate",
+    quote: "On-time pickup slot and crisp ironing for office wear without having to follow up with anyone.",
+  },
+];
+
+const REVIEWS_ROW_2 = [
   {
     name: "Mohit Dixit",
     area: "Laxmi Ganj, Kasganj",
-    quote: "Shoe Spa cleaned my white sneakers really well, and the GST invoice arrived right in the app.",
+    quote: "Shoe Spa revived my white sneakers better than expected. Digital invoice came straight inside the app.",
+  },
+  {
+    name: "Pooja Kulshrestha",
+    area: "Circular Road",
+    quote: "Zero haggling, predictable pricing per kg, and smooth Captain coordination right at our gate.",
+  },
+  {
+    name: "Harshvardhan Tomar",
+    area: "Agra Road",
+    quote: "Our partner store gets steady orders every morning through QuickPress Partner with automated weekly payouts.",
+  },
+  {
+    name: "Deepak Yadav",
+    area: "Captain Partner",
+    quote: "100% ride fare goes directly to us with zero commission cuts. Clear pickup and return route in-app.",
   },
 ];
 
 const FAQS = [
   {
     q: "How does QuickPress's 15-Min Express Pickup work?",
-    a: "When you choose Express Pickup in the Customer App, a nearby QuickPress Captain is dispatched to reach your doorstep in around 15 minutes. Clothes are tagged with OTP verification and delivered within 24 hours standard turnaround.",
+    a: "Select Express Pickup inside the Customer App and a nearby Captain arrives at your doorstep within ~15 minutes. Garments are sealed with your Pickup OTP and delivered cleanly in 24 hours.",
   },
   {
-    q: "Is QuickPress a marketplace connecting local laundromats?",
-    a: "Yes. Operated by QUICKPRESS TECHNOLOGIES PRIVATE LIMITED, QuickPress connects you with vetted & verified local laundromat partners while handling digital orders, OTP bag tagging, GPS pickup/delivery, and tax invoices.",
+    q: "What is QuickPress Verified Partner Care?",
+    a: "QuickPress partners exclusively with vetted and verified local laundromats. Each customer order receives separate bag tagging and OTP verification from pickup to hub processing to doorstep return.",
   },
   {
     q: "How does QuickPress Plus free delivery work (0–5 km vs 5–8 km)?",
-    a: "QuickPress Plus members receive ₹0 delivery on ₹249+ orders from partner shops within 5 km, and free delivery on ₹399+ orders for extended 5–8 km shops within monthly plan limits.",
+    a: "QuickPress Plus unlocks ₹0 delivery on ₹249+ orders from local stores within 5 km, and free delivery on ₹399+ orders for extended 5–8 km stores (up to monthly fair-use caps).",
   },
   {
-    q: "How do GST tax invoices work?",
-    a: "GST-registered partners include 18% laundry GST under SAC 9997, while unregistered local shops carry 0% item GST with zero surprise markup. Platform & delivery charges include clean digital 18% GST invoices.",
+    q: "How does billing & GST invoicing work?",
+    a: "Unregistered local shops carry 0% item GST with zero surprise tax, while GST-registered partner shops apply 18% SAC 9997 GST cleanly. Every order generates a transparent digital invoice.",
   },
-];
-
-const APP_FEATURES_LEFT = [
-  { icon: Clock, title: "15-Min Pickup" },
-  { icon: Tag, title: "Separate Bag Tag" },
-  { icon: Shirt, title: "Crisp Steam Iron" },
-  { icon: CheckCircle2, title: "Vetted Partners" },
-];
-
-const APP_FEATURES_RIGHT = [
-  { icon: Navigation, title: "Live GPS Radar" },
-  { icon: ShieldCheck, title: "OTP Handover" },
-  { icon: Crown, title: "Plus Free Delivery" },
-  { icon: FileText, title: "GST Invoices" },
+  {
+    q: "How can local laundromats or Captains join QuickPress?",
+    a: "Click Partner With Us in the header or download the QuickPress Partner / Captain APKs directly below to complete store/rider KYC onboarding.",
+  },
 ];
 
 export function HomePage({
@@ -278,7 +295,8 @@ export function HomePage({
   onSelectService: (service: ServiceInfo) => void;
   onShowToast: (msg: string) => void;
 }) {
-  const scaleSectionRef = useRef<HTMLDivElement>(null);
+  const pageContainerRef = useRef<HTMLDivElement>(null);
+  const [servicesGridRef] = useAutoAnimate<HTMLDivElement>({ duration: 240, easing: "ease-out" });
 
   const [liveServices, setLiveServices] = useState<(ServiceInfo & { image: string })[]>(DEFAULT_SERVICES);
   const [searchQuery, setSearchQuery] = useState("");
@@ -301,31 +319,23 @@ export function HomePage({
     eliteCap: 50,
   });
 
-  // GSAP ScrollTrigger parallax on Zomato-style floating real photos
+  // Smooth GSAP ScrollTrigger Reveals across Pronto sections
   useEffect(() => {
     const ctx = gsap.context(() => {
-      gsap.to(".qp-float-photo-left", {
-        y: -48,
-        ease: "none",
-        scrollTrigger: {
-          trigger: scaleSectionRef.current,
-          start: "top bottom",
-          end: "bottom top",
-          scrub: 1,
-        },
+      gsap.utils.toArray<HTMLElement>(".pronto-reveal").forEach((el) => {
+        gsap.from(el, {
+          y: 26,
+          opacity: 0,
+          duration: 0.6,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: el,
+            start: "top 86%",
+            once: true,
+          },
+        });
       });
-      gsap.to(".qp-float-photo-right", {
-        y: 44,
-        ease: "none",
-        scrollTrigger: {
-          trigger: scaleSectionRef.current,
-          start: "top bottom",
-          end: "bottom top",
-          scrub: 1,
-        },
-      });
-    }, scaleSectionRef);
-
+    }, pageContainerRef);
     return () => ctx.revert();
   }, []);
 
@@ -352,8 +362,8 @@ export function HomePage({
               Array.isArray(item.features) && item.features.length > 0
                 ? item.features
                 : fallback?.features || ["Separate bag tagging", "OTP handover", "Digital GST invoice"],
-            accentColor: "#1C1C1C",
-            bgLight: "#F8FAFC",
+            accentColor: "#05AC5F",
+            bgLight: "#F4FBF7",
           };
         });
         setLiveServices(mapped);
@@ -422,14 +432,14 @@ export function HomePage({
           setSelectedLocation(placeName);
           setIsServiceAvailable(ok);
           setUnavailableCityName(ok ? "" : placeName);
-          onShowToast(ok ? `${placeName} is active for 15-min pickup.` : `${placeName} is opening soon. Join waitlist.`);
+          onShowToast(ok ? `${placeName} is active for 15-min pickup.` : `${placeName} is opening soon.`);
         } finally {
           setIsDetectingLocation(false);
         }
       },
       () => {
         setIsDetectingLocation(false);
-        onShowToast("Location access denied. Select an area from the dropdown.");
+        onShowToast("Location access denied. Select an area from the list.");
       },
       { timeout: 8000, enableHighAccuracy: true }
     );
@@ -443,7 +453,7 @@ export function HomePage({
     if (!loc.available) {
       setIsUnavailableModalOpen(true);
     } else {
-      onShowToast(`Service area set to ${loc.name}`);
+      onShowToast(`Service area confirmed: ${loc.name}`);
     }
   };
 
@@ -468,48 +478,49 @@ export function HomePage({
   };
 
   return (
-    <div className="bg-white text-[#1C1C1C]">
+    <div ref={pageContainerRef} className="bg-white text-[#0C0C0C]">
       {/* ═══════════════════════════════════════════════════════════════════════
-          1. ZOMATO EDITORIAL CLEAN HERO (Light White Canvas + Black Typography + Real Photography)
+          1. PRONTO 2-COLUMN ASYMMETRIC HERO (#FFFFFF — Zero Glow, Crisp Black Type)
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="pt-28 pb-16 sm:pt-32 sm:pb-20 bg-white border-b border-[#E5E7EB]">
+      <section className="pt-28 pb-14 sm:pt-32 sm:pb-20 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            {/* Left Copy & Location Action Bar */}
-            <div className="lg:col-span-6 space-y-6 text-left">
+            {/* Left Column (Exact Pronto Flow) */}
+            <div className="lg:col-span-7 space-y-6 text-left">
               <motion.h1
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="text-4xl sm:text-5xl lg:text-[60px] font-bold tracking-[-0.03em] leading-[1.08] text-[#1C1C1C]"
+                className="text-4xl sm:text-6xl lg:text-[64px] font-bold tracking-[-0.04em] leading-[1.06] text-[#0C0C0C]"
               >
-                India&apos;s doorstep laundry &amp; dry clean app
+                Trusted laundry care{" "}
+                <span className="text-[#05AC5F]">in minutes!</span>
               </motion.h1>
 
               <motion.p
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, delay: 0.08 }}
-                className="text-base sm:text-lg text-[#4B5563] max-w-xl leading-relaxed font-normal"
+                className="text-base sm:text-lg text-[#333333] max-w-xl leading-relaxed"
               >
-                15-minute express doorstep pickup, separate bag tagging at vetted local laundromats, and 24-hour standard delivery.
+                15-minute express doorstep pickup, separate bag tagging at vetted local laundromat partners, and crisp 24-hour standard delivery.
               </motion.p>
 
-              {/* Clean Flat Zomato-Style Location Bar */}
-              <div className="relative max-w-xl pt-1">
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-xl bg-white border border-[#D1D5DB] shadow-xs">
+              {/* Area Picker + Express Redirect Link (Pronto Locality Pattern) */}
+              <div className="relative max-w-xl">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED]">
                   <button
                     type="button"
                     onClick={() => setIsLocationDropdownOpen((o) => !o)}
-                    className="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg hover:bg-[#F8F9FA] transition-colors cursor-pointer text-left min-w-0"
+                    className="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] transition-colors cursor-pointer text-left min-w-0"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <MapPin className="w-4 h-4 shrink-0 text-[#05AC5F]" />
-                      <span className="text-xs sm:text-sm font-medium text-[#1C1C1C] truncate">
+                      <span className="text-xs sm:text-sm font-medium text-[#0C0C0C] truncate">
                         {selectedLocation}
                       </span>
                     </span>
-                    <ChevronDown className="w-4 h-4 text-[#6B7280] shrink-0" />
+                    <ChevronDown className="w-4 h-4 text-[#666666] shrink-0" />
                   </button>
 
                   <div className="flex items-center gap-2">
@@ -517,9 +528,9 @@ export function HomePage({
                       type="button"
                       onClick={handleDetectCurrentLocation}
                       disabled={isDetectingLocation}
-                      className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg bg-[#F8F9FA] hover:bg-[#F3F4F6] border border-[#E5E7EB] text-xs font-medium text-[#1C1C1C] transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-[#F4F7F9] border border-[#DDE5ED] text-xs font-medium text-[#0C0C0C] transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <Crosshair className={`w-3.5 h-3.5 text-[#1C1C1C] ${isDetectingLocation ? "animate-spin" : ""}`} />
+                      <Crosshair className={`w-3.5 h-3.5 text-[#05AC5F] ${isDetectingLocation ? "animate-spin" : ""}`} />
                       <span>{isDetectingLocation ? "Locating..." : "Use GPS"}</span>
                     </button>
 
@@ -528,38 +539,37 @@ export function HomePage({
                       onClick={() =>
                         isServiceAvailable ? handleGetStartedRedirect() : setIsUnavailableModalOpen(true)
                       }
-                      className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <span>{isServiceAvailable ? "Order Now" : "Notify Me"}</span>
+                      <span>{isServiceAvailable ? "Book Pickup" : "Request Area"}</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
-                {/* Dropdown */}
                 <AnimatePresence>
                   {isLocationDropdownOpen && (
                     <motion.div
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 6 }}
-                      className="absolute left-0 right-0 mt-2 rounded-xl bg-white border border-[#E5E7EB] shadow-xl p-2 z-50 max-h-72 overflow-y-auto"
+                      className="absolute left-0 right-0 mt-2 rounded-2xl bg-white border border-[#DDE5ED] shadow-xl p-2 z-50 max-h-72 overflow-y-auto"
                     >
                       <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#048A4C]">
-                        Active Zones (15-Min Pickup)
+                        Active Kasganj Zones
                       </div>
                       {SERVICEABLE_LOCALITIES.map((loc) => (
                         <button
                           key={loc.name}
                           type="button"
                           onClick={() => handleSelectLocality(loc)}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-[#F8F9FA] text-left text-xs text-[#1C1C1C] transition-colors cursor-pointer"
+                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[#F9FAFC] text-left text-xs text-[#0C0C0C] transition-colors cursor-pointer"
                         >
                           <span className="truncate font-medium">{loc.name}</span>
                           <span className="text-[11px] text-[#05AC5F] font-semibold shrink-0 ml-2">{loc.eta}</span>
                         </button>
                       ))}
-                      <div className="px-3 py-1.5 mt-1 text-[11px] font-bold uppercase tracking-wider text-[#6B7280] border-t border-[#E5E7EB]">
+                      <div className="px-3 py-1.5 mt-1 text-[11px] font-bold uppercase tracking-wider text-[#666666] border-t border-[#DDE5ED]">
                         Upcoming Cities
                       </div>
                       {EXPANSION_LOCALITIES.map((loc) => (
@@ -567,10 +577,10 @@ export function HomePage({
                           key={loc.name}
                           type="button"
                           onClick={() => handleSelectLocality(loc)}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-[#F8F9FA] text-left text-xs text-[#6B7280] transition-colors cursor-pointer"
+                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[#F9FAFC] text-left text-xs text-[#666666] transition-colors cursor-pointer"
                         >
                           <span className="truncate">{loc.name}</span>
-                          <span className="text-[11px] shrink-0 ml-2">{loc.eta}</span>
+                          <span className="text-[11px] text-[#048A4C] shrink-0 ml-2">{loc.eta}</span>
                         </button>
                       ))}
                     </motion.div>
@@ -578,92 +588,102 @@ export function HomePage({
                 </AnimatePresence>
               </div>
 
-              {/* Clean Store Badges (Flat White + Crisp Border) */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsUnavailableModalOpen(true)}
+                className="text-sm font-semibold text-[#048A4C] hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                Request QuickPress in your locality <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+
+              {/* Pronto App Badges + 5 Emerald Stars */}
+              <div className="flex flex-wrap items-center gap-4 pt-1">
                 <a
                   href={APK_CUSTOMER_DOWNLOAD_URL}
                   download
-                  className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white border border-[#D1D5DB] hover:border-[#1C1C1C] text-[#1C1C1C] transition-colors"
+                  className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors"
                 >
                   <IconGooglePlay className="w-6 h-6 text-[#05AC5F]" />
                   <div className="text-left leading-tight">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#6B7280] block">
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#666666] block">
                       GET ANDROID APK
                     </span>
-                    <span className="text-sm font-bold block">QuickPress Customer</span>
+                    <span className="text-sm font-bold block">Customer App</span>
                   </div>
                 </a>
 
                 <button
                   type="button"
                   onClick={() => handleGetStartedRedirect()}
-                  className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white border border-[#D1D5DB] hover:border-[#1C1C1C] text-[#1C1C1C] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors cursor-pointer"
                 >
-                  <IconApple className="w-6 h-6 text-[#1C1C1C]" />
+                  <IconApple className="w-6 h-6 text-[#0C0C0C]" />
                   <div className="text-left leading-tight">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#6B7280] block">
-                      Download on the
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#666666] block">
+                      Download on
                     </span>
                     <span className="text-sm font-bold block">App Store</span>
                   </div>
                 </button>
+
+                <div className="flex items-center gap-1.5 pl-1">
+                  <div className="flex items-center gap-0.5 text-[#05AC5F]">
+                    {[1, 2, 3, 4, 5].map((i) => (
+                      <Star key={i} className="w-4 h-4 fill-[#05AC5F] text-[#05AC5F]" />
+                    ))}
+                  </div>
+                  <span className="text-xs font-semibold text-[#0C0C0C]">4.9</span>
+                  <span className="text-xs text-[#666666]">Rated Local Service</span>
+                </div>
               </div>
 
-              <a
-                href="#scale-story"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#596378] hover:text-[#1C1C1C] pt-2 transition-colors"
-              >
-                <span>Scroll down</span>
-                <ChevronDown className="w-4 h-4 animate-bounce text-[#1C1C1C]" />
-              </a>
+              {/* Flat LIVE IN City Pills (Pronto Pattern, Zero Glow) */}
+              <div className="flex flex-wrap items-center gap-2 pt-2 text-xs">
+                <span className="font-bold uppercase tracking-wider text-[#666666] mr-1">LIVE IN</span>
+                {["Soron Gate", "Civil Lines", "Nadrai Gate", "Awas Vikas", "Maroncha"].map((zone) => (
+                  <button
+                    key={zone}
+                    type="button"
+                    onClick={() => {
+                      setSelectedLocation(`${zone}, Kasganj`);
+                      setIsServiceAvailable(true);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] font-medium transition-colors cursor-pointer"
+                  >
+                    {zone}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Right Real Editorial Photography Grid (Zero AI Clipart) */}
-            <div className="lg:col-span-6">
-              <div className="grid grid-cols-2 gap-4">
-                <motion.div
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.45, delay: 0.08 }}
-                  className="space-y-4"
-                >
-                  <div className="rounded-2xl overflow-hidden border border-[#E5E7EB] bg-[#F8F9FA] aspect-[4/3]">
+            {/* Right Column: Clean Editorial Photography Showcase on Soft Mint Frame */}
+            <div className="lg:col-span-5">
+              <div className="rounded-3xl bg-[#E8F5EE] border border-[#CDE7D8] p-4 sm:p-5">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl overflow-hidden bg-white border border-[#DDE5ED] aspect-[3/4] col-span-2 sm:col-span-1">
                     <img
-                      src="/images/services/wash-fold.jpg"
-                      alt="Clean neatly folded cotton clothes"
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                      src="/images/courier-real.png"
+                      alt="QuickPress Captain doorstep pickup service"
+                      className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="rounded-2xl overflow-hidden border border-[#E5E7EB] bg-[#F8F9FA] aspect-[4/4]">
-                    <img
-                      src="/images/services/steam-iron.jpg"
-                      alt="Crisp steam ironing finish"
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
-                    />
+                  <div className="space-y-3 col-span-2 sm:col-span-1">
+                    <div className="rounded-2xl overflow-hidden bg-white border border-[#DDE5ED] aspect-[4/3]">
+                      <img
+                        src="/images/services/wash-fold.jpg"
+                        alt="Folded clean household laundry"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="rounded-2xl overflow-hidden bg-white border border-[#DDE5ED] aspect-[4/3]">
+                      <img
+                        src="/images/services/steam-iron.jpg"
+                        alt="Crisp steam ironed office shirts"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
                   </div>
-                </motion.div>
-
-                <motion.div
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.45, delay: 0.16 }}
-                  className="space-y-4 pt-6"
-                >
-                  <div className="rounded-2xl overflow-hidden border border-[#E5E7EB] bg-[#F8F9FA] aspect-[4/4]">
-                    <img
-                      src="/images/services/dry-cleaning.jpg"
-                      alt="Fresh dry cleaned formal wear on hangers"
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="rounded-2xl overflow-hidden border border-[#E5E7EB] bg-[#F8F9FA] aspect-[4/3]">
-                    <img
-                      src="/images/services/shoe-cleaning.jpg"
-                      alt="Sneaker and footwear spa care"
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                </motion.div>
+                </div>
               </div>
             </div>
           </div>
@@ -671,182 +691,125 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          2. ZOMATO FLOATING CUTOUT PHOTOS & CENTER SCALE PILL (#FFFFFF)
+          2. PRONTO CAPABILITIES TICKER STRIP
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section
-        id="scale-story"
-        ref={scaleSectionRef}
-        className="relative py-20 sm:py-28 bg-white overflow-hidden"
-      >
-        {/* Real Photography Edge Floating Anchors (GSAP ScrollTrigger Scrub) */}
-        <img
-          src="/images/services/wash-fold.jpg"
-          alt=""
-          aria-hidden="true"
-          className="qp-float-photo-left hidden lg:block w-36 h-36 rounded-3xl object-cover border border-[#E5E7EB] shadow-md absolute top-14 left-10 pointer-events-none"
-        />
-        <img
-          src="/images/services/shoe-cleaning.jpg"
-          alt=""
-          aria-hidden="true"
-          className="qp-float-photo-left hidden lg:block w-32 h-32 rounded-3xl object-cover border border-[#E5E7EB] shadow-md absolute bottom-12 left-16 pointer-events-none"
-        />
-        <img
-          src="/images/services/dry-cleaning.jpg"
-          alt=""
-          aria-hidden="true"
-          className="qp-float-photo-right hidden lg:block w-36 h-36 rounded-3xl object-cover border border-[#E5E7EB] shadow-md absolute top-14 right-10 pointer-events-none"
-        />
-        <img
-          src="/images/services/blanket-cleaning.jpg"
-          alt=""
-          aria-hidden="true"
-          className="qp-float-photo-right hidden lg:block w-32 h-32 rounded-3xl object-cover border border-[#E5E7EB] shadow-md absolute bottom-12 right-16 pointer-events-none"
-        />
-
-        <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center">
-          <h2 className="text-3xl sm:text-5xl lg:text-[56px] font-bold tracking-[-0.03em] leading-[1.1] text-[#1C1C1C]">
-            Better garment care for more people
-          </h2>
-          <p className="text-base sm:text-lg text-[#4B5563] max-w-2xl mx-auto mt-4 leading-relaxed">
-            Built with local neighborhood laundromats so your everyday laundry, dry cleaning, and shoe care happen cleanly with zero guesswork.
-          </p>
-
-          {/* Zomato Horizontal Single Elevated Stat Bar */}
-          <div className="mt-12 grid grid-cols-1 md:grid-cols-3 rounded-2xl bg-white border border-[#E5E7EB] shadow-[0_10px_30px_rgba(0,0,0,0.04)] divide-y md:divide-y-0 md:divide-x divide-[#E5E7EB]">
-            {[
-              { stat: "15 Mins", label: "Express Doorstep Pickup" },
-              { stat: "24 Hours", label: "Standard Partner Delivery" },
-              { stat: "100% OTP", label: "Separate Bag Verification" },
-            ].map((item) => (
-              <div key={item.stat} className="px-6 py-7 flex flex-col items-center justify-center">
-                <span className="text-3xl sm:text-4xl font-bold text-[#1C1C1C]">{item.stat}</span>
-                <span className="text-xs sm:text-sm text-[#596378] mt-1 font-medium">{item.label}</span>
-              </div>
-            ))}
-          </div>
+      <div className="py-5 bg-white border-y border-[#DDE5ED] overflow-hidden pronto-marquee-wrap pronto-marquee-fade">
+        <div className="pronto-marquee-strip gap-12 items-center">
+          {[...CAPABILITY_ITEMS, ...CAPABILITY_ITEMS].map((item, idx) => (
+            <span
+              key={`cap-${idx}`}
+              className="text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-[#666666] whitespace-nowrap"
+            >
+              {item}
+            </span>
+          ))}
         </div>
-      </section>
+      </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          3. ZOMATO "WHAT'S WAITING FOR YOU ON THE APP?" (Light Soft Gradient + Real Phone)
+          3. PRONTO "WHY US?" BAND (#F9FAFC Surface + 3 Stat Cards)
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-20 sm:py-24 bg-gradient-to-b from-[#F4F7FA] to-white border-y border-[#E5E7EB]">
+      <section id="why-us" className="py-20 sm:py-24 bg-[#F9FAFC] border-b border-[#DDE5ED]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-14">
-            <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#1C1C1C]">
-              What&apos;s waiting for you on the app?
+          <div className="max-w-3xl mb-12 pronto-reveal">
+            <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
+              WHY US?
+            </span>
+            <h2 className="text-3xl sm:text-5xl lg:text-[56px] font-bold tracking-[-0.04em] leading-[1.08] text-[#0C0C0C]">
+              No more planning around your laundry.
             </h2>
-            <p className="text-sm sm:text-base text-[#596378] mt-3">
-              Clean ordering, live Captain tracking, and clear tax invoices inside one lightweight app.
+            <p className="text-base text-[#333333] mt-3">
+              Predictable 15-minute pickup dispatch, transparent pricing, and vetted neighborhood partners.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            {/* Left 4 White Feature Cards (Clean Black Text & Stroke Icon) */}
-            <div className="lg:col-span-4 grid grid-cols-2 gap-4">
-              {APP_FEATURES_LEFT.map((feat) => {
-                const Icon = feat.icon;
-                return (
-                  <motion.div
-                    key={feat.title}
-                    whileHover={{ y: -4 }}
-                    className="p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs flex flex-col items-center text-center justify-center gap-3 min-h-[132px]"
-                  >
-                    <Icon className="w-7 h-7 text-[#1C1C1C]" strokeWidth={1.75} />
-                    <span className="text-sm font-semibold text-[#1C1C1C]">{feat.title}</span>
-                  </motion.div>
-                );
-              })}
-            </div>
-
-            {/* Center Clean iPhone Frame (Zero Neon Glow) */}
-            <div className="lg:col-span-4 flex justify-center">
-              <div className="w-full max-w-[320px]">
-                <IPhone15OrderTracking onOpenBooking={() => handleGetStartedRedirect()} onShowToast={onShowToast} />
-              </div>
-            </div>
-
-            {/* Right 4 White Feature Cards */}
-            <div className="lg:col-span-4 grid grid-cols-2 gap-4">
-              {APP_FEATURES_RIGHT.map((feat) => {
-                const Icon = feat.icon;
-                return (
-                  <motion.div
-                    key={feat.title}
-                    whileHover={{ y: -4 }}
-                    className="p-5 rounded-2xl bg-white border border-[#E5E7EB] shadow-xs flex flex-col items-center text-center justify-center gap-3 min-h-[132px]"
-                  >
-                    <Icon className="w-7 h-7 text-[#1C1C1C]" strokeWidth={1.75} />
-                    <span className="text-sm font-semibold text-[#1C1C1C]">{feat.title}</span>
-                  </motion.div>
-                );
-              })}
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              { icon: Clock, value: "15", suffix: " Mins", label: "Express Doorstep Pickup Window" },
+              { icon: Shirt, value: "24", suffix: " Hrs", label: "Standard Local Partner Delivery" },
+              { icon: ShieldCheck, value: "100", suffix: "%", label: "OTP Bag Tagging & Live GPS" },
+            ].map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <motion.div
+                  key={stat.label}
+                  whileHover={{ y: -4 }}
+                  className="pronto-reveal rounded-3xl bg-white border border-[#DDE5ED] p-8 flex flex-col justify-between"
+                >
+                  <div className="w-12 h-12 rounded-full border border-[#DDE5ED] bg-[#F9FAFC] flex items-center justify-center mb-8">
+                    <Icon className="w-5 h-5 text-[#048A4C]" strokeWidth={1.75} />
+                  </div>
+                  <div>
+                    <div className="text-4xl sm:text-5xl font-bold tracking-tight text-[#0C0C0C]">
+                      {stat.value}
+                      <span className="text-[#05AC5F]">{stat.suffix}</span>
+                    </div>
+                    <p className="text-sm font-medium text-[#666666] mt-2">{stat.label}</p>
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
         </div>
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          4. SERVICES CATALOG GRID WITH REAL PHOTOGRAPHY (#FFFFFF)
+          4. PRONTO "OUR SERVICES" SEARCHABLE UNIFORM PHOTO GRID (#FFFFFF)
       ═══════════════════════════════════════════════════════════════════════ */}
       <section id="services" className="py-20 sm:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 pronto-reveal">
             <div>
-              <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#1C1C1C]">
-                Laundry &amp; care services
+              <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
+                OUR SERVICES
+              </span>
+              <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C]">
+                Book trusted garment care.
               </h2>
-              <p className="text-sm sm:text-base text-[#596378] mt-2">
-                Transparent local store rates. Click any card to view service inclusions.
+              <p className="text-sm sm:text-base text-[#333333] mt-2">
+                Transparent flat pricing across verified neighborhood laundromat partners.
               </p>
             </div>
 
             <div className="relative w-full md:w-80">
-              <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#666666] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search wash, dry clean, shoes..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F8F9FA] border border-[#D1D5DB] focus:border-[#1C1C1C] focus:outline-none text-sm text-[#1C1C1C]"
+                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div ref={servicesGridRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {filteredServices.map((svc) => (
               <motion.div
                 key={svc.id}
                 whileHover={{ y: -4 }}
                 onClick={() => onSelectService(svc)}
-                className="group rounded-2xl bg-white border border-[#E5E7EB] hover:border-[#1C1C1C] overflow-hidden flex flex-col justify-between transition-colors cursor-pointer shadow-2xs"
+                className="group rounded-3xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-4 flex flex-col justify-between transition-all cursor-pointer"
               >
                 <div>
-                  <div className="aspect-[16/10] w-full bg-[#F8F9FA] overflow-hidden">
+                  <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden bg-white border border-[#DDE5ED] mb-4">
                     <img
                       src={svc.image}
                       alt={svc.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   </div>
-                  <div className="p-5">
-                    <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                      <span className="font-medium text-[#596378]">{svc.category}</span>
-                      <span className="font-bold text-[#1C1C1C]">{svc.price}</span>
-                    </div>
-                    <h3 className="text-lg font-bold text-[#1C1C1C]">{svc.title}</h3>
-                    <p className="text-xs text-[#4B5563] mt-1.5 leading-relaxed line-clamp-2">
-                      {svc.tagline}
-                    </p>
+                  <div className="flex items-center justify-between gap-2 text-xs mb-1">
+                    <span className="text-[#666666] font-medium">{svc.category}</span>
+                    <span className="font-bold text-[#048A4C]">{svc.price}</span>
                   </div>
+                  <h3 className="font-accent text-lg font-bold text-[#0C0C0C]">{svc.title}</h3>
+                  <p className="text-xs text-[#666666] mt-1 leading-relaxed line-clamp-2">{svc.tagline}</p>
                 </div>
 
-                <div className="px-5 pb-4 pt-2 border-t border-[#F3F4F6] flex items-center justify-between text-xs font-semibold text-[#1C1C1C]">
-                  <span className="text-[#596378] font-normal">{svc.turnaround}</span>
-                  <span className="inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                    View details <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
+                <div className="mt-4 pt-3 border-t border-[#DDE5ED] flex items-center justify-between text-xs font-semibold text-[#0C0C0C]">
+                  <span className="text-[#666666] font-normal">{svc.turnaround}</span>
+                  <ArrowRight className="w-4 h-4 text-[#05AC5F] group-hover:translate-x-1 transition-transform" />
                 </div>
               </motion.div>
             ))}
@@ -855,190 +818,70 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          5. QUICKPRESS PLUS — LIGHT WARM CHAMPAGNE CANVAS (NO BLACK BG, ONLY BLACK TEXT)
+          5. PRONTO "HOW IT WORKS" — LIGHT SURFACE + EMERALD CARDS (NO BLACK BG)
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section
-        id="plus"
-        className="py-20 sm:py-24 bg-gradient-to-b from-[#FFFDF7] to-[#FEF6E4] border-y border-[#F3E2B8]"
-      >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 text-center">
-          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#9A6B16] block mb-2">
-            QUICKPRESS PLUS
-          </span>
-          <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#1C1C1C]">
-            Save on every pickup &amp; delivery
-          </h2>
-          <p className="text-sm sm:text-base text-[#4B5563] max-w-2xl mx-auto mt-3">
-            Straightforward distance-based free delivery benefits across vetted partner stores.
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-10 text-left">
-            <div className="p-7 rounded-2xl bg-white border border-[#E5C787] shadow-xs">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#9A6B16] block mb-2">
-                WITHIN {plusRules.maxBaseKm} KM STORES
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-bold text-[#1C1C1C]">
-                ₹0 Delivery at ₹{plusRules.mov5km}+
-              </h3>
-              <p className="text-xs sm:text-sm text-[#4B5563] mt-2 leading-relaxed">
-                Enjoy free round-trip doorstep pickup &amp; return on orders ₹{plusRules.mov5km} and above within {plusRules.maxBaseKm} km.
-              </p>
-            </div>
-
-            <div className="p-7 rounded-2xl bg-white border border-[#E5C787] shadow-xs">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#9A6B16] block mb-2">
-                {plusRules.maxBaseKm} – {plusRules.maxExtKm} KM RADIUS
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-bold text-[#1C1C1C]">
-                Free Delivery at ₹{plusRules.mov8km}+
-              </h3>
-              <p className="text-xs sm:text-sm text-[#4B5563] mt-2 leading-relaxed">
-                Specialty dry cleaners up to {plusRules.maxExtKm} km deliver free at ₹{plusRules.mov8km}+, with Elite plans up to {plusRules.eliteCap} orders/month.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-8">
-            <button
-              type="button"
-              onClick={() => handleGetStartedRedirect()}
-              className="px-6 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-semibold text-sm transition-colors cursor-pointer"
-            >
-              Join QuickPress Plus in App
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════════════════════════════════
-          6. ZOMATO "ETERNAL"-STYLE 3-APP ECOSYSTEM (#FFFFFF)
-      ═══════════════════════════════════════════════════════════════════════ */}
-      <section id="ecosystem" className="py-20 sm:py-24 bg-white">
+      <section id="how-it-works" className="py-20 sm:py-24 bg-[#F4F7F9] border-y border-[#DDE5ED]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-14">
-            <div className="flex items-center justify-center gap-4 mb-3">
-              <span className="h-px w-10 bg-[#D1D5DB]" />
-              <span className="text-xs font-semibold tracking-[0.2em] uppercase text-[#596378]">
-                QUICKPRESS ECOSYSTEM
-              </span>
-              <span className="h-px w-10 bg-[#D1D5DB]" />
-            </div>
-            <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#1C1C1C]">
-              One network. Three dedicated apps.
+          <div className="max-w-2xl mb-14 pronto-reveal">
+            <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
+              HOW IT WORKS
+            </span>
+            <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C]">
+              Simple steps to fresh clothes.
             </h2>
+            <p className="text-sm sm:text-base text-[#333333] mt-3">
+              Follow these three steps from doorstep pickup to verified 24-hour delivery.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <motion.div
-              whileHover={{ y: -4 }}
-              className="rounded-3xl p-7 bg-gradient-to-b from-[#ECFDF5] to-[#F7FEFA] border-2 border-[#BBF7D0] flex flex-col justify-between"
-            >
-              <div>
-                <img
-                  src={customerLogo}
-                  alt="QuickPress Customer"
-                  className="w-20 h-20 rounded-2xl object-cover border border-white shadow-xs mb-5"
-                />
-                <h3 className="text-2xl font-bold text-[#1C1C1C]">Customer App</h3>
-                <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">
-                  Browse local partner hubs, schedule 15-min pickup, track Captains live &amp; get GST invoices.
-                </p>
-              </div>
-              <a
-                href="/apks/QuickPress-Customer.apk"
-                download
-                className="mt-7 inline-flex items-center gap-1.5 text-sm font-bold text-[#1C1C1C] hover:underline"
-              >
-                Download Customer APK <ArrowRight className="w-4 h-4" />
-              </a>
-            </motion.div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
+            {[
+              {
+                step: "STEP 1",
+                title: "Pick Your Service & Slot",
+                desc: "Select Wash & Fold, Steam Iron, or Dry Clean and choose an instant 15-minute pickup or preferred window.",
+                screenTitle: "Select Laundry Care",
+                screenStatus: "Wash & Steam Iron · ₹99/kg",
+                screenChip: "Instant 15-Min Pickup",
+              },
+              {
+                step: "STEP 2",
+                title: "OTP Bag Seal at Door",
+                desc: "Captain confirms your Pickup OTP at doorstep and drops your tagged batch at your chosen local partner store.",
+                screenTitle: "Bag Tagged Separately",
+                screenStatus: "Order #QP-4829 Sealed",
+                screenChip: "OTP Verified Handover",
+              },
+              {
+                step: "STEP 3",
+                title: "24h Return & Digital Invoice",
+                desc: "Track return Captain arrival live on the map and receive your clean clothes with a clear GST tax invoice.",
+                screenTitle: "Out For Delivery",
+                screenStatus: "Arriving in 12 mins",
+                screenChip: "Digital Invoice Ready",
+              },
+            ].map((item) => (
+              <div key={item.step} className="pronto-reveal flex flex-col">
+                <div className="rounded-3xl bg-[#05AC5F] p-6 min-h-[260px] flex flex-col justify-between shadow-sm">
+                  <div className="flex items-center justify-between text-white text-xs font-bold">
+                    <span className="px-3 py-1 rounded-full bg-white/20">{item.screenChip}</span>
+                    <span>{item.step}</span>
+                  </div>
 
-            <motion.div
-              whileHover={{ y: -4 }}
-              className="rounded-3xl p-7 bg-gradient-to-b from-[#EFF6FF] to-[#F8FAFF] border-2 border-[#BFDBFE] flex flex-col justify-between"
-            >
-              <div>
-                <img
-                  src={partnerLogo}
-                  alt="QuickPress Partner"
-                  className="w-20 h-20 rounded-2xl object-cover border border-white shadow-xs mb-5"
-                />
-                <h3 className="text-2xl font-bold text-[#1C1C1C]">Partner App</h3>
-                <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">
-                  Accept orders, manage service rate cards, complete KYC &amp; track weekly bank settlements.
-                </p>
-              </div>
-              <div className="mt-7 flex items-center gap-4">
-                <a
-                  href="/apks/QuickPress-Partner.apk"
-                  download
-                  className="inline-flex items-center gap-1.5 text-sm font-bold text-[#1C1C1C] hover:underline"
-                >
-                  Download APK <ArrowRight className="w-4 h-4" />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => onOpenModal("partner")}
-                  className="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-[#1C1C1C] text-white cursor-pointer hover:bg-[#333333]"
-                >
-                  Register Store
-                </button>
-              </div>
-            </motion.div>
-
-            <motion.div
-              whileHover={{ y: -4 }}
-              className="rounded-3xl p-7 bg-gradient-to-b from-[#FFF9E5] to-[#FFFDF5] border-2 border-[#FAECBD] flex flex-col justify-between"
-            >
-              <div>
-                <img
-                  src={captainLogo}
-                  alt="QuickPress Captain"
-                  className="w-20 h-20 rounded-2xl object-cover border border-white shadow-xs mb-5"
-                />
-                <h3 className="text-2xl font-bold text-[#1C1C1C]">Captain App</h3>
-                <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">
-                  Keep 100% of every round-trip fare &amp; customer tips with instant in-app wallet payouts.
-                </p>
-              </div>
-              <a
-                href="/apks/QuickPress-Captain.apk"
-                download
-                className="mt-7 inline-flex items-center gap-1.5 text-sm font-bold text-[#1C1C1C] hover:underline"
-              >
-                Download Captain APK <ArrowRight className="w-4 h-4" />
-              </a>
-            </motion.div>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════════════════════════════════
-          7. CLEAN CUSTOMER TESTIMONIALS STRIP & FAQS (#F8F9FA)
-      ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-20 bg-[#F8F9FA] border-y border-[#E5E7EB] overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-10 text-center">
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#1C1C1C]">
-            Trusted across Kasganj neighborhoods
-          </h2>
-        </div>
-
-        <div className="z-marquee-wrap z-marquee-fade">
-          <div className="z-marquee-track gap-5">
-            {[...REVIEWS, ...REVIEWS].map((r, idx) => (
-              <div
-                key={`rev-${idx}`}
-                className="w-[320px] sm:w-[360px] shrink-0 rounded-2xl bg-white border border-[#E5E7EB] p-6"
-              >
-                <div className="flex items-center gap-1 mb-3 text-[#05AC5F]">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <Star key={s} className="w-3.5 h-3.5 fill-[#05AC5F]" />
-                  ))}
+                  {/* Clean White Mobile Preview Card inside Emerald Frame (Pronto Signature) */}
+                  <div className="rounded-2xl bg-white p-5 shadow-md mt-6">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#048A4C]">
+                      QuickPress App
+                    </p>
+                    <p className="text-base font-bold text-[#0C0C0C] mt-1">{item.screenTitle}</p>
+                    <p className="text-xs text-[#666666] mt-1">{item.screenStatus}</p>
+                  </div>
                 </div>
-                <p className="text-sm text-[#374151] leading-relaxed">&ldquo;{r.quote}&rdquo;</p>
-                <div className="mt-4 pt-3 border-t border-[#F3F4F6]">
-                  <p className="text-xs font-bold text-[#1C1C1C]">{r.name}</p>
-                  <p className="text-[11px] text-[#6B7280]">{r.area}</p>
+
+                <div className="pt-5">
+                  <span className="text-xs font-bold tracking-widest uppercase text-[#048A4C]">{item.step}</span>
+                  <h3 className="font-accent text-2xl font-bold text-[#0C0C0C] mt-1">{item.title}</h3>
+                  <p className="text-sm text-[#333333] mt-2 leading-relaxed">{item.desc}</p>
                 </div>
               </div>
             ))}
@@ -1046,25 +889,194 @@ export function HomePage({
         </div>
       </section>
 
+      {/* ═══════════════════════════════════════════════════════════════════════
+          6. PRONTO DUAL-ROW COUNTER-SCROLLING TESTIMONIAL MARQUEE (#FFFFFF)
+      ═══════════════════════════════════════════════════════════════════════ */}
+      <section className="py-20 bg-white overflow-hidden">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-12 text-center">
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
+            OUR TESTIMONIALS
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C]">
+            Loved by Kasganj homes.
+          </h2>
+        </div>
+
+        <div className="pronto-marquee-wrap pronto-marquee-fade space-y-5">
+          <div className="pronto-marquee-left gap-5">
+            {[...REVIEWS_ROW_1, ...REVIEWS_ROW_1].map((r, idx) => (
+              <div key={`t1-${idx}`} className="w-[330px] sm:w-[370px] shrink-0 rounded-3xl bg-white border border-[#DDE5ED] p-6">
+                <div className="flex items-center gap-1 mb-3 text-[#05AC5F]">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star key={s} className="w-3.5 h-3.5 fill-[#05AC5F]" />
+                  ))}
+                </div>
+                <p className="text-sm text-[#333333] leading-relaxed">&ldquo;{r.quote}&rdquo;</p>
+                <div className="mt-4 pt-3 border-t border-[#DDE5ED] flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-[#E8F5EE] text-[#048A4C] font-bold text-xs flex items-center justify-center">
+                    {r.name[0]}
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#0C0C0C]">{r.name}</p>
+                    <p className="text-[11px] text-[#666666]">{r.area}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="pronto-marquee-right gap-5">
+            {[...REVIEWS_ROW_2, ...REVIEWS_ROW_2].map((r, idx) => (
+              <div key={`t2-${idx}`} className="w-[330px] sm:w-[370px] shrink-0 rounded-3xl bg-white border border-[#DDE5ED] p-6">
+                <div className="flex items-center gap-1 mb-3 text-[#05AC5F]">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star key={s} className="w-3.5 h-3.5 fill-[#05AC5F]" />
+                  ))}
+                </div>
+                <p className="text-sm text-[#333333] leading-relaxed">&ldquo;{r.quote}&rdquo;</p>
+                <div className="mt-4 pt-3 border-t border-[#DDE5ED] flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-[#E8F5EE] text-[#048A4C] font-bold text-xs flex items-center justify-center">
+                    {r.name[0]}
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#0C0C0C]">{r.name}</p>
+                    <p className="text-[11px] text-[#666666]">{r.area}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════════════════════════════════════
+          7. QUICKPRESS PLUS BENEFITS & 3-APP ECOSYSTEM (#F9FAFC)
+      ═══════════════════════════════════════════════════════════════════════ */}
+      <section className="py-20 bg-[#F9FAFC] border-y border-[#DDE5ED]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
+          {/* QuickPress Plus Light Bar */}
+          <div className="pronto-reveal rounded-3xl bg-[#FFFDF7] border border-[#E5C787] p-7 sm:p-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+              <div className="lg:col-span-5">
+                <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#9A6B16] block mb-2">
+                  QUICKPRESS PLUS
+                </span>
+                <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-[#0C0C0C]">
+                  Save on every weekly pickup
+                </h2>
+                <p className="text-sm text-[#333333] mt-2">
+                  Live distance-aware delivery benefits built directly into your Customer App cart.
+                </p>
+              </div>
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-5 rounded-2xl bg-white border border-[#E5C787]">
+                  <p className="text-xs font-bold uppercase text-[#9A6B16]">Within {plusRules.maxBaseKm} km Stores</p>
+                  <p className="text-2xl font-bold text-[#0C0C0C] mt-1">₹0 Delivery @ ₹{plusRules.mov5km}+</p>
+                </div>
+                <div className="p-5 rounded-2xl bg-white border border-[#E5C787]">
+                  <p className="text-xs font-bold uppercase text-[#9A6B16]">
+                    {plusRules.maxBaseKm}–{plusRules.maxExtKm} km Extended
+                  </p>
+                  <p className="text-2xl font-bold text-[#0C0C0C] mt-1">
+                    Free @ ₹{plusRules.mov8km}+ · Elite {plusRules.eliteCap}/mo
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3-App Ecosystem */}
+          <div>
+            <div className="text-center max-w-xl mx-auto mb-10">
+              <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
+                THREE APPS · ONE NETWORK
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
+                Download QuickPress apps
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {[
+                {
+                  title: "QuickPress Customer",
+                  logo: customerLogo,
+                  desc: "Compare local partner shops, schedule 15-min pickup & track orders live.",
+                  href: "/apks/QuickPress-Customer.apk",
+                  cta: "Customer APK",
+                },
+                {
+                  title: "QuickPress Partner",
+                  logo: partnerLogo,
+                  desc: "Manage incoming laundry orders, custom service rates & weekly GST payouts.",
+                  href: "/apks/QuickPress-Partner.apk",
+                  cta: "Partner APK",
+                },
+                {
+                  title: "QuickPress Captain",
+                  logo: captainLogo,
+                  desc: "Earn 100% of every round-trip fare & tips with 0% rider commission.",
+                  href: "/apks/QuickPress-Captain.apk",
+                  cta: "Captain APK",
+                },
+              ].map((app) => (
+                <div
+                  key={app.title}
+                  className="pronto-reveal rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-6 flex flex-col justify-between transition-colors"
+                >
+                  <div>
+                    <img
+                      src={app.logo}
+                      alt={app.title}
+                      className="w-16 h-16 rounded-2xl object-cover border border-[#DDE5ED] mb-4"
+                    />
+                    <h3 className="font-accent text-xl font-bold text-[#0C0C0C]">{app.title}</h3>
+                    <p className="text-xs sm:text-sm text-[#666666] mt-1.5 leading-relaxed">{app.desc}</p>
+                  </div>
+                  <div className="mt-6 pt-4 border-t border-[#DDE5ED] flex items-center justify-between">
+                    <a
+                      href={app.href}
+                      download
+                      className="text-sm font-bold text-[#048A4C] hover:underline inline-flex items-center gap-1"
+                    >
+                      Download {app.cta} <ArrowRight className="w-4 h-4" />
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════════════════════════════════════
+          8. PRONTO ACCORDION FAQS (#FFFFFF)
+      ═══════════════════════════════════════════════════════════════════════ */}
       <section id="faqs" className="py-20 bg-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#1C1C1C] text-center mb-10">
+          <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C] text-center mb-12">
             Frequently Asked Questions
           </h2>
+
           <div className="space-y-3">
             {FAQS.map((faq, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
-                <div key={faq.q} className="rounded-xl border border-[#E5E7EB] bg-white">
+                <div
+                  key={faq.q}
+                  className={`rounded-2xl border transition-colors ${
+                    isOpen ? "border-[#05AC5F] bg-[#F9FAFC]" : "border-[#DDE5ED] bg-white"
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
+                    className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left cursor-pointer"
                   >
-                    <span className="text-sm sm:text-base font-semibold text-[#1C1C1C]">{faq.q}</span>
+                    <span className="text-sm sm:text-base font-bold text-[#0C0C0C]">{faq.q}</span>
                     <ChevronDown
-                      className={`w-5 h-5 text-[#4B5563] shrink-0 transition-transform duration-200 ${
-                        isOpen ? "rotate-180" : ""
+                      className={`w-5 h-5 text-[#666666] shrink-0 transition-transform duration-200 ${
+                        isOpen ? "rotate-180 text-[#05AC5F]" : ""
                       }`}
                     />
                   </button>
@@ -1074,10 +1086,10 @@ export function HomePage({
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: "auto", opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.2 }}
+                        transition={{ duration: 0.22 }}
                         className="overflow-hidden"
                       >
-                        <p className="px-5 pb-5 text-xs sm:text-sm text-[#4B5563] leading-relaxed">{faq.a}</p>
+                        <p className="px-6 pb-5 text-sm text-[#333333] leading-relaxed">{faq.a}</p>
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -1089,28 +1101,31 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          8. ZOMATO QR PHONE DOWNLOAD BANNER (Clean Light Card + Real qrcode.react)
+          9. PRONTO SIGNATURE MINT CLOSING CTA CARD + QR PHONE (#FFFFFF Outer)
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-14 sm:py-20 px-4 sm:px-6 lg:px-8 bg-white">
-        <div className="max-w-6xl mx-auto rounded-[32px] bg-[#F8FAFC] border border-[#E5E7EB] p-8 sm:p-12 lg:p-14">
+      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-white">
+        <div
+          className="max-w-6xl mx-auto rounded-3xl p-8 sm:p-12 lg:p-14 border border-[#BFE3CE]"
+          style={{ background: "linear-gradient(135deg, #E8F5EE 0%, #C5E5D2 100%)" }}
+        >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 space-y-5 text-left">
-              <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#1C1C1C] leading-[1.08]">
-                Download the app now!
+              <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C] leading-[1.08]">
+                Get trusted laundry care in minutes.
               </h2>
-              <p className="text-sm sm:text-base text-[#4B5563] max-w-lg">
-                Schedule doorstep laundry pickups, apply QuickPress Plus free delivery, and view GST invoices on your phone.
+              <p className="text-sm sm:text-base text-[#1C1C1C] max-w-lg">
+                Download QuickPress on your phone to book 15-minute pickup, track your Captain live, and unlock Plus delivery savings.
               </p>
 
               <form onSubmit={handleSendAppLinks} className="flex flex-col sm:flex-row gap-2.5 max-w-md pt-1">
                 <div className="relative flex-1">
-                  <Mail className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Mail className="w-4 h-4 text-[#666666] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="Enter email for direct app link"
-                    className="w-full pl-10 pr-3 py-3 rounded-xl bg-white border border-[#D1D5DB] focus:border-[#1C1C1C] focus:outline-none text-sm text-[#1C1C1C]"
+                    placeholder="Enter email for app download link"
+                    className="w-full pl-10 pr-3 py-3 rounded-xl bg-white border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
                   />
                 </div>
                 <button
@@ -1118,49 +1133,51 @@ export function HomePage({
                   disabled={isSubmittingEmail}
                   className="px-5 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0"
                 >
-                  {isSubmittingEmail ? "Sending..." : "Send App Link"}
+                  {isSubmittingEmail ? "Sending..." : "Send Link"}
                 </button>
               </form>
-              {emailSuccessMsg && <p className="text-xs font-semibold text-[#048A4C]">{emailSuccessMsg}</p>}
+              {emailSuccessMsg && (
+                <p className="text-xs font-semibold text-[#048A4C] flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" />
+                  {emailSuccessMsg}
+                </p>
+              )}
 
               <div className="flex flex-wrap gap-3 pt-1">
                 <a
                   href={APK_CUSTOMER_DOWNLOAD_URL}
                   download
-                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#D1D5DB] hover:border-[#1C1C1C] text-[#1C1C1C] transition-colors"
+                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors"
                 >
                   <IconGooglePlay className="w-5 h-5 text-[#05AC5F]" />
                   <div className="leading-tight">
-                    <span className="text-[9px] uppercase tracking-wider text-[#6B7280] block">Android APK</span>
+                    <span className="text-[9px] uppercase tracking-wider text-[#666666] block">Android APK</span>
                     <span className="text-xs font-bold block">Direct Download</span>
                   </div>
                 </a>
                 <button
                   type="button"
                   onClick={() => handleGetStartedRedirect()}
-                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#D1D5DB] hover:border-[#1C1C1C] text-[#1C1C1C] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors cursor-pointer"
                 >
-                  <IconApple className="w-5 h-5 text-[#1C1C1C]" />
+                  <IconApple className="w-5 h-5 text-[#0C0C0C]" />
                   <div className="leading-tight text-left">
-                    <span className="text-[9px] uppercase tracking-wider text-[#6B7280] block">iOS App Store</span>
+                    <span className="text-[9px] uppercase tracking-wider text-[#666666] block">iOS App Store</span>
                     <span className="text-xs font-bold block">Launch QuickPress</span>
                   </div>
                 </button>
               </div>
             </div>
 
-            {/* Cropped White Phone Bezel with Scannable QRCodeSVG (No Black Background) */}
             <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              <div className="w-64 rounded-[36px] p-3 bg-[#E5E7EB] border border-[#D1D5DB] shadow-md">
-                <div className="rounded-[26px] bg-white p-6 flex flex-col items-center text-center">
-                  <div className="w-16 h-2.5 bg-[#E5E7EB] rounded-full mb-4" />
-                  <p className="text-xs font-semibold text-[#1C1C1C] mb-4">
-                    Scan the QR code to download the app
-                  </p>
-                  <div className="p-3 rounded-xl border border-[#E5E7EB] bg-white">
-                    <QRCodeSVG value="https://withquickpress.com" size={140} fgColor="#1C1C1C" bgColor="#FFFFFF" />
+              <div className="w-64 rounded-[36px] p-3 bg-white border border-[#BFE3CE] shadow-lg">
+                <div className="rounded-[26px] bg-[#F9FAFC] border border-[#DDE5ED] p-6 flex flex-col items-center text-center">
+                  <div className="w-14 h-2 bg-[#DDE5ED] rounded-full mb-4" />
+                  <p className="text-xs font-semibold text-[#0C0C0C] mb-4">Scan QR to download app</p>
+                  <div className="p-3 rounded-2xl bg-white border border-[#DDE5ED]">
+                    <QRCodeSVG value="https://withquickpress.com" size={140} fgColor="#0C0C0C" bgColor="#FFFFFF" />
                   </div>
-                  <p className="text-[11px] font-medium text-[#596378] mt-3">withquickpress.com</p>
+                  <p className="text-[11px] font-semibold text-[#048A4C] mt-3">withquickpress.com</p>
                 </div>
               </div>
             </div>
@@ -1176,7 +1193,7 @@ export function HomePage({
           setSelectedLocation("Soron Gate & Central Market, Kasganj");
           setIsServiceAvailable(true);
           setIsUnavailableModalOpen(false);
-          onShowToast("Switched back to Kasganj hub.");
+          onShowToast("Switched back to live Kasganj hub.");
         }}
         onShowToast={onShowToast}
       />

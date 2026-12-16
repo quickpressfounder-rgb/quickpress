@@ -1,5 +1,13 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (Pronto Light Design Across Home & All Website Pages + Smooth MotionConfig & AutoAnimate)
+- Unified the entire `website/` (`withquickpress.com`) around `withpronto.com`'s bright light architecture (`#FFFFFF`, `#F9FAFC`, `#F4F7F9`, `#DDE5ED` borders, `#05AC5F` primary green, crisp `#0C0C0C` black typography — **zero black section backgrounds and zero AI icons/badges across all pages**):
+  - Installed `@formkit/auto-animate` (`useAutoAnimate`) alongside `framer-motion` (`MotionConfig` + `AnimatePresence` route crossfades in [App.tsx](website/src/App.tsx)), `gsap` (`ScrollTrigger` reveals), `lenis`, `lucide-react`, and `qrcode.react`.
+  - Rebuilt [HomePage.tsx](website/src/pages/HomePage.tsx), [Navbar.tsx](website/src/components/Navbar.tsx), [Footer.tsx](website/src/components/Footer.tsx), and [index.css](website/src/index.css) with Pronto's asymmetric hero (`courier-real.png` & real service photos), scrolling capability ticker strip, "Why Us?" 3-card stat grid, `@formkit/auto-animate` searchable service photo grid, light emerald "How It Works" workflow cards, dual-row counter-scrolling testimonial marquee, light champagne QuickPress Plus bar, 3-App APK strip, FAQs, and signature mint gradient QR closing CTA card.
+  - Updated all secondary pages ([WhoWeArePage.tsx](website/src/pages/WhoWeArePage.tsx), [B2BPartnerPage.tsx](website/src/pages/B2BPartnerPage.tsx), [CityLandingPage.tsx](website/src/pages/CityLandingPage.tsx), [BlogPage.tsx](website/src/pages/BlogPage.tsx), [ContactPage.tsx](website/src/pages/ContactPage.tsx), [AboutPage.tsx](website/src/pages/AboutPage.tsx), [ReportFraudPage.tsx](website/src/pages/ReportFraudPage.tsx), [CareersPage.tsx](website/src/pages/CareersPage.tsx), [PrivacyPolicyPage.tsx](website/src/pages/PrivacyPolicyPage.tsx)) to remove dark `bg-black`/`bg-zinc-950` panels & buttons in favor of light `#E8F5EE`/`#F9FAFC` surfaces and `#05AC5F` actions.
+
+---
+
 ## Session: December 16, 2026 (Pure Light Zomato-Style Website Rebuild — Real Photography, GSAP + Framer Motion + QRCodeSVG)
 - Rebuilt `website/` (`withquickpress.com`) per user feedback to follow pure `zomato.com` light editorial aesthetics with **zero black section backgrounds, zero AI clipart/SVG icons, and zero glowing/pulsing badges** (crisp `#1C1C1C` black text on light surfaces):
   - Installed `gsap` (`ScrollTrigger`) and `qrcode.react` (`QRCodeSVG`) alongside `framer-motion`, `lenis`, and `lucide-react`; removed synthetic `website/src/components/IsometricServiceIcons.tsx`.

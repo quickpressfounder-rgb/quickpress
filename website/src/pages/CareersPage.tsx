@@ -421,7 +421,7 @@ export function CareersPage({
                     setApplyingRole(null);
                     onJobSlugChange?.("");
                   }}
-                  className="px-6 py-3 rounded-xl bg-black text-white font-mono text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className="px-6 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-mono text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors"
                 >
                   Close Window
                 </button>

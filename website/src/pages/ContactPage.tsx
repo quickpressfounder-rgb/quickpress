@@ -409,7 +409,7 @@ export function ContactPage({
                   <button
                     type="button"
                     onClick={() => onNavigate("b2b-partner")}
-                    className="flex-1 py-3 rounded-xl bg-black hover:bg-zinc-800 text-white font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md hover:scale-102 cursor-pointer"
+                    className="flex-1 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span>Request B2B Quote</span>
                     <IconArrowRight className="w-3.5 h-3.5" />
@@ -431,7 +431,7 @@ export function ContactPage({
                   <button
                     type="button"
                     onClick={() => onOpenModal("download_app")}
-                    className="flex-1 py-3 rounded-xl bg-black hover:bg-zinc-800 text-white font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md hover:scale-102 cursor-pointer"
+                    className="flex-1 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span>Download Captain App</span>
                     <IconArrowRight className="w-3.5 h-3.5" />
@@ -441,7 +441,7 @@ export function ContactPage({
                 {ch.actionType === "email" && (
                   <a
                     href={`mailto:${ch.email}`}
-                    className="flex-1 py-3 rounded-xl bg-white border-2 border-black hover:bg-black hover:text-white text-black font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-xs hover:scale-102 cursor-pointer"
+                    className="flex-1 py-3 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] hover:text-[#048A4C] text-[#0C0C0C] font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <IconMail className="w-3.5 h-3.5" />
                     <span>Send Legal Notice</span>

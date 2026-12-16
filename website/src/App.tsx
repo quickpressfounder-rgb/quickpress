@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Lenis from "lenis";
+import { MotionConfig, AnimatePresence, motion } from "framer-motion";
 import { PageType, ModalType, ServiceInfo } from "@/types";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -403,11 +404,12 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-gray-900 font-sans antialiased flex flex-col selection:bg-emerald-200 selection:text-emerald-950">
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-screen bg-white text-[#0C0C0C] font-sans antialiased flex flex-col selection:bg-[#05AC5F]/20 selection:text-[#048A4C]">
       {/* Toast Notification */}
       {toast.show && (
-        <div className="fixed bottom-6 right-6 z-50 bg-white text-gray-950 text-xs font-bold px-5 py-3.5 rounded-2xl shadow-2xl border border-gray-200 animate-slide-up flex items-center gap-3">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 animate-live-dot" />
+        <div className="fixed bottom-6 right-6 z-50 bg-white text-[#0C0C0C] text-xs font-semibold px-5 py-3.5 rounded-2xl shadow-lg border border-[#DDE5ED] flex items-center gap-2.5">
+          <span className="w-2 h-2 rounded-full bg-[#05AC5F]" />
           <span>{toast.message}</span>
         </div>
       )}
@@ -419,9 +421,16 @@ export default function App() {
         onOpenModal={handleOpenModal}
       />
 
-      {/* Primary Page Outlet with Smooth Page Entrance Animation */}
+      {/* Primary Page Outlet with Smooth Framer Motion Crossfade */}
       <main className="flex-grow">
-        <div key={currentPage} className="animate-page-enter">
+        <AnimatePresence mode="wait">
+        <motion.div
+          key={currentPage}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        >
           {currentPage === "home" && (
             <HomePage
               onNavigate={navigateTo}
@@ -533,7 +542,8 @@ export default function App() {
               onOpenModal={handleOpenModal}
             />
           )}
-        </div>
+        </motion.div>
+        </AnimatePresence>
       </main>
 
       {/* Cookie Consent Banner */}
@@ -575,5 +585,6 @@ export default function App() {
         onShowToast={showToast}
       />
     </div>
+    </MotionConfig>
   );
 }

@@ -325,14 +325,14 @@ export function B2BPartnerPage({
         {!submissionSuccess ? (
           <div className="bg-white border-2 border-zinc-900 rounded-3xl shadow-xl overflow-hidden">
             {/* Form Top Monospace Bar */}
-            <div className="bg-zinc-950 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800">
+            <div className="bg-[#E8F5EE] text-[#0C0C0C] px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#CDE7D8]">
               <div className="flex items-center gap-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                <span className="font-mono text-xs uppercase tracking-wider text-zinc-300 font-bold">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#05AC5F]" />
+                <span className="font-mono text-xs uppercase tracking-wider text-[#0C0C0C] font-bold">
                   QuickPress Institutional Onboarding Desk
                 </span>
               </div>
-              <div className="font-mono text-xs text-zinc-400">
+              <div className="font-mono text-xs text-[#048A4C] font-bold">
                 STEP {step} OF 5
               </div>
             </div>
@@ -350,7 +350,7 @@ export function B2BPartnerPage({
                   key={item.s}
                   className={`py-3 px-1 border-r last:border-r-0 border-zinc-200 transition-colors ${
                     step === item.s
-                      ? "bg-black text-white font-bold"
+                      ? "bg-[#05AC5F] text-white font-bold"
                       : step > item.s
                       ? "bg-zinc-200 text-zinc-900 font-semibold"
                       : "text-zinc-400"
@@ -663,7 +663,7 @@ export function B2BPartnerPage({
                               onClick={() => handleServiceToggle(svc)}
                               className={`p-3 rounded-xl border cursor-pointer text-xs font-medium flex items-center gap-3 transition-colors ${
                                 isSelected
-                                  ? "border-black bg-black text-white font-bold"
+                                  ? "border-[#05AC5F] bg-[#E8F5EE] text-[#0C0C0C] font-bold"
                                   : "border-zinc-200 bg-zinc-50/60 text-zinc-700 hover:border-zinc-400"
                               }`}
                             >
@@ -696,7 +696,7 @@ export function B2BPartnerPage({
                             onClick={() => setFormData({ ...formData, sla: slaOption })}
                             className={`p-3 rounded-xl border text-xs font-mono font-bold text-center cursor-pointer transition-colors ${
                               formData.sla === slaOption
-                                ? "border-black bg-black text-white"
+                                ? "border-[#05AC5F] bg-[#E8F5EE] text-[#0C0C0C]"
                                 : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-400"
                             }`}
                           >
@@ -925,7 +925,7 @@ export function B2BPartnerPage({
                   <button
                     type="button"
                     onClick={handleNext}
-                    className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-black text-white text-xs font-mono font-bold uppercase hover:bg-zinc-800 shadow-md cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-[#05AC5F] text-white text-xs font-mono font-bold uppercase hover:bg-[#048A4C] shadow-sm cursor-pointer transition-colors"
                   >
                     <span>Continue</span>
                     <IconArrowRight className="w-4 h-4" />
@@ -934,7 +934,7 @@ export function B2BPartnerPage({
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-black text-white text-xs font-mono font-bold uppercase hover:bg-zinc-800 shadow-xl cursor-pointer disabled:opacity-50 transition-colors"
+                    className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-[#05AC5F] text-white text-xs font-mono font-bold uppercase hover:bg-[#048A4C] shadow-sm cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     {isSubmitting ? (
                       <span>Submitting Registration...</span>
@@ -953,11 +953,11 @@ export function B2BPartnerPage({
           /* ── SUCCESS VIEW: Official Registration Certificate / Dossier ────────── */
           <div className="bg-white border-2 border-black rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
             {/* Header Stamp */}
-            <div className="bg-black text-white p-6 sm:p-8 text-center border-b border-zinc-800">
-              <h2 className="text-2xl sm:text-3xl font-black uppercase font-mono tracking-tight">
+            <div className="bg-[#E8F5EE] text-[#0C0C0C] p-6 sm:p-8 text-center border-b border-[#BFE3CE]">
+              <h2 className="text-2xl sm:text-3xl font-black uppercase font-mono tracking-tight text-[#0C0C0C]">
                 B2B Bulk Order Partnership Approved
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-400 mt-2 max-w-xl mx-auto">
+              <p className="text-xs sm:text-sm text-[#333333] mt-2 max-w-xl mx-auto">
                 Your enterprise account has been created in the QuickPress Corporate Ledger. 
                 Your dedicated account manager has been assigned.
               </p>
@@ -1040,7 +1040,7 @@ export function B2BPartnerPage({
               <div className="flex flex-wrap items-center justify-center gap-3 pt-4 border-t border-zinc-200">
                 <a
                   href={`tel:+919720417743`}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-black text-white text-xs font-mono font-bold uppercase hover:bg-zinc-800 transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#05AC5F] text-white text-xs font-mono font-bold uppercase hover:bg-[#048A4C] transition-colors"
                 >
                   <IconPhone className="w-4 h-4" />
                   <span>Call Corporate Desk</span>

@@ -516,24 +516,24 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
           </div>
 
           {/* Bottom CTA Banner */}
-          <div className="mt-12 rounded-2xl bg-black p-8 text-center text-white shadow-lg border border-zinc-800">
-            <h3 className="text-xl sm:text-2xl font-black">
+          <div className="mt-12 rounded-3xl bg-[#E8F5EE] p-8 text-center text-[#0C0C0C] border border-[#BFE3CE]">
+            <h3 className="text-xl sm:text-2xl font-bold text-[#0C0C0C]">
               Ready for Fresh, Clean Clothes {isNational ? "in India" : `in ${displayCity}`}?
             </h3>
-            <p className="mt-2 text-xs sm:text-sm text-zinc-300 max-w-xl mx-auto">
+            <p className="mt-2 text-xs sm:text-sm text-[#333333] max-w-xl mx-auto">
               Schedule your doorstep pickup in 60 seconds. Our delivery captain will arrive at your home within 15 minutes!
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
                 onClick={handleGetStartedRedirect}
-                className="rounded-xl bg-[#22c55e] hover:bg-[#16a34a] px-6 py-3 text-xs sm:text-sm font-black text-black active:scale-95 transition-all cursor-pointer shadow-md"
+                className="rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] px-6 py-3 text-xs sm:text-sm font-bold text-white active:scale-95 transition-all cursor-pointer"
               >
                 Book Doorstep Pickup
               </button>
               <a
                 href="tel:+919258730561"
-                className="rounded-xl border-2 border-zinc-700 hover:border-white bg-zinc-900 px-6 py-3 text-xs sm:text-sm font-bold text-white active:scale-95 transition-all"
+                className="rounded-xl border border-[#DDE5ED] hover:border-[#05AC5F] bg-white px-6 py-3 text-xs sm:text-sm font-bold text-[#0C0C0C] active:scale-95 transition-all"
               >
                 Call Support: +91 9258730561
               </a>

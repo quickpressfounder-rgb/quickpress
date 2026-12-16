@@ -198,7 +198,7 @@ export function ReportFraudPage({
                     setEvidenceUrl("");
                     setEvidencePreview(null);
                   }}
-                  className="px-6 py-3 rounded-xl bg-black text-white text-xs font-mono font-bold uppercase tracking-wider cursor-pointer"
+                  className="px-6 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-mono font-bold uppercase tracking-wider cursor-pointer transition-colors"
                 >
                   Submit Another Report
                 </button>

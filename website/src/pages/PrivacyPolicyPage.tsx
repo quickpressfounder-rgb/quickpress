@@ -542,7 +542,7 @@ export function PrivacyPolicyPage({
                 type="button"
                 onClick={() => setLang("en")}
                 className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                  lang === "en" ? "bg-black text-white shadow-xs" : "text-gray-700 hover:text-gray-900"
+                  lang === "en" ? "bg-[#05AC5F] text-white shadow-xs" : "text-gray-700 hover:text-gray-900"
                 }`}
               >
                 English
@@ -551,7 +551,7 @@ export function PrivacyPolicyPage({
                 type="button"
                 onClick={() => setLang("hi")}
                 className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                  lang === "hi" ? "bg-black text-white shadow-xs" : "text-gray-700 hover:text-gray-900"
+                  lang === "hi" ? "bg-[#05AC5F] text-white shadow-xs" : "text-gray-700 hover:text-gray-900"
                 }`}
               >
                 हिन्दी (Hindi)
