@@ -104,7 +104,7 @@ const B2B_CATEGORIES = [
   { id: "Hostels & Universities", label: "Hostels, PGs & Student Accommodations", desc: "Weekly student laundry bundles, uniform care" },
   { id: "Restaurants & Banquets", label: "Restaurants, Banquets & Caterers", desc: "Tablecloths, cloth napkins, kitchen aprons" },
   { id: "Salons & Spas", label: "Salons, Spas & Wellness Centers", desc: "Bath sheets, face towels, robes, hygiene wash" },
-  { id: "Corporate & Industrial", label: "Corporate Workforces & Factories", desc: "Staff uniforms, industrial boiler suits, dry clean" },
+  { id: "Corporate & Commercial", label: "Corporate Workforces & Offices", desc: "Staff uniforms, workwear, dedicated batch dry clean & steam ironing" },
 ];
 
 const CARE_SERVICES = [
@@ -292,9 +292,9 @@ export function B2BPartnerPage({
           <div className="border border-zinc-200 bg-zinc-50/70 p-3.5 rounded-xl">
             <div className="flex items-center gap-2 text-black font-bold text-xs uppercase font-mono">
               <IconShieldCheck className="w-4 h-4 text-black" />
-              <span>ISO 9001 Hygiene</span>
+              <span>Separate Batch QA</span>
             </div>
-            <p className="text-[11px] text-zinc-500 mt-1">80°C Thermal Disinfection</p>
+            <p className="text-[11px] text-zinc-500 mt-1">Vetted Partner Processing</p>
           </div>
           <div className="border border-zinc-200 bg-zinc-50/70 p-3.5 rounded-xl">
             <div className="flex items-center gap-2 text-black font-bold text-xs uppercase font-mono">

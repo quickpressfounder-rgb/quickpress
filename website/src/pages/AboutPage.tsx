@@ -161,14 +161,14 @@ const MILESTONES = [
     year: "SVM Roots",
     badge: "Formative Roots",
     title: "Classrooms of Suraj Prasad Daga Saraswati Vidya Mandir",
-    desc: "Himanshu Pal and Rishab Baghel studied together at Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj. Imbibing core values of self-reliance (स्वावलंबन) and discipline, they observed first-hand the daily chaos of weekend laundry and urgent pressing in Indian households.",
+    desc: "Himanshu Pal studied at Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj. Imbibing core values of self-reliance (स्वावलंबन) and discipline, he observed first-hand the daily chaos of weekend laundry and urgent pressing in Indian households.",
     icon: IconGraduationCap,
   },
   {
     year: "2024",
     badge: "Operations Launch",
     title: "Ground Operations Commenced in Kasganj",
-    desc: "Turning classroom conviction into real-world execution, two school friends officially launched live QuickPress operations on the ground in Kasganj, UP — proving that high-speed hyper-local technology can originate outside Tier-1 metros with guaranteed 10–12 minute doorstep pickup.",
+    desc: "Turning conviction into real-world execution, QuickPress launched hyper-local marketplace operations in Kasganj, UP — proving that organized logistics and fast 15-min express pickup can thrive outside Tier-1 metros.",
     icon: IconZap,
   },
   {
@@ -658,23 +658,23 @@ export function AboutPage({
         </div>
       </section>
 
-      {/* ─── Leadership Team with Verified Social Handles & Alma Mater ──────── */}
+      {/* ─── Leadership & Legal Governance ────────────────────────────────── */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-t border-zinc-200 reveal-on-scroll">
         <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
           <h2 className="text-3xl sm:text-4xl font-black text-black tracking-tight animate-pop-zoom">
-            Built by School Friends. Driven by Conviction.
+            Leadership &amp; Corporate Governance
           </h2>
           <p className="text-xs sm:text-sm text-zinc-600 font-medium">
-            Classmates from Saraswati Vidya Mandir, uniting product architecture, tech engineering, and grassroots execution.
+            Rooted in Kasganj, UP — operated under QUICKPRESS TECHNOLOGIES PRIVATE LIMITED (CIN: U96010UW2026PTC259787).
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-          {/* Himanshu Pal (Instagram, LinkedIn, Twitter/X, SVM College) */}
+          {/* Founder & CEO: Himanshu Pal */}
           <div className="bg-white rounded-3xl p-8 border-2 border-zinc-200 hover:border-black shadow-xl hover:shadow-2xl transition-all duration-300 hover:-translate-y-2 hover:scale-[1.02] space-y-5 animate-slide-left">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono font-bold text-black uppercase tracking-wider">
-                Founder & CEO
+                Founder &amp; CEO
               </span>
               <span className="text-xs font-mono text-zinc-500 font-bold">Kasganj, UP</span>
             </div>
@@ -685,15 +685,14 @@ export function AboutPage({
             </div>
 
             <p className="text-xs text-zinc-700 leading-relaxed font-sans font-medium">
-              Spearheads entire end-to-end Full Stack Software Engineering, Product Strategy, Algorithms, and Brand Growth. Committed to proving that deep-tech startups can be rooted outside Tier-1 metros.
+              Spearheads entire end-to-end Full Stack Software Engineering, Product Strategy, Dispatch Algorithms, and Marketplace Growth. Committed to building transparent local commerce from Kasganj.
             </p>
 
             <div className="pt-2 flex flex-wrap gap-2 text-[11px] font-mono font-bold text-black">
               <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Product Architecture</span>
-              <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Engineering & Growth</span>
+              <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Engineering &amp; Growth</span>
             </div>
 
-            {/* Social Links for Himanshu Pal: Instagram, LinkedIn, Twitter, SVM College */}
             <div className="pt-4 border-t border-zinc-100 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <a
@@ -730,7 +729,6 @@ export function AboutPage({
                 </a>
               </div>
 
-              {/* SVM Inter College Official Website Link */}
               <a
                 href="https://www.shrisurajprasaddagasvmickasganj.com/"
                 target="_blank"
@@ -746,43 +744,33 @@ export function AboutPage({
             </div>
           </div>
 
-          {/* Rishab Baghel (ONLY Instagram as requested) */}
+          {/* Board of Legal Directors: Dhani Ram & Saroj Kumari */}
           <div className="bg-white rounded-3xl p-8 border-2 border-zinc-200 hover:border-black shadow-xl hover:shadow-2xl transition-all duration-300 hover:-translate-y-2 hover:scale-[1.02] space-y-5 animate-slide-right flex flex-col justify-between">
             <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-black uppercase tracking-wider">
-                  Co-Founder & Ops Lead
+                  Board of Directors
                 </span>
-                <span className="text-xs font-mono text-zinc-500 font-bold">Kasganj, UP</span>
+                <span className="text-xs font-mono text-zinc-500 font-bold">MCA Statutory Board</span>
               </div>
 
               <div>
-                <h3 className="text-2xl font-black text-black">Rishab Baghel</h3>
-                <p className="text-xs font-mono text-zinc-600 font-bold">Co-Founder &amp; Fleet Operations</p>
+                <h3 className="text-2xl font-black text-black">Dhani Ram &amp; Saroj Kumari</h3>
+                <p className="text-xs font-mono text-zinc-600 font-bold">Legal Directors • QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</p>
               </div>
 
               <p className="text-xs text-zinc-700 leading-relaxed font-sans font-medium">
-                Leads ground-level Fleet Logistics, Delivery Captain Recruitment, and Laundromat Partner Hub Quality Assurance. Ensures 100% SLA turnaround and on-time doorstep collections.
+                Oversee statutory corporate governance, financial compliance, partner trust, and regulatory stewardship for QUICKPRESS TECHNOLOGIES PRIVATE LIMITED (CIN: U96010UW2026PTC259787 | GSTIN: 09AABCQ3390H1ZA).
               </p>
 
               <div className="pt-2 flex flex-wrap gap-2 text-[11px] font-mono font-bold text-black">
-                <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Fleet Operations</span>
-                <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Partner Success</span>
+                <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Statutory Governance</span>
+                <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Legal &amp; Compliance</span>
               </div>
             </div>
 
-            {/* Social Link for Rishab Baghel: ONLY Instagram */}
-            <div className="pt-4 border-t border-zinc-100">
-              <a
-                href="https://www.instagram.com/who_rishab_/"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Rishab Baghel on Instagram"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border-2 border-zinc-200 hover:border-[#e1306c] text-zinc-800 hover:text-[#e1306c] hover:scale-105 shadow-xs transition-all text-xs font-mono font-bold cursor-pointer"
-              >
-                <IconInstagram className="w-4 h-4 text-[#e1306c]" />
-                <span>Instagram (who_rishab_)</span>
-              </a>
+            <div className="pt-4 border-t border-zinc-100 text-[11px] font-mono text-zinc-600">
+              Regd. Office: C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123
             </div>
           </div>
         </div>

@@ -75,7 +75,7 @@ export function AreaUnavailableModal({
             We haven't launched in {cityName || "your area"} yet!
           </h3>
           <p className="text-xs sm:text-sm text-gray-600 leading-relaxed max-w-sm mx-auto">
-            QuickPress currently operates exclusively across <strong className="text-emerald-900 font-bold">Kasganj, Uttar Pradesh</strong> with sub-12 minute captain dispatch and guaranteed 45-min doorstep pickup.
+            QuickPress currently operates exclusively across <strong className="text-emerald-900 font-bold">Kasganj, Uttar Pradesh</strong> with 15-min express pickup dispatch and standard 24h turnaround.
           </p>
         </div>
 
@@ -85,7 +85,7 @@ export function AreaUnavailableModal({
           <div className="text-xs">
             <div className="font-black text-emerald-950">Active Super-Hub: Kasganj, UP</div>
             <p className="text-emerald-800/90 text-[11px] mt-0.5 leading-snug">
-              24 Partner Laundromats • Sub-12 min pickup • Live GPS order tracking active.
+              Vetted Partner Laundromats • 15-Min Express Pickup • Live GPS captain tracking.
             </p>
           </div>
         </div>

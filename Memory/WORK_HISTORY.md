@@ -8913,3 +8913,15 @@ Implemented 8 architectural protections across Customer, Partner, Rider, Admin, 
 - **Verification:**
   - `website`: `npx tsc --noEmit` + `npm run build:website` exited `0` (`✓ 46 modules transformed`, built in `1.31s`).
   - `customer-frontend`: `npx tsc --noEmit` + `NITRO_PRESET=node-server npm run build` exited `0` (`✓ 2176 modules transformed`, built in `1.22s`).
+
+
+## 2026-12-16 — Website Governance/Directors Sync & Migration Script Commission Sync
+
+- **Summary:**
+  - Updated `website/index.html` JSON-LD, `website/src/pages/AboutPage.tsx`, and `website/src/pages/WhoWeArePage.tsx` so leadership & statutory governance accurately display **Founder & CEO: Himanshu Pal** and **Legal Directors: Dhani Ram & Saroj Kumari** (`QUICKPRESS TECHNOLOGIES PRIVATE LIMITED`, CIN `U96010UW2026PTC259787`, GSTIN `09AABCQ3390H1ZA`).
+  - Removed final residual unverified claims (`"80°C Thermal Disinfection"`, `"Sub-12 min pickup"`, `"express 4-hour delivery"`, `"ISO 9001"`) across `B2BPartnerPage.tsx`, `AreaUnavailableModal.tsx`, `HomePage.tsx`, and `website/index.html`.
+  - Added explicit `commission` (`25% / 22% / 20%`) patch inside `backend-python/scripts/sync_marketplace_tax_and_guard.py`.
+- **Verification:**
+  - `website`: `npx tsc --noEmit && npm run build:website` exited `0` (`built in 908ms`).
+  - `backend-python`: `./venv/bin/pytest tests/test_option_a_compliance.py -q` -> `11 passed in 9.59s`.
+  - **Blocked on Live DB Sync:** Running against `backend-python/.env` (`postgres.amqwiplknadnkqirjxhc@aws-1-ap-south-1.pooler.supabase.com:6543/postgres`) failed with `InternalServerError('(ENOTFOUND) tenant/user postgres.amqwiplknadnkqirjxhc not found')` (awaiting valid active Supabase `DATABASE_URL` in `backend-python/.env`).

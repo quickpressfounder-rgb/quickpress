@@ -34,7 +34,7 @@ export function InvestorRelationsPage({
           message: message || `Investor inquiry for ${inquiryType}`,
           isConsultation,
         }),
-      }).catch(() => {});
+      }).catch(() => { });
     } catch {
       // Ignored
     }

@@ -247,8 +247,8 @@ export function WhoWeArePage({
           {/* Founder Quote Card */}
           <div className="p-6 rounded-2xl bg-white border border-zinc-200 shadow-sm flex items-center justify-between flex-wrap gap-4">
             <div>
-              <div className="text-base font-black text-black">Himanshu Pal &amp; Rishab Baghel</div>
-              <div className="text-xs text-zinc-500 font-mono">Founding Desk • QuickPress Technologies Private Limited</div>
+              <div className="text-base font-black text-black">Founder: Himanshu Pal • Legal Directors: Dhani Ram &amp; Saroj Kumari</div>
+              <div className="text-xs text-zinc-500 font-mono">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED (CIN: U96010UW2026PTC259787)</div>
             </div>
             <div className="text-xs font-mono font-bold text-black px-3.5 py-1.5 rounded-full bg-zinc-100 border border-zinc-300">
               Est. 2024 • Kasganj HQ

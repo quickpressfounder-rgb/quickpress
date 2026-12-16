@@ -165,7 +165,7 @@ const OPERATIONAL_LOCALITIES = [
   {
     name: "Kasganj (All Operational Zones)",
     places: "24 Partner Laundromats",
-    eta: "Sub-12 min pickup",
+    eta: "15-Min Express Pickup",
     available: true,
   },
   {

@@ -78,6 +78,14 @@ async def run_marketplace_sync(admin_id: str = "migration_script") -> Dict[str, 
         "tdsNoPanRate": 0.05,
         "commissionGstRate": 0.18,
     }
+    commission_patch = {
+        **(current_rules.get("commission") or {}),
+        "standardRate": 0.25,
+        "silverRate": 0.22,
+        "goldRate": 0.20,
+        "platformCommissionPercent": 25.0,
+        "partnerPayoutPercent": 75.0,
+    }
     await unified_finance_service.update_rules(
         new_rules={
             "gst": gst_patch,
@@ -85,6 +93,7 @@ async def run_marketplace_sync(admin_id: str = "migration_script") -> Dict[str, 
             "fees": fees_patch,
             "delivery": delivery_patch,
             "settlement": settlement_patch,
+            "commission": commission_patch,
             "partnerSettlement": {
                 **(current_rules.get("partnerSettlement") or {}),
                 "tcsRate": 0.005,

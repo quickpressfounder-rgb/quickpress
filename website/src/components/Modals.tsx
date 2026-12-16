@@ -150,11 +150,10 @@ export function BookingModal({
                       type="button"
                       key={s.id}
                       onClick={() => setSelectedService(s.id)}
-                      className={`p-3 rounded-xl border-2 text-left text-xs font-bold transition-all cursor-pointer ${
-                        selectedService === s.id
+                      className={`p-3 rounded-xl border-2 text-left text-xs font-bold transition-all cursor-pointer ${selectedService === s.id
                           ? "border-black bg-zinc-100 text-black ring-2 ring-black/10"
                           : "border-zinc-200 text-gray-700 hover:border-black hover:bg-zinc-50"
-                      }`}
+                        }`}
                     >
                       <div>{s.title}</div>
                       <span className="text-[10px] font-normal text-gray-500">{s.price}</span>
@@ -606,11 +605,10 @@ export function ContactModal({
                       key={t.id}
                       type="button"
                       onClick={() => setInquiryType(t.id as any)}
-                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                        isSelected
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${isSelected
                           ? "bg-zinc-100 text-black border-2 border-black shadow-md ring-2 ring-black/10"
                           : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100"
-                      }`}
+                        }`}
                     >
                       <span className={`text-xs font-black block ${isSelected ? "text-black" : "text-gray-900"}`}>
                         {t.label}
@@ -1265,5 +1263,7 @@ export function ServiceDetailModal({
     </div>
   );
 }
+
+
 
 
