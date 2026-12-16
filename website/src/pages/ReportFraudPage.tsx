@@ -21,6 +21,9 @@ import {
   openSupportWhatsApp,
 } from "@/utils/supportContact";
 
+const MAX_EVIDENCE_SIZE_BYTES = Math.floor(1.5 * 1024 * 1024); // Keeps base64 payload under 2 MB API limit
+const ALLOWED_EVIDENCE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+
 const SAFETY_ADVISORIES = [
   {
     number: "01",
@@ -91,6 +94,23 @@ export function ReportFraudPage({
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setFormError("");
+
+    if (!ALLOWED_EVIDENCE_TYPES.includes(file.type.toLowerCase())) {
+      setFormError("Please upload a valid JPG, PNG, or WEBP image screenshot.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_EVIDENCE_SIZE_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      setFormError(
+        `Selected image is ${sizeMb} MB. Please upload proof under 1.5 MB.`
+      );
+      e.target.value = "";
+      return;
+    }
+
     setEvidenceFileName(file.name);
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -116,9 +136,9 @@ export function ReportFraudPage({
     const trimmedSuspect = suspectInfo.trim();
     const trimmedDesc = description.trim();
 
-    if (!trimmedName || cleanedPhone.length < 10 || !trimmedSuspect || !trimmedDesc) {
+    if (!trimmedName || cleanedPhone.length < 10 || !trimmedSuspect || trimmedDesc.length < 10) {
       setFormError(
-        "Please enter your name, a valid 10-digit phone number, suspect details, and an incident summary."
+        "Please enter your name, a valid 10-digit phone number, suspect details, and at least 10 characters describing the incident."
       );
       return;
     }
@@ -459,20 +479,25 @@ export function ReportFraudPage({
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-[#333333] block mb-1.5">
-                    Screenshot or Payment Proof (Optional Image)
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-[#333333]">
+                      Screenshot or Payment Proof (Optional)
+                    </label>
+                    <span className="text-[11px] font-medium text-[#666666]">
+                      Max 1.5 MB • JPG, PNG, WEBP
+                    </span>
+                  </div>
                   <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-dashed border-[#DDE5ED] hover:border-[#05AC5F] bg-[#F9FAFC] cursor-pointer transition-colors">
                     <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#333333] truncate">
                       <Upload className="w-4 h-4 text-[#05AC5F] shrink-0" />
                       <span className="truncate">
-                        {evidenceFileName || "Upload screenshot or chat log image"}
+                        {evidenceFileName || "Upload screenshot or chat log (up to 1.5 MB)"}
                       </span>
                     </span>
                     <span className="text-xs font-bold text-[#048A4C] shrink-0">Browse</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       onChange={handleFileUpload}
                       className="hidden"
                     />

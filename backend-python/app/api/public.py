@@ -631,7 +631,7 @@ class FraudReportPayload(BaseModel):
     suspectInfo: str = ""
     incidentDate: str = ""
     description: str = Field(..., min_length=10, max_length=3000)
-    evidenceUrl: Optional[str] = ""
+    evidenceUrl: Optional[str] = Field("", max_length=2_050_000)
 
 
 class FraudReportStatusUpdate(BaseModel):
