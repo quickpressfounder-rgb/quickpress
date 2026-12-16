@@ -517,7 +517,18 @@ export function PrivacyPolicyPage({
   };
 
   return (
-    <div className="bg-white text-gray-900 min-h-screen pt-16 sm:pt-20 pb-20 selection:bg-emerald-200 selection:text-emerald-950">
+    <div className="bg-white text-gray-900 min-h-screen pt-6 sm:pt-10 pb-20 selection:bg-emerald-200 selection:text-emerald-950">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => onNavigate("home")}
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#4B5563] hover:text-[#05AC5F] transition-colors cursor-pointer"
+        >
+          <span>← Back to QuickPress</span>
+        </button>
+        <span className="text-[11px] font-semibold text-[#666666]">Privacy Policy</span>
+      </div>
+
       {/* Header Banner */}
       <div className="bg-zinc-50 text-gray-950 py-10 sm:py-14 px-4 sm:px-6 lg:px-8 border-b border-zinc-200 reveal-on-scroll">
         <div className="max-w-7xl mx-auto">

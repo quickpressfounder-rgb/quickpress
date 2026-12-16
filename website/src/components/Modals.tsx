@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Store, Bike, Check, Copy, CheckCircle2, AlertCircle } from "lucide-react";
 import { apiUrl } from "@/utils/api";
 import { trackEvent } from "@/utils/analytics";
 import { ServiceInfo, JobPosition } from "@/types";
@@ -290,7 +291,15 @@ export function BookingModal({
   );
 }
 
-// ─── Partner Modal ────────────────────────────────────────────────────────────
+const PARTNER_SERVICE_OPTIONS = [
+  "Wash & Fold",
+  "Steam Iron",
+  "Dry Cleaning",
+  "Shoe & Bag Care",
+  "Blankets & Curtains",
+];
+
+// ─── Partner & Delivery Rider Onboarding Modal ─────────────────────────────────
 export function PartnerModal({
   isOpen,
   onClose,
@@ -300,192 +309,641 @@ export function PartnerModal({
   onClose: () => void;
   onShowToast: (msg: string) => void;
 }) {
-  const [businessName, setBusinessName] = useState("");
-  const [category, setCategory] = useState("Laundromat / Dry Cleaner");
-  const [city, setCity] = useState("");
-  const [email, setEmail] = useState("");
+  const [roleType, setRoleType] = useState<"partner" | "rider">("partner");
+
+  // Shared location & contact fields
+  const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [email, setEmail] = useState("");
+  const [city, setCity] = useState("Kasganj");
+  const [pincode, setPincode] = useState("");
+  const [addressOrLocality, setAddressOrLocality] = useState("");
+
+  // Partner Store specific fields
+  const [businessName, setBusinessName] = useState("");
+  const [shopCategory, setShopCategory] = useState("Laundromat & Wash Store");
+  const [dailyCapacity, setDailyCapacity] = useState("30 - 80 orders / day");
+  const [gstStatus, setGstStatus] = useState("Unregistered (< Rs 20L)");
+  const [gstOrPan, setGstOrPan] = useState("");
+  const [offeredServices, setOfferedServices] = useState<string[]>([
+    "Wash & Fold",
+    "Steam Iron",
+  ]);
+  const [openHours, setOpenHours] = useState("7:00 AM - 10:00 PM");
+
+  // Delivery Captain (Rider) specific fields
+  const [vehicleType, setVehicleType] = useState("Bike / Motorcycle");
+  const [vehicleNumber, setVehicleNumber] = useState("");
+  const [hasValidLicense, setHasValidLicense] = useState(true);
+  const [upiReady, setUpiReady] = useState(true);
+  const [preferredShift, setPreferredShift] = useState("Full Day (7 AM - 9 PM)");
+
   const [isConsultation, setIsConsultation] = useState(true);
+  const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [ticketId, setTicketId] = useState("");
+  const [copiedId, setCopiedId] = useState(false);
 
   if (!isOpen) return null;
 
+  const toggleService = (svc: string) => {
+    setOfferedServices((prev) =>
+      prev.includes(svc) ? prev.filter((item) => item !== svc) : [...prev, svc]
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError("");
+
+    const cleanPhone = phone.replace(/\D/g, "");
+    const cleanPincode = pincode.replace(/\D/g, "");
+
+    if (!fullName.trim()) {
+      setFormError(
+        roleType === "partner"
+          ? "Please enter the shop owner / proprietor name."
+          : "Please enter your full name."
+      );
+      return;
+    }
+    if (roleType === "partner" && !businessName.trim()) {
+      setFormError("Please enter your laundry store or business name.");
+      return;
+    }
+    if (cleanPhone.length !== 10) {
+      setFormError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    if (!city.trim() || cleanPincode.length !== 6 || !addressOrLocality.trim()) {
+      setFormError("Please enter your city, area/address, and a valid 6-digit pincode.");
+      return;
+    }
+    if (roleType === "partner" && offeredServices.length === 0) {
+      setFormError("Please select at least one service your shop offers.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    const prefix = roleType === "partner" ? "QP-PRT" : "QP-CAP";
+    let generatedId = `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    const structuredDetails =
+      roleType === "partner"
+        ? [
+            `Role: Laundry Partner Store`,
+            `Owner: ${fullName.trim()}`,
+            `Store Name: ${businessName.trim()}`,
+            `Category: ${shopCategory}`,
+            `Services: ${offeredServices.join(", ")}`,
+            `Daily Capacity: ${dailyCapacity}`,
+            `GST Status: ${gstStatus}${gstOrPan.trim() ? ` (${gstOrPan.trim().toUpperCase()})` : ""}`,
+            `Hours: ${openHours}`,
+            `Address: ${addressOrLocality.trim()}, ${city.trim()} - ${cleanPincode}`,
+            whatsapp.trim() ? `WhatsApp: ${whatsapp.trim()}` : "",
+          ]
+            .filter(Boolean)
+            .join(" | ")
+        : [
+            `Role: Delivery Captain (Rider - 0% Commission)`,
+            `Rider Name: ${fullName.trim()}`,
+            `Vehicle: ${vehicleType}${vehicleNumber.trim() ? ` (${vehicleNumber.trim().toUpperCase()})` : ""}`,
+            `Valid Driving License: ${hasValidLicense ? "Yes" : "No"}`,
+            `Smartphone & UPI/Bank Ready: ${upiReady ? "Yes" : "No"}`,
+            `Shift: ${preferredShift}`,
+            `Locality: ${addressOrLocality.trim()}, ${city.trim()} - ${cleanPincode}`,
+            whatsapp.trim() ? `WhatsApp: ${whatsapp.trim()}` : "",
+          ]
+            .filter(Boolean)
+            .join(" | ");
+
+    const payload = {
+      fullName:
+        roleType === "partner"
+          ? `${businessName.trim()} (${fullName.trim()})`
+          : fullName.trim(),
+      phone: cleanPhone,
+      email: email.trim(),
+      inquiryType: roleType === "partner" ? "partner" : "rider_onboarding",
+      city: `${city.trim()} - ${cleanPincode}`,
+      details: structuredDetails,
+      message: structuredDetails,
+      isConsultation,
+    };
+
     try {
-      await fetch(apiUrl("/api/public/contact-inquiries"), {
+      const res = await fetch(apiUrl("/api/public/contact-inquiries"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName: businessName,
-          phone,
-          email,
-          inquiryType: "partner",
-          city,
-          details: `Service Category: ${category}`,
-          message: `Partner Store Onboarding Application for ${businessName} (${category}) in ${city}.`,
-          isConsultation,
-        }),
+        body: JSON.stringify(payload),
       });
+      if (res.ok) {
+        const data = await res.json();
+        generatedId = data.inquiryId || generatedId;
+      }
     } catch {
-      // Ignored
+      // Offline backup saved below
+    } finally {
+      try {
+        const cached = JSON.parse(localStorage.getItem("qp_submitted_partner_rider_leads") || "[]");
+        cached.unshift({ ...payload, id: generatedId, createdAt: new Date().toISOString() });
+        localStorage.setItem("qp_submitted_partner_rider_leads", JSON.stringify(cached.slice(0, 50)));
+      } catch {
+        /* ignore quota */
+      }
+
+      setTicketId(generatedId);
+      setIsSubmitting(false);
+      setIsSubmitted(true);
+      trackEvent("generate_lead", {
+        lead_type: roleType === "partner" ? "partner_modal" : "rider_modal",
+        category: roleType === "partner" ? shopCategory : vehicleType,
+        city: city || "unspecified",
+      });
+      onShowToast(
+        roleType === "partner"
+          ? "Partner shop onboarding request submitted!"
+          : "Captain rider onboarding request submitted!"
+      );
     }
-    setIsSubmitted(true);
-    trackEvent("generate_lead", {
-      lead_type: "partner_modal",
-      category,
-      city: city || "unspecified",
-    });
-    onShowToast("Partner application submitted! Our team will contact you in 24h.");
+  };
+
+  const handleCopyTicket = () => {
+    if (!ticketId) return;
+    navigator.clipboard
+      ?.writeText(ticketId)
+      .then(() => {
+        setCopiedId(true);
+        setTimeout(() => setCopiedId(false), 2000);
+      })
+      .catch(() => {});
   };
 
   const handleResetAndClose = () => {
     setIsSubmitted(false);
+    setFormError("");
+    setTicketId("");
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+      <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-xl border border-[#DDE5ED] relative max-h-[92vh] overflow-y-auto text-left">
         <button
+          type="button"
           onClick={handleResetAndClose}
-          className="absolute top-5 right-5 p-2 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+          aria-label="Close onboarding form"
+          className="absolute top-5 right-5 p-2 rounded-full text-[#4B5563] hover:text-[#0C0C0C] hover:bg-[#F4F7F9] transition-colors cursor-pointer"
         >
           <IconClose className="w-5 h-5" />
         </button>
 
         {!isSubmitted ? (
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-yellow-100 text-yellow-900 text-xs font-bold tracking-widest uppercase mb-2">
-              Partner Network
+          <div className="space-y-5">
+            <div>
+              <span className="text-[11px] font-bold tracking-[0.18em] uppercase text-[#048A4C] block">
+                QUICKPRESS ONBOARDING
+              </span>
+              <h3 className="text-2xl font-bold text-[#0C0C0C] mt-1">
+                Join QuickPress as a Partner or Rider
+              </h3>
+              <p className="text-xs sm:text-sm text-[#4B5563] mt-1">
+                Register your local laundry shop for daily orders, or join as a 0%-commission Delivery Captain.
+              </p>
             </div>
-            <h3 className="text-2xl font-black text-gray-900 mb-1">Become a QuickPress Partner</h3>
-            <p className="text-xs sm:text-sm text-gray-500 mb-6">
-              Connect your business or courier fleet to our on-demand order dispatch network.
-            </p>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                  Business / Partner Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Apex Cleaners & Logistics"
-                  value={businessName}
-                  onChange={(e) => setBusinessName(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-emerald-600"
-                />
+            {/* Role Switcher Tabs */}
+            <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#F4F7F9] border border-[#DDE5ED]">
+              <button
+                type="button"
+                onClick={() => {
+                  setRoleType("partner");
+                  setFormError("");
+                }}
+                className={`py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                  roleType === "partner"
+                    ? "bg-[#05AC5F] text-white"
+                    : "text-[#333333] hover:text-[#0C0C0C]"
+                }`}
+              >
+                <Store className="w-4 h-4" />
+                <span>Laundry Partner Shop</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRoleType("rider");
+                  setFormError("");
+                }}
+                className={`py-2.5 px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                  roleType === "rider"
+                    ? "bg-[#05AC5F] text-white"
+                    : "text-[#333333] hover:text-[#0C0C0C]"
+                }`}
+              >
+                <Bike className="w-4 h-4" />
+                <span>Delivery Captain (Rider)</span>
+              </button>
+            </div>
+
+            {formError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-semibold text-rose-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{formError}</span>
               </div>
+            )}
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                  Service Category
-                </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-black bg-white"
-                >
-                  <option>Commercial Laundromat / Dry Cleaner Store Partner</option>
-                  <option>Independent Delivery Captain / Fleet Partner</option>
-                  <option>Shoe Spa & Leather Care Partner</option>
-                  <option>Commercial Bulk Linen Partner</option>
-                  <option>Corporate Retail / Enterprise Logistics</option>
-                </select>
-              </div>
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+              {roleType === "partner" ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        Owner / Proprietor Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Suresh Gupta"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        Laundry Shop / Business Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. CleanCare Laundry Hub"
+                        value={businessName}
+                        onChange={(e) => setBusinessName(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        Shop Type *
+                      </label>
+                      <select
+                        value={shopCategory}
+                        onChange={(e) => setShopCategory(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white"
+                      >
+                        <option>Laundromat &amp; Wash Store</option>
+                        <option>Dry Cleaner &amp; Steam Iron</option>
+                        <option>Shoe Spa &amp; Bag Care</option>
+                        <option>Multi-Service Laundry Hub</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        Daily Capacity
+                      </label>
+                      <select
+                        value={dailyCapacity}
+                        onChange={(e) => setDailyCapacity(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white"
+                      >
+                        <option>Up to 30 orders / day</option>
+                        <option>30 - 80 orders / day</option>
+                        <option>80+ orders / day</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#333333] mb-1.5">
+                      Services Your Shop Provides *
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {PARTNER_SERVICE_OPTIONS.map((svc) => {
+                        const active = offeredServices.includes(svc);
+                        return (
+                          <button
+                            key={svc}
+                            type="button"
+                            onClick={() => toggleService(svc)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                              active
+                                ? "bg-[#E8F5EE] border-[#05AC5F] text-[#048A4C]"
+                                : "bg-[#F9FAFC] border-[#DDE5ED] text-[#4B5563]"
+                            }`}
+                          >
+                            {active && <Check className="w-3 h-3" />}
+                            <span>{svc}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        GST Status
+                      </label>
+                      <select
+                        value={gstStatus}
+                        onChange={(e) => setGstStatus(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-xs text-[#0C0C0C] bg-white"
+                      >
+                        <option>Unregistered (&lt; Rs 20L)</option>
+                        <option>Regular GSTIN</option>
+                        <option>Composition Dealer</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        PAN / GSTIN (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={15}
+                        placeholder="PAN or 15-char GSTIN"
+                        value={gstOrPan}
+                        onChange={(e) => setGstOrPan(e.target.value.toUpperCase())}
+                        className="w-full px-3 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-xs text-[#0C0C0C] uppercase"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        Operating Hours
+                      </label>
+                      <select
+                        value={openHours}
+                        onChange={(e) => setOpenHours(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-xs text-[#0C0C0C] bg-white"
+                      >
+                        <option>7:00 AM - 10:00 PM</option>
+                        <option>8:00 AM - 9:00 PM</option>
+                        <option>9:00 AM - 8:00 PM</option>
+                      </select>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        Rider Full Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Rahul Kumar"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        Vehicle Type *
+                      </label>
+                      <select
+                        value={vehicleType}
+                        onChange={(e) => setVehicleType(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white"
+                      >
+                        <option>Bike / Motorcycle</option>
+                        <option>Scooter</option>
+                        <option>Electric Two-Wheeler (EV)</option>
+                        <option>Mini Van / Three-Wheeler</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        Vehicle Number (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. UP 87 AB 1234"
+                        value={vehicleNumber}
+                        onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] uppercase"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#333333] mb-1">
+                        Preferred Shift
+                      </label>
+                      <select
+                        value={preferredShift}
+                        onChange={(e) => setPreferredShift(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white"
+                      >
+                        <option>Full Day (7 AM - 9 PM)</option>
+                        <option>Morning (7 AM - 2 PM)</option>
+                        <option>Evening (2 PM - 10 PM)</option>
+                        <option>Weekend / Part-Time</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="flex items-center gap-2.5 p-3 rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] text-xs font-semibold text-[#0C0C0C] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={hasValidLicense}
+                        onChange={(e) => setHasValidLicense(e.target.checked)}
+                        className="w-4 h-4 accent-[#05AC5F]"
+                      />
+                      <span>Valid Driving License &amp; RC ready</span>
+                    </label>
+                    <label className="flex items-center gap-2.5 p-3 rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] text-xs font-semibold text-[#0C0C0C] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={upiReady}
+                        onChange={(e) => setUpiReady(e.target.checked)}
+                        className="w-4 h-4 accent-[#05AC5F]"
+                      />
+                      <span>Android smartphone &amp; Bank/UPI ready</span>
+                    </label>
+                  </div>
+                </>
+              )}
+
+              {/* Shared Contact & Location Block */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                    Operating City
+                  <label className="block text-xs font-bold text-[#333333] mb-1">
+                    Mobile Number *
+                  </label>
+                  <div className="flex">
+                    <span className="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-[#DDE5ED] bg-[#F9FAFC] text-xs font-bold text-[#333333]">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      required
+                      maxLength={10}
+                      placeholder="9876543210"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+                      className="w-full px-3.5 py-2.5 rounded-r-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#333333] mb-1">
+                    WhatsApp Number (Optional)
+                  </label>
+                  <div className="flex">
+                    <span className="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-[#DDE5ED] bg-[#F9FAFC] text-xs font-bold text-[#333333]">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      maxLength={10}
+                      placeholder="Same or alternate"
+                      value={whatsapp}
+                      onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ""))}
+                      className="w-full px-3.5 py-2.5 rounded-r-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-[#333333] mb-1">
+                    {roleType === "partner" ? "Full Shop Address & Landmark *" : "Preferred Zone / Locality *"}
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Kasganj, UP"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-black"
+                    placeholder={
+                      roleType === "partner"
+                        ? "e.g. Near Soron Gate Market"
+                        : "e.g. Civil Lines / Nadrai Gate"
+                    }
+                    value={addressOrLocality}
+                    onChange={(e) => setAddressOrLocality(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                    Phone Number
+                  <label className="block text-xs font-bold text-[#333333] mb-1">
+                    City *
                   </label>
                   <input
-                    type="tel"
+                    type="text"
                     required
-                    placeholder="+91 98765 43210"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-black"
+                    placeholder="Kasganj"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                  Business Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  placeholder="contact@yourbusiness.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-black"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-[#333333] mb-1">
+                    6-Digit Pincode *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    placeholder="207123"
+                    value={pincode}
+                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#333333] mb-1">
+                    Email Address {roleType === "partner" ? "(Optional)" : "(Optional)"}
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="name@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
+                  />
+                </div>
               </div>
 
-              {/* Partner Consultation Checkbox */}
-              <label className="flex items-center gap-2.5 cursor-pointer select-none p-3 rounded-xl border border-zinc-200 hover:border-black bg-zinc-50 transition-all">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none p-3 rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] hover:border-[#05AC5F] transition-colors">
                 <input
                   type="checkbox"
                   checked={isConsultation}
                   onChange={(e) => setIsConsultation(e.target.checked)}
-                  className="size-4 rounded text-emerald-600 focus:ring-emerald-500 border-zinc-400 accent-[#1A7A3C]"
+                  className="w-4 h-4 accent-[#05AC5F]"
                 />
-                <span className="text-xs font-bold text-slate-900">
-                  Request Store Onboarding Consultation &amp; Growth Audit
+                <span className="text-xs font-semibold text-[#0C0C0C]">
+                  {roleType === "partner"
+                    ? "Request a free onboarding visit & shop setup call"
+                    : "Request a quick phone call for Captain activation"}
                 </span>
               </label>
 
-              <div className="pt-3">
+              <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full py-3.5 rounded-full font-bold text-gray-950 text-sm shadow-md hover:scale-[1.02] transition-all cursor-pointer"
-                  style={{ background: YELLOW }}
+                  disabled={isSubmitting}
+                  className="w-full py-3.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] disabled:opacity-60 text-white font-bold text-sm transition-colors cursor-pointer"
                 >
-                  Submit Partner Application →
+                  {isSubmitting
+                    ? "Submitting Application..."
+                    : roleType === "partner"
+                    ? "Submit Partner Shop Application"
+                    : "Submit Rider Captain Application"}
                 </button>
-                <p className="text-[11px] text-gray-500 text-center mt-2.5">
-                  Your information will be used to respond to your request. See our{" "}
-                  <a href="#privacy" onClick={onClose} className="text-black font-bold underline">
-                    Privacy Policy
-                  </a>{" "}
-                  for more information.
-                </p>
               </div>
             </form>
           </div>
         ) : (
-          <div className="text-center py-6">
-            <div className="w-16 h-16 rounded-full bg-yellow-100 text-yellow-900 flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
-              ✓
+          <div className="text-center py-6 space-y-5">
+            <div className="w-12 h-12 rounded-2xl bg-[#05AC5F] text-white flex items-center justify-center mx-auto">
+              <Check className="w-6 h-6" />
             </div>
-            <h3 className="text-2xl font-black text-gray-900 mb-2">Application Received!</h3>
-            <p className="text-sm text-gray-600 mb-6">
-              Thank you for applying to join the QuickPress partner network. Our onboarding specialist will reach out to <strong>{email}</strong> within 24 hours.
-            </p>
-            <button
-              onClick={handleResetAndClose}
-              className="px-8 py-3 rounded-full font-bold text-gray-950 text-sm cursor-pointer shadow-md"
-              style={{ background: YELLOW }}
-            >
-              Close
-            </button>
+            <div className="space-y-1.5">
+              <h3 className="text-2xl font-bold text-[#0C0C0C]">Application Received</h3>
+              <p className="text-sm text-[#4B5563] max-w-md mx-auto">
+                Thank you, <strong>{fullName}</strong>. Our QuickPress city onboarding team will contact{" "}
+                <strong>+91 {phone}</strong> within 24 hours.
+              </p>
+            </div>
+
+            {ticketId && (
+              <button
+                type="button"
+                onClick={handleCopyTicket}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-sm font-bold text-[#0C0C0C] cursor-pointer transition-colors"
+              >
+                <span>Reference: {ticketId}</span>
+                {copiedId ? (
+                  <CheckCircle2 className="w-4 h-4 text-[#05AC5F]" />
+                ) : (
+                  <Copy className="w-4 h-4 text-[#666666]" />
+                )}
+              </button>
+            )}
+
+            <div>
+              <button
+                type="button"
+                onClick={handleResetAndClose}
+                className="px-7 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs cursor-pointer transition-colors"
+              >
+                Done
+              </button>
+            </div>
           </div>
         )}
       </div>

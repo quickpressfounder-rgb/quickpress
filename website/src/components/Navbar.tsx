@@ -84,7 +84,9 @@ export function Navbar({
     currentPage === "careers" ||
     currentPage === "blog" ||
     currentPage === "investor-relations" ||
-    currentPage === "b2b-partner"
+    currentPage === "b2b-partner" ||
+    currentPage === "terms" ||
+    currentPage === "privacy"
   ) {
     return null;
   }

@@ -128,7 +128,18 @@ export function TermsPage({
   };
 
   return (
-    <div className="bg-white text-gray-900 min-h-screen pt-16 sm:pt-20 pb-24">
+    <div className="bg-white text-gray-900 min-h-screen pt-8 sm:pt-12 pb-24">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => onNavigate("home")}
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#4B5563] hover:text-[#05AC5F] transition-colors cursor-pointer"
+        >
+          <span>← Back to QuickPress</span>
+        </button>
+        <span className="text-[11px] font-semibold text-[#666666]">Terms &amp; Policies</span>
+      </div>
+
       {/* ─── Hero Header ──────────────────────────────────────────────────────── */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10 mb-10 reveal-on-scroll">
         <h1 className="text-3xl sm:text-5xl font-black text-gray-950 leading-tight">
@@ -179,7 +190,7 @@ export function TermsPage({
       </section>
 
       {/* ─── Tab Navigation Bar ───────────────────────────────────────────────── */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mb-8 sticky top-20 z-30 bg-white/95 backdrop-blur-md py-3 border-b border-gray-100">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mb-8 sticky top-0 z-30 bg-white/95 backdrop-blur-md py-3 border-b border-gray-100">
         <div className="flex items-center justify-between gap-3 overflow-x-auto pb-1 no-scrollbar">
           <div className="flex items-center gap-2">
             {TABS.map((tab) => {
