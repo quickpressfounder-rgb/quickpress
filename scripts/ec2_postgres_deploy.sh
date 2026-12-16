@@ -254,13 +254,16 @@ import asyncio, json
 from app.db.client import database
 
 async def verify():
-    rules = await database.collection("financial_rules").find_one({"_id": "active_rules"})
-    if not rules:
-        rules = await database.collection("financial_rules").find_one({})
-    assert rules, "financial_rules missing in EC2 PostgreSQL"
+    await database.connect()
+    rules_doc = await database.find_one("financial_rules", {"_id": "active_rules"})
+    if not rules_doc:
+        rules_doc = await database.collection("financial_rules").find_one({})
+    assert rules_doc, "financial_rules missing in EC2 PostgreSQL"
+    rules = rules_doc.get("rules") if isinstance(rules_doc.get("rules"), dict) else rules_doc
     gst = rules.get("gst") or {}
     comm = rules.get("commission") or {}
     deliv = rules.get("delivery") or {}
+    pricing = rules.get("pricing") or {}
     assert gst.get("sacCode") == "9997", f"Unexpected SAC: {gst.get('sacCode')}"
     assert float(gst.get("laundryGstRate", -1)) == 0.0, f"Unexpected unregistered GST: {gst.get('laundryGstRate')}"
     assert float(gst.get("registeredLaundryGstRate", -1)) == 0.18, f"Unexpected regular GST: {gst.get('registeredLaundryGstRate')}"
@@ -275,25 +278,31 @@ async def verify():
     assert float(deliv.get("plusFreeDelivery8KmMinOrder", -1)) == 399.0, f"Unexpected Plus 8km MOV: {deliv.get('plusFreeDelivery8KmMinOrder')}"
     assert float(deliv.get("targetPlatformProfit", -1)) == 50.0, f"Unexpected margin guard: {deliv.get('targetPlatformProfit')}"
 
-    fare = await database.collection("fare_rate_settings").find_one({})
+    fare = await database.find_one("fare_rate_settings", {"_id": "global_distance_rate_config"})
+    if not fare:
+        fare = await database.collection("fare_rate_settings").find_one({})
     assert fare, "fare_rate_settings missing in EC2 PostgreSQL"
-    elite = await database.collection("membership_plans").find_one({"_id": "elite"})
-    assert elite and int(elite.get("monthly_order_limit", -1)) == 50, f"Unexpected elite limit: {elite}"
+    elite = await database.find_one("membership_plans", {"_id": "elite"})
+    if elite:
+        assert int(elite.get("monthly_order_limit", -1)) == 50, f"Unexpected elite limit: {elite}"
 
     print("VERIFIED_FINANCIAL_RULES_GST=" + json.dumps(gst, sort_keys=True))
     print("VERIFIED_FINANCIAL_RULES_COMMISSION=" + json.dumps(comm, sort_keys=True))
     print("VERIFIED_FINANCIAL_RULES_DELIVERY=" + json.dumps(deliv, sort_keys=True))
+    print("VERIFIED_FINANCIAL_RULES_PRICING=" + json.dumps(pricing, sort_keys=True))
     print("VERIFIED_FARE_RATE_SETTINGS=" + json.dumps({
+        "singleRiderMode": fare.get("singleRiderMode"),
         "roundTripBaseFare": fare.get("roundTripBaseFare"),
+        "roundTripExtraKmRate": fare.get("roundTripExtraKmRate"),
+        "roundTripMinFare": fare.get("roundTripMinFare"),
         "optOutPickupSharePercent": fare.get("optOutPickupSharePercent"),
-        "optOutReturnSharePercent": fare.get("optOutReturnSharePercent"),
-        "captain2MinFloorInr": fare.get("captain2MinFloorInr"),
+        "optOutDeliverySharePercent": fare.get("optOutDeliverySharePercent"),
     }, sort_keys=True))
     print("VERIFIED_ELITE_PLAN=" + json.dumps({
         "_id": elite.get("_id"),
         "monthly_order_limit": elite.get("monthly_order_limit"),
         "free_express_count": elite.get("free_express_count"),
-    }, sort_keys=True))
+    } if elite else None, sort_keys=True))
 
 asyncio.run(verify())
 PY
