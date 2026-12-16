@@ -5,8 +5,6 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  MapPin,
-  Crosshair,
   ChevronDown,
   Search,
   ArrowRight,
@@ -16,12 +14,19 @@ import {
   Star,
   Mail,
   CheckCircle2,
+  Receipt,
+  Navigation,
+  Sparkles,
+  Tag,
+  Footprints,
+  Zap,
 } from "lucide-react";
 import { apiUrl } from "@/utils/api";
 import { PageType, ModalType, ServiceInfo } from "@/types";
-import { AreaUnavailableModal } from "@/components/AreaUnavailableModal";
+import { IPhone15OrderTracking } from "@/components/IPhone15OrderTracking";
 import { IconApple, IconGooglePlay } from "@/components/Icons";
 import { handleGetStartedRedirect } from "@/utils/storeRedirect";
+import { trackEvent } from "@/utils/analytics";
 import { APK_CUSTOMER_DOWNLOAD_URL } from "@/utils/mobileAppRedirect";
 import customerLogo from "@/assets/quickpress-customer-logo.jpg";
 import partnerLogo from "@/assets/quickpress-partner-blue.png";
@@ -176,36 +181,6 @@ const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
   },
 ];
 
-const SERVICEABLE_LOCALITIES = [
-  { name: "Soron Gate & Central Market, Kasganj", eta: "15-min pickup", available: true },
-  { name: "Civil Lines & Laxmi Ganj, Kasganj", eta: "15-min pickup", available: true },
-  { name: "Nadrai Gate & Circular Road, Kasganj", eta: "20-min pickup", available: true },
-  { name: "Agra Road & Awas Vikas Colony, Kasganj", eta: "20-min pickup", available: true },
-  { name: "Maroncha Processing Corridor, Kasganj", eta: "25-min pickup", available: true },
-];
-
-const EXPANSION_LOCALITIES = [
-  { name: "Delhi NCR (Gurugram / Noida / Delhi)", eta: "Request Area", available: false },
-  { name: "Agra (Taj Nagari & Dayalbagh)", eta: "Request Area", available: false },
-  { name: "Aligarh (AMU & Centre Point)", eta: "Request Area", available: false },
-  { name: "Lucknow (Gomti Nagar)", eta: "Request Area", available: false },
-];
-
-function getDistanceFromKasganjKm(lat: number, lon: number): number {
-  const kasganjLat = 27.8083;
-  const kasganjLon = 78.6453;
-  const R = 6371;
-  const dLat = ((lat - kasganjLat) * Math.PI) / 180;
-  const dLon = ((lon - kasganjLon) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((kasganjLat * Math.PI) / 180) *
-      Math.cos((lat * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 const CAPABILITY_ITEMS = [
   "15-MIN EXPRESS PICKUP",
   "OTP BAG TAGGING",
@@ -280,17 +255,16 @@ const FAQS = [
   },
   {
     q: "How can local laundromats or Captains join QuickPress?",
-    a: "Click Partner With Us in the header or download the QuickPress Partner / Captain APKs directly below to complete store/rider KYC onboarding.",
+    a: "Click Partner With Us in the header or download the QuickPress Partner / Captain APKs directly on this page to complete store or rider KYC onboarding.",
   },
 ];
 
 export function HomePage({
-  onNavigate,
   onOpenModal,
   onSelectService,
   onShowToast,
 }: {
-  onNavigate: (page: PageType) => void;
+  onNavigate?: (page: PageType) => void;
   onOpenModal: (type: ModalType) => void;
   onSelectService: (service: ServiceInfo) => void;
   onShowToast: (msg: string) => void;
@@ -300,12 +274,8 @@ export function HomePage({
 
   const [liveServices, setLiveServices] = useState<(ServiceInfo & { image: string })[]>(DEFAULT_SERVICES);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedLocation, setSelectedLocation] = useState("Soron Gate & Central Market, Kasganj");
-  const [isServiceAvailable, setIsServiceAvailable] = useState(true);
-  const [isLocationDropdownOpen, setIsLocationDropdownOpen] = useState(false);
-  const [isDetectingLocation, setIsDetectingLocation] = useState(false);
-  const [unavailableCityName, setUnavailableCityName] = useState("");
-  const [isUnavailableModalOpen, setIsUnavailableModalOpen] = useState(false);
+  const [activeFeatureHover, setActiveFeatureHover] = useState<string | null>(null);
+  const [otpProtectActive, setOtpProtectActive] = useState(true);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [emailInput, setEmailInput] = useState("");
   const [isSubmittingEmail, setIsSubmittingEmail] = useState(false);
@@ -319,7 +289,6 @@ export function HomePage({
     eliteCap: 50,
   });
 
-  // Smooth GSAP ScrollTrigger Reveals across Pronto sections
   useEffect(() => {
     const ctx = gsap.context(() => {
       gsap.utils.toArray<HTMLElement>(".pronto-reveal").forEach((el) => {
@@ -399,64 +368,6 @@ export function HomePage({
       )
     : liveServices;
 
-  const handleDetectCurrentLocation = () => {
-    if (typeof window === "undefined" || !navigator.geolocation) {
-      onShowToast("Geolocation is not supported by your browser.");
-      return;
-    }
-    setIsDetectingLocation(true);
-    setIsLocationDropdownOpen(false);
-    onShowToast("Detecting GPS location...");
-
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-        try {
-          const distKm = getDistanceFromKasganjKm(latitude, longitude);
-          let placeName = "Kasganj, Uttar Pradesh";
-          try {
-            const res = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&addressdetails=1`,
-              { headers: { "Accept-Language": "en" } }
-            );
-            if (res.ok) {
-              const data = await res.json();
-              const addr = data.address || {};
-              const city = addr.city || addr.town || addr.village || addr.suburb || addr.county || "";
-              const state = addr.state || "";
-              if (city) placeName = state ? `${city}, ${state}` : city;
-            }
-          } catch {}
-          const lower = placeName.toLowerCase();
-          const ok = distKm <= 35 || lower.includes("kasganj") || lower.includes("soron") || lower.includes("bilram");
-          setSelectedLocation(placeName);
-          setIsServiceAvailable(ok);
-          setUnavailableCityName(ok ? "" : placeName);
-          onShowToast(ok ? `${placeName} is active for 15-min pickup.` : `${placeName} is opening soon.`);
-        } finally {
-          setIsDetectingLocation(false);
-        }
-      },
-      () => {
-        setIsDetectingLocation(false);
-        onShowToast("Location access denied. Select an area from the list.");
-      },
-      { timeout: 8000, enableHighAccuracy: true }
-    );
-  };
-
-  const handleSelectLocality = (loc: { name: string; available: boolean }) => {
-    setSelectedLocation(loc.name);
-    setIsLocationDropdownOpen(false);
-    setIsServiceAvailable(loc.available);
-    setUnavailableCityName(loc.available ? "" : loc.name);
-    if (!loc.available) {
-      setIsUnavailableModalOpen(true);
-    } else {
-      onShowToast(`Service area confirmed: ${loc.name}`);
-    }
-  };
-
   const handleSendAppLinks = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = emailInput.trim().toLowerCase();
@@ -480,12 +391,11 @@ export function HomePage({
   return (
     <div ref={pageContainerRef} className="bg-white text-[#0C0C0C]">
       {/* ═══════════════════════════════════════════════════════════════════════
-          1. PRONTO 2-COLUMN ASYMMETRIC HERO (#FFFFFF — Zero Glow, Crisp Black Type)
+          1. PRONTO CLEAN HERO BANNER (Clean White + Cutout Namaste Character)
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="pt-28 pb-0 sm:pt-32 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            {/* Left Column (Exact Pronto Flow) */}
             <div className="lg:col-span-7 space-y-6 text-left pb-10 lg:pb-16">
               <motion.h1
                 initial={{ opacity: 0, y: 18 }}
@@ -506,98 +416,8 @@ export function HomePage({
                 15-minute express doorstep pickup, separate bag tagging at vetted local laundromat partners, and crisp 24-hour standard delivery.
               </motion.p>
 
-              {/* Area Picker + Express Redirect Link (Pronto Locality Pattern) */}
-              <div className="relative max-w-xl">
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED]">
-                  <button
-                    type="button"
-                    onClick={() => setIsLocationDropdownOpen((o) => !o)}
-                    className="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] transition-colors cursor-pointer text-left min-w-0"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <MapPin className="w-4 h-4 shrink-0 text-[#05AC5F]" />
-                      <span className="text-xs sm:text-sm font-medium text-[#0C0C0C] truncate">
-                        {selectedLocation}
-                      </span>
-                    </span>
-                    <ChevronDown className="w-4 h-4 text-[#666666] shrink-0" />
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleDetectCurrentLocation}
-                      disabled={isDetectingLocation}
-                      className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white hover:bg-[#F4F7F9] border border-[#DDE5ED] text-xs font-medium text-[#0C0C0C] transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <Crosshair className={`w-3.5 h-3.5 text-[#05AC5F] ${isDetectingLocation ? "animate-spin" : ""}`} />
-                      <span>{isDetectingLocation ? "Locating..." : "Use GPS"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        isServiceAvailable ? handleGetStartedRedirect() : setIsUnavailableModalOpen(true)
-                      }
-                      className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <span>{isServiceAvailable ? "Book Pickup" : "Request Area"}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <AnimatePresence>
-                  {isLocationDropdownOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 6 }}
-                      className="absolute left-0 right-0 mt-2 rounded-2xl bg-white border border-[#DDE5ED] shadow-xl p-2 z-50 max-h-72 overflow-y-auto"
-                    >
-                      <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#048A4C]">
-                        Active Kasganj Zones
-                      </div>
-                      {SERVICEABLE_LOCALITIES.map((loc) => (
-                        <button
-                          key={loc.name}
-                          type="button"
-                          onClick={() => handleSelectLocality(loc)}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[#F9FAFC] text-left text-xs text-[#0C0C0C] transition-colors cursor-pointer"
-                        >
-                          <span className="truncate font-medium">{loc.name}</span>
-                          <span className="text-[11px] text-[#05AC5F] font-semibold shrink-0 ml-2">{loc.eta}</span>
-                        </button>
-                      ))}
-                      <div className="px-3 py-1.5 mt-1 text-[11px] font-bold uppercase tracking-wider text-[#666666] border-t border-[#DDE5ED]">
-                        Upcoming Cities
-                      </div>
-                      {EXPANSION_LOCALITIES.map((loc) => (
-                        <button
-                          key={loc.name}
-                          type="button"
-                          onClick={() => handleSelectLocality(loc)}
-                          className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[#F9FAFC] text-left text-xs text-[#666666] transition-colors cursor-pointer"
-                        >
-                          <span className="truncate">{loc.name}</span>
-                          <span className="text-[11px] text-[#048A4C] shrink-0 ml-2">{loc.eta}</span>
-                        </button>
-                      ))}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsUnavailableModalOpen(true)}
-                className="text-sm font-semibold text-[#048A4C] hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                Request QuickPress in your locality <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-
-              {/* Pronto App Badges + 5 Emerald Stars */}
-              <div className="flex flex-wrap items-center gap-4 pt-1">
+              {/* App Store & Direct Android APK Buttons + Rating */}
+              <div className="flex flex-wrap items-center gap-4 pt-2">
                 <a
                   href={APK_CUSTOMER_DOWNLOAD_URL}
                   download
@@ -637,26 +457,19 @@ export function HomePage({
                 </div>
               </div>
 
-              {/* Flat LIVE IN City Pills (Pronto Pattern, Zero Glow) */}
-              <div className="flex flex-wrap items-center gap-2 pt-2 text-xs">
-                <span className="font-bold uppercase tracking-wider text-[#666666] mr-1">LIVE IN</span>
-                {["Soron Gate", "Civil Lines", "Nadrai Gate", "Awas Vikas", "Maroncha"].map((zone) => (
-                  <button
-                    key={zone}
-                    type="button"
-                    onClick={() => {
-                      setSelectedLocation(`${zone}, Kasganj`);
-                      setIsServiceAvailable(true);
-                    }}
-                    className="px-3 py-1.5 rounded-full bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] font-medium transition-colors cursor-pointer"
-                  >
-                    {zone}
-                  </button>
-                ))}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => document.getElementById("why-us")?.scrollIntoView({ behavior: "smooth" })}
+                  className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#666666] hover:text-[#0C0C0C] transition-colors cursor-pointer pt-2"
+                >
+                  <span>Scroll down to explore</span>
+                  <ChevronDown className="w-4 h-4 animate-bounce text-[#05AC5F]" />
+                </button>
               </div>
             </div>
 
-            {/* Right Column: Pronto-Style Clean Cutout Character (Unboxed, Pure White Seamless Blend) */}
+            {/* Right Column: Pronto-Style Clean Cutout Character */}
             <motion.div
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
@@ -690,7 +503,7 @@ export function HomePage({
       </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          3. PRONTO "WHY US?" BAND (#F9FAFC Surface + 3 Stat Cards)
+          3. WHY US? + THE 3 ORIGINAL ANIMATED APP SQUIRCLE CARDS
       ═══════════════════════════════════════════════════════════════════════ */}
       <section id="why-us" className="py-20 sm:py-24 bg-[#F9FAFC] border-b border-[#DDE5ED]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -702,34 +515,121 @@ export function HomePage({
               No more planning around your laundry.
             </h2>
             <p className="text-base text-[#333333] mt-3">
-              Predictable 15-minute pickup dispatch, transparent pricing, and vetted neighborhood partners.
+              One connected network across our Customer, Partner, and Captain apps — with 15-minute pickups, OTP bag tagging, and transparent payouts.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Original 3 Big Squircle App Cards with Old Hover & Scale Animation */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10">
+            {/* Card 1: quickpress (Customer App) */}
+            <div
+              onClick={() => handleGetStartedRedirect()}
+              className="rounded-[40px] p-8 sm:p-10 flex flex-col items-center text-center justify-between min-h-[440px] border border-amber-200/80 bg-gradient-to-b from-[#FEFCE8]/90 via-[#FFFDF5] to-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
+            >
+              <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-[36px] bg-[#FFCA28] shadow-md flex items-center justify-center p-3 mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden">
+                <img
+                  src={customerLogo}
+                  alt="QuickPress Customer App"
+                  className="w-full h-full object-contain rounded-2xl"
+                />
+              </div>
+
+              <div className="space-y-3 mb-5">
+                <h3 className="text-3xl sm:text-4xl font-black text-[#0C0C0C] tracking-tight lowercase">
+                  quickpress
+                </h3>
+                <p className="text-sm sm:text-base text-[#4B5563] leading-relaxed max-w-xs mx-auto">
+                  Get the app now to schedule 15-minute doorstep laundry, dry cleaning &amp; shoe care!
+                </p>
+              </div>
+
+              <div className="text-sm sm:text-base font-black text-[#048A4C] flex items-center gap-1.5 group-hover:gap-3 transition-all mt-2">
+                <span>Check it out</span>
+                <span className="text-xs">▶</span>
+              </div>
+            </div>
+
+            {/* Card 2: partner hub (Partner App) */}
+            <div
+              onClick={() => onOpenModal("partner")}
+              className="rounded-[40px] p-8 sm:p-10 flex flex-col items-center text-center justify-between min-h-[440px] border border-blue-200/80 bg-gradient-to-b from-[#EFF6FF]/90 via-[#F8FAFC] to-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
+            >
+              <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-[36px] bg-[#1D4ED8] shadow-md flex items-center justify-center p-3 mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden">
+                <img
+                  src={partnerLogo}
+                  alt="QuickPress Partner Hub"
+                  className="w-full h-full object-contain rounded-2xl"
+                />
+              </div>
+
+              <div className="space-y-3 mb-5">
+                <h3 className="text-3xl sm:text-4xl font-black text-[#0C0C0C] tracking-tight lowercase">
+                  partner hub
+                </h3>
+                <p className="text-sm sm:text-base text-[#4B5563] leading-relaxed max-w-xs mx-auto">
+                  Cloud order intake, service rate cards &amp; automated weekly GST bank settlements for laundromats.
+                </p>
+              </div>
+
+              <div className="text-sm sm:text-base font-black text-[#1D4ED8] flex items-center gap-1.5 group-hover:gap-3 transition-all mt-2">
+                <span>Check it out</span>
+                <span className="text-xs">▶</span>
+              </div>
+            </div>
+
+            {/* Card 3: captain fleet (Delivery Rider App) */}
+            <div
+              onClick={() => {
+                trackEvent("download_app_click", { app_type: "captain", source: "home_why_us_card" });
+                const a = document.createElement("a");
+                a.href = "/apks/QuickPress-Captain.apk";
+                a.download = "QuickPress-Captain.apk";
+                a.click();
+              }}
+              className="rounded-[40px] p-8 sm:p-10 flex flex-col items-center text-center justify-between min-h-[440px] border border-[#DDE5ED] hover:border-[#05AC5F] bg-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
+            >
+              <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-[36px] bg-white shadow-sm flex items-center justify-center p-3 mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden border border-[#DDE5ED]">
+                <img
+                  src={captainLogo}
+                  alt="QuickPress Captain Fleet"
+                  className="w-full h-full object-contain rounded-2xl"
+                />
+              </div>
+
+              <div className="space-y-3 mb-5">
+                <h3 className="text-3xl sm:text-4xl font-black text-[#0C0C0C] tracking-tight lowercase">
+                  captain fleet
+                </h3>
+                <p className="text-sm sm:text-base text-[#4B5563] leading-relaxed max-w-xs mx-auto">
+                  Keep 100% of every round-trip fare &amp; tips (0% commission) with OTP handover verification.
+                </p>
+              </div>
+
+              <div className="text-sm sm:text-base font-black text-[#0C0C0C] flex items-center gap-1.5 group-hover:gap-3 transition-all mt-2">
+                <span>Check it out</span>
+                <span className="text-xs">▶</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Crisp 3-Metric Bar below the 3 Apps */}
+          <div className="mt-10 grid grid-cols-1 md:grid-cols-3 rounded-3xl bg-white border border-[#DDE5ED] divide-y md:divide-y-0 md:divide-x divide-[#DDE5ED] pronto-reveal">
             {[
-              { icon: Clock, value: "15", suffix: " Mins", label: "Express Doorstep Pickup Window" },
-              { icon: Shirt, value: "24", suffix: " Hrs", label: "Standard Local Partner Delivery" },
-              { icon: ShieldCheck, value: "100", suffix: "%", label: "OTP Bag Tagging & Live GPS" },
-            ].map((stat) => {
-              const Icon = stat.icon;
+              { icon: Clock, value: "15 Mins", label: "Express Doorstep Pickup Window" },
+              { icon: Shirt, value: "24 Hrs", label: "Standard Local Partner Delivery" },
+              { icon: ShieldCheck, value: "100%", label: "OTP Bag Tagging & Live GPS" },
+            ].map((item) => {
+              const Icon = item.icon;
               return (
-                <motion.div
-                  key={stat.label}
-                  whileHover={{ y: -4 }}
-                  className="pronto-reveal rounded-3xl bg-white border border-[#DDE5ED] p-8 flex flex-col justify-between"
-                >
-                  <div className="w-12 h-12 rounded-full border border-[#DDE5ED] bg-[#F9FAFC] flex items-center justify-center mb-8">
-                    <Icon className="w-5 h-5 text-[#048A4C]" strokeWidth={1.75} />
+                <div key={item.label} className="px-6 py-6 flex items-center gap-4">
+                  <div className="w-11 h-11 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] flex items-center justify-center shrink-0">
+                    <Icon className="w-5 h-5 text-[#048A4C]" />
                   </div>
                   <div>
-                    <div className="text-4xl sm:text-5xl font-bold tracking-tight text-[#0C0C0C]">
-                      {stat.value}
-                      <span className="text-[#05AC5F]">{stat.suffix}</span>
-                    </div>
-                    <p className="text-sm font-medium text-[#666666] mt-2">{stat.label}</p>
+                    <div className="text-2xl font-bold text-[#0C0C0C]">{item.value}</div>
+                    <div className="text-xs font-medium text-[#666666]">{item.label}</div>
                   </div>
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -737,7 +637,208 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          4. PRONTO "OUR SERVICES" SEARCHABLE UNIFORM PHOTO GRID (#FFFFFF)
+          4. SCROLL APP ANIMATION SHOWCASE ("What's waiting for you on the app?")
+      ═══════════════════════════════════════════════════════════════════════ */}
+      <section className="py-20 sm:py-28 bg-gradient-to-b from-[#F4FBF7] via-white to-[#F9FAFC] border-b border-[#DDE5ED] relative overflow-hidden">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
+          <div className="max-w-3xl mx-auto mb-16 sm:mb-20 pronto-reveal">
+            <h2 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-[#0C0C0C] tracking-tight leading-tight mb-4">
+              What&apos;s waiting for you <br />
+              <span className="text-[#05AC5F]">on the app?</span>
+            </h2>
+            <p className="text-sm sm:text-lg text-[#4B5563] max-w-xl mx-auto leading-relaxed">
+              Our app is packed with features that enable you to schedule doorstep laundry pickups, track Captains live, and view transparent bills.
+            </p>
+          </div>
+
+          <div className="relative flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-0 min-h-[620px]">
+            {/* Desktop Left 4 Interactive Hover Cards */}
+            <div className="hidden lg:flex flex-col gap-6 absolute left-0 top-1/2 -translate-y-1/2 z-20 w-60 text-left">
+              <div
+                onMouseEnter={() => setActiveFeatureHover("vetted-partners")}
+                onMouseLeave={() => setActiveFeatureHover(null)}
+                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
+                  activeFeatureHover === "vetted-partners" ? "ring-2 ring-[#05AC5F] scale-105" : ""
+                }`}
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#ECFDF5] text-[#048A4C] flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-sm font-bold text-[#0C0C0C] block">Vetted Partners</span>
+                  <span className="text-[11px] text-[#666666] font-medium block">Verified Local Shops</span>
+                </div>
+              </div>
+
+              <div
+                onMouseEnter={() => setActiveFeatureHover("otp-mode")}
+                onMouseLeave={() => setActiveFeatureHover(null)}
+                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center justify-between gap-3 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
+                  activeFeatureHover === "otp-mode" ? "ring-2 ring-[#05AC5F] scale-105" : ""
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-[#F4F7F9] text-[#0C0C0C] border border-[#DDE5ED] flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-sm font-bold text-[#0C0C0C] block">OTP Handover</span>
+                    <span className="text-[11px] text-[#666666] font-medium block">Verified Drop</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Toggle OTP Handover highlight"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOtpProtectActive((v) => !v);
+                  }}
+                  className={`w-10 h-5 rounded-full flex items-center p-0.5 cursor-pointer transition-colors ${
+                    otpProtectActive ? "bg-[#05AC5F]" : "bg-gray-300"
+                  }`}
+                >
+                  <div
+                    className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
+                      otpProtectActive ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div
+                onMouseEnter={() => setActiveFeatureHover("sneaker-spa")}
+                onMouseLeave={() => setActiveFeatureHover(null)}
+                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
+                  activeFeatureHover === "sneaker-spa" ? "ring-2 ring-[#05AC5F] scale-105" : ""
+                }`}
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                  <Footprints className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-sm font-bold text-[#0C0C0C] block">Sneaker Spa</span>
+                  <span className="text-[11px] text-[#666666] font-medium block">Deep Sole Care</span>
+                </div>
+              </div>
+
+              <div
+                onMouseEnter={() => setActiveFeatureHover("bag-tag")}
+                onMouseLeave={() => setActiveFeatureHover(null)}
+                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
+                  activeFeatureHover === "bag-tag" ? "ring-2 ring-[#05AC5F] scale-105" : ""
+                }`}
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#FFFBEB] text-[#B45309] flex items-center justify-center shrink-0">
+                  <Tag className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-sm font-bold text-[#0C0C0C] block">Zero-Mixup QA</span>
+                  <span className="text-[11px] text-[#666666] font-medium block">Separate Bag Tag</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Center Real iPhone 15 Pro Scroll Animation Frame */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 28 }}
+              whileInView={{ opacity: 1, scale: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 flex justify-center"
+            >
+              <IPhone15OrderTracking
+                onOpenBooking={() => handleGetStartedRedirect()}
+                onShowToast={onShowToast}
+              />
+            </motion.div>
+
+            {/* Desktop Right 4 Interactive Hover Cards */}
+            <div className="hidden lg:flex flex-col gap-6 absolute right-0 top-1/2 -translate-y-1/2 z-20 w-60 text-left">
+              <div
+                onMouseEnter={() => setActiveFeatureHover("steam-press")}
+                onMouseLeave={() => setActiveFeatureHover(null)}
+                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
+                  activeFeatureHover === "steam-press" ? "ring-2 ring-[#05AC5F] scale-105" : ""
+                }`}
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#FFFBEB] text-[#B45309] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-sm font-bold text-[#0C0C0C] block">Steam Ironing</span>
+                  <span className="text-[11px] text-[#666666] font-medium block">Crisp Packaging</span>
+                </div>
+              </div>
+
+              <div
+                onMouseEnter={() => setActiveFeatureHover("gst-bills")}
+                onMouseLeave={() => setActiveFeatureHover(null)}
+                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
+                  activeFeatureHover === "gst-bills" ? "ring-2 ring-[#05AC5F] scale-105" : ""
+                }`}
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                  <Receipt className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-sm font-bold text-[#0C0C0C] block">Transparent Bills</span>
+                  <span className="text-[11px] text-[#048A4C] font-semibold block">Digital GST Invoice</span>
+                </div>
+              </div>
+
+              <div
+                onMouseEnter={() => setActiveFeatureHover("gps-route")}
+                onMouseLeave={() => setActiveFeatureHover(null)}
+                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
+                  activeFeatureHover === "gps-route" ? "ring-2 ring-[#05AC5F] scale-105" : ""
+                }`}
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#F4F7F9] text-[#0C0C0C] border border-[#DDE5ED] flex items-center justify-center shrink-0">
+                  <Navigation className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-sm font-bold text-[#0C0C0C] block">Live GPS Radar</span>
+                  <span className="text-[11px] text-[#666666] font-medium block">Captain Map View</span>
+                </div>
+              </div>
+
+              <div
+                onMouseEnter={() => setActiveFeatureHover("express")}
+                onMouseLeave={() => setActiveFeatureHover(null)}
+                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
+                  activeFeatureHover === "express" ? "ring-2 ring-[#05AC5F] scale-105" : ""
+                }`}
+              >
+                <div className="w-11 h-11 rounded-2xl bg-[#ECFDF5] text-[#048A4C] flex items-center justify-center shrink-0">
+                  <Zap className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-sm font-bold text-[#0C0C0C] block">15-Min Pickup</span>
+                  <span className="text-[11px] text-[#048A4C] font-semibold block">Express Dispatch</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Grid Summary for Feature Cards */}
+            <div className="lg:hidden grid grid-cols-2 gap-3 w-full max-w-md mt-4">
+              {[
+                { label: "Vetted Partners", sub: "Verified Local Hubs" },
+                { label: "OTP Handover", sub: "Pickup & Drop Lock" },
+                { label: "15-Min Pickup", sub: "Express Dispatch" },
+                { label: "Digital Invoice", sub: "GST Compliant Bills" },
+              ].map((m) => (
+                <div key={m.label} className="rounded-2xl bg-white border border-[#DDE5ED] p-3.5 text-left">
+                  <p className="text-xs font-bold text-[#0C0C0C]">{m.label}</p>
+                  <p className="text-[11px] text-[#666666]">{m.sub}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════════════════════════════════════
+          5. PRONTO "OUR SERVICES" SEARCHABLE PHOTO GRID (#FFFFFF)
       ═══════════════════════════════════════════════════════════════════════ */}
       <section id="services" className="py-20 sm:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -801,7 +902,7 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          5. PRONTO "HOW IT WORKS" — LIGHT SURFACE + EMERALD CARDS (NO BLACK BG)
+          6. PRONTO "HOW IT WORKS" — LIGHT SURFACE + EMERALD CARDS
       ═══════════════════════════════════════════════════════════════════════ */}
       <section id="how-it-works" className="py-20 sm:py-24 bg-[#F4F7F9] border-y border-[#DDE5ED]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -851,7 +952,6 @@ export function HomePage({
                     <span>{item.step}</span>
                   </div>
 
-                  {/* Clean White Mobile Preview Card inside Emerald Frame (Pronto Signature) */}
                   <div className="rounded-2xl bg-white p-5 shadow-md mt-6">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[#048A4C]">
                       QuickPress App
@@ -873,7 +973,7 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          6. PRONTO DUAL-ROW COUNTER-SCROLLING TESTIMONIAL MARQUEE (#FFFFFF)
+          7. PRONTO DUAL-ROW COUNTER-SCROLLING TESTIMONIAL MARQUEE
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="py-20 bg-white overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-12 text-center">
@@ -933,11 +1033,10 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          7. QUICKPRESS PLUS BENEFITS & 3-APP ECOSYSTEM (#F9FAFC)
+          8. QUICKPRESS PLUS LIGHT BENEFITS BAR + ACCORDION FAQS
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-20 bg-[#F9FAFC] border-y border-[#DDE5ED]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-          {/* QuickPress Plus Light Bar */}
+      <section className="py-16 bg-[#F9FAFC] border-t border-[#DDE5ED]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="pronto-reveal rounded-3xl bg-[#FFFDF7] border border-[#E5C787] p-7 sm:p-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
               <div className="lg:col-span-5">
@@ -948,7 +1047,7 @@ export function HomePage({
                   Save on every weekly pickup
                 </h2>
                 <p className="text-sm text-[#333333] mt-2">
-                  Live distance-aware delivery benefits built directly into your Customer App cart.
+                  Distance-aware free delivery benefits built right into your Customer App cart.
                 </p>
               </div>
               <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -967,74 +1066,9 @@ export function HomePage({
               </div>
             </div>
           </div>
-
-          {/* 3-App Ecosystem */}
-          <div>
-            <div className="text-center max-w-xl mx-auto mb-10">
-              <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
-                THREE APPS · ONE NETWORK
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
-                Download QuickPress apps
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[
-                {
-                  title: "QuickPress Customer",
-                  logo: customerLogo,
-                  desc: "Compare local partner shops, schedule 15-min pickup & track orders live.",
-                  href: "/apks/QuickPress-Customer.apk",
-                  cta: "Customer APK",
-                },
-                {
-                  title: "QuickPress Partner",
-                  logo: partnerLogo,
-                  desc: "Manage incoming laundry orders, custom service rates & weekly GST payouts.",
-                  href: "/apks/QuickPress-Partner.apk",
-                  cta: "Partner APK",
-                },
-                {
-                  title: "QuickPress Captain",
-                  logo: captainLogo,
-                  desc: "Earn 100% of every round-trip fare & tips with 0% rider commission.",
-                  href: "/apks/QuickPress-Captain.apk",
-                  cta: "Captain APK",
-                },
-              ].map((app) => (
-                <div
-                  key={app.title}
-                  className="pronto-reveal rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-6 flex flex-col justify-between transition-colors"
-                >
-                  <div>
-                    <img
-                      src={app.logo}
-                      alt={app.title}
-                      className="w-16 h-16 rounded-2xl object-cover border border-[#DDE5ED] mb-4"
-                    />
-                    <h3 className="font-accent text-xl font-bold text-[#0C0C0C]">{app.title}</h3>
-                    <p className="text-xs sm:text-sm text-[#666666] mt-1.5 leading-relaxed">{app.desc}</p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-[#DDE5ED] flex items-center justify-between">
-                    <a
-                      href={app.href}
-                      download
-                      className="text-sm font-bold text-[#048A4C] hover:underline inline-flex items-center gap-1"
-                    >
-                      Download {app.cta} <ArrowRight className="w-4 h-4" />
-                    </a>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* ═══════════════════════════════════════════════════════════════════════
-          8. PRONTO ACCORDION FAQS (#FFFFFF)
-      ═══════════════════════════════════════════════════════════════════════ */}
       <section id="faqs" className="py-20 bg-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C] text-center mb-12">
@@ -1084,7 +1118,7 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          9. PRONTO SIGNATURE MINT CLOSING CTA CARD + QR PHONE (#FFFFFF Outer)
+          9. PRONTO SIGNATURE MINT CLOSING CTA CARD + QR PHONE
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="py-16 px-4 sm:px-6 lg:px-8 bg-white">
         <div
@@ -1167,19 +1201,6 @@ export function HomePage({
           </div>
         </div>
       </section>
-
-      <AreaUnavailableModal
-        isOpen={isUnavailableModalOpen}
-        cityName={unavailableCityName || selectedLocation}
-        onClose={() => setIsUnavailableModalOpen(false)}
-        onSwitchToKasganj={() => {
-          setSelectedLocation("Soron Gate & Central Market, Kasganj");
-          setIsServiceAvailable(true);
-          setIsUnavailableModalOpen(false);
-          onShowToast("Switched back to live Kasganj hub.");
-        }}
-        onShowToast={onShowToast}
-      />
     </div>
   );
 }
