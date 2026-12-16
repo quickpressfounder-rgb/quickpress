@@ -115,14 +115,14 @@ export function AboutPage({
 
   const { scrollYProgress: journeyScroll } = useScroll({
     target: roadmapRef,
-    offset: ["start 78%", "end 62%"],
+    offset: ["start 70%", "end 78%"],
   });
   const smoothJourneyProgress = useSpring(journeyScroll, {
     stiffness: 120,
     damping: 24,
     restDelta: 0.001,
   });
-  const travelingMarkerTop = useTransform(smoothJourneyProgress, [0, 1], ["4%", "91%"]);
+  const travelingMarkerTop = useTransform(smoothJourneyProgress, [0, 1], ["4%", "92%"]);
 
   return (
     <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
@@ -316,22 +316,20 @@ export function AboutPage({
             <button
               type="button"
               onClick={() => setActiveTab("struggle")}
-              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === "struggle"
+              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === "struggle"
                   ? "bg-white text-[#0C0C0C] shadow-xs border border-[#DDE5ED]"
                   : "text-[#666666] hover:text-[#0C0C0C]"
-              }`}
+                }`}
             >
               Traditional Routine (Before)
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("solution")}
-              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === "solution"
+              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTab === "solution"
                   ? "bg-[#05AC5F] text-white shadow-xs"
                   : "text-[#666666] hover:text-[#0C0C0C]"
-              }`}
+                }`}
             >
               QuickPress Experience (Now)
             </button>
@@ -441,12 +439,13 @@ export function AboutPage({
 
           {/* Winding SVG Road + Alternating Milestones Paired With Seamless Cutout Characters */}
           <div className="relative">
-            <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-4 bottom-4 w-56 pointer-events-none">
+            <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-8 bottom-8 w-56 pointer-events-none">
               <svg
                 viewBox="0 0 220 1280"
                 fill="none"
                 preserveAspectRatio="none"
-                className="w-full h-full"
+                style={{ width: "100%", height: "100%" }}
+                className="block w-full h-full"
                 aria-hidden="true"
               >
                 <path
@@ -496,9 +495,8 @@ export function AboutPage({
                 const storyCard = (
                   <div
                     onMouseEnter={() => setActiveJourneyIdx(index)}
-                    className={`rounded-3xl bg-[#F9FAFC] border p-6 sm:p-7 shadow-xs transition-all duration-300 hover:-translate-y-1 text-left ${
-                      isActive ? "border-[#05AC5F] ring-2 ring-[#05AC5F]/15 bg-white" : "border-[#DDE5ED] hover:border-[#05AC5F]"
-                    }`}
+                    className={`rounded-3xl bg-[#F9FAFC] border p-6 sm:p-7 shadow-xs transition-all duration-300 hover:-translate-y-1 text-left ${isActive ? "border-[#05AC5F] ring-2 ring-[#05AC5F]/15 bg-white" : "border-[#DDE5ED] hover:border-[#05AC5F]"
+                      }`}
                   >
                     <div className="flex items-center justify-between mb-4">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
@@ -552,9 +550,8 @@ export function AboutPage({
                     className="relative flex items-center lg:grid lg:grid-cols-12 lg:gap-8 pl-16 lg:pl-0"
                   >
                     <div
-                      className={`lg:hidden absolute left-2 top-6 w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs transition-colors ${
-                        isActive ? "bg-[#05AC5F] text-white" : "bg-white text-[#0C0C0C] border-[#05AC5F]"
-                      }`}
+                      className={`lg:hidden absolute left-2 top-6 w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs transition-colors ${isActive ? "bg-[#05AC5F] text-white" : "bg-white text-[#0C0C0C] border-[#05AC5F]"
+                        }`}
                     >
                       {node.step}
                     </div>
@@ -568,11 +565,10 @@ export function AboutPage({
                         type="button"
                         onClick={() => setActiveJourneyIdx(index)}
                         whileHover={{ scale: 1.1 }}
-                        className={`w-14 h-14 rounded-full font-extrabold text-sm flex items-center justify-center shadow-md border-4 transition-colors cursor-pointer ${
-                          isActive
+                        className={`w-14 h-14 rounded-full font-extrabold text-sm flex items-center justify-center shadow-md border-4 transition-colors cursor-pointer ${isActive
                             ? "bg-[#05AC5F] border-white text-white"
                             : "bg-white border-[#05AC5F] text-[#0C0C0C]"
-                        }`}
+                          }`}
                       >
                         {node.step}
                       </motion.button>

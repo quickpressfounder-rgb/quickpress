@@ -59,9 +59,11 @@ h3, h4, .font-accent {
   font-family: 'Urbanist', 'Lexend', sans-serif;
 }
 
-img, svg, video, canvas, audio, iframe, embed, object {
-  max-width: 100%;
-  height: auto;
+@layer base {
+  img, svg, video, canvas, audio, iframe, embed, object {
+    max-width: 100%;
+    height: auto;
+  }
 }
 
 p, h1, h2, h3, h4, h5, h6, span, a, li, button {

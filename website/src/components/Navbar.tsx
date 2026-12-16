@@ -80,7 +80,9 @@ export function Navbar({
     currentPage === "about" ||
     currentPage === "contact" ||
     currentPage === "report-fraud" ||
-    currentPage === "who-we-are"
+    currentPage === "who-we-are" ||
+    currentPage === "careers" ||
+    currentPage === "blog"
   ) {
     return null;
   }

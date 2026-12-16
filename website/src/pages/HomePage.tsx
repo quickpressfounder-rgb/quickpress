@@ -175,10 +175,10 @@ export function HomePage({
 
   const { scrollYProgress: roadmapScroll } = useScroll({
     target: roadmapRef,
-    offset: ["start 78%", "end 62%"],
+    offset: ["start 70%", "end 78%"],
   });
   const smoothRoadProgress = useSpring(roadmapScroll, { stiffness: 120, damping: 24, restDelta: 0.001 });
-  const travelingMarkerTop = useTransform(smoothRoadProgress, [0, 1], ["4%", "91%"]);
+  const travelingMarkerTop = useTransform(smoothRoadProgress, [0, 1], ["4%", "92%"]);
 
   const [activeStageIdx, setActiveStageIdx] = useState<number>(0);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
@@ -553,12 +553,13 @@ export function HomePage({
           {/* Zig-Zag Winding Highway + Free-Standing Cutout Characters */}
           <div className="relative">
             {/* Desktop Winding Zig-Zag SVG Highway Down Center */}
-            <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-4 bottom-4 w-56 pointer-events-none">
+            <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-8 bottom-8 w-56 pointer-events-none">
               <svg
                 viewBox="0 0 220 1280"
                 fill="none"
                 preserveAspectRatio="none"
-                className="w-full h-full"
+                style={{ width: "100%", height: "100%" }}
+                className="block w-full h-full"
                 aria-hidden="true"
               >
                 <path
