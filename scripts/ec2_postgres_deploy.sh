@@ -246,6 +246,58 @@ if [ "$HEALTH_OK" -ne 1 ]; then
   exit 1
 fi
 
+# 8b. Sync Option A tax, SAC 9997, commission & margin guard rules into live AWS Postgres
+echo "[EC2 Deploy] 8b. Running Option A DB sync inside quickpress-backend..."
+sudo docker exec -e PYTHONPATH=/app quickpress-backend python scripts/sync_marketplace_tax_and_guard.py
+sudo docker exec -e PYTHONPATH=/app quickpress-backend python - <<'PY'
+import asyncio, json
+from app.db.client import database
+
+async def verify():
+    rules = await database.collection("financial_rules").find_one({"_id": "active_rules"})
+    if not rules:
+        rules = await database.collection("financial_rules").find_one({})
+    assert rules, "financial_rules missing in EC2 PostgreSQL"
+    gst = rules.get("gst") or {}
+    comm = rules.get("commission") or {}
+    deliv = rules.get("delivery") or {}
+    assert gst.get("sacCode") == "9997", f"Unexpected SAC: {gst.get('sacCode')}"
+    assert float(gst.get("laundryGstRate", -1)) == 0.0, f"Unexpected unregistered GST: {gst.get('laundryGstRate')}"
+    assert float(gst.get("registeredLaundryGstRate", -1)) == 0.18, f"Unexpected regular GST: {gst.get('registeredLaundryGstRate')}"
+    assert float(gst.get("commissionGstRate", -1)) == 0.18, f"Unexpected comm GST: {gst.get('commissionGstRate')}"
+    assert float(gst.get("tdsRate", -1)) == 0.001, f"Unexpected TDS: {gst.get('tdsRate')}"
+    assert float(gst.get("tcsRate", -1)) == 0.005, f"Unexpected TCS: {gst.get('tcsRate')}"
+    assert float(comm.get("standardRate", -1)) == 0.25, f"Unexpected standard commission: {comm.get('standardRate')}"
+    assert float(comm.get("silverRate", -1)) == 0.22, f"Unexpected silver commission: {comm.get('silverRate')}"
+    assert float(comm.get("goldRate", -1)) == 0.20, f"Unexpected gold commission: {comm.get('goldRate')}"
+    assert float(deliv.get("plusFreeDeliveryMinOrder", -1)) == 249.0, f"Unexpected Plus MOV: {deliv.get('plusFreeDeliveryMinOrder')}"
+    assert float(deliv.get("plusFreeDeliveryBaseMaxKm", -1)) == 5.0, f"Unexpected Plus base km: {deliv.get('plusFreeDeliveryBaseMaxKm')}"
+    assert float(deliv.get("plusFreeDelivery8KmMinOrder", -1)) == 399.0, f"Unexpected Plus 8km MOV: {deliv.get('plusFreeDelivery8KmMinOrder')}"
+    assert float(deliv.get("targetPlatformProfit", -1)) == 50.0, f"Unexpected margin guard: {deliv.get('targetPlatformProfit')}"
+
+    fare = await database.collection("fare_rate_settings").find_one({})
+    assert fare, "fare_rate_settings missing in EC2 PostgreSQL"
+    elite = await database.collection("membership_plans").find_one({"_id": "elite"})
+    assert elite and int(elite.get("monthly_order_limit", -1)) == 50, f"Unexpected elite limit: {elite}"
+
+    print("VERIFIED_FINANCIAL_RULES_GST=" + json.dumps(gst, sort_keys=True))
+    print("VERIFIED_FINANCIAL_RULES_COMMISSION=" + json.dumps(comm, sort_keys=True))
+    print("VERIFIED_FINANCIAL_RULES_DELIVERY=" + json.dumps(deliv, sort_keys=True))
+    print("VERIFIED_FARE_RATE_SETTINGS=" + json.dumps({
+        "roundTripBaseFare": fare.get("roundTripBaseFare"),
+        "optOutPickupSharePercent": fare.get("optOutPickupSharePercent"),
+        "optOutReturnSharePercent": fare.get("optOutReturnSharePercent"),
+        "captain2MinFloorInr": fare.get("captain2MinFloorInr"),
+    }, sort_keys=True))
+    print("VERIFIED_ELITE_PLAN=" + json.dumps({
+        "_id": elite.get("_id"),
+        "monthly_order_limit": elite.get("monthly_order_limit"),
+        "free_express_count": elite.get("free_express_count"),
+    }, sort_keys=True))
+
+asyncio.run(verify())
+PY
+
 # 9. Verify daily backup script & archive integrity
 PG_USER=quickpress_app PG_DB=quickpress bash scripts/backup_postgres.sh
 

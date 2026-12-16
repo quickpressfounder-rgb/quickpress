@@ -1,5 +1,21 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (Website Marketplace Compliance Cleanup + Live AWS EC2 PostgreSQL Option A Sync)
+
+### 1. Website Marketplace Compliance, Leadership & Legal Sync (`website/`, commit `f0a6942d`)
+- Removed unverified hardware/chemical/medical/turnaround claims (`RO water`, `0% hard minerals`, `Italian`, `vacuum-bed`, `steam formers`, `anti-bacterial`, `thermal sanitization`, `industrial infrastructure`, `80°C Thermal Disinfection`, `ISO 9001 Hygiene`, `Sub-12 min pickup`, `express 4-hour delivery`) across [website/index.html](website/index.html) and page/modal components ([HomePage.tsx](website/src/pages/HomePage.tsx), [AboutPage.tsx](website/src/pages/AboutPage.tsx), [WhoWeArePage.tsx](website/src/pages/WhoWeArePage.tsx), [B2BPartnerPage.tsx](website/src/pages/B2BPartnerPage.tsx), [InvestorRelationsPage.tsx](website/src/pages/InvestorRelationsPage.tsx), [StorePage.tsx](website/src/pages/StorePage.tsx), [ContactPage.tsx](website/src/pages/ContactPage.tsx), [TermsPage.tsx](website/src/pages/TermsPage.tsx), [PrivacyPolicyPage.tsx](website/src/pages/PrivacyPolicyPage.tsx), [CityLandingPage.tsx](website/src/pages/CityLandingPage.tsx), [BlogPage.tsx](website/src/pages/BlogPage.tsx), [AreaUnavailableModal.tsx](website/src/components/AreaUnavailableModal.tsx), [Footer.tsx](website/src/components/Footer.tsx)).
+- Replaced with verifiable Option A Marketplace copy (`Vetted & Verified Local Laundromat Partners`, `Separate Bag Tagging & Zero-Mixup Tracking`, `OTP-Verified Doorstep Pickup & Delivery`, `Live GPS Captain Tracking`, `Crisp Steam Ironing & Hygienic Packaging`, `Transparent Pricing & Digital Tax Invoices`, `15-Min Express Pickup`, `24-hour standard delivery`).
+- Synced official corporate records (`QUICKPRESS TECHNOLOGIES PRIVATE LIMITED`, CIN `U96010UW2026PTC259787`, GSTIN `09AABCQ3390H1ZA`, Registered Office `C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123`, Support/Grievance Email `official.quickpress@gmail.com`, Phone `+91 9258730561`) and leadership (`Founder: Himanshu Pal`, `Legal Directors: Dhani Ram & Saroj Kumari`).
+- Verified `npx tsc --noEmit && npm run build:website` (`exit 0`, built in `908ms`).
+
+### 2. AWS EC2 Live PostgreSQL Tax & Margin Guard Sync ([sync_marketplace_tax_and_guard.py](backend-python/scripts/sync_marketplace_tax_and_guard.py), [ec2_postgres_deploy.sh](scripts/ec2_postgres_deploy.sh))
+- Diagnosed production database topology: production PostgreSQL runs in AWS EC2 private Docker container `quickpress-postgres` (`127.0.0.1:5432`), while local `backend-python/.env` pointed to legacy decommissioned Supabase credentials.
+- Added explicit `commission` defaults (`standardRate: 0.25`, `silverRate: 0.22`, `goldRate: 0.20`, `platformCommissionPercent: 25.0`, `partnerPayoutPercent: 75.0`) to `sync_marketplace_tax_and_guard.py`.
+- Added Step `8b` in [ec2_postgres_deploy.sh](scripts/ec2_postgres_deploy.sh) to execute `scripts/sync_marketplace_tax_and_guard.py` inside `quickpress-backend` on every EC2 deployment and assert + print sanitized live PostgreSQL read-back verification (`financial_rules`, `fare_rate_settings`, `membership_plans.elite`).
+- Verified `bash -n scripts/ec2_postgres_deploy.sh` and `PYTHONPATH=. ./venv/bin/pytest tests/test_option_a_compliance.py -q` (`11 passed in 8.00s`).
+
+---
+
 ## Session: December 15, 2026 (1-Rider Full Round-Trip Payout + QuickPress Plus ₹249+ up to 8 km Free Delivery)
 
 ### Single-Rider Round-Trip Fulfillment, Lowered Delivery Base Rates & QuickPress Plus 8 km Integration
