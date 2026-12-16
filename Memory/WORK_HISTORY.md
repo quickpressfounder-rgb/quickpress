@@ -1,5 +1,14 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (Branded Cap Hero Character, iPhone 15 Pro Max Upgrade, Zig-Zag Roadmap & Clean Footer)
+- Updated [hero-pro-namaste.jpg](website/public/images/hero-pro-namaste.jpg) with a dark emerald-green `QuickPress` branded cap and left-chest polo branding on a clean `#FFFFFF` studio background.
+- Removed the `#services` section from [HomePage.tsx](website/src/pages/HomePage.tsx) and removed `Services` nav link from [Navbar.tsx](website/src/components/Navbar.tsx).
+- Removed all 8 floating badges around the phone showcase in [HomePage.tsx](website/src/pages/HomePage.tsx) and upgraded [IPhone15OrderTracking.tsx](website/src/components/IPhone15OrderTracking.tsx) to a Natural Titanium iPhone 15 Pro Max frame with animated SVG GPS route drawing, moving Captain pin, live ETA ticker, and spring-animated `GPS Map` / `Timeline` / `8 Items` tabs.
+- Rebuilt `#how-it-works` in [HomePage.tsx](website/src/pages/HomePage.tsx) into a scroll-animated winding **Zig-Zag Roadmap** (`useScroll` + `useSpring` road fill + 4 alternating milestone cards).
+- Simplified the bottom copyright block in [Footer.tsx](website/src/components/Footer.tsx).
+
+---
+
 ## Session: December 16, 2026 (Pronto Light Design Across Home & All Website Pages + Smooth MotionConfig & AutoAnimate)
 - Replaced the boxed 3-photo hero collage in [HomePage.tsx](website/src/pages/HomePage.tsx) with a Pronto-style clean cutout studio portrait ([hero-pro-namaste.jpg](website/public/images/hero-pro-namaste.jpg)) seamlessly aligned to the hero baseline on `#FFFFFF`, removed the hero location picker & `LIVE IN` pills, restored the original 3 animated squircle App cards (`quickpress`, `partner hub`, `captain fleet`) inside the `Why us?` band, and restored the scroll-animated [IPhone15OrderTracking.tsx](website/src/components/IPhone15OrderTracking.tsx) "What's waiting for you on the app?" showcase with interactive floating hover cards.
 - Unified the entire `website/` (`withquickpress.com`) around `withpronto.com`'s bright light architecture (`#FFFFFF`, `#F9FAFC`, `#F4F7F9`, `#DDE5ED` borders, `#05AC5F` primary green, crisp `#0C0C0C` black typography — **zero black section backgrounds and zero AI icons/badges across all pages**):

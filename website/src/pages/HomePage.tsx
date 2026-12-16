@@ -1,25 +1,19 @@
 import React, { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useAutoAnimate } from "@formkit/auto-animate/react";
+import { motion, AnimatePresence, useScroll, useSpring } from "framer-motion";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ChevronDown,
-  Search,
-  ArrowRight,
   Clock,
   ShieldCheck,
   Shirt,
   Star,
   Mail,
   CheckCircle2,
-  Receipt,
   Navigation,
   Sparkles,
   Tag,
-  Footprints,
-  Zap,
 } from "lucide-react";
 import { apiUrl } from "@/utils/api";
 import { PageType, ModalType, ServiceInfo } from "@/types";
@@ -33,153 +27,6 @@ import partnerLogo from "@/assets/quickpress-partner-blue.png";
 import captainLogo from "@/assets/quickpress-captain-logo.jpg";
 
 gsap.registerPlugin(ScrollTrigger);
-
-const DEFAULT_SERVICES: (ServiceInfo & { image: string })[] = [
-  {
-    id: "wash-fold",
-    title: "Wash & Fold",
-    category: "Daily Care",
-    image: "/images/services/wash-fold.jpg",
-    tagline: "Everyday garments washed, tumbled dry & neatly folded with separate bag tagging.",
-    desc: "OTP-verified pickup, separate bag tagging at vetted local laundromats, and 24-hour doorstep return.",
-    price: "From ₹69 / kg",
-    turnaround: "24 Hours",
-    features: [
-      "Separate bag tagging for zero mix-up",
-      "Vetted local laundromat partner care",
-      "OTP-verified pickup & return",
-      "Transparent digital GST invoice",
-    ],
-    accentColor: "#05AC5F",
-    bgLight: "#F4FBF7",
-  },
-  {
-    id: "wash-iron",
-    title: "Wash & Steam Iron",
-    category: "Office Wear",
-    image: "/images/services/premium-laundry.jpg",
-    tagline: "Complete wash followed by crisp steam pressing on hangers or folded packs.",
-    desc: "Everyday shirts, trousers, and uniforms washed cleanly and finished with wrinkle-free steam pressing.",
-    price: "From ₹99 / kg",
-    turnaround: "24 Hours",
-    features: [
-      "Full wash & crisp steam pressing",
-      "Hanger or clean flat fold",
-      "Live GPS captain tracking",
-      "24-hour standard delivery",
-    ],
-    accentColor: "#05AC5F",
-    bgLight: "#F4FBF7",
-  },
-  {
-    id: "dry-clean",
-    title: "Specialty Dry Clean",
-    category: "Formals & Silk",
-    image: "/images/services/dry-cleaning.jpg",
-    tagline: "Dedicated dry cleaning for blazers, suits, lehengas, and delicate occasion wear.",
-    desc: "Care-label inspection, stain pre-treatment, and breathable garment covers by experienced dry-clean shops.",
-    price: "From ₹149 / pc",
-    turnaround: "24–48 Hours",
-    features: [
-      "Care-tag inspection before processing",
-      "Suits, blazers, silk sarees & coats",
-      "Breathable cover packaging",
-      "OTP handover verification",
-    ],
-    accentColor: "#05AC5F",
-    bgLight: "#F4FBF7",
-  },
-  {
-    id: "steam-press",
-    title: "Crisp Steam Press",
-    category: "Ironing",
-    image: "/images/services/steam-iron.jpg",
-    tagline: "Temperature-controlled steam pressing for clean garments needing sharp creases.",
-    desc: "Quick doorstep pickup and crisp steam pressing so shirts and ethnic wear stay sharp without fabric shine.",
-    price: "From ₹19 / pc",
-    turnaround: "Within 24 Hours",
-    features: [
-      "Temperature-controlled steam finish",
-      "Gentle on dark & delicate weaves",
-      "Hygienic sealed return",
-      "15-min express pickup option",
-    ],
-    accentColor: "#05AC5F",
-    bgLight: "#F4FBF7",
-  },
-  {
-    id: "shoe-care",
-    title: "Shoe Spa & Care",
-    category: "Footwear",
-    image: "/images/services/shoe-cleaning.jpg",
-    tagline: "Deep brush cleaning, midsole brightening & deodorizing for sneakers and leather shoes.",
-    desc: "Material-safe hand cleaning for sneakers, suede, and leather shoes without harsh machine tumbling.",
-    price: "From ₹299 / pair",
-    turnaround: "48 Hours",
-    features: [
-      "Midsole & upper deep cleaning",
-      "Material-matched gentle brushing",
-      "Shape-preserving drying",
-      "Pair wrapped cleanly for return",
-    ],
-    accentColor: "#05AC5F",
-    bgLight: "#F4FBF7",
-  },
-  {
-    id: "blankets",
-    title: "Blankets & Quilts",
-    category: "Heavy Bedding",
-    image: "/images/services/blanket-cleaning.jpg",
-    tagline: "Full-drum washing & complete drying for razais, comforters, and heavy winter quilts.",
-    desc: "High-capacity washing and thorough moisture-free packing delivered straight back to your door.",
-    price: "From ₹199 / pc",
-    turnaround: "24–48 Hours",
-    features: [
-      "Large-capacity partner machines",
-      "Thorough drying before packing",
-      "Doorstep heavy-bag pickup",
-      "Separate customer order batching",
-    ],
-    accentColor: "#05AC5F",
-    bgLight: "#F4FBF7",
-  },
-  {
-    id: "curtains",
-    title: "Curtains & Home Care",
-    category: "Home Textiles",
-    image: "/images/services/curtain-cleaning.jpg",
-    tagline: "Gentle dust removal, wash & neat panel folding for living room drapes and curtains.",
-    desc: "Careful handling around rings, grommets, and pleats for bright, fresh home furnishings.",
-    price: "From ₹99 / panel",
-    turnaround: "24–48 Hours",
-    features: [
-      "Eyelet & pleat protection",
-      "Panel-by-panel neat folds",
-      "Doorstep pickup at your slot",
-      "Clear per-panel billing",
-    ],
-    accentColor: "#05AC5F",
-    bgLight: "#F4FBF7",
-  },
-  {
-    id: "express-pickup",
-    title: "15-Min Express Pickup",
-    category: "Priority Dispatch",
-    image: "/images/services/express-laundry.jpg",
-    tagline: "Priority Captain reaches your home within ~15 minutes for urgent garment pickup.",
-    desc: "Immediate Captain dispatch with live GPS arrival tracking and 24-hour standard delivery.",
-    price: "+₹40 Pickup",
-    turnaround: "15-Min Pickup · 24h Delivery",
-    features: [
-      "Priority Captain dispatch in ~15 mins",
-      "Live GPS arrival radar",
-      "Instant OTP bag sealing",
-      "24-hour standard partner delivery",
-    ],
-    accentColor: "#05AC5F",
-    bgLight: "#F4FBF7",
-  },
-];
 
 const CAPABILITY_ITEMS = [
   "15-MIN EXPRESS PICKUP",
@@ -236,6 +83,45 @@ const REVIEWS_ROW_2 = [
   },
 ];
 
+const ROADMAP_STEPS = [
+  {
+    step: "01",
+    side: "left" as const,
+    tag: "Instant Dispatch",
+    title: "Book Pickup in 15 Minutes",
+    desc: "Choose Wash & Fold, Steam Iron, or Dry Clean inside the QuickPress app and pick a 15-minute Express pickup or scheduled doorstep window.",
+    badge: "Captain Assigned ~2 mins",
+    icon: Clock,
+  },
+  {
+    step: "02",
+    side: "right" as const,
+    tag: "Verified Security",
+    title: "OTP Bag Seal & Partner Handover",
+    desc: "Verify your 4-digit Pickup OTP at your door. Your clothes stay batched in a separately tagged garment bag delivered directly to a vetted local partner.",
+    badge: "Zero Mix-Up Tagging",
+    icon: Tag,
+  },
+  {
+    step: "03",
+    side: "left" as const,
+    tag: "Crisp Craftsmanship",
+    title: "Care Processing & Steam Press",
+    desc: "Neighborhood laundry specialists complete washing, moisture-safe drying, and crisp steam pressing cleanly within 24-hour standard turnaround.",
+    badge: "24h Standard Turnaround",
+    icon: Sparkles,
+  },
+  {
+    step: "04",
+    side: "right" as const,
+    tag: "Live GPS Return",
+    title: "Track Captain Live & Delivery OTP",
+    desc: "Watch your returning Captain on the real-time GPS map, confirm Delivery OTP at your doorstep, and access your transparent digital GST invoice.",
+    badge: "Doorstep Handover + Invoice",
+    icon: Navigation,
+  },
+];
+
 const FAQS = [
   {
     q: "How does QuickPress's 15-Min Express Pickup work?",
@@ -261,21 +147,22 @@ const FAQS = [
 
 export function HomePage({
   onOpenModal,
-  onSelectService,
   onShowToast,
 }: {
   onNavigate?: (page: PageType) => void;
   onOpenModal: (type: ModalType) => void;
-  onSelectService: (service: ServiceInfo) => void;
+  onSelectService?: (service: ServiceInfo) => void;
   onShowToast: (msg: string) => void;
 }) {
   const pageContainerRef = useRef<HTMLDivElement>(null);
-  const [servicesGridRef] = useAutoAnimate<HTMLDivElement>({ duration: 240, easing: "ease-out" });
+  const roadmapRef = useRef<HTMLDivElement>(null);
 
-  const [liveServices, setLiveServices] = useState<(ServiceInfo & { image: string })[]>(DEFAULT_SERVICES);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeFeatureHover, setActiveFeatureHover] = useState<string | null>(null);
-  const [otpProtectActive, setOtpProtectActive] = useState(true);
+  const { scrollYProgress: roadmapScroll } = useScroll({
+    target: roadmapRef,
+    offset: ["start 78%", "end 62%"],
+  });
+  const smoothRoadProgress = useSpring(roadmapScroll, { stiffness: 120, damping: 24, restDelta: 0.001 });
+
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [emailInput, setEmailInput] = useState("");
   const [isSubmittingEmail, setIsSubmittingEmail] = useState(false);
@@ -310,35 +197,6 @@ export function HomePage({
 
   useEffect(() => {
     let mounted = true;
-    fetch(apiUrl("/api/public/services"))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!mounted || !Array.isArray(data) || data.length === 0) return;
-        const mapped = data.slice(0, 8).map((item: any, idx: number) => {
-          const fallback = DEFAULT_SERVICES.find(
-            (s) => s.id === item.id || s.title.toLowerCase() === String(item.name || "").toLowerCase()
-          );
-          return {
-            id: item.id || fallback?.id || `svc-${idx}`,
-            title: item.name || fallback?.title || "Garment Care",
-            category: item.category || fallback?.category || "Daily Care",
-            image: item.image || fallback?.image || "/images/services/wash-fold.jpg",
-            tagline: item.tagline || fallback?.tagline || "Handled by vetted local laundromat partners.",
-            desc: item.description || fallback?.desc || "OTP-verified pickup, separate bag tagging & 24h delivery.",
-            price: typeof item.price === "number" ? `From ₹${item.price}` : (item.price || fallback?.price || "From ₹49"),
-            turnaround: item.turnaround || fallback?.turnaround || "24 Hours",
-            features:
-              Array.isArray(item.features) && item.features.length > 0
-                ? item.features
-                : fallback?.features || ["Separate bag tagging", "OTP handover", "Digital GST invoice"],
-            accentColor: "#05AC5F",
-            bgLight: "#F4FBF7",
-          };
-        });
-        setLiveServices(mapped);
-      })
-      .catch(() => {});
-
     fetch(apiUrl("/api/finance-engine/rules"))
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -358,15 +216,6 @@ export function HomePage({
       mounted = false;
     };
   }, []);
-
-  const filteredServices = searchQuery.trim()
-    ? liveServices.filter(
-        (s) =>
-          s.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          s.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          s.tagline.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : liveServices;
 
   const handleSendAppLinks = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -391,7 +240,7 @@ export function HomePage({
   return (
     <div ref={pageContainerRef} className="bg-white text-[#0C0C0C]">
       {/* ═══════════════════════════════════════════════════════════════════════
-          1. PRONTO CLEAN HERO BANNER (Clean White + Cutout Namaste Character)
+          1. PRONTO HERO BANNER (Cutout Branded QuickPress Cap + Polo Character)
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="pt-28 pb-0 sm:pt-32 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -469,7 +318,7 @@ export function HomePage({
               </div>
             </div>
 
-            {/* Right Column: Pronto-Style Clean Cutout Character */}
+            {/* Right Column: Pronto-Style Branded Cutout Character (Cap + Chest Wordmark) */}
             <motion.div
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
@@ -478,7 +327,7 @@ export function HomePage({
             >
               <img
                 src="/images/hero-pro-namaste.jpg"
-                alt="QuickPress Verified Garment Care Professional"
+                alt="QuickPress Captain in branded uniform cap and shirt"
                 className="w-full max-w-[380px] sm:max-w-[430px] h-auto object-contain mix-blend-multiply select-none pointer-events-none"
               />
             </motion.div>
@@ -519,7 +368,6 @@ export function HomePage({
             </p>
           </div>
 
-          {/* Original 3 Big Squircle App Cards with Old Hover & Scale Animation */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-10">
             {/* Card 1: quickpress (Customer App) */}
             <div
@@ -612,7 +460,6 @@ export function HomePage({
             </div>
           </div>
 
-          {/* Crisp 3-Metric Bar below the 3 Apps */}
           <div className="mt-10 grid grid-cols-1 md:grid-cols-3 rounded-3xl bg-white border border-[#DDE5ED] divide-y md:divide-y-0 md:divide-x divide-[#DDE5ED] pronto-reveal">
             {[
               { icon: Clock, value: "15 Mins", label: "Express Doorstep Pickup Window" },
@@ -637,276 +484,43 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          4. SCROLL APP ANIMATION SHOWCASE ("What's waiting for you on the app?")
+          4. UPGRADED IPHONE 15 PRO MAX SHOWCASE (Zero Floating Badges Around Phone)
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-20 sm:py-28 bg-gradient-to-b from-[#F4FBF7] via-white to-[#F9FAFC] border-b border-[#DDE5ED] relative overflow-hidden">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
-          <div className="max-w-3xl mx-auto mb-16 sm:mb-20 pronto-reveal">
+      <section
+        id="app-showcase"
+        className="py-20 sm:py-28 bg-gradient-to-b from-[#F4FBF7] via-white to-[#F9FAFC] border-b border-[#DDE5ED] overflow-hidden"
+      >
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div className="max-w-3xl mx-auto mb-12 sm:mb-14 pronto-reveal">
             <h2 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-[#0C0C0C] tracking-tight leading-tight mb-4">
               What&apos;s waiting for you <br />
               <span className="text-[#05AC5F]">on the app?</span>
             </h2>
             <p className="text-sm sm:text-lg text-[#4B5563] max-w-xl mx-auto leading-relaxed">
-              Our app is packed with features that enable you to schedule doorstep laundry pickups, track Captains live, and view transparent bills.
+              Interactive GPS tracking, timeline milestones, and live garment itemization inside one ultra-fast app.
             </p>
           </div>
 
-          <div className="relative flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-0 min-h-[620px]">
-            {/* Desktop Left 4 Interactive Hover Cards */}
-            <div className="hidden lg:flex flex-col gap-6 absolute left-0 top-1/2 -translate-y-1/2 z-20 w-60 text-left">
-              <div
-                onMouseEnter={() => setActiveFeatureHover("vetted-partners")}
-                onMouseLeave={() => setActiveFeatureHover(null)}
-                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
-                  activeFeatureHover === "vetted-partners" ? "ring-2 ring-[#05AC5F] scale-105" : ""
-                }`}
-              >
-                <div className="w-11 h-11 rounded-2xl bg-[#ECFDF5] text-[#048A4C] flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-sm font-bold text-[#0C0C0C] block">Vetted Partners</span>
-                  <span className="text-[11px] text-[#666666] font-medium block">Verified Local Shops</span>
-                </div>
-              </div>
-
-              <div
-                onMouseEnter={() => setActiveFeatureHover("otp-mode")}
-                onMouseLeave={() => setActiveFeatureHover(null)}
-                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center justify-between gap-3 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
-                  activeFeatureHover === "otp-mode" ? "ring-2 ring-[#05AC5F] scale-105" : ""
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-[#F4F7F9] text-[#0C0C0C] border border-[#DDE5ED] flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <span className="text-sm font-bold text-[#0C0C0C] block">OTP Handover</span>
-                    <span className="text-[11px] text-[#666666] font-medium block">Verified Drop</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Toggle OTP Handover highlight"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setOtpProtectActive((v) => !v);
-                  }}
-                  className={`w-10 h-5 rounded-full flex items-center p-0.5 cursor-pointer transition-colors ${
-                    otpProtectActive ? "bg-[#05AC5F]" : "bg-gray-300"
-                  }`}
-                >
-                  <div
-                    className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
-                      otpProtectActive ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div
-                onMouseEnter={() => setActiveFeatureHover("sneaker-spa")}
-                onMouseLeave={() => setActiveFeatureHover(null)}
-                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
-                  activeFeatureHover === "sneaker-spa" ? "ring-2 ring-[#05AC5F] scale-105" : ""
-                }`}
-              >
-                <div className="w-11 h-11 rounded-2xl bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
-                  <Footprints className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-sm font-bold text-[#0C0C0C] block">Sneaker Spa</span>
-                  <span className="text-[11px] text-[#666666] font-medium block">Deep Sole Care</span>
-                </div>
-              </div>
-
-              <div
-                onMouseEnter={() => setActiveFeatureHover("bag-tag")}
-                onMouseLeave={() => setActiveFeatureHover(null)}
-                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
-                  activeFeatureHover === "bag-tag" ? "ring-2 ring-[#05AC5F] scale-105" : ""
-                }`}
-              >
-                <div className="w-11 h-11 rounded-2xl bg-[#FFFBEB] text-[#B45309] flex items-center justify-center shrink-0">
-                  <Tag className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-sm font-bold text-[#0C0C0C] block">Zero-Mixup QA</span>
-                  <span className="text-[11px] text-[#666666] font-medium block">Separate Bag Tag</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Center Real iPhone 15 Pro Scroll Animation Frame */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.94, y: 28 }}
-              whileInView={{ opacity: 1, scale: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 flex justify-center"
-            >
-              <IPhone15OrderTracking
-                onOpenBooking={() => handleGetStartedRedirect()}
-                onShowToast={onShowToast}
-              />
-            </motion.div>
-
-            {/* Desktop Right 4 Interactive Hover Cards */}
-            <div className="hidden lg:flex flex-col gap-6 absolute right-0 top-1/2 -translate-y-1/2 z-20 w-60 text-left">
-              <div
-                onMouseEnter={() => setActiveFeatureHover("steam-press")}
-                onMouseLeave={() => setActiveFeatureHover(null)}
-                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
-                  activeFeatureHover === "steam-press" ? "ring-2 ring-[#05AC5F] scale-105" : ""
-                }`}
-              >
-                <div className="w-11 h-11 rounded-2xl bg-[#FFFBEB] text-[#B45309] flex items-center justify-center shrink-0">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-sm font-bold text-[#0C0C0C] block">Steam Ironing</span>
-                  <span className="text-[11px] text-[#666666] font-medium block">Crisp Packaging</span>
-                </div>
-              </div>
-
-              <div
-                onMouseEnter={() => setActiveFeatureHover("gst-bills")}
-                onMouseLeave={() => setActiveFeatureHover(null)}
-                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
-                  activeFeatureHover === "gst-bills" ? "ring-2 ring-[#05AC5F] scale-105" : ""
-                }`}
-              >
-                <div className="w-11 h-11 rounded-2xl bg-[#EFF6FF] text-[#1D4ED8] flex items-center justify-center shrink-0">
-                  <Receipt className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-sm font-bold text-[#0C0C0C] block">Transparent Bills</span>
-                  <span className="text-[11px] text-[#048A4C] font-semibold block">Digital GST Invoice</span>
-                </div>
-              </div>
-
-              <div
-                onMouseEnter={() => setActiveFeatureHover("gps-route")}
-                onMouseLeave={() => setActiveFeatureHover(null)}
-                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
-                  activeFeatureHover === "gps-route" ? "ring-2 ring-[#05AC5F] scale-105" : ""
-                }`}
-              >
-                <div className="w-11 h-11 rounded-2xl bg-[#F4F7F9] text-[#0C0C0C] border border-[#DDE5ED] flex items-center justify-center shrink-0">
-                  <Navigation className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-sm font-bold text-[#0C0C0C] block">Live GPS Radar</span>
-                  <span className="text-[11px] text-[#666666] font-medium block">Captain Map View</span>
-                </div>
-              </div>
-
-              <div
-                onMouseEnter={() => setActiveFeatureHover("express")}
-                onMouseLeave={() => setActiveFeatureHover(null)}
-                className={`bg-white rounded-2xl p-4 shadow-md border border-[#DDE5ED] flex items-center gap-3.5 hover:scale-110 hover:shadow-xl transition-all duration-300 cursor-pointer ${
-                  activeFeatureHover === "express" ? "ring-2 ring-[#05AC5F] scale-105" : ""
-                }`}
-              >
-                <div className="w-11 h-11 rounded-2xl bg-[#ECFDF5] text-[#048A4C] flex items-center justify-center shrink-0">
-                  <Zap className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-sm font-bold text-[#0C0C0C] block">15-Min Pickup</span>
-                  <span className="text-[11px] text-[#048A4C] font-semibold block">Express Dispatch</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Mobile Grid Summary for Feature Cards */}
-            <div className="lg:hidden grid grid-cols-2 gap-3 w-full max-w-md mt-4">
-              {[
-                { label: "Vetted Partners", sub: "Verified Local Hubs" },
-                { label: "OTP Handover", sub: "Pickup & Drop Lock" },
-                { label: "15-Min Pickup", sub: "Express Dispatch" },
-                { label: "Digital Invoice", sub: "GST Compliant Bills" },
-              ].map((m) => (
-                <div key={m.label} className="rounded-2xl bg-white border border-[#DDE5ED] p-3.5 text-left">
-                  <p className="text-xs font-bold text-[#0C0C0C]">{m.label}</p>
-                  <p className="text-[11px] text-[#666666]">{m.sub}</p>
-                </div>
-              ))}
-            </div>
+          {/* Standalone Centered Animated iPhone 15 Pro Max (No Floating Clutter Badges) */}
+          <div className="flex justify-center">
+            <IPhone15OrderTracking
+              onOpenBooking={() => handleGetStartedRedirect()}
+              onShowToast={onShowToast}
+            />
           </div>
         </div>
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          5. PRONTO "OUR SERVICES" SEARCHABLE PHOTO GRID (#FFFFFF)
+          5. HOW IT WORKS — ANIMATED ZIG-ZAG ROADMAP JOURNEY (Light Theme)
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section id="services" className="py-20 sm:py-24 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 pronto-reveal">
-            <div>
-              <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
-                OUR SERVICES
-              </span>
-              <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C]">
-                Book trusted garment care.
-              </h2>
-              <p className="text-sm sm:text-base text-[#333333] mt-2">
-                Transparent flat pricing across verified neighborhood laundromat partners.
-              </p>
-            </div>
-
-            <div className="relative w-full md:w-80">
-              <Search className="w-4 h-4 text-[#666666] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search wash, dry clean, shoes..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
-              />
-            </div>
-          </div>
-
-          <div ref={servicesGridRef} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {filteredServices.map((svc) => (
-              <motion.div
-                key={svc.id}
-                whileHover={{ y: -4 }}
-                onClick={() => onSelectService(svc)}
-                className="group rounded-3xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-4 flex flex-col justify-between transition-all cursor-pointer"
-              >
-                <div>
-                  <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden bg-white border border-[#DDE5ED] mb-4">
-                    <img
-                      src={svc.image}
-                      alt={svc.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-xs mb-1">
-                    <span className="text-[#666666] font-medium">{svc.category}</span>
-                    <span className="font-bold text-[#048A4C]">{svc.price}</span>
-                  </div>
-                  <h3 className="font-accent text-lg font-bold text-[#0C0C0C]">{svc.title}</h3>
-                  <p className="text-xs text-[#666666] mt-1 leading-relaxed line-clamp-2">{svc.tagline}</p>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-[#DDE5ED] flex items-center justify-between text-xs font-semibold text-[#0C0C0C]">
-                  <span className="text-[#666666] font-normal">{svc.turnaround}</span>
-                  <ArrowRight className="w-4 h-4 text-[#05AC5F] group-hover:translate-x-1 transition-transform" />
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════════════════════════════════
-          6. PRONTO "HOW IT WORKS" — LIGHT SURFACE + EMERALD CARDS
-      ═══════════════════════════════════════════════════════════════════════ */}
-      <section id="how-it-works" className="py-20 sm:py-24 bg-[#F4F7F9] border-y border-[#DDE5ED]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl mb-14 pronto-reveal">
+      <section
+        id="how-it-works"
+        ref={roadmapRef}
+        className="py-20 sm:py-28 bg-[#F4F7F9] border-b border-[#DDE5ED] relative overflow-hidden"
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-16 sm:mb-20 pronto-reveal">
             <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
               HOW IT WORKS
             </span>
@@ -914,66 +528,138 @@ export function HomePage({
               Simple steps to fresh clothes.
             </h2>
             <p className="text-sm sm:text-base text-[#333333] mt-3">
-              Follow these three steps from doorstep pickup to verified 24-hour delivery.
+              Follow the doorstep journey from your 15-minute pickup to verified 24-hour delivery.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
-            {[
-              {
-                step: "STEP 1",
-                title: "Pick Your Service & Slot",
-                desc: "Select Wash & Fold, Steam Iron, or Dry Clean and choose an instant 15-minute pickup or preferred window.",
-                screenTitle: "Select Laundry Care",
-                screenStatus: "Wash & Steam Iron · ₹99/kg",
-                screenChip: "Instant 15-Min Pickup",
-              },
-              {
-                step: "STEP 2",
-                title: "OTP Bag Seal at Door",
-                desc: "Captain confirms your Pickup OTP at doorstep and drops your tagged batch at your chosen local partner store.",
-                screenTitle: "Bag Tagged Separately",
-                screenStatus: "Order #QP-4829 Sealed",
-                screenChip: "OTP Verified Handover",
-              },
-              {
-                step: "STEP 3",
-                title: "24h Return & Digital Invoice",
-                desc: "Track return Captain arrival live on the map and receive your clean clothes with a clear GST tax invoice.",
-                screenTitle: "Out For Delivery",
-                screenStatus: "Arriving in 12 mins",
-                screenChip: "Digital Invoice Ready",
-              },
-            ].map((item) => (
-              <div key={item.step} className="pronto-reveal flex flex-col">
-                <div className="rounded-3xl bg-[#05AC5F] p-6 min-h-[260px] flex flex-col justify-between shadow-sm">
-                  <div className="flex items-center justify-between text-white text-xs font-bold">
-                    <span className="px-3 py-1 rounded-full bg-white/20">{item.screenChip}</span>
-                    <span>{item.step}</span>
-                  </div>
+          {/* Zig-Zag Winding Road Track + Alternating Step Cards */}
+          <div className="relative">
+            {/* Desktop Winding Zig-Zag SVG Highway Down the Center */}
+            <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-4 bottom-4 w-56 pointer-events-none">
+              <svg
+                viewBox="0 0 220 920"
+                fill="none"
+                preserveAspectRatio="none"
+                className="w-full h-full"
+                aria-hidden="true"
+              >
+                {/* Paved Light Road Curb & Asphalt Base */}
+                <path
+                  d="M 110 20 C 30 120, 30 220, 110 280 C 190 340, 190 460, 110 530 C 30 600, 30 720, 110 790 C 150 830, 150 880, 110 905"
+                  stroke="#DDE5ED"
+                  strokeWidth="26"
+                  strokeLinecap="round"
+                />
+                {/* Scroll-Animated Emerald Active Road Fill */}
+                <motion.path
+                  d="M 110 20 C 30 120, 30 220, 110 280 C 190 340, 190 460, 110 530 C 30 600, 30 720, 110 790 C 150 830, 150 880, 110 905"
+                  stroke="#05AC5F"
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  style={{ pathLength: smoothRoadProgress }}
+                />
+                {/* Crisp White Center Highway Lane Stripes */}
+                <path
+                  d="M 110 20 C 30 120, 30 220, 110 280 C 190 340, 190 460, 110 530 C 30 600, 30 720, 110 790 C 150 830, 150 880, 110 905"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.5"
+                  strokeDasharray="10 12"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
 
-                  <div className="rounded-2xl bg-white p-5 shadow-md mt-6">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#048A4C]">
-                      QuickPress App
-                    </p>
-                    <p className="text-base font-bold text-[#0C0C0C] mt-1">{item.screenTitle}</p>
-                    <p className="text-xs text-[#666666] mt-1">{item.screenStatus}</p>
-                  </div>
-                </div>
+            {/* Mobile Vertical Road Line */}
+            <div className="lg:hidden absolute left-6 top-6 bottom-6 w-1 bg-[#DDE5ED] rounded-full overflow-hidden">
+              <motion.div
+                className="w-full bg-[#05AC5F] origin-top h-full"
+                style={{ scaleY: smoothRoadProgress }}
+              />
+            </div>
 
-                <div className="pt-5">
-                  <span className="text-xs font-bold tracking-widest uppercase text-[#048A4C]">{item.step}</span>
-                  <h3 className="font-accent text-2xl font-bold text-[#0C0C0C] mt-1">{item.title}</h3>
-                  <p className="text-sm text-[#333333] mt-2 leading-relaxed">{item.desc}</p>
-                </div>
-              </div>
-            ))}
+            {/* 4 Zig-Zag Nodes */}
+            <div className="space-y-12 lg:space-y-16 relative z-10">
+              {ROADMAP_STEPS.map((node, index) => {
+                const Icon = node.icon;
+                const isLeft = node.side === "left";
+
+                return (
+                  <motion.div
+                    key={node.step}
+                    initial={{ opacity: 0, x: isLeft ? -28 : 28 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true, amount: 0.3 }}
+                    transition={{ duration: 0.5, delay: index * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                    className={`relative flex items-center lg:grid lg:grid-cols-12 lg:gap-8 pl-16 lg:pl-0`}
+                  >
+                    {/* Mobile Pin */}
+                    <div className="lg:hidden absolute left-2 top-6 w-9 h-9 rounded-full bg-[#05AC5F] text-white font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs">
+                      {node.step}
+                    </div>
+
+                    {/* Left Slot */}
+                    <div className={`lg:col-span-5 ${isLeft ? "lg:order-1" : "lg:order-3 lg:opacity-0 lg:pointer-events-none hidden lg:block"}`}>
+                      {isLeft && (
+                        <div className="rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-6 sm:p-7 shadow-xs transition-all hover:-translate-y-1 text-left">
+                          <div className="flex items-center justify-between mb-4">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
+                              STEP {node.step} • {node.tag}
+                            </span>
+                            <div className="w-10 h-10 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] text-[#048A4C] flex items-center justify-center">
+                              <Icon className="w-5 h-5" />
+                            </div>
+                          </div>
+                          <h3 className="font-accent text-xl sm:text-2xl font-bold text-[#0C0C0C]">{node.title}</h3>
+                          <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{node.desc}</p>
+                          <div className="mt-4 pt-3 border-t border-[#F4F7F9] text-xs font-semibold text-[#048A4C]">
+                            {node.badge}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Center Desktop Road Milestone Pin */}
+                    <div className="hidden lg:flex lg:col-span-2 lg:order-2 justify-center items-center">
+                      <motion.div
+                        whileInView={{ scale: [0.85, 1.08, 1] }}
+                        viewport={{ once: true }}
+                        transition={{ duration: 0.45, delay: 0.1 }}
+                        className="w-14 h-14 rounded-full bg-white border-4 border-[#05AC5F] text-[#0C0C0C] font-extrabold text-sm flex items-center justify-center shadow-md"
+                      >
+                        {node.step}
+                      </motion.div>
+                    </div>
+
+                    {/* Right Slot */}
+                    <div className={`lg:col-span-5 ${!isLeft ? "lg:order-3" : "lg:order-1 lg:opacity-0 lg:pointer-events-none hidden lg:block"}`}>
+                      {!isLeft && (
+                        <div className="rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-6 sm:p-7 shadow-xs transition-all hover:-translate-y-1 text-left">
+                          <div className="flex items-center justify-between mb-4">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
+                              STEP {node.step} • {node.tag}
+                            </span>
+                            <div className="w-10 h-10 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] text-[#048A4C] flex items-center justify-center">
+                              <Icon className="w-5 h-5" />
+                            </div>
+                          </div>
+                          <h3 className="font-accent text-xl sm:text-2xl font-bold text-[#0C0C0C]">{node.title}</h3>
+                          <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{node.desc}</p>
+                          <div className="mt-4 pt-3 border-t border-[#F4F7F9] text-xs font-semibold text-[#048A4C]">
+                            {node.badge}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          7. PRONTO DUAL-ROW COUNTER-SCROLLING TESTIMONIAL MARQUEE
+          6. PRONTO DUAL-ROW COUNTER-SCROLLING TESTIMONIAL MARQUEE
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="py-20 bg-white overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-12 text-center">
@@ -1033,7 +719,7 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          8. QUICKPRESS PLUS LIGHT BENEFITS BAR + ACCORDION FAQS
+          7. QUICKPRESS PLUS LIGHT BENEFITS BAR + ACCORDION FAQS
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="py-16 bg-[#F9FAFC] border-t border-[#DDE5ED]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1118,7 +804,7 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          9. PRONTO SIGNATURE MINT CLOSING CTA CARD + QR PHONE
+          8. PRONTO SIGNATURE MINT CLOSING CTA CARD + QR PHONE
       ═══════════════════════════════════════════════════════════════════════ */}
       <section className="py-16 px-4 sm:px-6 lg:px-8 bg-white">
         <div

@@ -219,16 +219,9 @@ export function Footer({
           </div>
         </div>
 
-        {/* Statutory Corporate Disclosures */}
-        <div className="pt-8 text-left space-y-1.5 text-[11px] text-[#666666] leading-relaxed">
-          <p className="text-[#0C0C0C]">
-            QuickPress © 2026 • <strong className="font-bold">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</strong> • CIN:{" "}
-            <span className="font-mono font-semibold">U96010UW2026PTC259787</span> • GSTIN:{" "}
-            <span className="font-mono font-semibold">09AABCQ3390H1ZA</span>
-          </p>
-          <p>
-            Registered Office: C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123 • All laundry &amp; dry clean processing is fulfilled by independent vetted local partners.
-          </p>
+        {/* Clean Copyright */}
+        <div className="pt-8 text-left text-xs text-[#666666]">
+          <p className="text-[#0C0C0C] font-semibold">QuickPress © 2026. All rights reserved.</p>
         </div>
       </div>
     </footer>

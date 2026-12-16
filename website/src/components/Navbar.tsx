@@ -38,7 +38,7 @@ export function Logo({
 
 const PRONTO_NAV = [
   { label: "Why us", href: "#why-us" },
-  { label: "Services", href: "#services" },
+  { label: "Live App", href: "#app-showcase" },
   { label: "How it works", href: "#how-it-works" },
   { label: "FAQs", href: "#faqs" },
 ];
