@@ -74,6 +74,11 @@ export function Navbar({
     document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
   };
 
+  // Top header removed cleanly on Homepage as requested
+  if (currentPage === "home") {
+    return null;
+  }
+
   return (
     <header
       className={`fixed top-0 left-0 right-0 z-50 h-[73px] bg-white/90 backdrop-blur-md border-b border-[#DDE5ED] transition-shadow duration-200 ${
@@ -132,15 +137,13 @@ export function Navbar({
           </nav>
 
           <div className="flex items-center gap-2.5">
-            {currentPage !== "home" && (
-              <button
-                type="button"
-                onClick={() => onNavigate("home")}
-                className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-full text-xs font-semibold border border-[#DDE5ED] bg-[#F9FAFC] text-[#0C0C0C] hover:border-[#05AC5F] transition-colors cursor-pointer"
-              >
-                ← Home
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => onNavigate("home")}
+              className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-full text-xs font-semibold border border-[#DDE5ED] bg-[#F9FAFC] text-[#0C0C0C] hover:border-[#05AC5F] transition-colors cursor-pointer"
+            >
+              ← Home
+            </button>
 
             <button
               type="button"

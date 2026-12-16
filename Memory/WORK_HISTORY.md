@@ -1,5 +1,13 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (Homepage Header Removal, Pan-India Testimonials, Fanned 3-Phone Closing CTA & Footer Cleanup)
+- Removed homepage sticky header (`if (currentPage === "home") return null;`) in [Navbar.tsx](website/src/components/Navbar.tsx) and adjusted hero top padding (`pt-10 sm:pt-14`) in [HomePage.tsx](website/src/pages/HomePage.tsx).
+- Updated Testimonials heading to `"Loved by Indian homes."` with generalized customer/partner/captain labels across India in [HomePage.tsx](website/src/pages/HomePage.tsx).
+- Upgraded the closing mint CTA card in [HomePage.tsx](website/src/pages/HomePage.tsx) (`"Fresh clothes in minutes. Right across India."`) with an animated **3-Phone Fanned Stack** (`15-Min Pickup`, central `QRCodeSVG` phone, and `QuickPress Plus`).
+- Removed the `ALL SERVICES` and `ACTIVE ZONES & APPS` SEO directory block from [Footer.tsx](website/src/components/Footer.tsx).
+
+---
+
 ## Session: December 16, 2026 (Branded Cap Hero Character, iPhone 15 Pro Max Upgrade, Zig-Zag Roadmap & Clean Footer)
 - Updated [hero-pro-namaste.jpg](website/public/images/hero-pro-namaste.jpg) with a dark emerald-green `QuickPress` branded cap and left-chest polo branding on a clean `#FFFFFF` studio background.
 - Removed the `#services` section from [HomePage.tsx](website/src/pages/HomePage.tsx) and removed `Services` nav link from [Navbar.tsx](website/src/components/Navbar.tsx).

@@ -176,49 +176,6 @@ export function Footer({
           </div>
         </div>
 
-        {/* Pronto SEO Directory Row: ALL SERVICES + LIVE ZONES */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-8 border-b border-[#DDE5ED] text-left">
-          <div>
-            <h6 className="text-[11px] font-bold tracking-widest uppercase text-[#666666] mb-3">
-              ALL SERVICES
-            </h6>
-            <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-xs text-[#333333]">
-              {[
-                "Wash & Fold",
-                "Wash & Steam Iron",
-                "Specialty Dry Clean",
-                "Crisp Steam Press",
-                "Shoe Spa & Care",
-                "Blankets & Quilts",
-                "Curtains & Drapes",
-                "15-Min Express Pickup",
-              ].map((s) => (
-                <button key={s} type="button" onClick={() => onOpenModal("booking")} className="text-left hover:text-[#048A4C] cursor-pointer">
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <h6 className="text-[11px] font-bold tracking-widest uppercase text-[#666666] mb-3">
-              ACTIVE ZONES &amp; APPS
-            </h6>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-2 gap-x-4 text-xs text-[#333333]">
-              <span>Soron Gate, Kasganj</span>
-              <span>Civil Lines, Kasganj</span>
-              <span>Nadrai Gate, Kasganj</span>
-              <span>Awas Vikas Colony</span>
-              <a href="/apks/QuickPress-Partner.apk" download className="text-[#048A4C] font-medium hover:underline">
-                Partner APK
-              </a>
-              <a href="/apks/QuickPress-Captain.apk" download className="text-[#048A4C] font-medium hover:underline">
-                Captain APK
-              </a>
-            </div>
-          </div>
-        </div>
-
         {/* Clean Copyright */}
         <div className="pt-8 text-left text-xs text-[#666666]">
           <p className="text-[#0C0C0C] font-semibold">QuickPress © 2026. All rights reserved.</p>

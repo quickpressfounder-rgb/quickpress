@@ -40,22 +40,22 @@ const CAPABILITY_ITEMS = [
 const REVIEWS_ROW_1 = [
   {
     name: "Raghavendra Chauhan",
-    area: "Civil Lines, Kasganj",
+    area: "Verified Household",
     quote: "Booked Wash & Steam Iron at 9 AM — Captain picked up in 15 minutes and returned crisply packed next morning.",
   },
   {
     name: "Priya Maheshwari",
-    area: "Soron Gate, Kasganj",
+    area: "Verified Customer",
     quote: "Separate OTP bag tagging gave complete peace of mind for silk sarees. Zero mix-ups and exact billing.",
   },
   {
     name: "Ankit Gupta",
-    area: "Awas Vikas Colony",
+    area: "QuickPress Plus Member",
     quote: "QuickPress Plus pays for itself cleanly — free pickup and return delivery on ₹249+ weekly orders.",
   },
   {
     name: "Sneha Varshney",
-    area: "Nadrai Gate",
+    area: "Verified Household",
     quote: "On-time pickup slot and crisp ironing for office wear without having to follow up with anyone.",
   },
 ];
@@ -63,22 +63,22 @@ const REVIEWS_ROW_1 = [
 const REVIEWS_ROW_2 = [
   {
     name: "Mohit Dixit",
-    area: "Laxmi Ganj, Kasganj",
+    area: "Verified Customer",
     quote: "Shoe Spa revived my white sneakers better than expected. Digital invoice came straight inside the app.",
   },
   {
     name: "Pooja Kulshrestha",
-    area: "Circular Road",
+    area: "Verified Household",
     quote: "Zero haggling, predictable pricing per kg, and smooth Captain coordination right at our gate.",
   },
   {
     name: "Harshvardhan Tomar",
-    area: "Agra Road",
+    area: "Verified Partner Store",
     quote: "Our partner store gets steady orders every morning through QuickPress Partner with automated weekly payouts.",
   },
   {
     name: "Deepak Yadav",
-    area: "Captain Partner",
+    area: "Captain Fleet Partner",
     quote: "100% ride fare goes directly to us with zero commission cuts. Clear pickup and return route in-app.",
   },
 ];
@@ -242,7 +242,7 @@ export function HomePage({
       {/* ═══════════════════════════════════════════════════════════════════════
           1. PRONTO HERO BANNER (Cutout Branded QuickPress Cap + Polo Character)
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="pt-28 pb-0 sm:pt-32 bg-white">
+      <section className="pt-10 pb-0 sm:pt-14 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-7 space-y-6 text-left pb-10 lg:pb-16">
@@ -667,7 +667,7 @@ export function HomePage({
             OUR TESTIMONIALS
           </span>
           <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C]">
-            Loved by Kasganj homes.
+            Loved by Indian homes.
           </h2>
         </div>
 
@@ -804,20 +804,24 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          8. PRONTO SIGNATURE MINT CLOSING CTA CARD + QR PHONE
+          8. UPGRADED PRONTO MINT CTA CARD + 3-PHONE FANNED ANIMATED STACK
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-white">
+      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-white overflow-hidden">
         <div
-          className="max-w-6xl mx-auto rounded-3xl p-8 sm:p-12 lg:p-14 border border-[#BFE3CE]"
+          className="max-w-6xl mx-auto rounded-[32px] p-8 sm:p-12 lg:p-16 border border-[#BFE3CE]"
           style={{ background: "linear-gradient(135deg, #E8F5EE 0%, #C5E5D2 100%)" }}
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            <div className="lg:col-span-7 space-y-5 text-left">
-              <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C] leading-[1.08]">
-                Get trusted laundry care in minutes.
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            <div className="lg:col-span-6 space-y-5 text-left">
+              <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+                GET THE QUICKPRESS APP
+              </span>
+              <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C] leading-[1.06]">
+                Fresh clothes in minutes.{" "}
+                <span className="text-[#048A4C]">Right across India.</span>
               </h2>
-              <p className="text-sm sm:text-base text-[#1C1C1C] max-w-lg">
-                Download QuickPress on your phone to book 15-minute pickup, track your Captain live, and unlock Plus delivery savings.
+              <p className="text-sm sm:text-base text-[#1C1C1C] max-w-lg leading-relaxed">
+                Schedule 15-minute doorstep pickups, follow your Captain live on the map, and unlock QuickPress Plus zero-delivery savings every week.
               </p>
 
               <form onSubmit={handleSendAppLinks} className="flex flex-col sm:flex-row gap-2.5 max-w-md pt-1">
@@ -827,7 +831,7 @@ export function HomePage({
                     type="email"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="Enter email for app download link"
+                    placeholder="Enter email for instant app link"
                     className="w-full pl-10 pr-3 py-3 rounded-xl bg-white border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C]"
                   />
                 </div>
@@ -836,7 +840,7 @@ export function HomePage({
                   disabled={isSubmittingEmail}
                   className="px-5 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0"
                 >
-                  {isSubmittingEmail ? "Sending..." : "Send Link"}
+                  {isSubmittingEmail ? "Sending..." : "Send App Link"}
                 </button>
               </form>
               {emailSuccessMsg && (
@@ -850,7 +854,7 @@ export function HomePage({
                 <a
                   href={APK_CUSTOMER_DOWNLOAD_URL}
                   download
-                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors"
+                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors shadow-2xs"
                 >
                   <IconGooglePlay className="w-5 h-5 text-[#05AC5F]" />
                   <div className="leading-tight">
@@ -861,7 +865,7 @@ export function HomePage({
                 <button
                   type="button"
                   onClick={() => handleGetStartedRedirect()}
-                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] transition-colors cursor-pointer shadow-2xs"
                 >
                   <IconApple className="w-5 h-5 text-[#0C0C0C]" />
                   <div className="leading-tight text-left">
@@ -872,17 +876,65 @@ export function HomePage({
               </div>
             </div>
 
-            <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              <div className="w-64 rounded-[36px] p-3 bg-white border border-[#BFE3CE] shadow-lg">
+            {/* Pronto-Style 3-Phone Animated Fan Showcase */}
+            <div className="lg:col-span-6 relative h-[350px] sm:h-[380px] flex items-center justify-center group">
+              {/* Left Tilted Screen */}
+              <motion.div
+                initial={{ opacity: 0, x: 20, rotate: 0 }}
+                whileInView={{ opacity: 1, x: -72, rotate: -9 }}
+                viewport={{ once: true, amount: 0.3 }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="hidden sm:flex w-48 h-72 rounded-[28px] p-2.5 bg-white border border-[#CDE7D8] shadow-lg flex-col justify-between absolute z-10 group-hover:-translate-x-3 transition-transform duration-300"
+              >
+                <div className="rounded-[20px] bg-[#F9FAFC] border border-[#DDE5ED] h-full p-4 flex flex-col justify-between text-left">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-[#048A4C]">15-Min Pickup</span>
+                    <p className="text-sm font-bold text-[#0C0C0C] mt-1">Captain Dispatched</p>
+                    <p className="text-[11px] text-[#666666] mt-1">Arrival in 11 mins</p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-[#E8F5EE] border border-[#CDE7D8] text-[11px] font-semibold text-[#048A4C]">
+                    Pickup OTP · 4829
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* Center Hero QR Phone */}
+              <motion.div
+                initial={{ opacity: 0, y: 24, scale: 0.95 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, amount: 0.3 }}
+                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                className="w-60 sm:w-64 rounded-[36px] p-3 bg-white border border-[#BFE3CE] shadow-2xl relative z-20"
+              >
                 <div className="rounded-[26px] bg-[#F9FAFC] border border-[#DDE5ED] p-6 flex flex-col items-center text-center">
                   <div className="w-14 h-2 bg-[#DDE5ED] rounded-full mb-4" />
-                  <p className="text-xs font-semibold text-[#0C0C0C] mb-4">Scan QR to download app</p>
+                  <p className="text-xs font-bold text-[#0C0C0C] mb-4">Scan QR to download app</p>
                   <div className="p-3 rounded-2xl bg-white border border-[#DDE5ED]">
                     <QRCodeSVG value="https://withquickpress.com" size={140} fgColor="#0C0C0C" bgColor="#FFFFFF" />
                   </div>
                   <p className="text-[11px] font-semibold text-[#048A4C] mt-3">withquickpress.com</p>
                 </div>
-              </div>
+              </motion.div>
+
+              {/* Right Tilted Screen */}
+              <motion.div
+                initial={{ opacity: 0, x: -20, rotate: 0 }}
+                whileInView={{ opacity: 1, x: 72, rotate: 9 }}
+                viewport={{ once: true, amount: 0.3 }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="hidden sm:flex w-48 h-72 rounded-[28px] p-2.5 bg-white border border-[#CDE7D8] shadow-lg flex-col justify-between absolute z-10 group-hover:translate-x-3 transition-transform duration-300"
+              >
+                <div className="rounded-[20px] bg-[#FFFDF7] border border-[#E5C787] h-full p-4 flex flex-col justify-between text-left">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-[#9A6B16]">QuickPress Plus</span>
+                    <p className="text-sm font-bold text-[#0C0C0C] mt-1">₹0 Delivery Fee</p>
+                    <p className="text-[11px] text-[#666666] mt-1">Free @ ₹{plusRules.mov5km}+ up to {plusRules.maxBaseKm} km</p>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-[#E5C787] text-[11px] font-semibold text-[#0C0C0C]">
+                    24h Standard Return
+                  </div>
+                </div>
+              </motion.div>
             </div>
           </div>
         </div>
