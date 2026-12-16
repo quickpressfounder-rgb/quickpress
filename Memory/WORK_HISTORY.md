@@ -1,5 +1,12 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (About Page Directors & Character Removal)
+- **Modified File:**
+  - `website/src/pages/AboutPage.tsx`: Removed the `Board of Directors` (`Dhani Ram & Saroj Kumari`) card and all character portrait images (`hero-pro-namaste.jpg`, `stage-01-pickup.jpg`, `stage-02-otp-seal.jpg`, `stage-04-delivery.jpg`). Centered the Hero header and `Founder & Vision` (`Himanshu Pal`) card, and converted the Zig-Zag Journey Roadmap node visuals to clean `CHAPTER` / year milestone markers on `#FFFFFF`.
+- **Verification & Commit:** Verified with `cd website && npx tsc --noEmit && npm run build` and pushed to `main`.
+
+---
+
 ## Session: December 16, 2026 (Roadmap Pill Bar & Character Box Removal + Footer About Us Link)
 - Removed stage filter pills and white bordered card wrappers/badges around character cutouts in `#how-it-works` ([HomePage.tsx](website/src/pages/HomePage.tsx)) and the Journey Roadmap ([AboutPage.tsx](website/src/pages/AboutPage.tsx)), letting every `QuickPress`-branded uniform cutout blend seamlessly directly on `#FFFFFF`.
 - Added prominent **`About Us`** navigation link in the `COMPANY` column of [Footer.tsx](website/src/components/Footer.tsx).

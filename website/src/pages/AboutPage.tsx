@@ -3,7 +3,6 @@ import { motion, AnimatePresence, useScroll, useSpring, useTransform } from "fra
 import {
   GraduationCap,
   MapPin,
-  Clock,
   ShieldCheck,
   Sparkles,
   Zap,
@@ -12,8 +11,6 @@ import {
   CheckCircle2,
   XCircle,
   Navigation,
-  Building2,
-  Scale,
 } from "lucide-react";
 import { PageType, ModalType } from "@/types";
 import { IconInstagram, IconLinkedIn, IconTwitter } from "@/components/Icons";
@@ -129,115 +126,80 @@ export function AboutPage({
 
   return (
     <div className="pt-24 sm:pt-28 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
-      {/* ─── 1. Clean Light Editorial Hero ──────────────────────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-7 space-y-6 text-left">
-            <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
-              OUR STORY • FOUNDED IN KASGANJ
-            </span>
-            <motion.h1
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="text-4xl sm:text-6xl font-bold tracking-[-0.04em] leading-[1.06] text-[#0C0C0C]"
-            >
-              Born in Kasganj.{" "}
-              <span className="text-[#05AC5F]">Built for Everyday India.</span>
-            </motion.h1>
-
-            <p className="text-base sm:text-lg text-[#333333] leading-relaxed max-w-2xl">
-              The real journey of how a young student from{" "}
-              <strong className="text-[#0C0C0C]">Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong>{" "}
-              observed the daily chaos of household laundry and urgent ironing — and built India&apos;s organized doorstep garment-care marketplace.
-            </p>
-
-            {/* Clean Light Stat Chips */}
-            <div className="grid grid-cols-3 gap-3 sm:gap-4 pt-2 max-w-xl">
-              {[
-                { val: "15 Mins", label: "Express Pickup" },
-                { val: "24 Hrs", label: "Standard Return" },
-                { val: "Est. 2024", label: "Kasganj Roots" },
-              ].map((s) => (
-                <div
-                  key={s.label}
-                  className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] px-4 py-3.5 text-left"
-                >
-                  <div className="text-lg sm:text-2xl font-bold text-[#0C0C0C]">{s.val}</div>
-                  <div className="text-[11px] font-medium text-[#666666] mt-0.5">{s.label}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <motion.div
+      {/* ─── 1. Clean Light Editorial Hero (No Characters) ──────────────────── */}
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-14 text-center">
+        <div className="space-y-6">
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+            OUR STORY • FOUNDED IN KASGANJ
+          </span>
+          <motion.h1
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.1 }}
-            className="lg:col-span-5 flex justify-center lg:justify-end"
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="text-4xl sm:text-6xl font-bold tracking-[-0.04em] leading-[1.06] text-[#0C0C0C]"
           >
-            <img
-              src="/images/hero-pro-namaste.jpg"
-              alt="QuickPress branded representative greeting"
-              className="w-full max-w-[360px] sm:max-w-[400px] h-auto object-contain mix-blend-multiply select-none"
-            />
-          </motion.div>
+            Born in Kasganj.{" "}
+            <span className="text-[#05AC5F]">Built for Everyday India.</span>
+          </motion.h1>
+
+          <p className="text-base sm:text-lg text-[#333333] leading-relaxed max-w-2xl mx-auto">
+            The real journey of how a young student from{" "}
+            <strong className="text-[#0C0C0C]">Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong>{" "}
+            observed the daily chaos of household laundry and urgent ironing — and built India&apos;s organized doorstep garment-care marketplace.
+          </p>
+
+          <div className="grid grid-cols-3 gap-3 sm:gap-5 pt-3 max-w-xl mx-auto">
+            {[
+              { val: "15 Mins", label: "Express Pickup" },
+              { val: "24 Hrs", label: "Standard Return" },
+              { val: "Est. 2024", label: "Kasganj Roots" },
+            ].map((s) => (
+              <div
+                key={s.label}
+                className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] px-4 py-4 text-center"
+              >
+                <div className="text-lg sm:text-2xl font-bold text-[#0C0C0C]">{s.val}</div>
+                <div className="text-[11px] font-medium text-[#666666] mt-0.5">{s.label}</div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* ─── 2. Founder Spotlight Card (Light Surface + Crisp Border) ─────── */}
+      {/* ─── 2. Founder Spotlight Card (Editorial Light Surface, No Character) ─ */}
       <section className="py-14 bg-[#F9FAFC] border-y border-[#DDE5ED]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="rounded-3xl bg-white border border-[#DDE5ED] p-7 sm:p-12 shadow-xs">
-            <div className="grid lg:grid-cols-12 gap-10 items-center">
-              <div className="lg:col-span-7 space-y-5 text-left">
-                <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
-                  <span className="px-3 py-1 rounded-full bg-[#E8F5EE] text-[#048A4C] uppercase tracking-wider">
-                    Founder &amp; Chief Executive Officer
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-[#666666] font-medium">
-                    <MapPin className="w-3.5 h-3.5 text-[#05AC5F]" />
-                    Kasganj, Uttar Pradesh
-                  </span>
-                </div>
-
-                <div>
-                  <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
-                    Himanshu Pal
-                  </h2>
-                  <p className="text-xs sm:text-sm font-medium text-[#666666] mt-1">
-                    Also known across the community as Himanshu Baghel
-                  </p>
-                </div>
-
-                <blockquote className="text-sm sm:text-base text-[#1C1C1C] border-l-4 border-[#05AC5F] bg-[#F4FBF7] p-4 rounded-r-2xl leading-relaxed">
-                  &ldquo;We didn&apos;t design QuickPress from a distant metro boardroom. We built it in Kasganj by listening to families tired of spending weekends washing clothes, students rushing before morning classes, and local launderers wanting reliable digital orders.&rdquo;
-                </blockquote>
-
-                <div className="space-y-3 text-sm text-[#333333] leading-relaxed">
-                  <p>
-                    Educated at <strong>Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong>, Himanshu combined grassroots understanding with full-stack engineering to build QuickPress&apos;s Customer, Partner, and Captain platforms.
-                  </p>
-                </div>
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="rounded-3xl bg-white border border-[#DDE5ED] p-7 sm:p-12 shadow-xs space-y-6 text-left">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
+                <span className="px-3 py-1 rounded-full bg-[#E8F5EE] text-[#048A4C] uppercase tracking-wider">
+                  Founder &amp; Chief Executive Officer
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[#666666] font-medium">
+                  <MapPin className="w-3.5 h-3.5 text-[#05AC5F]" />
+                  Kasganj, Uttar Pradesh
+                </span>
               </div>
+              <img src={logoLight} alt="QuickPress" className="h-7 w-auto object-contain" />
+            </div>
 
-              {/* Free-Standing Portrait & Executive Details */}
-              <div className="lg:col-span-5">
-                <div className="p-2 flex flex-col items-center text-center">
-                  <img
-                    src="/images/stage-04-delivery.jpg"
-                    alt="QuickPress Branded Service Ethos"
-                    className="w-64 h-64 object-contain mix-blend-multiply mb-4 select-none pointer-events-none"
-                  />
-                  <div className="w-full pt-4 border-t border-[#DDE5ED] flex items-center justify-between text-left">
-                    <div>
-                      <h4 className="text-base font-bold text-[#0C0C0C]">Himanshu Pal</h4>
-                      <p className="text-xs text-[#666666]">Founder &amp; CEO • QuickPress</p>
-                    </div>
-                    <img src={logoLight} alt="QuickPress" className="h-7 w-auto object-contain" />
-                  </div>
-                </div>
-              </div>
+            <div>
+              <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
+                Himanshu Pal
+              </h2>
+              <p className="text-xs sm:text-sm font-medium text-[#666666] mt-1">
+                Also known across the community as Himanshu Baghel
+              </p>
+            </div>
+
+            <blockquote className="text-sm sm:text-base text-[#1C1C1C] border-l-4 border-[#05AC5F] bg-[#F4FBF7] p-4 rounded-r-2xl leading-relaxed">
+              &ldquo;We didn&apos;t design QuickPress from a distant metro boardroom. We built it in Kasganj by listening to families tired of spending weekends washing clothes, students rushing before morning classes, and local launderers wanting reliable digital orders.&rdquo;
+            </blockquote>
+
+            <div className="text-sm text-[#333333] leading-relaxed">
+              <p>
+                Educated at <strong>Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong>, Himanshu combined grassroots understanding with full-stack engineering to build QuickPress&apos;s Customer, Partner, and Captain platforms.
+              </p>
             </div>
           </div>
         </div>
@@ -444,14 +406,6 @@ export function AboutPage({
                       isActive ? "border-[#05AC5F] ring-2 ring-[#05AC5F]/15 bg-white" : "border-[#DDE5ED] hover:border-[#05AC5F]"
                     }`}
                   >
-                    <div className="lg:hidden mb-5 flex justify-center">
-                      <img
-                        src={node.character}
-                        alt={node.characterAlt}
-                        className="w-44 h-44 object-contain mix-blend-multiply select-none"
-                      />
-                    </div>
-
                     <div className="flex items-center justify-between mb-4">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
                         {node.year} • {node.badge}
@@ -468,7 +422,7 @@ export function AboutPage({
                       {node.highlights.map((h, hIdx) => (
                         <div
                           key={h}
-                          className="rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] px-2.5 py-2 text-center"
+                          className="rounded-xl bg-white border border-[#DDE5ED] px-2.5 py-2 text-center"
                         >
                           <span className="text-[10px] font-extrabold text-[#048A4C] block">0{hIdx + 1}</span>
                           <span className="text-[11px] font-semibold text-[#0C0C0C] leading-tight block mt-0.5">
@@ -480,21 +434,16 @@ export function AboutPage({
                   </div>
                 );
 
-                const charFrame = (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.94 }}
-                    whileInView={{ opacity: 1, scale: 1 }}
-                    viewport={{ once: true, amount: 0.3 }}
-                    transition={{ duration: 0.5, delay: 0.08 }}
-                    onMouseEnter={() => setActiveJourneyIdx(index)}
-                    className="hidden lg:flex items-center justify-center group"
-                  >
-                    <img
-                      src={node.character}
-                      alt={node.characterAlt}
-                      className="w-64 h-64 object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500 select-none pointer-events-none"
-                    />
-                  </motion.div>
+                const milestoneMarker = (
+                  <div className="hidden lg:flex flex-col justify-center px-6 text-left">
+                    <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#048A4C]">
+                      CHAPTER {node.step}
+                    </span>
+                    <div className="text-3xl font-bold tracking-tight text-[#0C0C0C] mt-1">
+                      {node.year}
+                    </div>
+                    <p className="text-sm text-[#666666] mt-1">{node.shortLabel}</p>
+                  </div>
                 );
 
                 return (
@@ -517,7 +466,7 @@ export function AboutPage({
                     </div>
 
                     <div className="lg:col-span-5 lg:order-1 w-full">
-                      {isLeft ? storyCard : charFrame}
+                      {isLeft ? storyCard : milestoneMarker}
                     </div>
 
                     <div className="hidden lg:flex lg:col-span-2 lg:order-2 justify-center items-center">
@@ -536,7 +485,7 @@ export function AboutPage({
                     </div>
 
                     <div className="lg:col-span-5 lg:order-3 w-full">
-                      {isLeft ? charFrame : storyCard}
+                      {isLeft ? milestoneMarker : storyCard}
                     </div>
                   </motion.div>
                 );
@@ -587,19 +536,19 @@ export function AboutPage({
         </div>
       </section>
 
-      {/* ─── 6. Leadership & Corporate Governance Cards ──────────────────────── */}
+      {/* ─── 6. Leadership (Founder Only, Clean Centered Card) ─────────────── */}
       <section className="py-16 bg-[#F9FAFC] border-y border-[#DDE5ED]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-12">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-10">
             <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
-              GOVERNANCE
+              LEADERSHIP
             </span>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
-              Leadership &amp; Legal Stewardship
+              Founder &amp; Vision
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-7 max-w-5xl mx-auto text-left">
+          <div className="max-w-2xl mx-auto text-left">
             {/* Founder Card */}
             <div className="rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-8 space-y-5 transition-colors">
               <div className="flex items-center justify-between">
@@ -659,44 +608,6 @@ export function AboutPage({
                 </span>
                 <ExternalLink className="w-3.5 h-3.5 text-[#666666]" />
               </a>
-            </div>
-
-            {/* Directors Card */}
-            <div className="rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-8 flex flex-col justify-between space-y-5 transition-colors">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
-                    Board of Directors
-                  </span>
-                  <span className="text-xs font-semibold text-[#666666] flex items-center gap-1">
-                    <Building2 className="w-3.5 h-3.5 text-[#05AC5F]" /> MCA Corporate Entity
-                  </span>
-                </div>
-
-                <div>
-                  <h3 className="text-2xl font-bold text-[#0C0C0C]">Dhani Ram &amp; Saroj Kumari</h3>
-                  <p className="text-xs text-[#666666] font-medium">
-                    Legal Directors • QUICKPRESS TECHNOLOGIES PRIVATE LIMITED
-                  </p>
-                </div>
-
-                <p className="text-sm text-[#333333] leading-relaxed">
-                  Oversee statutory corporate governance, GST &amp; financial compliance, partner onboarding integrity, and legal stewardship.
-                </p>
-
-                <div className="flex flex-wrap gap-2 pt-1 text-xs font-semibold text-[#0C0C0C]">
-                  <span className="px-3 py-1.5 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] inline-flex items-center gap-1.5">
-                    <Scale className="w-3.5 h-3.5 text-[#048A4C]" /> Option A Compliance
-                  </span>
-                  <span className="px-3 py-1.5 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED]">
-                    CIN: U96010UW2026PTC259787
-                  </span>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-[#DDE5ED] text-xs text-[#666666]">
-                Registered Office: C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123
-              </div>
             </div>
           </div>
         </div>
