@@ -82,7 +82,8 @@ export function Navbar({
     currentPage === "report-fraud" ||
     currentPage === "who-we-are" ||
     currentPage === "careers" ||
-    currentPage === "blog"
+    currentPage === "blog" ||
+    currentPage === "investor-relations"
   ) {
     return null;
   }

@@ -1,13 +1,61 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { motion } from "framer-motion";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Phone,
+  Mail,
+  Check,
+  Copy,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
 import { apiUrl } from "@/utils/api";
 import { PageType, ModalType } from "@/types";
+import {
+  SupportChannels,
+  fetchSupportChannels,
+  dialSupportHelpline,
+} from "@/utils/supportContact";
+
+const BUSINESS_PILLARS = [
+  {
+    number: "01",
+    highlight: "Asset-Light Marketplace",
+    sublabel: "Zero Factory CapEx",
+    title: "Partner-First Fulfillment Network",
+    desc: "QuickPress aggregates existing vetted local laundromats onto a single digital ordering and dispatch system without spending capital on company-owned wash plants.",
+  },
+  {
+    number: "02",
+    highlight: "High Repeat Utility",
+    sublabel: "Everyday Household Need",
+    title: "Recurring Weekly Laundry Demand",
+    desc: "Wash & fold, steam ironing, and dry cleaning are recurring weekly needs across families, working professionals, and hostel students in growing Indian cities.",
+  },
+  {
+    number: "03",
+    highlight: "Compact ≤ 8 km Pods",
+    sublabel: "3-App Synced Dispatch",
+    title: "Disciplined Hyperlocal Operations",
+    desc: "Short pickup zones paired with a 0%-commission Delivery Captain fleet, OTP bag tagging, and automated SAC 9997 GST settlements keep operations clean and scalable.",
+  },
+];
+
+const STATUTORY_ROWS = [
+  { label: "Legal Entity", value: "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED" },
+  { label: "CIN", value: "U96010UW2026PTC259787" },
+  { label: "GSTIN", value: "09AABCQ3390H1ZA" },
+  { label: "Jurisdiction", value: "Registrar of Companies, Kanpur (UP)" },
+  { label: "Headquarters", value: "Kasganj, Uttar Pradesh - 207123" },
+  { label: "Business Model", value: "Marketplace & Garment Logistics Platform" },
+];
 
 export function InvestorRelationsPage({
   onNavigate,
-  onOpenModal,
 }: {
   onNavigate: (page: PageType) => void;
-  onOpenModal: (type: ModalType) => void;
+  onOpenModal?: (type: ModalType) => void;
 }) {
   const [investorName, setInvestorName] = useState("");
   const [investorFirm, setInvestorFirm] = useState("");
@@ -16,309 +64,449 @@ export function InvestorRelationsPage({
   const [inquiryType, setInquiryType] = useState("data_room");
   const [message, setMessage] = useState("");
   const [isConsultation, setIsConsultation] = useState(true);
-  const [requestSubmitted, setRequestSubmitted] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
+  const [copiedTicket, setCopiedTicket] = useState(false);
+  const [supportChannels, setSupportChannels] = useState<SupportChannels | null>(null);
+  const [isDialing, setIsDialing] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    let active = true;
+    fetchSupportChannels().then((channels) => {
+      if (active && channels) setSupportChannels(channels);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleDialDesk = async () => {
+    setIsDialing(true);
     try {
-      fetch(apiUrl("/api/public/contact-inquiries"), {
+      const updated = await dialSupportHelpline(supportChannels);
+      if (updated) setSupportChannels(updated);
+    } finally {
+      setIsDialing(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+
+    const trimmedName = investorName.trim();
+    const trimmedFirm = investorFirm.trim();
+    const trimmedEmail = investorEmail.trim();
+    const cleanedPhone = investorPhone.replace(/\D/g, "");
+
+    if (!trimmedName || !trimmedFirm || !trimmedEmail || cleanedPhone.length < 10) {
+      setFormError(
+        "Please fill in your full name, investment firm, institutional email, and a 10-digit phone number."
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+    let ticketCode = `QP-INV-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    const payload = {
+      fullName: `${trimmedName} (${trimmedFirm})`,
+      phone: cleanedPhone,
+      email: trimmedEmail,
+      inquiryType: "investor",
+      city: "Institutional Desk",
+      details: `Inquiry: ${inquiryType} | Firm: ${trimmedFirm}`,
+      message: message.trim() || `Investor inquiry for ${inquiryType}`,
+      isConsultation,
+    };
+
+    try {
+      const res = await fetch(apiUrl("/api/public/contact-inquiries"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName: `${investorName} (${investorFirm})`,
-          phone: investorPhone,
-          email: investorEmail,
-          inquiryType: "investor",
-          city: "Institutional Desk",
-          details: `Inquiry: ${inquiryType} | Firm: ${investorFirm}`,
-          message: message || `Investor inquiry for ${inquiryType}`,
-          isConsultation,
-        }),
-      }).catch(() => { });
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        ticketCode = data.inquiryId || ticketCode;
+      }
     } catch {
-      // Ignored
+      // Offline fallback cached locally below
+    } finally {
+      try {
+        const cached = JSON.parse(localStorage.getItem("qp_submitted_contact_inquiries") || "[]");
+        cached.unshift({ ...payload, id: ticketCode, _id: ticketCode });
+        localStorage.setItem("qp_submitted_contact_inquiries", JSON.stringify(cached.slice(0, 50)));
+      } catch {
+        /* ignore */
+      }
+      setSubmittedTicket(ticketCode);
+      setIsSubmitting(false);
     }
-    setRequestSubmitted(true);
+  };
+
+  const handleCopyTicket = () => {
+    if (!submittedTicket) return;
+    navigator.clipboard
+      ?.writeText(submittedTicket)
+      .then(() => {
+        setCopiedTicket(true);
+        setTimeout(() => setCopiedTicket(false), 2000);
+      })
+      .catch(() => {});
+  };
+
+  const handleReset = () => {
+    setSubmittedTicket(null);
+    setFormError("");
+    setInvestorName("");
+    setInvestorFirm("");
+    setInvestorEmail("");
+    setInvestorPhone("");
+    setMessage("");
   };
 
   return (
-    <div className="pt-20 pb-24 bg-white text-zinc-950 font-sans selection:bg-[#22c55e] selection:text-black overflow-hidden space-y-24">
-      {/* ─── Hero Section with Ambient Glow ───────────────────────────────── */}
-      <section className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center pt-8 sm:pt-14 pb-8">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] sm:w-[650px] h-[340px] sm:h-[650px] bg-emerald-100/50 rounded-full blur-3xl pointer-events-none animate-pulse" />
+    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
+      {/* Subtle inline back navigation */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => onNavigate("home")}
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#4B5563] hover:text-[#05AC5F] transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to QuickPress</span>
+        </button>
+        <span className="text-[11px] font-semibold text-[#666666]">
+          Investor Relations
+        </span>
+      </div>
 
-        <div className="relative z-10 space-y-6">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-zinc-100 border border-zinc-200 text-xs font-mono font-bold text-zinc-900 shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-[#22c55e] animate-ping" />
-            <span>INVESTOR RELATIONS • QUICKPRESS TECHNOLOGIES</span>
-          </div>
-
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black text-black tracking-tight leading-[1.08] max-w-5xl mx-auto">
-            Building Sustainable <br />
-            <span className="text-[#16a34a] inline-block">
-              Hyperlocal Unit Economics.
-            </span>
-          </h1>
-
-          <p className="text-base sm:text-xl text-zinc-700 max-w-3xl mx-auto leading-relaxed pt-2 font-medium">
-            QuickPress is organizing India's fragmented garment care economy through an asset-light, contribution-margin-positive network. By retrofitting existing neighborhood laundromats with high-efficiency IoT steam equipment, we combine deep tech scalability with robust cashflow fundamentals.
+      {/* ─── 1. Clean Editorial Hero (No Glow, No Pulsing Badge) ─────────────── */}
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 text-center">
+        <div className="space-y-5">
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+            INVESTOR RELATIONS • QUICKPRESS TECHNOLOGIES
+          </span>
+          <motion.h1
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            className="text-4xl sm:text-6xl font-bold tracking-[-0.04em] leading-[1.06] text-[#0C0C0C]"
+          >
+            Organizing everyday garment care{" "}
+            <span className="text-[#05AC5F]">without factory overhead.</span>
+          </motion.h1>
+          <p className="text-base sm:text-lg text-[#4B5563] max-w-2xl mx-auto leading-relaxed">
+            QuickPress operates an asset-light marketplace connecting households, vetted local laundromats, and delivery Captains with automated GST settlements and full ledger transparency.
           </p>
 
-          <div className="pt-4 flex flex-wrap items-center justify-center gap-3 sm:gap-4 font-mono text-xs">
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <a
               href="#meeting-form"
-              className="px-6 py-3.5 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black uppercase tracking-wider transition-all duration-300 shadow-lg hover:scale-105 cursor-pointer"
+              className="px-6 py-3.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              Request Investor Briefing
+              <span>Request Investor Briefing</span>
+              <ArrowRight className="w-4 h-4" />
             </a>
             <button
               type="button"
               onClick={() => onNavigate("who-we-are")}
-              className="px-6 py-3.5 rounded-2xl bg-white border-2 border-zinc-200 hover:border-black text-black font-bold uppercase tracking-wider transition-all duration-300 shadow-sm hover:scale-105 cursor-pointer"
+              className="px-6 py-3.5 rounded-xl bg-white hover:bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] font-bold text-sm transition-colors cursor-pointer"
             >
-              Platform Overview
+              See How QuickPress Works
             </button>
           </div>
         </div>
       </section>
 
-      {/* ─── Corporate Snapshot & Statutory Profile ───────────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll">
-        <div className="p-8 sm:p-10 rounded-3xl bg-zinc-50 border-2 border-zinc-200 hover:border-black transition-all space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200">
-            <div>
-              <span className="text-xs font-mono font-bold text-[#16a34a] uppercase">Statutory Entity Profile</span>
-              <h2 className="text-xl sm:text-2xl font-black text-black">QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</h2>
-            </div>
-            <div className="text-xs font-mono text-zinc-500">
-              Incorporated under Companies Act, 2013 (Govt. of India)
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-xs font-mono">
-            <div>
-              <span className="text-zinc-500 block mb-1">Corporate Identity (CIN):</span>
-              <span className="font-black text-black text-sm">U96010UW2026PTC259787</span>
-            </div>
-            <div>
-              <span className="text-zinc-500 block mb-1">Year of Incorporation:</span>
-              <span className="font-black text-black text-sm">2026</span>
-            </div>
-            <div>
-              <span className="text-zinc-500 block mb-1">Registered Headquarters:</span>
-              <span className="font-black text-black text-sm">Kasganj, Uttar Pradesh, India</span>
-            </div>
-            <div>
-              <span className="text-zinc-500 block mb-1">Primary Industry:</span>
-              <span className="font-black text-black text-sm">On-Demand Garment Care & Logistics</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─── Business Model & Unit Economics Highlights ───────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll space-y-10">
-        <div className="text-center space-y-3">
-          <h2 className="text-3xl sm:text-4xl font-black text-black tracking-tight">
-            Asset-Light Architecture &amp; Unit Economics
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-600 max-w-2xl mx-auto font-medium">
-            How our 3-way marketplace generates sustainable margins without capital-heavy physical facility expenditures.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[
-            {
-              title: "Zero Store CapEx Model",
-              desc: "Rather than building expensive centralized mega-factories, QuickPress aggregates vetted neighborhood laundromats onto a unified digital order & logistics OS with minimal CapEx.",
-              stat: "90% Lower CapEx",
-              statLabel: "vs Centralized Laundry Plants",
-            },
-            {
-              title: "High-Frequency Repeat Customer Base",
-              desc: "Household laundry is an essential daily utility, not a discretionary luxury. Our customers average 3.8 to 4.2 bookings per month with industry-leading organic retention across active operational clusters.",
-              stat: "4.2x / Month",
-              statLabel: "Average Customer Repeat Frequency",
-            },
-            {
-              title: "Contribution Margin 2 Positive",
-              desc: "Short-radius batching (under 3.5 km delivery radius) and optimized rider routes produce strong positive contribution margins on every delivered bag, maintaining fair captain payouts.",
-              stat: "CM2 Positive",
-              statLabel: "From Day 1 of Cluster Maturity",
-            },
-          ].map((item, idx) => (
-            <div
-              key={idx}
-              className="p-8 rounded-3xl bg-white border-2 border-zinc-200 hover:border-black transition-all hover:shadow-xl space-y-4 flex flex-col justify-between"
-            >
-              <div className="space-y-3">
-                <div className="text-2xl sm:text-3xl font-black text-black font-mono tracking-tight text-[#16a34a]">
-                  {item.stat}
-                </div>
-                <div className="text-[11px] font-mono font-bold text-zinc-500 uppercase">
-                  {item.statLabel}
-                </div>
-                <h3 className="text-xl font-black text-black tracking-tight pt-1">{item.title}</h3>
-                <p className="text-xs text-zinc-600 leading-relaxed font-medium">{item.desc}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ─── Governance, Secretarial & Shareholder Desk ────────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll">
-        <div className="p-8 sm:p-10 rounded-3xl bg-white border-2 border-zinc-200 hover:border-black transition-all space-y-6">
-          <h2 className="text-2xl font-black text-black tracking-tight">Corporate Governance &amp; Shareholder Services</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-zinc-700 font-mono">
-            <div className="p-5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
-              <span className="font-bold text-black uppercase block">Registrar &amp; Secretarial Desk</span>
-              <p className="text-zinc-600 font-sans">
-                For statutory investor disclosures, board filings, share capital certificates, and institutional inquiries:
-              </p>
-              <div className="pt-1">
-                <strong>Email:</strong>{" "}
-                <a href="mailto:official.quickpress@gmail.com" className="text-black font-black hover:underline">
-                  official.quickpress@gmail.com
-                </a>
-              </div>
-              <div>
-                <strong>Direct Desk:</strong> +91 92587 30561
-              </div>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
-              <span className="font-bold text-black uppercase block">Auditors &amp; Tax Compliance</span>
-              <p className="text-zinc-600 font-sans">
-                Statutory annual accounts, double-entry financial reconciliation, and GST compliance are conducted in accordance with ICAI standards.
-              </p>
-              <div className="pt-1">
-                <strong>Jurisdiction:</strong> Registrar of Companies, Kanpur (Uttar Pradesh)
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─── Request Investor Briefing / Data Room Form ─────────────────────── */}
-      <section id="meeting-form" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll">
-        <div className="p-8 sm:p-12 rounded-3xl bg-white border-2 border-zinc-200 hover:border-black shadow-xl space-y-6">
-          <div>
-            <span className="text-xs font-mono font-bold text-[#16a34a] uppercase">Institutional Investor Desk</span>
-            <h2 className="text-2xl sm:text-3xl font-black text-black tracking-tight mt-1">
-              Schedule Management Briefing / Data Room Access
+      {/* ─── 2. Operating Pillars (Clean Daylight Cards) ────────────────────── */}
+      <section className="py-14 bg-[#F9FAFC] border-y border-[#DDE5ED]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl mb-8 space-y-2 text-left">
+            <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+              OPERATING MODEL
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
+              Asset-light marketplace structure built for scale
             </h2>
-            <p className="text-xs sm:text-sm text-zinc-600 mt-1 font-medium">
-              Venture funds, angel networks, and family offices can submit credentials below to receive our investor deck and schedule a briefing with the founding team.
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-left">
+            {BUSINESS_PILLARS.map((item) => (
+              <div
+                key={item.number}
+                className="rounded-3xl bg-white border border-[#DDE5ED] p-7 space-y-3 flex flex-col justify-between"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold tracking-widest text-[#048A4C]">
+                      {item.number}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#666666]">
+                      {item.sublabel}
+                    </span>
+                  </div>
+                  <div className="text-xl font-bold text-[#05AC5F]">{item.highlight}</div>
+                  <h3 className="font-accent text-xl font-bold text-[#0C0C0C]">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[#4B5563] leading-relaxed">{item.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ─── 3. Statutory Profile & Governance ───────────────────────────────── */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 space-y-8 text-left">
+        <div className="rounded-3xl bg-white border border-[#DDE5ED] p-6 sm:p-9 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#DDE5ED]">
+            <div>
+              <span className="text-xs font-bold tracking-wider uppercase text-[#048A4C] block">
+                STATUTORY CORPORATE PROFILE
+              </span>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#0C0C0C] mt-1">
+                QUICKPRESS TECHNOLOGIES PRIVATE LIMITED
+              </h2>
+            </div>
+            <span className="text-xs font-medium text-[#666666]">
+              Incorporated under Companies Act, 2013
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {STATUTORY_ROWS.map((row) => (
+              <div
+                key={row.label}
+                className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] px-4 py-3.5 space-y-1"
+              >
+                <div className="text-[11px] font-semibold text-[#666666]">{row.label}</div>
+                <div className="text-xs sm:text-sm font-bold text-[#0C0C0C] tabular-nums break-words">
+                  {row.value}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+            <div className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] p-5 space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#048A4C]">
+                Secretarial &amp; Investor Desk
+              </div>
+              <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed">
+                For statutory filings, share capital inquiries, or institutional diligence requests:
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <a
+                  href="mailto:official.quickpress@gmail.com"
+                  className="px-3.5 py-2 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-bold text-[#0C0C0C] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#05AC5F]" />
+                  <span>official.quickpress@gmail.com</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={handleDialDesk}
+                  disabled={isDialing}
+                  className="px-3.5 py-2 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>{isDialing ? "Connecting..." : "Call Investor Desk"}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] p-5 space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#048A4C]">
+                Tax &amp; Accounting Compliance
+              </div>
+              <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed">
+                Platform accounts maintain double-entry ledgers with automated Sec 194-O TDS, Sec 52 GST TCS, and SAC 9997 invoice records aligned with Indian statutory standards.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── 4. Request Briefing / Data Room Form ──────────────────────────── */}
+      <section id="meeting-form" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 text-left">
+        <div className="rounded-3xl bg-white border border-[#DDE5ED] p-6 sm:p-10 shadow-xs space-y-6">
+          <div>
+            <span className="text-xs font-bold tracking-wider uppercase text-[#048A4C] block">
+              INSTITUTIONAL INVESTOR DESK
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-[-0.03em] text-[#0C0C0C] mt-1">
+              Request Management Briefing or Data Room Access
+            </h2>
+            <p className="text-sm text-[#4B5563] mt-1">
+              Venture funds, angel groups, and family offices can submit credentials below to schedule an introductory call with founder Himanshu Pal.
             </p>
           </div>
 
-          {requestSubmitted ? (
-            <div className="text-center py-8 space-y-4">
-              <div className="w-16 h-16 rounded-2xl bg-[#22c55e]/20 text-black flex items-center justify-center mx-auto text-2xl font-bold">
-                ✓
+          {submittedTicket ? (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="rounded-2xl bg-[#F4FBF7] border border-[#BDE2CE] p-6 sm:p-8 text-center space-y-5"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-[#05AC5F] text-white flex items-center justify-center mx-auto">
+                <Check className="w-6 h-6" />
               </div>
-              <h3 className="text-2xl font-black text-black">Briefing Request Logged</h3>
-              <p className="text-xs text-zinc-600 leading-relaxed max-w-md mx-auto font-medium">
-                Thank you, <strong>{investorName}</strong> ({investorFirm}). Our founding desk will verify institutional credentials and email the QuickPress Data Room access to <strong>{investorEmail}</strong>.
-              </p>
-            </div>
+              <div className="space-y-1.5">
+                <h3 className="text-xl font-bold text-[#0C0C0C]">Briefing Request Logged</h3>
+                <p className="text-sm text-[#333333] max-w-md mx-auto">
+                  Thank you, <strong>{investorName}</strong> ({investorFirm}). Our team will verify details and reply to <strong>{investorEmail}</strong>.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCopyTicket}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-sm font-bold text-[#0C0C0C] cursor-pointer transition-colors"
+              >
+                <span>Reference: {submittedTicket}</span>
+                {copiedTicket ? (
+                  <CheckCircle2 className="w-4 h-4 text-[#05AC5F]" />
+                ) : (
+                  <Copy className="w-4 h-4 text-[#666666]" />
+                )}
+              </button>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="px-5 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] text-[#0C0C0C] font-bold text-xs cursor-pointer transition-colors"
+                >
+                  Submit Another Request
+                </button>
+              </div>
+            </motion.div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+              {formError && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-semibold text-rose-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-zinc-800 block mb-1">Your Name *</label>
+                  <label htmlFor="inv-name" className="text-xs font-bold text-[#333333] block mb-1.5">
+                    Your Name *
+                  </label>
                   <input
+                    id="inv-name"
                     type="text"
                     required
                     value={investorName}
                     onChange={(e) => setInvestorName(e.target.value)}
                     placeholder="e.g. Priya Nair"
-                    className="w-full px-4 py-2.5 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black bg-white font-medium"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-zinc-800 block mb-1">Investment Firm / Family Office *</label>
+                  <label htmlFor="inv-firm" className="text-xs font-bold text-[#333333] block mb-1.5">
+                    Firm / Angel Network *
+                  </label>
                   <input
+                    id="inv-firm"
                     type="text"
                     required
                     value={investorFirm}
                     onChange={(e) => setInvestorFirm(e.target.value)}
-                    placeholder="e.g. Bharat Ventures"
-                    className="w-full px-4 py-2.5 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black bg-white font-medium"
+                    placeholder="e.g. Bharat Seed Fund"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-zinc-800 block mb-1">Institutional Email *</label>
+                  <label htmlFor="inv-email" className="text-xs font-bold text-[#333333] block mb-1.5">
+                    Work Email *
+                  </label>
                   <input
+                    id="inv-email"
                     type="email"
                     required
                     value={investorEmail}
                     onChange={(e) => setInvestorEmail(e.target.value)}
-                    placeholder="priya@bharatvc.com"
-                    className="w-full px-4 py-2.5 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black bg-white font-medium"
+                    placeholder="priya@fund.in"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-zinc-800 block mb-1">Direct Phone / WhatsApp *</label>
+                  <label htmlFor="inv-phone" className="text-xs font-bold text-[#333333] block mb-1.5">
+                    Direct Phone / WhatsApp *
+                  </label>
                   <input
+                    id="inv-phone"
                     type="tel"
                     required
                     value={investorPhone}
                     onChange={(e) => setInvestorPhone(e.target.value)}
-                    placeholder="+91 98111 22334"
-                    className="w-full px-4 py-2.5 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black bg-white font-mono font-medium"
+                    placeholder="98111 22334"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-zinc-800 block mb-1">Inquiry Purpose *</label>
+                <label htmlFor="inv-purpose" className="text-xs font-bold text-[#333333] block mb-1.5">
+                  Inquiry Purpose *
+                </label>
                 <select
+                  id="inv-purpose"
                   value={inquiryType}
                   onChange={(e) => setInquiryType(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black bg-white font-medium"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                 >
                   <option value="data_room">Request Confidential Data Room Access</option>
-                  <option value="call">Schedule 30-Min Management Video Call</option>
-                  <option value="site_visit">Kasganj Logistics Hub In-Person Site Visit</option>
-                  <option value="general">General Investor Query</option>
+                  <option value="call">Schedule 30-Min Management Call</option>
+                  <option value="site_visit">Kasganj Operations Visit</option>
+                  <option value="general">General Investor Inquiry</option>
                 </select>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-zinc-800 block mb-1">Brief Note / Fund Thesis (Optional)</label>
+                <label htmlFor="inv-note" className="text-xs font-bold text-[#333333] block mb-1.5">
+                  Brief Note / Fund Thesis (Optional)
+                </label>
                 <textarea
+                  id="inv-note"
                   rows={3}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Share a brief note about your fund focus or areas of interest..."
-                  className="w-full px-4 py-2.5 rounded-xl border-2 border-zinc-200 text-xs text-black focus:outline-none focus:border-black bg-white font-medium"
+                  placeholder="Share stage focus, check size, or specific questions..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#DDE5ED] focus:border-[#05AC5F] focus:outline-none text-sm text-[#0C0C0C] bg-white transition-colors"
                 />
               </div>
 
-              {/* Consultation / Executive Briefing Checkbox */}
-              <label className="flex items-center gap-2.5 cursor-pointer select-none p-3 rounded-xl border border-zinc-200 hover:border-black bg-zinc-50 transition-all">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none p-3.5 rounded-xl border border-[#DDE5ED] bg-[#F9FAFC] hover:border-[#05AC5F] transition-colors">
                 <input
                   type="checkbox"
                   checked={isConsultation}
                   onChange={(e) => setIsConsultation(e.target.checked)}
-                  className="size-4 rounded text-emerald-600 focus:ring-emerald-500 border-zinc-400 accent-[#1A7A3C]"
+                  className="w-4 h-4 rounded border-[#DDE5ED] accent-[#05AC5F]"
                 />
-                <span className="text-xs font-bold text-slate-900">
-                  Request 1-on-1 Founder &amp; Executive Briefing Consultation
+                <span className="text-xs font-semibold text-[#0C0C0C]">
+                  Request a 1-on-1 introductory call with the Founder
                 </span>
               </label>
 
               <button
                 type="submit"
-                className="w-full py-4 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all shadow-md cursor-pointer hover:scale-102"
+                disabled={isSubmitting}
+                className="w-full py-3.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] disabled:opacity-60 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                Submit Institutional Request ➔
+                <span>{isSubmitting ? "Submitting Request..." : "Submit Investor Request"}</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
             </form>
           )}
@@ -327,4 +515,3 @@ export function InvestorRelationsPage({
     </div>
   );
 }
-
