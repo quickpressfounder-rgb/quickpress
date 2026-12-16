@@ -1,5 +1,14 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (AboutPage Pronto Upgrade & Animated Zig-Zag Journey Roadmap)
+- Completely upgraded [AboutPage.tsx](website/src/pages/AboutPage.tsx) to match the light Pronto aesthetic + Zig-Zag animated Journey Roadmap:
+  - Added clean Hero with branded [hero-pro-namaste.jpg](website/public/images/hero-pro-namaste.jpg) cutout and honest Option A metrics (`15 Mins` Express Pickup | `24 Hrs` Standard Return | `Est. 2024`).
+  - Built Founder Spotlight (`Himanshu Pal`, Kasganj roots, quote, [stage-04-delivery.jpg](website/public/images/stage-04-delivery.jpg) branded card) and interactive `Traditional Routine vs QuickPress Experience` switcher (`AnimatePresence`).
+  - Implemented an animated **Zig-Zag Journey Roadmap** (`SVM Roots` → `2024 Launch` → `2025 3-App Engine` → `2026 & Beyond`) featuring interactive year filter pills, winding center SVG road with animated highway stripes (`roadmap-dash-flow`), scroll-driven route progress (`useScroll` + `useSpring` + `useTransform`), and opposite branded QuickPress characters.
+  - Updated Operating Engine pillars, Governance cards (`Himanshu Pal`, `Dhani Ram & Saroj Kumari`, `QUICKPRESS TECHNOLOGIES PRIVATE LIMITED`), and mint closing CTA banner with zero black backgrounds or glow orbs.
+
+---
+
 ## Session: December 16, 2026 (Branded Uniform Characters Across Hero & Animated Zig-Zag Roadmap)
 - Upgraded [hero-pro-namaste.jpg](website/public/images/hero-pro-namaste.jpg) with unmistakable bold white `QuickPress` + iron emblem branding on both his emerald cap and upper-left polo t-shirt.
 - Generated 4 matching `QuickPress`-branded character portraits ([stage-01-pickup.jpg](website/public/images/stage-01-pickup.jpg), [stage-02-otp-seal.jpg](website/public/images/stage-02-otp-seal.jpg), [stage-03-steam-care.jpg](website/public/images/stage-03-steam-care.jpg), [stage-04-delivery.jpg](website/public/images/stage-04-delivery.jpg)), all wearing crisp `QuickPress`-branded caps & shirts on seamless `#FFFFFF` studio cutouts.

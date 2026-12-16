@@ -1,189 +1,107 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
+import { motion, AnimatePresence, useScroll, useSpring, useTransform } from "framer-motion";
+import {
+  GraduationCap,
+  MapPin,
+  Clock,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+  ArrowRight,
+  ExternalLink,
+  CheckCircle2,
+  XCircle,
+  Navigation,
+  Building2,
+  Scale,
+} from "lucide-react";
 import { PageType, ModalType } from "@/types";
+import { IconInstagram, IconLinkedIn, IconTwitter } from "@/components/Icons";
 import logoLight from "@/assets/quickpress-logo.png";
 
-// Clean, sharp vector outline icons (Strictly NO 3D icons, NO cartoon graphics, NO emojis)
-const IconGraduationCap = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-    <path d="M6 12v5c3 3 9 3 12 0v-5" />
-  </svg>
-);
-
-const IconMapPin = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-    <circle cx="12" cy="10" r="3" />
-  </svg>
-);
-
-const IconClock = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <polyline points="12 6 12 12 16 14" />
-  </svg>
-);
-
-const IconShieldCheck = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    <path d="m9 12 2 2 4-4" />
-  </svg>
-);
-
-const IconSparkles = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
-    <path d="M5 3v4M3 5h4M19 17v4M17 19h4" />
-  </svg>
-);
-
-const IconZap = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-  </svg>
-);
-
-const IconCheck = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-);
-
-const IconXCircle = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <line x1="15" y1="9" x2="9" y2="15" />
-    <line x1="9" y1="9" x2="15" y2="15" />
-  </svg>
-);
-
-const IconArrowRight = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="5" y1="12" x2="19" y2="12" />
-    <polyline points="12 5 19 12 12 19" />
-  </svg>
-);
-
-const IconCompass = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-  </svg>
-);
-
-const IconTarget = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <circle cx="12" cy="12" r="6" />
-    <circle cx="12" cy="12" r="2" />
-  </svg>
-);
-
-const IconEye = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-);
-
-const IconHeartHandshake = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-    <path d="M12 5 9.04 7.96a2.17 2.17 0 0 0 0 3.08c.82.82 2.13.85 3 .07l2.07-1.9a2.82 2.82 0 0 1 3.18 0l1.71 1.39" />
-  </svg>
-);
-
-const IconInstagram = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-    <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-  </svg>
-);
-
-const IconLinkedIn = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
-    <rect x="2" y="9" width="4" height="12" />
-    <circle cx="4" cy="4" r="2" />
-  </svg>
-);
-
-const IconTwitter = ({ className = "w-4 h-4" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C3 15.5.5 9.6 3 5c2.2 2.6 5.6 4.1 9 4-.9-4.2 4-6.6 7-3.8 1.1 0 3-1.2 3-1.2z" />
-  </svg>
-);
-
-const IconExternalLink = ({ className = "w-3.5 h-3.5" }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-    <polyline points="15 3 21 3 21 9" />
-    <line x1="10" y1="14" x2="21" y2="3" />
-  </svg>
-);
-
-const MISSION_PILLARS = [
+const OPERATING_PILLARS = [
   {
     number: "01",
-    title: "Household Freedom",
-    desc: "Reclaim 32+ hours every month for Indian families and students by turning the chore of laundry into a 1-tap digital delivery habit.",
-    metric: "32+ hrs reclaimed / mo",
-    icon: IconClock,
+    title: "Seamless App Booking",
+    desc: "Book wash & fold, steam ironing, or dry cleaning in seconds via the QuickPress Customer app with clear upfront pricing.",
+    metric: "Under 60s Order Placement",
+    icon: Sparkles,
   },
   {
     number: "02",
-    title: "Partner Dignity",
-    desc: "Empower independent neighborhood laundromats with live digital order flow, transparent settlements, and guaranteed scheduled payouts.",
-    metric: "Vetted Local Partners",
-    icon: IconHeartHandshake,
+    title: "OTP & Tag Verification",
+    desc: "Every doorstep pickup uses a verified Pickup OTP and separate garment bag tagging at local partner hubs to prevent mix-ups.",
+    metric: "Separate Bag Tagging",
+    icon: ShieldCheck,
   },
   {
     number: "03",
-    title: "Zero-Mixup Tracking",
-    desc: "Set the trust benchmark with separate bag tagging, photo logging, OTP-verified pickup/delivery handovers, and transparent tax invoices.",
-    metric: "100% OTP & Tagging",
-    icon: IconShieldCheck,
+    title: "Live GPS Captain Tracking",
+    desc: "Follow your assigned Captain in real time from pickup dispatch to doorstep drop — zero manual follow-up calls.",
+    metric: "Real-Time GPS Map",
+    icon: Navigation,
   },
   {
     number: "04",
     title: "15-Min Express Pickup",
-    desc: "Dispatch verified delivery captains fast for 15-minute doorstep pickup, paired with realistic 24-hour standard garment turnaround.",
+    desc: "Fast Captain dispatch reaches your door within ~15 minutes, paired with realistic 24-hour standard garment turnaround.",
     metric: "15m Pickup • 24h Return",
-    icon: IconZap,
+    icon: Zap,
   },
 ];
 
-// Operational Timeline: From School to National Scale
-const MILESTONES = [
+const JOURNEY_ROADMAP = [
   {
+    step: "01",
     year: "SVM Roots",
+    side: "left" as const,
     badge: "Formative Roots",
-    title: "Classrooms of Suraj Prasad Daga Saraswati Vidya Mandir",
-    desc: "Himanshu Pal studied at Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj. Imbibing core values of self-reliance (स्वावलंबन) and discipline, he observed first-hand the daily chaos of weekend laundry and urgent pressing in Indian households.",
-    icon: IconGraduationCap,
+    shortLabel: "Kasganj Classroom",
+    title: "Suraj Prasad Daga Saraswati Vidya Mandir",
+    desc: "Studying at Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj, Himanshu Pal learned discipline and self-reliance (स्वावलंबन) — while noticing the daily weekend struggle families faced managing laundry and urgent ironing.",
+    highlights: ["Grassroots Observation", "Swavlamban Values", "Problem Discovery"],
+    character: "/images/hero-pro-namaste.jpg",
+    characterAlt: "QuickPress Founder greeting spirit in branded green cap and polo",
+    icon: GraduationCap,
   },
   {
+    step: "02",
     year: "2024",
+    side: "right" as const,
     badge: "Operations Launch",
+    shortLabel: "Hyper-Local Launch",
     title: "Ground Operations Commenced in Kasganj",
-    desc: "Turning conviction into real-world execution, QuickPress launched hyper-local marketplace operations in Kasganj, UP — proving that organized logistics and fast 15-min express pickup can thrive outside Tier-1 metros.",
-    icon: IconZap,
+    desc: "Turning conviction into execution, QuickPress launched real doorstep pickup operations in Kasganj, proving that fast 15-minute pickups and clean logistics thrive in growing Indian cities too.",
+    highlights: ["Doorstep Fleet Live", "15-Min Pickup Active", "Local Hub Trust"],
+    character: "/images/stage-01-pickup.jpg",
+    characterAlt: "QuickPress Captain in branded emerald cap and polo with pickup bag",
+    icon: Zap,
   },
   {
+    step: "03",
     year: "2025",
-    badge: "Hyper-Local Engine",
-    title: "Proprietary 3-App Platform & Partner Hubs",
-    desc: "Architected and coded the unified digital marketplace connecting Customer, Partner Hub, and Delivery Captain apps with separate bag tagging, crisp steam ironing, and live GPS captain tracking.",
-    icon: IconShieldCheck,
+    side: "left" as const,
+    badge: "3-App Platform Engine",
+    shortLabel: "Technology Stack",
+    title: "Customer, Partner & Captain Ecosystem Built",
+    desc: "Engineered our end-to-end marketplace connecting households, vetted neighborhood laundromat partners, and delivery Captains — with OTP bag tagging, double-entry settlements, and GST compliance.",
+    highlights: ["3 Dedicated Apps", "OTP Bag Verification", "Automated Settlements"],
+    character: "/images/stage-02-otp-seal.jpg",
+    characterAlt: "QuickPress partner specialist in branded uniform attaching barcode bag tag",
+    icon: ShieldCheck,
   },
   {
+    step: "04",
     year: "2026 & Beyond",
-    badge: "National Scale",
-    title: "Born in Kasganj, Scaling Across Bharat",
-    desc: "Operating live across Kasganj, Noida, Greater Noida, and Western UP, on a bold mission to bring organized garment care to over 100+ Tier-2 and Tier-3 Indian cities, empowering 25,000+ local laundry operators and captains into tech entrepreneurs.",
-    icon: IconSparkles,
+    side: "right" as const,
+    badge: "Pan-India Vision",
+    shortLabel: "Scaling Across India",
+    title: "Born in Kasganj, Built for Everyday Bharat",
+    desc: "Expanding neighborhood-first garment care under QUICKPRESS TECHNOLOGIES PRIVATE LIMITED — empowering local laundry shop owners and 0%-commission Captain earners across Indian towns and cities.",
+    highlights: ["Partner Store Uplift", "0% Captain Cut", "Pan-India Expansion"],
+    character: "/images/stage-04-delivery.jpg",
+    characterAlt: "QuickPress Captain in branded emerald cap and shirt delivering neatly folded stack",
+    icon: Sparkles,
   },
 ];
 
@@ -194,164 +112,129 @@ export function AboutPage({
   onNavigate: (page: PageType) => void;
   onOpenModal: (type: ModalType) => void;
 }) {
+  const roadmapRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<"struggle" | "solution">("solution");
-  const [activeMilestone, setActiveMilestone] = useState<number>(0);
+  const [activeJourneyIdx, setActiveJourneyIdx] = useState<number>(0);
+
+  const { scrollYProgress: journeyScroll } = useScroll({
+    target: roadmapRef,
+    offset: ["start 78%", "end 62%"],
+  });
+  const smoothJourneyProgress = useSpring(journeyScroll, {
+    stiffness: 120,
+    damping: 24,
+    restDelta: 0.001,
+  });
+  const travelingMarkerTop = useTransform(smoothJourneyProgress, [0, 1], ["4%", "91%"]);
 
   return (
-    <div className="pt-16 sm:pt-20 pb-24 bg-white text-zinc-950 font-sans selection:bg-[#22c55e] selection:text-black overflow-hidden">
-      {/* ─── Hero Section with Animated Ambient Radiant Glow ────────────────── */}
-      <section className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center pt-8 pb-16">
-        {/* Animated Radial Emerald Glow */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] sm:w-[650px] h-[360px] sm:h-[650px] bg-emerald-100/50 rounded-full blur-3xl pointer-events-none animate-pulse" />
-
-        <div className="relative z-10 space-y-6">
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black text-black tracking-tight leading-[1.08] max-w-5xl mx-auto animate-pop-zoom">
-            Born in Kasganj. <br />
-            <span className="text-[#16a34a] inline-block">
-              Built to Simplify Everyday India.
+    <div className="pt-24 sm:pt-28 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
+      {/* ─── 1. Clean Light Editorial Hero ──────────────────────────────────── */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="lg:col-span-7 space-y-6 text-left">
+            <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+              OUR STORY • FOUNDED IN KASGANJ
             </span>
-          </h1>
+            <motion.h1
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              className="text-4xl sm:text-6xl font-bold tracking-[-0.04em] leading-[1.06] text-[#0C0C0C]"
+            >
+              Born in Kasganj.{" "}
+              <span className="text-[#05AC5F]">Built for Everyday India.</span>
+            </motion.h1>
 
-          <p className="text-base sm:text-xl text-zinc-700 max-w-3xl mx-auto leading-relaxed pt-2 animate-spring-up font-medium">
-            The untold journey of how a young student from <strong>Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong> observed the silent, exhausting struggle of weekend laundry and urgent pressing in Indian households — and engineered an on-demand hyper-local revolution.
-          </p>
+            <p className="text-base sm:text-lg text-[#333333] leading-relaxed max-w-2xl">
+              The real journey of how a young student from{" "}
+              <strong className="text-[#0C0C0C]">Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong>{" "}
+              observed the daily chaos of household laundry and urgent ironing — and built India&apos;s organized doorstep garment-care marketplace.
+            </p>
 
-          {/* Quick Metrics Bar: Pure White Floating Cards */}
-          <div className="pt-6 flex flex-wrap items-center justify-center gap-4 sm:gap-8 font-mono animate-pop-zoom">
-            <div className="bg-white border-2 border-zinc-200 hover:border-black rounded-2xl px-6 py-4 shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center gap-4">
-              <span className="text-3xl sm:text-4xl font-black text-black">10-12m</span>
-              <div className="text-xs text-zinc-600 leading-tight text-left">
-                <span className="font-black text-black block">Captain Dispatch</span>
-                Doorstep Pickup
-              </div>
-            </div>
-
-            <div className="bg-white border-2 border-zinc-200 hover:border-black rounded-2xl px-6 py-4 shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center gap-4">
-              <span className="text-3xl sm:text-4xl font-black text-black">2 Hrs</span>
-              <div className="text-xs text-zinc-600 leading-tight text-left">
-                <span className="font-black text-black block">Express Steam Press</span>
-                Emergency Turnaround
-              </div>
-            </div>
-
-            <div className="bg-white border-2 border-zinc-200 hover:border-black rounded-2xl px-6 py-4 shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300 flex items-center gap-4">
-              <span className="text-3xl sm:text-4xl font-black text-black">Kasganj</span>
-              <div className="text-xs text-zinc-600 leading-tight text-left">
-                <span className="font-black text-black block">Home Roots</span>
-                Uttar Pradesh, India
-              </div>
+            {/* Clean Light Stat Chips */}
+            <div className="grid grid-cols-3 gap-3 sm:gap-4 pt-2 max-w-xl">
+              {[
+                { val: "15 Mins", label: "Express Pickup" },
+                { val: "24 Hrs", label: "Standard Return" },
+                { val: "Est. 2024", label: "Kasganj Roots" },
+              ].map((s) => (
+                <div
+                  key={s.label}
+                  className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] px-4 py-3.5 text-left"
+                >
+                  <div className="text-lg sm:text-2xl font-bold text-[#0C0C0C]">{s.val}</div>
+                  <div className="text-[11px] font-medium text-[#666666] mt-0.5">{s.label}</div>
+                </div>
+              ))}
             </div>
           </div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.1 }}
+            className="lg:col-span-5 flex justify-center lg:justify-end"
+          >
+            <img
+              src="/images/hero-pro-namaste.jpg"
+              alt="QuickPress branded representative greeting"
+              className="w-full max-w-[360px] sm:max-w-[400px] h-auto object-contain mix-blend-multiply select-none"
+            />
+          </motion.div>
         </div>
       </section>
 
-      {/* ─── Founder Spotlight: Pure White Luxury Card ────────────────────── */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 reveal-on-scroll">
-        <div className="group relative rounded-3xl bg-white text-black p-8 sm:p-14 border-2 border-zinc-200 shadow-xl overflow-hidden hover:border-black hover:shadow-2xl transition-all duration-500 animate-spring-up hover:-translate-y-1">
-          {/* Subtle Radiant Emerald Glow */}
-          <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-100/60 rounded-full blur-3xl pointer-events-none group-hover:bg-emerald-200/50 transition-all duration-500" />
-
-          <div className="relative z-10 grid lg:grid-cols-12 gap-10 items-center">
-            {/* Left Column: Founder Bio & Vision */}
-            <div className="lg:col-span-7 space-y-6">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-black">
-                  Founder & Chief Executive Officer
-                </span>
-                <span className="text-xs font-mono text-zinc-600 flex items-center gap-1.5 font-semibold">
-                  <IconMapPin className="w-4 h-4 text-black" />
-                  <span>Kasganj, Uttar Pradesh</span>
-                </span>
-              </div>
-
-              <div>
-                <h2 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-black">
-                  Himanshu Pal
-                </h2>
-                <p className="text-sm font-mono text-zinc-600 font-bold mt-1.5">
-                  (Widely known to friends & community as Himanshu Baghel)
-                </p>
-              </div>
-
-              <blockquote className="text-base sm:text-lg text-zinc-800 italic border-l-4 border-black bg-zinc-50 hover:bg-zinc-100 p-4 rounded-r-2xl leading-relaxed font-serif transition-colors">
-                "We didn't build QuickPress sitting in an air-conditioned skyscraper in a metro city. We conceived it on the streets of Kasganj by listening to mothers scrubbing clothes with sore hands, students rushing for morning college, and local iron-wallahs battling erratic power cuts."
-              </blockquote>
-
-              <div className="space-y-3 text-xs sm:text-sm text-zinc-700 leading-relaxed font-sans font-medium">
-                <p>
-                  Educated at <strong>Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong>, Himanshu’s foundation was built on discipline, humility, and the Indian spirit of solving grassroots problems through self-reliance.
-                </p>
-                <p>
-                  Coupled with his deep self-taught mastery in <strong>Full Stack Engineering</strong>, high-throughput cloud architecture, and growth operations, he wrote the very first lines of QuickPress code to prove that world-class hyper-local technology can originate right out of Kasganj.
-                </p>
-              </div>
-            </div>
-
-            {/* Right Column: Founder Professional Executive Portrait Frame */}
-            <div className="lg:col-span-5 flex justify-center">
-              <div className="w-full max-w-md rounded-3xl bg-white border-2 border-zinc-200 hover:border-black p-3 sm:p-4 shadow-xl hover:shadow-2xl transition-all duration-500 animate-pop-zoom group/frame flex flex-col justify-between">
-                {/* Photo Viewport / Canvas */}
-                <div className="relative w-full aspect-[4/5] rounded-2xl overflow-hidden bg-gradient-to-b from-zinc-100 via-zinc-50 to-zinc-200/80 border border-zinc-200/80 flex flex-col items-center justify-center p-6 text-center group-hover/frame:border-zinc-400 transition-all duration-300">
-                  {/* Studio Corner Crop Marks */}
-                  <div className="absolute top-3 left-3 w-3 h-3 border-t-2 border-l-2 border-zinc-400/60 pointer-events-none" />
-                  <div className="absolute top-3 right-3 w-3 h-3 border-t-2 border-r-2 border-zinc-400/60 pointer-events-none" />
-                  <div className="absolute bottom-3 left-3 w-3 h-3 border-b-2 border-l-2 border-zinc-400/60 pointer-events-none" />
-                  <div className="absolute bottom-3 right-3 w-3 h-3 border-b-2 border-r-2 border-zinc-400/60 pointer-events-none" />
-
-                  {/* Top Header Badge inside Photo Frame */}
-                  <div className="absolute top-4 inset-x-0 flex justify-center pointer-events-none">
-                    <span className="text-[10px] font-mono font-bold tracking-widest uppercase text-zinc-500 bg-white/85 backdrop-blur-md px-3 py-1 rounded-full border border-zinc-200 shadow-2xs">
-                      Official Executive Portrait
-                    </span>
-                  </div>
-
-                  {/* Centered Professional Silhouette / Portrait Placeholder */}
-                  <div className="flex flex-col items-center justify-center space-y-4 my-auto">
-                    <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white border-2 border-zinc-300 group-hover/frame:border-black group-hover/frame:scale-105 shadow-md flex items-center justify-center text-zinc-400 group-hover/frame:text-black transition-all duration-300">
-                      <svg
-                        className="w-14 h-14 sm:w-16 sm:h-16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                        <circle cx="12" cy="7" r="4" />
-                      </svg>
-                    </div>
-
-                    <div className="space-y-1">
-                      <p className="text-xs font-mono font-bold text-zinc-800 tracking-wider uppercase">
-                        Founder &amp; Architect
-                      </p>
-                      <p className="text-[11px] font-mono text-zinc-500">
-                        QuickPress Technologies Pvt. Ltd.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Bottom Studio Watermark */}
-                  <div className="absolute bottom-3 inset-x-0 flex justify-center pointer-events-none">
-                    <span className="text-[10px] font-mono text-zinc-400 tracking-wider">
-                      QuickPress Leadership • Kasganj Hub
-                    </span>
-                  </div>
+      {/* ─── 2. Founder Spotlight Card (Light Surface + Crisp Border) ─────── */}
+      <section className="py-14 bg-[#F9FAFC] border-y border-[#DDE5ED]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="rounded-3xl bg-white border border-[#DDE5ED] p-7 sm:p-12 shadow-xs">
+            <div className="grid lg:grid-cols-12 gap-10 items-center">
+              <div className="lg:col-span-7 space-y-5 text-left">
+                <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
+                  <span className="px-3 py-1 rounded-full bg-[#E8F5EE] text-[#048A4C] uppercase tracking-wider">
+                    Founder &amp; Chief Executive Officer
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[#666666] font-medium">
+                    <MapPin className="w-3.5 h-3.5 text-[#05AC5F]" />
+                    Kasganj, Uttar Pradesh
+                  </span>
                 </div>
 
-                {/* Executive Plaque / Nameplate Below Photo */}
-                <div className="pt-3 px-2 flex items-center justify-between">
-                  <div className="text-left">
-                    <h4 className="text-base font-black text-black tracking-tight leading-tight">
-                      Himanshu Pal
-                    </h4>
-                    <p className="text-xs font-mono text-zinc-600 font-semibold mt-0.5">
-                      Founder &amp; Chief Executive Officer
-                    </p>
-                  </div>
-                  <div className="w-9 h-9 rounded-xl bg-zinc-100 border border-zinc-200 flex items-center justify-center p-1.5 shadow-2xs group-hover/frame:border-black transition-colors shrink-0">
-                    <img src={logoLight} alt="QuickPress" className="w-full h-auto object-contain" />
+                <div>
+                  <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
+                    Himanshu Pal
+                  </h2>
+                  <p className="text-xs sm:text-sm font-medium text-[#666666] mt-1">
+                    Also known across the community as Himanshu Baghel
+                  </p>
+                </div>
+
+                <blockquote className="text-sm sm:text-base text-[#1C1C1C] border-l-4 border-[#05AC5F] bg-[#F4FBF7] p-4 rounded-r-2xl leading-relaxed">
+                  &ldquo;We didn&apos;t design QuickPress from a distant metro boardroom. We built it in Kasganj by listening to families tired of spending weekends washing clothes, students rushing before morning classes, and local launderers wanting reliable digital orders.&rdquo;
+                </blockquote>
+
+                <div className="space-y-3 text-sm text-[#333333] leading-relaxed">
+                  <p>
+                    Educated at <strong>Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong>, Himanshu combined grassroots understanding with full-stack engineering to build QuickPress&apos;s Customer, Partner, and Captain platforms.
+                  </p>
+                </div>
+              </div>
+
+              {/* Clean Portrait & Executive Details Card */}
+              <div className="lg:col-span-5">
+                <div className="rounded-3xl bg-[#F9FAFC] border border-[#DDE5ED] p-5 flex flex-col items-center text-center">
+                  <img
+                    src="/images/stage-04-delivery.jpg"
+                    alt="QuickPress Branded Service Ethos"
+                    className="w-60 h-60 object-contain mix-blend-multiply mb-4"
+                  />
+                  <div className="w-full pt-4 border-t border-[#DDE5ED] flex items-center justify-between text-left">
+                    <div>
+                      <h4 className="text-base font-bold text-[#0C0C0C]">Himanshu Pal</h4>
+                      <p className="text-xs text-[#666666]">Founder &amp; CEO • QuickPress</p>
+                    </div>
+                    <img src={logoLight} alt="QuickPress" className="h-7 w-auto object-contain" />
                   </div>
                 </div>
               </div>
@@ -360,372 +243,447 @@ export function AboutPage({
         </div>
       </section>
 
-      {/* ─── The Problem Observed: The Everyday Household Struggle ─────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 reveal-on-scroll">
+      {/* ─── 3. Why QuickPress? Before vs Now Animated Toggle ────────────────── */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
         <div className="text-center max-w-3xl mx-auto space-y-4 mb-12">
-          <h2 className="text-3xl sm:text-5xl font-black text-black tracking-tight animate-pop-zoom">
-            The Unspoken Struggle in 90 Million Indian Homes
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+            THE PROBLEM WE SOLVE
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C]">
+            Giving weekends back to Indian homes
           </h2>
-          <p className="text-sm sm:text-base text-zinc-600 leading-relaxed font-medium">
-            In modern India, food arrives in 10 minutes and groceries in 12 minutes. Yet, why were families still spending their precious Sundays soaked in laundry tubs, and panicking over delayed iron-wallahs?
+          <p className="text-sm sm:text-base text-[#4B5563]">
+            Groceries and food arrive on schedule across India — garment care deserved the exact same clarity and reliability.
           </p>
 
-          {/* Interactive Toggle Switch: Pure White */}
-          <div className="inline-flex items-center gap-2 p-1.5 rounded-2xl bg-white border-2 border-zinc-200 shadow-md mt-4">
+          <div className="inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#F4F7F9] border border-[#DDE5ED] mt-2">
             <button
               type="button"
               onClick={() => setActiveTab("struggle")}
-              className={`px-5 py-2.5 rounded-xl text-xs font-mono font-bold transition-all duration-300 cursor-pointer ${activeTab === "struggle"
-                ? "bg-[#05AC5F] text-white shadow-sm"
-                : "bg-white text-zinc-700 hover:text-black"
-                }`}
+              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === "struggle"
+                  ? "bg-white text-[#0C0C0C] shadow-xs border border-[#DDE5ED]"
+                  : "text-[#666666] hover:text-[#0C0C0C]"
+              }`}
             >
-              The Traditional Struggle (Before)
+              Traditional Routine (Before)
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("solution")}
-              className={`px-5 py-2.5 rounded-xl text-xs font-mono font-black transition-all duration-300 cursor-pointer ${activeTab === "solution"
-                ? "bg-[#22c55e] text-black shadow-lg shadow-emerald-500/20 scale-105"
-                : "bg-white text-zinc-700 hover:text-black"
-                }`}
+              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === "solution"
+                  ? "bg-[#05AC5F] text-white shadow-xs"
+                  : "text-[#666666] hover:text-[#0C0C0C]"
+              }`}
             >
-              The QuickPress Experience (Now)
+              QuickPress Experience (Now)
             </button>
           </div>
         </div>
 
-        {/* Dynamic Comparison Grid: Pure White Cards with Vector Icons */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <AnimatePresence mode="wait">
           {activeTab === "struggle" ? (
-            <>
-              <div className="bg-white border-2 border-red-300 rounded-3xl p-7 space-y-4 hover:shadow-2xl transition-all duration-300 hover:-translate-y-1.5 animate-slide-left">
-                <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center font-bold border border-red-200">
-                  <IconXCircle className="w-6 h-6 text-red-600" />
+            <motion.div
+              key="struggle-grid"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.25 }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-6"
+            >
+              {[
+                {
+                  title: "Weekend Laundry Hours Lost",
+                  desc: "Busy parents and students spend hours washing, drying, and sorting batches every Sunday instead of resting or studying.",
+                  note: "30+ hours lost every month",
+                },
+                {
+                  title: "Uncertain Pickup & Delivery",
+                  desc: "Chasing unorganized local pickups with unclear turnaround promises before weddings, office days, or college exams.",
+                  note: "No live schedule visibility",
+                },
+                {
+                  title: "Garment Mix-Ups & Unclear Rates",
+                  desc: "Missing shirts, unsealed bags, and arbitrary per-visit pricing with zero itemized billing or GST invoice clarity.",
+                  note: "Zero digital accountability",
+                },
+              ].map((card) => (
+                <div
+                  key={card.title}
+                  className="rounded-3xl bg-[#FFFDFD] border border-rose-200 p-7 space-y-3 text-left"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                    <XCircle className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-accent text-xl font-bold text-[#0C0C0C]">{card.title}</h3>
+                  <p className="text-sm text-[#4B5563] leading-relaxed">{card.desc}</p>
+                  <p className="text-xs font-semibold text-rose-600 pt-1">{card.note}</p>
                 </div>
-                <h3 className="text-lg font-black text-black font-mono">The Weekend Laundry Trap</h3>
-                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed font-medium">
-                  Working parents and students lose 8–10 hours every single weekend soaking, hand-scrubbing, and drying clothes on balconies and clotheslines. Sundays ruined by endless wet laundry.
-                </p>
-                <div className="text-[11px] font-mono text-red-700 font-bold pt-2">
-                  Average Lost Time: 32+ hours / month
-                </div>
-              </div>
-
-              <div className="bg-white border-2 border-red-300 rounded-3xl p-7 space-y-4 hover:shadow-2xl transition-all duration-300 hover:-translate-y-1.5 animate-slide-left">
-                <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center font-bold border border-red-200">
-                  <IconXCircle className="w-6 h-6 text-red-600" />
-                </div>
-                <h3 className="text-lg font-black text-black font-mono">The Urgent Pressing Panic</h3>
-                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed font-medium">
-                  Sudden job interview tomorrow morning? Wedding reception tonight? Traditional iron-wallahs (dhobis) take 3–4 days, suffer unpredictable power cuts, coal burn stains, or simple delays.
-                </p>
-                <div className="text-[11px] font-mono text-red-700 font-bold pt-2">
-                  Zero accountability & last-minute stress
-                </div>
-              </div>
-
-              <div className="bg-white border-2 border-red-300 rounded-3xl p-7 space-y-4 hover:shadow-2xl transition-all duration-300 hover:-translate-y-1.5 animate-slide-left">
-                <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center font-bold border border-red-200">
-                  <IconXCircle className="w-6 h-6 text-red-600" />
-                </div>
-                <h3 className="text-lg font-black text-black font-mono">Lost Clothes & Zero Recourse</h3>
-                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed font-medium">
-                  Manual paper registers, faded chalk marks, and clothes washed in contaminated stagnant water. If an expensive shirt was damaged or lost, customers received no refund or compensation.
-                </p>
-                <div className="text-[11px] font-mono text-red-700 font-bold pt-2">
-                  Unorganized, unhygienic & untracked
-                </div>
-              </div>
-            </>
+              ))}
+            </motion.div>
           ) : (
-            <>
-              <div className="group bg-white border-2 border-zinc-200 hover:border-black rounded-3xl p-7 space-y-4 hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 animate-pop-zoom">
-                <div className="w-12 h-12 rounded-2xl bg-[#F4FBF7] text-[#048A4C] flex items-center justify-center font-bold border border-[#CDE7D8] transition-all">
-                  <IconCheck className="w-6 h-6 text-black group-hover:text-white transition-colors" />
+            <motion.div
+              key="solution-grid"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.25 }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-6"
+            >
+              {[
+                {
+                  title: "15-Minute Express Pickup",
+                  desc: "A uniformed QuickPress Captain reaches your doorstep in ~15 minutes and confirms handover with your personal Pickup OTP.",
+                  note: "Tracked live door-to-door",
+                },
+                {
+                  title: "Separate OTP Bag Tagging",
+                  desc: "Your clothes stay sealed and tagged per order inside local vetted partner shops, eliminating mix-ups completely.",
+                  note: "Zero-mixup order batching",
+                },
+                {
+                  title: "24-Hour Delivery & Clear Invoices",
+                  desc: "Freshly washed & steam-pressed clothes arrive back in 24 hours along with transparent digital tax invoices.",
+                  note: "Upfront transparent pricing",
+                },
+              ].map((card) => (
+                <div
+                  key={card.title}
+                  className="rounded-3xl bg-[#F4FBF7] border border-[#BDE2CE] p-7 space-y-3 text-left"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-white border border-[#CDE7D8] text-[#05AC5F] flex items-center justify-center">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-accent text-xl font-bold text-[#0C0C0C]">{card.title}</h3>
+                  <p className="text-sm text-[#333333] leading-relaxed">{card.desc}</p>
+                  <p className="text-xs font-semibold text-[#048A4C] pt-1">{card.note}</p>
                 </div>
-                <h3 className="text-lg font-black text-black font-mono">15-Min Express Pickup</h3>
-                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed font-medium">
-                  Tap once on the QuickPress app. A verified delivery captain reaches your doorstep with live GPS tracking and a tamper-evident laundry bag, paired with standard 24-hour processing turnaround.
-                </p>
-                <div className="text-[11px] font-mono text-zinc-600 font-bold pt-2">
-                  Fast doorstep pickup without leaving home
-                </div>
-              </div>
-
-              <div className="group bg-white border-2 border-zinc-200 hover:border-black rounded-3xl p-7 space-y-4 hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 animate-pop-zoom">
-                <div className="w-12 h-12 rounded-2xl bg-[#F4FBF7] text-[#048A4C] flex items-center justify-center font-bold border border-[#CDE7D8] transition-all">
-                  <IconZap className="w-6 h-6 text-black group-hover:text-white transition-colors" />
-                </div>
-                <h3 className="text-lg font-black text-black font-mono">Crisp Steam Ironing &amp; Care</h3>
-                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed font-medium">
-                  Vetted local laundromat partners press and pack garments hygienically with careful fabric inspection and on-time return delivery slots.
-                </p>
-                <div className="text-[11px] font-mono text-zinc-600 font-bold pt-2">
-                  Crisp, wrinkle-free clothes delivered safely
-                </div>
-              </div>
-
-              <div className="group bg-white border-2 border-zinc-200 hover:border-black rounded-3xl p-7 space-y-4 hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 animate-pop-zoom">
-                <div className="w-12 h-12 rounded-2xl bg-[#F4FBF7] text-[#048A4C] flex items-center justify-center font-bold border border-[#CDE7D8] transition-all">
-                  <IconShieldCheck className="w-6 h-6 text-black group-hover:text-white transition-colors" />
-                </div>
-                <h3 className="text-lg font-black text-black font-mono">Separate Bag Tagging &amp; OTP</h3>
-                <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed font-medium">
-                  Every order gets separate bag tagging, photo intake logs, OTP-verified pickup and return handovers, and transparent digital tax invoices per Terms of Service.
-                </p>
-                <div className="text-[11px] font-mono text-zinc-600 font-bold pt-2">
-                  100% Peace of mind & digital transparency
-                </div>
-              </div>
-            </>
+              ))}
+            </motion.div>
           )}
-        </div>
+        </AnimatePresence>
       </section>
 
-      {/* ─── Vision & Mission: Pure White with Vibrant Emerald Accents ─────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-t border-zinc-200 reveal-on-scroll">
-        <div className="text-center max-w-3xl mx-auto space-y-4 mb-14">
-          <h2 className="text-3xl sm:text-5xl font-black text-black tracking-tight animate-pop-zoom">
-            Our Vision & Mission
-          </h2>
-          <p className="text-sm sm:text-base text-zinc-600 leading-relaxed font-medium">
-            Bridging cutting-edge technology with grassroots empathy to build India's most dependable, dignified, and sustainable garment care network.
-          </p>
-        </div>
-
-        {/* Vision Hero Banner: Pure White with Emerald Radial Backdrop */}
-        <div className="group relative rounded-3xl bg-white text-black p-8 sm:p-12 border-2 border-zinc-200 shadow-xl overflow-hidden hover:border-black hover:shadow-2xl transition-all duration-500 mb-10 animate-spring-up hover:-translate-y-1">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-100/50 rounded-full blur-3xl pointer-events-none group-hover:bg-emerald-200/40 transition-all duration-500" />
-          <div className="relative z-10 grid lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-8 space-y-4">
-              <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-black">
-                <IconEye className="w-4 h-4 text-black" />
-                <span>Our Vision</span>
-              </div>
-              <h3 className="text-2xl sm:text-4xl font-black text-black tracking-tight leading-snug">
-                To organize India's ₹2.5 Lakh Crore garment care economy and give every home effortless 10-minute doorstep service.
-              </h3>
-              <p className="text-xs sm:text-sm text-zinc-700 leading-relaxed max-w-2xl font-sans font-medium">
-                We envision a Bharat where no family spends their precious weekend soaked in laundry tubs, where students and working professionals never panic over un-ironed clothes, and where local laundromat partners thrive with sustainable, tech-enabled prosperity.
-              </p>
-            </div>
-
-            <div className="lg:col-span-4 grid grid-cols-1 gap-3 font-mono">
-              <div className="p-4 rounded-2xl bg-white border-2 border-zinc-200 shadow-sm hover:shadow-md hover:border-black hover:scale-[1.02] transition-all">
-                <div className="text-2xl sm:text-3xl font-black text-black">100+ Cities</div>
-                <div className="text-[11px] text-zinc-600 font-semibold">Expansion Target Across Bharat</div>
-              </div>
-              <div className="p-4 rounded-2xl bg-white border-2 border-zinc-200 shadow-sm hover:shadow-md hover:border-black hover:scale-[1.02] transition-all">
-                <div className="text-2xl sm:text-3xl font-black text-black">32+ Hours</div>
-                <div className="text-[11px] text-zinc-600 font-semibold">Reclaimed Per Month Per Household</div>
-              </div>
-              <div className="p-4 rounded-2xl bg-white border-2 border-zinc-200 shadow-sm hover:shadow-md hover:border-black hover:scale-[1.02] transition-all">
-                <div className="text-2xl sm:text-3xl font-black text-black">25,000+</div>
-                <div className="text-[11px] text-zinc-600 font-semibold">Local Partners & Captains Empowered</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Mission: 4 Core Pillars Grid */}
-        <div className="space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white border-2 border-black text-black flex items-center justify-center font-bold shadow-sm">
-              <IconTarget className="w-5 h-5 text-black" />
-            </div>
-            <div>
-              <h3 className="text-xl sm:text-2xl font-black text-black font-mono">
-                Our 4 Mission Pillars
-              </h3>
-              <p className="text-xs text-zinc-600 font-medium">Every operational line of code we write is measured against these four fundamental commitments.</p>
-            </div>
+      {/* ─── 4. ANIMATED ZIG-ZAG JOURNEY ROADMAP (Interactive Timeline + Characters) ─ */}
+      <section
+        ref={roadmapRef}
+        className="py-20 sm:py-28 bg-[#F4F7F9] border-y border-[#DDE5ED] relative overflow-hidden"
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-14">
+            <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
+              OUR JOURNEY ROADMAP
+            </span>
+            <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C]">
+              From school benches to national scale.
+            </h2>
+            <p className="text-sm sm:text-base text-[#333333] mt-3">
+              Every chapter of how QuickPress grew from a local Kasganj insight into a multi-city laundry operating network.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {MISSION_PILLARS.map((pillar) => (
-              <div
-                key={pillar.number}
-                className="group relative bg-white border-2 border-zinc-200 hover:border-black rounded-3xl p-6 transition-all duration-300 hover:shadow-2xl flex flex-col justify-between hover:-translate-y-2 hover:scale-[1.02] animate-pop-zoom"
+          {/* Clickable Milestone Filter Pills */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 mb-14">
+            {JOURNEY_ROADMAP.map((m, idx) => {
+              const isSelected = activeJourneyIdx === idx;
+              return (
+                <button
+                  key={m.year}
+                  type="button"
+                  onClick={() => {
+                    setActiveJourneyIdx(idx);
+                    document.getElementById(`about-roadmap-${m.step}`)?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "center",
+                    });
+                  }}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                    isSelected
+                      ? "bg-[#05AC5F] border-[#05AC5F] text-white shadow-xs"
+                      : "bg-white border-[#DDE5ED] text-[#0C0C0C] hover:border-[#05AC5F]"
+                  }`}
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center ${
+                      isSelected ? "bg-white text-[#048A4C]" : "bg-[#E8F5EE] text-[#048A4C]"
+                    }`}
+                  >
+                    {m.step}
+                  </span>
+                  <span>{m.year}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Winding SVG Road + Alternating Milestones Paired With Branded Characters */}
+          <div className="relative">
+            <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-4 bottom-4 w-56 pointer-events-none">
+              <svg
+                viewBox="0 0 220 1280"
+                fill="none"
+                preserveAspectRatio="none"
+                className="w-full h-full"
+                aria-hidden="true"
               >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-black text-black">
-                      Pillar {pillar.number}
-                    </span>
-                    <div className="w-10 h-10 rounded-xl bg-white border border-[#DDE5ED] flex items-center justify-center text-[#048A4C] transition-all shadow-xs">
-                      <pillar.icon className="w-5 h-5" />
+                <path
+                  d="M 110 20 C 30 170, 30 300, 110 380 C 190 460, 190 620, 110 720 C 30 820, 30 980, 110 1080 C 160 1140, 160 1210, 110 1260"
+                  stroke="#DDE5ED"
+                  strokeWidth="28"
+                  strokeLinecap="round"
+                />
+                <motion.path
+                  d="M 110 20 C 30 170, 30 300, 110 380 C 190 460, 190 620, 110 720 C 30 820, 30 980, 110 1080 C 160 1140, 160 1210, 110 1260"
+                  stroke="#05AC5F"
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                  style={{ pathLength: smoothJourneyProgress }}
+                />
+                <path
+                  d="M 110 20 C 30 170, 30 300, 110 380 C 190 460, 190 620, 110 720 C 30 820, 30 980, 110 1080 C 160 1140, 160 1210, 110 1260"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.5"
+                  strokeDasharray="10 12"
+                  strokeLinecap="round"
+                  className="roadmap-dash-flow"
+                />
+              </svg>
+
+              <motion.div
+                style={{ top: travelingMarkerTop }}
+                className="absolute left-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-[#05AC5F] text-white border-4 border-white shadow-lg flex items-center justify-center"
+              >
+                <Navigation className="w-3.5 h-3.5" />
+              </motion.div>
+            </div>
+
+            <div className="lg:hidden absolute left-6 top-6 bottom-6 w-1 bg-[#DDE5ED] rounded-full overflow-hidden">
+              <motion.div
+                className="w-full bg-[#05AC5F] origin-top h-full"
+                style={{ scaleY: smoothJourneyProgress }}
+              />
+            </div>
+
+            <div className="space-y-12 lg:space-y-16 relative z-10">
+              {JOURNEY_ROADMAP.map((node, index) => {
+                const Icon = node.icon;
+                const isLeft = node.side === "left";
+                const isActive = activeJourneyIdx === index;
+
+                const storyCard = (
+                  <div
+                    onMouseEnter={() => setActiveJourneyIdx(index)}
+                    className={`rounded-3xl bg-white border p-6 sm:p-7 shadow-xs transition-all duration-300 hover:-translate-y-1 text-left ${
+                      isActive ? "border-[#05AC5F] ring-2 ring-[#05AC5F]/15" : "border-[#DDE5ED] hover:border-[#05AC5F]"
+                    }`}
+                  >
+                    <div className="lg:hidden mb-5 rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] p-3 flex justify-center">
+                      <img
+                        src={node.character}
+                        alt={node.characterAlt}
+                        className="w-40 h-40 object-contain mix-blend-multiply"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
+                        {node.year} • {node.badge}
+                      </span>
+                      <div className="w-10 h-10 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] text-[#048A4C] flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                    </div>
+
+                    <h3 className="font-accent text-xl sm:text-2xl font-bold text-[#0C0C0C]">{node.title}</h3>
+                    <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{node.desc}</p>
+
+                    <div className="mt-4 pt-4 border-t border-[#F4F7F9] grid grid-cols-3 gap-2">
+                      {node.highlights.map((h, hIdx) => (
+                        <div
+                          key={h}
+                          className="rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] px-2.5 py-2 text-center"
+                        >
+                          <span className="text-[10px] font-extrabold text-[#048A4C] block">0{hIdx + 1}</span>
+                          <span className="text-[11px] font-semibold text-[#0C0C0C] leading-tight block mt-0.5">
+                            {h}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   </div>
+                );
 
-                  <h4 className="text-lg font-black text-black tracking-tight">
-                    {pillar.title}
-                  </h4>
-
-                  <p className="text-xs text-zinc-700 leading-relaxed font-sans font-medium">
-                    {pillar.desc}
-                  </p>
-                </div>
-
-                <div className="pt-4 mt-4 border-t border-zinc-100 text-[11px] font-mono font-bold text-black flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-black" />
-                  <span>{pillar.metric}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ─── Interactive Journey & Milestones Timeline: Commenced 2024 ───────── */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 reveal-on-scroll">
-        <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
-          <h2 className="text-3xl sm:text-4xl font-black text-black tracking-tight animate-pop-zoom">
-            From School Benches to National Scale
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-600 font-medium leading-relaxed">
-            How classroom conviction at Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj evolved into live ground operations in 2024 and is now expanding across Bharat.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Milestone Selectors: Pure White Cards */}
-          <div className="lg:col-span-5 space-y-3">
-            {MILESTONES.map((m, idx) => (
-              <button
-                key={m.year}
-                type="button"
-                onClick={() => setActiveMilestone(idx)}
-                className={`w-full text-left p-5 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-4 ${activeMilestone === idx
-                  ? "border-black bg-white text-black shadow-xl scale-[1.02] ring-2 ring-black/10"
-                  : "border-zinc-200 bg-white text-zinc-700 hover:border-black hover:scale-[1.01]"
-                  }`}
-              >
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border transition-all ${activeMilestone === idx
-                    ? "bg-[#05AC5F] border-[#05AC5F] text-white shadow-sm"
-                    : "bg-white border-zinc-200 text-zinc-700"
+                const charFrame = (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.92 }}
+                    whileInView={{ opacity: 1, scale: 1 }}
+                    viewport={{ once: true, amount: 0.3 }}
+                    transition={{ duration: 0.5, delay: 0.08 }}
+                    onMouseEnter={() => setActiveJourneyIdx(index)}
+                    className={`hidden lg:flex rounded-3xl bg-white border p-5 flex-col items-center justify-center transition-all duration-300 group cursor-pointer ${
+                      isActive ? "border-[#05AC5F] shadow-md" : "border-[#DDE5ED] hover:border-[#05AC5F]"
                     }`}
-                >
-                  <m.icon className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-black text-black">{m.year}</span>
-                    <span className="text-[10px] font-mono font-bold text-zinc-500 uppercase">
-                      {m.badge}
-                    </span>
-                  </div>
-                  <h4 className="font-black text-sm text-black mt-1">{m.title}</h4>
-                </div>
-              </button>
-            ))}
-          </div>
+                  >
+                    <div className="w-full flex items-center justify-between text-[11px] font-bold text-[#048A4C] mb-1">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#E8F5EE]">{node.year}</span>
+                      <span className="text-[#666666] font-medium">{node.shortLabel}</span>
+                    </div>
+                    <img
+                      src={node.character}
+                      alt={node.characterAlt}
+                      className="w-56 h-56 object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500 select-none"
+                    />
+                  </motion.div>
+                );
 
-          {/* Active Milestone Card Detail: Pure White Luxury Elevation */}
-          <div className="lg:col-span-7 bg-white rounded-3xl p-8 sm:p-12 border-2 border-black shadow-2xl relative min-h-[320px] flex flex-col justify-between animate-pop-zoom">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-black">
-                  {MILESTONES[activeMilestone].badge}
-                </span>
-                <span className="text-2xl font-black font-mono text-black">
-                  {MILESTONES[activeMilestone].year}
-                </span>
-              </div>
+                return (
+                  <motion.div
+                    id={`about-roadmap-${node.step}`}
+                    key={node.step}
+                    initial={{ opacity: 0, y: 24 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.25 }}
+                    onViewportEnter={() => setActiveJourneyIdx(index)}
+                    transition={{ duration: 0.5, delay: index * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                    className="relative flex items-center lg:grid lg:grid-cols-12 lg:gap-8 pl-16 lg:pl-0"
+                  >
+                    <div
+                      className={`lg:hidden absolute left-2 top-6 w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs transition-colors ${
+                        isActive ? "bg-[#05AC5F] text-white" : "bg-white text-[#0C0C0C] border-[#05AC5F]"
+                      }`}
+                    >
+                      {node.step}
+                    </div>
 
-              <h3 className="text-2xl sm:text-3xl font-black text-black tracking-tight">
-                {MILESTONES[activeMilestone].title}
-              </h3>
+                    <div className="lg:col-span-5 lg:order-1 w-full">
+                      {isLeft ? storyCard : charFrame}
+                    </div>
 
-              <p className="text-sm sm:text-base text-zinc-700 leading-relaxed font-sans font-medium">
-                {MILESTONES[activeMilestone].desc}
-              </p>
-            </div>
+                    <div className="hidden lg:flex lg:col-span-2 lg:order-2 justify-center items-center">
+                      <motion.button
+                        type="button"
+                        onClick={() => setActiveJourneyIdx(index)}
+                        whileHover={{ scale: 1.1 }}
+                        className={`w-14 h-14 rounded-full font-extrabold text-sm flex items-center justify-center shadow-md border-4 transition-colors cursor-pointer ${
+                          isActive
+                            ? "bg-[#05AC5F] border-white text-white"
+                            : "bg-white border-[#05AC5F] text-[#0C0C0C]"
+                        }`}
+                      >
+                        {node.step}
+                      </motion.button>
+                    </div>
 
-            <div className="pt-6 border-t border-zinc-200 flex items-center justify-between text-xs font-mono text-zinc-600">
-              <span className="font-bold">Chapter {activeMilestone + 1} of {MILESTONES.length}</span>
-              <button
-                type="button"
-                onClick={() => setActiveMilestone((prev) => (prev + 1) % MILESTONES.length)}
-                className="text-black font-black hover:text-zinc-600 transition-colors flex items-center gap-1.5 cursor-pointer hover:scale-105"
-              >
-                <span>Next Milestone</span>
-                <IconArrowRight className="w-4 h-4" />
-              </button>
+                    <div className="lg:col-span-5 lg:order-3 w-full">
+                      {isLeft ? charFrame : storyCard}
+                    </div>
+                  </motion.div>
+                );
+              })}
             </div>
           </div>
         </div>
       </section>
 
-      {/* ─── Leadership & Legal Governance ────────────────────────────────── */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-t border-zinc-200 reveal-on-scroll">
-        <div className="text-center max-w-2xl mx-auto space-y-3 mb-12">
-          <h2 className="text-3xl sm:text-4xl font-black text-black tracking-tight animate-pop-zoom">
-            Leadership &amp; Corporate Governance
+      {/* ─── 5. Operating Pillars Grid ───────────────────────────────────────── */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
+        <div className="text-center max-w-2xl mx-auto mb-12">
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
+            OPERATING ENGINE
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C]">
+            How QuickPress keeps quality predictable
           </h2>
-          <p className="text-xs sm:text-sm text-zinc-600 font-medium">
-            Rooted in Kasganj, UP — operated under QUICKPRESS TECHNOLOGIES PRIVATE LIMITED (CIN: U96010UW2026PTC259787).
-          </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-          {/* Founder & CEO: Himanshu Pal */}
-          <div className="bg-white rounded-3xl p-8 border-2 border-zinc-200 hover:border-black shadow-xl hover:shadow-2xl transition-all duration-300 hover:-translate-y-2 hover:scale-[1.02] space-y-5 animate-slide-left">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold text-black uppercase tracking-wider">
-                Founder &amp; CEO
-              </span>
-              <span className="text-xs font-mono text-zinc-500 font-bold">Kasganj, UP</span>
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {OPERATING_PILLARS.map((pillar) => {
+            const Icon = pillar.icon;
+            return (
+              <motion.div
+                key={pillar.number}
+                whileHover={{ y: -4 }}
+                className="rounded-3xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-6 flex flex-col justify-between transition-all text-left"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-5">
+                    <span className="text-xs font-bold text-[#048A4C] bg-[#E8F5EE] px-2.5 py-1 rounded-full">
+                      {pillar.number}
+                    </span>
+                    <div className="w-10 h-10 rounded-xl bg-white border border-[#DDE5ED] text-[#048A4C] flex items-center justify-center">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                  </div>
+                  <h3 className="font-accent text-xl font-bold text-[#0C0C0C]">{pillar.title}</h3>
+                  <p className="text-xs sm:text-sm text-[#4B5563] mt-2 leading-relaxed">{pillar.desc}</p>
+                </div>
+                <div className="mt-5 pt-3 border-t border-[#DDE5ED] text-xs font-semibold text-[#048A4C]">
+                  {pillar.metric}
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+      </section>
 
-            <div>
-              <h3 className="text-2xl font-black text-black">Himanshu Pal</h3>
-              <p className="text-xs font-mono text-zinc-600 font-bold">Himanshu Baghel</p>
-            </div>
+      {/* ─── 6. Leadership & Corporate Governance Cards ──────────────────────── */}
+      <section className="py-16 bg-[#F9FAFC] border-y border-[#DDE5ED]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
+              GOVERNANCE
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
+              Leadership &amp; Legal Stewardship
+            </h2>
+          </div>
 
-            <p className="text-xs text-zinc-700 leading-relaxed font-sans font-medium">
-              Spearheads entire end-to-end Full Stack Software Engineering, Product Strategy, Dispatch Algorithms, and Marketplace Growth. Committed to building transparent local commerce from Kasganj.
-            </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-7 max-w-5xl mx-auto text-left">
+            {/* Founder Card */}
+            <div className="rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-8 space-y-5 transition-colors">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
+                  Founder &amp; CEO
+                </span>
+                <span className="text-xs font-semibold text-[#666666] flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-[#05AC5F]" /> Kasganj, UP
+                </span>
+              </div>
 
-            <div className="pt-2 flex flex-wrap gap-2 text-[11px] font-mono font-bold text-black">
-              <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Product Architecture</span>
-              <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Engineering &amp; Growth</span>
-            </div>
+              <div>
+                <h3 className="text-2xl font-bold text-[#0C0C0C]">Himanshu Pal</h3>
+                <p className="text-xs text-[#666666] font-medium">Himanshu Baghel</p>
+              </div>
 
-            <div className="pt-4 border-t border-zinc-100 space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm text-[#333333] leading-relaxed">
+                Leads product architecture, full-stack engineering, marketplace unit economics, and hyper-local expansion across India.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-2">
                 <a
                   href="https://www.instagram.com/unfiltered_himanshu_._/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Himanshu Pal on Instagram"
-                  className="px-3 py-2 rounded-xl bg-white border-2 border-zinc-200 hover:border-[#e1306c] text-zinc-800 hover:text-[#e1306c] hover:scale-105 shadow-xs transition-all flex items-center gap-1.5 text-xs font-mono font-bold cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-semibold text-[#0C0C0C] inline-flex items-center gap-1.5"
                 >
-                  <IconInstagram className="w-3.5 h-3.5 text-[#e1306c]" />
-                  <span>Instagram</span>
+                  <IconInstagram className="w-3.5 h-3.5 text-[#e1306c]" /> Instagram
                 </a>
-
                 <a
                   href="https://www.linkedin.com/in/himanshubaghel999"
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Himanshu Pal on LinkedIn"
-                  className="px-3 py-2 rounded-xl bg-white border-2 border-zinc-200 hover:border-[#0077b5] text-zinc-800 hover:text-[#0077b5] hover:scale-105 shadow-xs transition-all flex items-center gap-1.5 text-xs font-mono font-bold cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-semibold text-[#0C0C0C] inline-flex items-center gap-1.5"
                 >
-                  <IconLinkedIn className="w-3.5 h-3.5 text-[#0077b5]" />
-                  <span>LinkedIn</span>
+                  <IconLinkedIn className="w-3.5 h-3.5 text-[#0077b5]" /> LinkedIn
                 </a>
-
                 <a
                   href="https://x.com/himanshubaghel"
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Himanshu Pal on Twitter / X"
-                  className="px-3 py-2 rounded-xl bg-white border-2 border-zinc-200 hover:border-black text-zinc-800 hover:text-black hover:scale-105 shadow-xs transition-all flex items-center gap-1.5 text-xs font-mono font-bold cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-semibold text-[#0C0C0C] inline-flex items-center gap-1.5"
                 >
-                  <IconTwitter className="w-3.5 h-3.5 text-black" />
-                  <span>Twitter / X</span>
+                  <IconTwitter className="w-3.5 h-3.5 text-[#0C0C0C]" /> X
                 </a>
               </div>
 
@@ -733,76 +691,88 @@ export function AboutPage({
                 href="https://www.shrisurajprasaddagasvmickasganj.com/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between w-full p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 hover:border-black text-black text-xs font-mono font-bold transition-all group cursor-pointer"
+                className="flex items-center justify-between w-full p-3 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-semibold text-[#0C0C0C] transition-colors"
               >
-                <div className="flex items-center gap-2">
-                  <IconGraduationCap className="w-4 h-4 text-black" />
-                  <span>Suraj Prasad Daga SVM Inter College, Kasganj</span>
-                </div>
-                <IconExternalLink className="w-3.5 h-3.5 text-zinc-400 group-hover:text-black group-hover:translate-x-0.5 transition-all" />
+                <span className="inline-flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4 text-[#048A4C]" />
+                  Suraj Prasad Daga SVM Inter College, Kasganj
+                </span>
+                <ExternalLink className="w-3.5 h-3.5 text-[#666666]" />
               </a>
             </div>
-          </div>
 
-          {/* Board of Legal Directors: Dhani Ram & Saroj Kumari */}
-          <div className="bg-white rounded-3xl p-8 border-2 border-zinc-200 hover:border-black shadow-xl hover:shadow-2xl transition-all duration-300 hover:-translate-y-2 hover:scale-[1.02] space-y-5 animate-slide-right flex flex-col justify-between">
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-black uppercase tracking-wider">
-                  Board of Directors
-                </span>
-                <span className="text-xs font-mono text-zinc-500 font-bold">MCA Statutory Board</span>
+            {/* Directors Card */}
+            <div className="rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-8 flex flex-col justify-between space-y-5 transition-colors">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
+                    Board of Directors
+                  </span>
+                  <span className="text-xs font-semibold text-[#666666] flex items-center gap-1">
+                    <Building2 className="w-3.5 h-3.5 text-[#05AC5F]" /> MCA Corporate Entity
+                  </span>
+                </div>
+
+                <div>
+                  <h3 className="text-2xl font-bold text-[#0C0C0C]">Dhani Ram &amp; Saroj Kumari</h3>
+                  <p className="text-xs text-[#666666] font-medium">
+                    Legal Directors • QUICKPRESS TECHNOLOGIES PRIVATE LIMITED
+                  </p>
+                </div>
+
+                <p className="text-sm text-[#333333] leading-relaxed">
+                  Oversee statutory corporate governance, GST &amp; financial compliance, partner onboarding integrity, and legal stewardship.
+                </p>
+
+                <div className="flex flex-wrap gap-2 pt-1 text-xs font-semibold text-[#0C0C0C]">
+                  <span className="px-3 py-1.5 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] inline-flex items-center gap-1.5">
+                    <Scale className="w-3.5 h-3.5 text-[#048A4C]" /> Option A Compliance
+                  </span>
+                  <span className="px-3 py-1.5 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED]">
+                    CIN: U96010UW2026PTC259787
+                  </span>
+                </div>
               </div>
 
-              <div>
-                <h3 className="text-2xl font-black text-black">Dhani Ram &amp; Saroj Kumari</h3>
-                <p className="text-xs font-mono text-zinc-600 font-bold">Legal Directors • QUICKPRESS TECHNOLOGIES PRIVATE LIMITED</p>
+              <div className="pt-4 border-t border-[#DDE5ED] text-xs text-[#666666]">
+                Registered Office: C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123
               </div>
-
-              <p className="text-xs text-zinc-700 leading-relaxed font-sans font-medium">
-                Oversee statutory corporate governance, financial compliance, partner trust, and regulatory stewardship for QUICKPRESS TECHNOLOGIES PRIVATE LIMITED (CIN: U96010UW2026PTC259787 | GSTIN: 09AABCQ3390H1ZA).
-              </p>
-
-              <div className="pt-2 flex flex-wrap gap-2 text-[11px] font-mono font-bold text-black">
-                <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Statutory Governance</span>
-                <span className="bg-white border border-zinc-200 px-3 py-1.5 rounded-xl shadow-xs">Legal &amp; Compliance</span>
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-zinc-100 text-[11px] font-mono text-zinc-600">
-              Regd. Office: C/O Dhani Ram, Jail Road Nagla Baini, Kasganj, Etah, Uttar Pradesh - 207123
             </div>
           </div>
         </div>
       </section>
 
-      {/* ─── Bottom CTA Banner: Pure White Radiant Card ───────────────────── */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 reveal-on-scroll">
-        <div className="bg-white text-black rounded-3xl p-8 sm:p-14 text-center space-y-6 border-2 border-zinc-200 hover:border-black shadow-xl relative overflow-hidden animate-spring-up transition-all duration-500">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-96 bg-emerald-100/60 rounded-full blur-3xl pointer-events-none" />
-
-          <h2 className="text-3xl sm:text-5xl font-black tracking-tight text-black max-w-2xl mx-auto animate-pop-zoom">
-            Ready to give up your weekend laundry chore?
+      {/* ─── 7. Pronto Signature Mint Closing CTA Banner ─────────────────────── */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-16">
+        <div
+          className="rounded-3xl p-8 sm:p-14 text-center space-y-6 border border-[#BFE3CE]"
+          style={{ background: "linear-gradient(135deg, #E8F5EE 0%, #C5E5D2 100%)" }}
+        >
+          <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
+            JOIN THE NETWORK
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.04em] text-[#0C0C0C] max-w-2xl mx-auto">
+            Ready to simplify everyday garment care?
           </h2>
-
-          <p className="text-xs sm:text-base text-zinc-600 max-w-xl mx-auto leading-relaxed font-medium">
-            Join households across Kasganj and Western UP who trust QuickPress for fresh, hygienic, steam-pressed clothes.
+          <p className="text-sm sm:text-base text-[#1C1C1C] max-w-xl mx-auto">
+            Experience 15-minute doorstep pickups, OTP-tagged local processing, and transparent 24-hour standard delivery.
           </p>
 
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
+          <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
             <button
               type="button"
               onClick={() => onOpenModal("booking")}
-              className="px-8 py-4 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs font-mono uppercase tracking-wider transition-all duration-300 shadow-xl hover:scale-105 hover:shadow-emerald-500/30 cursor-pointer"
+              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-sm transition-colors cursor-pointer"
             >
-              Book Doorstep Pickup (10 Mins)
+              <span>Book Doorstep Pickup (15 Mins)</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => onNavigate("b2b-partner")}
-              className="px-8 py-4 rounded-2xl bg-white hover:bg-zinc-50 text-black border-2 border-zinc-300 hover:border-black text-xs font-mono font-bold uppercase tracking-wider transition-all duration-300 shadow-md hover:scale-105 cursor-pointer"
+              className="px-7 py-3.5 rounded-xl bg-white hover:bg-[#F9FAFC] text-[#0C0C0C] border border-[#DDE5ED] text-sm font-bold transition-colors cursor-pointer"
             >
-              Partner With Us (B2B Bulk)
+              Partner With Us (B2B)
             </button>
           </div>
         </div>
