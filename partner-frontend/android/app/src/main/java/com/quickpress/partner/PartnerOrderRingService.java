@@ -262,12 +262,16 @@ public class PartnerOrderRingService extends Service {
                 ringPlayer = null;
             }
 
-            Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            if (alarmUri == null) alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (alarmUri == null) alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-
+            Uri ringUri = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.qp_partner_order_ring);
             ringPlayer = new MediaPlayer();
-            ringPlayer.setDataSource(this, alarmUri);
+            try {
+                ringPlayer.setDataSource(this, ringUri);
+            } catch (Exception resErr) {
+                Uri fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                if (fallbackUri == null) fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                if (fallbackUri == null) fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                ringPlayer.setDataSource(this, fallbackUri);
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 ringPlayer.setAudioAttributes(
                     new AudioAttributes.Builder()
@@ -278,6 +282,7 @@ public class PartnerOrderRingService extends Service {
             } else {
                 ringPlayer.setAudioStreamType(AudioManager.STREAM_ALARM);
             }
+            ringPlayer.setVolume(1.0f, 1.0f);
             ringPlayer.setLooping(true);
             ringPlayer.prepare();
             ringPlayer.start();

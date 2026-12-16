@@ -57,11 +57,58 @@ export function setAudioLanguage(lang: "hi-IN" | "en-IN"): void {
 // Cached Blob URL for synthesized on-the-road radar siren WAV
 let cachedBellWavUrl: string | null = null;
 
+function sampleRiderBlinkitSiren(t: number): number {
+  let val = 0;
+  // Dual-pulse alternating urgent dispatch horn: 0.00-0.19s (F#5/C#6), 0.22-0.41s (A#5/F6)
+  const pulses: ReadonlyArray<[number, number, number, number]> = [
+    [0.0, 0.19, 739.99, 1108.73],
+    [0.22, 0.41, 932.33, 1396.91],
+  ];
+  for (const [s, e, f1, f2] of pulses) {
+    if (t >= s && t < e) {
+      const dt = t - s;
+      const dur = e - s;
+      const fade = Math.min(1.0, dt / 0.006) * Math.min(1.0, (dur - dt) / 0.012);
+      const w1 =
+        Math.sin(2 * Math.PI * f1 * dt) * 0.55 +
+        Math.sin(2 * Math.PI * f1 * 2.0 * dt) * 0.28 +
+        Math.sin(2 * Math.PI * f1 * 3.0 * dt) * 0.15;
+      const w2 =
+        Math.sin(2 * Math.PI * f2 * dt) * 0.5 +
+        Math.sin(2 * Math.PI * f2 * 2.0 * dt) * 0.24;
+      val += (w1 + w2) * fade;
+    }
+  }
+  // Rapid double radar chirp (1480 -> 2637 Hz)
+  for (const [s, e] of [
+    [0.5, 0.62],
+    [0.66, 0.8],
+  ] as const) {
+    if (t >= s && t < e) {
+      const dt = t - s;
+      const dur = e - s;
+      const fade = Math.min(1.0, dt / 0.004) * Math.min(1.0, (dur - dt) / 0.015);
+      const frac = dt / dur;
+      const f0 = 1480.0;
+      const f1 = 2637.0;
+      const p = 2 * Math.PI * (f0 * dt + 0.5 * (f1 - f0) * dt * frac);
+      val += (Math.sin(p) * 0.72 + Math.sin(2 * p) * 0.28) * fade;
+    }
+  }
+  // Final fleet attention beep (0.88-1.00s @ 2093Hz + 3136Hz)
+  if (t >= 0.88 && t < 1.0) {
+    const dt = t - 0.88;
+    const fade = Math.min(1.0, dt / 0.004) * Math.exp(-dt * 7.0);
+    val += (Math.sin(2 * Math.PI * 2093.0 * dt) * 0.65 + Math.sin(2 * Math.PI * 3135.96 * dt) * 0.35) * fade;
+  }
+  return Math.tanh(val * 2.5) * 0.97;
+}
+
 function getBellChimeUrl(): string {
   if (cachedBellWavUrl) return cachedBellWavUrl;
   try {
     const sampleRate = 22050;
-    const duration = 1.05;
+    const duration = 1.35;
     const numSamples = Math.floor(sampleRate * duration);
     const buffer = new ArrayBuffer(44 + numSamples * 2);
     const view = new DataView(buffer);
@@ -88,45 +135,7 @@ function getBellChimeUrl(): string {
 
     let offset = 44;
     for (let i = 0; i < numSamples; i++) {
-      const t = i / sampleRate;
-      let sample = 0;
-
-      // Sub-bass physical thump (0.0s - 0.15s)
-      if (t >= 0 && t < 0.15) {
-        const decay = Math.exp(-t * 22.0);
-        sample += Math.sin(2 * Math.PI * 120.0 * t) * 0.45 * decay;
-      }
-
-      // Chirp 1: Rapid rising radar sweep 1760 Hz -> 2349 Hz (0.0s - 0.12s)
-      if (t >= 0 && t < 0.12) {
-        const dt = t;
-        const freq = 1760.0 + (2349.0 - 1760.0) * (dt / 0.12);
-        const decay = Math.exp(-dt * 4.0);
-        sample += Math.sin(2 * Math.PI * freq * dt) * 0.65 * decay;
-      }
-
-      // Chirp 2: High piercing sweep 2349 Hz -> 3136 Hz (0.16s - 0.30s)
-      if (t >= 0.16 && t < 0.3) {
-        const dt = t - 0.16;
-        const freq = 2349.0 + (3136.0 - 2349.0) * (dt / 0.14);
-        const decay = Math.exp(-dt * 4.0);
-        sample += Math.sin(2 * Math.PI * freq * dt) * 0.75 * decay;
-      }
-
-      // Triple Staccato Attention Pulses (0.36s, 0.48s, 0.60s)
-      const staccatoTimes = [0.36, 0.48, 0.6];
-      for (const st of staccatoTimes) {
-        if (t >= st && t < st + 0.08) {
-          const dt = t - st;
-          const decay = Math.exp(-dt * 18.0);
-          sample +=
-            (Math.sin(2 * Math.PI * 2793.82 * dt) * 0.7 +
-              Math.sin(2 * Math.PI * 5587.64 * dt) * 0.25) *
-            decay;
-        }
-      }
-
-      const intSample = Math.max(-1, Math.min(1, sample)) * 32767;
+      const intSample = Math.max(-1, Math.min(1, sampleRiderBlinkitSiren(i / sampleRate))) * 32767;
       view.setInt16(offset, intSample, true);
       offset += 2;
     }
@@ -327,42 +336,71 @@ function playCaptainRadarSiren(ctx: AudioContext) {
 export function playOrderAlertSound() {
   if (isAudioMuted()) return;
 
+  // Inside Rider Android APK, delegate to native RiderOrderRingService (single loud custom ringtone, no double-bell)
+  const bridge = typeof window !== "undefined" ? (window as any).QuickPressRiderBridge : null;
+  if (bridge?.startBackgroundOrderRing) {
+    try {
+      bridge.startBackgroundOrderRing("OFFER", "50", "Customer", "Nearby Hub");
+      return;
+    } catch {}
+  }
+
   unlockAudioContext();
   triggerHaptic([450, 100, 450, 100, 800, 200, 800]);
 
   try {
     stopOrderAlertSound();
 
-    // Engine 1: Web Audio API Oscillator synthesizer with master gain control
+    // Play loud WAV buffer via Web Audio AudioBufferSourceNode if available, or HTML5 Audio fallback (never both at once)
     const ctx = getAudioContext();
     if (ctx) {
       if (ctx.state === "suspended") {
         void ctx.resume();
       }
-      playCaptainRadarSiren(ctx);
-
-      activeBellInterval = setInterval(() => {
-        if (!ctx || ctx.state === "closed") return;
-        playCaptainRadarSiren(ctx);
-        triggerHaptic([450, 100, 450, 100, 800, 200, 800]);
-      }, 1050);
-    }
-
-    // Engine 2: Native HTML5 Audio with embedded WAV chime (Guaranteed fallback when AudioContext is suspended)
-    try {
-      const chimeUrl = getBellChimeUrl();
-      if (chimeUrl) {
-        if (!activeBellAudio) {
-          activeBellAudio = new Audio(chimeUrl);
-        } else {
-          activeBellAudio.src = chimeUrl;
-        }
-        activeBellAudio.loop = true;
-        activeBellAudio.volume = 1.0;
-        void activeBellAudio.play().catch(() => {});
+      if (!masterBellGainNode) {
+        try {
+          masterBellGainNode = ctx.createGain();
+          masterBellGainNode.gain.setValueAtTime(1.0, ctx.currentTime);
+          masterBellGainNode.connect(ctx.destination);
+        } catch {}
       }
-    } catch {
-      /* ignore audio element errors */
+      const playWaveOnce = () => {
+        if (!ctx || ctx.state === "closed") return;
+        try {
+          const sampleRate = ctx.sampleRate || 44100;
+          const numSamples = Math.floor(sampleRate * 1.35);
+          const buf = ctx.createBuffer(1, numSamples, sampleRate);
+          const ch = buf.getChannelData(0);
+          for (let i = 0; i < numSamples; i++) {
+            ch[i] = sampleRiderBlinkitSiren(i / sampleRate);
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(masterBellGainNode || ctx.destination);
+          src.start(0);
+        } catch {
+          playCaptainRadarSiren(ctx);
+        }
+      };
+      playWaveOnce();
+      activeBellInterval = setInterval(() => {
+        playWaveOnce();
+        triggerHaptic([450, 100, 450, 100, 800, 200, 800]);
+      }, 1350);
+    } else {
+      try {
+        const chimeUrl = getBellChimeUrl();
+        if (chimeUrl) {
+          if (!activeBellAudio) {
+            activeBellAudio = new Audio(chimeUrl);
+          } else {
+            activeBellAudio.src = chimeUrl;
+          }
+          activeBellAudio.loop = true;
+          activeBellAudio.volume = 1.0;
+          void activeBellAudio.play().catch(() => {});
+        }
+      } catch {}
     }
 
     // Auto-stop after 30 seconds safety timeout if not interacted

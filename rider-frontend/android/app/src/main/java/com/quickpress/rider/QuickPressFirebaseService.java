@@ -114,6 +114,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
             }
 
             boolean isUrgentOrder = "quickpress_urgent_dispatch".equals(channelId)
+                || "quickpress_urgent_dispatch_v2".equals(channelId)
                 || "true".equalsIgnoreCase(ringBell)
                 || "true".equalsIgnoreCase(wakeScreen)
                 || "new_order_offer".equals(type)

@@ -39,6 +39,7 @@ public class RiderOrderRingService extends Service {
     private static final long MAX_RING_DURATION_MS = 65_000L;
 
     private MediaPlayer ringPlayer = null;
+    private String activeOrderCode = null;
     private PowerManager.WakeLock wakeLock = null;
     private AudioManager audioManager = null;
     private AudioFocusRequest focusRequest = null;
@@ -96,14 +97,17 @@ public class RiderOrderRingService extends Service {
         }
 
         final String orderCode = intent != null ? intent.getStringExtra("order_code") : "OFFER";
+        final String safeCode = (orderCode != null && !orderCode.trim().isEmpty()) ? orderCode.trim() : "OFFER";
         final String orderId = intent != null ? intent.getStringExtra("order_id") : "";
         final String offerId = intent != null ? intent.getStringExtra("offer_id") : "";
         final String amount = intent != null ? intent.getStringExtra("amount") : "50";
         final String customerName = intent != null ? intent.getStringExtra("customer_name") : "Customer";
         final String pickupAddress = intent != null ? intent.getStringExtra("pickup_address") : "Pickup Hub";
 
+        final boolean alreadyRingingSame = ringPlayer != null && safeCode.equals(activeOrderCode);
+
         Notification notification = buildUrgentOfferNotification(
-            orderCode, orderId, offerId, amount, customerName, pickupAddress
+            safeCode, orderId, offerId, amount, customerName, pickupAddress
         );
 
         try {
@@ -121,9 +125,12 @@ public class RiderOrderRingService extends Service {
         }
 
         acquireWakeLock();
-        startLoopingAlarmSound();
-        startVibration();
-        launchFullScreenOverlay(orderCode, orderId, offerId, amount, customerName, pickupAddress);
+        if (!alreadyRingingSame) {
+            activeOrderCode = safeCode;
+            startLoopingAlarmSound();
+            startVibration();
+        }
+        launchFullScreenOverlay(safeCode, orderId, offerId, amount, customerName, pickupAddress);
 
         handler.removeCallbacks(autoStopRunnable);
         handler.postDelayed(autoStopRunnable, MAX_RING_DURATION_MS);
@@ -179,7 +186,11 @@ public class RiderOrderRingService extends Service {
         String priceText = !cleanAmt.isEmpty() ? ("₹" + cleanAmt + " · ") : "";
         String descText = priceText + (pickupAddress != null ? pickupAddress : "Pickup Hub") + " • Tap to accept";
 
-        return new NotificationCompat.Builder(this, "quickpress_urgent_dispatch")
+        Intent muteIntent = new Intent(this, RiderOrderRingService.class);
+        muteIntent.setAction(ACTION_STOP_RING);
+        PendingIntent mutePendingIntent = PendingIntent.getService(this, 303, muteIntent, pendingFlags);
+
+        return new NotificationCompat.Builder(this, "quickpress_urgent_dispatch_v2")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("New Trip Offer #" + displayCode)
             .setContentText(descText)
@@ -188,10 +199,13 @@ public class RiderOrderRingService extends Service {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setOngoing(true)
             .setAutoCancel(false)
             .addAction(R.mipmap.ic_launcher, "ACCEPT RIDE", acceptPendingIntent)
             .addAction(R.mipmap.ic_launcher, "OPEN", viewPendingIntent)
+            .addAction(R.mipmap.ic_launcher, "MUTE", mutePendingIntent)
             .build();
     }
 
@@ -265,12 +279,16 @@ public class RiderOrderRingService extends Service {
                 ringPlayer = null;
             }
 
-            Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (alarmUri == null) alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            if (alarmUri == null) alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-
+            Uri ringUri = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.qp_rider_order_ring);
             ringPlayer = new MediaPlayer();
-            ringPlayer.setDataSource(this, alarmUri);
+            try {
+                ringPlayer.setDataSource(this, ringUri);
+            } catch (Exception resErr) {
+                Uri fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                if (fallbackUri == null) fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                if (fallbackUri == null) fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                ringPlayer.setDataSource(this, fallbackUri);
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 ringPlayer.setAudioAttributes(
                     new AudioAttributes.Builder()
@@ -281,6 +299,7 @@ public class RiderOrderRingService extends Service {
             } else {
                 ringPlayer.setAudioStreamType(AudioManager.STREAM_ALARM);
             }
+            ringPlayer.setVolume(1.0f, 1.0f);
             ringPlayer.setLooping(true);
             ringPlayer.prepare();
             ringPlayer.start();
@@ -304,6 +323,8 @@ public class RiderOrderRingService extends Service {
     }
 
     private void stopSelfCleanly() {
+        activeOrderCode = null;
+        MainActivity.isAlarmRinging = false;
         handler.removeCallbacks(autoStopRunnable);
         try {
             if (ringPlayer != null) {

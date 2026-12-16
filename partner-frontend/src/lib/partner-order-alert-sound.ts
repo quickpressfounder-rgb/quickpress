@@ -87,81 +87,48 @@ function getAudioContext(): AudioContext | null {
 }
 
 /**
- * Pre-renders the 1.5s multi-tone commercial chime into an in-memory AudioBuffer.
+ * Synthesizes one sample of the Blinkit-inspired loud Store Partner Counter Cascade (E-major chime).
+ */
+function samplePartnerBlinkitBell(t: number): number {
+  const notes: ReadonlyArray<[number, number, number, number]> = [
+    [0.0, 1318.51, 8.5, 1.0],   // E6
+    [0.14, 1661.22, 8.5, 1.0],  // G#6
+    [0.28, 1975.53, 8.5, 1.05], // B6
+    [0.42, 2637.02, 5.8, 1.15], // E7
+    [0.76, 1975.53, 9.5, 0.95], // Counter ding 1
+    [0.76, 2637.02, 7.5, 1.0],
+    [0.96, 2637.02, 5.2, 1.18], // Counter ding 2
+    [0.96, 3296.28, 6.5, 0.55],
+  ];
+  let sample = 0;
+  for (const [start, freq, dec, amp] of notes) {
+    const dt = t - start;
+    if (dt >= 0 && dt < 0.75) {
+      const env = Math.min(1.0, dt / 0.004) * Math.exp(-dt * dec);
+      const tone =
+        Math.sin(2 * Math.PI * freq * dt) * 0.62 +
+        Math.sin(2 * Math.PI * (freq * 2.0) * dt) * 0.28 * Math.exp(-dt * 4.0) +
+        Math.sin(2 * Math.PI * (freq * 3.0) * dt) * 0.14 * Math.exp(-dt * 8.0);
+      const click = Math.sin(2 * Math.PI * 3800.0 * dt) * 0.18 * Math.exp(-dt * 55.0);
+      sample += (tone + click) * env * amp;
+    }
+  }
+  return Math.tanh(sample * 2.4) * 0.97;
+}
+
+/**
+ * Pre-renders the 1.65s Blinkit-inspired commercial chime into an in-memory AudioBuffer.
  * This guarantees zero runtime CPU synthesis latency (<0.001s).
  */
 function buildPreWarmedBuffer(ctx: AudioContext): AudioBuffer {
   const sampleRate = ctx.sampleRate || 44100;
-  const duration = 1.5;
+  const duration = 1.65;
   const numSamples = Math.floor(sampleRate * duration);
   const buffer = ctx.createBuffer(1, numSamples, sampleRate);
   const channelData = buffer.getChannelData(0);
 
   for (let i = 0; i < numSamples; i++) {
-    const t = i / sampleRate;
-    let sample = 0;
-
-    // Note 1: Bb5 (932.3 Hz) (0.0s - 0.25s)
-    if (t >= 0 && t < 0.25) {
-      const dt = t;
-      const decay = Math.exp(-dt * 8.0);
-      sample +=
-        (Math.sin(2 * Math.PI * 932.33 * dt) * 0.45 +
-          Math.sin(2 * Math.PI * 1864.66 * dt) * 0.2) *
-        decay;
-    }
-
-    // Note 2: D6 (1174.7 Hz) (0.12s - 0.38s)
-    if (t >= 0.12 && t < 0.38) {
-      const dt = t - 0.12;
-      const decay = Math.exp(-dt * 8.0);
-      sample +=
-        (Math.sin(2 * Math.PI * 1174.66 * dt) * 0.45 +
-          Math.sin(2 * Math.PI * 2349.32 * dt) * 0.2) *
-        decay;
-    }
-
-    // Note 3: F6 (1396.9 Hz) (0.24s - 0.55s)
-    if (t >= 0.24 && t < 0.55) {
-      const dt = t - 0.24;
-      const decay = Math.exp(-dt * 7.5);
-      sample +=
-        (Math.sin(2 * Math.PI * 1396.91 * dt) * 0.5 +
-          Math.sin(2 * Math.PI * 2793.82 * dt) * 0.2) *
-        decay;
-    }
-
-    // Note 4: Bb6 (1864.7 Hz) Cash Register Climax (0.38s - 0.8s)
-    if (t >= 0.38 && t < 0.8) {
-      const dt = t - 0.38;
-      const decay = Math.exp(-dt * 6.5);
-      sample +=
-        (Math.sin(2 * Math.PI * 1864.66 * dt) * 0.55 +
-          Math.sin(2 * Math.PI * 3729.32 * dt) * 0.25) *
-        decay;
-    }
-
-    // Counter Service Bell Ping 1: C7 (2093 Hz) (0.7s - 1.1s)
-    if (t >= 0.7 && t < 1.1) {
-      const dt = t - 0.7;
-      const decay = Math.exp(-dt * 7.0);
-      sample +=
-        (Math.sin(2 * Math.PI * 2093.0 * dt) * 0.5 +
-          Math.sin(2 * Math.PI * 4186.0 * dt) * 0.2) *
-        decay;
-    }
-
-    // Counter Service Bell Ping 2: E7 (2637 Hz) (0.9s - 1.45s)
-    if (t >= 0.9 && t < 1.45) {
-      const dt = t - 0.9;
-      const decay = Math.exp(-dt * 6.0);
-      sample +=
-        (Math.sin(2 * Math.PI * 2637.02 * dt) * 0.55 +
-          Math.sin(2 * Math.PI * 5274.04 * dt) * 0.25) *
-        decay;
-    }
-
-    channelData[i] = Math.max(-1, Math.min(1, sample));
+    channelData[i] = samplePartnerBlinkitBell(i / sampleRate);
   }
 
   return buffer;
@@ -209,7 +176,7 @@ function getPartnerChimeWavUrl(): string {
   if (cachedPartnerWavUrl) return cachedPartnerWavUrl;
   try {
     const sampleRate = 22050;
-    const duration = 1.5;
+    const duration = 1.65;
     const numSamples = Math.floor(sampleRate * duration);
     const buffer = new ArrayBuffer(44 + numSamples * 2);
     const view = new DataView(buffer);
@@ -236,53 +203,7 @@ function getPartnerChimeWavUrl(): string {
 
     let offset = 44;
     for (let i = 0; i < numSamples; i++) {
-      const t = i / sampleRate;
-      let sample = 0;
-
-      if (t >= 0 && t < 0.25) {
-        const dt = t;
-        sample +=
-          (Math.sin(2 * Math.PI * 932.33 * dt) * 0.45 +
-            Math.sin(2 * Math.PI * 1864.66 * dt) * 0.2) *
-          Math.exp(-dt * 8.0);
-      }
-      if (t >= 0.12 && t < 0.38) {
-        const dt = t - 0.12;
-        sample +=
-          (Math.sin(2 * Math.PI * 1174.66 * dt) * 0.45 +
-            Math.sin(2 * Math.PI * 2349.32 * dt) * 0.2) *
-          Math.exp(-dt * 8.0);
-      }
-      if (t >= 0.24 && t < 0.55) {
-        const dt = t - 0.24;
-        sample +=
-          (Math.sin(2 * Math.PI * 1396.91 * dt) * 0.5 +
-            Math.sin(2 * Math.PI * 2793.82 * dt) * 0.2) *
-          Math.exp(-dt * 7.5);
-      }
-      if (t >= 0.38 && t < 0.8) {
-        const dt = t - 0.38;
-        sample +=
-          (Math.sin(2 * Math.PI * 1864.66 * dt) * 0.55 +
-            Math.sin(2 * Math.PI * 3729.32 * dt) * 0.25) *
-          Math.exp(-dt * 6.5);
-      }
-      if (t >= 0.7 && t < 1.1) {
-        const dt = t - 0.7;
-        sample +=
-          (Math.sin(2 * Math.PI * 2093.0 * dt) * 0.5 +
-            Math.sin(2 * Math.PI * 4186.0 * dt) * 0.2) *
-          Math.exp(-dt * 7.0);
-      }
-      if (t >= 0.9 && t < 1.45) {
-        const dt = t - 0.9;
-        sample +=
-          (Math.sin(2 * Math.PI * 2637.02 * dt) * 0.55 +
-            Math.sin(2 * Math.PI * 5274.04 * dt) * 0.25) *
-          Math.exp(-dt * 6.0);
-      }
-
-      const intSample = Math.max(-1, Math.min(1, sample)) * 32767;
+      const intSample = Math.max(-1, Math.min(1, samplePartnerBlinkitBell(i / sampleRate))) * 32767;
       view.setInt16(offset, intSample, true);
       offset += 2;
     }

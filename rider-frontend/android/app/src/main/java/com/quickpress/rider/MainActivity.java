@@ -49,7 +49,7 @@ public class MainActivity extends BridgeActivity {
     private static MediaPlayer backgroundAlarmPlayer = null;
     private static MediaPlayer cancelBellPlayer = null;
     private static PowerManager.WakeLock orderAlarmWakeLock = null;
-    private static boolean isAlarmRinging = false;
+    public static boolean isAlarmRinging = false;
     private static String pendingOfferAction = null;
     private static String pendingOfferCode = null;
     private static String pendingOfferId = null;
@@ -710,27 +710,29 @@ public class MainActivity extends BridgeActivity {
             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager == null) return;
 
-            // 1. High-Priority Urgent Dispatch Channel for Rider (Locksceen + Alarm Sound + Vibration)
-            NotificationChannel urgentChannel = new NotificationChannel(
-                "quickpress_urgent_dispatch",
+            // 1. High-Priority Urgent Dispatch Channel for Rider (silent channel so
+            // RiderOrderRingService's single loud MediaPlayer owns audio without double-bell overlap)
+            NotificationChannel urgentChannelV2 = new NotificationChannel(
+                "quickpress_urgent_dispatch_v2",
                 "QuickPress Urgent Order Alerts",
                 NotificationManager.IMPORTANCE_HIGH
             );
-            urgentChannel.setDescription("Loud alerts for incoming trip offers and assignments");
-            urgentChannel.enableVibration(true);
-            urgentChannel.setVibrationPattern(new long[]{0, 1000, 500, 1000, 500, 1000});
-            urgentChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
-            urgentChannel.setBypassDnd(true);
+            urgentChannelV2.setDescription("Loud alerts for incoming trip offers and assignments");
+            urgentChannelV2.enableVibration(false);
+            urgentChannelV2.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+            urgentChannelV2.setBypassDnd(true);
+            urgentChannelV2.setSound(null, null);
+            manager.createNotificationChannel(urgentChannelV2);
 
-            Uri defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (defaultSoundUri == null) {
-                defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            }
-            AudioAttributes audioAttributes = new AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .build();
-            urgentChannel.setSound(defaultSoundUri, audioAttributes);
+            // Legacy channel kept compatible (silent so no notification sound clashes)
+            NotificationChannel urgentChannel = new NotificationChannel(
+                "quickpress_urgent_dispatch",
+                "QuickPress Legacy Order Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            );
+            urgentChannel.enableVibration(false);
+            urgentChannel.setSound(null, null);
+            urgentChannel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
             manager.createNotificationChannel(urgentChannel);
 
             // 2. Standard Orders Channel
