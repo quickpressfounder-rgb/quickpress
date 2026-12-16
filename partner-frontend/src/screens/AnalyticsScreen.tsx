@@ -2,11 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
   Calendar,
+  CheckCircle2,
+  CreditCard,
   Download,
   IndianRupee,
   Layers,
   Package,
   Share2,
+  Shirt,
+  TrendingUp,
   Users,
   Wallet,
   X,
@@ -283,12 +287,18 @@ export function AnalyticsScreen() {
       });
     }
 
+    const cancelledOrders = filteredOrders.filter((o) => o.stage === "cancelled").length;
+    const fulfillmentRate =
+      filteredOrders.length > 0 ? Math.round((completedCount / filteredOrders.length) * 100) : 0;
+
     return {
       totalOrders: filteredOrders.length,
       filteredOrders,
       relevantOrders,
       completedOrders: completedCount,
       activeOrders: activeOrders.length,
+      cancelledOrders,
+      fulfillmentRate,
       totalRevenue,
       totalEarnings,
       avgOrderValue,
@@ -300,6 +310,8 @@ export function AnalyticsScreen() {
       expressOrders,
       standardOrders,
       expressBonusTotal,
+      paymentOnline: onlineCount,
+      paymentCod: codCount,
       dayLabels,
       dayDates,
       dayRevenues,
@@ -332,6 +344,23 @@ export function AnalyticsScreen() {
   const expressOrdersCount = useBackendAuth ? backendData!.expressOrders : clientAggregated.expressOrders;
   const standardOrdersCount = useBackendAuth ? backendData!.standardOrders : clientAggregated.standardOrders;
   const expressBonusTotal = expressOrdersCount * 25;
+  const cancelledOrdersCount = useBackendAuth
+    ? (backendData!.cancelledOrders ?? 0)
+    : clientAggregated.cancelledOrders;
+  const fulfillmentRate = useBackendAuth
+    ? Math.round(backendData!.fulfillmentRate ?? 0)
+    : clientAggregated.fulfillmentRate;
+  const paymentOnlineCount = useBackendAuth
+    ? (backendData!.paymentOnline ?? 0)
+    : clientAggregated.paymentOnline;
+  const paymentCodCount = useBackendAuth
+    ? (backendData!.paymentCod ?? 0)
+    : clientAggregated.paymentCod;
+  const totalPaymentCount = paymentOnlineCount + paymentCodCount;
+  const onlineSharePct =
+    totalPaymentCount > 0 ? Math.round((paymentOnlineCount / totalPaymentCount) * 100) : 0;
+  const avgGarmentsPerOrder =
+    completedOrders > 0 ? (totalGarments / completedOrders).toFixed(1) : "0.0";
 
   const animatedCompleted = useCountUp(completedOrders, 400);
   const animatedRevenue = useCountUp(totalRevenue, 400);
@@ -339,6 +368,8 @@ export function AnalyticsScreen() {
   const animatedAOV = useCountUp(avgOrderValue, 400);
   const animatedGarments = useCountUp(totalGarments, 400);
   const animatedCustomers = useCountUp(totalCustomers, 400);
+  const animatedExpress = useCountUp(expressOrdersCount, 400);
+  const animatedActive = useCountUp(activeOrdersCount, 400);
 
   const trendLabels = useMemo(() => {
     if (useBackendAuth && backendData?.trendLabels && backendData.trendLabels.length > 0) {
@@ -667,8 +698,8 @@ export function AnalyticsScreen() {
             ) : null}
           </div>
 
-          {/* 2. Architectural Hero Bento KPI Grid */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {/* 2. Architectural Hero Bento KPI Grid (8 Live KPIs) */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
             {/* KPI 1: Net Settlement */}
             <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
               <div className="flex items-center justify-between">
@@ -683,29 +714,47 @@ export function AnalyticsScreen() {
                 {inr(animatedEarnings)}
               </p>
               <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
-                Gross {inr(animatedRevenue)} · 84% take-home
+                Gross {inr(animatedRevenue)}
               </p>
             </div>
 
-            {/* KPI 2: Fulfilled Orders */}
+            {/* KPI 2: Gross Sales */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Gross Revenue
+                </span>
+                <span className="flex size-7 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700">
+                  <TrendingUp className="size-3.5" />
+                </span>
+              </div>
+              <p className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 tabular-nums">
+                {inr(animatedRevenue)}
+              </p>
+              <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
+                Across {completedOrders} settled orders
+              </p>
+            </div>
+
+            {/* KPI 3: Fulfilled Orders */}
             <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                   Fulfilled Orders
                 </span>
                 <span className="flex size-7 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700">
-                  <Package className="size-3.5" />
+                  <CheckCircle2 className="size-3.5" />
                 </span>
               </div>
               <p className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 tabular-nums">
                 {animatedCompleted}
               </p>
               <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
-                {activeOrdersCount} in active pipeline
+                {fulfillmentRate}% fulfillment · {cancelledOrdersCount} cancelled
               </p>
             </div>
 
-            {/* KPI 3: Average Order Value */}
+            {/* KPI 4: Average Order Value */}
             <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -719,11 +768,65 @@ export function AnalyticsScreen() {
                 {inr(animatedAOV)}
               </p>
               <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
-                {animatedGarments} garments cleaned
+                {avgGarmentsPerOrder} garments / order
               </p>
             </div>
 
-            {/* KPI 4: Repeat Customers */}
+            {/* KPI 5: Garments Cleaned */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Garments Processed
+                </span>
+                <span className="flex size-7 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700">
+                  <Shirt className="size-3.5" />
+                </span>
+              </div>
+              <p className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 tabular-nums">
+                {animatedGarments}
+              </p>
+              <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
+                Total clothes tagged &amp; pressed
+              </p>
+            </div>
+
+            {/* KPI 6: 15-Min Express Orders */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Express Orders
+                </span>
+                <span className="flex size-7 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-700">
+                  <Zap className="size-3.5" />
+                </span>
+              </div>
+              <p className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 tabular-nums">
+                {animatedExpress}
+              </p>
+              <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
+                {expressPct}% share · +{inr(expressBonusTotal)} bonus
+              </p>
+            </div>
+
+            {/* KPI 7: Active Pipeline */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Active Pipeline
+                </span>
+                <span className="flex size-7 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-700">
+                  <Package className="size-3.5" />
+                </span>
+              </div>
+              <p className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 tabular-nums">
+                {animatedActive}
+              </p>
+              <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
+                Currently in wash / press / delivery
+              </p>
+            </div>
+
+            {/* KPI 8: Unique & Repeat Customers */}
             <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -737,7 +840,7 @@ export function AnalyticsScreen() {
                 {repeatRate}%
               </p>
               <p className="mt-1 text-[11px] font-medium text-zinc-500 tabular-nums">
-                {animatedCustomers} unique customers
+                {animatedCustomers} unique · {repeatCustomersCount} repeat
               </p>
             </div>
           </div>
@@ -914,22 +1017,25 @@ export function AnalyticsScreen() {
               </div>
             </section>
 
-            {/* Mix Breakdown & Peak Hours Card (4 cols) */}
+            {/* Operational Split & Peak Hours Card (4 cols) */}
             <section className="lg:col-span-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-5">
-              {/* Customer Retention Mix */}
+              {/* Payment Collection Split */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-zinc-950">Customer Mix</span>
-                  <span className="font-semibold text-emerald-700 tabular-nums">
-                    {repeatRate}% Repeat
+                  <span className="inline-flex items-center gap-1 font-bold text-zinc-950">
+                    <CreditCard className="size-3.5 text-[#0055FF]" />
+                    Payment Split
+                  </span>
+                  <span className="font-semibold text-zinc-900 tabular-nums">
+                    {onlineSharePct}% Online
                   </span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-zinc-100 overflow-hidden flex">
-                  <div className="h-full bg-emerald-600" style={{ width: `${repeatRate}%` }} />
+                  <div className="h-full bg-[#0055FF]" style={{ width: `${onlineSharePct}%` }} />
                 </div>
                 <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500 tabular-nums">
-                  <span>Repeat: {repeatCustomersCount}</span>
-                  <span>New: {newCustomersCount}</span>
+                  <span>Prepaid: {paymentOnlineCount}</span>
+                  <span>COD: {paymentCodCount}</span>
                 </div>
               </div>
 

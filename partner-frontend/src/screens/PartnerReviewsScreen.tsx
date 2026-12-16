@@ -202,7 +202,7 @@ export function PartnerReviewsScreen() {
               </div>
             </div>
 
-            <span className="shrink-0 rounded-full border border-[#DBE4FF] bg-[#F4F7FF] px-3 py-1 text-[11px] font-extrabold text-[#0055FF] tabular-nums">
+            <span className="shrink-0 rounded-full border border-zinc-200 bg-[#F6F7F9] px-3 py-1 text-[11px] font-extrabold text-zinc-950 tabular-nums">
               {stats.responseRate}% {t("Replied", "Replied")}
             </span>
           </div>
@@ -228,7 +228,7 @@ export function PartnerReviewsScreen() {
                       <span className="text-[13px] font-extrabold text-zinc-950">
                         {commissionTier.ratingTier || t("Standard Partner", "Standard Partner")}
                       </span>
-                      <span className="rounded-full bg-[#F4F7FF] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#0055FF] tabular-nums">
+                      <span className="rounded-full bg-[#F6F7F9] border border-zinc-200 px-2.5 py-0.5 text-[10.5px] font-extrabold text-zinc-950 tabular-nums">
                         {commissionTier.commissionRatePct}% {t("Fee", "Fee")}
                       </span>
                       {(commissionTier.ratingModifierPct ?? 0) !== 0 && (
@@ -285,9 +285,9 @@ export function PartnerReviewsScreen() {
                         ))}
                       </div>
                     </div>
-                    <p className="mt-1 text-[11.5px] font-semibold text-zinc-500 tabular-nums">
+                    <p className="mt-1 text-[11.5px] font-semibold text-zinc-700 tabular-nums">
                       {stats.totalReviews} {t("verified orders", "verified orders")} ·{" "}
-                      <span className="text-[#0055FF] font-bold">
+                      <span className="text-zinc-950 font-bold">
                         {stats.responseRate}% {t("replied", "replied")}
                       </span>
                     </p>
@@ -308,7 +308,7 @@ export function PartnerReviewsScreen() {
                             setSelectedRating((prev) => (prev === star ? "all" : star))
                           }
                           className={`flex w-full items-center gap-2 rounded-lg px-1.5 py-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
-                            isSelected ? "bg-[#F4F7FF] text-[#0055FF]" : "hover:bg-zinc-50 text-zinc-700"
+                            isSelected ? "bg-[#F4F7FF] text-zinc-950 ring-1 ring-[#0055FF]" : "hover:bg-zinc-50 text-zinc-900"
                           }`}
                         >
                           <span className="w-6 text-left tabular-nums">{star}★</span>
@@ -333,17 +333,13 @@ export function PartnerReviewsScreen() {
 
                 {stats.highlights.length > 0 && (
                   <div className="mt-3.5 pt-3 border-t border-zinc-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                    {stats.highlights.map((h, idx) => (
+                    {stats.highlights.map((h) => (
                       <span
                         key={h.tag}
-                        className={`shrink-0 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
-                          idx === 0
-                            ? "border-[#DBE4FF] bg-[#F4F7FF] text-[#0055FF]"
-                            : "border-zinc-200 bg-[#F6F7F9] text-zinc-700"
-                        }`}
+                        className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-[#F6F7F9] px-2.5 py-1 text-[11px] font-bold text-zinc-950"
                       >
                         <span>{h.tag}</span>
-                        <span className="opacity-65 tabular-nums">({h.count})</span>
+                        <span className="text-zinc-600 tabular-nums">({h.count})</span>
                       </span>
                     ))}
                   </div>
@@ -371,7 +367,7 @@ export function PartnerReviewsScreen() {
                     className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold transition-all cursor-pointer ${
                       replyFilter === "pending"
                         ? "bg-[#0055FF] text-white shadow-[0_3px_10px_-2px_rgba(0,85,255,0.35)]"
-                        : "border border-[#DBE4FF] bg-[#F4F7FF] text-[#0055FF] hover:bg-[#EBF1FF]"
+                        : "border border-zinc-200 bg-[#F6F7F9] text-zinc-950 hover:bg-zinc-200/70"
                     }`}
                   >
                     <span>{t("Needs Reply", "Needs Reply")}</span>
@@ -380,7 +376,7 @@ export function PartnerReviewsScreen() {
                         className={`rounded-full px-1.5 text-[10px] font-extrabold tabular-nums ${
                           replyFilter === "pending"
                             ? "bg-white/25 text-white"
-                            : "bg-[#DBE4FF] text-[#0055FF]"
+                            : "bg-white border border-zinc-200 text-zinc-950"
                         }`}
                       >
                         {pendingReplyCount}
@@ -488,7 +484,7 @@ export function PartnerReviewsScreen() {
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2.5">
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#DBE4FF] bg-[#F4F7FF] text-sm font-extrabold text-[#0055FF]">
+                            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-sm font-extrabold text-zinc-950">
                               {review.customerName ? review.customerName.charAt(0).toUpperCase() : "C"}
                             </div>
                             <div className="min-w-0">
@@ -533,12 +529,12 @@ export function PartnerReviewsScreen() {
                         </div>
 
                         {review.serviceName && (
-                          <p className="mt-2 text-[11px] font-bold text-zinc-500">
+                          <p className="mt-2 text-[11px] font-bold text-zinc-700">
                             {review.serviceName}
                           </p>
                         )}
 
-                        <p className="mt-2 text-[12.5px] font-medium text-zinc-800 leading-relaxed">
+                        <p className="mt-2 text-[12.5px] font-medium text-zinc-950 leading-relaxed">
                           "{review.comment}"
                         </p>
 
@@ -547,9 +543,9 @@ export function PartnerReviewsScreen() {
                             {review.tags.map((tag) => (
                               <span
                                 key={tag}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#DBE4FF] bg-[#F4F7FF] px-2 py-0.5 text-[10.5px] font-bold text-[#0055FF]"
+                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-[#F6F7F9] px-2 py-0.5 text-[10.5px] font-bold text-zinc-950"
                               >
-                                <ThumbsUp className="size-2.5" />
+                                <ThumbsUp className="size-2.5 text-zinc-700" />
                                 <span>{tag}</span>
                               </span>
                             ))}
@@ -561,22 +557,22 @@ export function PartnerReviewsScreen() {
                           <div className="mt-3.5 rounded-[14px] border border-zinc-200 bg-[#F6F7F9] p-3 text-xs">
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1.5 font-extrabold text-zinc-950">
-                                <Store className="size-3.5 text-[#0055FF]" />
+                                <Store className="size-3.5 text-zinc-950" />
                                 <span>{t("Your Store Reply", "Your Store Reply")}</span>
                               </span>
                               <button
                                 type="button"
                                 onClick={() => handleStartReply(review)}
-                                className="text-[11px] font-bold text-[#0055FF] hover:underline cursor-pointer"
+                                className="rounded-lg bg-[#0055FF] hover:bg-[#0044CC] px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
                               >
                                 {t("Edit", "Edit")}
                               </button>
                             </div>
-                            <p className="mt-1.5 text-[12px] font-medium text-zinc-700 leading-relaxed">
+                            <p className="mt-1.5 text-[12px] font-medium text-zinc-950 leading-relaxed">
                               {review.reply}
                             </p>
                             {review.repliedAt && (
-                              <p className="mt-1 text-[10px] font-medium text-zinc-400 tabular-nums">
+                              <p className="mt-1 text-[10px] font-medium text-zinc-600 tabular-nums">
                                 {t("Replied", "Replied")} {formatReviewDate(review.repliedAt, language)}
                               </p>
                             )}
@@ -586,7 +582,7 @@ export function PartnerReviewsScreen() {
                         {/* Pending Reply Row */}
                         {!hasReplied && !isReplying && (
                           <div className="mt-3.5 pt-3 border-t border-zinc-100 flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold text-amber-700">
+                            <span className="text-[11px] font-bold text-zinc-900">
                               {t("Awaiting store reply", "Awaiting store reply")}
                             </span>
                             <button
@@ -602,10 +598,10 @@ export function PartnerReviewsScreen() {
 
                         {/* Smart Reply Composer */}
                         {isReplying && (
-                          <div className="mt-3.5 rounded-[15px] border border-[#DBE4FF] bg-[#F4F7FF] p-3.5 space-y-2.5">
+                          <div className="mt-3.5 rounded-[15px] border border-zinc-200 bg-[#F6F7F9] p-3.5 space-y-2.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[12px] font-extrabold text-[#0055FF] flex items-center gap-1.5">
-                                <Store className="size-3.5" />
+                              <span className="text-[12px] font-extrabold text-zinc-950 flex items-center gap-1.5">
+                                <Store className="size-3.5 text-zinc-950" />
                                 <span>
                                   {t("Reply to", "Reply to")} {review.customerName}
                                 </span>
@@ -628,7 +624,7 @@ export function PartnerReviewsScreen() {
                                     key={idx}
                                     type="button"
                                     onClick={() => setReplyText(localizedTmpl)}
-                                    className="rounded-lg border border-[#DBE4FF] bg-white px-2.5 py-1 text-left text-[10.5px] font-semibold text-zinc-700 hover:border-[#0055FF] hover:text-[#0055FF] transition-colors cursor-pointer"
+                                    className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-left text-[10.5px] font-semibold text-zinc-900 hover:border-[#0055FF] transition-colors cursor-pointer"
                                   >
                                     "{localizedTmpl.slice(0, 44)}..."
                                   </button>

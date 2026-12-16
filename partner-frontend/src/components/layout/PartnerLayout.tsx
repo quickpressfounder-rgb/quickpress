@@ -63,7 +63,7 @@ export function PartnerLayout({
   // Strict Auth Guard: If not logged in, redirect to login screen
   useEffect(() => {
     if (!hydrating && !session) {
-      void navigate({ to: partnerRoutes.auth });
+      void navigate({ to: partnerRoutes.auth, replace: true });
     }
   }, [hydrating, session, navigate]);
 
@@ -153,9 +153,9 @@ export function PartnerLayout({
   const handleLogout = async () => {
     try {
       signOut();
-      void navigate({ to: partnerRoutes.auth });
+      void navigate({ to: partnerRoutes.auth, replace: true });
     } catch {
-      void navigate({ to: partnerRoutes.auth });
+      void navigate({ to: partnerRoutes.auth, replace: true });
     }
   };
 

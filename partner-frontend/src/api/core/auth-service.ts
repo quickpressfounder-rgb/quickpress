@@ -258,13 +258,14 @@ export async function restoreSession(explicitRole?: AccountRole): Promise<AuthSe
 export async function logout(explicitRole?: AccountRole): Promise<void> {
   const target = role(explicitRole);
   const current = readSession(target);
-  if (current?.refreshToken) {
+  const refreshToken = current?.refreshToken;
+  clearSession(target);
+  if (refreshToken) {
     try {
-      await apiPostJson(AUTH_ENDPOINTS.logout, { refresh_token: current.refreshToken });
+      await apiPostJson(AUTH_ENDPOINTS.logout, { refresh_token: refreshToken });
     } catch {
       /* ignore */
     }
   }
   await onesignalLogout();
-  clearSession(target);
 }

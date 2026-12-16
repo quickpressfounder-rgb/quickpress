@@ -459,6 +459,56 @@ export function PartnerProfileScreen() {
           onChange={handleLogoSelect}
         />
 
+        {/* Sticky Clean Profile Header */}
+        <header className="sticky top-0 md:top-14 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md app-header-safe">
+          <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4 md:px-6">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex size-8.5 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-[#F6F7F9]">
+                {!logoFailed && logoImg ? (
+                  <img
+                    src={logoImg}
+                    alt={`${storeName || "Store"} logo`}
+                    onError={() => setLogoFailed(true)}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <Store className="size-4 text-zinc-700" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <h2 className="truncate text-[14.5px] sm:text-[15px] font-extrabold tracking-tight text-zinc-950">
+                  {storeName || t("Store Profile", "Store Profile")}
+                </h2>
+                <p className="truncate text-[11px] font-semibold text-zinc-500 tabular-nums">
+                  {[city || session?.city, partnerId].filter(Boolean).join(" · ") ||
+                    t("QuickPress Partner", "QuickPress Partner")}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleShareStoreLink}
+                title={copiedStoreLink ? "Link Copied" : "Share Storefront"}
+                aria-label="Share Storefront"
+                className="flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-zinc-900 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
+              >
+                {copiedStoreLink ? <Check className="size-4 text-emerald-600" /> : <Share2 className="size-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate({ to: partnerRoutes.settings })}
+                title={t("Advanced Settings", "Advanced Settings")}
+                aria-label="Open Settings"
+                className="flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-[#F6F7F9] text-zinc-900 hover:bg-zinc-100 active:scale-95 transition-all cursor-pointer"
+              >
+                <Settings className="size-4" />
+              </button>
+            </div>
+          </div>
+        </header>
+
         {/* 1. Full-Bleed Storefront Cover Banner */}
         <div className="relative h-32 sm:h-40 w-full overflow-hidden bg-zinc-900">
           <img
@@ -467,34 +517,23 @@ export function PartnerProfileScreen() {
             onError={() => setBannerFailed(true)}
             className="size-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/55 via-zinc-950/15 to-zinc-950/60" />
+          <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/35 via-transparent to-zinc-950/50" />
 
-          <div className="app-header-safe absolute inset-x-0 top-0 mx-auto flex max-w-4xl items-center justify-end gap-3 px-4 md:px-6 md:pt-3.5">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleShareStoreLink}
-                title={copiedStoreLink ? "Link Copied" : "Share Storefront Link"}
-                aria-label="Share Storefront Link"
-                className="flex size-8 items-center justify-center rounded-full bg-white/95 text-zinc-950 shadow-sm backdrop-blur-md hover:bg-white cursor-pointer active:scale-95 transition-transform"
-              >
-                <Share2 className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => bannerInputRef.current?.click()}
-                disabled={uploadingBanner}
-                title="Update Store Cover Photo"
-                aria-label="Update Store Cover Photo"
-                className="flex size-8 items-center justify-center rounded-full bg-white/95 text-zinc-950 shadow-sm backdrop-blur-md hover:bg-white cursor-pointer active:scale-95 transition-transform disabled:opacity-60"
-              >
-                {uploadingBanner ? (
-                  <Loader2 className="size-3.5 animate-spin text-[#0055FF]" />
-                ) : (
-                  <Camera className="size-3.5" />
-                )}
-              </button>
-            </div>
+          <div className="absolute right-4 top-3 mx-auto flex items-center gap-2 md:right-6">
+            <button
+              type="button"
+              onClick={() => bannerInputRef.current?.click()}
+              disabled={uploadingBanner}
+              title="Update Store Cover Photo"
+              aria-label="Update Store Cover Photo"
+              className="flex size-8 items-center justify-center rounded-full bg-white/95 text-zinc-950 shadow-sm backdrop-blur-md hover:bg-white cursor-pointer active:scale-95 transition-transform disabled:opacity-60"
+            >
+              {uploadingBanner ? (
+                <Loader2 className="size-3.5 animate-spin text-[#0055FF]" />
+              ) : (
+                <Camera className="size-3.5" />
+              )}
+            </button>
           </div>
         </div>
 
@@ -1252,45 +1291,7 @@ export function PartnerProfileScreen() {
               </div>
             </div>
 
-            {/* Store Direct Link Box */}
-            <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-2.5 text-left space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Store Direct Link</span>
-                <a
-                  href={storeCustomerUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 text-[11px] font-bold text-zinc-900 hover:underline"
-                >
-                  <span>Open</span>
-                  <ExternalLink className="size-3" />
-                </a>
-              </div>
-              <div className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5">
-                <span className="truncate text-xs font-medium text-zinc-700 select-all flex-1">
-                  {storeCustomerUrl}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyStoreLink}
-                  className="flex items-center gap-1 rounded-lg bg-zinc-100 px-2.5 py-1 text-[11px] font-black text-zinc-900 hover:bg-zinc-200 active:scale-95 transition-all shrink-0 cursor-pointer"
-                >
-                  {copiedStoreLink ? (
-                    <>
-                      <Check className="size-3 text-emerald-600" />
-                      <span className="text-emerald-700">Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-3" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Action Buttons: Share Link & WhatsApp */}
+            {/* Action Buttons: Share & WhatsApp */}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -1355,7 +1356,7 @@ export function PartnerProfileScreen() {
                 onClick={() => {
                   setShowLogoutModal(false);
                   signOut();
-                  void navigate({ to: partnerRoutes.auth });
+                  void navigate({ to: partnerRoutes.auth, replace: true });
                 }}
                 className="flex-1 rounded-2xl bg-red-600 py-2.5 text-xs font-black text-white shadow-sm active:scale-95"
               >

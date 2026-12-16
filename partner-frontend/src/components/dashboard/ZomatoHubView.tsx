@@ -508,7 +508,7 @@ export function ZomatoHubView() {
 
   const handleLogout = () => {
     signOut();
-    void navigate({ to: partnerRoutes.auth });
+    void navigate({ to: partnerRoutes.auth, replace: true });
   };
 
   return (

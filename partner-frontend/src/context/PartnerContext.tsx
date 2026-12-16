@@ -22,7 +22,7 @@ import {
   type ToggleStoreStatusOptions,
 } from "@/api/partner/partner-profile-api";
 import { initPartnerSocket, subscribePartnerStatus } from "@/lib/partner-socket";
-import { hasActiveSessionToken, readSession, writeSession } from "@/api/core/session-store";
+import { clearSession, hasActiveSessionToken, readSession, writeSession } from "@/api/core/session-store";
 import { isOperationalRoute } from "@/lib/auth-guard";
 import { syncStoreStatusNotification } from "@/lib/order-alarm";
 import { playPartnerOrderChime } from "@/lib/partner-order-alert-sound";
@@ -426,6 +426,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     }
   }, [setPhone]);
   const signOut = useCallback(() => {
+    clearSession("partner");
     setSession(null);
     syncStoreStatusNotification(true);
     if (typeof window !== "undefined") {
