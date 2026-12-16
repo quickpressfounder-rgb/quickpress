@@ -4341,7 +4341,7 @@ async def drop_at_partner(
             {"_id": ride["_id"]},
             {
                 "$set": {
-                    "status": "STORE_PROCESSING",
+                    "status": "AWAITING_PARTNER_HANDOVER",
                     "droppedAtStoreAt": lifecycle.now_iso(),
                     "updatedAt": lifecycle.now_iso(),
                 }
@@ -4356,26 +4356,7 @@ async def drop_at_partner(
     except Exception:
         pass
     result = await _rider_action(rider_delivery_repository.drop_at_partner, target_order_id, user)
-
-    # Immediately credit pickup payout to rider's wallet once (idempotent on duplicate drop taps)
-    if not was_already_dropped:
-        try:
-            from app.db.rider_repositories import rider_wallet_repository
-            ord_doc = await lifecycle.find_order(target_order_id)
-            payout = float((ride or {}).get("estimatedEarning") or (ord_doc or {}).get("estimatedRiderPayout") or (ord_doc or {}).get("pricing", {}).get("deliveryFee") or 45.0)
-            code = (ord_doc or {}).get("code") or target_order_id[:8].upper()
-            await rider_wallet_repository.credit(
-                rider_id=rider_id,
-                amount=payout,
-                title=f"Pickup Leg Payout · Order #{code}",
-                order_code=code,
-                order_id=target_order_id,
-                kind="pickup_fare",
-                reference_id=f"pickup_fare_{target_order_id}_{rider_id}",
-            )
-        except Exception as err:
-            logger.warning(f"Failed to credit wallet on drop_at_partner: {err}")
-
+    # Note: Captain pickup payout is credited ONLY when Partner explicitly accepts handover (confirm-handover / start-processing).
     return result
 
 
@@ -4593,8 +4574,18 @@ async def get_dispatch_otp(
             elif isinstance(disp_val, str) and disp_val.strip():
                 dispatch_code = disp_val.strip()
 
-    # If still not found and order is ready for delivery, safely generate and persist
-    if not dispatch_code:
+    # Generate Dispatch OTP only once order is Ready / Delivery Dispatch phase
+    order_status_lower = str(order.get("status") or "").lower()
+    is_dispatch_phase = order_status_lower in (
+        "ready",
+        "ready_for_delivery",
+        "delivery_rider_assigning",
+        "delivery_rider_assigned",
+        "delivery_rider_accepted",
+        "dispatch_otp_pending",
+        "out_for_delivery",
+    )
+    if not dispatch_code and is_dispatch_phase:
         from app.services.smart_2ride_engine import create_otp_record, RIDES_COLLECTION, ORDERS_COLLECTION
         new_record = create_otp_record()
         dispatch_code = new_record["code"]
@@ -4609,16 +4600,39 @@ async def get_dispatch_otp(
         otp_dict["dispatch"] = new_record
 
     partner_doc = order.get("partner") or {}
+    partner_handover_confirmed = bool(
+        order.get("partnerHandoverConfirmed")
+        or order_status_lower in (
+            "store_drop_confirmed",
+            "processing",
+            "processing_started",
+            "washing",
+            "dry_cleaning",
+            "ironing",
+            "quality_check",
+            "packed",
+            "ready",
+            "ready_for_delivery",
+            "delivery_rider_assigning",
+            "delivery_rider_assigned",
+            "delivery_rider_accepted",
+            "dispatch_otp_pending",
+            "out_for_delivery",
+            "delivered",
+            "completed",
+        )
+    )
     return {
         "ok": True,
         "orderId": canonical_id,
-        "dispatchOtp": str(dispatch_code) if dispatch_code else None,
+        "dispatchOtp": str(dispatch_code) if (dispatch_code and is_dispatch_phase) else None,
         "isVerified": bool((otp_dict.get("dispatch") or {}).get("verified") or order.get("dispatchOtpVerified")),
         "partnerName": partner_doc.get("name") or order.get("partnerName") or "QuickPress Partner Store",
         "partnerAddress": partner_doc.get("address") or order.get("partnerAddress") or "Partner Store Address",
         "partnerPhone": partner_doc.get("phone") or order.get("partnerPhone") or "",
         "custody": order.get("custody", "partner"),
         "status": order.get("status"),
+        "partnerHandoverConfirmed": partner_handover_confirmed,
         "processingEstimateMinutes": order.get("processingEstimateMinutes") or 120,
         "estimatedReadyAt": order.get("estimatedReadyAt") or order.get("expectedReadyAt"),
         "expectedReadyAt": order.get("expectedReadyAt") or order.get("estimatedReadyAt"),

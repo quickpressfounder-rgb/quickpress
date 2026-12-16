@@ -1129,8 +1129,51 @@ class PartnerOrderRepository:
         updated = await lifecycle.find_order(order_id)
         return lifecycle.to_partner_order(updated or order)
 
+    async def _credit_captain_pickup_payout_once(self, order: Dict[str, Any]) -> None:
+        """Credit Captain-1 pickup leg payout once (idempotent), only after Partner confirms store handover."""
+        rider_id = order.get("assignedRiderId") or (order.get("rider") or {}).get("id") or order.get("riderId")
+        if not rider_id:
+            return
+        try:
+            from app.db.rider_repositories import rider_wallet_repository, rider_notification_repository
+            canonical_order_id = lifecycle.order_id_of(order)
+            existing_txns = await database.find_many(
+                "rider_wallet_transactions",
+                {"riderId": str(rider_id), "$or": [{"orderId": canonical_order_id}, {"orderCode": str(order.get("code") or "")}]},
+            )
+            has_pickup_payout = any(
+                str(tx.get("kind") or "").lower() in ("pickup_fare", "payout")
+                or str(tx.get("type") or "").upper() == "ORDER_PAYOUT"
+                or "pickup" in str(tx.get("title") or "").lower()
+                for tx in (existing_txns or [])
+            )
+            if not has_pickup_payout:
+                pickup_leg_payout = float(order.get("pickupLegPayout") or order.get("estimatedRiderPayout") or 35.0)
+                await rider_wallet_repository.credit(
+                    str(rider_id),
+                    pickup_leg_payout,
+                    title=f"Pickup Leg Payout · Order #{order.get('code') or canonical_order_id[:8]}",
+                    kind="pickup_fare",
+                    order_code=str(order.get("code") or ""),
+                    order_id=canonical_order_id,
+                    reason=f"Pickup leg payout for order #{order.get('code') or canonical_order_id[:8]}",
+                    reference_id=f"pickup_fare_{canonical_order_id}_{rider_id}",
+                )
+                await rider_notification_repository.push(
+                    str(rider_id),
+                    title="🎉 Handover Complete & Pickup Payout Credited",
+                    message=f"Order #{order.get('code') or canonical_order_id[:8]} handed over to store. ₹{pickup_leg_payout:.2f} credited to your wallet!",
+                    kind="payout",
+                    order_id=canonical_order_id,
+                )
+        except Exception as e:
+            import logging
+            logging.getLogger("partner_repositories").warning(f"[PartnerRepo] Pickup payout credit note: {e}")
+
     async def receive_laundry(self, partner_id: str, order_id: str) -> Dict[str, Any]:
-        """Partner store confirms receipt of laundry dropped by rider or customer."""
+        """Partner store confirms receipt of laundry dropped by rider or customer.
+        Unlocks Rider Waiting Timer + credits pickup payout once Partner accepts handover.
+        """
         order = await lifecycle.find_order(order_id)
         if not order:
             raise PartnerNotFoundError("Order not found")
@@ -1141,47 +1184,79 @@ class PartnerOrderRepository:
 
         current_status = lifecycle.order_status(order)
         now = lifecycle.now_iso()
-        if current_status in (lifecycle.AT_PARTNER, lifecycle.STORE_DROP_CONFIRMED):
+        canonical_id = lifecycle.order_id_of(order)
+
+        from app.services.processing_service import processing_service
+        timeline_info = await processing_service.calculate_processing_timeline(order)
+        proc_started_at = order.get("processingStartedAt") or timeline_info.get("processingStartedAt") or now
+        expected_ready_at = order.get("expectedReadyAt") or timeline_info.get("expectedReadyAt")
+        est_minutes = int(order.get("processingEstimateMinutes") or (int(timeline_info.get("effectiveDurationHours", 2)) * 60))
+
+        handover_changes = {
+            "partnerHandoverConfirmed": True,
+            "partnerHandoverConfirmedAt": order.get("partnerHandoverConfirmedAt") or now,
+            "custody": "partner",
+            "riderHandoverComplete": True,
+            "processingTimeline": order.get("processingTimeline") or timeline_info,
+            "processingStartedAt": proc_started_at,
+            "expectedReadyAt": expected_ready_at,
+            "estimatedReadyAt": expected_ready_at,
+            "processingEstimateMinutes": est_minutes,
+            "updatedAt": now,
+        }
+
+        if current_status in (lifecycle.AT_PARTNER, lifecycle.AT_STORE, lifecycle.STORE_DROP_CONFIRMED):
             await database.collection(lifecycle.ORDERS).update_one(
-                {"_id": lifecycle.order_id_of(order)},
-                {
-                    "$set": {
-                        "partnerHandoverConfirmed": True,
-                        "partnerHandoverConfirmedAt": now,
-                        "custody": "partner",
-                        "updatedAt": now,
-                    }
+                {"_id": canonical_id},
+                {"$set": handover_changes},
+            )
+            updated = await lifecycle.find_order(canonical_id) or {**order, **handover_changes}
+        else:
+            allowed_pickup_statuses = (
+                lifecycle.PICKED_UP,
+                lifecycle.IN_TRANSIT_TO_STORE,
+                lifecycle.RIDER_ACCEPTED,
+                lifecycle.RIDER_ASSIGNED,
+                lifecycle.PICKUP_RIDER_ACCEPTED,
+            )
+            if current_status not in allowed_pickup_statuses:
+                raise InvalidTransitionError(
+                    f"Cannot receive laundry when order status is {current_status}. Order must be picked up first."
+                )
+
+            updated = await lifecycle.transition(
+                canonical_id,
+                lifecycle.AT_PARTNER,
+                actor_id=partner_id,
+                actor_role="partner",
+                metadata={"receivedAtStoreAt": now, "partnerHandoverConfirmedAt": now},
+                changes={
+                    "receivedAtStoreAt": now,
+                    "droppedAtPartnerAt": order.get("droppedAtPartnerAt") or now,
+                    **handover_changes,
                 },
             )
-            order["partnerHandoverConfirmed"] = True
-            order["partnerHandoverConfirmedAt"] = now
-            order["custody"] = "partner"
-            return lifecycle.to_partner_order(order)
 
-        allowed_pickup_statuses = (
-            lifecycle.PICKED_UP,
-            lifecycle.IN_TRANSIT_TO_STORE,
-            lifecycle.RIDER_ACCEPTED,
-            lifecycle.RIDER_ASSIGNED,
-            lifecycle.PICKUP_RIDER_ACCEPTED,
-        )
-        if current_status not in allowed_pickup_statuses:
-            raise InvalidTransitionError(f"Cannot receive laundry when order status is {current_status}. Order must be picked up first.")
+        await self._credit_captain_pickup_payout_once(updated)
 
-        updated = await lifecycle.transition(
-            order_id,
-            lifecycle.AT_PARTNER,
-            actor_id=partner_id,
-            actor_role="partner",
-            metadata={"receivedAtStoreAt": now, "partnerHandoverConfirmedAt": now},
-            changes={
-                "receivedAtStoreAt": now,
-                "droppedAtPartnerAt": now,
-                "partnerHandoverConfirmed": True,
-                "partnerHandoverConfirmedAt": now,
-                "custody": "partner",
-            },
-        )
+        try:
+            from app.services.socket_service import broadcast_order_event
+            await broadcast_order_event(
+                "order.handover_confirmed",
+                updated,
+                extra_data={
+                    "status": lifecycle.order_status(updated),
+                    "partnerHandoverConfirmed": True,
+                    "processingStartedAt": proc_started_at,
+                    "expectedReadyAt": expected_ready_at,
+                    "estimatedReadyAt": expected_ready_at,
+                    "processingEstimateMinutes": est_minutes,
+                    "riderHandoverComplete": True,
+                },
+            )
+        except Exception:
+            pass
+
         return lifecycle.to_partner_order(updated)
 
     async def verify_bag_intake(
@@ -1305,43 +1380,7 @@ class PartnerOrderRepository:
         )
 
         # Settle Captain 1 pickup leg payout upon store handover / processing start
-        rider_id = order.get("assignedRiderId") or (order.get("rider") or {}).get("id") or order.get("riderId")
-        if rider_id:
-            try:
-                from app.db.rider_repositories import rider_wallet_repository, rider_notification_repository
-                canonical_order_id = lifecycle.order_id_of(order)
-                existing_txns = await database.find_many(
-                    "rider_wallet_transactions",
-                    {"riderId": str(rider_id), "$or": [{"orderId": canonical_order_id}, {"orderCode": str(order.get("code") or "")}]},
-                )
-                has_pickup_payout = any(
-                    str(tx.get("kind") or "").lower() in ("pickup_fare", "payout")
-                    or str(tx.get("type") or "").upper() == "ORDER_PAYOUT"
-                    or "pickup" in str(tx.get("title") or "").lower()
-                    for tx in (existing_txns or [])
-                )
-                if not has_pickup_payout:
-                    pickup_leg_payout = float(order.get("pickupLegPayout") or 35.0)
-                    await rider_wallet_repository.credit(
-                        str(rider_id),
-                        pickup_leg_payout,
-                        title=f"Pickup Leg Payout · Order #{order.get('code') or canonical_order_id[:8]}",
-                        kind="pickup_fare",
-                        order_code=str(order.get("code") or ""),
-                        order_id=canonical_order_id,
-                        reason=f"Pickup leg payout for order #{order.get('code') or canonical_order_id[:8]}",
-                        reference_id=f"pickup_fare_{canonical_order_id}_{rider_id}",
-                    )
-                    await rider_notification_repository.push(
-                        str(rider_id),
-                        title="🎉 Handover Complete & Pickup Payout Credited",
-                        message=f"Order #{order.get('code') or canonical_order_id[:8]} handed over to store. ₹{pickup_leg_payout:.2f} credited to your wallet!",
-                        kind="payout",
-                        order_id=canonical_order_id,
-                    )
-            except Exception as e:
-                import logging
-                logging.getLogger("partner_repositories").warning(f"[PartnerRepo] Pickup payout credit note: {e}")
+        await self._credit_captain_pickup_payout_once(order)
 
         # Broadcast explicit processing started event to Rider so handover completes immediately
         try:

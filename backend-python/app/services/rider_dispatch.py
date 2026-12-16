@@ -845,6 +845,7 @@ class RiderDispatchEngine:
                 "originalRiderId": rider_id,
                 "custody": "partner",
                 "riderHandoverInitiated": True,
+                "partnerHandoverConfirmed": bool(order.get("partnerHandoverConfirmed")),
             },
         )
 

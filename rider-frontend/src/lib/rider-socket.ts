@@ -212,9 +212,13 @@ export function initRiderSocket(): Socket | null {
       socket.on("order.pickup_otp_pending", handleOrderEvent);
       socket.on("order.picked_up", handleOrderEvent);
       socket.on("order.at_partner", handleOrderEvent);
+      socket.on("order.handover_confirmed", handleOrderEvent);
       socket.on("order.processing", handleOrderEvent);
+      socket.on("order.processing_started", handleOrderEvent);
       socket.on("order.ready", handleOrderEvent);
+      socket.on("order.ready_for_delivery", handleOrderEvent);
       socket.on("order.dispatch_otp_pending", handleOrderEvent);
+      socket.on("order.dispatch_verified", handleOrderEvent);
       socket.on("order.out_for_delivery", handleOrderEvent);
       socket.on("order.delivery_otp_pending", handleOrderEvent);
       socket.on("order.delivered", handleOrderEvent);

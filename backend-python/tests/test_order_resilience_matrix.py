@@ -635,6 +635,6 @@ def test_financial_no_duplicate_wallet_payout_and_real_cod_amount(client, matrix
     anyio.run(lambda: settlement_engine.settle_order_on_completion(final_doc))
 
     txns = anyio.run(lambda: database.find_many("rider_wallet_transactions", {"riderId": r1_id, "orderId": oid}))
-    fare_txns = [t for t in txns if str(t.get("kind") or "") in ("pickup_fare", "delivery_fare", "payout", "trip")]
-    assert len(fare_txns) == 2, f"Expected exact 1 pickup + 1 delivery txn, got {len(fare_txns)}: {fare_txns}"
+    fare_txns = [t for t in txns if str(t.get("kind") or "") in ("pickup_fare", "delivery_fare", "round_trip_fare", "payout", "trip")]
+    assert len(fare_txns) == 2, f"Expected exact 1 pickup + 1 delivery/round-trip txn, got {len(fare_txns)}: {fare_txns}"
 

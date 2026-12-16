@@ -2385,6 +2385,20 @@ class Smart2RideEngine:
 
         now = lifecycle.now_iso()
         assigned_rider_id = order.get("assignedRiderId") or order.get("riderId") or order.get("deliveryRiderId")
+        if not assigned_rider_id:
+            dl_ride = await database.find_one(
+                RIDES_COLLECTION,
+                {"orderId": canonical_id, "rideType": {"$in": ["delivery", "handover_delivery"]}},
+            )
+            if dl_ride and dl_ride.get("riderId"):
+                assigned_rider_id = dl_ride.get("riderId")
+            elif not order.get("riderDeliveryOptOut") and not order.get("reassignmentRequired"):
+                pk_ride = await database.find_one(
+                    RIDES_COLLECTION,
+                    {"orderId": canonical_id, "rideType": "pickup"},
+                )
+                if pk_ride and pk_ride.get("riderId"):
+                    assigned_rider_id = pk_ride.get("riderId")
 
         # Point 4: Physical Garment Custody Security - GPS Proximity Check
         proximity_meters = None
@@ -2425,24 +2439,35 @@ class Smart2RideEngine:
             "partnerId": partner_id,
         }
 
-        # Update order status to OUT_FOR_DELIVERY and set custody to rider
+        # Update order status to OUT_FOR_DELIVERY and set custody & rider assignment
+        order_update_fields: Dict[str, Any] = {
+            "status": lifecycle.OUT_FOR_DELIVERY,
+            "otp.dispatch": dispatch_record,
+            "dispatchOtpVerified": True,
+            "custodyAudit": custody_audit,
+            "dispatchedAt": now,
+            "custody": "rider",
+            "updatedAt": now,
+        }
+        if assigned_rider_id:
+            order_update_fields["assignedRiderId"] = assigned_rider_id
+            order_update_fields["deliveryRiderId"] = assigned_rider_id
+            order_update_fields["riderId"] = assigned_rider_id
         await database.collection(ORDERS_COLLECTION).update_one(
             {"_id": canonical_id},
-            {
-                "$set": {
-                    "status": lifecycle.OUT_FOR_DELIVERY,
-                    "otp.dispatch": dispatch_record,
-                    "dispatchOtpVerified": True,
-                    "custodyAudit": custody_audit,
-                    "dispatchedAt": now,
-                    "custody": "rider",
-                    "updatedAt": now,
-                }
-            },
+            {"$set": order_update_fields},
         )
+        ride_update_fields: Dict[str, Any] = {
+            "status": "OUT_FOR_DELIVERY",
+            "otp.dispatch": dispatch_record,
+            "custodyAudit": custody_audit,
+            "updatedAt": now,
+        }
+        if assigned_rider_id:
+            ride_update_fields["riderId"] = assigned_rider_id
         await database.collection(RIDES_COLLECTION).update_one(
             {"orderId": canonical_id, "rideType": {"$in": ["delivery", "handover_delivery"]}},
-            {"$set": {"status": "OUT_FOR_DELIVERY", "otp.dispatch": dispatch_record, "custodyAudit": custody_audit, "updatedAt": now}},
+            {"$set": ride_update_fields},
         )
 
         updated = await lifecycle.find_order(canonical_id)

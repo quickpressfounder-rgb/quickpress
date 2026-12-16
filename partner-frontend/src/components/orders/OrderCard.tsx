@@ -290,21 +290,20 @@ export const OrderCard = React.memo(function OrderCard({
       {/* ========================================================================= */}
       <div className="mt-1 flex items-center gap-2.5">
         <span
-          className={`rounded px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white ${
-            isCancelled
+          className={`rounded px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white ${isCancelled
               ? "bg-rose-600"
               : isNew
-              ? "bg-blue-600"
-              : isProcessing
-              ? "bg-[#5B63D3]"
-              : isReady
-              ? "bg-emerald-600"
-              : isOutForDelivery
-              ? "bg-blue-600"
-              : isDelivered
-              ? "bg-emerald-600"
-              : "bg-[#5B63D3]"
-          }`}
+                ? "bg-blue-600"
+                : isProcessing
+                  ? "bg-[#5B63D3]"
+                  : isReady
+                    ? "bg-emerald-600"
+                    : isOutForDelivery
+                      ? "bg-blue-600"
+                      : isDelivered
+                        ? "bg-emerald-600"
+                        : "bg-[#5B63D3]"
+            }`}
         >
           {isCancelled
             ? t("Cancelled", "Cancelled")
@@ -406,9 +405,9 @@ export const OrderCard = React.memo(function OrderCard({
               <p className="text-xs font-bold text-zinc-900 truncate">
                 {riderName} {isReady ? t("is waiting at store", "is waiting at store") : t("is on the way", "is on the way")}
               </p>
-              {Boolean((order as any).pickupOtp || (order as any).dispatchOtp || (order as any).handoverOtp) && (
+              {Boolean((order as any).pickupOtp) && !isReady && !isOutForDelivery && !isDelivered && (
                 <span className="inline-block mt-0.5 text-[11px] font-black text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded">
-                  {t("OTP:", "OTP:")} {(order as any).pickupOtp || (order as any).dispatchOtp || (order as any).handoverOtp}
+                  {t("Pickup OTP:", "Pickup OTP:")} {(order as any).pickupOtp}
                 </span>
               )}
             </div>
@@ -441,6 +440,15 @@ export const OrderCard = React.memo(function OrderCard({
         </div>
       ) : null}
 
+      {/* Inline 4-Digit Dispatch Code Verification Box when Packed & Ready */}
+      {isReady && (
+        <CardHandoverOtpInput
+          orderId={order.id}
+          orderCode={order.code}
+          onVerifyOtp={verifyDispatchOtp}
+        />
+      )}
+
       {/* ========================================================================= */}
       {/* 7. ACTION ROW (Image 4 & 5): Order Ready (16:22) + Need More Time Button */}
       {/* ========================================================================= */}
@@ -461,25 +469,24 @@ export const OrderCard = React.memo(function OrderCard({
           type="button"
           onClick={handlePrimaryClick}
           disabled={busyAction !== null || isAwaitingCaptainDrop}
-          className={`flex-1 py-3 rounded-xl text-center text-sm font-black text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${
-            isCancelled
+          className={`flex-1 py-3 rounded-xl text-center text-sm font-black text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${isCancelled
               ? "bg-rose-600 hover:bg-rose-700 cursor-pointer"
               : isNew
-              ? "bg-blue-600 hover:bg-blue-700 cursor-pointer"
-              : isDelivered
-              ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-              : isAwaitingCaptainDrop
-              ? "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
-              : isReadyToConfirmHandover
-              ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/30 cursor-pointer"
-              : isReadyToStartProcessing
-              ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
-              : isProcessing
-              ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
-              : isReady
-              ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-              : "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-          }`}
+                ? "bg-blue-600 hover:bg-blue-700 cursor-pointer"
+                : isDelivered
+                  ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                  : isAwaitingCaptainDrop
+                    ? "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
+                    : isReadyToConfirmHandover
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/30 cursor-pointer"
+                      : isReadyToStartProcessing
+                        ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
+                        : isProcessing
+                          ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
+                          : isReady
+                            ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                            : "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+            }`}
         >
           {busyAction ? (
             <span className="flex items-center justify-center gap-1.5">
@@ -511,7 +518,7 @@ export const OrderCard = React.memo(function OrderCard({
           ) : isProcessing ? (
             <span>{t("Order ready", "Order ready")} ({formatPrepTime(countdown)})</span>
           ) : isReady ? (
-            <span>{t("Handover to Captain · Verify OTP", "Handover to Captain · Verify OTP")}</span>
+            <span>{t("View Details & Dispatch", "View Details & Dispatch")}</span>
           ) : isOutForDelivery ? (
             <span>{t("Out for Delivery", "Out for Delivery")}</span>
           ) : (

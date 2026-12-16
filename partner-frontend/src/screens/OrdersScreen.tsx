@@ -52,6 +52,7 @@ import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { PartnerOnlineToggle } from "../components/layout/PartnerOnlineToggle";
 import { OrderCard, OrderStatusBadge } from "../components/orders/OrderCard";
 import { AcceptedOrderPipelineCard } from "../components/orders/AcceptedOrderPipelineCard";
+import { CardHandoverOtpInput } from "../components/orders/OrderQuickTools";
 import { ScanBagTagModal } from "../components/dashboard/ScanBagTagModal";
 import {
   playPartnerOrderAcceptedTone,
@@ -168,6 +169,7 @@ export function OrdersScreen() {
   const [activeTab, setActiveTab] = useState<StageFilter>("new");
   const [spotlightOrderId, setSpotlightOrderId] = useState<string | null>(null);
   const [showScanModal, setShowScanModal] = useState(false);
+  const [dispatchModalOrder, setDispatchModalOrder] = useState<ManagedOrder | null>(null);
 
   // Sync live KPIs & profile metadata
   const loadMetrics = useCallback(async () => {
@@ -834,6 +836,15 @@ export function OrdersScreen() {
                                 >
                                   Mark Ready
                                 </button>
+                              ) : order.stage === "ready" || (order.stage as string) === "ready_for_delivery" ? (
+                                <button
+                                  type="button"
+                                  disabled={busy?.orderId === order.id}
+                                  onClick={() => setDispatchModalOrder(order)}
+                                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                                >
+                                  Dispatch Code
+                                </button>
                               ) : (
                                 <button
                                   type="button"
@@ -872,6 +883,45 @@ export function OrdersScreen() {
             void navigate({ to: partnerRoutes.orderDetails, params: { orderId } });
           }}
         />
+      ) : null}
+
+      {/* Dispatch Code Entry Modal for Ready Orders */}
+      {dispatchModalOrder ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          onClick={() => setDispatchModalOrder(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-zinc-950">
+                  {t("Handover to Delivery Captain")}
+                </h3>
+                <p className="text-xs text-zinc-500">
+                  #{dispatchModalOrder.code || dispatchModalOrder.id.slice(-6)} · {dispatchModalOrder.customerName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDispatchModalOrder(null)}
+                className="flex size-8 items-center justify-center rounded-full bg-zinc-100 text-zinc-700 hover:bg-zinc-200 cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <CardHandoverOtpInput
+              orderId={dispatchModalOrder.id}
+              orderCode={dispatchModalOrder.code}
+              onVerifyOtp={async (orderId, otp) => {
+                await verifyDispatchOtp(orderId, otp);
+                setDispatchModalOrder(null);
+              }}
+            />
+          </div>
+        </div>
       ) : null}
 
       {sheetNode}

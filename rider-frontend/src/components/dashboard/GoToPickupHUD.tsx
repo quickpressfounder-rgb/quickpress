@@ -151,6 +151,7 @@ export interface ActiveOrderData {
   partnerAddress?: string;
   partnerPhone?: string;
   custody?: string;
+  partnerHandoverConfirmed?: boolean;
   paymentMode?: string;
   amount?: number;
   totalAmount?: number;
@@ -349,15 +350,21 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       s === "at-partner" ||
       s === "at_store"
     );
-    const isProcessingStarted = Boolean(
+    const isAlreadyConfirmed = Boolean(
+      (order as any).partnerHandoverConfirmed ||
+      s === "store_drop_confirmed" ||
       s === "processing" ||
+      s === "processing_started" ||
+      s === "washing" ||
       s === "ironing" ||
       s === "ready_for_delivery" ||
       s === "ready" ||
       (order as any).processingStartedAt
     );
-    return isHandoverInit && !isProcessingStarted;
+    return isHandoverInit && !isAlreadyConfirmed;
   });
+  const isWaitingPartnerHandoverConfirmRef = useRef(isWaitingPartnerHandoverConfirm);
+  isWaitingPartnerHandoverConfirmRef.current = isWaitingPartnerHandoverConfirm;
 
   const [stage, setStage] = useState<TripStage>(() => {
     const savedStage = (order as any).stage as TripStage;
@@ -864,24 +871,28 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     return () => clearInterval(interval);
   }, [stage, isHandoverRide, isStorePickupForDelivery, order.orderId]);
 
-  // Fallback heartbeat poll while in "arrived_store" waiting for partner to confirm handover & start processing
+  // Fallback heartbeat poll while in "arrived_store" waiting for partner to confirm handover
   useEffect(() => {
     if (stage !== "arrived_store" || !isWaitingPartnerHandoverConfirm || !order.orderId || order.orderId.startsWith("TEST-")) return;
     const interval = setInterval(async () => {
       try {
         const res = await fetchDispatchOtp(order.orderId);
         const stat = String(res?.status || "").toLowerCase();
-        if (
+        const isConfirmed = Boolean(
+          res?.partnerHandoverConfirmed ||
+          stat === "store_drop_confirmed" ||
           stat === "processing" ||
+          stat === "processing_started" ||
+          stat === "washing" ||
+          stat === "dry_cleaning" ||
           stat === "ironing" ||
           stat === "ready_for_delivery" ||
           stat === "ready" ||
           res?.processingStartedAt
-        ) {
+        );
+        if (isConfirmed) {
           setIsWaitingPartnerHandoverConfirm(false);
           const isReady = stat === "ready_for_delivery" || stat === "ready";
-          setStage(isReady ? "ready_pickup_store" : "store_processing");
-          setCurrentLeg("store_to_customer");
           setIsInAppNavActive(false);
           if (res?.estimatedReadyAt || (res as any)?.expectedReadyAt) {
             const readyAt = res?.estimatedReadyAt || (res as any)?.expectedReadyAt;
@@ -894,13 +905,20 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           unlockAudioContext();
           playSuccessChime();
           if (isReady) {
+            if (res?.dispatchOtp) setCaptainDispatchOtp(res.dispatchOtp);
+            setStage("ready_pickup_store");
+            setCurrentLeg("store_to_customer");
             playTripAssignedBell();
             playOrderAlertSound();
             speakLaundryReadyForDelivery();
-            toast.success(t("Order Packed & Ready! Go to Partner Store to collect package."));
+            toast.success(t("Order Packed & Ready! Show Dispatch Code to Store Partner."));
           } else {
             speakStoreProcessingStarted(res?.processingEstimateMinutes || 120);
-            toast.success(t("Partner Confirmed Handover! Pickup Payout Credited."));
+            handleStoreIntakeVerified(true, {
+              processingStartedAt: res?.processingStartedAt,
+              estimatedReadyAt: res?.estimatedReadyAt || (res as any)?.expectedReadyAt,
+              processingEstimateMinutes: res?.processingEstimateMinutes,
+            });
           }
         }
       } catch { }
@@ -976,8 +994,22 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       if (oid === order.orderId) {
         const stat = String(data?.status || "").toLowerCase();
 
-        // 1. Store processing started -> update timer and alert
-        if (stat === "processing" || data?.event === "order.processing_started" || data?.processingStartedAt) {
+        const isHandoverConfirmedEvent = Boolean(
+          data?.event === "order.handover_confirmed" ||
+          data?.partnerHandoverConfirmed ||
+          stat === "store_drop_confirmed"
+        );
+
+        // 1. Partner confirmed handover OR started washing -> move to Waiting tab with live timer & credit payout
+        if (
+          isHandoverConfirmedEvent ||
+          stat === "processing" ||
+          stat === "processing_started" ||
+          stat === "washing" ||
+          stat === "ironing" ||
+          data?.event === "order.processing_started" ||
+          data?.processingStartedAt
+        ) {
           const readyAt = data?.expectedReadyAt || data?.estimatedReadyAt;
           if (readyAt) {
             const diff = Math.floor((new Date(readyAt).getTime() - Date.now()) / 1000);
@@ -986,15 +1018,17 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           if (data.processingEstimateMinutes) {
             setProcessingTotalSecs(data.processingEstimateMinutes * 60);
           }
-          if (isWaitingPartnerHandoverConfirm || stage === "arrived_store") {
+          if (isWaitingPartnerHandoverConfirmRef.current || stage === "arrived_store") {
             setIsWaitingPartnerHandoverConfirm(false);
-            setStage("store_processing");
-            setCurrentLeg("store_to_customer");
             setIsInAppNavActive(false);
             unlockAudioContext();
             playSuccessChime();
             speakStoreProcessingStarted(data.processingEstimateMinutes || 120);
-            toast.success(t("Partner Confirmed Handover! Pickup Payout Credited."));
+            handleStoreIntakeVerifiedRef.current(true, {
+              processingStartedAt: data?.processingStartedAt,
+              estimatedReadyAt: readyAt,
+              processingEstimateMinutes: data?.processingEstimateMinutes,
+            });
           } else if (stage !== "store_processing") {
             setStage("store_processing");
             setCurrentLeg("store_to_customer");
@@ -1002,15 +1036,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           }
         }
 
-        // 2. Partner marked ready -> instantly ring bell & siren alarm, chime & voice alert
-        if (stat === "ready_for_delivery" || stat === "ready") {
+        // 2. Partner marked ready -> instantly ring bell & siren alarm, chime & voice alert + sync dispatchOtp
+        if (stat === "ready_for_delivery" || stat === "ready" || data?.event === "order.ready_for_delivery" || data?.event === "order.ready") {
           if (data?.dispatchOtp) setCaptainDispatchOtp(data.dispatchOtp);
           unlockAudioContext();
           playTripAssignedBell();
           playOrderAlertSound();
           playSuccessChime();
           speakLaundryReadyForDelivery();
-          toast.success(t("Order Packed & Ready! Go to Partner Store to collect package."));
+          toast.success(t("Order Packed & Ready! Show Dispatch Code to Store Partner."));
           setStage("ready_pickup_store");
         }
 
@@ -1065,8 +1099,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     };
     try {
       const socket = initRiderSocket();
+      socket?.on("order.handover_confirmed", handleOrderEvent);
       socket?.on("order.processing", handleOrderEvent);
+      socket?.on("order.processing_started", handleOrderEvent);
       socket?.on("order.ready", handleOrderEvent);
+      socket?.on("order.ready_for_delivery", handleOrderEvent);
       socket?.on("order.status_changed", handleOrderEvent);
       socket?.on("order.out_for_delivery", handleOrderEvent);
       socket?.on("order.dispatch_verified", handleOrderEvent);
@@ -1074,8 +1111,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       socket?.on("order.cancelled", handleOrderEvent);
       socket?.on("ride.cancelled", handleOrderEvent);
       return () => {
+        socket?.off("order.handover_confirmed", handleOrderEvent);
         socket?.off("order.processing", handleOrderEvent);
+        socket?.off("order.processing_started", handleOrderEvent);
         socket?.off("order.ready", handleOrderEvent);
+        socket?.off("order.ready_for_delivery", handleOrderEvent);
         socket?.off("order.status_changed", handleOrderEvent);
         socket?.off("order.out_for_delivery", handleOrderEvent);
         socket?.off("order.dispatch_verified", handleOrderEvent);
@@ -1084,6 +1124,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         socket?.off("ride.cancelled", handleOrderEvent);
       };
     } catch { }
+    return undefined;
   }, [order.orderId, stage]);
 
 
@@ -1807,17 +1848,27 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     }
   };
 
-  const handleStoreIntakeVerified = async () => {
+  const handleStoreIntakeVerified = (
+    skipDropApi = false,
+    serverTiming?: {
+      processingStartedAt?: string | undefined;
+      estimatedReadyAt?: string | undefined;
+      processingEstimateMinutes?: number | undefined;
+    }
+  ) => {
     unlockAudioContext();
     triggerHaptic();
     setIsInAppNavActive(false);
 
     const nowIso = new Date().toISOString();
-    const estMins = Number(order.processingEstimateMinutes || 120);
+    const estMins = Number(serverTiming?.processingEstimateMinutes || order.processingEstimateMinutes || 120);
+    const procStartedIso = serverTiming?.processingStartedAt || order.processingStartedAt || nowIso;
     const estReadyIso =
-      order.estimatedReadyAt || new Date(Date.now() + estMins * 60 * 1000).toISOString();
+      serverTiming?.estimatedReadyAt ||
+      order.estimatedReadyAt ||
+      new Date(Date.now() + estMins * 60 * 1000).toISOString();
 
-    // Save into Orders Waiting Tab with Live Turnaround Timer
+    // Save into Orders Waiting Tab with Live Turnaround Timer (ONLY after Partner accepts handover)
     try {
       const rawWait = localStorage.getItem("qp_waiting_orders");
       const list = rawWait ? JSON.parse(rawWait) : [];
@@ -1832,10 +1883,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         status: "processing",
         pickupPayout: order.pickupLegPayout || safeFare / 2 || 35,
         garmentsCount: doorstepPieces,
-        processingStartedAt: order.processingStartedAt || nowIso,
+        processingStartedAt: procStartedIso,
         estimatedReadyAt: estReadyIso,
         processingEstimateMinutes: estMins,
-        rawOrder: order,
+        rawOrder: { ...order, partnerHandoverConfirmed: true },
       };
       const filtered = waitingList.filter((w: any) => String(w.orderId) !== String(order.orderId));
       localStorage.setItem("qp_waiting_orders", JSON.stringify([waitingEntry, ...filtered]));
@@ -1847,12 +1898,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     } catch { }
 
     toast.success(
-      t("Clothes Handed Over to {storeName}! Order moved to Waiting tab with live timer.", {
-        storeName: partnerStoreName,
-      })
+      t("Partner Confirmed Handover! Order moved to Waiting tab with live timer.")
     );
 
-    if (order.orderId && !order.orderId.startsWith("TEST-")) {
+    if (!skipDropApi && order.orderId && !order.orderId.startsWith("TEST-")) {
       confirmDropAtPartner(order.orderId, false).catch((e) => {
         console.warn("confirmDropAtPartner error:", e);
       });
@@ -1862,17 +1911,40 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     navigate({ to: "/orders", search: { tab: "waiting" } as any });
   };
 
+  const handleStoreIntakeVerifiedRef = useRef(handleStoreIntakeVerified);
+  handleStoreIntakeVerifiedRef.current = handleStoreIntakeVerified;
+
   const handleMarkArrivedAtStore = () => {
-    // Direct Handover at store without OTP barrier
-    handleStoreIntakeVerified();
+    setStage("arrived_store");
+    void handleCompleteTrip();
   };
+
+  const isOrderPaymentSettled = () =>
+    Boolean(
+      (order as any).isPaid ||
+      String((order as any).paymentStatus || "").toLowerCase() === "paid" ||
+      ["online", "upi", "razorpay", "razorpay_qr", "razorpay_upi", "wallet"].includes(
+        String(order.paymentMode || "").toLowerCase()
+      ) ||
+      isPaymentConfirmed ||
+      isCashCollected
+    );
 
   const handleReachedAtCustomer = () => {
     unlockAudioContext();
     triggerHaptic(30);
     playArrivalChime();
+
+    // Payment-First Gate: Agar payment baki hai (COD/Unpaid) toh pehle Payment screen khole
+    if (!isOrderPaymentSettled()) {
+      setIsPaymentSuccessStep(false);
+      setShowPaymentScreen(true);
+      toast.info(t("Arrived! Collect pending payment before entering Delivery OTP."));
+      return;
+    }
+
+    // Paid / Prepaid -> Seedha 4-Digit Delivery OTP verify karo
     speakCustomerDeliveryOtpPrompt();
-    // Always verify Delivery OTP first at Customer Doorstep
     setDedicatedOtpMode("delivery");
     setDedicatedOtpDigits(["", "", "", ""]);
     setShowDedicatedOtpScreen(true);
@@ -1886,19 +1958,19 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       triggerHaptic();
       playSuccessChime();
 
-      if (currentLeg === "pickup_to_store" && stage === "in_trip") {
-        // --- LEG 1 DROPPED AT STORE: Awaiting Partner Processing Start ---
+      if (currentLeg === "pickup_to_store" && (stage === "in_trip" || stage === "arrived_store")) {
+        // --- LEG 1 DROPPED AT STORE: Wait until Partner clicks Accept Handover ---
         setStage("arrived_store");
         setShowDedicatedOtpScreen(false);
         setIsWaitingPartnerHandoverConfirm(true);
         setIsInAppNavActive(false);
         toast.success(
-          t("Clothes Handed Over to {storeName}! Waiting for partner to confirm & start processing.", {
+          t("Drop request sent to {storeName}! Waiting for Partner to accept handover.", {
             storeName: partnerStoreName,
           })
         );
 
-        // Persist handover initiated state in localStorage
+        // Persist handover initiated state in localStorage (stays locked until partner confirms)
         const updatedOrder: ActiveOrderData = {
           ...order,
           status: "at_partner",
@@ -1906,6 +1978,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           showDedicatedOtpScreen: false,
           isWaitingPartnerHandoverConfirm: true,
           riderHandoverInitiated: true,
+          partnerHandoverConfirmed: false,
           pickupAddress: partnerStoreAddress,
           pickupTitle: partnerStoreName,
           dropAddress: order.dropAddress || order.pickupAddress,
@@ -1914,7 +1987,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           dropCoords: customerCoords,
           partnerCoords: storeCoords,
           customerCoords: customerCoords,
-        };
+        } as any;
         try {
           localStorage.setItem("qp_active_rider_order", JSON.stringify(updatedOrder));
         } catch { }
@@ -1927,7 +2000,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           }
         }
       } else {
-        // --- LEG 2 COMPLETE: Customer Doorstep Delivery ---
+        // --- LEG 2 COMPLETE: Payment-First Gate before Customer Delivery OTP ---
+        const alreadyPaid = isOrderPaymentSettled();
+        if (!alreadyPaid) {
+          setShowDedicatedOtpScreen(false);
+          setIsPaymentSuccessStep(false);
+          setShowPaymentScreen(true);
+          toast.info(t("Payment pending! Collect payment before verifying Delivery OTP."));
+          return;
+        }
         if (doorstepPieces <= 0) {
           toast.error(t("Garment count must be at least 1 piece before completing delivery"));
           return;
@@ -1966,15 +2047,6 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           }
         }
 
-        const alreadyPaid = Boolean(
-          (order as any).isPaid ||
-          (order as any).paymentStatus === "paid" ||
-          ["online", "upi", "razorpay", "razorpay_qr", "razorpay_upi"].includes(
-            String(order.paymentMode || "").toLowerCase()
-          ) ||
-          isPaymentConfirmed
-        );
-
         try {
           localStorage.removeItem("qp_active_rider_order");
           localStorage.removeItem("qp_active_delivery_order");
@@ -1983,23 +2055,15 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         setShowDedicatedOtpScreen(false);
         setIsInAppNavActive(false);
 
-        if (alreadyPaid) {
-          speakTripComplete(safeFare);
-          setStage("completed");
-          setCompletedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-          setShowOrderCompleteRatingScreen(true);
-          toast.success(
-            t("Delivery Completed! Earned ₹{amount} — Credited to Wallet", {
-              amount: safeFare.toFixed(2),
-            })
-          );
-        } else {
-          // Customer has NOT paid yet -> Open Payment Collection Screen first!
-          playSuccessChime();
-          setIsPaymentSuccessStep(false);
-          setShowPaymentScreen(true);
-          toast.info(t("Delivery OTP verified! Collect pending payment from customer."));
-        }
+        speakTripComplete(safeFare);
+        setStage("completed");
+        setCompletedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+        setShowOrderCompleteRatingScreen(true);
+        toast.success(
+          t("Delivery Completed! Earned ₹{amount} — Credited to Wallet", {
+            amount: safeFare.toFixed(2),
+          })
+        );
       }
     } finally {
       isActionLockedRef.current = false;
@@ -2911,15 +2975,36 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                           try {
                             const res = await fetchDispatchOtp(order.orderId);
                             const stat = String(res?.status || "").toLowerCase();
-                            if (stat === "processing" || stat === "ironing" || res?.processingStartedAt) {
+                            const confirmed = Boolean(
+                              res?.partnerHandoverConfirmed ||
+                              stat === "store_drop_confirmed" ||
+                              stat === "processing" ||
+                              stat === "processing_started" ||
+                              stat === "washing" ||
+                              stat === "dry_cleaning" ||
+                              stat === "ironing" ||
+                              stat === "ready_for_delivery" ||
+                              stat === "ready" ||
+                              res?.processingStartedAt
+                            );
+                            if (confirmed) {
                               setIsWaitingPartnerHandoverConfirm(false);
-                              setStage("store_processing");
-                              setCurrentLeg("store_to_customer");
                               unlockAudioContext();
                               playSuccessChime();
-                              toast.success(t("Partner Confirmed Handover! Pickup Payout Credited."));
+                              if (stat === "ready_for_delivery" || stat === "ready") {
+                                if (res?.dispatchOtp) setCaptainDispatchOtp(res.dispatchOtp);
+                                setStage("ready_pickup_store");
+                                setCurrentLeg("store_to_customer");
+                                toast.success(t("Order Packed & Ready! Show Dispatch Code to Store Partner."));
+                              } else {
+                                handleStoreIntakeVerified(true, {
+                                  processingStartedAt: res?.processingStartedAt,
+                                  estimatedReadyAt: res?.estimatedReadyAt || (res as any)?.expectedReadyAt,
+                                  processingEstimateMinutes: res?.processingEstimateMinutes,
+                                });
+                              }
                             } else {
-                              toast(t("Partner store hasn't clicked 'Start Processing' yet. Refreshing..."), {});
+                              toast(t("Partner store hasn't accepted handover yet. Waiting for Partner..."), {});
                             }
                           } catch { }
                         }
@@ -2964,10 +3049,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     </span>
                   </div>
 
-                  {/* 4. Action Button: Initiate Handover to Store */}
+                  {/* 4. Action Button: Initiate Handover & Wait for Partner Acceptance */}
                   <button
                     type="button"
-                    onClick={handleStoreIntakeVerified}
+                    onClick={() => void handleCompleteTrip()}
                     className="w-full h-13 rounded-full bg-slate-950 hover:bg-slate-900 text-white font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md cursor-pointer"
                   >
                     <Package className="size-4.5 text-yellow-400" />
@@ -3224,13 +3309,37 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 </div>
               </div>
 
+              <div className="px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+                <p className="text-xs font-semibold text-amber-900">
+                  {t("Show this 4-Digit Dispatch Code to Store Partner — Delivery starts automatically once Partner verifies it.")}
+                </p>
+              </div>
+
               <button
                 type="button"
-                onClick={handleStartCustomerDelivery}
-                className="w-full h-12 rounded-full bg-[#16A34A] hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                onClick={async () => {
+                  triggerHaptic(20);
+                  if (!order.orderId || order.orderId.startsWith("TEST-")) return;
+                  try {
+                    const res = await fetchDispatchOtp(order.orderId);
+                    if (res?.dispatchOtp) setCaptainDispatchOtp(res.dispatchOtp);
+                    if (res?.isVerified || res?.status === "out_for_delivery" || res?.status === "OUT_FOR_DELIVERY") {
+                      unlockAudioContext();
+                      playSuccessChime();
+                      speakDispatchOtpVerified();
+                      toast.success(t("✓ Dispatch OTP verified by Partner! Navigating to customer."));
+                      setCurrentLeg("store_to_customer");
+                      setStage("in_trip");
+                      setIsInAppNavActive(true);
+                    } else {
+                      toast.info(t("Waiting for Partner Store to enter your 4-digit Dispatch Code."));
+                    }
+                  } catch { }
+                }}
+                className="w-full h-11 rounded-full bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 font-bold text-xs flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
               >
-                <span>{t("Start Customer Delivery")}</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("Check Dispatch Status")}</span>
               </button>
 
               <button
@@ -3732,7 +3841,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 doneLabel={t("Handed Over")}
                 onComplete={() => {
                   setShowHandoverConfirmModal(false);
-                  handleStoreIntakeVerified();
+                  void handleCompleteTrip();
                 }}
               />
               <button
@@ -4075,15 +4184,16 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  speakTripComplete(safeFare);
                   setShowPaymentScreen(false);
-                  setStage("completed");
-                  setCompletedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-                  setShowOrderCompleteRatingScreen(true);
+                  setIsPaymentSuccessStep(false);
+                  speakCustomerDeliveryOtpPrompt();
+                  setDedicatedOtpMode("delivery");
+                  setDedicatedOtpDigits(["", "", "", ""]);
+                  setShowDedicatedOtpScreen(true);
                 }}
                 className="w-full max-w-sm h-[52px] rounded-full bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
               >
-                <span>{t("Continue to Order Complete")}</span>
+                <span>{t("Continue to Delivery OTP")}</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
@@ -4114,12 +4224,21 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                     setIsPaymentConfirmed(true);
                     setIsPaymentSuccessStep(false);
                     setShowPaymentScreen(false);
-                    speakTripComplete(safeFare);
-                    setStage("completed");
-                    setCompletedTime(
-                      new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                    );
-                    setShowOrderCompleteRatingScreen(true);
+                    try {
+                      const saved = localStorage.getItem("qp_active_rider_order");
+                      if (saved) {
+                        const parsed = JSON.parse(saved);
+                        parsed.isPaid = true;
+                        parsed.paymentStatus = "paid";
+                        localStorage.setItem("qp_active_rider_order", JSON.stringify(parsed));
+                      }
+                    } catch { }
+                    playSuccessChime();
+                    speakCustomerDeliveryOtpPrompt();
+                    toast.success(t("Payment Verified! Now ask Customer for 4-Digit Delivery OTP."));
+                    setDedicatedOtpMode("delivery");
+                    setDedicatedOtpDigits(["", "", "", ""]);
+                    setShowDedicatedOtpScreen(true);
                   }}
                   t={t}
                 />

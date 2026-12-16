@@ -626,6 +626,7 @@ export async function fetchDispatchOtp(orderId: string) {
     partnerPhone?: string;
     custody?: string;
     status?: string;
+    partnerHandoverConfirmed?: boolean;
     processingEstimateMinutes?: number;
     estimatedReadyAt?: string;
     processingStartedAt?: string;

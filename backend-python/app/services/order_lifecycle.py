@@ -1366,6 +1366,21 @@ def to_partner_order(order: Dict[str, Any]) -> Dict[str, Any]:
         "processingStartedAt": order.get("processingStartedAt") or (order.get("processingTimeline") or {}).get("processingStartedAt"),
         "processingEstimateMinutes": order.get("processingEstimateMinutes") or 120,
         "riderHandoverInitiated": bool(order.get("riderHandoverInitiated") or status in (AT_STORE, AT_PARTNER, STORE_DROP_CONFIRMED)),
+        "partnerHandoverConfirmed": bool(
+            order.get("partnerHandoverConfirmed")
+            or status in (
+                STORE_DROP_CONFIRMED,
+                PROCESSING_STARTED,
+                PROCESSING,
+                WASHING,
+                READY,
+                READY_FOR_DELIVERY,
+                OUT_FOR_DELIVERY,
+                DELIVERED,
+                COMPLETED,
+            )
+        ),
+        "partnerHandoverConfirmedAt": order.get("partnerHandoverConfirmedAt"),
         "partnerAccepted": bool(
             order.get("partnerAccepted")
             or order.get("partnerAcceptedAt")
@@ -1582,6 +1597,21 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         "estimatedReadyAt": order.get("estimatedReadyAt") or (order.get("processingTimeline") or {}).get("expectedReadyAt"),
         "processingStartedAt": order.get("processingStartedAt") or (order.get("processingTimeline") or {}).get("processingStartedAt"),
         "riderHandoverInitiated": bool(order.get("riderHandoverInitiated") or status in (AT_STORE, AT_PARTNER, STORE_DROP_CONFIRMED)),
+        "partnerHandoverConfirmed": bool(
+            order.get("partnerHandoverConfirmed")
+            or status in (
+                STORE_DROP_CONFIRMED,
+                PROCESSING_STARTED,
+                PROCESSING,
+                WASHING,
+                READY,
+                READY_FOR_DELIVERY,
+                OUT_FOR_DELIVERY,
+                DELIVERED,
+                COMPLETED,
+            )
+        ),
+        "partnerHandoverConfirmedAt": order.get("partnerHandoverConfirmedAt"),
         "timeline": _timeline(order, _RIDER_STAGES),
         "garmentDefects": order.get("garment_defects") or order.get("garmentDefects") or [],
         "hasDefectsReported": bool(order.get("hasDefectsReported") or order.get("garment_defects") or order.get("garmentDefects")),
