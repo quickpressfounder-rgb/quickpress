@@ -1,5 +1,12 @@
 # QuickPress — Engineering Work History
 
+## Session: December 16, 2026 (Branded Uniform Characters Across Hero & Animated Zig-Zag Roadmap)
+- Upgraded [hero-pro-namaste.jpg](website/public/images/hero-pro-namaste.jpg) with unmistakable bold white `QuickPress` + iron emblem branding on both his emerald cap and upper-left polo t-shirt.
+- Generated 4 matching `QuickPress`-branded character portraits ([stage-01-pickup.jpg](website/public/images/stage-01-pickup.jpg), [stage-02-otp-seal.jpg](website/public/images/stage-02-otp-seal.jpg), [stage-03-steam-care.jpg](website/public/images/stage-03-steam-care.jpg), [stage-04-delivery.jpg](website/public/images/stage-04-delivery.jpg)), all wearing crisp `QuickPress`-branded caps & shirts on seamless `#FFFFFF` studio cutouts.
+- Upgraded `#how-it-works` in [HomePage.tsx](website/src/pages/HomePage.tsx) and [index.css](website/src/index.css) with interactive stage selector pills, animated highway dashed stripes (`roadmap-dash-flow`), a scroll-linked traveling GPS indicator (`useTransform`), 3 micro-stage checkpoints per node, and opposite branded character showcases paired cleanly across the Zig-Zag bends.
+
+---
+
 ## Session: December 16, 2026 (Homepage Header Removal, Pan-India Testimonials, Fanned 3-Phone Closing CTA & Footer Cleanup)
 - Removed homepage sticky header (`if (currentPage === "home") return null;`) in [Navbar.tsx](website/src/components/Navbar.tsx) and adjusted hero top padding (`pt-10 sm:pt-14`) in [HomePage.tsx](website/src/pages/HomePage.tsx).
 - Updated Testimonials heading to `"Loved by Indian homes."` with generalized customer/partner/captain labels across India in [HomePage.tsx](website/src/pages/HomePage.tsx).

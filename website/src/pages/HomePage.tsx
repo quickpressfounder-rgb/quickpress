@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence, useScroll, useSpring } from "framer-motion";
+import { motion, AnimatePresence, useScroll, useSpring, useTransform } from "framer-motion";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { QRCodeSVG } from "qrcode.react";
@@ -88,36 +88,52 @@ const ROADMAP_STEPS = [
     step: "01",
     side: "left" as const,
     tag: "Instant Dispatch",
+    shortLabel: "15-Min Pickup",
     title: "Book Pickup in 15 Minutes",
     desc: "Choose Wash & Fold, Steam Iron, or Dry Clean inside the QuickPress app and pick a 15-minute Express pickup or scheduled doorstep window.",
     badge: "Captain Assigned ~2 mins",
+    character: "/images/stage-01-pickup.jpg",
+    characterAlt: "QuickPress Captain in branded green cap and polo holding pickup bag",
+    stages: ["Pick Garment Type", "15-Min Express Slot", "Captain Dispatched"],
     icon: Clock,
   },
   {
     step: "02",
     side: "right" as const,
     tag: "Verified Security",
+    shortLabel: "OTP Seal & Tag",
     title: "OTP Bag Seal & Partner Handover",
     desc: "Verify your 4-digit Pickup OTP at your door. Your clothes stay batched in a separately tagged garment bag delivered directly to a vetted local partner.",
     badge: "Zero Mix-Up Tagging",
+    character: "/images/stage-02-otp-seal.jpg",
+    characterAlt: "QuickPress specialist in branded cap and polo tagging sealed garment bag",
+    stages: ["4-Digit Doorstep OTP", "Barcode Bag Tag", "Partner Hub Intake"],
     icon: Tag,
   },
   {
     step: "03",
     side: "left" as const,
     tag: "Crisp Craftsmanship",
+    shortLabel: "Steam & Quality Care",
     title: "Care Processing & Steam Press",
     desc: "Neighborhood laundry specialists complete washing, moisture-safe drying, and crisp steam pressing cleanly within 24-hour standard turnaround.",
     badge: "24h Standard Turnaround",
+    character: "/images/stage-03-steam-care.jpg",
+    characterAlt: "QuickPress garment specialist in branded cap and polo steaming crisp white shirt",
+    stages: ["Care-Tag Sorting", "Temp Steam Press", "Clean Hygienic Pack"],
     icon: Sparkles,
   },
   {
     step: "04",
     side: "right" as const,
     tag: "Live GPS Return",
+    shortLabel: "GPS Drop & Invoice",
     title: "Track Captain Live & Delivery OTP",
     desc: "Watch your returning Captain on the real-time GPS map, confirm Delivery OTP at your doorstep, and access your transparent digital GST invoice.",
     badge: "Doorstep Handover + Invoice",
+    character: "/images/stage-04-delivery.jpg",
+    characterAlt: "QuickPress Captain in branded green cap and polo delivering fresh neatly packed shirts",
+    stages: ["Live Captain Map", "Delivery OTP Check", "Digital GST Invoice"],
     icon: Navigation,
   },
 ];
@@ -162,7 +178,9 @@ export function HomePage({
     offset: ["start 78%", "end 62%"],
   });
   const smoothRoadProgress = useSpring(roadmapScroll, { stiffness: 120, damping: 24, restDelta: 0.001 });
+  const travelingMarkerTop = useTransform(smoothRoadProgress, [0, 1], ["4%", "91%"]);
 
+  const [activeStageIdx, setActiveStageIdx] = useState<number>(0);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [emailInput, setEmailInput] = useState("");
   const [isSubmittingEmail, setIsSubmittingEmail] = useState(false);
@@ -512,7 +530,7 @@ export function HomePage({
       </section>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          5. HOW IT WORKS — ANIMATED ZIG-ZAG ROADMAP JOURNEY (Light Theme)
+          5. HOW IT WORKS — ANIMATED ZIG-ZAG ROADMAP WITH BRANDED CHARACTERS
       ═══════════════════════════════════════════════════════════════════════ */}
       <section
         id="how-it-works"
@@ -520,7 +538,7 @@ export function HomePage({
         className="py-20 sm:py-28 bg-[#F4F7F9] border-b border-[#DDE5ED] relative overflow-hidden"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-16 sm:mb-20 pronto-reveal">
+          <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-14 pronto-reveal">
             <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block mb-2">
               HOW IT WORKS
             </span>
@@ -528,45 +546,85 @@ export function HomePage({
               Simple steps to fresh clothes.
             </h2>
             <p className="text-sm sm:text-base text-[#333333] mt-3">
-              Follow the doorstep journey from your 15-minute pickup to verified 24-hour delivery.
+              Every stage handled by uniform-verified QuickPress teams from 15-minute pickup to doorstep drop.
             </p>
           </div>
 
-          {/* Zig-Zag Winding Road Track + Alternating Step Cards */}
+          {/* Interactive Stage Selector Pill Track */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 mb-14 sm:mb-16">
+            {ROADMAP_STEPS.map((st, idx) => {
+              const isSelected = activeStageIdx === idx;
+              return (
+                <button
+                  key={st.step}
+                  type="button"
+                  onClick={() => {
+                    setActiveStageIdx(idx);
+                    document.getElementById(`roadmap-step-${st.step}`)?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "center",
+                    });
+                  }}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                    isSelected
+                      ? "bg-[#05AC5F] border-[#05AC5F] text-white shadow-xs"
+                      : "bg-white border-[#DDE5ED] text-[#0C0C0C] hover:border-[#05AC5F]"
+                  }`}
+                >
+                  <span
+                    className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center ${
+                      isSelected ? "bg-white text-[#048A4C]" : "bg-[#E8F5EE] text-[#048A4C]"
+                    }`}
+                  >
+                    {st.step}
+                  </span>
+                  <span>{st.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Zig-Zag Winding Highway + Opposite Character Showcase */}
           <div className="relative">
-            {/* Desktop Winding Zig-Zag SVG Highway Down the Center */}
+            {/* Desktop Winding Zig-Zag SVG Highway Down Center */}
             <div className="hidden lg:block absolute left-1/2 -translate-x-1/2 top-4 bottom-4 w-56 pointer-events-none">
               <svg
-                viewBox="0 0 220 920"
+                viewBox="0 0 220 1280"
                 fill="none"
                 preserveAspectRatio="none"
                 className="w-full h-full"
                 aria-hidden="true"
               >
-                {/* Paved Light Road Curb & Asphalt Base */}
                 <path
-                  d="M 110 20 C 30 120, 30 220, 110 280 C 190 340, 190 460, 110 530 C 30 600, 30 720, 110 790 C 150 830, 150 880, 110 905"
+                  d="M 110 20 C 30 170, 30 300, 110 380 C 190 460, 190 620, 110 720 C 30 820, 30 980, 110 1080 C 160 1140, 160 1210, 110 1260"
                   stroke="#DDE5ED"
-                  strokeWidth="26"
+                  strokeWidth="28"
                   strokeLinecap="round"
                 />
-                {/* Scroll-Animated Emerald Active Road Fill */}
                 <motion.path
-                  d="M 110 20 C 30 120, 30 220, 110 280 C 190 340, 190 460, 110 530 C 30 600, 30 720, 110 790 C 150 830, 150 880, 110 905"
+                  d="M 110 20 C 30 170, 30 300, 110 380 C 190 460, 190 620, 110 720 C 30 820, 30 980, 110 1080 C 160 1140, 160 1210, 110 1260"
                   stroke="#05AC5F"
-                  strokeWidth="10"
+                  strokeWidth="12"
                   strokeLinecap="round"
                   style={{ pathLength: smoothRoadProgress }}
                 />
-                {/* Crisp White Center Highway Lane Stripes */}
                 <path
-                  d="M 110 20 C 30 120, 30 220, 110 280 C 190 340, 190 460, 110 530 C 30 600, 30 720, 110 790 C 150 830, 150 880, 110 905"
+                  d="M 110 20 C 30 170, 30 300, 110 380 C 190 460, 190 620, 110 720 C 30 820, 30 980, 110 1080 C 160 1140, 160 1210, 110 1260"
                   stroke="#FFFFFF"
                   strokeWidth="2.5"
                   strokeDasharray="10 12"
                   strokeLinecap="round"
+                  className="roadmap-dash-flow"
                 />
               </svg>
+
+              {/* Animated Traveling Highway Indicator Pin */}
+              <motion.div
+                style={{ top: travelingMarkerTop }}
+                className="absolute left-1/2 -translate-x-1/2 w-9 h-9 rounded-full bg-[#05AC5F] text-white border-4 border-white shadow-lg flex items-center justify-center"
+              >
+                <Navigation className="w-3.5 h-3.5" />
+              </motion.div>
             </div>
 
             {/* Mobile Vertical Road Line */}
@@ -577,78 +635,130 @@ export function HomePage({
               />
             </div>
 
-            {/* 4 Zig-Zag Nodes */}
+            {/* 4 Zig-Zag Nodes Paired With Branded Characters */}
             <div className="space-y-12 lg:space-y-16 relative z-10">
               {ROADMAP_STEPS.map((node, index) => {
                 const Icon = node.icon;
                 const isLeft = node.side === "left";
+                const isActive = activeStageIdx === index;
+
+                const cardContent = (
+                  <div
+                    onMouseEnter={() => setActiveStageIdx(index)}
+                    className={`rounded-3xl bg-white border p-6 sm:p-7 shadow-xs transition-all duration-300 hover:-translate-y-1 text-left ${
+                      isActive ? "border-[#05AC5F] ring-2 ring-[#05AC5F]/15" : "border-[#DDE5ED] hover:border-[#05AC5F]"
+                    }`}
+                  >
+                    {/* Mobile Cutout Character Header */}
+                    <div className="lg:hidden mb-5 rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] p-3 flex justify-center">
+                      <img
+                        src={node.character}
+                        alt={node.characterAlt}
+                        className="w-40 h-40 object-contain mix-blend-multiply"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between mb-4">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
+                        STAGE {node.step} • {node.tag}
+                      </span>
+                      <div className="w-10 h-10 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] text-[#048A4C] flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                    </div>
+
+                    <h3 className="font-accent text-xl sm:text-2xl font-bold text-[#0C0C0C]">{node.title}</h3>
+                    <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{node.desc}</p>
+
+                    {/* Micro Sub-Stage Checkpoints */}
+                    <div className="mt-4 pt-4 border-t border-[#F4F7F9] grid grid-cols-3 gap-2">
+                      {node.stages.map((sub, sIdx) => (
+                        <div
+                          key={sub}
+                          className="rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] px-2.5 py-2 text-center"
+                        >
+                          <span className="text-[10px] font-extrabold text-[#048A4C] block">0{sIdx + 1}</span>
+                          <span className="text-[11px] font-semibold text-[#0C0C0C] leading-tight block mt-0.5">
+                            {sub}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-4 text-xs font-semibold text-[#048A4C] flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{node.badge}</span>
+                    </div>
+                  </div>
+                );
+
+                const characterShowcase = (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.92 }}
+                    whileInView={{ opacity: 1, scale: 1 }}
+                    viewport={{ once: true, amount: 0.3 }}
+                    transition={{ duration: 0.5, delay: 0.08 }}
+                    onMouseEnter={() => setActiveStageIdx(index)}
+                    className={`hidden lg:flex rounded-3xl bg-white border p-5 flex-col items-center justify-center transition-all duration-300 group cursor-pointer ${
+                      isActive ? "border-[#05AC5F] shadow-md" : "border-[#DDE5ED] hover:border-[#05AC5F]"
+                    }`}
+                  >
+                    <div className="w-full flex items-center justify-between text-[11px] font-bold text-[#048A4C] mb-1">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#E8F5EE]">STAGE {node.step} TEAM</span>
+                      <span className="text-[#666666] font-medium">{node.shortLabel}</span>
+                    </div>
+                    <img
+                      src={node.character}
+                      alt={node.characterAlt}
+                      className="w-56 h-56 object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500 select-none"
+                    />
+                  </motion.div>
+                );
 
                 return (
                   <motion.div
+                    id={`roadmap-step-${node.step}`}
                     key={node.step}
-                    initial={{ opacity: 0, x: isLeft ? -28 : 28 }}
-                    whileInView={{ opacity: 1, x: 0 }}
-                    viewport={{ once: true, amount: 0.3 }}
-                    transition={{ duration: 0.5, delay: index * 0.08, ease: [0.22, 1, 0.36, 1] }}
-                    className={`relative flex items-center lg:grid lg:grid-cols-12 lg:gap-8 pl-16 lg:pl-0`}
+                    initial={{ opacity: 0, y: 24 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.25 }}
+                    onViewportEnter={() => setActiveStageIdx(index)}
+                    transition={{ duration: 0.5, delay: index * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                    className="relative flex items-center lg:grid lg:grid-cols-12 lg:gap-8 pl-16 lg:pl-0"
                   >
                     {/* Mobile Pin */}
-                    <div className="lg:hidden absolute left-2 top-6 w-9 h-9 rounded-full bg-[#05AC5F] text-white font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs">
+                    <div
+                      className={`lg:hidden absolute left-2 top-6 w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs transition-colors ${
+                        isActive ? "bg-[#05AC5F] text-white" : "bg-white text-[#0C0C0C] border-[#05AC5F]"
+                      }`}
+                    >
                       {node.step}
                     </div>
 
-                    {/* Left Slot */}
-                    <div className={`lg:col-span-5 ${isLeft ? "lg:order-1" : "lg:order-3 lg:opacity-0 lg:pointer-events-none hidden lg:block"}`}>
-                      {isLeft && (
-                        <div className="rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-6 sm:p-7 shadow-xs transition-all hover:-translate-y-1 text-left">
-                          <div className="flex items-center justify-between mb-4">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
-                              STEP {node.step} • {node.tag}
-                            </span>
-                            <div className="w-10 h-10 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] text-[#048A4C] flex items-center justify-center">
-                              <Icon className="w-5 h-5" />
-                            </div>
-                          </div>
-                          <h3 className="font-accent text-xl sm:text-2xl font-bold text-[#0C0C0C]">{node.title}</h3>
-                          <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{node.desc}</p>
-                          <div className="mt-4 pt-3 border-t border-[#F4F7F9] text-xs font-semibold text-[#048A4C]">
-                            {node.badge}
-                          </div>
-                        </div>
-                      )}
+                    {/* Left Side (Card on Left steps, Branded Character on Right steps) */}
+                    <div className="lg:col-span-5 lg:order-1 w-full">
+                      {isLeft ? cardContent : characterShowcase}
                     </div>
 
-                    {/* Center Desktop Road Milestone Pin */}
+                    {/* Center Desktop Milestone Node */}
                     <div className="hidden lg:flex lg:col-span-2 lg:order-2 justify-center items-center">
-                      <motion.div
-                        whileInView={{ scale: [0.85, 1.08, 1] }}
-                        viewport={{ once: true }}
-                        transition={{ duration: 0.45, delay: 0.1 }}
-                        className="w-14 h-14 rounded-full bg-white border-4 border-[#05AC5F] text-[#0C0C0C] font-extrabold text-sm flex items-center justify-center shadow-md"
+                      <motion.button
+                        type="button"
+                        onClick={() => setActiveStageIdx(index)}
+                        whileHover={{ scale: 1.1 }}
+                        className={`w-14 h-14 rounded-full font-extrabold text-sm flex items-center justify-center shadow-md border-4 transition-colors cursor-pointer ${
+                          isActive
+                            ? "bg-[#05AC5F] border-white text-white"
+                            : "bg-white border-[#05AC5F] text-[#0C0C0C]"
+                        }`}
                       >
                         {node.step}
-                      </motion.div>
+                      </motion.button>
                     </div>
 
-                    {/* Right Slot */}
-                    <div className={`lg:col-span-5 ${!isLeft ? "lg:order-3" : "lg:order-1 lg:opacity-0 lg:pointer-events-none hidden lg:block"}`}>
-                      {!isLeft && (
-                        <div className="rounded-3xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-6 sm:p-7 shadow-xs transition-all hover:-translate-y-1 text-left">
-                          <div className="flex items-center justify-between mb-4">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#048A4C] bg-[#E8F5EE] px-3 py-1 rounded-full">
-                              STEP {node.step} • {node.tag}
-                            </span>
-                            <div className="w-10 h-10 rounded-2xl bg-[#F4FBF7] border border-[#CDE7D8] text-[#048A4C] flex items-center justify-center">
-                              <Icon className="w-5 h-5" />
-                            </div>
-                          </div>
-                          <h3 className="font-accent text-xl sm:text-2xl font-bold text-[#0C0C0C]">{node.title}</h3>
-                          <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{node.desc}</p>
-                          <div className="mt-4 pt-3 border-t border-[#F4F7F9] text-xs font-semibold text-[#048A4C]">
-                            {node.badge}
-                          </div>
-                        </div>
-                      )}
+                    {/* Right Side (Branded Character on Left steps, Card on Right steps) */}
+                    <div className="lg:col-span-5 lg:order-3 w-full">
+                      {isLeft ? characterShowcase : cardContent}
                     </div>
                   </motion.div>
                 );
