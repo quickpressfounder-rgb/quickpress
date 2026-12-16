@@ -7,14 +7,13 @@ import {
   Sparkles,
   Zap,
   ArrowRight,
-  ExternalLink,
   CheckCircle2,
   XCircle,
   Navigation,
+  ArrowLeft,
 } from "lucide-react";
 import { PageType, ModalType } from "@/types";
 import { IconInstagram, IconLinkedIn, IconTwitter } from "@/components/Icons";
-import logoLight from "@/assets/quickpress-logo.png";
 
 const OPERATING_PILLARS = [
   {
@@ -112,6 +111,7 @@ export function AboutPage({
   const roadmapRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<"struggle" | "solution">("solution");
   const [activeJourneyIdx, setActiveJourneyIdx] = useState<number>(0);
+  const [founderPhotoError, setFounderPhotoError] = useState<boolean>(false);
 
   const { scrollYProgress: journeyScroll } = useScroll({
     target: roadmapRef,
@@ -125,8 +125,23 @@ export function AboutPage({
   const travelingMarkerTop = useTransform(smoothJourneyProgress, [0, 1], ["4%", "91%"]);
 
   return (
-    <div className="pt-24 sm:pt-28 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
-      {/* ─── 1. Clean Light Editorial Hero (No Characters) ──────────────────── */}
+    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
+      {/* Subtle inline back navigation since top page header is removed */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => onNavigate("home")}
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#4B5563] hover:text-[#05AC5F] transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to QuickPress</span>
+        </button>
+        <span className="text-[11px] font-semibold text-[#666666]">
+          QuickPress Story
+        </span>
+      </div>
+
+      {/* ─── 1. Clean Light Editorial Hero (No Header, No Characters) ───────── */}
       <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-14 text-center">
         <div className="space-y-6">
           <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
@@ -166,13 +181,14 @@ export function AboutPage({
         </div>
       </section>
 
-      {/* ─── 2. Founder Spotlight Card (Editorial Light Surface, No Character) ─ */}
-      <section className="py-14 bg-[#F9FAFC] border-y border-[#DDE5ED]">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="rounded-3xl bg-white border border-[#DDE5ED] p-7 sm:p-12 shadow-xs space-y-6 text-left">
-            <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* ─── 2. Upgraded Founder Spotlight Card (Editorial Bio + Founder Photo) ─ */}
+      <section className="py-14 sm:py-16 bg-[#F9FAFC] border-y border-[#DDE5ED]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="rounded-3xl bg-white border border-[#DDE5ED] p-6 sm:p-10 lg:p-12 shadow-xs grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center text-left">
+            {/* Left Column: Editorial Story & Credentials */}
+            <div className="lg:col-span-7 space-y-6">
               <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
-                <span className="px-3 py-1 rounded-full bg-[#E8F5EE] text-[#048A4C] uppercase tracking-wider">
+                <span className="px-3.5 py-1.5 rounded-full bg-[#E8F5EE] text-[#048A4C] uppercase tracking-wider">
                   Founder &amp; Chief Executive Officer
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[#666666] font-medium">
@@ -180,26 +196,104 @@ export function AboutPage({
                   Kasganj, Uttar Pradesh
                 </span>
               </div>
-              <img src={logoLight} alt="QuickPress" className="h-7 w-auto object-contain" />
+
+              <div>
+                <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
+                  Himanshu Pal
+                </h2>
+                <p className="text-xs sm:text-sm font-medium text-[#666666] mt-1.5">
+                  Himanshu Baghel • QUICKPRESS TECHNOLOGIES PRIVATE LIMITED
+                </p>
+              </div>
+
+              <blockquote className="text-sm sm:text-base text-[#1C1C1C] border-l-4 border-[#05AC5F] bg-[#F4FBF7] p-4 sm:p-5 rounded-r-2xl leading-relaxed">
+                &ldquo;We didn&apos;t design QuickPress from a distant metro boardroom. We built it in Kasganj by listening to families tired of spending weekends washing clothes, students rushing before morning classes, and local launderers wanting reliable digital orders.&rdquo;
+              </blockquote>
+
+              <div className="space-y-3 text-sm text-[#333333] leading-relaxed">
+                <p>
+                  Educated at <strong>Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong>, Himanshu combined grassroots observation with full-stack engineering to architect QuickPress&apos;s Customer, Partner, and Captain platforms.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 pt-1">
+                {[
+                  { label: "Origin", value: "Kasganj, UP" },
+                  { label: "Platform", value: "3 Live Apps" },
+                  { label: "Focus", value: "All India" },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] px-3.5 py-3"
+                  >
+                    <div className="text-[11px] font-medium text-[#666666]">{stat.label}</div>
+                    <div className="text-sm font-bold text-[#0C0C0C] mt-0.5">{stat.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <a
+                  href="https://www.instagram.com/unfiltered_himanshu_._/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-semibold text-[#0C0C0C] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <IconInstagram className="w-3.5 h-3.5 text-[#e1306c]" /> Instagram
+                </a>
+                <a
+                  href="https://www.linkedin.com/in/himanshubaghel999"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-semibold text-[#0C0C0C] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <IconLinkedIn className="w-3.5 h-3.5 text-[#0077b5]" /> LinkedIn
+                </a>
+                <a
+                  href="https://x.com/himanshubaghel"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-semibold text-[#0C0C0C] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <IconTwitter className="w-3.5 h-3.5 text-[#0C0C0C]" /> X
+                </a>
+              </div>
             </div>
 
-            <div>
-              <h2 className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] text-[#0C0C0C]">
-                Himanshu Pal
-              </h2>
-              <p className="text-xs sm:text-sm font-medium text-[#666666] mt-1">
-                Also known across the community as Himanshu Baghel
-              </p>
-            </div>
+            {/* Right Column: Clean Founder Photo Frame */}
+            <div className="lg:col-span-5">
+              <div className="rounded-3xl bg-[#F9FAFC] border border-[#DDE5ED] p-3 shadow-xs">
+                <div className="relative aspect-[4/5] w-full rounded-2xl overflow-hidden bg-gradient-to-b from-[#F4FBF7] to-[#E8F5EE] border border-[#DDE5ED] flex items-center justify-center">
+                  {!founderPhotoError ? (
+                    <img
+                      src="/images/founder-himanshu.jpg"
+                      alt="Himanshu Pal — Founder & CEO of QuickPress"
+                      onError={() => setFounderPhotoError(true)}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  ) : (
+                    <div className="px-6 text-center space-y-3">
+                      <div className="w-24 h-24 rounded-full bg-white border-2 border-[#05AC5F]/40 mx-auto flex items-center justify-center text-2xl font-bold tracking-tight text-[#048A4C] shadow-xs">
+                        HP
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-[#0C0C0C]">Himanshu Pal</p>
+                        <p className="text-xs text-[#666666] mt-0.5">Founder Portrait Photo</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
-            <blockquote className="text-sm sm:text-base text-[#1C1C1C] border-l-4 border-[#05AC5F] bg-[#F4FBF7] p-4 rounded-r-2xl leading-relaxed">
-              &ldquo;We didn&apos;t design QuickPress from a distant metro boardroom. We built it in Kasganj by listening to families tired of spending weekends washing clothes, students rushing before morning classes, and local launderers wanting reliable digital orders.&rdquo;
-            </blockquote>
-
-            <div className="text-sm text-[#333333] leading-relaxed">
-              <p>
-                Educated at <strong>Suraj Prasad Daga Saraswati Vidya Mandir, Kasganj</strong>, Himanshu combined grassroots understanding with full-stack engineering to build QuickPress&apos;s Customer, Partner, and Captain platforms.
-              </p>
+                <div className="pt-3 px-2 flex items-center justify-between">
+                  <div>
+                    <div className="text-sm font-bold text-[#0C0C0C]">Himanshu Pal</div>
+                    <div className="text-[11px] font-medium text-[#666666]">Founder &amp; CEO • QuickPress</div>
+                  </div>
+                  <span className="text-[11px] font-bold text-[#048A4C] bg-[#E8F5EE] px-2.5 py-1 rounded-full">
+                    Kasganj
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -595,19 +689,6 @@ export function AboutPage({
                   <IconTwitter className="w-3.5 h-3.5 text-[#0C0C0C]" /> X
                 </a>
               </div>
-
-              <a
-                href="https://www.shrisurajprasaddagasvmickasganj.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between w-full p-3 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] hover:border-[#05AC5F] text-xs font-semibold text-[#0C0C0C] transition-colors"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <GraduationCap className="w-4 h-4 text-[#048A4C]" />
-                  Suraj Prasad Daga SVM Inter College, Kasganj
-                </span>
-                <ExternalLink className="w-3.5 h-3.5 text-[#666666]" />
-              </a>
             </div>
           </div>
         </div>

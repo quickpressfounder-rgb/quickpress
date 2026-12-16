@@ -74,8 +74,8 @@ export function Navbar({
     document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
   };
 
-  // Top header removed cleanly on Homepage as requested
-  if (currentPage === "home") {
+  // Top header removed cleanly on Homepage and About page as requested
+  if (currentPage === "home" || currentPage === "about") {
     return null;
   }
 
