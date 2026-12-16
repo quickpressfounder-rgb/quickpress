@@ -266,6 +266,7 @@ class PartnerRepository:
             "logo", "logoUrl", "banner", "bannerUrl", "businessName", "name",
             "ownerName", "phone", "city", "area", "address", "category", "description",
             "image", "cover", "coverImage", "storeImage", "store_image",
+            "gallery", "shopPhotos", "photos",
         }
         admin_sync = {k: v for k, v in changes.items() if k in sync_keys}
         if "businessName" in admin_sync and "name" not in admin_sync:

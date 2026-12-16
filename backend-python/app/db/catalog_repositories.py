@@ -385,17 +385,57 @@ class CatalogRepository:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _clean_card_media(val: Any, fallback: str = "store-1") -> str:
+    def _clean_card_media(val: Any, fallback: str = "store-1", max_data_len: int = 600_000) -> str:
         if not val or not isinstance(val, str):
             return fallback
         s = val.strip()
-        # Allow compressed data URLs up to 600KB when Cloudinary fallback is used,
+        # Allow compressed data URLs when Cloudinary fallback is used,
         # while blocking multi-megabyte raw blobs from breaking list responses.
         if s.startswith("data:image/"):
-            return s if len(s) <= 600_000 else fallback
+            return s if len(s) <= max_data_len else fallback
         if len(s) > 2000:
             return fallback
         return s
+
+    def _build_partner_gallery(
+        self,
+        doc: Dict[str, Any],
+        admin_doc: Optional[Dict[str, Any]] = None,
+    ) -> List[GalleryImageResponse]:
+        store_name = str(doc.get("businessName") or doc.get("name") or "Store").strip()
+        raw_sources: List[Any] = []
+        for source_doc in (doc, admin_doc or {}):
+            for field in ("gallery", "shopPhotos", "photos"):
+                val = source_doc.get(field)
+                if isinstance(val, list) and len(val) > 0:
+                    raw_sources.extend(val)
+                    break
+
+        gallery: List[GalleryImageResponse] = []
+        seen_urls: set[str] = set()
+        for idx, item in enumerate(raw_sources):
+            raw_url = ""
+            caption = ""
+            item_id = f"gal-{idx + 1}"
+            if isinstance(item, str):
+                raw_url = item
+            elif isinstance(item, dict):
+                raw_url = str(item.get("image") or item.get("url") or item.get("src") or "")
+                caption = str(item.get("caption") or item.get("title") or "")
+                if item.get("id"):
+                    item_id = str(item.get("id"))
+            clean_url = self._clean_card_media(raw_url, "", max_data_len=1_500_000)
+            if not clean_url or clean_url in seen_urls:
+                continue
+            seen_urls.add(clean_url)
+            gallery.append(
+                GalleryImageResponse(
+                    id=item_id,
+                    image=clean_url,
+                    caption=caption or f"{store_name} Photo {len(gallery) + 1}",
+                )
+            )
+        return gallery
 
     async def _approved_partner_profiles(self) -> List[Dict[str, Any]]:
         """Fetch all approved, verified, non-suspended real partner stores from MongoDB Atlas."""
@@ -852,13 +892,20 @@ class CatalogRepository:
             PartnerFeatureResponse(id="f4", title="Express 24 hr turnaround", icon="zap"),
         ]
 
+        admin_doc = (
+            await database.find_one("admin_partners", {"_id": actual_pid})
+            or await database.find_one("admin_partners", {"partnerId": actual_pid})
+            or {}
+        )
+        gallery_items = self._build_partner_gallery(doc, admin_doc)
+
         return PartnerDetailResponse(
             partner=partner_profile,
             services=services,
             features=features,
             reviews=reviews,
             reviewSummary=review_summary(reviews, doc),
-            gallery=[],
+            gallery=gallery_items,
             priceList=[
                 PriceRowResponse(
                     id=f"pl-{s.id}",

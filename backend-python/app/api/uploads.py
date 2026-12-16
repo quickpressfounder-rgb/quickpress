@@ -199,14 +199,40 @@ async def upload_partner_gallery_image(
             {"userId": user.id},
             {"user_id": user.id},
             *([{"_id": str(partner_id)}] if partner_id else []),
+            *([{"id": str(partner_id)}] if partner_id else []),
             *([{"partnerId": str(partner_id)}] if partner_id else []),
         ]
     }
+    now_str = utcnow().isoformat()
+    existing_doc = await database.collection("partner_profiles").find_one(filter_query)
+    existing_gallery = list(existing_doc.get("gallery") or []) if isinstance(existing_doc, dict) else []
+    if url not in existing_gallery:
+        existing_gallery.append(url)
+
+    for coll_name in ("partner_profiles", "partners", "catalog_partners", "admin_partners"):
+        try:
+            await database.collection(coll_name).update_many(
+                filter_query,
+                {"$set": {"gallery": existing_gallery, "updatedAt": now_str}},
+            )
+            coll = database.collection(coll_name)
+            if coll and hasattr(coll, "_invalidate_query_cache"):
+                coll._invalidate_query_cache()
+        except Exception:
+            pass
+
     try:
-        await database.collection("partner_profiles").update_many(
-            filter_query,
-            {"$push": {"gallery": url}, "$set": {"updatedAt": utcnow().isoformat()}}
-        )
+        from app.core.redis_cache import hybrid_cache
+        await hybrid_cache.delete_pattern("catalog:*")
+        await hybrid_cache.delete_pattern("partners:*")
+        await hybrid_cache.delete_pattern("services:*")
+        await hybrid_cache.delete_pattern("home:*")
+    except Exception:
+        pass
+
+    try:
+        from app.services.socket_service import sio
+        await sio.emit("catalog.updated", {"partnerId": str(partner_id or user.id), "field": "gallery"})
     except Exception:
         pass
 

@@ -237,7 +237,23 @@ export async function fetchPartnerDetail(
               .map(([star, count]) => ({ star: Number(star), count: Number(count) }))
               .sort((a, b) => b.star - a.star),
       },
-      gallery: raw?.gallery || [],
+      gallery: (Array.isArray(raw?.gallery) ? raw.gallery : [])
+        .map((item: any, idx: number) => {
+          if (typeof item === "string") {
+            return {
+              id: `gal-${idx + 1}`,
+              image: item.trim(),
+              caption: `${partner.name || partner.businessName || "Store"} Photo ${idx + 1}`,
+            };
+          }
+          const imgUrl = String(item?.image || item?.url || item?.src || "").trim();
+          return {
+            id: String(item?.id || `gal-${idx + 1}`),
+            image: imgUrl,
+            caption: String(item?.caption || item?.title || `Photo ${idx + 1}`),
+          };
+        })
+        .filter((shot: GalleryImage) => Boolean(shot.image)),
       priceList: raw?.priceList || [],
     };
 

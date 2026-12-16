@@ -1126,32 +1126,34 @@ function PartnerDetailScreen() {
               </section>
 
               {/* Gallery */}
-              <section className="mt-8">
-                <SectionHeading title="Shop gallery" />
-                <div className="stagger-children no-scrollbar -mx-5 mt-4 flex gap-3 overflow-x-auto px-5 pb-1">
-                  {data.gallery.map((shot) => (
-                    <button
-                      key={shot.id}
-                      type="button"
-                      onClick={() => setLightbox(shot)}
-                      className="card-soft w-44 shrink-0 overflow-hidden border border-border text-left transition-all duration-300 hover:border-primary/60 active:scale-[0.96]"
-                    >
-                      <img
-                        src={shot.image}
-                        alt={`${shot.caption} at ${data.partner.name}`}
-                        width={800}
-                        height={600}
-                        loading="lazy"
-                        className="h-28 w-full object-cover"
-                        decoding="async"
-                      />
-                      <p className="px-3 py-2.5 text-[11px] font-bold text-foreground">
-                        {shot.caption}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              </section>
+              {data.gallery.length > 0 ? (
+                <section className="mt-8">
+                  <SectionHeading title={`Shop gallery (${data.gallery.length})`} />
+                  <div className="stagger-children no-scrollbar -mx-5 mt-4 flex gap-3 overflow-x-auto px-5 pb-1">
+                    {data.gallery.map((shot) => (
+                      <button
+                        key={shot.id}
+                        type="button"
+                        onClick={() => setLightbox(shot)}
+                        className="card-soft w-44 shrink-0 overflow-hidden border border-border text-left transition-all duration-300 hover:border-primary/60 active:scale-[0.96]"
+                      >
+                        <img
+                          src={shot.image}
+                          alt={`${shot.caption} at ${data.partner.name}`}
+                          width={800}
+                          height={600}
+                          loading="lazy"
+                          className="h-28 w-full object-cover bg-muted"
+                          decoding="async"
+                        />
+                        <p className="px-3 py-2.5 text-[11px] font-bold text-foreground truncate">
+                          {shot.caption}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
 
               {/* Store policies */}
               <section className="mt-8">
