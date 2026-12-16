@@ -2089,8 +2089,9 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
             upsert=True,
         )
 
-        # Sync to live_locations collection for Admin Live Map
+        # Sync to live_locations collection for Admin Live Map (preserve true offline/online state)
         r_label = r_profile.get("fullName") or r_profile.get("name") or rider_id
+        rider_is_online = bool(r_profile.get("isOnline", False))
         await database.update(
             "live_locations",
             {"_id": f"rider:{rider_id}"},
@@ -2101,7 +2102,8 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
                 "longitude": lng_f,
                 "heading": heading,
                 "speedKmph": float(speed * 3.6) if speed else 0.0,
-                "status": "online",
+                "isOnline": rider_is_online,
+                "status": "online" if rider_is_online else "offline",
                 "updatedAt": now_iso,
             },
             upsert=True,
@@ -2305,10 +2307,14 @@ async def get_profile(user: User = Depends(current_user)) -> dict:
             "documents": [],
         }
 
-    # Merge auxiliary registration fields into profile
+    # Merge auxiliary registration fields into profile without ever clobbering explicit booleans/duty state
+    _duty_keys = {"isOnline", "liveState", "lastOnlineAt", "lastActiveAt"}
     for src in (admin_rider, rider_row, bank_doc):
         for k, v in src.items():
-            if v and not profile.get(k):
+            if k in _duty_keys:
+                continue
+            existing_val = profile.get(k)
+            if v is not None and v != "" and (existing_val is None or existing_val == ""):
                 profile[k] = v
 
     # Calculate real total trips from completed orders

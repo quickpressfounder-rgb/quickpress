@@ -14,7 +14,7 @@ import { useLanguage } from "../../lib/i18n";
 export function RiderSidebar({
   captainName = "Delivery Captain",
   captainId = "CP-9821",
-  isOnline = true,
+  isOnline = false,
   onToggleStatus,
   onLogout,
 }: {

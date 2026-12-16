@@ -114,7 +114,9 @@ class RiderProfileRepository:
         if not state["is_onboarded"] or not state["is_verified"]:
             raise RiderAccessError("RIDER_PENDING_APPROVAL: Admin approval is required before going online.")
 
+        from app.core.identifiers import format_captain_id
         target_id = str(profile.get("_id") or rider_id)
+        formatted_id = format_captain_id(str(profile.get("riderId") or target_id))
         current = bool(profile.get("isOnline", False))
         next_value = bool(is_online) if is_online is not None else (not current)
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -129,18 +131,32 @@ class RiderProfileRepository:
         }
         if next_value:
             profile_patch["lastOnlineAt"] = now_iso
-        await database.update(PROFILES, {"_id": target_id}, profile_patch)
+        id_candidates = list({cid for cid in (rider_id, target_id, formatted_id) if cid})
+        await database.update(
+            PROFILES,
+            {"$or": [{"_id": {"$in": id_candidates}}, {"riderId": {"$in": id_candidates}}]},
+            profile_patch,
+        )
 
-        # 2. Update riders collection (preserve approval status, toggle availability)
+        # 2. Update riders & admin_riders collections (preserve approval status, sync duty state)
         await database.update(
             "riders",
-            {"$or": [{"_id": target_id}, {"id": target_id}, {"rider_id": target_id}]},
+            {"$or": [{"_id": {"$in": id_candidates}}, {"id": {"$in": id_candidates}}, {"rider_id": {"$in": id_candidates}}]},
             {
                 "is_available": next_value,
                 "isOnline": next_value,
                 "liveState": "online" if next_value else "offline",
                 "status": "active",
                 "updated_at": now_iso,
+            },
+        )
+        await database.update(
+            "admin_riders",
+            {"$or": [{"_id": {"$in": id_candidates}}, {"riderId": {"$in": id_candidates}}]},
+            {
+                "isOnline": next_value,
+                "liveState": "online" if next_value else "offline",
+                "updatedAt": now_iso,
             },
         )
 
@@ -166,14 +182,15 @@ class RiderProfileRepository:
             upsert=True,
         )
 
-        # 5. Broadcast real-time event to Admin, Rider, and Global rooms
+        # 5. Broadcast real-time event scoped strictly to this rider + Admins
         await broadcast_rider_status(
-            rider_id=rider_id,
+            rider_id=formatted_id,
             is_online=next_value,
             status="online" if next_value else "offline",
             lat=float(r_lat) if r_lat is not None else None,
             lng=float(r_lng) if r_lng is not None else None,
             last_active_at=now_iso,
+            extra={"rawRiderId": target_id},
         )
 
         return {

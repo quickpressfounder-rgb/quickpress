@@ -102,8 +102,13 @@ class RiderLocationEngine {
   public setActiveOrder(orderId: string | null, orderCode?: string | null) {
     this.activeOrderId = orderId;
     this.activeOrderCode = orderCode || null;
-    if (orderId && this.currentData.lat && this.currentData.lng) {
-      this.forceEmitLocation(orderId, orderCode || undefined);
+    if (orderId) {
+      this.startWatching();
+      if (this.currentData.lat && this.currentData.lng) {
+        this.forceEmitLocation(orderId, orderCode || undefined);
+      }
+    } else if (this.listeners.size === 0 && !this.isOnline) {
+      this.stopWatching();
     }
   }
 
@@ -246,7 +251,7 @@ class RiderLocationEngine {
       this.scheduleUiNotify();
     }
 
-    if (!this.isOnline) return;
+    if (!this.isOnline && !this.activeOrderId) return;
 
     // 2. Throttled Socket.IO broadcast during active delivery (max once per 3000ms)
     if (this.activeOrderId && now - this.lastSocketEmitTime >= 3000) {

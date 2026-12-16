@@ -5,7 +5,7 @@ export function RiderDesktopTopBar({
   title = "Captain Hub",
   subtitle = "Accept live laundry pickups & track earnings",
   captainName = "Delivery Captain",
-  isOnline = true,
+  isOnline = false,
   onToggleStatus,
   searchQuery = "",
   onSearchChange,

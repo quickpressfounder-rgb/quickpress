@@ -1143,7 +1143,6 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   // Track Captain's real-time device GPS coordinates via Singleton Engine
   useEffect(() => {
     riderLocationEngine.setActiveOrder(order.orderId, order.orderCode);
-    riderLocationEngine.setOnline(true);
 
     const unsubscribe = riderLocationEngine.subscribe((loc) => {
       if (loc.lat && loc.lng) {

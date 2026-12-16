@@ -28,6 +28,36 @@ import { initRiderSocket, subscribeRiderStatus } from "@/lib/rider-socket";
 import { onesignalLogin, onesignalLogout } from "@/api/core/onesignal";
 import { setCaptainOnlineStatus, stopFloatingBubble } from "@/lib/captain-device-opt";
 import { syncRiderFcmTokenWithIdentity } from "@/api/core/native-push";
+import { formatCaptainId } from "@/lib/format-ids";
+
+function isStatusEventForSession(data: any, sess: RiderSession | null): boolean {
+  if (!data || !sess) return false;
+  const eventRawIds = [data.riderId, data.id, data.rawRiderId]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean);
+  if (eventRawIds.length === 0) return false;
+
+  const sessionCandidates = new Set<string>();
+  const rawSelf = [
+    sess.riderId,
+    (sess as any).id,
+    (sess as any).account?.linkedId,
+    (sess as any).account?.id,
+  ];
+  for (const val of rawSelf) {
+    const str = String(val || "").trim();
+    if (!str) continue;
+    sessionCandidates.add(str.toUpperCase());
+    const formatted = formatCaptainId(str);
+    if (formatted) sessionCandidates.add(formatted.toUpperCase());
+  }
+
+  return eventRawIds.some((id) => {
+    const up = id.toUpperCase();
+    const fmt = formatCaptainId(id).toUpperCase();
+    return sessionCandidates.has(up) || (Boolean(fmt) && sessionCandidates.has(fmt));
+  });
+}
 
 type RiderContextValue = {
   session: RiderSession | null;
@@ -37,7 +67,8 @@ type RiderContextValue = {
   hydrating: boolean;
   setPhone: (phone: string) => void;
   setOnline: (next: boolean) => Promise<void>;
-  syncOnlineState: (next: boolean) => void;
+  syncOnlineState: (next: boolean, fetchEpoch?: number) => void;
+  getDutyEpoch: () => number;
   toggleOnline: () => Promise<void>;
   signIn: (session: RiderSession) => void;
   signOut: () => void;
@@ -127,9 +158,13 @@ export function RiderProvider({ children }: { children: ReactNode }) {
   const [hydrating, setHydrating] = useState(false);
   const signedOutRef = useRef(false);
   const isOnlineRef = useRef(isOnline);
+  const dutyEpochRef = useRef(0);
+  const lastManualDutyChangeAtRef = useRef(0);
   useEffect(() => {
     isOnlineRef.current = isOnline;
   }, [isOnline]);
+
+  const getDutyEpoch = useCallback(() => dutyEpochRef.current, []);
 
   // Sync with external session store clears (e.g. 401 refresh failure or logout from another screen)
   useEffect(() => {
@@ -204,11 +239,21 @@ export function RiderProvider({ children }: { children: ReactNode }) {
       return;
     }
     let active = true;
+    const reqEpoch = dutyEpochRef.current;
     void apiGetJson<{ isOnline?: boolean; ok?: boolean }>("/api/rider/status")
       .then((res) => {
         if (!active || !res) return;
+        if (dutyEpochRef.current !== reqEpoch) return;
+        if (Date.now() - lastManualDutyChangeAtRef.current < 4000) return;
         if (typeof res.isOnline === "boolean") {
+          isOnlineRef.current = res.isOnline;
           setOnlineState(res.isOnline);
+          if (!res.isOnline) {
+            setCaptainOnlineStatus(false);
+            stopFloatingBubble();
+          } else {
+            setCaptainOnlineStatus(true);
+          }
           if (typeof window !== "undefined") {
             try {
               window.localStorage.setItem(ONLINE_STORAGE_KEY, res.isOnline ? "1" : "0");
@@ -223,7 +268,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
     };
   }, [session?.token, session?.isOnboarded, session?.isVerified, session?.isSuspended]);
 
-  // Real-time Socket.IO status event listener (ONLY after onboarding + admin approval)
+  // Real-time Socket.IO status event listener (scoped strictly to THIS rider)
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!session?.token || !session.isOnboarded || !session.isVerified || session.isSuspended) {
@@ -231,7 +276,10 @@ export function RiderProvider({ children }: { children: ReactNode }) {
     }
     initRiderSocket();
     const unsub = subscribeRiderStatus((data) => {
-      if (data && typeof data.isOnline === "boolean") {
+      if (!isStatusEventForSession(data, session)) return;
+      if (Date.now() - lastManualDutyChangeAtRef.current < 2500) return;
+      if (typeof data.isOnline === "boolean") {
+        isOnlineRef.current = data.isOnline;
         setOnlineState(data.isOnline);
         if (!data.isOnline) {
           setCaptainOnlineStatus(false);
@@ -245,12 +293,14 @@ export function RiderProvider({ children }: { children: ReactNode }) {
       }
     });
     return unsub;
-  }, [session?.token, session?.isOnboarded, session?.isVerified, session?.isSuspended]);
+  }, [session, session?.token, session?.isOnboarded, session?.isVerified, session?.isSuspended]);
 
   // Token refresh: keeps the access token valid while the app stays open.
   useEffect(() => startRiderAutoRefresh(), []);
 
-  const syncOnlineState = useCallback((next: boolean) => {
+  const syncOnlineState = useCallback((next: boolean, fetchEpoch?: number) => {
+    if (fetchEpoch !== undefined && fetchEpoch !== dutyEpochRef.current) return;
+    if (Date.now() - lastManualDutyChangeAtRef.current < 4000) return;
     const normalized = Boolean(next);
     if (normalized === isOnlineRef.current) return;
     isOnlineRef.current = normalized;
@@ -271,6 +321,10 @@ export function RiderProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setOnlineWithBackend = useCallback(async (next: boolean) => {
+    const prev = isOnlineRef.current;
+    const epoch = ++dutyEpochRef.current;
+    lastManualDutyChangeAtRef.current = Date.now();
+
     isOnlineRef.current = next;
     setOnlineState(next);
     if (!next) {
@@ -286,16 +340,48 @@ export function RiderProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     }
+
     try {
-      await updateRiderStatus(next);
+      const res = await updateRiderStatus(next);
+      if (dutyEpochRef.current === epoch && res && typeof res.isOnline === "boolean") {
+        isOnlineRef.current = res.isOnline;
+        setOnlineState(res.isOnline);
+        if (!res.isOnline) {
+          setCaptainOnlineStatus(false);
+          stopFloatingBubble();
+        } else {
+          setCaptainOnlineStatus(true);
+        }
+        if (typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(ONLINE_STORAGE_KEY, res.isOnline ? "1" : "0");
+          } catch {}
+        }
+      }
     } catch (err) {
+      if (dutyEpochRef.current === epoch) {
+        isOnlineRef.current = prev;
+        setOnlineState(prev);
+        if (!prev) {
+          setCaptainOnlineStatus(false);
+          stopFloatingBubble();
+        } else {
+          setCaptainOnlineStatus(true);
+        }
+        if (typeof window !== "undefined") {
+          try {
+            window.localStorage.setItem(ONLINE_STORAGE_KEY, prev ? "1" : "0");
+          } catch {}
+        }
+      }
       console.warn("[RiderContext] Failed to persist online status to backend:", err);
+      throw err;
     }
   }, []);
 
   const toggleOnline = useCallback(async () => {
-    await setOnlineWithBackend(!isOnline);
-  }, [isOnline, setOnlineWithBackend]);
+    await setOnlineWithBackend(!isOnlineRef.current);
+  }, [setOnlineWithBackend]);
 
   const signIn = useCallback(
     (next: RiderSession) => {
@@ -401,11 +487,12 @@ export function RiderProvider({ children }: { children: ReactNode }) {
       setPhone,
       setOnline: setOnlineWithBackend,
       syncOnlineState,
+      getDutyEpoch,
       toggleOnline,
       signIn,
       signOut,
     }),
-    [session, phone, isOnline, hydrating, setPhone, setOnlineWithBackend, syncOnlineState, toggleOnline, signIn, signOut],
+    [session, phone, isOnline, hydrating, setPhone, setOnlineWithBackend, syncOnlineState, getDutyEpoch, toggleOnline, signIn, signOut],
   );
 
   return <RiderContext.Provider value={value}>{children}</RiderContext.Provider>;

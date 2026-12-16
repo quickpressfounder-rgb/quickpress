@@ -372,13 +372,15 @@ async def broadcast_rider_status(
         await sio.emit(EVENT_RIDER_STATUS_CHANGED, payload, room="admins")
         await sio.emit(EVENT_RIDER_ONLINE_STATUS, payload, room="admins")
 
-        # 2. Emit to Riders channel and Rider's own room
-        await sio.emit(EVENT_RIDER_STATUS_CHANGED, payload, room=f"rider:{rider_id}")
-        await sio.emit(EVENT_RIDER_ONLINE_STATUS, payload, room=f"rider:{rider_id}")
-        await sio.emit(EVENT_RIDER_STATUS_CHANGED, payload, room="riders")
-
-        # 3. Emit globally for live maps and customer tracking
-        await sio.emit(EVENT_RIDER_STATUS_CHANGED, payload)
+        # 2. Emit ONLY to the affected rider's own rooms (never broadcast one rider's duty state to all riders)
+        rider_rooms = {f"rider:{rider_id}", f"rider_{rider_id}"}
+        raw_rid = (extra or {}).get("rawRiderId")
+        if raw_rid and str(raw_rid) != str(rider_id):
+            rider_rooms.add(f"rider:{raw_rid}")
+            rider_rooms.add(f"rider_{raw_rid}")
+        for room_name in rider_rooms:
+            await sio.emit(EVENT_RIDER_STATUS_CHANGED, payload, room=room_name)
+            await sio.emit(EVENT_RIDER_ONLINE_STATUS, payload, room=room_name)
 
         logger.info("Broadcasted rider %s online status: %s", rider_id, is_online)
     except Exception as exc:

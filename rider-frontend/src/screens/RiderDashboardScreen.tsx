@@ -7,8 +7,6 @@ import { MapPin } from "lucide-react";
 import { fetchRiderOffers, fetchRiderOrder } from "../api/rider/rider-orders-api";
 import {
   fetchRiderDashboard,
-  pushRiderLocation,
-  updateRiderStatus,
 } from "../api/rider/rider-dashboard-api";
 import { fetchRiderProfile } from "../api/rider/rider-profile-api";
 import { fetchRiderWallet } from "../api/rider/rider-wallet-api";
@@ -53,7 +51,7 @@ import {
 
 export function RiderDashboardScreen() {
   const navigate = useNavigate();
-  const { session, isOnline, setOnline, syncOnlineState, signOut } = useRiderContext();
+  const { session, isOnline, setOnline, syncOnlineState, getDutyEpoch, signOut } = useRiderContext();
   const { t } = useLanguage();
 
   // Sync duty status with native Android floating overlay engine
@@ -181,6 +179,7 @@ export function RiderDashboardScreen() {
     }
     loadRealDataInFlightRef.current = true;
     lastLoadRealDataAtRef.current = now;
+    const reqEpoch = getDutyEpoch();
     try {
       const [dashRes, profileRes, offersRes, unreadRes, walletRes] = await Promise.all([
         fetchRiderDashboard().catch(() => null),
@@ -200,7 +199,7 @@ export function RiderDashboardScreen() {
           setCaptainId(formatCaptainId(pId));
         }
         if (profileRes.isOnline !== undefined) {
-          syncOnlineState(Boolean(profileRes.isOnline));
+          syncOnlineState(Boolean(profileRes.isOnline), reqEpoch);
         }
       }
 
@@ -230,7 +229,7 @@ export function RiderDashboardScreen() {
     } finally {
       loadRealDataInFlightRef.current = false;
     }
-  }, [syncOnlineState, session?.riderId]);
+  }, [syncOnlineState, getDutyEpoch, session?.riderId]);
 
   useEffect(() => {
     loadRealData();
@@ -238,7 +237,19 @@ export function RiderDashboardScreen() {
 
   // Real-time Socket.IO subscription for instant dashboard metrics & profile sync
   useEffect(() => {
-    const unsubStatus = subscribeRiderStatus(() => {
+    const myFormattedId = session?.riderId ? formatCaptainId(session.riderId).toUpperCase() : "";
+    const myRawId = String(
+      session?.riderId || (session as any)?.account?.linkedId || (session as any)?.account?.id || ""
+    ).toUpperCase();
+    const unsubStatus = subscribeRiderStatus((data: any) => {
+      if (data) {
+        const evIds = [data.riderId, data.id, data.rawRiderId]
+          .map((v) => String(v || "").trim().toUpperCase())
+          .filter(Boolean);
+        if (evIds.length > 0 && myRawId && !evIds.some((id) => id === myRawId || id === myFormattedId || formatCaptainId(id).toUpperCase() === myFormattedId)) {
+          return;
+        }
+      }
       loadRealData();
     });
     const unsubOffers = subscribeRiderOffers(() => {
@@ -366,10 +377,8 @@ export function RiderDashboardScreen() {
           startFloatingBubble();
         }
       }
-      await updateRiderStatus(nextState);
     } catch (err: any) {
-      // Revert UI state cleanly if backend rejects duty switch (e.g. unverified / network)
-      void setOnline(prevState);
+      // Backend rejected or failed (RiderContext already reverted state cleanly)
       setCaptainOnlineStatus(prevState);
       if (!prevState) {
         stopFloatingBubble();

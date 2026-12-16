@@ -52,8 +52,8 @@ export async function loadRiderDashboard(): Promise<RiderDashboardData> {
 
   const isRiderOnline =
     typeof window !== "undefined"
-      ? window.localStorage.getItem("qp.rider.isOnline") !== "0"
-      : true;
+      ? window.localStorage.getItem("qp.rider.isOnline") === "1"
+      : false;
 
   const [dashboard, ordersRaw, profile] = await Promise.all([
     fetchRiderDashboard().catch(() => ({

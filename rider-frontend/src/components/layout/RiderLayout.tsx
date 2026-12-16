@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect } from "react";
+import { toast } from "sonner";
 import { RiderSidebar } from "./RiderSidebar";
 import { RiderDesktopTopBar } from "./RiderDesktopTopBar";
 import { RiderBottomNav, type RiderTabId } from "../RiderBottomNav";
@@ -67,7 +68,9 @@ export function RiderLayout({
     } catch {
       /* ignore */
     }
-    setOnline(!isOnline);
+    void setOnline(!isOnline).catch((err: any) => {
+      toast.error(err?.message || t("Could not update duty status. Please try again."));
+    });
   };
 
   const handleLogout = () => {

@@ -17,7 +17,7 @@ export async function fetchRiderDashboard(): Promise<RiderDashboard> {
 
   return {
     riderName: profile.fullName,
-    isOnline: (profile as RiderProfile & { isOnline?: boolean }).isOnline ?? true,
+    isOnline: (profile as RiderProfile & { isOnline?: boolean }).isOnline ?? false,
     todayDeliveries: dashboard.completedToday,
     todayEarnings: dashboard.earningsToday,
     pendingPickups: dashboard.assigned,
