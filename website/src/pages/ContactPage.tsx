@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Phone,
@@ -12,6 +12,7 @@ import {
   Check,
   ChevronDown,
   ArrowRight,
+  ArrowLeft,
   Copy,
   CheckCircle2,
   AlertCircle,
@@ -115,6 +116,88 @@ export function ContactPage({
   const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
   const [copiedTicket, setCopiedTicket] = useState<boolean>(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [supportChannels, setSupportChannels] = useState<{
+    dialUri: string;
+    whatsappBaseUri: string;
+  } | null>(null);
+  const [isDialing, setIsDialing] = useState<boolean>(false);
+
+  // Pre-load dial & WhatsApp URIs from backend so phone numbers stay server-side
+  useEffect(() => {
+    let active = true;
+    fetch(apiUrl("/api/public/support-contact"))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.dialUri) {
+          setSupportChannels({
+            dialUri: data.dialUri,
+            whatsappBaseUri: data.whatsappBaseUri || "",
+          });
+        }
+      })
+      .catch(() => {
+        // Fallback uses backend redirect endpoint on button click
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleDialSupport = async () => {
+    if (supportChannels?.dialUri) {
+      window.location.href = supportChannels.dialUri;
+      return;
+    }
+    setIsDialing(true);
+    try {
+      const res = await fetch(apiUrl("/api/public/support-contact"));
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.dialUri) {
+          setSupportChannels({
+            dialUri: data.dialUri,
+            whatsappBaseUri: data.whatsappBaseUri || "",
+          });
+          window.location.href = data.dialUri;
+          return;
+        }
+      }
+    } catch {
+      // Fallback to direct backend 302 redirect
+    } finally {
+      setIsDialing(false);
+    }
+    window.location.href = apiUrl("/api/public/support-contact/dial?channel=call");
+  };
+
+  const handleOpenWhatsApp = async (prefillText: string) => {
+    const encoded = encodeURIComponent(prefillText);
+    if (supportChannels?.whatsappBaseUri) {
+      window.open(`${supportChannels.whatsappBaseUri}?text=${encoded}`, "_blank", "noopener,noreferrer");
+      return;
+    }
+    try {
+      const res = await fetch(apiUrl("/api/public/support-contact"));
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.whatsappBaseUri) {
+          setSupportChannels({
+            dialUri: data.dialUri || "",
+            whatsappBaseUri: data.whatsappBaseUri,
+          });
+          window.open(`${data.whatsappBaseUri}?text=${encoded}`, "_blank", "noopener,noreferrer");
+          return;
+        }
+      }
+    } catch {
+      // Fallback to backend 302 redirect
+    }
+    window.open(
+      apiUrl(`/api/public/support-contact/dial?channel=whatsapp&text=${encoded}`),
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,7 +280,22 @@ export function ContactPage({
   };
 
   return (
-    <div className="pt-24 sm:pt-28 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
+    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-hidden">
+      {/* Subtle inline back navigation since top page header is removed */}
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => onNavigate("home")}
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#4B5563] hover:text-[#05AC5F] transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to QuickPress</span>
+        </button>
+        <span className="text-[11px] font-semibold text-[#666666]">
+          QuickPress Support
+        </span>
+      </div>
+
       {/* ─── 1. Editorial Header & Direct Reach Strip ────────────────────────── */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12">
         <div className="max-w-3xl space-y-4">
@@ -220,24 +318,29 @@ export function ContactPage({
 
         {/* 4 Clean Quick-Contact Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-8">
-          <a
-            href="tel:+919258730561"
-            className="rounded-2xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-4 flex items-center gap-3.5 transition-colors cursor-pointer"
+          <button
+            type="button"
+            onClick={handleDialSupport}
+            disabled={isDialing}
+            className="rounded-2xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-4 flex items-center gap-3.5 transition-colors cursor-pointer text-left"
           >
             <div className="w-10 h-10 rounded-xl bg-[#E8F5EE] text-[#048A4C] flex items-center justify-center shrink-0">
               <Phone className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <div className="text-[11px] font-semibold text-[#666666]">Support Helpline</div>
-              <div className="text-sm font-bold text-[#0C0C0C] truncate">+91 92587 30561</div>
+              <div className="text-sm font-bold text-[#0C0C0C] truncate">
+                {isDialing ? "Connecting..." : "Tap to Call Helpline"}
+              </div>
             </div>
-          </a>
+          </button>
 
-          <a
-            href="https://wa.me/919258730561?text=Hi%20QuickPress%20Support,%20I%20need%20help%20with%20my%20order."
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-2xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-4 flex items-center gap-3.5 transition-colors cursor-pointer"
+          <button
+            type="button"
+            onClick={() =>
+              handleOpenWhatsApp("Hi QuickPress Support, I need help with my order.")
+            }
+            className="rounded-2xl bg-[#F9FAFC] hover:bg-white border border-[#DDE5ED] hover:border-[#05AC5F] p-4 flex items-center gap-3.5 transition-colors cursor-pointer text-left"
           >
             <div className="w-10 h-10 rounded-xl bg-[#E8F5EE] text-[#048A4C] flex items-center justify-center shrink-0">
               <MessageCircle className="w-4 h-4" />
@@ -246,7 +349,7 @@ export function ContactPage({
               <div className="text-[11px] font-semibold text-[#666666]">WhatsApp Desk</div>
               <div className="text-sm font-bold text-[#0C0C0C] truncate">Chat with Ops</div>
             </div>
-          </a>
+          </button>
 
           <a
             href="mailto:official.quickpress@gmail.com"
@@ -316,13 +419,15 @@ export function ContactPage({
                     </div>
 
                     {ch.actionType === "call" && (
-                      <a
-                        href="tel:+919258730561"
+                      <button
+                        type="button"
+                        onClick={handleDialSupport}
+                        disabled={isDialing}
                         className="w-full py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
                         <Phone className="w-3.5 h-3.5" />
-                        <span>Call Support (+91 92587 30561)</span>
-                      </a>
+                        <span>{isDialing ? "Dialing..." : "Call Support Desk"}</span>
+                      </button>
                     )}
 
                     {ch.actionType === "modal_partner" && (
@@ -399,15 +504,18 @@ export function ContactPage({
                 </button>
 
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                  <a
-                    href={`https://wa.me/919258730561?text=Hi%20QuickPress,%20I%20submitted%20ticket%20${submittedTicket}%20(${inquiryType}).%20Name:%20${encodeURIComponent(fullName)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleOpenWhatsApp(
+                        `Hi QuickPress, I submitted ticket ${submittedTicket} (${inquiryType}). Name: ${fullName}`
+                      )
+                    }
                     className="px-5 py-3 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>Follow Up on WhatsApp</span>
-                  </a>
+                  </button>
                   <button
                     type="button"
                     onClick={handleResetForm}
@@ -603,14 +711,18 @@ export function ContactPage({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="rounded-xl bg-white border border-[#DDE5ED] p-3">
-                    <div className="text-[11px] font-medium text-[#666666]">CIN</div>
-                    <div className="text-xs font-bold text-[#0C0C0C] mt-0.5 break-all">U96010UW2026PTC259787</div>
+                <div className="space-y-2.5 pt-1">
+                  <div className="rounded-xl bg-white border border-[#DDE5ED] px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-[#666666] shrink-0">CIN</span>
+                    <span className="text-xs font-bold text-[#0C0C0C] tabular-nums whitespace-nowrap">
+                      U96010UW2026PTC259787
+                    </span>
                   </div>
-                  <div className="rounded-xl bg-white border border-[#DDE5ED] p-3">
-                    <div className="text-[11px] font-medium text-[#666666]">GSTIN</div>
-                    <div className="text-xs font-bold text-[#0C0C0C] mt-0.5">09AABCQ3390H1ZA</div>
+                  <div className="rounded-xl bg-white border border-[#DDE5ED] px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-[#666666] shrink-0">GSTIN</span>
+                    <span className="text-xs font-bold text-[#0C0C0C] tabular-nums whitespace-nowrap">
+                      09AABCQ3390H1ZA
+                    </span>
                   </div>
                 </div>
               </div>
@@ -732,22 +844,25 @@ export function ContactPage({
             Connect directly with the Kasganj operations desk by phone or WhatsApp during active service hours.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            <a
-              href="tel:+919258730561"
+            <button
+              type="button"
+              onClick={handleDialSupport}
+              disabled={isDialing}
               className="px-6 py-3.5 rounded-xl bg-[#05AC5F] hover:bg-[#048A4C] text-white font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <Phone className="w-4 h-4" />
-              <span>Call +91 92587 30561</span>
-            </a>
-            <a
-              href="https://wa.me/919258730561?text=Hi%20QuickPress%20Support,%20I%20need%20urgent%20help%20with%20my%20order."
-              target="_blank"
-              rel="noopener noreferrer"
+              <span>{isDialing ? "Dialing..." : "Call Support Helpline"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleOpenWhatsApp("Hi QuickPress Support, I need urgent help with my order.")
+              }
               className="px-6 py-3.5 rounded-xl bg-white hover:bg-[#F9FAFC] text-[#0C0C0C] border border-[#DDE5ED] font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <MessageCircle className="w-4 h-4 text-[#05AC5F]" />
               <span>Chat on WhatsApp</span>
-            </a>
+            </button>
           </div>
         </div>
       </section>

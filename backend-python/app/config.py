@@ -107,6 +107,8 @@ class Settings(BaseSettings):
     company_legal_name: str = ""
     company_signatory_name: str = ""
     notification_email: str = "official.quickpress@gmail.com"
+    support_phone: str = "+919258730561"
+    support_whatsapp: str = "919258730561"
     # --- WhatsApp Business Cloud API (Meta Graph API) --------------------
     whatsapp_phone_number_id: str = ""
     whatsapp_access_token: str = ""

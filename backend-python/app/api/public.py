@@ -6,10 +6,13 @@ No authentication required. Read-only and public contact form submission.
 from __future__ import annotations
 
 import re
+from urllib.parse import quote_plus
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
+from app.config import get_settings
 from app.db.catalog_repositories import catalog
 from app.db.client import database
 from app.db.cms_repositories import cms_repo, LEGAL_DOCS_SEED
@@ -1053,6 +1056,70 @@ async def list_contact_inquiries(status: Optional[str] = Query(None)) -> List[Di
     except Exception as e:
         logger.warning(f"Error fetching contact inquiries: {e}")
         return []
+
+
+def _normalize_dial_digits(raw_phone: str) -> str:
+    """Extract digits and normalize Indian/E.164 phone numbers."""
+    digits = re.sub(r"\D+", "", raw_phone or "")
+    if len(digits) == 10:
+        return f"91{digits}"
+    return digits or "919258730561"
+
+
+async def _resolve_support_channels() -> Dict[str, str]:
+    """Resolve live support phone & WhatsApp number from admin settings or env config."""
+    cfg = get_settings()
+    raw_phone = (cfg.support_phone or "").strip()
+    try:
+        global_doc = await database.get_collection("admin_settings").find_one({"_id": "global"})
+        platform_doc = await database.get_collection("admin_settings").find_one({"_id": "platform"})
+        company = (global_doc or {}).get("company", {}) if isinstance(global_doc, dict) else {}
+        candidate = (
+            company.get("supportPhone")
+            or (platform_doc or {}).get("supportPhone")
+            or raw_phone
+        )
+        if isinstance(candidate, str) and candidate.strip():
+            raw_phone = candidate.strip()
+    except Exception:
+        pass
+
+    wa_digits = re.sub(r"\D+", "", cfg.support_whatsapp or "")
+    phone_digits = _normalize_dial_digits(raw_phone)
+    e164_phone = f"+{phone_digits}"
+    final_wa_digits = wa_digits if len(wa_digits) >= 10 else phone_digits
+
+    return {
+        "dialUri": f"tel:{e164_phone}",
+        "whatsappBaseUri": f"https://wa.me/{final_wa_digits}",
+    }
+
+
+@router.get("/support-contact")
+async def get_public_support_contact() -> Dict[str, Any]:
+    """Return backend-resolved dial & WhatsApp URIs without hardcoding numbers in the website bundle."""
+    channels = await _resolve_support_channels()
+    return {
+        "dialUri": channels["dialUri"],
+        "whatsappBaseUri": channels["whatsappBaseUri"],
+        "serviceHours": "7:00 AM - 10:00 PM IST",
+        "available": True,
+    }
+
+
+@router.get("/support-contact/dial")
+async def redirect_public_support_dial(
+    channel: str = Query("call"),
+    text: Optional[str] = Query(None),
+) -> RedirectResponse:
+    """Redirect button-click directly to tel: or WhatsApp URI managed by backend."""
+    channels = await _resolve_support_channels()
+    if channel.lower() == "whatsapp":
+        target = channels["whatsappBaseUri"]
+        if text:
+            target = f"{target}?text={quote_plus(text)}"
+        return RedirectResponse(url=target, status_code=302)
+    return RedirectResponse(url=channels["dialUri"], status_code=302)
 
 
 # =========================================================================

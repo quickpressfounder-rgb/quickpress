@@ -74,8 +74,8 @@ export function Navbar({
     document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
   };
 
-  // Top header removed cleanly on Homepage and About page as requested
-  if (currentPage === "home" || currentPage === "about") {
+  // Top header removed cleanly on Homepage, About, and Contact pages as requested
+  if (currentPage === "home" || currentPage === "about" || currentPage === "contact") {
     return null;
   }
 
@@ -126,8 +126,7 @@ export function Navbar({
                 setMobileMenuOpen(false);
                 onNavigate("contact");
               }}
-              className={`text-[14px] font-medium transition-colors cursor-pointer ${currentPage === "contact" ? "text-[#05AC5F] font-semibold" : "text-[#333333] hover:text-[#05AC5F]"
-                }`}
+              className="text-[14px] font-medium text-[#333333] hover:text-[#05AC5F] transition-colors cursor-pointer"
             >
               Contact
             </button>
