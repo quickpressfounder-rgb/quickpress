@@ -1437,7 +1437,14 @@ def to_partner_order(order: Dict[str, Any]) -> Dict[str, Any]:
         "expectedReadyAt": order.get("expectedReadyAt") or (order.get("processingTimeline") or {}).get("expectedReadyAt"),
         "processingStartedAt": order.get("processingStartedAt") or (order.get("processingTimeline") or {}).get("processingStartedAt"),
         "processingEstimateMinutes": order.get("processingEstimateMinutes") or 120,
-        "riderHandoverInitiated": bool(order.get("riderHandoverInitiated") or status in (AT_STORE, AT_PARTNER, STORE_DROP_CONFIRMED)),
+        "riderHandoverInitiated": bool(
+            order.get("riderHandoverInitiated")
+            or order.get("droppedAtPartnerAt")
+            or order.get("droppedAtStoreAt")
+            or status in (AT_STORE, AT_PARTNER, STORE_DROP_CONFIRMED)
+        ),
+        "droppedAtPartnerAt": order.get("droppedAtPartnerAt") or order.get("droppedAtStoreAt") or "",
+        "droppedAtStoreAt": order.get("droppedAtStoreAt") or order.get("droppedAtPartnerAt") or "",
         "partnerHandoverConfirmed": bool(
             order.get("partnerHandoverConfirmed")
             or status in (
@@ -1668,7 +1675,14 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         "processingEstimateMinutes": order.get("processingEstimateMinutes") or 120,
         "estimatedReadyAt": order.get("estimatedReadyAt") or (order.get("processingTimeline") or {}).get("expectedReadyAt"),
         "processingStartedAt": order.get("processingStartedAt") or (order.get("processingTimeline") or {}).get("processingStartedAt"),
-        "riderHandoverInitiated": bool(order.get("riderHandoverInitiated") or status in (AT_STORE, AT_PARTNER, STORE_DROP_CONFIRMED)),
+        "riderHandoverInitiated": bool(
+            order.get("riderHandoverInitiated")
+            or order.get("droppedAtPartnerAt")
+            or order.get("droppedAtStoreAt")
+            or status in (AT_STORE, AT_PARTNER, STORE_DROP_CONFIRMED)
+        ),
+        "droppedAtPartnerAt": order.get("droppedAtPartnerAt") or order.get("droppedAtStoreAt") or "",
+        "droppedAtStoreAt": order.get("droppedAtStoreAt") or order.get("droppedAtPartnerAt") or "",
         "partnerHandoverConfirmed": bool(
             order.get("partnerHandoverConfirmed")
             or status in (

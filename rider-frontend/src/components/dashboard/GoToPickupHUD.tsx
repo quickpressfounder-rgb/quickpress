@@ -183,6 +183,124 @@ interface GoToPickupHUDProps {
 
 type TripStage = "en_route_pickup" | "arrived_pickup" | "in_trip" | "arrived_store" | "store_processing" | "ready_pickup_store" | "handover_waiting" | "completed";
 
+function computeStageRank(s: TripStage, leg: "pickup_to_store" | "store_to_customer"): number {
+  switch (s) {
+    case "en_route_pickup":
+      return 1;
+    case "arrived_pickup":
+      return 2;
+    case "in_trip":
+      return leg === "store_to_customer" ? 7 : 3;
+    case "arrived_store":
+      return 4;
+    case "store_processing":
+      return 5;
+    case "ready_pickup_store":
+      return 6;
+    case "handover_waiting":
+      return 9;
+    case "completed":
+      return 10;
+    default:
+      return 1;
+  }
+}
+
+function inferLegFromOrder(ord: any): "pickup_to_store" | "store_to_customer" {
+  if (!ord) return "pickup_to_store";
+  const s = String(ord.canonicalStatus || ord.status || "").toLowerCase().trim();
+  const handoverConfirmed = Boolean(ord.partnerHandoverConfirmed);
+  if (
+    s === "ready_for_delivery" ||
+    s === "ready" ||
+    s === "out_for_delivery" ||
+    s === "ready-for-delivery" ||
+    s === "dispatch_otp_pending" ||
+    s === "dispatch_otp_verified" ||
+    s === "delivery_otp_pending" ||
+    s === "delivery_otp_verified" ||
+    s === "delivered"
+  ) {
+    return "store_to_customer";
+  }
+  if (ord.rideType === "delivery" || ord.rideType === "handover_delivery") {
+    return "store_to_customer";
+  }
+  // Never flip Leg 1 store drop wait ("at_partner"/"at_store" with unconfirmed handover) into Leg 2 delivery
+  if (ord.currentLeg === "store_to_customer" && (handoverConfirmed || s !== "at_partner" && s !== "at-partner" && s !== "at_store")) {
+    return "store_to_customer";
+  }
+  return "pickup_to_store";
+}
+
+function inferStageFromOrder(ord: any): TripStage {
+  if (!ord) return "en_route_pickup";
+  const savedStage = ord.stage as TripStage;
+  if (
+    savedStage &&
+    [
+      "en_route_pickup",
+      "arrived_pickup",
+      "in_trip",
+      "arrived_store",
+      "store_processing",
+      "ready_pickup_store",
+      "handover_waiting",
+      "completed",
+    ].includes(savedStage)
+  ) {
+    return savedStage;
+  }
+  const s = String(ord.canonicalStatus || ord.status || "").toLowerCase().trim();
+  if (s === "delivery_reassignment_required") return "handover_waiting";
+  if (s === "ready_for_delivery" || s === "ready" || s === "dispatch_otp_pending") {
+    return "ready_pickup_store";
+  }
+  if (s === "out_for_delivery" || s === "ready-for-delivery" || s === "dispatch_otp_verified" || s === "delivery_otp_pending") {
+    return "in_trip";
+  }
+  if (s === "processing" || s === "processing_started" || s === "washing" || s === "dry_cleaning" || s === "ironing") {
+    return "store_processing";
+  }
+  if (s === "at_partner" || s === "at-partner" || s === "at_store" || ord.riderHandoverInitiated) {
+    return "arrived_store";
+  }
+  if (s === "in_trip" || s === "picked_up" || s === "picked" || s === "pickup_otp_verified" || s === "in_transit_to_store" || ord.pickupCompletedAt) {
+    return "in_trip";
+  }
+  if (s === "arrived_pickup" || ord.arrivedAtPickupAt || ord.riderArrived) {
+    return "arrived_pickup";
+  }
+  return "en_route_pickup";
+}
+
+function resolveMergedOrderState(orderProp: ActiveOrderData): any {
+  const propAny: any = orderProp || {};
+  const propId = String(propAny.orderId || propAny.id || "").trim();
+  let merged = propAny;
+  if (typeof window !== "undefined" && propId) {
+    try {
+      const raw = localStorage.getItem("qp_active_rider_order");
+      if (raw) {
+        const saved = JSON.parse(raw);
+        const savedId = String(saved?.orderId || saved?.id || "").trim();
+        if (savedId && savedId === propId) {
+          const propLeg = inferLegFromOrder(propAny);
+          const propStage = inferStageFromOrder(propAny);
+          const savedLeg = inferLegFromOrder(saved);
+          const savedStage = inferStageFromOrder(saved);
+          if (computeStageRank(savedStage, savedLeg) >= computeStageRank(propStage, propLeg)) {
+            merged = { ...propAny, ...saved };
+          } else {
+            merged = { ...saved, ...propAny };
+          }
+        }
+      }
+    } catch { }
+  }
+  return merged;
+}
+
 export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   order,
   onOpenDrawer,
@@ -193,8 +311,8 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const navigate = useNavigate();
   const { t } = useLanguage();
 
-  // Guard safe defaults if order is incomplete or missing
-  const safeOrder = order || ({} as ActiveOrderData);
+  // Guard safe defaults & merge latest persisted monotonic state so Back + Reopen never resets stage
+  const safeOrder = resolveMergedOrderState(order || ({} as ActiveOrderData));
   const [liveFare, setLiveFare] = useState<number>(0);
   const [liveBillAmount, setLiveBillAmount] = useState<number>(0);
   const safeFare =
@@ -231,26 +349,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   });
 
   // Two-Leg State Machine: "pickup_to_store" (Leg 1) vs "store_to_customer" (Leg 2)
-  const [currentLeg, setCurrentLegRaw] = useState<"pickup_to_store" | "store_to_customer">(() => {
-    if (safeOrder.currentLeg) return safeOrder.currentLeg;
-    const s = String((order as any).canonicalStatus || order.status || "").toLowerCase();
-    if (
-      s === "at_partner" ||
-      s === "at-partner" ||
-      s === "processing" ||
-      s === "ironing" ||
-      s === "ready_for_delivery" ||
-      s === "ready" ||
-      s === "out_for_delivery" ||
-      s === "ready-for-delivery"
-    ) {
-      return "store_to_customer";
-    }
-    if (order.rideType === "delivery" || order.rideType === "handover_delivery") {
-      return "store_to_customer";
-    }
-    return "pickup_to_store";
-  });
+  const [currentLeg, setCurrentLegRaw] = useState<"pickup_to_store" | "store_to_customer">(() =>
+    inferLegFromOrder(safeOrder)
+  );
   const currentLegRef = useRef<"pickup_to_store" | "store_to_customer">(currentLeg);
   const setCurrentLeg = useCallback((nextLeg: "pickup_to_store" | "store_to_customer") => {
     if (currentLegRef.current === "store_to_customer" && nextLeg === "pickup_to_store") {
@@ -354,16 +455,31 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   });
 
   const [isWaitingPartnerHandoverConfirm, setIsWaitingPartnerHandoverConfirm] = useState<boolean>(() => {
-    const s = String(order.status || "").toLowerCase();
+    if ((safeOrder as any).isWaitingPartnerHandoverConfirm !== undefined) {
+      const s = String((safeOrder as any).canonicalStatus || safeOrder.status || "").toLowerCase();
+      const confirmed = Boolean(
+        (safeOrder as any).partnerHandoverConfirmed ||
+        s === "store_drop_confirmed" ||
+        s === "processing" ||
+        s === "processing_started" ||
+        s === "washing" ||
+        s === "ironing" ||
+        s === "ready_for_delivery" ||
+        s === "ready"
+      );
+      return Boolean((safeOrder as any).isWaitingPartnerHandoverConfirm) && !confirmed;
+    }
+    const s = String((safeOrder as any).canonicalStatus || safeOrder.status || "").toLowerCase();
     const isHandoverInit = Boolean(
-      (order as any).riderHandoverInitiated ||
-      (order as any).droppedAtPartnerAt ||
+      (safeOrder as any).riderHandoverInitiated ||
+      (safeOrder as any).droppedAtPartnerAt ||
+      (safeOrder as any).stage === "arrived_store" ||
       s === "at_partner" ||
       s === "at-partner" ||
       s === "at_store"
     );
     const isAlreadyConfirmed = Boolean(
-      (order as any).partnerHandoverConfirmed ||
+      (safeOrder as any).partnerHandoverConfirmed ||
       s === "store_drop_confirmed" ||
       s === "processing" ||
       s === "processing_started" ||
@@ -371,7 +487,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       s === "ironing" ||
       s === "ready_for_delivery" ||
       s === "ready" ||
-      (order as any).processingStartedAt
+      (safeOrder as any).processingStartedAt
     );
     return isHandoverInit && !isAlreadyConfirmed;
   });
@@ -379,70 +495,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   isWaitingPartnerHandoverConfirmRef.current = isWaitingPartnerHandoverConfirm;
 
   const getStageRank = useCallback(
-    (s: TripStage, leg: "pickup_to_store" | "store_to_customer") => {
-      switch (s) {
-        case "en_route_pickup":
-          return 1;
-        case "arrived_pickup":
-          return 2;
-        case "in_trip":
-          return leg === "store_to_customer" ? 7 : 3;
-        case "arrived_store":
-          return 4;
-        case "store_processing":
-          return 5;
-        case "ready_pickup_store":
-          return 6;
-        case "handover_waiting":
-          return 9;
-        case "completed":
-          return 10;
-        default:
-          return 1;
-      }
-    },
+    (s: TripStage, leg: "pickup_to_store" | "store_to_customer") => computeStageRank(s, leg),
     []
   );
 
-  const [stage, setStageRaw] = useState<TripStage>(() => {
-    const savedStage = (order as any).stage as TripStage;
-    if (
-      savedStage &&
-      [
-        "en_route_pickup",
-        "arrived_pickup",
-        "in_trip",
-        "arrived_store",
-        "store_processing",
-        "ready_pickup_store",
-        "handover_waiting",
-        "completed",
-      ].includes(savedStage)
-    ) {
-      return savedStage;
-    }
-    const s = String((order as any).canonicalStatus || order.status || "").toLowerCase();
-    if (s === "delivery_reassignment_required") return "handover_waiting";
-    if (s === "ready_for_delivery" || s === "ready") {
-      return "ready_pickup_store";
-    }
-    if (s === "out_for_delivery" || s === "ready-for-delivery") {
-      return "in_trip";
-    }
-    if (s === "processing" || s === "ironing") {
-      return "store_processing";
-    }
-    if (s === "at_partner" || s === "at-partner" || s === "at_store" || (order as any).riderHandoverInitiated) {
-      return "arrived_store";
-    }
-    if (s === "in_trip" || s === "picked_up" || s === "picked" || (order as any).pickupCompletedAt) {
-      return "in_trip";
-    }
-    if (s === "arrived_pickup" || (order as any).arrivedAtPickupAt) {
-      return "arrived_pickup";
-    }
-    return "en_route_pickup";
-  });
+  const [stage, setStageRaw] = useState<TripStage>(() => inferStageFromOrder(safeOrder));
   const stageRef = useRef<TripStage>(stage);
   const lastTrackedOrderIdRef = useRef<string>(String(order?.orderId || (order as any)?.id || ""));
   const setStage = useCallback(
@@ -515,31 +572,31 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [showHandoverConfirmModal, setShowHandoverConfirmModal] = useState(false);
   const [showProximityWarningModal, setShowProximityWarningModal] = useState(false);
   const [showDedicatedOtpScreen, setShowDedicatedOtpScreen] = useState<boolean>(() => {
-    if ((order as any).showDedicatedOtpScreen !== undefined) {
-      return Boolean((order as any).showDedicatedOtpScreen);
+    if ((safeOrder as any).showDedicatedOtpScreen !== undefined) {
+      return Boolean((safeOrder as any).showDedicatedOtpScreen);
     }
-    const s = String(order.status || "").toLowerCase();
-    const savedStage = (order as any).stage;
+    const s = String(safeOrder.status || "").toLowerCase();
+    const savedStage = (safeOrder as any).stage;
     return savedStage === "arrived_pickup" || s === "arrived_pickup";
   });
   const [dedicatedOtpMode, setDedicatedOtpModeRaw] = useState<"pickup" | "delivery" | "store_dispatch">(() => {
-    const s = String((order as any).canonicalStatus || order.status || "").toLowerCase();
+    const s = String((safeOrder as any).canonicalStatus || safeOrder.status || "").toLowerCase();
     if (
       s === "out_for_delivery" ||
       s === "dispatch_otp_verified" ||
       s === "delivery_otp_pending" ||
       s === "delivery_otp_verified" ||
-      (order as any).dispatchOtpVerified
+      (safeOrder as any).dispatchOtpVerified
     ) {
       return "delivery";
     }
-    if ((order as any).dedicatedOtpMode) {
-      return (order as any).dedicatedOtpMode;
+    if ((safeOrder as any).dedicatedOtpMode) {
+      return (safeOrder as any).dedicatedOtpMode;
     }
     if (s === "ready_for_delivery" || s === "ready" || s === "ready_pickup_store") {
       return "store_dispatch";
     }
-    if (currentLeg === "store_to_customer" || order.rideType === "delivery") {
+    if (currentLeg === "store_to_customer" || safeOrder.rideType === "delivery") {
       return "delivery";
     }
     return "pickup";
@@ -737,6 +794,11 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         parsed.isWaitingPartnerHandoverConfirm = isWaitingPartnerHandoverConfirm;
         changed = true;
       }
+      if (stage === "arrived_store" && currentLeg === "pickup_to_store" && !parsed.riderHandoverInitiated) {
+        parsed.status = parsed.status || "at_partner";
+        parsed.riderHandoverInitiated = true;
+        changed = true;
+      }
       if (arrivedTime && parsed.arrivedTime !== arrivedTime) {
         parsed.arrivedTime = arrivedTime;
         changed = true;
@@ -748,6 +810,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       if (changed) {
         localStorage.setItem("qp_active_rider_order", JSON.stringify(parsed));
         localStorage.setItem("qp_active_delivery_order", JSON.stringify(parsed));
+        window.dispatchEvent(new CustomEvent("qp:active_order_sync", { detail: parsed }));
       }
     } catch { }
   }, [stage, currentLeg, showDedicatedOtpScreen, dedicatedOtpMode, isWaitingPartnerHandoverConfirm, arrivedTime, startTime, order.orderId]);
@@ -877,11 +940,35 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           setLivePartnerCoords({ lat: plat, lng: plng });
         }
         const s = String((liveOrder as any)?.canonicalStatus || liveOrder?.status || "").toLowerCase();
+        const partnerConfirmed = Boolean((liveOrder as any)?.partnerHandoverConfirmed);
         const isPickupHandedOff =
-          currentLeg === "pickup_to_store" &&
+          currentLegRef.current === "pickup_to_store" &&
           order.rideType !== "delivery" &&
           order.rideType !== "handover_delivery" &&
-          isPickupLegSupersededStatus(s, Boolean((liveOrder as any)?.partnerHandoverConfirmed));
+          isPickupLegSupersededStatus(s, partnerConfirmed);
+
+        // Monotonic forward state sync from live server record (prevents stale stage on Resume)
+        if (!isPickupHandedOff && !["delivered", "completed", "cancelled", "failed"].includes(s)) {
+          if (s === "ready_for_delivery" || s === "ready" || s === "dispatch_otp_pending") {
+            setIsWaitingPartnerHandoverConfirm(false);
+            setCurrentLeg("store_to_customer");
+            setStage("ready_pickup_store", "store_to_customer");
+          } else if (s === "out_for_delivery" || s === "dispatch_otp_verified" || s === "delivery_otp_pending") {
+            setIsWaitingPartnerHandoverConfirm(false);
+            setCurrentLeg("store_to_customer");
+            setStage("in_trip", "store_to_customer");
+          } else if ((s === "at_partner" || s === "at-partner" || s === "at_store") && !partnerConfirmed) {
+            setStage("arrived_store", "pickup_to_store");
+            setShowDedicatedOtpScreen(false);
+            setIsWaitingPartnerHandoverConfirm(true);
+          } else if (s === "picked_up" || s === "pickup_otp_verified" || s === "in_transit_to_store") {
+            setStage("in_trip", "pickup_to_store");
+            setShowDedicatedOtpScreen(false);
+          } else if ((liveOrder as any)?.riderArrived || s === "arrived_pickup") {
+            setStage("arrived_pickup", "pickup_to_store");
+          }
+        }
+
         if (["delivered", "completed", "cancelled", "failed"].includes(s) || isPickupHandedOff) {
           const isTerminalOrReassigned = [
             "delivered",
@@ -2159,8 +2246,20 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       playSuccessChime();
 
       if (currentLeg === "pickup_to_store" && (stage === "in_trip" || stage === "arrived_store")) {
-        // --- LEG 1 DROPPED AT STORE: Wait until Partner clicks Accept Handover ---
-        setStage("arrived_store");
+        // --- LEG 1 DROPPED AT STORE: Call backend FIRST so Partner Handover tab receives order ---
+        if (order.orderId && !order.orderId.startsWith("TEST-")) {
+          try {
+            await confirmDropAtPartner(order.orderId, false);
+          } catch (e: any) {
+            console.warn("confirmDropAtPartner error:", e);
+            toast.error(e?.message || t("Could not submit handover to store. Please try again."));
+            return;
+          }
+        }
+
+        // Now move to Store Arrival Waiting state & persist across Back / Resume
+        const nowIso = new Date().toISOString();
+        setStage("arrived_store", "pickup_to_store");
         setShowDedicatedOtpScreen(false);
         setIsWaitingPartnerHandoverConfirm(true);
         setIsInAppNavActive(false);
@@ -2170,15 +2269,19 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
           })
         );
 
-        // Persist handover initiated state in localStorage (stays locked until partner confirms)
+        // Persist handover initiated state in localStorage & sync parent RiderOrdersScreen
         const updatedOrder: ActiveOrderData = {
           ...order,
           status: "at_partner",
+          canonicalStatus: "at_store",
           stage: "arrived_store",
+          currentLeg: "pickup_to_store",
           showDedicatedOtpScreen: false,
           isWaitingPartnerHandoverConfirm: true,
           riderHandoverInitiated: true,
           partnerHandoverConfirmed: false,
+          droppedAtPartnerAt: nowIso,
+          droppedAtStoreAt: nowIso,
           pickupAddress: partnerStoreAddress,
           pickupTitle: partnerStoreName,
           dropAddress: order.dropAddress || order.pickupAddress,
@@ -2190,15 +2293,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         } as any;
         try {
           localStorage.setItem("qp_active_rider_order", JSON.stringify(updatedOrder));
+          localStorage.setItem("qp_active_delivery_order", JSON.stringify(updatedOrder));
+          window.dispatchEvent(new CustomEvent("qp:active_order_sync", { detail: updatedOrder }));
         } catch { }
-
-        if (order.orderId && !order.orderId.startsWith("TEST-")) {
-          try {
-            await confirmDropAtPartner(order.orderId, false);
-          } catch (e) {
-            console.warn("confirmDropAtPartner error:", e);
-          }
-        }
       } else {
         // --- LEG 2 COMPLETE: Payment-First Gate before Customer Delivery OTP ---
         const alreadyPaid = isOrderPaymentSettled();

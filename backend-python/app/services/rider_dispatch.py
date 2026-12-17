@@ -813,41 +813,95 @@ class RiderDispatchEngine:
         now = lifecycle.now_iso()
         current_status = lifecycle.order_status(order)
 
-        # Self-healing: if order is still in pickup stages, auto-mark pickup completed
+        # Prevent drop-at-partner only if order is already cancelled/refunded or past store drop
         if current_status in (
+            lifecycle.CANCELLED,
+            lifecycle.STORE_REJECTED,
+            lifecycle.REFUND_PENDING,
+            lifecycle.REFUNDED,
+        ):
+            raise ValueError(f"Order {order_id} is {current_status} and cannot be dropped at store.")
+
+        pre_handover_statuses = {
+            lifecycle.PLACED,
+            lifecycle.PENDING,
+            lifecycle.PARTNER_ACCEPTED,
+            lifecycle.RIDER_PICKUP_ASSIGNING,
+            lifecycle.RIDER_SEARCHING,
+            lifecycle.PICKUP_RIDER_ASSIGNED,
+            lifecycle.RIDER_ASSIGNED,
+            lifecycle.RIDER_GOING_TO_PICKUP,
             lifecycle.PICKUP_RIDER_ACCEPTED,
             lifecycle.RIDER_ACCEPTED,
-            lifecycle.RIDER_GOING_TO_PICKUP,
+            "arrived_pickup",
             lifecycle.PICKUP_OTP_PENDING,
             lifecycle.PICKUP_OTP_VERIFIED,
-        ):
-            await database.collection(lifecycle.ORDERS).update_one(
-                {"_id": lifecycle.order_id_of(order)},
-                {
-                    "$set": {
-                        "pickedUpAt": order.get("pickedUpAt") or now,
-                        "otp.pickup.verified": True,
-                        "otp.pickup.verifiedAt": now,
-                    }
-                }
-            )
+            lifecycle.PICKED_UP,
+            lifecycle.IN_TRANSIT_TO_STORE,
+        }
 
-        updated = await lifecycle.transition(
-            order_id,
-            lifecycle.AT_PARTNER,
-            actor_id=rider_id,
-            actor_role="rider",
-            metadata={"droppedAt": now},
-            changes={
-                "droppedAtPartnerAt": now,
+        if current_status in (lifecycle.AT_PARTNER, lifecycle.AT_STORE):
+            patch_existing = {
                 "pickedUpAt": order.get("pickedUpAt") or now,
-                "assignedRiderId": rider_id,
-                "originalRiderId": rider_id,
+                "droppedAtPartnerAt": order.get("droppedAtPartnerAt") or now,
+                "droppedAtStoreAt": order.get("droppedAtStoreAt") or now,
+                "assignedRiderId": order.get("assignedRiderId") or rider_id,
+                "originalRiderId": order.get("originalRiderId") or rider_id,
                 "custody": "partner",
                 "riderHandoverInitiated": True,
                 "partnerHandoverConfirmed": bool(order.get("partnerHandoverConfirmed")),
-            },
-        )
+                "updatedAt": now,
+            }
+            await database.collection(lifecycle.ORDERS).update_one(
+                {"_id": lifecycle.order_id_of(order)},
+                {"$set": patch_existing},
+            )
+            updated = await lifecycle.get_order(lifecycle.order_id_of(order))
+        else:
+            # Self-healing: ensure pickup metadata is sealed before entering at_store/at_partner
+            if current_status in pre_handover_statuses:
+                await database.collection(lifecycle.ORDERS).update_one(
+                    {"_id": lifecycle.order_id_of(order)},
+                    {
+                        "$set": {
+                            "pickedUpAt": order.get("pickedUpAt") or now,
+                            "otp.pickup.verified": True,
+                            "otp.pickup.verifiedAt": now,
+                        }
+                    },
+                )
+
+            # Force only when recovering from an un-finalized pre-drop status (e.g. arrived_pickup / assigned)
+            # that isn't explicitly listed in TRANSITIONS; never bypass cancelled/delivered locks.
+            can_normal_transition = current_status in (
+                lifecycle.PICKUP_OTP_VERIFIED,
+                lifecycle.PICKED_UP,
+                lifecycle.IN_TRANSIT_TO_STORE,
+                lifecycle.RIDER_GOING_TO_PICKUP,
+                lifecycle.PICKUP_RIDER_ACCEPTED,
+                lifecycle.RIDER_ACCEPTED,
+                lifecycle.PICKUP_OTP_PENDING,
+                lifecycle.PICKUP_RIDER_ASSIGNED,
+                lifecycle.RIDER_ASSIGNED,
+            )
+            updated = await lifecycle.transition(
+                order_id,
+                lifecycle.AT_PARTNER,
+                actor_id=rider_id,
+                actor_role="rider",
+                force=(not can_normal_transition and current_status in pre_handover_statuses),
+                metadata={"droppedAt": now},
+                changes={
+                    "droppedAtPartnerAt": now,
+                    "droppedAtStoreAt": now,
+                    "pickedUpAt": order.get("pickedUpAt") or now,
+                    "assignedRiderId": rider_id,
+                    "originalRiderId": rider_id,
+                    "custody": "partner",
+                    "riderHandoverInitiated": True,
+                    "partnerHandoverConfirmed": bool(order.get("partnerHandoverConfirmed")),
+                },
+            )
 
         # Mark pickup ride as completed
         from app.services.smart_2ride_engine import RIDES_COLLECTION
@@ -862,10 +916,23 @@ class RiderDispatchEngine:
             }
         )
 
+        extra_payload = {
+            "reachedStoreAt": now,
+            "droppedAtPartnerAt": updated.get("droppedAtPartnerAt") or now,
+            "droppedAtStoreAt": updated.get("droppedAtStoreAt") or now,
+            "riderHandoverInitiated": True,
+            "partnerHandoverConfirmed": bool(updated.get("partnerHandoverConfirmed")),
+            "custody": "partner",
+        }
         await broadcast_order_event(
             EVENT_ORDER_AT_PARTNER,
             updated,
-            extra_data={"reachedStoreAt": now, "riderHandoverInitiated": True},
+            extra_data=extra_payload,
+        )
+        await broadcast_order_event(
+            "order.status_changed",
+            updated,
+            extra_data=extra_payload,
         )
 
         return updated

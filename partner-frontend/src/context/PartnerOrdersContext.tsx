@@ -878,7 +878,9 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
                 ? "ready_for_delivery"
                 : evtName === "order.handover_confirmed" || evtName === "order.processing_started"
                   ? "processing"
-                  : status;
+                  : evtName === "order.at_partner" || evtName === "order.at_store"
+                    ? "at_partner"
+                    : status;
         const newStage = STATUS_TO_STAGE[resolvedStatus];
         if (newStage) {
           if (newStage === "out_for_delivery" || newStage === "completed") {
@@ -889,7 +891,35 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
           }
           setOrders((prev) => {
             const idx = prev.findIndex((o) => o.id === orderId || o.code === code);
-            if (idx === -1) return prev;
+            const handoverFields =
+              newStage === "at_partner"
+                ? {
+                    riderHandoverInitiated: true,
+                    droppedAtPartnerAt:
+                      data?.droppedAtPartnerAt ||
+                      data?.reachedStoreAt ||
+                      data?.droppedAtStoreAt ||
+                      new Date().toISOString(),
+                    partnerHandoverConfirmed: Boolean(data?.partnerHandoverConfirmed),
+                  }
+                : newStage === "processing" || newStage === "washing"
+                  ? { riderHandoverInitiated: true, partnerHandoverConfirmed: true }
+                  : {};
+            if (idx === -1) {
+              if (!rawOrder || (!rawOrder.id && !rawOrder._id && !orderId)) return prev;
+              const constructed = {
+                ...toManagedOrder(rawOrder),
+                ...(orderId ? { id: orderId } : {}),
+                ...(code ? { code } : {}),
+                stage: newStage,
+                status: resolvedStatus as any,
+                canonicalStatus: resolvedStatus,
+                ...handoverFields,
+              } as any;
+              const next = [constructed, ...prev];
+              writeCachedOrders(next);
+              return next;
+            }
             const next = [...prev];
             const existingOrder = next[idx];
             if (!existingOrder) return prev;
@@ -898,7 +928,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
               stage: newStage,
               status: resolvedStatus as any,
               canonicalStatus: resolvedStatus,
-              ...(newStage === "processing" || newStage === "washing" ? { partnerHandoverConfirmed: true } : {}),
+              ...handoverFields,
             } as any;
             writeCachedOrders(next);
             return next;

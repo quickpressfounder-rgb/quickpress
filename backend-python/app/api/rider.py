@@ -4340,9 +4340,7 @@ async def drop_at_partner(
     except lifecycle.OrderAuthorizationError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     pre_status = lifecycle.order_status(ord_pre)
-    was_already_dropped = pre_status in (
-        lifecycle.AT_PARTNER,
-        lifecycle.AT_STORE,
+    was_already_post_drop = pre_status in (
         lifecycle.STORE_DROP_CONFIRMED,
         lifecycle.PROCESSING_STARTED,
         lifecycle.PROCESSING,
@@ -4352,9 +4350,13 @@ async def drop_at_partner(
         lifecycle.DELIVERED,
         lifecycle.COMPLETED,
     )
-    if pre_status in (lifecycle.AT_PARTNER, lifecycle.AT_STORE):
+    if (
+        pre_status in (lifecycle.AT_PARTNER, lifecycle.AT_STORE)
+        and ord_pre.get("riderHandoverInitiated")
+        and ord_pre.get("droppedAtPartnerAt")
+    ):
         return lifecycle.to_rider_delivery(ord_pre)
-    if was_already_dropped or pre_status in (lifecycle.CANCELLED, lifecycle.REFUNDED):
+    if was_already_post_drop or pre_status in (lifecycle.CANCELLED, lifecycle.REFUNDED):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Cannot drop at partner: order is already {pre_status}",

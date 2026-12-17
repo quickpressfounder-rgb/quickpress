@@ -205,6 +205,8 @@ export function initPartnerSocket(): Socket | null {
       socket.on("order.picked_up", handleOrder);
       socket.on("order.ready", handleOrder);
       socket.on("order.at_partner", handleOrder);
+      socket.on("order.at_store", handleOrder);
+      socket.on("order.handover_confirmed", handleOrder);
       socket.on("order.out_for_delivery", handleOrder);
       socket.on("order.delivered", handleOrder);
       socket.on("order.cancelled", handleOrder);

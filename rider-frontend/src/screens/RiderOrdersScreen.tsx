@@ -393,7 +393,14 @@ export function RiderOrdersScreen() {
         setIsHudMinimized(false);
       }
     };
+    const handleActiveOrderSync = (e: any) => {
+      if (e?.detail) {
+        activeOrderRef.current = e.detail;
+        setActiveOrder(e.detail);
+      }
+    };
     window.addEventListener("qp:active_order_updated", handleActiveOrderUpdate);
+    window.addEventListener("qp:active_order_sync", handleActiveOrderSync);
 
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === ACTIVE_ORDER_STORAGE_KEY) {
@@ -476,6 +483,7 @@ export function RiderOrdersScreen() {
 
     return () => {
       window.removeEventListener("qp:active_order_updated", handleActiveOrderUpdate);
+      window.removeEventListener("qp:active_order_sync", handleActiveOrderSync);
       window.removeEventListener("storage", handleStorageChange);
     };
   }, []);
@@ -1357,7 +1365,38 @@ export function RiderOrdersScreen() {
   }, []);
 
   const handleOpenDrawer = useCallback(() => setIsDrawerOpen(true), []);
-  const handleBackToTrips = useCallback(() => setIsHudMinimized(true), []);
+  const handleBackToTrips = useCallback(() => {
+    try {
+      const savedRaw = localStorage.getItem(ACTIVE_ORDER_STORAGE_KEY);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        const curId = activeOrderRef.current?.orderId || (activeOrderRef.current as any)?.id;
+        const savedId = parsed?.orderId || parsed?.id;
+        if (savedId && (!curId || savedId === curId)) {
+          activeOrderRef.current = parsed;
+          setActiveOrder(parsed);
+        }
+      }
+    } catch { }
+    setIsHudMinimized(true);
+  }, []);
+
+  const handleResumeActiveOrder = useCallback(() => {
+    try {
+      const savedRaw = localStorage.getItem(ACTIVE_ORDER_STORAGE_KEY);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        const curId = activeOrderRef.current?.orderId || (activeOrderRef.current as any)?.id;
+        const savedId = parsed?.orderId || parsed?.id;
+        if (savedId && (!curId || savedId === curId)) {
+          const merged = { ...(activeOrderRef.current || {}), ...parsed };
+          activeOrderRef.current = merged;
+          setActiveOrder(merged);
+        }
+      }
+    } catch { }
+    setIsHudMinimized(false);
+  }, []);
 
   // If an active order is in progress and HUD is not minimized, render the GoToPickupHUD screen
   if (activeOrder && !isHudMinimized) {
@@ -1502,7 +1541,7 @@ export function RiderOrdersScreen() {
             type="button"
             onClick={() => {
               triggerHaptic(20);
-              setIsHudMinimized(false);
+              handleResumeActiveOrder();
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold active:scale-95 transition-all cursor-pointer shrink-0"
           >
@@ -1520,7 +1559,7 @@ export function RiderOrdersScreen() {
       {activeOrder && (
         <div className="px-4 pt-2.5">
           <div
-            onClick={() => setIsHudMinimized(false)}
+            onClick={handleResumeActiveOrder}
             className="p-3.5 rounded-2xl bg-emerald-50/70 text-slate-900 border border-emerald-200 flex items-center justify-between cursor-pointer active:scale-[0.98] transition-all"
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -1550,7 +1589,7 @@ export function RiderOrdersScreen() {
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setIsHudMinimized(false);
+                  handleResumeActiveOrder();
                 }}
                 className="px-3.5 py-1.5 bg-[#16A34A] hover:bg-emerald-700 text-white font-bold text-xs rounded-full cursor-pointer"
               >
@@ -1700,7 +1739,7 @@ export function RiderOrdersScreen() {
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setIsHudMinimized(false);
+                  handleResumeActiveOrder();
                 }}
                 className="w-full h-11 rounded-2xl bg-[#FFC107] hover:bg-[#FBBF24] text-zinc-950 font-extrabold text-sm cursor-pointer"
               >
