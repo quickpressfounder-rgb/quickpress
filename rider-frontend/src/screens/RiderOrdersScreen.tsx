@@ -18,6 +18,10 @@ import {
 } from "lucide-react";
 import { RiderBottomNav } from "../components/RiderBottomNav";
 import { RiderTripDetailModal } from "../components/trips/RiderTripDetailModal";
+import {
+  RiderWaitingOrderDetailModal,
+  type WaitingDetailOrder,
+} from "../components/trips/RiderWaitingOrderDetailModal";
 import { SmartRouteBatchModal } from "../components/trips/SmartRouteBatchModal";
 import { CaptainRouteBookingModal } from "../components/navigation/CaptainRouteBookingModal";
 import {
@@ -167,15 +171,36 @@ const ACTIVE_DELIVERY_STATUSES = new Set([
   "delivery_otp_pending",
 ]);
 
-const CLEAR_WAITING_STATUSES = new Set([
-  ...ACTIVE_DELIVERY_STATUSES,
+const TERMINAL_CLEAR_WAITING_STATUSES = new Set([
   "delivery_rider_reassigning",
   "delivery_reassignment_required",
   "delivery_failed",
   "delivered",
+  "delivery_otp_verified",
   "completed",
   "cancelled",
+  "failed",
 ]);
+
+function areWaitingListsEqual(a: WaitingOrderItem[], b: WaitingOrderItem[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (!x || !y) return false;
+    if (
+      x.orderId !== y.orderId ||
+      x.status !== y.status ||
+      x.estimatedReadyAt !== y.estimatedReadyAt ||
+      x.processingStartedAt !== y.processingStartedAt ||
+      x.pickupPayout !== y.pickupPayout ||
+      x.garmentsCount !== y.garmentsCount
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function sameRiderIdentity(a?: string | null, b?: string | null): boolean {
   const na = String(a || "").trim().toLowerCase();
@@ -307,6 +332,9 @@ export function RiderOrdersScreen() {
     return "available";
   });
   const [waitingOrders, setWaitingOrders] = useState<WaitingOrderItem[]>([]);
+  const [selectedWaitingOrder, setSelectedWaitingOrder] = useState<WaitingDetailOrder | null>(null);
+  const selectedWaitingOrderRef = useRef<WaitingDetailOrder | null>(null);
+  selectedWaitingOrderRef.current = selectedWaitingOrder;
   const readyRungIdsRef = useRef<Map<string, number>>(new Map());
 
   const triggerReadyAlertForOrder = (ord: any, rId: string) => {
@@ -484,7 +512,7 @@ export function RiderOrdersScreen() {
   const [countdown, setCountdown] = useState(900);
   const offerSeenAtRef = useRef<Record<string, number>>({});
 
-  // Sync waiting orders from localStorage + backend API and tick live 1s countdown timer
+  // Sync waiting orders from localStorage + backend API without blink/flicker
   const syncWaitingOrders = async () => {
     const mergedMap = new Map<string, WaitingOrderItem>();
     try {
@@ -497,9 +525,6 @@ export function RiderOrdersScreen() {
         }
       }
     } catch { }
-    if (mergedMap.size > 0) {
-      setWaitingOrders(Array.from(mergedMap.values()));
-    }
 
     try {
       const serverOrders = await fetchRiderOrders();
@@ -508,11 +533,25 @@ export function RiderOrdersScreen() {
           const st = String(ord.canonicalStatus || ord.status || "").toLowerCase();
           const id = String(ord.orderId || ord.id || ord._id || "");
           if (!id) continue;
-          const isHandoverConfirmed = Boolean(
-            ord.partnerHandoverConfirmed ||
-            (st !== "at_partner" && st !== "at_store")
-          );
-          if (WAITING_STATUSES.has(st) && isHandoverConfirmed) {
+
+          const myId = session?.riderId || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : "");
+          const reassignedAway =
+            Boolean((ord as any).riderDeliveryOptOut) ||
+            ["delivery_rider_reassigning", "delivery_reassignment_required", "delivery_failed"].includes(st);
+          const ordRiderId = String((ord as any).riderId || (ord as any).assignedRiderId || "");
+          const assignedToMe = !ordRiderId || !myId || sameRiderIdentity(ordRiderId, myId);
+
+          if (TERMINAL_CLEAR_WAITING_STATUSES.has(st) || reassignedAway || !assignedToMe) {
+            mergedMap.delete(id);
+            continue;
+          }
+
+          const isWaitingOrOngoingPhase =
+            WAITING_STATUSES.has(st) ||
+            ACTIVE_DELIVERY_STATUSES.has(st) ||
+            Boolean(ord.riderHandoverInitiated || ord.droppedAtPartnerAt || ord.droppedAtStoreAt);
+
+          if (isWaitingOrOngoingPhase) {
             mergedMap.set(id, {
               orderId: id,
               orderCode: String(ord.orderCode || ord.code || id.slice(-6).toUpperCase()),
@@ -521,22 +560,16 @@ export function RiderOrdersScreen() {
               customerName: ord.customerName || ord.customer?.name || "Customer",
               dropAddress: ord.deliveryAddress || ord.dropAddress || "",
               status: st,
-              pickupPayout: Number(ord.pickupLegPayout || ord.fare || 35),
+              pickupPayout: Number(ord.roundTripTotalFare || ord.pickupLegPayout || ord.fare || 35),
               garmentsCount: Array.isArray(ord.items) ? ord.items.length : Number(ord.garmentsCount || 0),
-              processingStartedAt: ord.processingStartedAt || ord.droppedAtStoreAt || ord.updatedAt || new Date().toISOString(),
+              processingStartedAt: ord.processingStartedAt || ord.droppedAtStoreAt || ord.droppedAtPartnerAt || ord.updatedAt || new Date().toISOString(),
               estimatedReadyAt: ord.estimatedReadyAt,
               processingEstimateMinutes: Number(ord.processingEstimateMinutes || 120),
               rawOrder: ord,
             });
-          } else if (CLEAR_WAITING_STATUSES.has(st)) {
-            const myId = session?.riderId || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : "");
-            const reassignedAway =
-              Boolean((ord as any).riderDeliveryOptOut) ||
-              ["delivery_rider_reassigning", "delivery_reassignment_required", "delivery_failed"].includes(st);
-            const ordRiderId = String((ord as any).riderId || (ord as any).assignedRiderId || "");
-            const assignedToMe = !ordRiderId || !myId || sameRiderIdentity(ordRiderId, myId);
-            const curActiveId = String(activeOrderRef.current?.orderId || (activeOrderRef.current as any)?.id || "");
-            if (!reassignedAway && assignedToMe && ACTIVE_DELIVERY_STATUSES.has(st)) {
+
+            if (ACTIVE_DELIVERY_STATUSES.has(st)) {
+              const curActiveId = String(activeOrderRef.current?.orderId || (activeOrderRef.current as any)?.id || "");
               const deliveryOrder = buildActiveOrderFromPayload(ord, id, true);
               if (st === "ready_for_delivery" || st === "ready") {
                 const alreadyReadyActive =
@@ -548,35 +581,31 @@ export function RiderOrdersScreen() {
                   triggerReadyAlertForOrder(ord, id);
                 }
               }
-              if (!activeOrderRef.current || curActiveId === id) {
-                mergedMap.delete(id);
+              // Sync active order snapshot silently without jarring open-HUD flicker if user is inspecting Waiting detail
+              if (!activeOrderRef.current) {
                 try {
                   localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(deliveryOrder));
                   localStorage.setItem("qp_active_delivery_order", JSON.stringify(deliveryOrder));
                 } catch { }
                 activeOrderRef.current = deliveryOrder;
                 setActiveOrder(deliveryOrder);
-                setIsHudMinimized(false);
-              } else {
-                // Captain is busy with another trip — keep this Ready order accessible in Waiting tab
-                mergedMap.set(id, {
-                  orderId: id,
-                  orderCode: String(ord.orderCode || ord.code || id.slice(-6).toUpperCase()),
-                  partnerName: ord.partnerName || ord.partner?.name || "QuickPress Partner Store",
-                  partnerAddress: ord.partnerAddress || ord.partner?.address || "",
-                  customerName: ord.customerName || ord.customer?.name || "Customer",
-                  dropAddress: ord.deliveryAddress || ord.dropAddress || "",
-                  status: st,
-                  pickupPayout: Number(ord.pickupLegPayout || ord.fare || 35),
-                  garmentsCount: Array.isArray(ord.items) ? ord.items.length : Number(ord.garmentsCount || 0),
-                  processingStartedAt: ord.processingStartedAt || ord.droppedAtStoreAt || ord.updatedAt || new Date().toISOString(),
-                  estimatedReadyAt: ord.estimatedReadyAt,
-                  processingEstimateMinutes: Number(ord.processingEstimateMinutes || 120),
-                  rawOrder: ord,
-                });
+                if (!selectedWaitingOrderRef.current && headerTab !== "waiting") {
+                  setIsHudMinimized(false);
+                } else {
+                  setIsHudMinimized(true);
+                }
+              } else if (curActiveId === id) {
+                const curRank = String(activeOrderRef.current?.status || "").toLowerCase();
+                if (curRank !== st) {
+                  const mergedActive = { ...activeOrderRef.current, ...deliveryOrder };
+                  try {
+                    localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(mergedActive));
+                    localStorage.setItem("qp_active_delivery_order", JSON.stringify(mergedActive));
+                  } catch { }
+                  activeOrderRef.current = mergedActive;
+                  setActiveOrder(mergedActive);
+                }
               }
-            } else {
-              mergedMap.delete(id);
             }
           }
         }
@@ -586,7 +615,8 @@ export function RiderOrdersScreen() {
       }
     } catch { }
 
-    setWaitingOrders(Array.from(mergedMap.values()));
+    const nextList = Array.from(mergedMap.values());
+    setWaitingOrders((prev) => (areWaitingListsEqual(prev, nextList) ? prev : nextList));
   };
 
   useEffect(() => {
@@ -772,38 +802,39 @@ export function RiderOrdersScreen() {
         setOffers((prev) => {
           const nextMap = new Map<string, OrderOfferItem>();
           formatted.forEach((item) => nextMap.set(String(item.orderId || item.id), item));
-          // Keep freshly received socket/missed items during a 20s grace window so wave switches never flicker-drop cards
+          // Keep existing non-expired offers across wave switches so cards never blink or disappear
           for (const existing of prev) {
             const k = String(existing.orderId || existing.id);
             if (nextMap.has(k)) continue;
-            const seenAt = offerSeenAtRef.current[k] || 0;
             const expMs = existing.expiresAt ? Date.parse(existing.expiresAt) : NaN;
-            const stillFresh = nowRecordTs - seenAt < 20000 && (!Number.isFinite(expMs) || expMs > nowRecordTs);
-            if (existing.isMissed || stillFresh) {
+            const notExpired = !Number.isFinite(expMs) || expMs > nowRecordTs;
+            if (existing.isMissed || notExpired) {
               nextMap.set(k, existing);
             }
           }
           const merged = Array.from(nextMap.values());
           if (
             prev.length === merged.length &&
-            prev.every((p, idx) => p.id === merged[idx]?.id && p.fare === merged[idx]?.fare && Boolean(p.isMissed) === Boolean(merged[idx]?.isMissed))
+            prev.every(
+              (p, idx) =>
+                (p.orderId || p.id) === (merged[idx]?.orderId || merged[idx]?.id) &&
+                p.fare === merged[idx]?.fare &&
+                Boolean(p.isMissed) === Boolean(merged[idx]?.isMissed)
+            )
           ) {
             return prev;
           }
           return merged;
         });
       } else {
-        // Preserve freshly received or missed offers across transient empty polls unless expired
+        // Preserve non-expired or missed offers across transient empty polls
         const nowKeepTs = Date.now();
         setOffers((prev) => {
           if (prev.length === 0) return prev;
           const kept = prev.filter((o) => {
             if (o.isMissed) return true;
-            const k = String(o.orderId || o.id);
-            const seenAt = offerSeenAtRef.current[k] || 0;
             const expMs = o.expiresAt ? Date.parse(o.expiresAt) : NaN;
-            const withinGrace = !isBackground ? nowKeepTs - seenAt < 15000 : true;
-            return withinGrace && (!Number.isFinite(expMs) || expMs > nowKeepTs);
+            return !Number.isFinite(expMs) || expMs > nowKeepTs;
           });
           return kept.length === prev.length ? prev : kept;
         });
@@ -822,8 +853,8 @@ export function RiderOrdersScreen() {
     const handleSync = () => {
       if (!activeOrderRef.current) {
         loadOffers(true);
-        void syncWaitingOrders();
       }
+      void syncWaitingOrders();
     };
     window.addEventListener("visibilitychange", handleSync);
     window.addEventListener("focus", handleSync);
@@ -841,8 +872,8 @@ export function RiderOrdersScreen() {
       import("@capacitor/app")
         .then(({ App }) => {
           const handle = App.addListener("appStateChange", ({ isActive }) => {
-            if (isActive && !activeOrderRef.current) {
-              loadOffers(true);
+            if (isActive) {
+              if (!activeOrderRef.current) loadOffers(true);
               void syncWaitingOrders();
             }
           });
@@ -856,8 +887,8 @@ export function RiderOrdersScreen() {
     const timer = setInterval(() => {
       if (!activeOrderRef.current) {
         loadOffers(true);
-        void syncWaitingOrders();
       }
+      void syncWaitingOrders();
     }, 4000);
 
     return () => {
@@ -868,7 +899,7 @@ export function RiderOrdersScreen() {
       window.removeEventListener("qp:rider:view_offer", handleOfferArrived);
       removeCapacitorListener?.();
     };
-  }, [activeOrder]);
+  }, []);
 
   // 15-minute SLA Countdown Timer based on offer dispatch/expiry time (never older customer placedAt)
   useEffect(() => {
@@ -1605,7 +1636,11 @@ export function RiderOrdersScreen() {
               return (
                 <div
                   key={w.orderId}
-                  className="rounded-[24px] bg-white p-4 text-zinc-900 shadow-xs border border-zinc-200/90 space-y-3.5"
+                  onClick={() => {
+                    triggerHaptic(15);
+                    setSelectedWaitingOrder(w);
+                  }}
+                  className="rounded-[24px] bg-white p-4 text-zinc-900 shadow-xs border border-zinc-200/90 space-y-3.5 cursor-pointer active:scale-[0.99] transition-transform"
                 >
                   <div className="flex items-start justify-between">
                     <div>
@@ -1640,7 +1675,8 @@ export function RiderOrdersScreen() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           if (activeOrder && activeOrder.orderId !== w.orderId) {
                             toast.info(
                               t("Finish active trip #{code} first, or clear it to switch.", {
@@ -1670,7 +1706,7 @@ export function RiderOrdersScreen() {
                           {t("Store Processing Timer")}
                         </p>
                         <p className="text-xs text-blue-800/80 mt-0.5">
-                          {t("Bell will ring automatically when ready")}
+                          {t("Tap for order details, call & support")}
                         </p>
                       </div>
                       <span className="font-mono text-2xl font-extrabold text-zinc-950 tabular-nums">
@@ -1684,13 +1720,10 @@ export function RiderOrdersScreen() {
                       {w.customerName ? `${w.customerName}` : t("Customer Drop")}
                       {w.dropAddress ? ` · ${w.dropAddress}` : ""}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => void syncWaitingOrders()}
-                      className="font-extrabold text-blue-700 hover:underline shrink-0 cursor-pointer"
-                    >
-                      {t("Check Status")}
-                    </button>
+                    <span className="inline-flex items-center gap-0.5 font-extrabold text-[#048A4C] shrink-0">
+                      <span>{t("Open Details")}</span>
+                      <ChevronRight className="size-3.5" />
+                    </span>
                   </div>
                 </div>
               );
@@ -1750,7 +1783,7 @@ export function RiderOrdersScreen() {
             const isCod = String(offer.paymentMode || "").toLowerCase() === "cod";
 
             return (
-              <div key={offer.id} className="animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <div key={offer.orderId || offer.id}>
                 {/* Smooth White Rapido Offer Card */}
                 <div className="rounded-[24px] bg-white p-4 text-zinc-900 shadow-xs border border-zinc-200/90 space-y-3.5">
                   {/* Missed Warning Banner */}
@@ -1944,6 +1977,42 @@ export function RiderOrdersScreen() {
         isOpen={isGoToModalOpen}
         onClose={() => setIsGoToModalOpen(false)}
         onStateChange={(st) => setIsGoToActive(Boolean(st?.isActive))}
+      />
+
+      {/* Full Waiting Order Detail Modal (Order Details, Partner Call/Message, Rating, Support, Live Timer) */}
+      <RiderWaitingOrderDetailModal
+        isOpen={Boolean(selectedWaitingOrder)}
+        order={
+          selectedWaitingOrder
+            ? (waitingOrders.find((w) => w.orderId === selectedWaitingOrder.orderId) ||
+                selectedWaitingOrder)
+            : null
+        }
+        onClose={() => setSelectedWaitingOrder(null)}
+        onRefreshStatus={syncWaitingOrders}
+        onOpenDeliveryHud={(w) => {
+          setSelectedWaitingOrder(null);
+          if (activeOrder && activeOrder.orderId !== w.orderId) {
+            toast.info(
+              t("Finish active trip #{code} first, or clear it to switch.", {
+                code: activeOrder.orderCode || "",
+              })
+            );
+            return;
+          }
+          const deliveryOrder = buildActiveOrderFromPayload(w.rawOrder || w, w.orderId, true);
+          try {
+            localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(deliveryOrder));
+            localStorage.setItem("qp_active_delivery_order", JSON.stringify(deliveryOrder));
+          } catch { }
+          activeOrderRef.current = deliveryOrder;
+          setActiveOrder(deliveryOrder);
+          setIsHudMinimized(false);
+        }}
+        onTripReassigned={(reassignedId) => {
+          setWaitingOrders((prev) => prev.filter((item) => item.orderId !== reassignedId));
+          void syncWaitingOrders();
+        }}
       />
     </div>
   );
