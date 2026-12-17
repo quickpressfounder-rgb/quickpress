@@ -1475,13 +1475,29 @@ class PartnerOrderRepository:
                 updated,
                 extra_data={
                     "status": "ready_for_delivery",
-                    "dispatchOtp": dispatch_otp_record["code"] if continuous_rider_id else None,
+                    "dispatchOtpPending": True,
                     "assignedRiderId": str(continuous_rider_id) if continuous_rider_id else None,
                     "continuousRide": bool(continuous_rider_id),
                     "orderCode": str(updated.get("code") or updated.get("orderCode") or canonical_id[:8]),
                     "readyAt": now,
                 },
             )
+            try:
+                from app.services.socket_service import sio, _get_partner_room_variants
+                for pr in _get_partner_room_variants(partner_id):
+                    await sio.emit(
+                        "order.ready",
+                        {
+                            "orderId": canonical_id,
+                            "id": canonical_id,
+                            "status": "ready_for_delivery",
+                            "dispatchOtp": dispatch_otp_record["code"],
+                            "readyAt": now,
+                        },
+                        room=pr,
+                    )
+            except Exception:
+                pass
         except Exception:
             pass
 

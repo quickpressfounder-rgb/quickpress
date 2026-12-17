@@ -289,7 +289,6 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     confirmHandover,
     confirmedHandoverIds,
     extendOrderTime,
-    verifyDispatchOtp,
   } = usePartnerOrders();
   const { handleAction, sheetNode, overlay, busy } = useOrderActionHandler();
 
@@ -301,8 +300,6 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   const [showRiderLocationModal, setShowRiderLocationModal] = useState(false);
   const [viewingPhotoUrl, setViewingPhotoUrl] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [dispatchInputOtp, setDispatchInputOtp] = useState("");
-  const [isVerifyingDispatch, setIsVerifyingDispatch] = useState(false);
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [extendingEta, setExtendingEta] = useState(false);
 
@@ -382,6 +379,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
         cancelReason: matchedOrder.cancelReason ?? fetchedOrder.cancelReason,
         estimatedReadyAt: (matchedOrder as any).estimatedReadyAt ?? (fetchedOrder as any).estimatedReadyAt,
         prepTimeMinutes: (matchedOrder as any).prepTimeMinutes ?? (fetchedOrder as any).prepTimeMinutes,
+        dispatchOtp: (matchedOrder as any).dispatchOtp || (fetchedOrder as any).dispatchOtp || "",
         partnerHandoverConfirmed:
           (matchedOrder as any).partnerHandoverConfirmed ?? (fetchedOrder as any).partnerHandoverConfirmed,
       } as ManagedOrder;
@@ -595,28 +593,6 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
       toast.error(t("Could not update prep ETA", "Could not update prep ETA"));
     } finally {
       setExtendingEta(false);
-    }
-  };
-
-  const handleVerifyDispatch = async () => {
-    const targetId = order?.id || orderId;
-    if (!targetId) return;
-    const cleanOtp = dispatchInputOtp.trim();
-    if (cleanOtp.length !== 4) {
-      toast.error(t("Enter the 4-digit Dispatch OTP shown on the Captain's app", "Enter the 4-digit Dispatch OTP shown on the Captain's app"));
-      return;
-    }
-    setIsVerifyingDispatch(true);
-    try {
-      await verifyDispatchOtp(targetId, cleanOtp);
-      toast.success(t("Dispatch OTP verified — handed over to Delivery Captain", "Dispatch OTP verified — handed over to Delivery Captain"));
-      setDispatchInputOtp("");
-      setFetchedOrder((prev) => (prev ? { ...prev, stage: "out_for_delivery" as any, canonicalStatus: "out_for_delivery" } : prev));
-      await loadRemoteOrder();
-    } catch (err: any) {
-      toast.error(err?.message || t("Invalid Dispatch OTP. Check with Captain.", "Invalid Dispatch OTP. Check with Captain."));
-    } finally {
-      setIsVerifyingDispatch(false);
     }
   };
 
@@ -937,37 +913,53 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                       </div>
                     </div>
                   ) : isReadyStage ? (
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3">
+                    <div className="rounded-2xl border border-[#DDE5ED] bg-emerald-50/40 p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-950">
-                          <ShieldCheck className="size-4 text-emerald-600" />
-                          {t("Enter 4-Digit Captain Dispatch OTP", "Enter 4-Digit Captain Dispatch OTP")}
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0C0C0C]">
+                          <ShieldCheck className="size-4 text-[#05AC5F]" />
+                          {t("Share 4-Digit Store Dispatch Code", "Share 4-Digit Store Dispatch Code")}
                         </span>
-                        <span className="text-[11px] font-medium text-slate-500">
-                          {t("Ask Delivery Captain before handover", "Ask Delivery Captain before handover")}
-                        </span>
+                        {String((order as any).dispatchOtp || "").replace(/\D/g, "").slice(0, 4) ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const code = String((order as any).dispatchOtp || "").replace(/\D/g, "").slice(0, 4);
+                              if (!code) return;
+                              navigator.clipboard?.writeText(code);
+                              toast.success(`${t("Copied Dispatch Code:", "Copied Dispatch Code:")} ${code}`);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#DDE5ED] bg-white hover:bg-slate-50 px-3 py-1 text-[11px] font-bold text-[#048A4C] cursor-pointer active:scale-95 transition-all"
+                          >
+                            <Copy className="size-3" />
+                            <span>{t("Copy Code", "Copy Code")}</span>
+                          </button>
+                        ) : null}
                       </div>
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                        <input
-                          type="tel"
-                          maxLength={4}
-                          value={dispatchInputOtp}
-                          onChange={(e) =>
-                            setDispatchInputOtp(e.target.value.replace(/\D/g, "").slice(0, 4))
-                          }
-                          placeholder="• • • •"
-                          className="h-12 sm:w-36 rounded-2xl border border-emerald-400 bg-white text-center text-xl font-bold font-mono tracking-[0.25em] text-slate-950 focus:border-emerald-600 focus:outline-none tabular-nums"
-                        />
-                        <div className="flex-1">
-                          <SwipeSlider
-                            variant="green"
-                            label={isVerifyingDispatch ? t("Verifying...", "Verifying...") : t("Swipe to Handover Bag", "Swipe to Handover Bag")}
-                            doneLabel={t("Dispatched", "Dispatched")}
-                            disabled={dispatchInputOtp.length !== 4 || isVerifyingDispatch}
-                            onComplete={handleVerifyDispatch}
-                          />
-                        </div>
+
+                      <div className="flex items-center gap-2.5">
+                        {(
+                          String((order as any).dispatchOtp || "")
+                            .replace(/\D/g, "")
+                            .slice(0, 4) || "----"
+                        )
+                          .padEnd(4, "-")
+                          .split("")
+                          .map((digit, idx) => (
+                            <span
+                              key={idx}
+                              className="w-12 h-13 rounded-2xl border border-[#05AC5F]/40 bg-white text-center text-2xl font-bold font-mono text-[#048A4C] flex items-center justify-center shadow-2xs tabular-nums"
+                            >
+                              {digit}
+                            </span>
+                          ))}
                       </div>
+
+                      <p className="text-[11px] font-medium text-slate-600 leading-relaxed">
+                        {t(
+                          "Share this 4-digit Dispatch Code with the Delivery Captain at handover. Once Captain enters it in their app, this order moves to Out for Delivery automatically.",
+                          "Share this 4-digit Dispatch Code with the Delivery Captain at handover. Once Captain enters it in their app, this order moves to Out for Delivery automatically."
+                        )}
+                      </p>
                     </div>
                   ) : isOutForDeliveryStage ? (
                     <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 flex items-center gap-3">

@@ -928,6 +928,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
               stage: newStage,
               status: resolvedStatus as any,
               canonicalStatus: resolvedStatus,
+              ...(data?.dispatchOtp ? { dispatchOtp: String(data.dispatchOtp) } : {}),
               ...handoverFields,
             } as any;
             writeCachedOrders(next);

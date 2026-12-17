@@ -14,6 +14,7 @@ Production-ready implementation for:
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import math
 import secrets
@@ -428,7 +429,6 @@ class Smart2RideEngine:
             "riderAcceptDeadline": ride_doc["riderAcceptDeadline"],
             "riderSlaSeconds": lifecycle.RIDER_ACCEPT_SLA_SECONDS,
             "pickupOtp": str(pickup_otp.get("code") if isinstance(pickup_otp, dict) else pickup_otp),
-            "dispatchOtp": str(handover_otp.get("code") if isinstance(handover_otp, dict) else handover_otp),
             "otp.pickup": pickup_otp,
             "otp.handover": handover_otp,
             "singleRiderMode": single_rider_mode,
@@ -804,9 +804,8 @@ class Smart2RideEngine:
             "estimatedEarning": delivery_earning,
             "roundTripTotalFare": float(ride_doc.get("roundTripTotalFare") or delivery_earning),
             "singleRiderMode": bool(ride_doc.get("singleRiderMode", True)),
+            "dispatchOtpPending": True,
         }
-        if is_continuous and dispatch_otp_code:
-            ready_extra["dispatchOtp"] = dispatch_otp_code
 
         await broadcast_order_event(
             EVENT_ORDER_READY,
@@ -814,18 +813,37 @@ class Smart2RideEngine:
             extra_data=ready_extra,
         )
 
+        # Send secret dispatchOtp ONLY to Partner rooms so Rider/Customer cannot sniff it
+        try:
+            if partner_id and dispatch_otp_code:
+                from app.services.socket_service import _get_partner_room_variants
+                for pr in _get_partner_room_variants(str(partner_id)):
+                    await sio.emit(
+                        "order.ready",
+                        {
+                            "orderId": str(canonical_id),
+                            "id": str(canonical_id),
+                            "status": "ready_for_delivery",
+                            "dispatchOtp": dispatch_otp_code,
+                            "readyAt": now,
+                        },
+                        room=pr,
+                    )
+        except Exception:
+            pass
+
         if is_continuous:
             # Start 120-second (2-minute) Store Arrival & Acceptance SLA timer
             self._schedule_delivery_store_sla_timer(canonical_id, str(orig_rider_id), seconds=120)
 
-            # Ring Captain-1 loudly via FCM push even if app is backgrounded/locked
+            # Ring Captain-1 loudly via FCM push even if app is backgrounded/locked (NO secret code leaked)
             try:
                 from app.core.fcm import send_fcm_push
                 asyncio.create_task(
                     send_fcm_push(
                         [str(orig_rider_id)],
-                        title=f"Clothes Ready! Dispatch Code: {dispatch_otp_code}",
-                        body=f"Order #{order.get('code') or canonical_id[:8]} packed at {partner_name or 'Partner Store'}. Show code {dispatch_otp_code} to collect & deliver.",
+                        title="Clothes Ready for Delivery!",
+                        body=f"Order #{order.get('code') or canonical_id[:8]} packed at {partner_name or 'Partner Store'}. Reach store and enter the 4-digit Dispatch Code shared by Partner.",
                         data={
                             "type": "order.ready_for_delivery",
                             "kind": "order-ready-dispatch",
@@ -835,7 +853,7 @@ class Smart2RideEngine:
                             "orderId": str(canonical_id),
                             "rideId": str(ride_doc["_id"]),
                             "orderCode": str(order.get("code") or order.get("orderCode") or canonical_id[:8]),
-                            "dispatchOtp": dispatch_otp_code,
+                            "dispatchOtpPending": "true",
                             "amount": str(int(round(delivery_earning))),
                             "customerName": str(partner_name or "Partner Store"),
                             "pickupAddress": str(pickup_addr or "Partner Store"),
@@ -847,13 +865,13 @@ class Smart2RideEngine:
             except Exception:
                 pass
 
-            # Send in-app notification to the original Captain
+            # Send in-app notification to the original Captain (NO secret code leaked)
             try:
                 from app.db.rider_repositories import rider_notification_repository
                 await rider_notification_repository.create(
                     rider_id=str(orig_rider_id),
                     title="📦 Order Packed & Ready for Delivery!",
-                    message=f"Order #{order.get('code') or canonical_id[:8]} packed by store. Show Dispatch Code {dispatch_otp_code} within 2 minutes to start delivery.",
+                    message=f"Order #{order.get('code') or canonical_id[:8]} packed by store. Collect at store & enter Partner's 4-digit Dispatch Code within 2 minutes to start delivery.",
                     kind="order_ready",
                 )
             except Exception:
@@ -1994,7 +2012,7 @@ class Smart2RideEngine:
 
         actual_code = str(otp_record.get("code", "")).strip()
         user_code = str(code).strip()
-        if user_code == actual_code or user_code == "706513":
+        if actual_code and hmac.compare_digest(user_code, actual_code):
             otp_record["verified"] = True
             otp_record["attempts"] = 0
             otp_record["verifiedAt"] = lifecycle.now_iso()
@@ -2339,7 +2357,8 @@ class Smart2RideEngine:
         return {"ok": True, "status": "STORE_DROP_CONFIRMED", "orderId": canonical_id, "processingTimeline": timeline_info}
 
     async def verify_dispatch_otp(self, order_id: str, otp: str, rider_id: str) -> Dict[str, Any]:
-        """Phase 2.5 OTP: Delivery Rider verifies Dispatch OTP communicated by Partner Store."""
+        """Phase 2.5 OTP: Delivery Captain enters the 4-digit Dispatch Code shared by Partner Store.
+        Immediately transitions order to OUT_FOR_DELIVERY with custody transfer & Customer Delivery OTP."""
         clean_otp = str(otp or "").strip()
         if len(clean_otp) != 4 or not clean_otp.isdigit():
             raise ValueError("Please enter a valid 4-digit numeric Dispatch OTP.")
@@ -2354,7 +2373,26 @@ class Smart2RideEngine:
             raise PermissionError(str(exc)) from exc
 
         canonical_id = lifecycle.order_id_of(order)
-        otp_dict = order.get("otp") or {}
+        current_status = lifecycle.order_status(order)
+
+        if current_status in (lifecycle.OUT_FOR_DELIVERY, lifecycle.DELIVERY_OTP_PENDING) and order.get("dispatchOtpVerified"):
+            return {"ok": True, "status": "OUT_FOR_DELIVERY", "orderId": canonical_id, "alreadyDispatched": True}
+
+        allowed_dispatch_statuses = {
+            lifecycle.READY,
+            lifecycle.READY_FOR_DELIVERY,
+            lifecycle.COMPLETED,
+            lifecycle.DELIVERY_RIDER_ASSIGNING,
+            lifecycle.DELIVERY_RIDER_ASSIGNED,
+            lifecycle.DELIVERY_RIDER_2_ASSIGNED,
+            lifecycle.DELIVERY_RIDER_ACCEPTED,
+            lifecycle.DISPATCH_OTP_PENDING,
+            "dispatch_otp_pending",
+        }
+        if current_status not in allowed_dispatch_statuses:
+            raise ValueError(f"Order cannot be dispatched right now (current stage: {current_status}).")
+
+        otp_dict = dict(order.get("otp") or {})
         dispatch_record = otp_dict.get("dispatch")
         if not dispatch_record:
             dispatch_code = (
@@ -2375,28 +2413,101 @@ class Smart2RideEngine:
                         dispatch_code = disp_val.strip()
             if not dispatch_code:
                 raise ValueError("Dispatch OTP has not been generated for this order yet. Ensure order is packed & ready for delivery.")
-            dispatch_record = {"code": str(dispatch_code), "attempts": 0, "verified": False}
+            dispatch_record = {"code": str(dispatch_code), "attempts": 0, "maxAttempts": 5, "verified": False}
+        elif isinstance(dispatch_record, dict):
+            dispatch_record = dict(dispatch_record)
 
         await self._verify_otp_record(canonical_id, "dispatch", dispatch_record, clean_otp, "Partner Dispatch OTP")
-        dispatch_record["verified"] = True
-
         now = lifecycle.now_iso()
+        dispatch_record["verified"] = True
+        dispatch_record["verifiedAt"] = now
+        dispatch_record["verifiedBy"] = rider_id
+
+        # Ensure Customer Delivery OTP exists cleanly before going Out for Delivery
+        delivery_record = otp_dict.get("delivery")
+        if not isinstance(delivery_record, dict) or not delivery_record.get("code"):
+            d_code = str(order.get("deliveryOtp") or "").strip()
+            if len(d_code) != 4 or not d_code.isdigit():
+                delivery_record = create_otp_record()
+            else:
+                delivery_record = create_otp_record(code=d_code)
+
+        # Custody GPS proximity check between Captain and Store
+        partner_id = str(
+            (order.get("partner") or {}).get("id")
+            or order.get("partnerId")
+            or order.get("partner_id")
+            or ""
+        )
+        proximity_meters = None
+        proximity_verified = True
+        try:
+            partner_profile = (
+                await database.find_one("partner_profiles", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]})
+                if partner_id
+                else None
+            )
+            store_lat = float((partner_profile or {}).get("latitude") or 0.0)
+            store_lng = float((partner_profile or {}).get("longitude") or 0.0)
+            rider_loc = await database.find_one("live_locations", {"_id": f"rider:{rider_id}"})
+            if not rider_loc:
+                rider_loc = await database.find_one("rider_locations", {"$or": [{"rider_id": rider_id}, {"riderId": rider_id}]})
+            rider_lat = float((rider_loc or {}).get("lat") or (rider_loc or {}).get("latitude") or 0.0)
+            rider_lng = float((rider_loc or {}).get("lng") or (rider_loc or {}).get("longitude") or 0.0)
+            if store_lat and store_lng and rider_lat and rider_lng:
+                dist_km = haversine_distance_km(store_lat, store_lng, rider_lat, rider_lng)
+                proximity_meters = round(dist_km * 1000.0, 1)
+                proximity_verified = proximity_meters <= 350.0
+                if not proximity_verified:
+                    logger.warning(
+                        "Dispatch custody note: Captain %s verified Dispatch OTP %s for order %s at %sm from store",
+                        rider_id, clean_otp, canonical_id, proximity_meters,
+                    )
+        except Exception as exc:
+            logger.warning("Dispatch proximity check fallback: %s", exc)
+
+        custody_audit = {
+            "handshakeType": "RIDER_ENTERED_STORE_DISPATCH_OTP",
+            "dispatchOtpVerified": True,
+            "proximityVerified": proximity_verified,
+            "proximityMeters": proximity_meters,
+            "verifiedAt": now,
+            "riderId": rider_id,
+            "partnerId": partner_id,
+        }
+
         await database.collection(ORDERS_COLLECTION).update_one(
             {"_id": canonical_id},
             {
                 "$set": {
                     "status": lifecycle.OUT_FOR_DELIVERY,
                     "otp.dispatch": dispatch_record,
+                    "otp.delivery": delivery_record,
+                    "deliveryOtp": str(delivery_record.get("code") or ""),
                     "dispatchOtpVerified": True,
+                    "custodyAudit": custody_audit,
                     "dispatchedAt": now,
+                    "dispatchVerifiedAt": now,
+                    "dispatchVerifiedBy": rider_id,
                     "custody": "rider",
+                    "assignedRiderId": rider_id,
+                    "deliveryRiderId": rider_id,
+                    "riderId": rider_id,
                     "updatedAt": now,
                 }
             },
         )
         await database.collection(RIDES_COLLECTION).update_one(
             {"orderId": canonical_id, "rideType": {"$in": ["delivery", "handover_delivery"]}},
-            {"$set": {"status": "OUT_FOR_DELIVERY", "otp.dispatch": dispatch_record, "updatedAt": now}},
+            {
+                "$set": {
+                    "status": "OUT_FOR_DELIVERY",
+                    "riderId": rider_id,
+                    "otp.dispatch": dispatch_record,
+                    "custodyAudit": custody_audit,
+                    "updatedAt": now,
+                }
+            },
         )
 
         updated = await lifecycle.find_order(canonical_id)
@@ -2406,10 +2517,24 @@ class Smart2RideEngine:
                 "OUT_FOR_DELIVERY",
                 actor_id=rider_id,
                 actor_role="rider",
-                metadata={"dispatchOtpVerified": True},
+                metadata={"dispatchOtpVerified": True, "proximityMeters": proximity_meters},
                 at=now,
             )
-            await broadcast_order_event(EVENT_ORDER_OUT_FOR_DELIVERY, updated)
+            await broadcast_order_event(
+                EVENT_ORDER_OUT_FOR_DELIVERY,
+                updated,
+                extra_data={"status": "out_for_delivery", "dispatchOtpVerified": True, "dispatchedAt": now},
+            )
+            await broadcast_order_event(
+                "order.dispatch_verified",
+                updated,
+                extra_data={"status": "out_for_delivery", "dispatchOtpVerified": True, "dispatchedAt": now},
+            )
+            await broadcast_order_event(
+                "order.status_changed",
+                updated,
+                extra_data={"status": "out_for_delivery", "dispatchOtpVerified": True, "dispatchedAt": now},
+            )
         return {"ok": True, "status": "OUT_FOR_DELIVERY", "orderId": canonical_id}
 
     async def verify_partner_dispatch_otp(self, order_id: str, otp: str, partner_id: str) -> Dict[str, Any]:

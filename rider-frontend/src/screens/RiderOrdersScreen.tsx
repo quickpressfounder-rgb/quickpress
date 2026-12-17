@@ -324,25 +324,16 @@ export function RiderOrdersScreen() {
     readyRungIdsRef.current.set(rId, now);
     try {
       const code = String(ord?.orderCode || ord?.code || rId.slice(-6).toUpperCase());
-      const dispOtp = String(
-        ord?.dispatchOtp ||
-        (typeof ord?.otp?.dispatch === "object" ? ord?.otp?.dispatch?.code : ord?.otp?.dispatch) ||
-        ""
-      );
       const fareLabel = String(Math.round(Number(ord?.estimatedEarning || ord?.fare || 45)));
       const storeName = String(ord?.partnerName || ord?.storeName || "QuickPress Partner Store");
-      const subLabel = dispOtp
-        ? `Dispatch Code: ${dispOtp} · ${String(ord?.partnerAddress || "Reach store")}`
-        : String(ord?.partnerAddress || "Ready at Partner Store");
+      const subLabel = `${storeName} · ${String(ord?.partnerAddress || "Collect & enter Store Dispatch Code")}`;
       unlockAudioContext();
       triggerHaptic([350, 120, 350, 120, 600]);
       playTripAssignedBell();
       playOrderAlertSound(code, fareLabel, storeName, subLabel);
       speakLaundryReadyForDelivery();
       toast.success(
-        dispOtp
-          ? `Order #${code} Ready! Dispatch Code: ${dispOtp}`
-          : t("Order Packed & Ready! Show Dispatch Code at Store.")
+        t("Order #{code} Ready! Ask Partner Store for Dispatch Code to start delivery.", { code })
       );
     } catch {}
   };
@@ -1644,9 +1635,7 @@ export function RiderOrdersScreen() {
                           {t("Packed & Ready at Store")}
                         </p>
                         <p className="text-xs text-emerald-800 mt-0.5">
-                          {w.rawOrder?.dispatchOtp
-                            ? `${t("Dispatch Code:")} ${String(w.rawOrder.dispatchOtp).slice(0, 4)}`
-                            : t("Tap Open Trip to view Dispatch Code")}
+                          {t("Tap Open Delivery & enter Partner Store Dispatch Code")}
                         </p>
                       </div>
                       <button

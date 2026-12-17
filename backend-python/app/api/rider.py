@@ -3849,8 +3849,7 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
             off["pickupOtp"] = str(p_otp)
         if d_otp:
             off["deliveryOtp"] = str(d_otp)
-        if disp_otp:
-            off["dispatchOtp"] = str(disp_otp)
+        off["dispatchOtp"] = ""
         if real_order.get("items"):
             off["items"] = real_order.get("items")
         if real_order.get("placedAt"):
@@ -4576,11 +4575,16 @@ async def get_handover_status(
 async def get_dispatch_otp(
     order_id: str, user: User = Depends(current_user)
 ) -> dict:
-    """Rider fetches the 4-digit Dispatch OTP to communicate to the Partner Store."""
+    """Rider queries dispatch/handover verification state (secret Dispatch OTP is ONLY shown to Partner)."""
     rider_id = await _rider_id(user)
     order = await lifecycle.find_order(order_id)
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    try:
+        lifecycle.assert_rider(order, rider_id)
+    except lifecycle.OrderAuthorizationError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
     canonical_id = lifecycle.order_id_of(order)
     otp_dict = order.get("otp") or {}
@@ -4652,11 +4656,13 @@ async def get_dispatch_otp(
             "completed",
         )
     )
+    is_disp_verified = bool((otp_dict.get("dispatch") or {}).get("verified") or order.get("dispatchOtpVerified"))
     return {
         "ok": True,
         "orderId": canonical_id,
-        "dispatchOtp": str(dispatch_code) if (dispatch_code and is_dispatch_phase) else None,
-        "isVerified": bool((otp_dict.get("dispatch") or {}).get("verified") or order.get("dispatchOtpVerified")),
+        "dispatchOtp": None,
+        "dispatchOtpRequired": bool(is_dispatch_phase and not is_disp_verified),
+        "isVerified": is_disp_verified,
         "partnerName": partner_doc.get("name") or order.get("partnerName") or "QuickPress Partner Store",
         "partnerAddress": partner_doc.get("address") or order.get("partnerAddress") or "Partner Store Address",
         "partnerPhone": partner_doc.get("phone") or order.get("partnerPhone") or "",

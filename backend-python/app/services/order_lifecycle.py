@@ -1402,7 +1402,21 @@ def to_partner_order(order: Dict[str, Any]) -> Dict[str, Any]:
         "riderName": rider_obj.get("name", "") if rider_obj else "",
         "assignedRider": rider_obj,
         "rider": rider_obj,
-        "dispatchOtp": dispatch_code if status in (READY, READY_FOR_DELIVERY, COMPLETED, DISPATCH_OTP_PENDING) else "",
+        "dispatchOtp": dispatch_code
+        if status
+        in (
+            READY,
+            READY_FOR_DELIVERY,
+            COMPLETED,
+            DISPATCH_OTP_PENDING,
+            DELIVERY_RIDER_ASSIGNING,
+            DELIVERY_RIDER_ASSIGNED,
+            DELIVERY_RIDER_2_ASSIGNED,
+            DELIVERY_RIDER_ACCEPTED,
+            DELIVERY_RIDER_REASSIGNING,
+            DELIVERY_REASSIGNMENT_REQUIRED,
+        )
+        else "",
         "dispatchOtpVerified": bool((order.get("otp") or {}).get("dispatch", {}).get("verified") or order.get("dispatchOtpVerified")),
         "dispatchOtpRequired": status in (READY, READY_FOR_DELIVERY, COMPLETED, DISPATCH_OTP_PENDING) and not bool((order.get("otp") or {}).get("dispatch", {}).get("verified") or order.get("dispatchOtpVerified")),
         "cancelledReason": order.get("cancelledReason"),
@@ -1656,7 +1670,8 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         "codAmount": order_amount,
         "bagTag": order.get("bagTag") or "",
         "pickupOtp": p_code,
-        "dispatchOtp": disp_code,
+        # High-security dispatch reversal: Partner shows Dispatch Code, Captain enters it
+        "dispatchOtp": "",
         "deliveryOtp": d_code,
         "reassignment": order.get("reassignment"),
         "pickupOtpRequired": status in (RIDER_ASSIGNED, RIDER_ACCEPTED, PICKUP_OTP_PENDING) and not pickup_verified,

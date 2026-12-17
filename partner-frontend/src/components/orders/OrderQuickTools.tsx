@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import {
   Bike,
   Clock,
+  Copy,
   Flame,
   Phone,
   Printer,
@@ -253,86 +254,74 @@ export function DirectContactActions({
 }
 
 // =========================================================================
-// 4. INSTANT 4-DIGIT HANDOVER OTP INPUT (DIRECTLY ON CARD)
+// 4. STORE DISPATCH CODE DISPLAY CARD (Partner shares 4-digit code with Captain)
 // =========================================================================
 
-export function CardHandoverOtpInput({
-  orderId,
+export function CardStoreDispatchCode({
   orderCode,
-  onVerifyOtp,
+  dispatchOtp,
 }: {
-  orderId: string;
   orderCode: string;
-  onVerifyOtp: (orderId: string, otp: string) => Promise<void>;
+  dispatchOtp?: string | null;
 }) {
-  const [otp, setOtp] = useState("");
-  const [isVerifying, setIsVerifying] = useState(false);
-
-  const handleSubmit = async (e?: React.FormEvent) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    if (otp.length !== 4 || isVerifying) return;
-
-    setIsVerifying(true);
-    try {
-      await onVerifyOtp(orderId, otp);
-      toast.success(`Order #${orderCode} handed over to Delivery Captain`);
-      setOtp("");
-    } catch (err: any) {
-      toast.error(err?.message || "Invalid Handover OTP. Ask delivery rider.");
-    } finally {
-      setIsVerifying(false);
-    }
-  };
+  const cleanCode = String(dispatchOtp || "").replace(/\D/g, "").slice(0, 4);
+  const digits = (cleanCode ? cleanCode : "----").padEnd(4, "-").split("");
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-2.5 mt-2"
+      className="rounded-2xl border border-[#DDE5ED] bg-emerald-50/40 p-3.5 space-y-2 mt-2"
     >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-slate-950 flex items-center gap-1.5">
-          <ShieldCheck className="size-4 text-emerald-600" />
-          Captain Dispatch Code
-        </span>
-        <span className="text-[11px] font-medium text-slate-500">
-          4 digits from Captain
-        </span>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <span className="text-xs font-bold text-[#0C0C0C] flex items-center gap-1.5">
+            <ShieldCheck className="size-4 text-[#05AC5F] shrink-0" />
+            Store Dispatch Code
+          </span>
+          <p className="text-[11px] font-medium text-slate-600 mt-0.5 leading-snug">
+            Tell this code to Delivery Captain — order moves to Out for Delivery once Captain verifies it.
+          </p>
+        </div>
+
+        {cleanCode ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              navigator.clipboard?.writeText(cleanCode);
+              toast.success(`Copied Dispatch Code ${cleanCode} for #${orderCode}`);
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-[#DDE5ED] bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-[#048A4C] active:scale-95 transition-all cursor-pointer shrink-0"
+          >
+            <Copy className="size-3" />
+            <span>Copy</span>
+          </button>
+        ) : null}
       </div>
 
-      <div className="flex items-center gap-2">
-        <input
-          type="tel"
-          maxLength={4}
-          value={otp}
-          onChange={(e) => {
-            const val = e.target.value.replace(/\D/g, "").slice(0, 4);
-            setOtp(val);
-            if (val.length === 4) {
-              setTimeout(() => {
-                void onVerifyOtp(orderId, val)
-                  .then(() => toast.success(`Handover verified for #${orderCode}`))
-                  .catch((err) => toast.error(err?.message || "Invalid OTP"));
-              }, 100);
-            }
-          }}
-          placeholder="• • • •"
-          className="w-28 h-10 text-center tracking-widest text-base font-bold font-mono bg-white border border-emerald-400 rounded-xl text-slate-950 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
-        />
-
-        <button
-          type="button"
-          disabled={otp.length !== 4 || isVerifying}
-          onClick={handleSubmit}
-          className="flex-1 h-10 rounded-full bg-[#16A34A] hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs px-4 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-        >
-          {isVerifying ? "Verifying..." : "Verify & Dispatch"}
-        </button>
+      <div className="flex items-center gap-2 pt-0.5">
+        {digits.map((digit, idx) => (
+          <span
+            key={idx}
+            className="w-10 h-11 rounded-xl bg-white border border-[#05AC5F]/40 text-[#048A4C] font-bold font-mono text-lg flex items-center justify-center shadow-2xs"
+          >
+            {digit}
+          </span>
+        ))}
       </div>
     </div>
   );
+}
+
+// Legacy alias kept for compatibility if referenced elsewhere
+export function CardHandoverOtpInput({
+  orderCode,
+}: {
+  orderId: string;
+  orderCode: string;
+  onVerifyOtp?: (orderId: string, otp: string) => Promise<void>;
+}) {
+  return <CardStoreDispatchCode orderCode={orderCode} />;
 }
 
 // =========================================================================

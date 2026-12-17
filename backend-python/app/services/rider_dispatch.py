@@ -9,6 +9,7 @@ This module is the single source of truth for:
 
 from __future__ import annotations
 
+import hmac
 import logging
 import secrets
 import uuid
@@ -241,7 +242,7 @@ def _validate_otp_attempt(otp_obj: Any, submitted_code: Optional[str], otp_name:
 
     # If otp_obj is legacy string
     if isinstance(otp_obj, str):
-        if code_str != otp_obj:
+        if not hmac.compare_digest(code_str, otp_obj.strip()):
             raise PermissionError(f"Invalid {otp_name}")
         return
 
@@ -251,10 +252,14 @@ def _validate_otp_attempt(otp_obj: Any, submitted_code: Optional[str], otp_name:
     if otp_obj.get("verified"):
         raise ValueError(f"{otp_name} has already been verified")
 
+    if otp_obj.get("locked"):
+        raise PermissionError(f"{otp_name} is locked due to too many failed attempts. Please contact support.")
+
     attempts = int(otp_obj.get("attempts", 0))
-    max_attempts = int(otp_obj.get("maxAttempts", 5))
+    max_attempts = int(otp_record.get("maxAttempts", 5)) if False else int(otp_obj.get("maxAttempts", 5))
 
     if attempts >= max_attempts:
+        otp_obj["locked"] = True
         raise PermissionError(f"Maximum verification attempts exceeded for {otp_name}")
 
     expires_at_str = otp_obj.get("expiresAt")
@@ -263,16 +268,21 @@ def _validate_otp_attempt(otp_obj: Any, submitted_code: Optional[str], otp_name:
             expires_at = datetime.fromisoformat(expires_at_str.replace("Z", "+00:00"))
             if datetime.now(timezone.utc) > expires_at:
                 raise PermissionError(f"{otp_name} has expired")
+        except PermissionError:
+            raise
         except Exception:
             pass
 
     expected_code = str(otp_obj.get("code", "")).strip()
-    if code_str == expected_code:
+    if expected_code and hmac.compare_digest(code_str, expected_code):
         otp_obj["verified"] = True
+        otp_obj["attempts"] = 0
         return
 
     # Increment attempts
     otp_obj["attempts"] = attempts + 1
+    if otp_obj["attempts"] >= max_attempts:
+        otp_obj["locked"] = True
     remaining = max(0, max_attempts - otp_obj["attempts"])
     raise PermissionError(f"Invalid {otp_name}. {remaining} attempt(s) remaining.")
 
@@ -1067,21 +1077,38 @@ class RiderDispatchEngine:
             },
         )
 
+        # Keep secret dispatchOtp out of shared rider/customer broadcasts (Partner sees it via API/partner room)
         await broadcast_order_event(
             EVENT_ORDER_READY,
             updated,
-            extra_data={"readyAt": now, "status": "ready_for_delivery", "dispatchOtp": dispatch_otp_record["code"]},
+            extra_data={"readyAt": now, "status": "ready_for_delivery", "dispatchOtpPending": True},
         )
         await broadcast_order_event(
             EVENT_ORDER_DISPATCH_OTP_PENDING,
             updated,
-            extra_data={"dispatchOtpPending": True, "dispatchOtp": dispatch_otp_record["code"]},
+            extra_data={"dispatchOtpPending": True},
         )
         await broadcast_order_event(
             "order.status_changed",
             updated,
-            extra_data={"status": "ready_for_delivery", "dispatchOtp": dispatch_otp_record["code"]},
+            extra_data={"status": "ready_for_delivery", "dispatchOtpPending": True},
         )
+        try:
+            from app.services.socket_service import _get_partner_room_variants
+            for pr in _get_partner_room_variants(partner_id):
+                await sio.emit(
+                    "order.ready",
+                    {
+                        "orderId": lifecycle.order_id_of(updated),
+                        "id": lifecycle.order_id_of(updated),
+                        "status": "ready_for_delivery",
+                        "dispatchOtp": dispatch_otp_record["code"],
+                        "readyAt": now,
+                    },
+                    room=pr,
+                )
+        except Exception:
+            pass
 
         return updated
 

@@ -33,7 +33,7 @@ import {
   GarmentSummaryChips,
   OrderSlaAcceptanceTimer,
   DirectContactActions,
-  CardHandoverOtpInput,
+  CardStoreDispatchCode,
   PrintBagTagButton,
 } from "./OrderQuickTools";
 import { OrderActionBar } from "./OrderActionBar";
@@ -85,7 +85,7 @@ export const OrderCard = React.memo(function OrderCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [showNeedMoreTime, setShowNeedMoreTime] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const { verifyDispatchOtp, extendOrderTime, confirmHandover, confirmedHandoverIds } = usePartnerOrders();
+  const { extendOrderTime, confirmHandover, confirmedHandoverIds } = usePartnerOrders();
 
   const rawStatus = String((order as any).status || (order as any).canonicalStatus || "").toLowerCase().trim();
   const isCancelled = Boolean(
@@ -448,12 +448,11 @@ export const OrderCard = React.memo(function OrderCard({
         </div>
       ) : null}
 
-      {/* Inline 4-Digit Dispatch Code Verification Box when Packed & Ready */}
+      {/* Inline 4-Digit Store Dispatch Code Display when Packed & Ready (Captain enters this code) */}
       {isReady && (
-        <CardHandoverOtpInput
-          orderId={order.id}
+        <CardStoreDispatchCode
           orderCode={order.code}
-          onVerifyOtp={verifyDispatchOtp}
+          dispatchOtp={(order as any).dispatchOtp}
         />
       )}
 

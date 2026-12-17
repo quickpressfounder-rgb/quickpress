@@ -922,13 +922,19 @@ function TrackOrderScreen() {
                   "rider_searching",
                   "pickup_rider_assigned",
                   "rider_assigned",
+                  "rider_going_to_pickup",
                   "pickup_rider_accepted",
                   "rider_accepted",
+                  "arrived_pickup",
                   "pickup_otp_pending",
                 ].includes(currentStatus) && Boolean(detail?.otp?.pickup);
               const isDeliveryPending =
-                ["out_for_delivery", "delivery_otp_pending"].includes(currentStatus) &&
-                Boolean(detail?.otp?.delivery);
+                [
+                  "out_for_delivery",
+                  "dispatch_otp_verified",
+                  "delivery_otp_pending",
+                  "arrived_at_customer",
+                ].includes(currentStatus) && Boolean(detail?.otp?.delivery);
 
               if (isPickupPending && detail?.otp?.pickup) {
                 return (
