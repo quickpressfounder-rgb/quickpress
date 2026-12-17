@@ -41,7 +41,6 @@ import {
 } from "@/api/customer/loyalty-api";
 import { Toaster } from "@/shared/ui/sonner";
 import {
-  addFunds,
   fetchWallet,
   fetchWalletHistory,
   formatAmount,
@@ -360,9 +359,7 @@ function WalletScreen() {
       });
 
       if (outcome.status === "success" && outcome.paymentId) {
-        // 2. Post real transaction credit to backend with idempotency key
-        const result = await addFunds(value, "razorpay", outcome.paymentId, outcome.paymentId);
-        setWallet(result.wallet);
+        // Payment signature already verified & wallet credited server-side by /api/payments/razorpay/verify
         toast.success(`₹${value} added to Quick Money successfully!`);
         setAddOpen(false);
         setAmount("500");

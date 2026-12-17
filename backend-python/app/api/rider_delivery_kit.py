@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/rider/delivery-kit", tags=["rider-delivery-kit"])
 
 DELIVERY_KITS_COLLECTION = "rider_delivery_kits"
+RIDER_KIT_PENDING_ORDERS = "rider_kit_pending_orders"
 RIDERS_COLLECTION = "rider_profiles"
 
 
@@ -166,6 +167,32 @@ async def create_kit_razorpay_order(payload: CreateKitOrderPayload) -> Dict[str,
         )
 
     pg_cfg = razorpay_client.get_pg_config()
+    now_str = _now_iso()
+
+    await database.collection(RIDER_KIT_PENDING_ORDERS).update_one(
+        {"_id": rzp_order["id"]},
+        {
+            "$set": {
+                "riderPhone": clean_phone,
+                "riderName": payload.riderName or "Captain",
+                "riderId": payload.riderId or f"rdr-{clean_phone}",
+                "city": payload.city or "Kasganj",
+                "kitId": payload.kitId or "kit_standard",
+                "paymentType": "PART_PAYMENT" if is_part_payment else "FULL_PAYMENT",
+                "tshirtSize": payload.tshirtSize or "L",
+                "deliveryPreference": payload.deliveryPreference or "home_delivery",
+                "shippingAddress": payload.shippingAddress or {},
+                "chargeAmount": charge_amount,
+                "totalPrice": total_price,
+                "remainingBalance": remaining_balance,
+                "status": "created",
+                "signatureVerified": False,
+                "createdAt": now_str,
+                "updatedAt": now_str,
+            }
+        },
+        upsert=True,
+    )
 
     return {
         "ok": True,
@@ -180,41 +207,48 @@ async def create_kit_razorpay_order(payload: CreateKitOrderPayload) -> Dict[str,
     }
 
 
-@router.post("/verify-payment")
-async def verify_kit_payment(payload: VerifyKitPaymentPayload) -> Dict[str, Any]:
-    """Cryptographically verifies Razorpay signature and records verified kit order in database."""
-    clean_phone = "".join(c for c in payload.riderPhone if c.isdigit())
+async def fulfill_verified_kit_order(
+    *,
+    rider_phone: str,
+    razorpay_order_id: str,
+    razorpay_payment_id: str,
+    razorpay_signature: str = "",
+    rider_name: str = "",
+    rider_id: Optional[str] = None,
+    city: str = "Kasganj",
+    kit_id: str = "kit_standard",
+    payment_type: str = "FULL_PAYMENT",
+    tshirt_size: str = "L",
+    delivery_preference: str = "home_delivery",
+    shipping_address: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Idempotently persist a verified captain delivery kit order (called by /verify-payment and webhooks)."""
+    clean_phone = "".join(c for c in rider_phone if c.isdigit())
     if len(clean_phone) > 10:
         clean_phone = clean_phone[-10:]
-    if len(clean_phone) != 10:
-        raise HTTPException(status_code=400, detail="Invalid 10-digit mobile number")
 
-    # Idempotency lock to protect against rapid double-clicks
-    idemp_key = f"{clean_phone}:{payload.razorpayPaymentId}"
-    idemp = await idempotency_engine.acquire_or_wait("rider_kit_payment", idemp_key)
-    if idemp.is_duplicate:
-        if idemp.cached_data:
-            return idemp.cached_data
-        if idemp.is_processing:
-            raise HTTPException(status_code=409, detail="Payment verification is already processing. Please wait.")
-
-    # 1. Cryptographic HMAC-SHA256 signature check
-    is_valid_sig = razorpay_client.verify_payment_signature(
-        order_id=payload.razorpayOrderId,
-        payment_id=payload.razorpayPaymentId,
-        signature=payload.razorpaySignature,
+    existing_kit = await database.find_one(
+        DELIVERY_KITS_COLLECTION,
+        {"payment.razorpayPaymentId": razorpay_payment_id},
     )
-    if not is_valid_sig:
-        await idempotency_engine.release("rider_kit_payment", idemp_key)
-        raise HTTPException(status_code=400, detail="Invalid payment signature. Verification rejected.")
+    if existing_kit:
+        pricing = existing_kit.get("pricing") or {}
+        return {
+            "ok": True,
+            "status": (existing_kit.get("payment") or {}).get("status") or "PAID",
+            "kitOrderId": existing_kit.get("id") or existing_kit.get("_id"),
+            "paymentType": pricing.get("paymentType") or payment_type,
+            "amountPaid": float(pricing.get("amountPaid") or 0.0),
+            "remainingBalance": float(pricing.get("remainingBalance") or 0.0),
+            "message": "Delivery kit payment already verified.",
+            "kitOrder": existing_kit,
+        }
 
-    # 2. Compute authoritative financial state
     rules = await unified_finance_service.get_active_rules()
     kit_cfg = (rules.get("deliveryKit") or {}).get("standardKit") or {}
 
-    is_part_payment = payload.paymentType.upper() in ("PART_PAYMENT", "PART", "INSTALLMENT")
-
-    ship_data = payload.shippingAddress or {}
+    is_part_payment = payment_type.upper() in ("PART_PAYMENT", "PART", "INSTALLMENT")
+    ship_data = shipping_address or {}
     custom_weekly = ship_data.get("emiWeekly") or ship_data.get("emiWeeklyAmount")
     custom_weeks = ship_data.get("emiWeeks")
     custom_balance = ship_data.get("emiBalance")
@@ -236,19 +270,20 @@ async def verify_kit_payment(payload: VerifyKitPaymentPayload) -> Dict[str, Any]
 
     now_str = _now_iso()
     kit_order_id = f"kit-ord-{clean_phone}-{uuid.uuid4().hex[:6]}"
+    resolved_rider_id = rider_id or f"rdr-{clean_phone}"
 
     kit_doc: Dict[str, Any] = {
         "_id": kit_order_id,
         "id": kit_order_id,
         "riderPhone": clean_phone,
-        "riderName": payload.riderName or "Captain",
-        "riderId": payload.riderId or f"rdr-{clean_phone}",
-        "city": payload.city or "Kasganj",
-        "kitId": payload.kitId or "kit_standard",
+        "riderName": rider_name or "Captain",
+        "riderId": resolved_rider_id,
+        "city": city or "Kasganj",
+        "kitId": kit_id or "kit_standard",
         "kitName": kit_cfg.get("name", "Standard Captain Starter Kit"),
-        "tshirtSize": payload.tshirtSize or "L",
-        "deliveryPreference": payload.deliveryPreference or "home_delivery",
-        "shippingAddress": payload.shippingAddress or {},
+        "tshirtSize": tshirt_size or "L",
+        "deliveryPreference": delivery_preference or "home_delivery",
+        "shippingAddress": ship_data,
         "pricing": {
             "totalKitPrice": total_price,
             "paymentType": "PART_PAYMENT" if is_part_payment else "FULL_PAYMENT",
@@ -263,9 +298,9 @@ async def verify_kit_payment(payload: VerifyKitPaymentPayload) -> Dict[str, Any]
         "payment": {
             "gateway": "razorpay",
             "status": status_val,
-            "razorpayOrderId": payload.razorpayOrderId,
-            "razorpayPaymentId": payload.razorpayPaymentId,
-            "razorpaySignature": payload.razorpaySignature,
+            "razorpayOrderId": razorpay_order_id,
+            "razorpayPaymentId": razorpay_payment_id,
+            "razorpaySignature": razorpay_signature,
             "paidAt": now_str,
             "signatureVerified": True,
         },
@@ -282,31 +317,43 @@ async def verify_kit_payment(payload: VerifyKitPaymentPayload) -> Dict[str, Any]
         "updatedAt": now_str,
     }
 
-    # Upsert kit record in database
     await database.collection(DELIVERY_KITS_COLLECTION).update_one(
         {"riderPhone": clean_phone},
         {"$set": kit_doc},
         upsert=True,
     )
 
-    # Link kit status to rider profile if profile exists
+    if razorpay_order_id:
+        await database.collection(RIDER_KIT_PENDING_ORDERS).update_one(
+            {"_id": razorpay_order_id},
+            {
+                "$set": {
+                    "status": "paid",
+                    "razorpayPaymentId": razorpay_payment_id,
+                    "signatureVerified": True,
+                    "paidAt": now_str,
+                    "updatedAt": now_str,
+                }
+            },
+        )
+
     rider_profile_updates = {
         "kitOrderId": kit_order_id,
         "kitPaymentStatus": status_val,
         "kitPaymentType": "PART_PAYMENT" if is_part_payment else "FULL_PAYMENT",
         "kitAmountPaid": paid_amount,
         "kitBalanceRemaining": remaining_balance,
-        "kitTshirtSize": payload.tshirtSize,
-        "kitDeliveryPreference": payload.deliveryPreference,
+        "kitTshirtSize": tshirt_size,
+        "kitDeliveryPreference": delivery_preference,
         "kitFulfillmentStatus": "PENDING_DISPATCH",
         "updatedAt": now_str,
     }
     await database.collection(RIDERS_COLLECTION).update_one(
-        {"$or": [{"phone": clean_phone}, {"phoneNumber": clean_phone}, {"_id": payload.riderId or clean_phone}]},
+        {"$or": [{"phone": clean_phone}, {"phoneNumber": clean_phone}, {"_id": resolved_rider_id}]},
         {"$set": rider_profile_updates},
     )
 
-    response_data = {
+    return {
         "ok": True,
         "status": status_val,
         "kitOrderId": kit_order_id,
@@ -316,6 +363,54 @@ async def verify_kit_payment(payload: VerifyKitPaymentPayload) -> Dict[str, Any]
         "message": "Delivery kit payment successfully verified! Partner agreement is now unlocked.",
         "kitOrder": kit_doc,
     }
+
+
+@router.post("/verify-payment")
+async def verify_kit_payment(payload: VerifyKitPaymentPayload) -> Dict[str, Any]:
+    """Cryptographically verifies Razorpay signature and records verified kit order in database."""
+    clean_phone = "".join(c for c in payload.riderPhone if c.isdigit())
+    if len(clean_phone) > 10:
+        clean_phone = clean_phone[-10:]
+    if len(clean_phone) != 10:
+        raise HTTPException(status_code=400, detail="Invalid 10-digit mobile number")
+
+    pending_order = await database.find_one(RIDER_KIT_PENDING_ORDERS, {"_id": payload.razorpayOrderId})
+    if pending_order and pending_order.get("riderPhone") and pending_order.get("riderPhone") != clean_phone:
+        raise HTTPException(status_code=403, detail="Delivery kit order belongs to a different phone number.")
+
+    # Idempotency lock to protect against rapid double-clicks
+    idemp_key = f"{clean_phone}:{payload.razorpayPaymentId}"
+    idemp = await idempotency_engine.acquire_or_wait("rider_kit_payment", idemp_key)
+    if idemp.is_duplicate:
+        if idemp.cached_data:
+            return idemp.cached_data
+        if idemp.is_processing:
+            raise HTTPException(status_code=409, detail="Payment verification is already processing. Please wait.")
+
+    # 1. Cryptographic HMAC-SHA256 signature check
+    is_valid_sig = razorpay_client.verify_payment_signature(
+        order_id=payload.razorpayOrderId,
+        payment_id=payload.razorpayPaymentId,
+        signature=payload.razorpaySignature,
+    )
+    if not is_valid_sig:
+        await idempotency_engine.release("rider_kit_payment", idemp_key)
+        raise HTTPException(status_code=400, detail="Invalid payment signature. Verification rejected.")
+
+    response_data = await fulfill_verified_kit_order(
+        rider_phone=clean_phone,
+        razorpay_order_id=payload.razorpayOrderId,
+        razorpay_payment_id=payload.razorpayPaymentId,
+        razorpay_signature=payload.razorpaySignature,
+        rider_name=payload.riderName or (pending_order or {}).get("riderName") or "Captain",
+        rider_id=payload.riderId or (pending_order or {}).get("riderId"),
+        city=payload.city or (pending_order or {}).get("city") or "Kasganj",
+        kit_id=payload.kitId or (pending_order or {}).get("kitId") or "kit_standard",
+        payment_type=payload.paymentType or (pending_order or {}).get("paymentType") or "FULL_PAYMENT",
+        tshirt_size=payload.tshirtSize or (pending_order or {}).get("tshirtSize") or "L",
+        delivery_preference=payload.deliveryPreference or (pending_order or {}).get("deliveryPreference") or "home_delivery",
+        shipping_address=payload.shippingAddress or (pending_order or {}).get("shippingAddress") or {},
+    )
 
     await idempotency_engine.complete("rider_kit_payment", idemp_key, response_data)
     return response_data
@@ -335,7 +430,16 @@ class SkipDeliveryKitPaymentPayload(BaseModel):
 
 @router.post("/skip-payment")
 async def skip_delivery_kit_payment(payload: SkipDeliveryKitPaymentPayload) -> Dict[str, Any]:
-    """Bypasses Razorpay payment for developer/testing mode. Creates a verified kit order."""
+    """Bypasses Razorpay payment for developer/testing mode ONLY. Disabled in live/production mode."""
+    from app.config import get_settings
+
+    settings = get_settings()
+    if settings.app_env.lower() in ("production", "prod") or settings.razorpay_is_production:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Test kit payment skip is disabled in live production mode.",
+        )
+
     clean_phone = "".join(c for c in payload.riderPhone if c.isdigit())
     if len(clean_phone) > 10:
         clean_phone = clean_phone[-10:]

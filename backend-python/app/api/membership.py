@@ -114,6 +114,70 @@ async def cancel_membership(
         raise HTTPException(status_code=error.status_code, detail=error.message) from error
 
 
+MEMBERSHIP_ORDERS = "membership_orders"
+
+
+async def fulfill_verified_membership_order(
+    user: User,
+    plan_id: str,
+    billing_cycle: str,
+    payment_id: str,
+    order_id: Optional[str] = None,
+) -> MembershipRazorpayVerifyResponse:
+    """Idempotently activate a verified membership order (safe across client verify + webhook)."""
+    now_iso = utcnow().isoformat()
+    if order_id:
+        await database.collection(MEMBERSHIP_ORDERS).update_one(
+            {"_id": order_id},
+            {
+                "$set": {
+                    "status": "paid",
+                    "paymentId": payment_id,
+                    "signatureVerified": True,
+                    "paidAt": now_iso,
+                    "updatedAt": now_iso,
+                }
+            },
+        )
+
+    existing_tx = await database.find_one(
+        "membership_transactions",
+        {"user_id": user.id, "payment_reference": payment_id},
+    )
+    if existing_tx:
+        dash = await membership_repository.current(user)
+        return MembershipRazorpayVerifyResponse(
+            ok=True,
+            message="Membership already activated for this payment.",
+            membership=dash.membership,
+            transaction=None,
+        )
+
+    try:
+        sub_res = await membership_repository.subscribe(
+            user,
+            plan_id,
+            billing_cycle,
+            payment_reference=payment_id,
+        )
+        return MembershipRazorpayVerifyResponse(
+            ok=True,
+            message=sub_res.message or "Membership activated successfully!",
+            membership=sub_res.membership,
+            transaction=sub_res.transaction,
+        )
+    except MembershipConflict as error:
+        if error.status_code == 409:
+            dash = await membership_repository.current(user)
+            return MembershipRazorpayVerifyResponse(
+                ok=True,
+                message="Membership already active.",
+                membership=dash.membership,
+                transaction=None,
+            )
+        raise
+
+
 @router.post("/membership/razorpay/create-order", response_model=MembershipRazorpayOrderResponse)
 async def create_membership_razorpay_order(
     payload: MembershipRazorpayOrderPayload,
@@ -135,7 +199,7 @@ async def create_membership_razorpay_order(
         raise HTTPException(status_code=400, detail="Cannot create payment order for free plan.")
 
     cfg = razorpay_client.get_pg_config()
-    key_id = cfg.get("key_id") or "rzp_test_mock_quickpress"
+    key_id = cfg.get("key_id") or ""
     order_id = f"morder_{user.id[:8]}_{int(utcnow().timestamp())}"
 
     if cfg.get("is_configured"):
@@ -151,9 +215,32 @@ async def create_membership_razorpay_order(
                     "purpose": f"QuickPress Membership: {plan.name}",
                 },
             )
-            order_id = str(rzp_order.get("id") or order_id)
+            order_id = str(rzp_order.get("id") or "")
+            if not order_id:
+                raise RuntimeError("Empty order ID from Razorpay")
         except Exception as exc:
-            logger.warning("Failed to create real Razorpay order for membership, using fallback: %s", exc)
+            logger.error("Failed to create Razorpay order for membership: %s", exc)
+            raise HTTPException(status_code=502, detail=f"Payment gateway order creation failed: {exc}") from exc
+
+    now_iso = utcnow().isoformat()
+    await database.collection(MEMBERSHIP_ORDERS).update_one(
+        {"_id": order_id},
+        {
+            "$set": {
+                "userId": user.id,
+                "planId": plan.id,
+                "planName": plan.name,
+                "billingCycle": billing_cycle,
+                "amount": float(amount),
+                "currency": "INR",
+                "status": "created",
+                "signatureVerified": False,
+                "createdAt": now_iso,
+                "updatedAt": now_iso,
+            }
+        },
+        upsert=True,
+    )
 
     return MembershipRazorpayOrderResponse(
         ok=True,
@@ -172,28 +259,45 @@ async def verify_membership_razorpay_payment(
     payload: MembershipRazorpayVerifyPayload,
     user: User = Depends(current_user),
 ) -> MembershipRazorpayVerifyResponse:
+    from app.config import get_settings
+
+    settings = get_settings()
     cfg = razorpay_client.get_pg_config()
-    if cfg.get("is_configured"):
-        verified = razorpay_client.verify_signature(
-            payload.razorpayOrderId,
-            payload.razorpayPaymentId,
-            payload.razorpaySignature,
+
+    if not payload.razorpayOrderId or not payload.razorpayPaymentId or not payload.razorpaySignature:
+        raise HTTPException(
+            status_code=400,
+            detail="Razorpay order ID, payment ID, and signature are required.",
         )
-        if not verified and not payload.razorpayPaymentId.startswith("pay_simulated_"):
-            raise HTTPException(status_code=400, detail="Invalid Razorpay payment signature.")
+
+    order_rec = await database.find_one(MEMBERSHIP_ORDERS, {"_id": payload.razorpayOrderId})
+    if order_rec and order_rec.get("userId") and order_rec.get("userId") != user.id:
+        raise HTTPException(status_code=403, detail="Membership order belongs to another account.")
+
+    # Never allow pay_simulated_ or signature bypass when Razorpay is configured or in production
+    is_live_or_configured = bool(cfg.get("is_configured")) or settings.app_env.lower() in ("production", "prod")
+    if is_live_or_configured and payload.razorpayPaymentId.startswith("pay_simulated_"):
+        raise HTTPException(status_code=400, detail="Simulated payment IDs are rejected in live mode.")
+
+    verified = razorpay_client.verify_signature(
+        payload.razorpayOrderId,
+        payload.razorpayPaymentId,
+        payload.razorpaySignature,
+    )
+    if not verified:
+        logger.warning("Rejected invalid Razorpay membership signature for user=%s order=%s", user.id, payload.razorpayOrderId)
+        raise HTTPException(status_code=400, detail="Invalid Razorpay payment signature.")
+
+    plan_id = str((order_rec or {}).get("planId") or payload.planId)
+    billing_cycle = str((order_rec or {}).get("billingCycle") or payload.billingCycle)
 
     try:
-        sub_res = await membership_repository.subscribe(
-            user,
-            payload.planId,
-            payload.billingCycle,
-            payment_reference=payload.razorpayPaymentId,
-        )
-        return MembershipRazorpayVerifyResponse(
-            ok=True,
-            message=sub_res.message or "Membership activated successfully!",
-            membership=sub_res.membership,
-            transaction=sub_res.transaction,
+        return await fulfill_verified_membership_order(
+            user=user,
+            plan_id=plan_id,
+            billing_cycle=billing_cycle,
+            payment_id=payload.razorpayPaymentId,
+            order_id=payload.razorpayOrderId,
         )
     except MembershipConflict as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error

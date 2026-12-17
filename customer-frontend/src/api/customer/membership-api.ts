@@ -810,16 +810,6 @@ export async function payMembershipWithRazorpay(input: {
       return { status: "user_dropped", message: outcome.reason || "Payment cancelled." };
     }
     if (outcome.status === "failed") {
-      if (import.meta.env.DEV) {
-        try {
-          const directSub = await subscribeMembership(input.planId, input.billingCycle);
-          return {
-            status: "success",
-            message: directSub.message || "VIP Membership activated successfully (dev mode fallback)!",
-            membership: directSub.membership,
-          };
-        } catch {}
-      }
       return { status: "failed", message: outcome.reason || "Payment failed." };
     }
 
@@ -837,16 +827,6 @@ export async function payMembershipWithRazorpay(input: {
       membership: result.membership,
     };
   } catch (err: any) {
-    if (import.meta.env.DEV) {
-      try {
-        const directSub = await subscribeMembership(input.planId, input.billingCycle);
-        return {
-          status: "success",
-          message: directSub.message || "VIP Membership activated successfully (dev mode fallback)!",
-          membership: directSub.membership,
-        };
-      } catch {}
-    }
     return {
       status: "failed",
       message: err?.message || "Failed to complete membership payment",

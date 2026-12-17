@@ -128,8 +128,8 @@ async def razorpay_webhook(
     settings = get_settings()
     is_prod = (os.getenv("APP_ENV") or getattr(settings, "app_env", "") or "").lower() in ("production", "prod")
 
-    if is_prod and not secret:
-        logger.error("Razorpay webhook received in production but RAZORPAY_WEBHOOK_SECRET is unconfigured!")
+    if (is_prod or settings.razorpay_is_production) and not secret:
+        logger.error("Razorpay webhook received in production/live mode but RAZORPAY_WEBHOOK_SECRET is unconfigured!")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Payment gateway webhook secret is unconfigured.",
@@ -172,22 +172,23 @@ async def razorpay_webhook(
 
     logger.info("Processing Razorpay webhook event: %s (%s)", event_type, event_id)
 
-    # Handle payment, QR Code, and UPI Payment Link events
+    # Handle payment, QR Code, UPI Payment Link, and Refund events
     payload_data = payload.get("payload") or {}
     entity = payload_data.get("payment", {}).get("entity", {}) or {}
     order_entity = payload_data.get("order", {}).get("entity", {}) or {}
     qr_entity = payload_data.get("qr_code", {}).get("entity", {}) or {}
     plink_entity = payload_data.get("payment_link", {}).get("entity", {}) or {}
+    refund_entity = payload_data.get("refund", {}).get("entity", {}) or {}
 
     rzp_payment_id = entity.get("id")
     rzp_order_id = entity.get("order_id") or order_entity.get("id")
     rzp_qr_id = qr_entity.get("id") or entity.get("qr_code_id") or plink_entity.get("id")
-    notes = (
-        qr_entity.get("notes")
-        or plink_entity.get("notes")
-        or entity.get("notes")
-        or {}
-    )
+    notes = {
+        **(order_entity.get("notes") or {}),
+        **(entity.get("notes") or {}),
+        **(qr_entity.get("notes") or {}),
+        **(plink_entity.get("notes") or {}),
+    }
     acquirer = entity.get("acquirer_data") or {}
     utr = acquirer.get("rrn") or acquirer.get("upi_transaction_id") or entity.get("vpa")
     captured_amount = (
@@ -210,26 +211,99 @@ async def razorpay_webhook(
         logger.info("Razorpay webhook confirmed doorstep QR payment for order=%s qr=%s", notes.get("orderId"), rzp_qr_id)
 
     elif event_type in ("payment.captured", "order.paid") and rzp_order_id:
+        purpose = str(notes.get("purpose") or "").strip()
         link = await database.find_one(repo.ORDER_SECRETS, {"_id": rzp_order_id})
         if link:
             payment_doc = await repo._payment_doc(link["paymentId"])
-            if payment_doc and payment_doc.get("status") != "paid":
-                payment_doc["status"] = "paid"
-                payment_doc["signatureVerified"] = True
-                payment_doc["gatewayPaymentId"] = rzp_payment_id or payment_doc.get("gatewayPaymentId")
-                await repo._save_payment(payment_doc)
-                await repo.mark_order_paid(payment_doc.get("orderId"), payment_doc)
-                logger.info("Razorpay webhook marked payment %s as paid", payment_doc["_id"])
+            if payment_doc:
+                if payment_doc.get("status") != "paid":
+                    payment_doc["status"] = "paid"
+                    payment_doc["signatureVerified"] = True
+                    payment_doc["gatewayPaymentId"] = rzp_payment_id or payment_doc.get("gatewayPaymentId")
+                    payment_doc["updatedAt"] = repo.now_iso()
+                    await repo._save_payment(payment_doc)
+                await repo.fulfill_verified_payment(payment_doc, gateway_payment_id=rzp_payment_id)
+                logger.info("Razorpay webhook fulfilled gateway payment %s", payment_doc["_id"])
+        else:
+            # Check Captain COD Deposit orders
+            deposit_order = await database.find_one("rider_deposit_orders", {"_id": rzp_order_id})
+            if deposit_order or purpose == "captain_cod_deposit":
+                resolved_rider_id = (deposit_order or {}).get("riderId") or notes.get("riderId") or notes.get("rider_id")
+                dep_amount = float((deposit_order or {}).get("amount") or captured_amount or notes.get("amount") or 0)
+                if resolved_rider_id and dep_amount > 0 and rzp_payment_id:
+                    from app.api.rider import record_verified_rider_cod_deposit
+                    await record_verified_rider_cod_deposit(
+                        resolved_id=str(resolved_rider_id),
+                        amount=dep_amount,
+                        order_id=rzp_order_id,
+                        payment_id=str(rzp_payment_id),
+                    )
+                    logger.info("Razorpay webhook reconciled captain COD deposit rider=%s order=%s", resolved_rider_id, rzp_order_id)
+
+            # Check Membership subscription orders
+            mem_order = await database.find_one("membership_orders", {"_id": rzp_order_id})
+            if mem_order or purpose.startswith("QuickPress Membership"):
+                mem_user_id = (mem_order or {}).get("userId") or notes.get("userId")
+                plan_id = (mem_order or {}).get("planId") or notes.get("planId")
+                billing_cycle = (mem_order or {}).get("billingCycle") or notes.get("billingCycle") or "monthly"
+                if mem_user_id and plan_id and rzp_payment_id:
+                    user_doc = await database.collection("users").find_one({"_id": mem_user_id})
+                    if user_doc:
+                        from app.api.membership import fulfill_verified_membership_order
+                        await fulfill_verified_membership_order(
+                            user=User.from_document(user_doc),
+                            plan_id=str(plan_id),
+                            billing_cycle=str(billing_cycle),
+                            payment_id=str(rzp_payment_id),
+                            order_id=rzp_order_id,
+                        )
+                        logger.info("Razorpay webhook activated membership user=%s plan=%s", mem_user_id, plan_id)
+
+            # Check Captain Delivery Kit orders
+            kit_order = await database.find_one("rider_kit_pending_orders", {"_id": rzp_order_id})
+            if kit_order or purpose == "QUICKPRESS_CAPTAIN_DELIVERY_KIT":
+                rider_phone = (kit_order or {}).get("riderPhone") or notes.get("riderPhone")
+                if rider_phone and rzp_payment_id:
+                    from app.api.rider_delivery_kit import fulfill_verified_kit_order
+                    await fulfill_verified_kit_order(
+                        rider_phone=str(rider_phone),
+                        razorpay_order_id=rzp_order_id,
+                        razorpay_payment_id=str(rzp_payment_id),
+                        rider_name=str((kit_order or {}).get("riderName") or notes.get("riderName") or "Captain"),
+                        rider_id=(kit_order or {}).get("riderId"),
+                        city=str((kit_order or {}).get("city") or notes.get("city") or "Kasganj"),
+                        kit_id=str((kit_order or {}).get("kitId") or "kit_standard"),
+                        payment_type=str((kit_order or {}).get("paymentType") or notes.get("paymentType") or "FULL_PAYMENT"),
+                        tshirt_size=str((kit_order or {}).get("tshirtSize") or notes.get("tshirtSize") or "L"),
+                        delivery_preference=str((kit_order or {}).get("deliveryPreference") or "home_delivery"),
+                        shipping_address=(kit_order or {}).get("shippingAddress") or {},
+                    )
+                    logger.info("Razorpay webhook fulfilled rider delivery kit phone=%s order=%s", rider_phone, rzp_order_id)
 
     elif event_type == "payment.failed" and rzp_order_id:
+        failure_reason = entity.get("error_description") or "Payment failed at Razorpay."
         link = await database.find_one(repo.ORDER_SECRETS, {"_id": rzp_order_id})
         if link:
             payment_doc = await repo._payment_doc(link["paymentId"])
             if payment_doc and payment_doc.get("status") not in ("paid", "failed"):
                 payment_doc["status"] = "failed"
-                payment_doc["failureReason"] = entity.get("error_description") or "Payment failed at Razorpay."
+                payment_doc["failureReason"] = failure_reason
                 await repo._save_payment(payment_doc)
                 logger.info("Razorpay webhook marked payment %s as failed", payment_doc["_id"])
+        for pending_coll in ("rider_deposit_orders", "membership_orders", "rider_kit_pending_orders"):
+            await database.collection(pending_coll).update_one(
+                {"_id": rzp_order_id, "status": "created"},
+                {"$set": {"status": "failed", "failureReason": failure_reason, "updatedAt": repo.now_iso()}},
+            )
+
+    elif event_type in ("refund.processed", "refund.failed") and refund_entity.get("id"):
+        gw_refund_id = str(refund_entity["id"])
+        new_refund_status = "processed" if event_type == "refund.processed" else "failed"
+        await database.collection(repo.REFUNDS).update_one(
+            {"gatewayRefundId": gw_refund_id},
+            {"$set": {"status": new_refund_status, "updatedAt": repo.now_iso()}},
+        )
+        logger.info("Razorpay webhook updated refund %s -> %s", gw_refund_id, new_refund_status)
 
     return {"ok": True, "status": "processed", "event": event_type}
 

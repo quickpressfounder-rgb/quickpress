@@ -318,23 +318,38 @@ async def create_order(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
 
     gateway_order_id = ""
     if payable > 0:
+        order_notes = {
+            "accountId": account_id,
+            "orderId": payload.get("orderId") or "",
+            "purpose": payload.get("purpose") or "QuickPress Order",
+        }
+        if isinstance(payload.get("notes"), dict):
+            for k, v in payload["notes"].items():
+                if v is not None:
+                    order_notes[str(k)] = v
         if cfg["enabled"]:
             try:
                 order = await razorpay_client.create_order(
                     amount=payable,
                     currency=CURRENCY,
                     receipt=f"rcpt_{payment_id}",
-                    notes={
-                        "accountId": account_id,
-                        "orderId": payload.get("orderId") or "",
-                        "purpose": payload.get("purpose") or "QuickPress Order",
-                    },
+                    notes=order_notes,
                 )
-                gateway_order_id = str(order.get("id") or f"order_{payment_id}")
-            except Exception:
-                gateway_order_id = f"order_{payment_id}"
+                gateway_order_id = str(order.get("id") or "")
+                if not gateway_order_id:
+                    raise PaymentError("Payment gateway returned an empty order id.", 502)
+            except PaymentError:
+                raise
+            except Exception as exc:
+                raise PaymentError(f"Unable to initiate Razorpay payment order: {exc}", 502) from exc
         else:
             gateway_order_id = f"order_{payment_id}"
+    else:
+        order_notes = {
+            "accountId": account_id,
+            "orderId": payload.get("orderId") or "",
+            "purpose": payload.get("purpose") or "Order payment",
+        }
 
     payment = {
         "_id": payment_id,
@@ -350,6 +365,7 @@ async def create_order(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
         "gatewayPaymentId": None,
         "signatureVerified": payable <= 0,
         "purpose": payload.get("purpose") or "Order payment",
+        "notes": order_notes,
         "failureReason": None,
         "refundedAmount": 0,
         "createdAt": created_at,
@@ -395,6 +411,77 @@ async def create_order(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+async def fulfill_verified_payment(
+    payment: Dict[str, Any],
+    *,
+    user: Optional[User] = None,
+    gateway_payment_id: Optional[str] = None,
+) -> None:
+    """Idempotently fulfill wallet top-up, membership, and/or order status for a verified payment."""
+    resolved_gw_id = str(gateway_payment_id or payment.get("gatewayPaymentId") or payment["_id"])
+    purpose_str = str(payment.get("purpose") or "").lower()
+
+    # 1. Wallet Top-up handling (wallet_repository.credit deduplicates by reference=payment['_id'])
+    if any(k in purpose_str for k in ("top-up", "topup", "add-funds", "add funds", "wallet")):
+        try:
+            from app.db.wallet_repositories import wallet_repository
+            user_doc = await database.collection("users").find_one({"_id": payment["accountId"]})
+            target_user = User.from_document(user_doc) if user_doc else user
+            if target_user:
+                await wallet_repository.credit(
+                    target_user,
+                    payment["amount"],
+                    kind="add-funds",
+                    title="Money added to wallet",
+                    description="Added via Razorpay Online Payment",
+                    method="razorpay",
+                    reference=payment["_id"],
+                )
+        except Exception:
+            await ledger.append_entry(
+                account_id=payment["accountId"],
+                role=role_of(user) if user else "customer",
+                direction="credit",
+                reason="wallet-topup",
+                amount=payment["amount"],
+                note="Wallet top-up via Razorpay",
+                payment_id=payment["_id"],
+                reference=resolved_gw_id,
+            )
+
+    # 2. Membership Subscription handling
+    elif "membership" in purpose_str:
+        try:
+            from app.db.membership_repositories import MembershipConflict, membership_repository
+            user_doc = await database.collection("users").find_one({"_id": payment["accountId"]})
+            target_user = User.from_document(user_doc) if user_doc else user
+            if target_user:
+                notes = payment.get("notes") or {}
+                plan_id = str(notes.get("planId") or "").strip()
+                cycle = str(notes.get("billingCycle") or notes.get("cycle") or "monthly").strip()
+                if not plan_id:
+                    for p in ("platinum", "elite", "silver", "gold", "premium", "vip"):
+                        if p in purpose_str:
+                            plan_id = p
+                            break
+                if "yearly" in purpose_str:
+                    cycle = "yearly"
+                if plan_id:
+                    try:
+                        await membership_repository.subscribe(
+                            target_user,
+                            plan_id,
+                            billing_cycle=cycle,
+                            payment_reference=resolved_gw_id,
+                        )
+                    except MembershipConflict:
+                        pass  # idempotent if already activated
+        except Exception:
+            pass
+
+    await mark_order_paid(payment.get("orderId"), payment)
+
+
 async def verify_payment(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
     payment = await _payment_doc(str(payload.get("paymentId") or ""))
     if not payment:
@@ -411,17 +498,31 @@ async def verify_payment(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
             "payment": _payment_out(payment),
         }
 
-    gateway_payment_id = payment.get("gatewayPaymentId") or ""
-    if "razorpay_signature" in payload:
-        rzp_order_id = payload.get("razorpay_order_id") or payment.get("gatewayOrderId") or ""
-        rzp_payment_id = payload.get("razorpay_payment_id") or ""
-        given_sig = payload.get("razorpay_signature") or ""
-        verified = razorpay_client.verify_signature(rzp_order_id, rzp_payment_id, given_sig)
+    payable = money(
+        payment.get("gatewayAmount")
+        if payment.get("gatewayAmount") is not None
+        else max(0.0, money(payment.get("amount")) - money(payment.get("walletAmount")))
+    )
+    needs_gateway_sig = payable > 0 or bool(payment.get("gatewayOrderId")) or payment.get("gateway") in ("razorpay", "mixed")
+
+    gateway_payment_id = str(payment.get("gatewayPaymentId") or "")
+    expected_order_id = str(payment.get("gatewayOrderId") or "")
+    rzp_order_id = str(payload.get("razorpay_order_id") or expected_order_id or "").strip()
+    rzp_payment_id = str(payload.get("razorpay_payment_id") or "").strip()
+    given_sig = str(payload.get("razorpay_signature") or "").strip()
+
+    if needs_gateway_sig:
+        if not rzp_order_id or not rzp_payment_id or not given_sig:
+            verified = False
+        elif expected_order_id and rzp_order_id != expected_order_id:
+            verified = False
+        else:
+            verified = razorpay_client.verify_signature(rzp_order_id, rzp_payment_id, given_sig)
         gateway_payment_id = rzp_payment_id or gateway_payment_id
     else:
         verified = True
 
-    payment["gatewayPaymentId"] = gateway_payment_id
+    payment["gatewayPaymentId"] = gateway_payment_id or None
     payment["signatureVerified"] = verified
     payment["status"] = "paid" if verified else "failed"
     payment["failureReason"] = None if verified else "Signature verification failed."
@@ -445,64 +546,7 @@ async def verify_payment(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
             "payment": _payment_out(payment),
         }
 
-    if verified:
-        purpose_str = str(payment.get("purpose") or "").lower()
-        # 1. Wallet Top-up handling
-        if any(k in purpose_str for k in ("top-up", "topup", "add-funds", "add funds", "wallet")):
-            try:
-                from app.db.wallet_repositories import wallet_repository
-                user_doc = await database.collection("users").find_one({"_id": payment["accountId"]})
-                if user_doc:
-                    target_user = User.from_document(user_doc)
-                    await wallet_repository.credit(
-                        target_user,
-                        payment["amount"],
-                        kind="add-funds",
-                        title="Money added to wallet",
-                        description="Added via Razorpay Online Payment",
-                        method="razorpay",
-                        reference=payment["_id"],
-                    )
-            except Exception:
-                await ledger.append_entry(
-                    account_id=payment["accountId"],
-                    role=role_of(user),
-                    direction="credit",
-                    reason="wallet-topup",
-                    amount=payment["amount"],
-                    note="Wallet top-up via Razorpay",
-                    payment_id=payment["_id"],
-                    reference=razorpay_payment_id or payment.get("gatewayOrderId"),
-                )
-
-        # 2. Membership Subscription handling
-        elif "membership" in purpose_str:
-            try:
-                from app.db.membership_repositories import membership_repository
-                user_doc = await database.collection("users").find_one({"_id": payment["accountId"]})
-                if user_doc:
-                    target_user = User.from_document(user_doc)
-                    notes = payment.get("notes") or {}
-                    plan_id = str(notes.get("planId") or "").strip()
-                    cycle = str(notes.get("billingCycle") or notes.get("cycle") or "monthly").strip()
-                    if not plan_id:
-                        for p in ("silver", "gold", "premium", "vip"):
-                            if p in purpose_str:
-                                plan_id = p
-                                break
-                    if "yearly" in purpose_str:
-                        cycle = "yearly"
-                    if plan_id:
-                        await membership_repository.subscribe(
-                            target_user,
-                            plan_id,
-                            billing_cycle=cycle,
-                            payment_reference=razorpay_payment_id or payment["_id"],
-                        )
-            except Exception:
-                pass
-
-    await mark_order_paid(payment.get("orderId"), payment)
+    await fulfill_verified_payment(payment, user=user, gateway_payment_id=gateway_payment_id)
 
     return {
         "ok": True,

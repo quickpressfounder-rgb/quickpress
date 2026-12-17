@@ -455,6 +455,55 @@ class WalletRepository:
         method_clean = (method or "wallet").strip().lower()
         method_label = KIND_LABELS.get(method_clean, method_clean.upper())
 
+        # If reference corresponds to a verified gateway_payments record, ensure idempotency & no double-credit
+        if payment_reference:
+            gw_payment = await database.find_one(
+                "gateway_payments",
+                {
+                    "accountId": user.id,
+                    "$or": [{"_id": payment_reference}, {"gatewayPaymentId": payment_reference}],
+                },
+            )
+            if gw_payment and gw_payment.get("status") == "paid" and gw_payment.get("signatureVerified"):
+                gw_id = str(gw_payment["_id"])
+                document, transaction = await self.credit(
+                    user,
+                    float(gw_payment.get("amount") or value),
+                    kind="add-funds",
+                    title="Money added to wallet",
+                    description=f"Added via {method_label}",
+                    method=method_clean,
+                    reference=gw_id,
+                )
+                wallet_resp = await self._wallet_response(user, document)
+                normalized_gw = {
+                    "_id": gw_id,
+                    "amount": float(gw_payment.get("amount") or value),
+                    "method": method_clean,
+                    "status": "paid",
+                    "purpose": gw_payment.get("purpose") or "wallet-topup",
+                    "order_id": gw_payment.get("orderId"),
+                    "transaction_id": gw_payment.get("gatewayPaymentId") or gw_id,
+                    "gateway": gw_payment.get("gateway") or "razorpay",
+                    "gateway_order_id": gw_payment.get("gatewayOrderId"),
+                    "created_at": gw_payment.get("createdAt"),
+                    "updated_at": gw_payment.get("updatedAt"),
+                }
+                return AddFundsResponse(
+                    ok=True,
+                    message=f"Funds already verified and credited for payment {gw_id}.",
+                    wallet=wallet_resp,
+                    transaction=transaction,
+                    payment=self._to_payment(normalized_gw),
+                )
+
+        # Online/Razorpay top-ups must be cryptographically verified via /api/payments/razorpay/verify first
+        if method_clean in ("razorpay", "upi", "card", "netbanking", "online"):
+            raise WalletError(
+                "Online wallet top-ups require verified Razorpay signature via /api/payments/razorpay/verify.",
+                400,
+            )
+
         # Idempotency check: if payment_reference is given, ensure it hasn't been credited yet
         if payment_reference:
             existing_payment = await database.collection(PAYMENTS).find_one(

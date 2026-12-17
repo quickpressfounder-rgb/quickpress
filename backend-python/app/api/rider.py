@@ -18,6 +18,10 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, sta
 
 logger = logging.getLogger(__name__)
 
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
 from app.core.deps import ADMIN_ROLES, current_user, optional_user, require_approved_rider, require_roles
 from app.core.identifiers import generate_rider_id, format_captain_id, format_partner_id
 from app.db.client import database
@@ -5008,7 +5012,7 @@ async def simulate_order_razorpay_qr_paid(
     from app.services.smart_2ride_engine import RIDES_COLLECTION
 
     settings = get_settings()
-    if settings.app_env.lower() in ("production", "prod") or settings.razorpay_is_production():
+    if settings.app_env.lower() in ("production", "prod") or settings.razorpay_is_production:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="QR payment simulation is disabled in live production mode.",
@@ -5278,6 +5282,77 @@ async def withdraw(
         raise
 
 
+RIDER_DEPOSIT_ORDERS = "rider_deposit_orders"
+
+
+async def record_verified_rider_cod_deposit(
+    resolved_id: str,
+    amount: float,
+    order_id: str,
+    payment_id: str,
+) -> dict:
+    """Idempotently record a verified Razorpay COD float deposit for a captain."""
+    now_iso = _now()
+    existing_txn = await database.find_one("rider_wallet_transactions", {"utr": payment_id})
+    if existing_txn:
+        prof = await database.find_one("rider_profiles", {"$or": [{"_id": resolved_id}, {"riderId": resolved_id}]}) or {}
+        current_cash = float(prof.get("floatingCash") or prof.get("cashInHand") or 0.0)
+        return {
+            "ok": True,
+            "message": f"Payment {payment_id} already processed. Floating cash up to date.",
+            "remainingFloatingCash": current_cash,
+            "paymentId": payment_id,
+        }
+
+    prof = await database.find_one("rider_profiles", {"$or": [{"_id": resolved_id}, {"riderId": resolved_id}]}) or {}
+    current_cash = float(prof.get("floatingCash") or prof.get("cashInHand") or 0.0)
+    new_balance = max(0.0, round(current_cash - float(amount), 2))
+
+    await database.update(
+        "rider_profiles",
+        {"$or": [{"_id": resolved_id}, {"riderId": resolved_id}]},
+        {"floatingCash": new_balance, "cashInHand": new_balance, "updatedAt": now_iso},
+    )
+
+    txn_doc = {
+        "_id": f"rwtx-{resolved_id}-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
+        "rider_id": resolved_id,
+        "riderId": resolved_id,
+        "title": "COD Settlement (Razorpay Gateway)",
+        "date": now_iso,
+        "amount": float(amount),
+        "direction": "credit",
+        "status": "success",
+        "kind": "cod_deposit",
+        "method": "RAZORPAY",
+        "utr": payment_id,
+        "orderId": order_id,
+        "signatureVerified": True,
+        "notes": f"Verified Razorpay PG deposit · Order {order_id}",
+    }
+    await database.insert("rider_wallet_transactions", txn_doc)
+    if order_id:
+        await database.collection(RIDER_DEPOSIT_ORDERS).update_one(
+            {"_id": order_id},
+            {
+                "$set": {
+                    "status": "paid",
+                    "paymentId": payment_id,
+                    "signatureVerified": True,
+                    "paidAt": now_iso,
+                    "updatedAt": now_iso,
+                }
+            },
+        )
+
+    return {
+        "ok": True,
+        "message": f"Successfully deposited ₹{float(amount):.2f} via Razorpay! Floating cash updated.",
+        "remainingFloatingCash": new_balance,
+        "paymentId": payment_id,
+    }
+
+
 @router.post("/wallet/razorpay-order")
 async def create_deposit_razorpay_order(body: dict, user: Optional[User] = Depends(optional_user)) -> dict:
     """Create Razorpay order for rider COD deposit or wallet float recharge."""
@@ -5298,29 +5373,55 @@ async def create_deposit_razorpay_order(body: dict, user: Optional[User] = Depen
 
     from app.services import razorpay_client
     pg_cfg = razorpay_client.get_pg_config()
-    
+
     order = await razorpay_client.create_order(
         amount=amount,
         currency="INR",
         receipt=f"rdep_{resolved_id[:6]}_{int(datetime.now(timezone.utc).timestamp())}",
-        notes={"rider_id": resolved_id, "purpose": "captain_cod_deposit"},
+        notes={
+            "rider_id": resolved_id,
+            "riderId": resolved_id,
+            "amount": amount,
+            "purpose": "captain_cod_deposit",
+        },
     )
+    gw_order_id = str(order.get("id") or "")
+    if not gw_order_id:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Failed to create Razorpay order")
+
+    now_iso = _now()
+    await database.collection(RIDER_DEPOSIT_ORDERS).update_one(
+        {"_id": gw_order_id},
+        {
+            "$set": {
+                "riderId": resolved_id,
+                "amount": amount,
+                "currency": order.get("currency", "INR"),
+                "status": "created",
+                "signatureVerified": False,
+                "createdAt": now_iso,
+                "updatedAt": now_iso,
+            }
+        },
+        upsert=True,
+    )
+
     return {
         "ok": True,
-        "keyId": pg_cfg["key_id"] or "rzp_test_quickpress_default",
+        "keyId": pg_cfg["key_id"] or "",
         "order": {
-            "gatewayOrderId": order.get("id"),
+            "gatewayOrderId": gw_order_id,
             "amountInPaise": order.get("amount"),
             "currency": order.get("currency", "INR"),
             "notes": order.get("notes", {}),
-            "keyId": pg_cfg["key_id"] or "rzp_test_quickpress_default",
+            "keyId": pg_cfg["key_id"] or "",
         },
     }
 
 
 @router.post("/wallet/razorpay-verify")
 async def verify_deposit_razorpay_payment(body: dict, user: Optional[User] = Depends(optional_user)) -> dict:
-    """Verify Razorpay payment and clear rider's floating COD cash."""
+    """Cryptographically verify Razorpay payment signature and clear rider's floating COD cash."""
     resolved_id = None
     if user:
         try:
@@ -5333,69 +5434,48 @@ async def verify_deposit_razorpay_payment(body: dict, user: Optional[User] = Dep
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Rider authentication required")
 
     amount = float((body or {}).get("amount", 0))
-    order_id = str((body or {}).get("orderId") or (body or {}).get("razorpay_order_id") or "")
-    payment_id = str((body or {}).get("paymentId") or (body or {}).get("razorpay_payment_id") or "")
-    signature = str((body or {}).get("signature") or (body or {}).get("razorpay_signature") or "")
+    order_id = str((body or {}).get("orderId") or (body or {}).get("razorpay_order_id") or "").strip()
+    payment_id = str((body or {}).get("paymentId") or (body or {}).get("razorpay_payment_id") or "").strip()
+    signature = str((body or {}).get("signature") or (body or {}).get("razorpay_signature") or "").strip()
 
-    if not payment_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payment ID required")
+    if not order_id or not payment_id or not signature:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Razorpay order_id, payment_id, and signature are all required for verification.",
+        )
+
+    deposit_order = await database.find_one(RIDER_DEPOSIT_ORDERS, {"_id": order_id})
+    if deposit_order:
+        if deposit_order.get("riderId") and deposit_order.get("riderId") != resolved_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Order belongs to another rider.")
+        expected_amount = float(deposit_order.get("amount") or 0)
+        if expected_amount > 0:
+            if amount > 0 and abs(expected_amount - amount) > 1.0:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Deposit amount mismatch with Razorpay order.")
+            amount = expected_amount
+
+    if amount <= 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Valid positive amount required.")
 
     from app.services import razorpay_client
-    if order_id and signature:
-        try:
-            razorpay_client.verify_payment_signature(
-                order_id=order_id,
-                payment_id=payment_id,
-                signature=signature,
-            )
-        except Exception as e:
-            logger.warning(f"Signature check skipped or failed in test mode: {e}")
-
-    now_iso = _now()
-    # Deduplicate against repeated webhooks or rapid double clicks
-    existing_txn = await database.find_one("rider_wallet_transactions", {"utr": payment_id})
-    if existing_txn:
-        prof = await database.find_one("rider_profiles", {"$or": [{"_id": resolved_id}, {"riderId": resolved_id}]}) or {}
-        current_cash = float(prof.get("floatingCash") or prof.get("cashInHand") or 0.0)
-        return {
-            "ok": True,
-            "message": f"Payment {payment_id} already processed. Floating cash up to date.",
-            "remainingFloatingCash": current_cash,
-            "paymentId": payment_id,
-        }
-
-    prof = await database.find_one("rider_profiles", {"$or": [{"_id": resolved_id}, {"riderId": resolved_id}]}) or {}
-    current_cash = float(prof.get("floatingCash") or prof.get("cashInHand") or 0.0)
-    new_balance = max(0.0, current_cash - amount)
-
-    await database.update(
-        "rider_profiles",
-        {"$or": [{"_id": resolved_id}, {"riderId": resolved_id}]},
-        {"floatingCash": new_balance, "cashInHand": new_balance, "updatedAt": now_iso},
+    is_valid = razorpay_client.verify_payment_signature(
+        order_id=order_id,
+        payment_id=payment_id,
+        signature=signature,
     )
+    if not is_valid:
+        logger.warning("Rejected invalid Razorpay deposit signature for rider=%s order=%s", resolved_id, order_id)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Razorpay payment signature. Deposit rejected.",
+        )
 
-    txn_doc = {
-        "_id": f"rwtx-{resolved_id}-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
-        "rider_id": resolved_id,
-        "riderId": resolved_id,
-        "title": "COD Settlement (Razorpay Gateway)",
-        "date": now_iso,
-        "amount": amount,
-        "direction": "credit",
-        "status": "success",
-        "kind": "cod_deposit",
-        "method": "RAZORPAY",
-        "utr": payment_id,
-        "notes": f"Instant Razorpay PG deposit · Order {order_id}",
-    }
-    await database.insert("rider_wallet_transactions", txn_doc)
-
-    return {
-        "ok": True,
-        "message": f"Successfully deposited ₹{amount:.2f} via Razorpay! Floating cash updated.",
-        "remainingFloatingCash": new_balance,
-        "paymentId": payment_id,
-    }
+    return await record_verified_rider_cod_deposit(
+        resolved_id=resolved_id,
+        amount=amount,
+        order_id=order_id,
+        payment_id=payment_id,
+    )
 
 
 @router.post("/wallet/credit")
