@@ -107,7 +107,7 @@ export async function openRazorpayCheckout(
     appName?: string;
   } = {},
 ): Promise<CheckoutOutcome> {
-  const actualKeyId = order.keyId || envRazorpayKeyId() || "rzp_live_TjoBvXbaXHYmxE";
+  const actualKeyId = order.keyId || envRazorpayKeyId() || "";
   const actualOrderId = order.gatewayOrderId || order.orderId || order.razorpayOrderId || "";
   const actualAmountPaise =
     order.amountInPaise ??

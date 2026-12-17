@@ -256,7 +256,7 @@ export function DeliveryKitSelectionStep({
           orderId: orderRes.razorpayOrderId,
           amount: chargeAmount,
           currency: "INR",
-          keyId: orderRes.keyId || config?.keyId || "rzp_live_TjoBvXbaXHYmxE",
+          keyId: orderRes.keyId || config?.keyId || "",
         },
         {
           description:
