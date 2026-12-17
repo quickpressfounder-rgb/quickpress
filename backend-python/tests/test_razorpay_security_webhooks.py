@@ -435,12 +435,6 @@ async def test_webhook_hmac_reconciles_all_flows_idempotently(client, monkeypatc
     assert kit_status["hasKitOrder"] is True
     assert kit_status["kitOrder"]["payment"]["signatureVerified"] is True
 
-    # In live/production mode, /skip-payment MUST be forbidden (403)
-    get_settings.cache_clear()
-    monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_live_ci_dummy")
-    try:
-        skip_res = client.post("/api/rider/delivery-kit/skip-payment", json={"riderPhone": phone})
-        assert skip_res.status_code == 403
-    finally:
-        monkeypatch.delenv("RAZORPAY_KEY_ID", raising=False)
-        get_settings.cache_clear()
+    # /skip-payment endpoint has been permanently removed (404/405)
+    skip_res = client.post("/api/rider/delivery-kit/skip-payment", json={"riderPhone": phone})
+    assert skip_res.status_code in (404, 405)
