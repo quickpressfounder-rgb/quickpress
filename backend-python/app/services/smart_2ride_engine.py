@@ -488,12 +488,28 @@ class Smart2RideEngine:
         canonical_id = lifecycle.order_id_of(order)
         now = lifecycle.now_iso()
 
+        # Never step back an order already past dispatch verification / out for delivery / delivered
+        current_order_status = lifecycle.order_status(order)
+        if lifecycle.status_forward_rank(current_order_status) >= lifecycle.status_forward_rank(lifecycle.OUT_FOR_DELIVERY):
+            logger.info(
+                "Skipping create_ride_2_delivery for order %s — already at downstream status '%s'",
+                canonical_id,
+                current_order_status,
+            )
+            existing_ride = await database.find_one(
+                RIDES_COLLECTION,
+                {"orderId": canonical_id, "rideType": "delivery"},
+            )
+            return existing_ride
+
         # Idempotency check: verify Ride 2 does not already exist
         existing_ride = await database.find_one(
             RIDES_COLLECTION,
             {"orderId": canonical_id, "rideType": "delivery"},
         )
         if existing_ride:
+            if existing_ride.get("status") in ("OUT_FOR_DELIVERY", "COMPLETED", "PICKED_UP"):
+                return existing_ride
             if existing_ride.get("status") in ("NO_RIDER_FOUND", "SEARCHING_RIDER") and not existing_ride.get("riderId"):
                 logger.info("Re-dispatching existing unassigned Ride 2 (status=%s) for order %s", existing_ride.get("status"), canonical_id)
                 await database.collection(RIDES_COLLECTION).update_one(
@@ -743,15 +759,17 @@ class Smart2RideEngine:
             delivery_otp = now_otp_2["delivery"]
 
         now_dt = datetime.now(timezone.utc)
+        fresh_status = lifecycle.order_status(now_order_2) if isinstance(now_order_2, dict) else lifecycle.order_status(order)
         order_update: Dict[str, Any] = {
             "ride2Id": ride_doc["_id"],
-            "status": lifecycle.READY_FOR_DELIVERY,
             "updatedAt": now,
             "dispatchOtp": str(dispatch_otp.get("code") if isinstance(dispatch_otp, dict) else dispatch_otp),
             "deliveryOtp": str(delivery_otp.get("code") if isinstance(delivery_otp, dict) else delivery_otp),
             "otp.dispatch": dispatch_otp,
             "otp.delivery": delivery_otp,
         }
+        if lifecycle.status_forward_rank(fresh_status) < lifecycle.status_forward_rank(lifecycle.READY_FOR_DELIVERY):
+            order_update["status"] = lifecycle.READY_FOR_DELIVERY
         if not has_opted_out and orig_rider_id:
             order_update["assignedRiderId"] = str(orig_rider_id)
             order_update["riderId"] = str(orig_rider_id)

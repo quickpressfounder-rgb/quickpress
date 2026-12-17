@@ -260,6 +260,55 @@ STATUS_LABEL = {
     REFUNDED: "Refunded",
 }
 
+# Monotonic forward stage progression rank (prevents automatic workflows from ever stepping backward)
+STATUS_FORWARD_RANK: Dict[str, int] = {
+    PLACED: 10,
+    PENDING: 10,
+    PARTNER_ACCEPTED: 20,
+    RIDER_PICKUP_ASSIGNING: 25,
+    RIDER_SEARCHING: 25,
+    PICKUP_RIDER_ASSIGNED: 30,
+    RIDER_ASSIGNED: 30,
+    PICKUP_RIDER_ACCEPTED: 35,
+    RIDER_ACCEPTED: 35,
+    RIDER_GOING_TO_PICKUP: 38,
+    PICKUP_OTP_PENDING: 40,
+    PICKUP_OTP_VERIFIED: 45,
+    PICKED_UP: 50,
+    IN_TRANSIT_TO_STORE: 55,
+    AT_STORE: 60,
+    AT_PARTNER: 60,
+    STORE_DROP_CONFIRMED: 65,
+    PROCESSING_STARTED: 70,
+    PROCESSING: 70,
+    SORTING: 71,
+    WASHING: 72,
+    DRYING: 73,
+    DRY_CLEANING: 74,
+    IRONING: 75,
+    QUALITY_CHECK: 76,
+    PACKED: 78,
+    PROCESSING_COMPLETED: 80,
+    READY_FOR_DELIVERY: 85,
+    READY: 85,
+    COMPLETED: 85,
+    DELIVERY_RIDER_ASSIGNING: 86,
+    DELIVERY_RIDER_ASSIGNED: 87,
+    DELIVERY_RIDER_2_ASSIGNED: 87,
+    DELIVERY_RIDER_ACCEPTED: 88,
+    DISPATCH_OTP_PENDING: 89,
+    DISPATCH_OTP_VERIFIED: 90,
+    OUT_FOR_DELIVERY: 92,
+    DELIVERY_OTP_PENDING: 95,
+    DELIVERY_OTP_VERIFIED: 98,
+    DELIVERED: 100,
+}
+
+
+def status_forward_rank(status: Any) -> int:
+    norm = normalize_status(status)
+    return STATUS_FORWARD_RANK.get(norm, STATUS_FORWARD_RANK.get(str(status or ""), -1))
+
 
 def get_status_label(status: Any) -> str:
     """Single canonical human-readable status badge label shared across Customer, Partner, and Rider."""
@@ -598,14 +647,23 @@ def assert_customer(order: Dict[str, Any], user_id: str) -> None:
         raise OrderAuthorizationError("This order belongs to another customer")
 
 
-def check_transition(current: str, target: str) -> None:
+def check_transition(current: str, target: str, *, force: bool = False) -> None:
     current = normalize_status(current)
     norm_target = normalize_status(target)
-    if current == target or current == norm_target:
+    if not force and (current == target or current == norm_target):
         raise DuplicateActionError(f"This order is already {target.replace('_', ' ')}")
-    if current in TERMINAL:
+    if not force and current in TERMINAL:
         raise InvalidTransitionError(
             f"This order is already {current} and can no longer change status"
+        )
+    if force:
+        return
+    # Strict monotonic forward guard: never allow automatic transitions to regress an order to an earlier stage
+    cur_rank = status_forward_rank(current)
+    tgt_rank = status_forward_rank(norm_target)
+    if cur_rank >= 0 and tgt_rank >= 0 and tgt_rank < cur_rank:
+        raise InvalidTransitionError(
+            f"Step-back blocked: cannot move order backwards from {current} to {norm_target}"
         )
     allowed = TRANSITIONS.get(current, ())
     if target not in allowed and norm_target not in allowed:  # unknown or illegal target
@@ -654,15 +712,17 @@ async def transition(
     actor_role: str = "system",
     metadata: Optional[Dict[str, Any]] = None,
     changes: Optional[Dict[str, Any]] = None,
+    force: bool = False,
 ) -> Dict[str, Any]:
     """Validate + apply a status change, and write the audit trail.
 
     Raises OrderNotFoundError / InvalidTransitionError / DuplicateActionError.
+    When force=True (Admin recovery/override), bypasses normal transition & terminal locks.
     """
     order = await get_order(order_id)
-    check_transition(order_status(order), target)
+    check_transition(order_status(order), target, force=force)
 
-    if target == CANCELLED and actor_role in ("system", "partner"):
+    if not force and target == CANCELLED and actor_role in ("system", "partner"):
         st = order_status(order)
         if st not in (PLACED, PENDING, "new", "ORDER_CREATED", "order_created"):
             raise InvalidTransitionError(
@@ -688,10 +748,20 @@ async def transition(
             "actor": actor_role if actor_role in ("customer", "partner", "rider", "admin") else "system",
         }
     )
+    recovery_clear: Dict[str, Any] = {}
+    if force and target != CANCELLED:
+        recovery_clear = {
+            "autoCancelled": False,
+            "cancelledAt": None,
+            "cancelledBy": None,
+            "cancelledReason": None,
+            "cancellationReason": None,
+        }
     update: Dict[str, Any] = {
         "status": target,
         "updatedAt": at,
         "events": embedded,
+        **recovery_clear,
         **(
             {
                 "cancelledAt": at,
@@ -705,13 +775,15 @@ async def transition(
         **(changes or {}),
     }
 
-    # Compare-And-Swap (CAS) concurrency guard: only apply transition if status hasn't mutated concurrently
-    cur_status = order_status(order)
-    raw_status = order.get("status")
-    status_match = list({cur_status, raw_status}) if raw_status else [cur_status]
-    cas_filter = {"_id": order["_id"], "status": {"$in": status_match}}
-
-    res = await database.collection(ORDERS).update_one(cas_filter, {"$set": update})
+    if force:
+        res = await database.collection(ORDERS).update_one({"_id": order["_id"]}, {"$set": update})
+    else:
+        # Compare-And-Swap (CAS) concurrency guard: only apply transition if status hasn't mutated concurrently
+        cur_status = order_status(order)
+        raw_status = order.get("status")
+        status_match = list({cur_status, raw_status}) if raw_status else [cur_status]
+        cas_filter = {"_id": order["_id"], "status": {"$in": status_match}}
+        res = await database.collection(ORDERS).update_one(cas_filter, {"$set": update})
     is_modified = False
     if res is None:
         is_modified = False

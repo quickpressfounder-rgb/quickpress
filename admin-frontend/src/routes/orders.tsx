@@ -333,6 +333,29 @@ export function OrdersPage() {
 
   // Selected Order for Dedicated Full Page View (View A)
   const [selected, setSelected] = useState<AdminOrder | null>(null);
+  const [quickStatusOrder, setQuickStatusOrder] = useState<AdminOrder | null>(null);
+  const [quickTargetStatus, setQuickTargetStatus] = useState<string>("out_for_delivery");
+  const [quickStatusReason, setQuickStatusReason] = useState<string>("");
+
+  const quickStatusMutation = useMutation({
+    mutationFn: ({ orderId, status, reason }: { orderId: string; status: string; reason?: string }) =>
+      changeOrderStatus(orderId, status, reason),
+    onSuccess: () => {
+      toast.success("Order status updated successfully across all apps!");
+      setQuickStatusOrder(null);
+      setQuickStatusReason("");
+      queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to update order status");
+    },
+  });
+
+  const openQuickStatusModal = (ord: AdminOrder) => {
+    setQuickStatusOrder(ord);
+    setQuickTargetStatus(String((ord as any).status || "out_for_delivery"));
+    setQuickStatusReason("");
+  };
 
   const allOrders = orders.data ?? [];
   const allPartners = partners.data ?? [];
@@ -1785,6 +1808,14 @@ export function OrdersPage() {
                     >
                       <button
                         type="button"
+                        title="Change / Recover Order Status"
+                        onClick={() => openQuickStatusModal(r)}
+                        className="p-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-all active:scale-95 shadow-2xs"
+                      >
+                        <RefreshCw className="size-3.5" />
+                      </button>
+                      <button
+                        type="button"
                         title="View Tax Invoice"
                         onClick={() => {
                           viewOrderInvoicePdf(r.id);
@@ -1951,6 +1982,17 @@ export function OrdersPage() {
                             </Button>
                             <button
                               type="button"
+                              title="Change / Recover Order Status"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openQuickStatusModal(r);
+                              }}
+                              className="p-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all shadow-2xs"
+                            >
+                              <RefreshCw className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               title="Quick Invoice View"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -1988,6 +2030,77 @@ export function OrdersPage() {
           </SectionCard>
         </div>
       )}
+
+      {/* Quick Admin Order Status Change / Stuck Order Recovery Dialog */}
+      <Dialog open={Boolean(quickStatusOrder)} onOpenChange={(open) => !open && setQuickStatusOrder(null)}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-zinc-900 flex items-center gap-2">
+              <RefreshCw className="size-4 text-emerald-600" />
+              <span>Change / Recover Order Status</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-zinc-500">
+              Update status for #{quickStatusOrder?.id} (Current: <strong>{quickStatusOrder?.status}</strong>). Broadcasts live to Customer, Partner &amp; Captain apps.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            <div>
+              <Label className="text-xs font-bold text-zinc-700">Target Lifecycle Status</Label>
+              <Select value={quickTargetStatus} onValueChange={setQuickTargetStatus}>
+                <SelectTrigger className="mt-1 h-10 text-xs bg-zinc-50 border-zinc-200">
+                  <SelectValue placeholder="Select target status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending_partner_acceptance">Pending Partner Acceptance</SelectItem>
+                  <SelectItem value="partner_accepted">Accepted by Partner Store</SelectItem>
+                  <SelectItem value="pickup_rider_assigned">Pickup Rider Assigned</SelectItem>
+                  <SelectItem value="picked_up">Picked Up from Customer</SelectItem>
+                  <SelectItem value="at_partner">Reached Store (Awaiting Handover)</SelectItem>
+                  <SelectItem value="store_drop_confirmed">Store Handover Confirmed</SelectItem>
+                  <SelectItem value="processing">In Laundry Processing / Ironing</SelectItem>
+                  <SelectItem value="ready_for_delivery">Ready for Delivery (Dispatch Code)</SelectItem>
+                  <SelectItem value="out_for_delivery">Out for Delivery (Delivery OTP Phase)</SelectItem>
+                  <SelectItem value="delivery_otp_pending">Delivery OTP Pending (At Doorstep)</SelectItem>
+                  <SelectItem value="delivered">Delivered to Customer (Completed)</SelectItem>
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label className="text-xs font-bold text-zinc-700">Admin Note / Reason (Optional)</Label>
+              <Input
+                value={quickStatusReason}
+                onChange={(e) => setQuickStatusReason(e.target.value)}
+                placeholder="e.g. Unstuck order back to Out for Delivery / Delivery OTP"
+                className="mt-1 text-xs bg-zinc-50 border-zinc-200"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setQuickStatusOrder(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              disabled={!quickStatusOrder || quickStatusMutation.isPending}
+              onClick={() =>
+                quickStatusOrder &&
+                quickStatusMutation.mutate({
+                  orderId: quickStatusOrder.id,
+                  status: quickTargetStatus,
+                  ...(quickStatusReason.trim() ? { reason: quickStatusReason.trim() } : {}),
+                })
+              }
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+            >
+              {quickStatusMutation.isPending ? "Updating..." : "Update Status"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminShell>
   );
 }
@@ -2179,7 +2292,8 @@ function Order360FullPage({
   const [riderModalOpen, setRiderModalOpen] = useState(false);
   const [selectedRiderId, setSelectedRiderId] = useState("");
   const [statusModalOpen, setStatusModalOpen] = useState(false);
-  const [targetStatus, setTargetStatus] = useState<OrderStatus>("Accepted");
+  const [targetStatus, setTargetStatus] = useState<string>("out_for_delivery");
+  const [statusReason, setStatusReason] = useState<string>("");
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReasonText, setCancelReasonText] = useState("");
 
@@ -2229,11 +2343,12 @@ function Order360FullPage({
 
   // Update Status Mutation
   const statusMutation = useMutation({
-    mutationFn: ({ orderId, status }: { orderId: string; status: string }) =>
-      changeOrderStatus(orderId, status),
+    mutationFn: ({ orderId, status, reason }: { orderId: string; status: string; reason?: string }) =>
+      changeOrderStatus(orderId, status, reason),
     onSuccess: () => {
-      toast.success("Order status transitioned successfully!");
+      toast.success("Order status updated & synced across all apps!");
       setStatusModalOpen(false);
+      setStatusReason("");
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "orders", order.id] });
     },
@@ -2354,18 +2469,20 @@ function Order360FullPage({
             <span>Re-assign Rider</span>
           </Button>
 
-          {/* Update Status */}
-          {!isCancelled && !isDelivered && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setStatusModalOpen(true)}
-              className="h-8.5 rounded-xl text-xs font-semibold gap-1.5 border-zinc-200 text-zinc-800 hover:bg-zinc-50"
-            >
-              <RefreshCw className="size-3.5 text-emerald-600" />
-              <span>Change Status</span>
-            </Button>
-          )}
+          {/* Update / Recover Status — always accessible for Admin recovery */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setTargetStatus(String(currentStatus || "out_for_delivery"));
+              setStatusReason("");
+              setStatusModalOpen(true);
+            }}
+            className="h-8.5 rounded-xl text-xs font-semibold gap-1.5 border-emerald-200 bg-emerald-50/60 text-emerald-800 hover:bg-emerald-100"
+          >
+            <RefreshCw className="size-3.5 text-emerald-600" />
+            <span>Change Status</span>
+          </Button>
 
           {/* Cancel Order */}
           {!isCancelled && !isDelivered && (
@@ -3012,29 +3129,46 @@ function Order360FullPage({
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-zinc-900 flex items-center gap-2">
               <RefreshCw className="size-4 text-emerald-600" />
-              <span>Transition Order Lifecycle Status</span>
+              <span>Change / Recover Order Status</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-zinc-500">
-              Advance order #{order.id} along the fulfillment lifecycle.
+              Move order #{order.id} (Current: <strong>{currentStatus}</strong>) to any stage and sync Customer, Store &amp; Captain apps live.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-2">
-            <Label className="text-xs font-bold text-zinc-700">Target Lifecycle Stage</Label>
-            <Select value={targetStatus} onValueChange={(val) => setTargetStatus(val as OrderStatus)}>
-              <SelectTrigger className="h-10 text-xs bg-zinc-50 border-zinc-200">
-                <SelectValue placeholder="Select target status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Accepted">Partner Store Accepted</SelectItem>
-                <SelectItem value="Pickup Assigned">Pickup Rider Assigned</SelectItem>
-                <SelectItem value="Picked up">Picked Up from Customer</SelectItem>
-                <SelectItem value="Processing">In Laundry Processing / Ironing</SelectItem>
-                <SelectItem value="Ready for delivery">Ready for Delivery</SelectItem>
-                <SelectItem value="Out for delivery">Out for Doorstep Delivery</SelectItem>
-                <SelectItem value="Delivered">Delivered to Customer (Completed)</SelectItem>
-              </SelectContent>
-            </Select>
+            <div>
+              <Label className="text-xs font-bold text-zinc-700">Target Lifecycle Stage</Label>
+              <Select value={targetStatus} onValueChange={setTargetStatus}>
+                <SelectTrigger className="mt-1 h-10 text-xs bg-zinc-50 border-zinc-200">
+                  <SelectValue placeholder="Select target status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending_partner_acceptance">Pending Partner Acceptance</SelectItem>
+                  <SelectItem value="partner_accepted">Accepted by Partner Store</SelectItem>
+                  <SelectItem value="pickup_rider_assigned">Pickup Rider Assigned</SelectItem>
+                  <SelectItem value="picked_up">Picked Up from Customer</SelectItem>
+                  <SelectItem value="at_partner">Reached Store (Awaiting Handover)</SelectItem>
+                  <SelectItem value="store_drop_confirmed">Store Handover Confirmed</SelectItem>
+                  <SelectItem value="processing">In Laundry Processing / Ironing</SelectItem>
+                  <SelectItem value="ready_for_delivery">Ready for Delivery (Dispatch Code)</SelectItem>
+                  <SelectItem value="out_for_delivery">Out for Delivery (Delivery OTP Phase)</SelectItem>
+                  <SelectItem value="delivery_otp_pending">Delivery OTP Pending (At Doorstep)</SelectItem>
+                  <SelectItem value="delivered">Delivered to Customer (Completed)</SelectItem>
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label className="text-xs font-bold text-zinc-700">Admin Override Reason (Optional)</Label>
+              <Input
+                value={statusReason}
+                onChange={(e) => setStatusReason(e.target.value)}
+                placeholder="e.g. Order stuck on Dispatch Code — restore to Out for Delivery"
+                className="mt-1 text-xs bg-zinc-50 border-zinc-200"
+              />
+            </div>
           </div>
 
           <DialogFooter className="gap-2">
@@ -3045,11 +3179,15 @@ function Order360FullPage({
               size="sm"
               disabled={statusMutation.isPending}
               onClick={() =>
-                statusMutation.mutate({ orderId: order.id, status: targetStatus })
+                statusMutation.mutate({
+                  orderId: order.id,
+                  status: targetStatus,
+                  ...(statusReason.trim() ? { reason: statusReason.trim() } : {}),
+                })
               }
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
             >
-              Confirm Status Transition
+              {statusMutation.isPending ? "Updating..." : "Confirm Status Change"}
             </Button>
           </DialogFooter>
         </DialogContent>

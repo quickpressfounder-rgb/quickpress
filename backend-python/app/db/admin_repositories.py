@@ -43,11 +43,20 @@ ORDER_STATUS_LABEL: Dict[str, str] = {
     "rider_accepted": "Rider accepted",
     "partner_accepted": "Accepted by store",
     "rider_assigned": "Rider assigned",
+    "pickup_rider_assigned": "Pickup rider assigned",
+    "pickup_rider_accepted": "Pickup rider accepted",
     "picked_up": "Picked up",
     "at_partner": "Reached store",
+    "at_store": "Reached store",
+    "store_drop_confirmed": "Store handover confirmed",
     "processing": "In cleaning",
-    "completed": "Laundry completed",
+    "processing_started": "In cleaning",
+    "ready": "Ready for delivery",
+    "ready_for_delivery": "Ready for delivery",
+    "completed": "Ready for delivery",
     "out_for_delivery": "Out for delivery",
+    "delivery_otp_pending": "Delivery OTP verification",
+    "delivery_otp_verified": "Delivered",
     "delivered": "Delivered",
     "cancelled": "Cancelled",
 }
@@ -353,28 +362,130 @@ class AdminOrderRepository:
         target = new_status.lower().strip()
         status_map = {
             "pending": "pending_partner_acceptance",
+            "placed": "placed",
             "accepted": "partner_accepted",
+            "partner accepted": "partner_accepted",
+            "partner_accepted": "partner_accepted",
+            "pickup assigned": "pickup_rider_assigned",
             "rider assigned": "rider_assigned",
+            "rider_assigned": "rider_assigned",
+            "pickup_rider_assigned": "pickup_rider_assigned",
+            "pickup rider accepted": "pickup_rider_accepted",
+            "pickup_rider_accepted": "pickup_rider_accepted",
             "picked up": "picked_up",
+            "picked_up": "picked_up",
+            "reached store": "at_partner",
+            "at store": "at_partner",
+            "at_store": "at_partner",
+            "at_partner": "at_partner",
+            "store drop confirmed": "store_drop_confirmed",
+            "store handover confirmed": "store_drop_confirmed",
+            "store_drop_confirmed": "store_drop_confirmed",
             "processing": "processing",
             "in processing": "processing",
             "in wash": "processing",
-            "ready": "completed",
-            "completed": "completed",
+            "processing_started": "processing",
+            "ready": "ready_for_delivery",
+            "ready for delivery": "ready_for_delivery",
+            "ready_for_delivery": "ready_for_delivery",
+            "completed": "ready_for_delivery",
+            "delivery assigned": "delivery_rider_assigned",
+            "delivery_rider_assigned": "delivery_rider_assigned",
+            "dispatch_otp_pending": "ready_for_delivery",
             "out for delivery": "out_for_delivery",
+            "out_for_delivery": "out_for_delivery",
+            "delivery otp pending": "delivery_otp_pending",
+            "delivery_otp_pending": "delivery_otp_pending",
             "delivered": "delivered",
             "cancelled": "cancelled",
         }
         canonical_status = status_map.get(target, target)
+        now = now_iso()
+
+        # Sync lifecycle custody, handover & OTP flags so Admin recovery unblocks any stuck Partner/Rider flow cleanly
+        extra_changes: Dict[str, Any] = {"status": canonical_status}
+        tgt_rank = lifecycle.status_forward_rank(canonical_status)
+        if tgt_rank >= lifecycle.status_forward_rank(lifecycle.PARTNER_ACCEPTED):
+            extra_changes["partnerAccepted"] = True
+        if tgt_rank >= lifecycle.status_forward_rank(lifecycle.STORE_DROP_CONFIRMED):
+            extra_changes["riderHandoverInitiated"] = True
+            extra_changes["partnerHandoverConfirmed"] = True
+            extra_changes["processingStartedAt"] = order.get("processingStartedAt") or now
+        elif canonical_status in ("ready_for_delivery", "processing", "at_partner", "store_drop_confirmed"):
+            pass
+
+        if canonical_status in ("out_for_delivery", "delivery_otp_pending", "delivered", "delivery_otp_verified"):
+            extra_changes["partnerHandoverConfirmed"] = True
+            extra_changes["dispatchOtpVerified"] = True
+            extra_changes["otp.dispatch.verified"] = True
+            extra_changes["custody"] = "delivered" if canonical_status in ("delivered", "delivery_otp_verified") else "customer_delivery"
+            if canonical_status in ("delivered", "delivery_otp_verified"):
+                extra_changes["deliveredAt"] = order.get("deliveredAt") or now
+                extra_changes["otp.delivery.verified"] = True
+        elif canonical_status in ("ready_for_delivery", "processing", "store_drop_confirmed", "at_partner"):
+            # If recovering backwards before Out for Delivery, unlock Dispatch OTP verification state
+            extra_changes["dispatchOtpVerified"] = False
+            extra_changes["otp.dispatch.verified"] = False
 
         updated = await lifecycle.transition(
             order["_id"],
             canonical_status,
             actor_id="admin",
             actor_role="admin",
-            metadata={"reason": reason or f"Status updated to {canonical_status} by admin"},
-            changes={"status": canonical_status},
+            metadata={"reason": reason or f"Admin override to {canonical_status}", "adminOverride": True},
+            changes=extra_changes,
+            force=True,
         )
+
+        # Sync ride docs so Captain app /offers & active trip sync immediately match Admin's status
+        try:
+            canon_oid = str(updated.get("_id") or order["_id"])
+            if canonical_status in ("out_for_delivery", "delivery_otp_pending"):
+                await database.collection("rides").update_many(
+                    {"orderId": canon_oid, "rideType": "delivery"},
+                    {"$set": {"status": "OUT_FOR_DELIVERY", "updatedAt": now}},
+                )
+            elif canonical_status in ("delivered", "delivery_otp_verified"):
+                await database.collection("rides").update_many(
+                    {"orderId": canon_oid},
+                    {"$set": {"status": "COMPLETED", "updatedAt": now}},
+                )
+            elif canonical_status == "ready_for_delivery":
+                await database.collection("rides").update_many(
+                    {"orderId": canon_oid, "rideType": "delivery"},
+                    {"$set": {"status": "ACCEPTED", "updatedAt": now}},
+                )
+            elif canonical_status == "cancelled":
+                await database.collection("rides").update_many(
+                    {"orderId": canon_oid},
+                    {"$set": {"status": "CANCELLED", "updatedAt": now}},
+                )
+        except Exception:
+            pass
+
+        # Broadcast live status change to Customer, Partner, Captain & Admin
+        try:
+            from app.services.socket_service import broadcast_order_event
+            await broadcast_order_event(
+                "order.status_changed",
+                updated,
+                extra_data={
+                    "status": canonical_status,
+                    "canonicalStatus": canonical_status,
+                    "adminOverride": True,
+                    "dispatchOtpVerified": bool(extra_changes.get("dispatchOtpVerified")),
+                    "partnerHandoverConfirmed": bool(extra_changes.get("partnerHandoverConfirmed")),
+                },
+            )
+            if canonical_status == "out_for_delivery":
+                await broadcast_order_event(
+                    "order.out_for_delivery",
+                    updated,
+                    extra_data={"status": "out_for_delivery", "dispatchOtpVerified": True, "adminOverride": True},
+                )
+        except Exception:
+            pass
+
         return to_admin_order_row(updated)
 
 

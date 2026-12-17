@@ -264,11 +264,15 @@ function buildActiveOrderFromPayload(payload: any, orderId: string, forceDeliver
     rideType: isDelivery ? "delivery" : (payload?.rideType || "pickup"),
     currentLeg: isDelivery ? "store_to_customer" : "pickup_to_store",
     stage:
-      canon === "ready_for_delivery" || canon === "ready"
-        ? "ready_pickup_store"
-        : canon === "out_for_delivery"
-          ? "in_trip"
-          : undefined,
+      canon === "out_for_delivery" || canon === "dispatch_otp_verified" || canon === "delivery_otp_pending"
+        ? "in_trip"
+        : canon === "ready_for_delivery" || canon === "ready"
+          ? "ready_pickup_store"
+          : (payload?.stage as any),
+    dedicatedOtpMode:
+      canon === "out_for_delivery" || canon === "dispatch_otp_verified" || canon === "delivery_otp_pending" || payload?.dispatchOtpVerified
+        ? "delivery"
+        : payload?.dedicatedOtpMode,
     status: canon || payload?.status,
   };
 }
@@ -307,6 +311,13 @@ export function RiderOrdersScreen() {
 
   const triggerReadyAlertForOrder = (ord: any, rId: string) => {
     if (!rId) return;
+    const rawSt = String(ord?.canonicalStatus || ord?.status || "").toLowerCase();
+    if (
+      ord?.dispatchOtpVerified ||
+      ["out_for_delivery", "dispatch_otp_verified", "delivery_otp_pending", "delivery_otp_verified", "delivered"].includes(rawSt)
+    ) {
+      return;
+    }
     const now = Date.now();
     const prev = readyRungIdsRef.current.get(rId) || 0;
     if (now - prev < 15_000) return;
@@ -338,12 +349,24 @@ export function RiderOrdersScreen() {
 
   const promoteReadyOrderToActive = (ord: any, rId: string) => {
     if (!rId) return;
+    const curActive = activeOrderRef.current as any;
+    const curActiveId = String(curActive?.orderId || curActive?.id || "");
+    const curStatus = String(curActive?.canonicalStatus || curActive?.status || "").toLowerCase();
+    const isAlreadyOutForDelivery =
+      curActiveId === rId &&
+      ((curActive?.stage === "in_trip" && curActive?.currentLeg === "store_to_customer") ||
+        curActive?.dedicatedOtpMode === "delivery" ||
+        curActive?.dispatchOtpVerified ||
+        ["out_for_delivery", "dispatch_otp_verified", "delivery_otp_pending", "delivery_otp_verified", "delivered"].includes(curStatus));
+    if (isAlreadyOutForDelivery) {
+      setWaitingOrders((prev) => prev.filter((w) => w.orderId !== rId));
+      return;
+    }
     const deliveryOrder = buildActiveOrderFromPayload(
       { ...ord, status: ord?.status || "ready_for_delivery", rideType: "delivery" },
       rId,
       true
     );
-    const curActiveId = String(activeOrderRef.current?.orderId || (activeOrderRef.current as any)?.id || "");
     if (!activeOrderRef.current || curActiveId === rId) {
       try {
         localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(deliveryOrder));

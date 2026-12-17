@@ -522,11 +522,20 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     const savedStage = (order as any).stage;
     return savedStage === "arrived_pickup" || s === "arrived_pickup";
   });
-  const [dedicatedOtpMode, setDedicatedOtpMode] = useState<"pickup" | "delivery" | "store_dispatch">(() => {
+  const [dedicatedOtpMode, setDedicatedOtpModeRaw] = useState<"pickup" | "delivery" | "store_dispatch">(() => {
+    const s = String((order as any).canonicalStatus || order.status || "").toLowerCase();
+    if (
+      s === "out_for_delivery" ||
+      s === "dispatch_otp_verified" ||
+      s === "delivery_otp_pending" ||
+      s === "delivery_otp_verified" ||
+      (order as any).dispatchOtpVerified
+    ) {
+      return "delivery";
+    }
     if ((order as any).dedicatedOtpMode) {
       return (order as any).dedicatedOtpMode;
     }
-    const s = String(order.status || "").toLowerCase();
     if (s === "ready_for_delivery" || s === "ready" || s === "ready_pickup_store") {
       return "store_dispatch";
     }
@@ -535,6 +544,21 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     }
     return "pickup";
   });
+  const dedicatedOtpModeRef = useRef<"pickup" | "delivery" | "store_dispatch">(dedicatedOtpMode);
+  const setDedicatedOtpMode = useCallback(
+    (nextMode: "pickup" | "delivery" | "store_dispatch") => {
+      if (
+        (dedicatedOtpModeRef.current === "delivery" ||
+          (stageRef.current === "in_trip" && currentLegRef.current === "store_to_customer")) &&
+        nextMode !== "delivery"
+      ) {
+        return;
+      }
+      dedicatedOtpModeRef.current = nextMode;
+      setDedicatedOtpModeRaw(nextMode);
+    },
+    []
+  );
 
   // Synchronize incoming order stage updates from parent / storage (strictly forward-only within same order)
   useEffect(() => {
@@ -1154,21 +1178,53 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             setStage("ready_pickup_store");
           }
 
-          // 3. Dispatch OTP verified by Partner -> auto-advance to in_trip with voice & customer navigation
-          if (stat === "out_for_delivery" || data?.dispatchOtpVerified || data?.dispatchVerified) {
+          // 3. Dispatch OTP verified by Partner OR Admin recovered to Out for Delivery / Delivery OTP -> advance cleanly
+          if (
+            stat === "out_for_delivery" ||
+            stat === "delivery_otp_pending" ||
+            stat === "dispatch_otp_verified" ||
+            data?.dispatchOtpVerified ||
+            data?.dispatchVerified
+          ) {
             stopOrderAlertSound();
             stopBackgroundOrderRing();
             unlockAudioContext();
             playSuccessChime();
-            speakDispatchOtpVerified();
-            toast.success(t("✓ Dispatch OTP verified by Partner! Navigating to customer."));
+            if (!data?.adminOverride) {
+              speakDispatchOtpVerified();
+              toast.success(t("✓ Dispatch OTP verified by Partner! Navigating to customer."));
+            } else {
+              toast.info(t("Order status updated to Out for Delivery by Admin."));
+            }
+            setIsWaitingPartnerHandoverConfirm(false);
             setCurrentLeg("store_to_customer");
             setStage("in_trip", "store_to_customer");
+            if (dedicatedOtpModeRef.current === "store_dispatch") {
+              setDedicatedOtpMode("delivery");
+              setShowDedicatedOtpScreen(false);
+            }
             setIsInAppNavActive(true);
             setStartTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-            setTimeout(() => {
-              launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName || t("Customer"));
-            }, 600);
+            if (stat === "delivery_otp_pending") {
+              setDedicatedOtpMode("delivery");
+              setShowDedicatedOtpScreen(true);
+            } else if (!data?.adminOverride) {
+              setTimeout(() => {
+                launchTurnByTurnGoogleMaps(customerCoords, captainCoords, order.customerName || t("Customer"));
+              }, 600);
+            }
+          }
+
+          // 3b. Delivered (OTP verified or Admin override)
+          if (stat === "delivered" || stat === "delivery_otp_verified") {
+            try {
+              localStorage.removeItem("qp_active_rider_order");
+              localStorage.removeItem("qp_active_delivery_order");
+              window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
+            } catch { }
+            setShowDedicatedOtpScreen(false);
+            setStage("completed");
+            if (onTripCompleted) onTripCompleted();
           }
 
           // 4. Order / Ride Cancelled by Customer or Store
