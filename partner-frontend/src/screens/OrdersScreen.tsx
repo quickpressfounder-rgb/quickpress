@@ -55,7 +55,6 @@ import {
 import { PartnerLayout } from "../components/layout/PartnerLayout";
 import { PartnerOnlineToggle } from "../components/layout/PartnerOnlineToggle";
 import { OrderCard, OrderStatusBadge } from "../components/orders/OrderCard";
-import { AcceptedOrderPipelineCard } from "../components/orders/AcceptedOrderPipelineCard";
 import { CardHandoverOtpInput } from "../components/orders/OrderQuickTools";
 import { ScanBagTagModal } from "../components/dashboard/ScanBagTagModal";
 import {
@@ -171,7 +170,6 @@ export function OrdersScreen() {
 
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<StageFilter>("new");
-  const [spotlightOrderId, setSpotlightOrderId] = useState<string | null>(null);
   const [showScanModal, setShowScanModal] = useState(false);
   const [dispatchModalOrder, setDispatchModalOrder] = useState<ManagedOrder | null>(null);
 
@@ -329,25 +327,10 @@ export function OrdersScreen() {
     return sortOrders(matched, "latest");
   }, [orders, activeTab, query]);
 
-  // Spotlight order shown in the "Accepted Par" 4-step live pipeline panel
-  const spotlightOrder = useMemo(() => {
-    if (spotlightOrderId) {
-      const explicit = orders.find((o) => o.id === spotlightOrderId);
-      if (explicit && explicit.stage !== "completed" && explicit.stage !== "cancelled") {
-        return explicit;
-      }
-    }
-    if (activeTab === "accepted") {
-      return orders.find((o) => o.stage === "accepted") || null;
-    }
-    return null;
-  }, [orders, spotlightOrderId, activeTab]);
-
   const handleWrappedAction = useCallback(
     (order: ManagedOrder, action: OrderActionId) => {
       if (action === "accept") {
         playPartnerOrderAcceptedTone();
-        setSpotlightOrderId(order.id);
       }
       handleAction(order, action);
     },
@@ -637,18 +620,6 @@ export function OrdersScreen() {
             })}
           </div>
 
-          {/* "Accept Par" Live 4-Step Pipeline Highlight */}
-          {spotlightOrder ? (
-            <AcceptedOrderPipelineCard
-              order={spotlightOrder}
-              busy={busy?.orderId === spotlightOrder.id}
-              isConfirmedHandover={confirmedHandoverIds.has(spotlightOrder.id)}
-              onVerifyDispatchOtp={verifyDispatchOtp}
-              onAction={handleWrappedAction}
-              onDismiss={() => setSpotlightOrderId(null)}
-            />
-          ) : null}
-
           {/* Orders List / Empty States */}
           {isLoading && orders.length === 0 ? (
             <div className="space-y-3">
@@ -736,9 +707,7 @@ export function OrdersScreen() {
                         <tr
                           key={order.id}
                           onClick={() =>
-                            order.stage === "accepted" || order.stage === "pickup_pending"
-                              ? setSpotlightOrderId(order.id)
-                              : navigate({ to: partnerRoutes.orderDetails, params: { orderId: order.id } })
+                            navigate({ to: partnerRoutes.orderDetails, params: { orderId: order.id } })
                           }
                           className="group hover:bg-zinc-50/80 transition-colors cursor-pointer"
                         >
@@ -828,7 +797,6 @@ export function OrdersScreen() {
                                   type="button"
                                   disabled={busy?.orderId === order.id}
                                   onClick={() => {
-                                    setSpotlightOrderId(order.id);
                                     handleWrappedAction(order, "confirm_handover");
                                   }}
                                   className="rounded-lg bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
@@ -906,7 +874,6 @@ export function OrdersScreen() {
           onClose={() => setShowScanModal(false)}
           onSelectOrder={(orderId) => {
             setShowScanModal(false);
-            setSpotlightOrderId(orderId);
             void navigate({ to: partnerRoutes.orderDetails, params: { orderId } });
           }}
         />
