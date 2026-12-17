@@ -270,6 +270,12 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
   );
 
   let stage: OrderStage = STATUS_TO_STAGE[effectiveStatus] ?? "new";
+  if (
+    effectiveStatus === "completed" &&
+    (order?.deliveredAt || order?.deliveryOtpVerified)
+  ) {
+    stage = "completed";
+  }
   if (stage === "new" && isAcceptedByMeta) {
     stage = "accepted";
   }
@@ -562,15 +568,44 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
         const remote = await fetchPartnerOrders();
         const mapped = remote.map(toManagedOrder);
 
-        // Reconcile with persisted sets so background polling NEVER reverts an action
+        const STAGE_RANK = {
+          new: 0,
+          accepted: 1,
+          pickup_pending: 2,
+          picked: 3,
+          at_partner: 4,
+          processing: 5,
+          washing: 5,
+          dry_cleaning: 5,
+          ironing: 5,
+          ready: 6,
+          out_for_delivery: 7,
+          completed: 8,
+          cancelled: 9,
+          refunded: 9,
+        } as const;
+        const getStageRank = (st: string): number =>
+          (STAGE_RANK as Record<string, number>)[st] ?? 0;
+
+        // Reconcile with persisted sets without ever regressing Out-for-Delivery / Delivered orders back to Ready
+        let readySetDirty = false;
+        let procSetDirty = false;
         const reconciled = mapped.map((o) => {
-          if (cancelledOrderIds.current.has(o.id)) {
-            return { ...o, stage: "cancelled" as OrderStage };
+          const rank = getStageRank(o.stage);
+          if (o.stage === "cancelled" || o.stage === "refunded" || cancelledOrderIds.current.has(o.id)) {
+            if (readyOrderIds.current.delete(o.id)) readySetDirty = true;
+            if (processingOrderIds.current.delete(o.id)) procSetDirty = true;
+            return { ...o, stage: (o.stage === "refunded" ? "refunded" : "cancelled") as OrderStage };
           }
-          if (readyOrderIds.current.has(o.id)) {
+          if (rank >= STAGE_RANK.out_for_delivery) {
+            if (readyOrderIds.current.delete(o.id)) readySetDirty = true;
+            if (processingOrderIds.current.delete(o.id)) procSetDirty = true;
+            return o;
+          }
+          if (readyOrderIds.current.has(o.id) && rank < STAGE_RANK.ready) {
             return { ...o, stage: "ready" as OrderStage };
           }
-          if (processingOrderIds.current.has(o.id)) {
+          if (processingOrderIds.current.has(o.id) && rank < STAGE_RANK.processing) {
             return { ...o, stage: "washing" as OrderStage };
           }
           if ((acceptedOrderIds.current.has(o.id) || (o as any).partnerAccepted) && o.stage === "new") {
@@ -578,6 +613,8 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
           }
           return o;
         });
+        if (readySetDirty) writePersistedSet(READY_ORDERS_KEY, readyOrderIds.current);
+        if (procSetDirty) writePersistedSet(PROCESSING_ORDERS_KEY, processingOrderIds.current);
 
         // Deduplicate orders strictly by id (Requirement 4: No duplicate orders)
         const dedupMap = new Map<string, ManagedOrder>();
@@ -588,12 +625,17 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
         }
         const deduped = Array.from(dedupMap.values());
 
-        // Monotonic progression rule: Never step back an order that was already accepted/washing/ready
+        // Monotonic progression rule: Never step back an order that already progressed forward
         setOrders((prev) => {
           const prevMap = new Map(prev.map((p) => [p.id, p]));
           const next = deduped.map((item) => {
             const prevItem = prevMap.get(item.id);
-            if (prevItem && prevItem.stage !== "new" && item.stage === "new") {
+            if (
+              prevItem &&
+              item.stage !== "cancelled" &&
+              item.stage !== "refunded" &&
+              getStageRank(prevItem.stage) > getStageRank(item.stage)
+            ) {
               return { ...item, stage: prevItem.stage };
             }
             return item;
@@ -827,15 +869,38 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
             });
           }
         }
-        const newStage = STATUS_TO_STAGE[status];
+        const evtName = String(data?.event || "").toLowerCase();
+        const resolvedStatus =
+          evtName === "order.delivered" || status === "delivery_otp_verified"
+            ? "delivered"
+            : evtName === "order.out_for_delivery" || evtName === "order.dispatch_verified" || status === "dispatch_otp_verified"
+              ? "out_for_delivery"
+              : evtName === "order.ready_for_delivery" || evtName === "order.ready"
+                ? "ready_for_delivery"
+                : evtName === "order.handover_confirmed" || evtName === "order.processing_started"
+                  ? "processing"
+                  : status;
+        const newStage = STATUS_TO_STAGE[resolvedStatus];
         if (newStage) {
+          if (newStage === "out_for_delivery" || newStage === "completed") {
+            readyOrderIds.current.delete(orderId);
+            processingOrderIds.current.delete(orderId);
+            writePersistedSet(READY_ORDERS_KEY, readyOrderIds.current);
+            writePersistedSet(PROCESSING_ORDERS_KEY, processingOrderIds.current);
+          }
           setOrders((prev) => {
             const idx = prev.findIndex((o) => o.id === orderId || o.code === code);
             if (idx === -1) return prev;
             const next = [...prev];
             const existingOrder = next[idx];
             if (!existingOrder) return prev;
-            next[idx] = { ...existingOrder, stage: newStage, status: status as any };
+            next[idx] = {
+              ...existingOrder,
+              stage: newStage,
+              status: resolvedStatus as any,
+              canonicalStatus: resolvedStatus,
+              ...(newStage === "processing" || newStage === "washing" ? { partnerHandoverConfirmed: true } : {}),
+            } as any;
             writeCachedOrders(next);
             return next;
           });
@@ -1191,13 +1256,28 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
     async (orderId: string, otp: string) => {
       const cleanOtp = otp.trim();
       await verifyPartnerDispatchOtp(orderId, cleanOtp);
+      readyOrderIds.current.delete(orderId);
+      processingOrderIds.current.delete(orderId);
+      writePersistedSet(READY_ORDERS_KEY, readyOrderIds.current);
+      writePersistedSet(PROCESSING_ORDERS_KEY, processingOrderIds.current);
       setOrders((prev) =>
-        prev.map((o) =>
-          o.id === orderId
-            ? { ...o, stage: "out_for_delivery" as any, canonicalStatus: "out_for_delivery" }
-            : o
-        )
+        prev.map((o) => {
+          if (o.id === orderId || o.code === orderId) {
+            readyOrderIds.current.delete(o.id);
+            processingOrderIds.current.delete(o.id);
+            return {
+              ...o,
+              stage: "out_for_delivery" as OrderStage,
+              status: "out_for_delivery",
+              canonicalStatus: "out_for_delivery",
+              dispatchOtpVerified: true,
+            } as any;
+          }
+          return o;
+        })
       );
+      writePersistedSet(READY_ORDERS_KEY, readyOrderIds.current);
+      writePersistedSet(PROCESSING_ORDERS_KEY, processingOrderIds.current);
       void load({ refreshing: true });
     },
     [load],

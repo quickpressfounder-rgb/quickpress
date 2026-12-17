@@ -67,7 +67,7 @@ import { useLanguage } from "../lib/i18n";
 type StageFilter =
   | "new"
   | "accepted"
-  | "pickup_pending"
+  | "handover"
   | "processing"
   | "ready"
   | "out_for_delivery"
@@ -77,7 +77,7 @@ type StageFilter =
 const STAGE_PILLS: { id: StageFilter; label: string }[] = [
   { id: "new", label: "New" },
   { id: "accepted", label: "Accepted" },
-  { id: "pickup_pending", label: "Pickup" },
+  { id: "handover", label: "Handover" },
   { id: "processing", label: "Processing" },
   { id: "ready", label: "Ready" },
   { id: "out_for_delivery", label: "Out for Delivery" },
@@ -85,19 +85,54 @@ const STAGE_PILLS: { id: StageFilter; label: string }[] = [
   { id: "cancelled", label: "Cancelled" },
 ];
 
-const PROCESSING_STAGES = new Set<OrderStage>([
-  "at_partner",
+const ACTIVE_PROCESSING_STAGES = new Set<OrderStage>([
   "processing",
   "washing",
   "dry_cleaning",
   "ironing",
 ]);
 
-function matchesStagePill(order: ManagedOrder, tab: StageFilter): boolean {
-  if (tab === "processing") return PROCESSING_STAGES.has(order.stage);
-  if (tab === "pickup_pending") return order.stage === "pickup_pending" || order.stage === "picked";
-  if (tab === "cancelled") return order.stage === "cancelled" || (order.stage as string) === "refunded";
-  if (tab === "completed") return order.stage === "completed" || (order.stage as string) === "delivered";
+function matchesStagePill(
+  order: ManagedOrder,
+  tab: StageFilter,
+  confirmedHandoverIds?: Set<string>
+): boolean {
+  const handoverConfirmed = isOrderHandoverConfirmed(order, confirmedHandoverIds);
+  if (tab === "accepted") {
+    return (
+      order.stage === "accepted" ||
+      order.stage === "pickup_pending" ||
+      order.stage === "picked"
+    );
+  }
+  if (tab === "handover") {
+    return order.stage === "at_partner" && !handoverConfirmed;
+  }
+  if (tab === "processing") {
+    return (
+      ACTIVE_PROCESSING_STAGES.has(order.stage) ||
+      (order.stage === "at_partner" && handoverConfirmed)
+    );
+  }
+  if (tab === "ready") {
+    return order.stage === "ready" || (order.stage as string) === "ready_for_delivery";
+  }
+  if (tab === "out_for_delivery") {
+    return (
+      order.stage === "out_for_delivery" ||
+      (order.stage as string) === "dispatch_otp_verified"
+    );
+  }
+  if (tab === "cancelled") {
+    return order.stage === "cancelled" || (order.stage as string) === "refunded";
+  }
+  if (tab === "completed") {
+    return (
+      order.stage === "completed" ||
+      (order.stage as string) === "delivered" ||
+      (order.stage as string) === "delivery_otp_verified"
+    );
+  }
   return order.stage === tab;
 }
 
@@ -263,12 +298,12 @@ export function OrdersScreen() {
     };
   }, [loadMetrics]);
 
-  // Tab counts computed live from real orders
+  // Tab counts computed live from real orders using the exact same predicate as list rows
   const stageCounts = useMemo(() => {
     const counts: Record<StageFilter, number> = {
       new: 0,
       accepted: 0,
-      pickup_pending: 0,
+      handover: 0,
       processing: 0,
       ready: 0,
       out_for_delivery: 0,
@@ -276,17 +311,15 @@ export function OrdersScreen() {
       cancelled: 0,
     };
     for (const order of orders) {
-      if (order.stage === "new") counts.new += 1;
-      else if (order.stage === "accepted") counts.accepted += 1;
-      else if (order.stage === "pickup_pending") counts.pickup_pending += 1;
-      else if (PROCESSING_STAGES.has(order.stage)) counts.processing += 1;
-      else if (order.stage === "ready") counts.ready += 1;
-      else if (order.stage === "out_for_delivery") counts.out_for_delivery += 1;
-      else if (order.stage === "completed" || (order.stage as string) === "delivered") counts.completed += 1;
-      else if (order.stage === "cancelled" || (order.stage as string) === "refunded") counts.cancelled += 1;
+      for (const pill of STAGE_PILLS) {
+        if (matchesStagePill(order, pill.id, confirmedHandoverIds)) {
+          counts[pill.id] += 1;
+          break;
+        }
+      }
     }
     return counts;
-  }, [orders]);
+  }, [orders, confirmedHandoverIds]);
 
   const activeQueueCount = useMemo(
     () =>
@@ -322,10 +355,10 @@ export function OrdersScreen() {
   // Filtered & sorted order feed
   const filteredOrders = useMemo(() => {
     const matched = orders.filter(
-      (o) => matchesStagePill(o, activeTab) && matchesQuery(o, query)
+      (o) => matchesStagePill(o, activeTab, confirmedHandoverIds) && matchesQuery(o, query)
     );
     return sortOrders(matched, "latest");
-  }, [orders, activeTab, query]);
+  }, [orders, activeTab, query, confirmedHandoverIds]);
 
   const handleWrappedAction = useCallback(
     (order: ManagedOrder, action: OrderActionId) => {
@@ -686,22 +719,22 @@ export function OrdersScreen() {
                       const placed = formatOrderPlacedTime(order.placedAt);
                       const riderHandedOver = hasRiderHandedOverToStore(order);
                       const handoverConfirmed = isOrderHandoverConfirmed(order, confirmedHandoverIds);
-                      const isProcessing = PROCESSING_STAGES.has(order.stage);
+                      const isProcessing =
+                        ACTIVE_PROCESSING_STAGES.has(order.stage) ||
+                        (order.stage === "at_partner" && handoverConfirmed);
                       const isWaitingHandover =
                         !isProcessing &&
                         order.stage !== "ready" &&
                         (order.stage as string) !== "ready_for_delivery" &&
+                        order.stage !== "out_for_delivery" &&
                         !handoverConfirmed &&
                         riderHandedOver;
-                      const isReadyToWash =
-                        !isProcessing &&
-                        handoverConfirmed &&
-                        order.stage === "at_partner";
+                      const isReadyToWash = false;
                       const isAwaitingCaptainPickup =
                         !isProcessing &&
                         !handoverConfirmed &&
                         !riderHandedOver &&
-                        (order.stage === "accepted" || order.stage === "pickup_pending");
+                        (order.stage === "accepted" || order.stage === "pickup_pending" || order.stage === "picked");
 
                       return (
                         <tr
@@ -822,7 +855,7 @@ export function OrdersScreen() {
                                 >
                                   Start Wash
                                 </button>
-                              ) : PROCESSING_STAGES.has(order.stage) ? (
+                              ) : isProcessing ? (
                                 <button
                                   type="button"
                                   disabled={busy?.orderId === order.id}
@@ -840,6 +873,10 @@ export function OrdersScreen() {
                                 >
                                   Dispatch Code
                                 </button>
+                              ) : order.stage === "out_for_delivery" || (order.stage as string) === "dispatch_otp_verified" ? (
+                                <span className="text-[11px] font-semibold text-blue-700">
+                                  In Transit
+                                </span>
                               ) : (
                                 <button
                                   type="button"

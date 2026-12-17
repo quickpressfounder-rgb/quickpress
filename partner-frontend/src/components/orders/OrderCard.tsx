@@ -100,10 +100,17 @@ export const OrderCard = React.memo(function OrderCard({
   );
   const isNew = !isCancelled && order.stage === "new";
   const isAccepted = !isCancelled && order.stage === "accepted";
+  const isPicked = !isCancelled && (
+    order.stage === "picked" ||
+    rawStatus === "picked" ||
+    rawStatus === "picked_up" ||
+    rawStatus === "pickup_otp_verified" ||
+    rawStatus === "in_transit_to_store"
+  );
   const isProcessing = !isCancelled && (order.stage === "processing" || order.stage === "washing" || order.stage === "ironing" || order.stage === "dry_cleaning");
   const isReady = !isCancelled && (order.stage === "ready" || (order.stage as string) === "ready_for_delivery");
-  const isOutForDelivery = !isCancelled && ((order.stage as string) === "out_for_delivery" || (order.stage as string) === "dispatched");
-  const isDelivered = !isCancelled && ((order.stage as string) === "delivered" || order.stage === "completed" || rawStatus === "delivered" || rawStatus === "completed");
+  const isOutForDelivery = !isCancelled && ((order.stage as string) === "out_for_delivery" || (order.stage as string) === "dispatch_otp_verified" || (order.stage as string) === "dispatched");
+  const isDelivered = !isCancelled && ((order.stage as string) === "delivered" || (order.stage as string) === "delivery_otp_verified" || order.stage === "completed" || rawStatus === "delivered");
 
   // Real Order Handover Lifecycle:
   const isRiderHandedOver = Boolean(
@@ -127,8 +134,8 @@ export const OrderCard = React.memo(function OrderCard({
   // Only allow pre-processing handover / start-processing actions before washing actually starts.
   const isPastStoreIntake = isProcessing || isReady || isOutForDelivery || isDelivered || isCancelled;
 
-  // If order is accepted or pickup pending, but rider has not yet dropped clothes at store:
-  const isAwaitingCaptainDrop = !isPastStoreIntake && (isAccepted || order.stage === "pickup_pending") && !isRiderHandedOver;
+  // If order is accepted, pickup pending, or picked up by rider, but rider has not yet dropped clothes at store:
+  const isAwaitingCaptainDrop = !isPastStoreIntake && (isAccepted || order.stage === "pickup_pending" || isPicked) && !isRiderHandedOver;
 
   // If rider has dropped clothes at store, but partner hasn't confirmed handover yet:
   const isReadyToConfirmHandover = !isPastStoreIntake && isRiderHandedOver && !isPartnerHandoverConfirmed;
@@ -451,8 +458,9 @@ export const OrderCard = React.memo(function OrderCard({
       )}
 
       {/* ========================================================================= */}
-      {/* 7. ACTION ROW (Image 4 & 5): Order Ready (16:22) + Need More Time Button */}
+      {/* 7. ACTION ROW (Hidden on Out for Delivery since no Partner action exists) */}
       {/* ========================================================================= */}
+      {!isOutForDelivery && (
       <div className="mt-3.5 flex items-center gap-2">
         {isNew ? (
           <button
@@ -486,7 +494,7 @@ export const OrderCard = React.memo(function OrderCard({
                         ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
                         : isReady
                           ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-                          : "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                          : "bg-zinc-900 hover:bg-zinc-800 cursor-pointer"
             }`}
         >
           {busyAction ? (
@@ -504,9 +512,13 @@ export const OrderCard = React.memo(function OrderCard({
             <span className="flex items-center gap-1.5 text-xs font-bold truncate px-1">
               <Bike className="size-4 shrink-0 text-white" />
               <span className="truncate">
-                {riderName
-                  ? `${t("Captain", "Captain")} ${riderName} ${t("En Route · Awaiting Store Drop", "En Route · Awaiting Store Drop")}`
-                  : t("Assigning Captain · Awaiting Store Drop", "Assigning Captain · Awaiting Store Drop")}
+                {isPicked
+                  ? riderName
+                    ? `${t("Captain", "Captain")} ${riderName} ${t("Picked Up · En Route to Store", "Picked Up · En Route to Store")}`
+                    : t("Clothes Picked Up · En Route to Store", "Clothes Picked Up · En Route to Store")
+                  : riderName
+                    ? `${t("Captain", "Captain")} ${riderName} ${t("En Route · Awaiting Store Drop", "En Route · Awaiting Store Drop")}`
+                    : t("Assigning Captain · Awaiting Store Drop", "Assigning Captain · Awaiting Store Drop")}
               </span>
             </span>
           ) : isReadyToConfirmHandover ? (
@@ -520,15 +532,13 @@ export const OrderCard = React.memo(function OrderCard({
             <span>{t("Order ready", "Order ready")} ({formatPrepTime(countdown)})</span>
           ) : isReady ? (
             <span>{t("View Details & Dispatch", "View Details & Dispatch")}</span>
-          ) : isOutForDelivery ? (
-            <span>{t("Out for Delivery", "Out for Delivery")}</span>
           ) : (
-            <span>{t("Order Completed ✓", "Order Completed ✓")}</span>
+            <span>{t("View Details", "View Details")}</span>
           )}
         </button>
 
-        {/* Need more time button (Image 5) */}
-        {(isProcessing || isAccepted) && (
+        {/* Need more time button (only during active processing) */}
+        {isProcessing && (
           <button
             type="button"
             onClick={(e) => {
@@ -543,6 +553,7 @@ export const OrderCard = React.memo(function OrderCard({
           </button>
         )}
       </div>
+      )}
 
       {/* Need More Time Modal (Image 5) */}
       <NeedMoreTimeModal

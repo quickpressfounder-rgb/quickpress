@@ -30,7 +30,6 @@ import { Toaster } from "@/shared/ui/sonner";
 import { GoogleMapView } from "@/shared/ui/google-map";
 import {
   fetchPartnerOrder,
-  verifyPartnerDispatchOtp,
 } from "@/api/partner/partner-orders-api";
 import { subscribePartnerOrders } from "@/lib/partner-socket";
 import type { GarmentDefect } from "@/shared/types/partner";
@@ -255,6 +254,7 @@ function stageRank(stage?: string): number {
     case "partner_accepted":
       return 1;
     case "pickup_pending":
+    case "picked":
       return 2;
     case "at_partner":
       return 3;
@@ -289,6 +289,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     confirmHandover,
     confirmedHandoverIds,
     extendOrderTime,
+    verifyDispatchOtp,
   } = usePartnerOrders();
   const { handleAction, sheetNode, overlay, busy } = useOrderActionHandler();
 
@@ -452,10 +453,18 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   );
 
   const isReadyStage = Boolean(
-    order && (order.stage === "ready" || (order.stage as string) === "out_for_delivery")
+    order && (order.stage === "ready" || (order.stage as string) === "ready_for_delivery")
+  );
+  const isOutForDeliveryStage = Boolean(
+    order &&
+      ((order.stage as string) === "out_for_delivery" ||
+        (order.stage as string) === "dispatch_otp_verified")
   );
   const isCompletedStage = Boolean(
-    order && (order.stage === "completed" || (order.stage as string) === "delivered")
+    order &&
+      (order.stage === "completed" ||
+        (order.stage as string) === "delivered" ||
+        (order.stage as string) === "delivery_otp_verified")
   );
 
   const isReadyToConfirmHandover = Boolean(
@@ -599,10 +608,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
     }
     setIsVerifyingDispatch(true);
     try {
-      await verifyPartnerDispatchOtp(targetId, cleanOtp);
+      await verifyDispatchOtp(targetId, cleanOtp);
       toast.success(t("Dispatch OTP verified — handed over to Delivery Captain", "Dispatch OTP verified — handed over to Delivery Captain"));
       setDispatchInputOtp("");
-      setFetchedOrder((prev) => (prev ? { ...prev, stage: "out_for_delivery" as any } : prev));
+      setFetchedOrder((prev) => (prev ? { ...prev, stage: "out_for_delivery" as any, canonicalStatus: "out_for_delivery" } : prev));
       await loadRemoteOrder();
     } catch (err: any) {
       toast.error(err?.message || t("Invalid Dispatch OTP. Check with Captain.", "Invalid Dispatch OTP. Check with Captain."));
@@ -958,6 +967,20 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                             onComplete={handleVerifyDispatch}
                           />
                         </div>
+                      </div>
+                    </div>
+                  ) : isOutForDeliveryStage ? (
+                    <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 flex items-center gap-3">
+                      <Bike className="size-4.5 text-blue-600 shrink-0" />
+                      <div>
+                        <p className="text-xs font-bold text-slate-950">
+                          {t("Out for Delivery", "Out for Delivery")}
+                        </p>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          {hasAssignedRider
+                            ? `${t("Captain", "Captain")} ${riderName} ${t("is delivering garments to the customer.", "is delivering garments to the customer.")}`
+                            : t("Captain is delivering garments to the customer. No store action needed.", "Captain is delivering garments to the customer. No store action needed.")}
+                        </p>
                       </div>
                     </div>
                   ) : isCompletedStage ? (
