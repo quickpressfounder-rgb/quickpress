@@ -15,7 +15,6 @@ import {
   Headphones,
   IndianRupee,
   PhoneCall,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Wallet,
@@ -435,17 +434,6 @@ export function RiderWalletScreen() {
             >
               <Headphones className="size-3.5 text-zinc-700" />
               <span>{t("Help")}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => loadData(true)}
-              disabled={refreshing || loading}
-              className="p-2 text-zinc-900 hover:bg-zinc-100 rounded-xl active:scale-95 transition-all cursor-pointer"
-              title={t("common.refresh", "Refresh")}
-              aria-label={t("common.refresh", "Refresh")}
-            >
-              <RefreshCw className={`size-4 ${refreshing || loading ? "animate-spin text-emerald-600" : ""}`} />
             </button>
           </div>
         </div>

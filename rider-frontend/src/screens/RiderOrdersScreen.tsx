@@ -10,7 +10,6 @@ import {
   Minus,
   Navigation,
   Package,
-  RotateCw,
   Shirt,
   X,
   XCircle,
@@ -88,6 +87,8 @@ export interface OrderOfferItem {
   paymentMode?: string;
   items?: any[];
   placedAt?: string;
+  dispatchedAt?: string;
+  expiresAt?: string;
   expiresInSeconds?: number;
   isRouteMatch?: boolean;
   routeBadge?: string;
@@ -458,7 +459,8 @@ export function RiderOrdersScreen() {
 
   const [offers, setOffers] = useState<OrderOfferItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [countdown, setCountdown] = useState(10);
+  const [countdown, setCountdown] = useState(900);
+  const offerSeenAtRef = useRef<Record<string, number>>({});
 
   // Sync waiting orders from localStorage + backend API and tick live 1s countdown timer
   const syncWaitingOrders = async () => {
@@ -725,6 +727,8 @@ export function RiderOrdersScreen() {
             dropCoords: r.rideType === "delivery" ? custCoords : partCoords,
             items: r.items || [],
             placedAt: r.placedAt || r.createdAt,
+            dispatchedAt: r.dispatchedAt || r.createdAt,
+            expiresAt: r.expiresAt,
             expiresInSeconds: 900, // 15 minutes SLA
             isRouteMatch: Boolean(r.isRouteMatch),
             routeBadge: r.routeBadge || undefined,
@@ -738,20 +742,49 @@ export function RiderOrdersScreen() {
             city: r.city || r.pickupLocation?.city || undefined,
           };
         });
+        const nowRecordTs = Date.now();
+        formatted.forEach((f) => {
+          const k = String(f.orderId || f.id);
+          if (k && !offerSeenAtRef.current[k]) offerSeenAtRef.current[k] = nowRecordTs;
+        });
         setOffers((prev) => {
+          const nextMap = new Map<string, OrderOfferItem>();
+          formatted.forEach((item) => nextMap.set(String(item.orderId || item.id), item));
+          // Keep freshly received socket/missed items during a 20s grace window so wave switches never flicker-drop cards
+          for (const existing of prev) {
+            const k = String(existing.orderId || existing.id);
+            if (nextMap.has(k)) continue;
+            const seenAt = offerSeenAtRef.current[k] || 0;
+            const expMs = existing.expiresAt ? Date.parse(existing.expiresAt) : NaN;
+            const stillFresh = nowRecordTs - seenAt < 20000 && (!Number.isFinite(expMs) || expMs > nowRecordTs);
+            if (existing.isMissed || stillFresh) {
+              nextMap.set(k, existing);
+            }
+          }
+          const merged = Array.from(nextMap.values());
           if (
-            prev.length === formatted.length &&
-            prev.every((p, idx) => p.id === formatted[idx].id && p.placedAt === formatted[idx].placedAt && p.fare === formatted[idx].fare)
+            prev.length === merged.length &&
+            prev.every((p, idx) => p.id === merged[idx]?.id && p.fare === merged[idx]?.fare && Boolean(p.isMissed) === Boolean(merged[idx]?.isMissed))
           ) {
             return prev;
           }
-          return formatted;
+          return merged;
         });
       } else {
-        // In background polling, do not wipe existing active offers unless explicitly refreshed
-        if (!isBackground) {
-          setOffers((prev) => (prev.length === 0 ? prev : []));
-        }
+        // Preserve freshly received or missed offers across transient empty polls unless expired
+        const nowKeepTs = Date.now();
+        setOffers((prev) => {
+          if (prev.length === 0) return prev;
+          const kept = prev.filter((o) => {
+            if (o.isMissed) return true;
+            const k = String(o.orderId || o.id);
+            const seenAt = offerSeenAtRef.current[k] || 0;
+            const expMs = o.expiresAt ? Date.parse(o.expiresAt) : NaN;
+            const withinGrace = !isBackground ? nowKeepTs - seenAt < 15000 : true;
+            return withinGrace && (!Number.isFinite(expMs) || expMs > nowKeepTs);
+          });
+          return kept.length === prev.length ? prev : kept;
+        });
       }
     } catch {
       if (!isBackground) setOffers((prev) => (prev.length === 0 ? prev : []));
@@ -815,26 +848,37 @@ export function RiderOrdersScreen() {
     };
   }, [activeOrder]);
 
-  // 15-minute SLA Countdown Timer
+  // 15-minute SLA Countdown Timer based on offer dispatch/expiry time (never older customer placedAt)
   useEffect(() => {
     if (offers.length === 0 || activeOrder) return;
     const topOffer = offers[0];
-    const initialElapsed = topOffer?.placedAt
-      ? Math.max(0, Math.floor((Date.now() - new Date(topOffer.placedAt).getTime()) / 1000))
-      : 0;
-    const initialRemaining = Math.max(15, 900 - initialElapsed);
+    if (topOffer?.isMissed) {
+      setCountdown(0);
+      return;
+    }
+    const nowTs = Date.now();
+    let initialRemaining = 900;
+    const expMs = topOffer?.expiresAt ? Date.parse(topOffer.expiresAt) : NaN;
+    if (Number.isFinite(expMs) && expMs > nowTs) {
+      initialRemaining = Math.max(60, Math.min(900, Math.floor((expMs - nowTs) / 1000)));
+    } else if (topOffer?.dispatchedAt) {
+      const dispMs = Date.parse(topOffer.dispatchedAt);
+      if (Number.isFinite(dispMs)) {
+        const elapsed = Math.max(0, Math.floor((nowTs - dispMs) / 1000));
+        initialRemaining = Math.max(60, 900 - elapsed);
+      }
+    } else {
+      const offerKey = String(topOffer?.orderId || topOffer?.id || "");
+      const seenAt = offerSeenAtRef.current[offerKey] || nowTs;
+      const elapsed = Math.max(0, Math.floor((nowTs - seenAt) / 1000));
+      initialRemaining = Math.max(60, 900 - elapsed);
+    }
     setCountdown(initialRemaining);
 
     const timer = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
-          setOffers((current) =>
-            current.map((o, idx) =>
-              idx === 0 && !o.isMissed
-                ? { ...o, isMissed: true, missedReason: t("Sorry, this order was accepted by another captain.") }
-                : o
-            )
-          );
+          void loadOffers(true);
           return 0;
         }
         return prev - 1;
@@ -842,7 +886,7 @@ export function RiderOrdersScreen() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [offers[0]?.id, offers[0]?.isMissed, Boolean(activeOrder)]);
+  }, [offers[0]?.id, offers[0]?.isMissed, offers[0]?.expiresAt, offers[0]?.dispatchedAt, Boolean(activeOrder)]);
 
   // Real-time Socket.IO subscription for order lifecycle updates
   useEffect(() => {
@@ -1018,7 +1062,9 @@ export function RiderOrdersScreen() {
         dropCoords: rawOffer.rideType === "delivery" ? custCoords : partCoords,
         items: rawOffer.items || [],
         placedAt: rawOffer.placedAt || rawOffer.createdAt,
-        expiresInSeconds: 120,
+        dispatchedAt: rawOffer.dispatchedAt || rawOffer.createdAt || new Date().toISOString(),
+        expiresAt: rawOffer.expiresAt,
+        expiresInSeconds: 900,
         isExpress: Boolean(rawOffer.isExpress || rawOffer.express || (rawOffer.rideDoc && rawOffer.rideDoc.isExpress)),
         expressFee: (rawOffer.isExpress || rawOffer.express || rawOffer.rideDoc?.isExpress) ? Number(rawOffer.expressFee ?? rawOffer.rideDoc?.expressFee ?? 0) : 0,
         riderExpressBonus: (rawOffer.isExpress || rawOffer.express || rawOffer.rideDoc?.isExpress) ? Number(rawOffer.riderExpressBonus ?? rawOffer.rideDoc?.riderExpressBonus ?? 0) : 0,
@@ -1050,6 +1096,8 @@ export function RiderOrdersScreen() {
         return;
       }
 
+      const k = String(newOffer.orderId || newOffer.id || "");
+      if (k) offerSeenAtRef.current[k] = Date.now();
       setOffers((prev) => {
         const exists = prev.some((o) => o.orderId === newOffer.orderId || o.id === newOffer.id);
         if (exists) {
@@ -1333,19 +1381,6 @@ export function RiderOrdersScreen() {
               </span>
             )}
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              loadOffers();
-              void syncWaitingOrders();
-            }}
-            disabled={isLoading}
-            className="flex size-8 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200/70 active:scale-95 transition-all cursor-pointer"
-            title={t("Refresh Orders")}
-          >
-            <RotateCw className={`size-4 ${isLoading ? "animate-spin text-emerald-700" : ""}`} />
-          </button>
         </div>
 
         {/* Clean 3-Tab Segmented Slider (Zero Black Fill): Available | Waiting | Active */}

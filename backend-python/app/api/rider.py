@@ -3440,6 +3440,7 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
     )
     known_ride_order_ids = {str(r.get("orderId")) for r in all_open_or_recent_rides if r.get("orderId")}
 
+    pending_recovery_ran = False
     if rider_is_online:
         for r in all_open_or_recent_rides:
             rid_str = str(r.get("_id") or "")
@@ -3465,8 +3466,12 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
             norm_r_city = extract_clean_city(r_city_raw) or normalize_city_name(r_city_raw or "")
             if rider_city_norm and norm_r_city and not is_city_match(rider_city_norm, norm_r_city, r_city_raw):
                 continue
-            # Kick off wave dispatch rather than fabricating raw offers outside wave order
-            asyncio.create_task(smart_2ride_engine.dispatch_next_offer(rid_str))
+            # Dispatch Wave 1 inline once so this poll immediately receives any newly created offer
+            try:
+                await asyncio.wait_for(smart_2ride_engine.dispatch_next_offer(rid_str), timeout=3.0)
+                pending_recovery_ran = True
+            except Exception:
+                asyncio.create_task(smart_2ride_engine.dispatch_next_offer(rid_str))
 
         # Crash recovery: if a partner-accepted order somehow lacks ANY ride document yet, initiate Wave 1
         pending_customer_orders = await database.find_many(
@@ -3491,10 +3496,28 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
             if not c_id or c_id in known_ride_order_ids or c_id in orders_with_active_wave or c_id in rejected_order_ids:
                 continue
             is_delivery_leg = str(cord.get("status") or "") in ("ready", "ready_for_delivery", "delivery_rider_assigning", "delivery_reassignment_required")
-            if is_delivery_leg:
-                asyncio.create_task(smart_2ride_engine.create_ride_2_delivery(c_id))
-            else:
-                asyncio.create_task(smart_2ride_engine.create_ride_1_pickup(c_id))
+            try:
+                if is_delivery_leg:
+                    await asyncio.wait_for(smart_2ride_engine.create_ride_2_delivery(c_id), timeout=3.0)
+                else:
+                    await asyncio.wait_for(smart_2ride_engine.create_ride_1_pickup(c_id), timeout=3.0)
+                pending_recovery_ran = True
+            except Exception:
+                if is_delivery_leg:
+                    asyncio.create_task(smart_2ride_engine.create_ride_2_delivery(c_id))
+                else:
+                    asyncio.create_task(smart_2ride_engine.create_ride_1_pickup(c_id))
+
+    if pending_recovery_ran:
+        offers = await database.find_many(
+            RIDE_ASSIGNMENTS_COLLECTION,
+            {"riderId": {"$in": list(possible_rider_ids)}, "status": "pending"},
+        )
+        alt_offers = await database.find_many(
+            OFFERS_COLLECTION,
+            {"riderId": {"$in": list(possible_rider_ids)}, "status": "pending"},
+        )
+        all_raw = list(offers) + list(alt_offers)
 
     # Deduplicate and strictly validate against active customer orders
     seen = set()
@@ -3832,6 +3855,7 @@ async def get_active_offers(user: Optional[User] = Depends(optional_user)) -> li
             off["items"] = real_order.get("items")
         if real_order.get("placedAt"):
             off["placedAt"] = real_order.get("placedAt")
+        off["dispatchedAt"] = off.get("createdAt") or now_iso
 
         valid_offers.append(off)
 
@@ -5648,14 +5672,35 @@ async def get_rider_incentives(
     rider_id = effective_id
     
     my_profile = await database.find_one("rider_profiles", {"$or": [{"_id": rider_id}, {"riderId": rider_id}]}) or {}
-    
-    # Calculate real today's deliveries from customer_orders
+
+    ist_tz = timezone(timedelta(hours=5, minutes=30))
+    now_ist = datetime.now(ist_tz)
+    today_prefix = now_ist.strftime("%Y-%m-%d")
+
+    def _to_ist_date(ts_val: Any) -> str:
+        if not ts_val:
+            return ""
+        s = str(ts_val).strip()
+        if not s:
+            return ""
+        try:
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(ist_tz).strftime("%Y-%m-%d")
+        except Exception:
+            return s[:10]
+
+    # Calculate real today's deliveries from customer_orders in IST
     all_orders = await rider_delivery_repository._orders_for(rider_id)
-    completed_orders = [o for o in all_orders if o.get("status") in ("delivered", "completed")]
-    today_prefix = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    completed_orders = [
+        o for o in all_orders
+        if str(lifecycle.order_status(o) or "").lower() in ("delivered", "completed", "delivery_otp_verified")
+        or str(o.get("status") or "").lower() in ("delivered", "completed")
+    ]
     today_deliveries = [
         o for o in completed_orders
-        if str(o.get("deliveredAt") or o.get("updatedAt") or o.get("createdAt") or "")[:10] == today_prefix
+        if _to_ist_date(o.get("deliveredAt") or o.get("completedAt") or o.get("updatedAt") or o.get("createdAt")) == today_prefix
     ]
     completed_today = len(today_deliveries)
     if completed_today == 0 and my_profile.get("todayDeliveries"):
@@ -5663,22 +5708,24 @@ async def get_rider_incentives(
             completed_today = int(my_profile.get("todayDeliveries"))
         except Exception:
             completed_today = 0
-    
-    # Query today's claimed Candy Crush levels from Supabase
+
+    # Query today's claimed Candy Crush levels from Supabase (match IST today or UTC today for backward compatibility)
+    utc_today_prefix = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    date_candidates = list({today_prefix, utc_today_prefix})
     today_claims = await database.find_many(
         "rider_incentive_claims",
-        {"$or": [{"riderId": rider_id}, {"rider_id": rider_id}], "date": today_prefix}
+        {"$or": [{"riderId": rider_id}, {"rider_id": rider_id}], "date": {"$in": date_candidates}}
     ) or []
     claimed_map = {int(c.get("level", 0)): c for c in today_claims if c.get("level") is not None}
 
-    # Calculate incentives earned today from actual credit transactions
+    # Calculate incentives earned today from actual credit transactions (IST)
     txns = await database.find_sorted(
         "rider_wallet_transactions", {"$or": [{"riderId": rider_id}, {"rider_id": rider_id}]}, sort=[("date", -1)]
     ) or []
     today_incentive_txns = [
         t for t in txns
         if t.get("direction") == "credit"
-        and str(t.get("date") or "")[:10] == today_prefix
+        and _to_ist_date(t.get("date")) == today_prefix
         and (t.get("kind") == "incentive" or "incentive" in str(t.get("title") or "").lower() or "bonus" in str(t.get("title") or "").lower())
     ]
     total_incentives_earned_today = sum(float(t.get("amount") or 0) for t in today_incentive_txns)
@@ -5727,15 +5774,18 @@ async def get_rider_incentives(
             "claimedAt": claimed_map.get(lvl, {}).get("claimedAt"),
         })
 
-    # Calculate real weekly streak days (last 7 days where deliveries >= 5)
-    now_dt = datetime.now(timezone.utc)
+    # Calculate real weekly streak days in IST (last 7 days where deliveries >= 5)
     weekly_days = []
     completed_streak_days = 0
     for i in range(6, -1, -1):
-        d_dt = now_dt - timedelta(days=i)
+        d_dt = now_ist - timedelta(days=i)
         d_str = d_dt.strftime("%Y-%m-%d")
         d_name = d_dt.strftime("%a")
-        day_trips = sum(1 for o in completed_orders if str(o.get("deliveredAt") or o.get("updatedAt") or o.get("createdAt") or "")[:10] == d_str)
+        day_trips = sum(
+            1
+            for o in completed_orders
+            if _to_ist_date(o.get("deliveredAt") or o.get("completedAt") or o.get("updatedAt") or o.get("createdAt")) == d_str
+        )
         if i == 0 and day_trips == 0:
             day_trips = completed_today
         is_met = day_trips >= 5
@@ -5898,13 +5948,34 @@ async def claim_rider_incentive(
     if not level_cfg:
         raise HTTPException(status_code=404, detail=f"Level {level_to_claim} does not exist")
 
-    # Fetch real completed deliveries today
+    # Fetch real completed deliveries today in IST
+    ist_tz = timezone(timedelta(hours=5, minutes=30))
+    now_ist = datetime.now(ist_tz)
+    today_prefix = now_ist.strftime("%Y-%m-%d")
+
+    def _to_ist_date(ts_val: Any) -> str:
+        if not ts_val:
+            return ""
+        s = str(ts_val).strip()
+        if not s:
+            return ""
+        try:
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(ist_tz).strftime("%Y-%m-%d")
+        except Exception:
+            return s[:10]
+
     all_orders = await rider_delivery_repository._orders_for(effective_id)
-    completed_orders = [o for o in all_orders if o.get("status") in ("delivered", "completed")]
-    today_prefix = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    completed_orders = [
+        o for o in all_orders
+        if str(lifecycle.order_status(o) or "").lower() in ("delivered", "completed", "delivery_otp_verified")
+        or str(o.get("status") or "").lower() in ("delivered", "completed")
+    ]
     today_deliveries = [
         o for o in completed_orders
-        if str(o.get("deliveredAt") or o.get("updatedAt") or o.get("createdAt") or "")[:10] == today_prefix
+        if _to_ist_date(o.get("deliveredAt") or o.get("completedAt") or o.get("updatedAt") or o.get("createdAt")) == today_prefix
     ]
     completed_today = len(today_deliveries)
     if completed_today == 0:

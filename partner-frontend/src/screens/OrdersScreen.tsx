@@ -71,8 +71,7 @@ type StageFilter =
   | "processing"
   | "ready"
   | "out_for_delivery"
-  | "completed"
-  | "cancelled";
+  | "completed";
 
 const STAGE_PILLS: { id: StageFilter; label: string }[] = [
   { id: "new", label: "New" },
@@ -82,7 +81,6 @@ const STAGE_PILLS: { id: StageFilter; label: string }[] = [
   { id: "ready", label: "Ready" },
   { id: "out_for_delivery", label: "Out for Delivery" },
   { id: "completed", label: "Delivered" },
-  { id: "cancelled", label: "Cancelled" },
 ];
 
 const ACTIVE_PROCESSING_STAGES = new Set<OrderStage>([
@@ -122,9 +120,6 @@ function matchesStagePill(
       order.stage === "out_for_delivery" ||
       (order.stage as string) === "dispatch_otp_verified"
     );
-  }
-  if (tab === "cancelled") {
-    return order.stage === "cancelled" || (order.stage as string) === "refunded";
   }
   if (tab === "completed") {
     return (
@@ -308,7 +303,6 @@ export function OrdersScreen() {
       ready: 0,
       out_for_delivery: 0,
       completed: 0,
-      cancelled: 0,
     };
     for (const order of orders) {
       for (const pill of STAGE_PILLS) {

@@ -11,7 +11,6 @@ import {
   History,
   Languages,
   LogOut,
-  RefreshCw,
   ShieldCheck,
   Star,
   Tag,
@@ -24,7 +23,9 @@ import { toast } from "sonner";
 import { useRiderContext } from "../context/RiderContext";
 import { fetchRiderProfile, type RiderProfileDetail } from "../api/rider/rider-profile-api";
 import { fetchRiderWallet, type RiderWalletDetail } from "../api/rider/rider-wallet-api";
-import { fetchRiderOffers } from "../api/rider/rider-orders-api";
+import { fetchRiderOffers, fetchRiderOrders } from "../api/rider/rider-orders-api";
+import { fetchRiderAnalyticsSummary, type RiderAnalyticsSummary } from "../api/rider/rider-analytics-api";
+import { fetchRiderIncentives, type RiderIncentivesResponse } from "../api/rider/rider-incentives-api";
 import { fetchRiderReferralHub } from "../api/rider/rider-referral-api";
 import { useLanguage } from "../lib/i18n";
 import { triggerHaptic, playOrderAlertSound, stopOrderAlertSound } from "../lib/captain-audio";
@@ -43,7 +44,10 @@ export function RiderMenuScreen() {
   const [loading, setLoading] = useState(false);
   const [profile, setProfile] = useState<Partial<RiderProfileDetail> | null>(null);
   const [wallet, setWallet] = useState<Partial<RiderWalletDetail> | null>(null);
+  const [analytics, setAnalytics] = useState<RiderAnalyticsSummary | null>(null);
+  const [incentives, setIncentives] = useState<RiderIncentivesResponse | null>(null);
   const [pendingOrdersCount, setPendingOrdersCount] = useState<number>(0);
+  const [activeTripsCount, setActiveTripsCount] = useState<number>(0);
   const [referralReward, setReferralReward] = useState<number | null>(null);
   const [isTestingSound, setIsTestingSound] = useState(false);
   const [permissionsGranted, setPermissionsGranted] = useState(true);
@@ -88,13 +92,16 @@ export function RiderMenuScreen() {
 
   const loadData = async (showToast = false) => {
     setLoading(true);
-    triggerHaptic(20);
+    if (showToast) triggerHaptic(20);
     try {
-      const [profData, wallData, offers, refHub] = await Promise.allSettled([
+      const [profData, wallData, offers, refHub, analyticsRes, incRes, ordersRes] = await Promise.allSettled([
         fetchRiderProfile(),
         fetchRiderWallet(),
         fetchRiderOffers(),
         fetchRiderReferralHub(),
+        fetchRiderAnalyticsSummary("today"),
+        fetchRiderIncentives(),
+        fetchRiderOrders(),
       ]);
 
       let anyFailed = false;
@@ -115,6 +122,19 @@ export function RiderMenuScreen() {
       if (refHub.status === "fulfilled" && refHub.value?.activeRule?.referrerReward) {
         setReferralReward(Number(refHub.value.activeRule.referrerReward));
       }
+      if (analyticsRes.status === "fulfilled" && analyticsRes.value) {
+        setAnalytics(analyticsRes.value);
+      }
+      if (incRes.status === "fulfilled" && incRes.value) {
+        setIncentives(incRes.value);
+      }
+      if (ordersRes.status === "fulfilled" && Array.isArray(ordersRes.value)) {
+        const liveActive = ordersRes.value.filter((o: any) => {
+          const s = String(o?.canonicalStatus || o?.status || "").toLowerCase();
+          return !["delivered", "completed", "cancelled", "rejected", "missed"].includes(s);
+        }).length;
+        setActiveTripsCount(liveActive);
+      }
       setPermissionsGranted(hasCompletedCaptainPermissions());
       if (showToast) {
         if (anyFailed) toast.error(t("Some live metrics could not refresh"));
@@ -129,6 +149,17 @@ export function RiderMenuScreen() {
 
   useEffect(() => {
     void loadData(false);
+    const onFocus = () => {
+      if (document.visibilityState === "visible") {
+        void loadData(false);
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
   }, []);
 
   // Clean up test sound on unmount
@@ -181,8 +212,14 @@ export function RiderMenuScreen() {
   const captainPhone = profile?.phone || session?.phone || "";
   const photoUrl = profile?.profilePhoto || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_profile_photo") : null);
 
-  const todayEarned = Number(wallet?.todayEarned ?? 0).toFixed(0);
+  const todayEarnedNum = Math.max(Number(wallet?.todayEarned ?? 0), Number(analytics?.totalEarnings ?? 0));
+  const todayEarned = todayEarnedNum.toFixed(0);
   const walletBalance = Number(wallet?.balance ?? 0).toFixed(2);
+  const todayTripsCount = Number(analytics?.tripsCompleted ?? incentives?.completedToday ?? 0);
+  const completionRatePct = Math.round(Number(analytics?.completionRate ?? 100));
+  const todayBonusAmt = Math.round(Number(incentives?.totalIncentivesEarnedToday ?? 0));
+  const claimableBonusAmt = Math.round(Number(incentives?.totalClaimableIncentives ?? 0));
+  const totalOpenTripsCount = Math.max(pendingOrdersCount, activeTripsCount);
   const lifetimeTotal = Number(wallet?.lifetimeEarnings ?? 0).toFixed(2);
 
   return (
@@ -221,17 +258,6 @@ export function RiderMenuScreen() {
             >
               <Headphones className="size-3.5 text-slate-600" />
               <span>{t("Help")}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void loadData(true)}
-              disabled={loading}
-              className="flex size-8.5 items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-700 active:scale-95 transition cursor-pointer"
-              title={t("Refresh Menu")}
-              aria-label={t("Refresh Menu")}
-            >
-              <RefreshCw className={`size-3.5 ${loading ? "animate-spin text-emerald-700" : ""}`} />
             </button>
           </div>
         </div>
@@ -319,6 +345,60 @@ export function RiderMenuScreen() {
           </div>
         </div>
 
+        {/* LIVE PERFORMANCE KPI STRIP */}
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(15);
+              navigate({ to: "/history" });
+            }}
+            className="p-3 bg-white hover:bg-slate-50 rounded-2xl border border-slate-200/90 text-left cursor-pointer active:scale-[0.98] transition"
+          >
+            <p className="text-[11px] font-medium text-slate-500">{t("Today's Trips")}</p>
+            <p className="text-base font-bold font-mono text-slate-950 mt-0.5 tabular-nums">
+              {todayTripsCount}
+            </p>
+            <p className="text-[10px] font-semibold text-emerald-700 mt-0.5 tabular-nums">
+              {totalOpenTripsCount > 0 ? `${totalOpenTripsCount} ${t("Live")}` : t("Completed")}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(15);
+              navigate({ to: "/analytics" });
+            }}
+            className="p-3 bg-white hover:bg-slate-50 rounded-2xl border border-slate-200/90 text-left cursor-pointer active:scale-[0.98] transition"
+          >
+            <p className="text-[11px] font-medium text-slate-500">{t("Completion")}</p>
+            <p className="text-base font-bold font-mono text-slate-950 mt-0.5 tabular-nums">
+              {completionRatePct}%
+            </p>
+            <p className="text-[10px] font-semibold text-slate-600 mt-0.5 tabular-nums">
+              ★ {(Number(analytics?.customerRating || profile?.rating || 5.0)).toFixed(1)}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(15);
+              navigate({ to: "/incentives" });
+            }}
+            className="p-3 bg-white hover:bg-slate-50 rounded-2xl border border-slate-200/90 text-left cursor-pointer active:scale-[0.98] transition"
+          >
+            <p className="text-[11px] font-medium text-slate-500">{t("Bonus Today")}</p>
+            <p className="text-base font-bold font-mono text-emerald-700 mt-0.5 tabular-nums">
+              ₹{todayBonusAmt}
+            </p>
+            <p className="text-[10px] font-semibold text-amber-700 mt-0.5 tabular-nums">
+              {claimableBonusAmt > 0 ? `₹${claimableBonusAmt} ${t("Claim")}` : t("Incentives")}
+            </p>
+          </button>
+        </div>
+
         {/* SECTION 1: WORK & EARNINGS (Monochrome Circular Stroke Icons · Zero Badges) */}
         <div className="space-y-1.5">
           <p className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -340,9 +420,9 @@ export function RiderMenuScreen() {
                 <span className="text-xs font-semibold text-slate-950">{t("All Trips")}</span>
               </div>
               <div className="flex items-center gap-1.5">
-                {pendingOrdersCount > 0 && (
+                {totalOpenTripsCount > 0 && (
                   <span className="text-xs font-semibold text-emerald-700 tabular-nums">
-                    {t("{count} Active", { count: pendingOrdersCount })}
+                    {t("{count} Active", { count: totalOpenTripsCount })}
                   </span>
                 )}
                 <ChevronRight className="size-4 text-slate-400" />

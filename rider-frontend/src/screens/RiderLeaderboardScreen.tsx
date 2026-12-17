@@ -6,7 +6,6 @@ import {
   Crown,
   Headphones,
   MapPin,
-  RefreshCw,
   Star,
   Trophy,
   X,
@@ -135,19 +134,6 @@ export function RiderLeaderboardScreen() {
               aria-label={t("Help")}
             >
               <Headphones className="size-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => loadData(true)}
-              disabled={refreshing || loading}
-              className="p-2 text-zinc-900 hover:bg-zinc-100 rounded-xl active:scale-95 transition-all cursor-pointer"
-              title={t("Refresh Leaderboard")}
-              aria-label={t("Refresh Leaderboard")}
-            >
-              <RefreshCw
-                className={`size-4 ${refreshing || loading ? "animate-spin text-emerald-600" : ""}`}
-              />
             </button>
           </div>
         </div>

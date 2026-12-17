@@ -10,7 +10,6 @@ import {
   Lock,
   Minus,
   Plus,
-  RefreshCw,
   ShieldCheck,
   Trophy,
   Zap,
@@ -221,19 +220,6 @@ export function RiderIncentivesScreen() {
             >
               <Headphones className="size-3.5 text-zinc-700" />
               <span>{t("Help")}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => loadData(true)}
-              disabled={loading || refreshing}
-              className="p-2 text-zinc-900 hover:bg-zinc-100 rounded-xl active:scale-95 transition-all cursor-pointer"
-              title={t("Refresh Incentives")}
-              aria-label={t("Refresh Incentives")}
-            >
-              <RefreshCw
-                className={`size-4 ${loading || refreshing ? "animate-spin text-emerald-600" : ""}`}
-              />
             </button>
           </div>
         </div>

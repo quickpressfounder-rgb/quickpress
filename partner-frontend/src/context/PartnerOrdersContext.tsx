@@ -46,7 +46,6 @@ export const ORDER_FILTERS: { id: OrderFilterId; label: string }[] = [
   { id: "today", label: "Today" },
   { id: "tomorrow", label: "Tomorrow" },
   { id: "completed", label: "Completed" },
-  { id: "cancelled", label: "Cancelled" },
   { id: "refunded", label: "Refunded" },
   { id: "cod", label: "COD" },
   { id: "online", label: "Online Payment" },

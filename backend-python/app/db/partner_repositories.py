@@ -1757,15 +1757,46 @@ class PartnerAnalyticsRepository:
         end_date: Optional[str] = None,
     ) -> Dict[str, Any]:
         all_raw_orders = await partner_order_repository._orders_for(partner_id)
-        all_orders = [lifecycle.to_partner_order(d) for d in all_raw_orders]
+        profile = await database.find_one(PROFILES, {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]}) or {}
+        candidates = {str(partner_id), str(partner_id).lower(), str(partner_id).upper()}
+        for k in ("_id", "partnerId", "id", "userId"):
+            v = profile.get(k)
+            if v:
+                candidates.update({str(v), str(v).lower(), str(v).upper()})
+
+        raw_map: Dict[str, Dict[str, Any]] = {}
+        all_orders: List[Dict[str, Any]] = []
+        for raw_d in all_raw_orders:
+            po = lifecycle.to_partner_order(raw_d)
+            order_pid = str(po.get("partnerId") or (raw_d.get("partner") or {}).get("id") or raw_d.get("partnerId") or raw_d.get("partner_id") or "")
+            status_val = str(po.get("canonicalStatus") or po.get("status") or "").lower()
+            if status_val in ("placed", "pending_partner_acceptance", "new") and order_pid and order_pid not in candidates:
+                continue
+            oid = str(po.get("id") or raw_d.get("_id") or "")
+            if oid:
+                raw_map[oid] = raw_d
+            all_orders.append(po)
 
         now_utc = datetime.now(timezone.utc)
-        ist_now = now_utc + timedelta(hours=5, minutes=30)
+        ist_tz = timezone(timedelta(hours=5, minutes=30))
+        ist_now = now_utc.astimezone(ist_tz)
         today_str = ist_now.strftime("%Y-%m-%d")
         yesterday_str = (ist_now - timedelta(days=1)).strftime("%Y-%m-%d")
         cutoff_7d = (ist_now - timedelta(days=6)).strftime("%Y-%m-%d")
         cutoff_30d = (ist_now - timedelta(days=29)).strftime("%Y-%m-%d")
         month_start_str = ist_now.replace(day=1).strftime("%Y-%m-%d")
+
+        def _safe_num(val: Any, default: float = 0.0) -> float:
+            try:
+                return float(val)
+            except (TypeError, ValueError):
+                return default
+
+        def _safe_int(val: Any, default: int = 0) -> int:
+            try:
+                return int(round(float(val)))
+            except (TypeError, ValueError):
+                return default
 
         def _extract_ist_date(ts_val: Any) -> str:
             if not ts_val:
@@ -1778,43 +1809,70 @@ class PartnerAnalyticsRepository:
                 dt = datetime.fromisoformat(cleaned)
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=timezone.utc)
-                ist_tz = timezone(timedelta(hours=5, minutes=30))
                 return dt.astimezone(ist_tz).strftime("%Y-%m-%d")
             except Exception:
                 return s[:10]
+
+        def _order_activity_date(o: Dict[str, Any]) -> str:
+            st = str(o.get("canonicalStatus") or o.get("status") or "").lower()
+            if st in ("delivered", "completed", "delivery_otp_verified"):
+                return _extract_ist_date(
+                    o.get("deliveredAt")
+                    or o.get("completedAt")
+                    or o.get("placedAtRaw")
+                    or o.get("placedAt")
+                    or o.get("createdAt")
+                    or o.get("updatedAt")
+                )
+            return _extract_ist_date(o.get("placedAtRaw") or o.get("placedAt") or o.get("createdAt"))
+
+        def _partner_net_payout(o: Dict[str, Any]) -> float:
+            raw_d = raw_map.get(str(o.get("id") or ""), {})
+            fin = raw_d.get("financialSnapshot") or {}
+            snap_net = (
+                fin.get("partnerNetShare")
+                or fin.get("partnerSettlement")
+                or fin.get("merchantPayout")
+                or raw_d.get("partnerNetPayout")
+                or raw_d.get("partnerSettlement")
+            )
+            if snap_net is not None:
+                return max(0.0, _safe_num(snap_net, 0.0))
+            charges = o.get("charges") or {}
+            base_amt = _safe_num(charges.get("subtotal") or o.get("amount") or 0.0)
+            # Option A fallback: 75% subtotal - 4.5% (18% GST on 25% commission) - 0.1% TDS
+            return max(0.0, round(base_amt * 0.704, 2))
 
         # Filter by selected period strictly in IST
         period_orders = []
         if period == "today":
             for o in all_orders:
-                p_dt = _extract_ist_date(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt"))
-                if p_dt == today_str:
+                if _order_activity_date(o) == today_str:
                     period_orders.append(o)
         elif period == "yesterday":
             for o in all_orders:
-                p_dt = _extract_ist_date(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt"))
-                if p_dt == yesterday_str:
+                if _order_activity_date(o) == yesterday_str:
                     period_orders.append(o)
         elif period == "7d":
             for o in all_orders:
-                p_dt = _extract_ist_date(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt"))
+                p_dt = _order_activity_date(o)
                 if p_dt and p_dt >= cutoff_7d:
                     period_orders.append(o)
         elif period == "30d":
             for o in all_orders:
-                p_dt = _extract_ist_date(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt"))
+                p_dt = _order_activity_date(o)
                 if p_dt and p_dt >= cutoff_30d:
                     period_orders.append(o)
         elif period == "month":
             for o in all_orders:
-                p_dt = _extract_ist_date(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt"))
+                p_dt = _order_activity_date(o)
                 if p_dt and p_dt >= month_start_str:
                     period_orders.append(o)
         elif period == "custom":
             s_bound = (start_date or "").strip()[:10]
             e_bound = (end_date or "").strip()[:10]
             for o in all_orders:
-                p_dt = _extract_ist_date(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt"))
+                p_dt = _order_activity_date(o)
                 if not p_dt:
                     continue
                 if s_bound and p_dt < s_bound:
@@ -1827,17 +1885,16 @@ class PartnerAnalyticsRepository:
 
         # STRICT RULE: Zero fake fallback. If period has 0 orders, period_orders is empty.
 
-        # STRICT RULE: Only completed/delivered orders count towards revenue, earnings and avg order value
         completed_orders = [
             o for o in period_orders
             if str(o.get("status", "")).lower() in ("delivered", "completed")
-            or str(o.get("canonicalStatus", "")).lower() in ("delivered", "completed")
+            or str(o.get("canonicalStatus", "")).lower() in ("delivered", "completed", "delivery_otp_verified")
         ]
 
         active_orders = [
             o for o in period_orders
             if str(o.get("status", "")).lower() not in ("delivered", "completed", "cancelled")
-            and str(o.get("canonicalStatus", "")).lower() not in ("delivered", "completed", "cancelled")
+            and str(o.get("canonicalStatus", "")).lower() not in ("delivered", "completed", "delivery_otp_verified", "cancelled")
         ]
 
         cancelled_orders = [
@@ -1846,10 +1903,9 @@ class PartnerAnalyticsRepository:
             or str(o.get("canonicalStatus", "")).lower() == "cancelled"
         ]
 
-        # Financial Calculations strictly on completed orders
-        total_revenue = sum(int(o.get("amount") or 0) for o in completed_orders)
-        # Store earnings: net 84% after 15% platform commission + 1% TCS
-        total_earnings = sum(round((o.get("amount") or 0) * 0.84) for o in completed_orders)
+        # Financial Calculations strictly on completed orders (Option A net payout)
+        total_revenue = sum(_safe_int(o.get("amount") or 0) for o in completed_orders)
+        total_earnings = round(sum(_partner_net_payout(o) for o in completed_orders))
         completed_count = len(completed_orders)
         total_orders_count = len(period_orders)
         avg_order_value = round(total_revenue / completed_count) if completed_count > 0 else 0
@@ -1867,7 +1923,8 @@ class PartnerAnalyticsRepository:
         repeat_rate = round((repeat_customers / unique_customers * 100), 1) if unique_customers > 0 else 0.0
 
         # Total garments pieces
-        total_garments = sum(int(o.get("itemCount") or 1) for o in completed_orders)
+        garment_orders = completed_orders if completed_orders else active_orders
+        total_garments = sum(_safe_int(o.get("itemCount") or 1, 1) for o in completed_orders)
 
         # Express vs Standard Breakdown
         express_count = sum(1 for o in completed_orders if o.get("isExpress") or "express" in str(o.get("serviceLabel", "")).lower())
@@ -1881,14 +1938,13 @@ class PartnerAnalyticsRepository:
         # Hourly Booking Slots Distribution in IST
         slot_counts = {"Morning (07-11)": 0, "Afternoon (12-16)": 0, "Evening (17-21)": 0, "Night (21-23)": 0}
         for o in period_orders:
-            dt_raw = str(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt") or "")
+            dt_raw = str(o.get("placedAtRaw") or o.get("placedAt") or o.get("createdAt") or "")
             if dt_raw:
                 try:
                     cleaned = dt_raw.replace("Z", "+00:00")
                     dt = datetime.fromisoformat(cleaned)
                     if dt.tzinfo is None:
                         dt = dt.replace(tzinfo=timezone.utc)
-                    ist_tz = timezone(timedelta(hours=5, minutes=30))
                     hr = dt.astimezone(ist_tz).hour
                     if 7 <= hr < 12:
                         slot_counts["Morning (07-11)"] += 1
@@ -1909,7 +1965,7 @@ class PartnerAnalyticsRepository:
             for k, v in slot_counts.items()
         ]
 
-        # Service Counts & Categories from completed orders
+        # Service Counts & Categories from completed orders (fallback to non-cancelled active demand if no delivered yet)
         service_counts: Dict[str, Dict[str, Any]] = {}
         category_counts: Dict[str, Dict[str, Any]] = {
             "Wash & Fold": {"category": "Wash & Fold", "count": 0, "revenue": 0, "color": "#10b981"},
@@ -1924,16 +1980,17 @@ class PartnerAnalyticsRepository:
         daily_earnings = defaultdict(int)
 
         for o in completed_orders:
-            date_str = _extract_ist_date(o.get("placedAt") or o.get("createdAt")) or today_str
+            date_str = _order_activity_date(o) or today_str
             daily_orders[date_str] += 1
-            amt = int(o.get("amount") or 0)
+            amt = _safe_int(o.get("amount") or 0)
             daily_revenue[date_str] += amt
-            daily_earnings[date_str] += round(amt * 0.84)
+            daily_earnings[date_str] += round(_partner_net_payout(o))
 
+        for o in garment_orders:
             for item in o.get("items") or []:
                 sname = item.get("name") or "Laundry Service"
-                qty = int(item.get("qty") or 1)
-                rev = int(item.get("price") or 0) * qty
+                qty = _safe_int(item.get("qty") or 1, 1)
+                rev = _safe_int(item.get("price") or 0) * qty
                 if sname not in service_counts:
                     service_counts[sname] = {"name": sname, "count": 0, "revenue": 0}
                 service_counts[sname]["count"] += qty
@@ -1957,24 +2014,26 @@ class PartnerAnalyticsRepository:
                     category_counts["Wash & Fold"]["revenue"] += rev
 
         # If items were not listed in orders, attribute order serviceLabel
-        if not service_counts and completed_orders:
-            for o in completed_orders:
+        if not service_counts and garment_orders:
+            for o in garment_orders:
                 lbl = o.get("serviceLabel") or "Wash & Fold"
-                amt = int(o.get("amount") or 0)
+                amt = _safe_int(o.get("amount") or 0)
                 if lbl not in service_counts:
                     service_counts[lbl] = {"name": lbl, "count": 0, "revenue": 0}
-                service_counts[lbl]["count"] += int(o.get("itemCount") or 1)
+                service_counts[lbl]["count"] += _safe_int(o.get("itemCount") or 1, 1)
                 service_counts[lbl]["revenue"] += amt
 
         # Format top services with percentage share
+        svc_total_rev = sum(s["revenue"] for s in service_counts.values())
         top_services = sorted(service_counts.values(), key=lambda s: s["count"], reverse=True)[:5]
         for s in top_services:
-            s["sharePercent"] = round((s["revenue"] / max(total_revenue, 1)) * 100, 1)
+            s["sharePercent"] = round((s["revenue"] / max(total_revenue, svc_total_rev, 1)) * 100, 1)
 
         # Categories list
         categories_list = []
+        cat_total_rev = sum(c["revenue"] for c in category_counts.values())
         for cat_name, cat_data in category_counts.items():
-            pct = round((cat_data["revenue"] / max(total_revenue, 1)) * 100, 1)
+            pct = round((cat_data["revenue"] / max(total_revenue, cat_total_rev, 1)) * 100, 1)
             categories_list.append({
                 "category": cat_name,
                 "count": cat_data["count"],
@@ -1990,19 +2049,18 @@ class PartnerAnalyticsRepository:
             trend_revenue = [0] * len(trend_labels)
             trend_earnings = [0] * len(trend_labels)
             for o in completed_orders:
-                dt_raw = str(o.get("placedAt") or o.get("placedAtRaw") or o.get("createdAt") or "")
+                dt_raw = str(o.get("deliveredAt") or o.get("placedAtRaw") or o.get("placedAt") or o.get("createdAt") or "")
                 if dt_raw:
                     try:
                         cleaned = dt_raw.replace("Z", "+00:00")
                         dt = datetime.fromisoformat(cleaned)
                         if dt.tzinfo is None:
                             dt = dt.replace(tzinfo=timezone.utc)
-                        ist_tz = timezone(timedelta(hours=5, minutes=30))
                         hr = dt.astimezone(ist_tz).hour
                         idx = min(len(trend_labels) - 1, max(0, (hr - 8) // 2))
                         trend_orders[idx] += 1
-                        trend_revenue[idx] += int(o.get("amount") or 0)
-                        trend_earnings[idx] += round(int(o.get("amount") or 0) * 0.84)
+                        trend_revenue[idx] += _safe_int(o.get("amount") or 0)
+                        trend_earnings[idx] += round(_partner_net_payout(o))
                     except Exception:
                         pass
         elif period == "7d":

@@ -32,11 +32,18 @@ export function RiderHistoryScreen() {
   const [selectedTrip, setSelectedTrip] = useState<RiderHistoryEntry | null>(null);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
 
-  const [period, setPeriod] = useState<"day" | "week" | "month">("day");
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
-  });
-  const [statusFilter, setStatusFilter] = useState<"completed" | "processing" | "cancelled" | "missed">("completed");
+  const getLocalDateIso = (input?: string | Date) => {
+    const d = input instanceof Date ? input : input ? new Date(input) : new Date();
+    if (Number.isNaN(d.getTime())) return String(input || "").slice(0, 10);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  const [period, setPeriod] = useState<"day" | "week" | "month" | "all">("week");
+  const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateIso());
+  const [statusFilter, setStatusFilter] = useState<"all" | "completed" | "processing" | "cancelled" | "missed">("all");
 
   const loadHistory = async (isRefresh = false) => {
     try {
@@ -67,7 +74,7 @@ export function RiderHistoryScreen() {
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(today.getDate() - i);
-      const iso = d.toISOString().split("T")[0];
+      const iso = getLocalDateIso(d);
       const dayName = d.toLocaleDateString("en-IN", { weekday: "short" });
       list.push({
         iso,
@@ -79,55 +86,55 @@ export function RiderHistoryScreen() {
     return list;
   }, [t]);
 
-  const filteredOrders = useMemo(() => {
+  const periodOrders = useMemo(() => {
     return orders.filter((o) => {
-      if (statusFilter === "completed" && o.outcome !== "completed") return false;
-      if (statusFilter === "cancelled" && o.outcome !== "cancelled") return false;
-      if (statusFilter === "missed" && o.outcome !== "missed") return false;
-      if (statusFilter === "processing" && o.outcome !== "processing") return false;
-
       if (period === "day") {
         if (!o.date) return true;
-        return o.date.split("T")[0] === selectedDate;
+        return getLocalDateIso(o.date) === selectedDate;
       }
       if (period === "week") {
         if (!o.date) return true;
         const oTime = new Date(o.date).getTime();
+        if (Number.isNaN(oTime)) return true;
         const diffDays = (Date.now() - oTime) / (1000 * 60 * 60 * 24);
         return diffDays <= 7;
       }
       if (period === "month") {
         if (!o.date) return true;
         const oTime = new Date(o.date).getTime();
+        if (Number.isNaN(oTime)) return true;
         const diffDays = (Date.now() - oTime) / (1000 * 60 * 60 * 24);
         return diffDays <= 30;
       }
-
       return true;
     });
-  }, [orders, period, selectedDate, statusFilter]);
+  }, [orders, period, selectedDate]);
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: periodOrders.length, completed: 0, processing: 0, cancelled: 0, missed: 0 };
+    for (const o of periodOrders) {
+      if (o.outcome === "completed") counts.completed += 1;
+      else if (o.outcome === "processing") counts.processing += 1;
+      else if (o.outcome === "cancelled") counts.cancelled += 1;
+      else if (o.outcome === "missed") counts.missed += 1;
+    }
+    return counts;
+  }, [periodOrders]);
+
+  const filteredOrders = useMemo(() => {
+    if (statusFilter === "all") return periodOrders;
+    return periodOrders.filter((o) => o.outcome === statusFilter);
+  }, [periodOrders, statusFilter]);
 
   const completedOrdersCount = useMemo(() => {
-    return orders.filter((o) => {
-      if (o.outcome !== "completed") return false;
-      if (period === "day") {
-        return !o.date || o.date.split("T")[0] === selectedDate;
-      }
-      return true;
-    }).length;
-  }, [orders, period, selectedDate]);
+    return periodOrders.filter((o) => o.outcome === "completed").length;
+  }, [periodOrders]);
 
   const orderEarnings = useMemo(() => {
-    return orders
-      .filter((o) => {
-        if (o.outcome !== "completed") return false;
-        if (period === "day") {
-          return !o.date || o.date.split("T")[0] === selectedDate;
-        }
-        return true;
-      })
+    return periodOrders
+      .filter((o) => o.outcome === "completed")
       .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
-  }, [orders, period, selectedDate]);
+  }, [periodOrders]);
 
   const formatDate = (isoStr?: string) => {
     if (!isoStr) return t("Recent Trip");
@@ -194,27 +201,18 @@ export function RiderHistoryScreen() {
                 setIsHelpOpen(true);
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-bold text-zinc-800 cursor-pointer"
+              aria-label={t("Help")}
             >
               <Headphones className="size-3.5 text-zinc-700" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => loadHistory(true)}
-              disabled={refreshing || loading}
-              className="p-2 text-zinc-800 hover:bg-zinc-100 rounded-xl active:scale-90 transition-all cursor-pointer"
-              title={t("Refresh")}
-            >
-              <RotateCw className={`size-4 ${refreshing || loading ? "animate-spin text-emerald-600" : ""}`} />
             </button>
           </div>
         </div>
 
         {/* Period Pills */}
         <div className="px-4 pb-2.5 flex items-center gap-1.5 text-xs font-bold">
-          {(["day", "week", "month"] as const).map((p) => {
+          {(["day", "week", "month", "all"] as const).map((p) => {
             const active = period === p;
-            const label = p === "day" ? t("Day") : p === "week" ? t("Week") : t("Month");
+            const label = p === "day" ? t("Day") : p === "week" ? t("Week") : p === "month" ? t("Month") : t("All");
             return (
               <button
                 key={p}
@@ -284,10 +282,11 @@ export function RiderHistoryScreen() {
         {/* Status Filter Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {[
-            { id: "completed", label: t("Completed") },
-            { id: "processing", label: t("In Process") },
-            { id: "cancelled", label: t("Cancelled") },
-            { id: "missed", label: t("Missed") },
+            { id: "all", label: `${t("All")} (${statusCounts.all})` },
+            { id: "completed", label: `${t("Completed")} (${statusCounts.completed})` },
+            { id: "processing", label: `${t("In Process")} (${statusCounts.processing})` },
+            { id: "cancelled", label: `${t("Cancelled")} (${statusCounts.cancelled})` },
+            { id: "missed", label: `${t("Missed")} (${statusCounts.missed})` },
           ].map((chip) => {
             const active = statusFilter === chip.id;
             return (
@@ -310,22 +309,29 @@ export function RiderHistoryScreen() {
         </div>
 
         {/* Trip Cards */}
-        {filteredOrders.length === 0 ? (
+        {loading && filteredOrders.length === 0 ? (
+          <div className="p-8 bg-white rounded-2xl border border-zinc-200/80 text-center space-y-2 shadow-2xs my-2">
+            <RotateCw className="size-6 animate-spin text-emerald-600 mx-auto" />
+            <p className="text-xs font-bold text-zinc-600">{t("Loading trip history...")}</p>
+          </div>
+        ) : filteredOrders.length === 0 ? (
           <div className="p-8 bg-white rounded-2xl border border-zinc-200/80 text-center space-y-2.5 shadow-2xs my-2">
             <div className="size-12 rounded-full bg-zinc-100 flex items-center justify-center mx-auto text-zinc-500">
               <Bike className="size-6 text-zinc-700" />
             </div>
             <p className="text-sm font-extrabold text-zinc-900">
-              {t("No {status} orders on this day", {
-                status:
-                  statusFilter === "completed"
-                    ? t("Completed")
-                    : statusFilter === "processing"
-                      ? t("In Process")
-                      : statusFilter === "cancelled"
-                        ? t("Cancelled")
-                        : t("Missed"),
-              })}
+              {statusFilter === "all"
+                ? t("No trips found in this period")
+                : t("No {status} orders in this period", {
+                    status:
+                      statusFilter === "completed"
+                        ? t("Completed")
+                        : statusFilter === "processing"
+                          ? t("In Process")
+                          : statusFilter === "cancelled"
+                            ? t("Cancelled")
+                            : t("Missed"),
+                  })}
             </p>
             <p className="text-xs text-zinc-500 font-medium max-w-xs mx-auto">
               {t("Orders completed in your service zone will appear here with fare receipts.")}

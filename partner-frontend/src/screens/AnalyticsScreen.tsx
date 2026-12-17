@@ -125,7 +125,11 @@ export function AnalyticsScreen() {
     const firstDayOfMonthStr = getLocalDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
 
     const parseOrderDateStr = (order: any): string => {
-      const raw = order?.placedAt || order?.createdAt || order?.placedAtRaw;
+      const st = String(order?.canonicalStatus || order?.stage || order?.status || "").toLowerCase();
+      const raw =
+        st === "delivered" || st === "completed"
+          ? (order?.deliveredAt || order?.completedAt || order?.placedAtRaw || order?.placedAt || order?.createdAt)
+          : (order?.placedAtRaw || order?.placedAt || order?.createdAt);
       if (!raw) return "";
       try {
         const d = new Date(raw);
@@ -134,9 +138,19 @@ export function AnalyticsScreen() {
       return String(raw).slice(0, 10);
     };
 
+    const getOrderNetPayout = (o: any): number => {
+      const snap = o?.financialSnapshot?.partnerNetShare ?? o?.financialSnapshot?.partnerSettlement ?? o?.partnerNetPayout;
+      if (snap !== undefined && snap !== null && !Number.isNaN(Number(snap))) {
+        return Math.round(Number(snap));
+      }
+      const sub = Number(o?.charges?.subtotal ?? o?.amount ?? 0);
+      return Math.round(sub * 0.704);
+    };
+
     const filteredOrders = liveContextOrders.filter((o) => {
       const placed = parseOrderDateStr(o);
-      const orderTime = new Date(o.placedAt || (o as any).createdAt || "").getTime();
+      const rawTimeSrc = (o as any).deliveredAt || (o as any).placedAtRaw || o.placedAt || (o as any).createdAt || "";
+      const orderTime = new Date(rawTimeSrc).getTime();
 
       if (period === "today" && placed !== todayStr) return false;
       if (period === "yesterday" && placed !== yesterdayStr) return false;
@@ -188,7 +202,7 @@ export function AnalyticsScreen() {
         : filteredOrders.filter((o) => o.stage !== "cancelled");
 
     const totalRevenue = relevantOrders.reduce((sum, o) => sum + (o.amount || 0), 0);
-    const totalEarnings = Math.round(totalRevenue * 0.84);
+    const totalEarnings = relevantOrders.reduce((sum, o) => sum + getOrderNetPayout(o), 0);
     const completedCount = completedOrders.length;
     const avgOrderValue =
       completedCount > 0
@@ -281,7 +295,7 @@ export function AnalyticsScreen() {
         fullDate: fullDateLabel,
         ordersCount: dayList.length,
         grossRevenue: dayRev,
-        netPayout: Math.round(dayRev * 0.84),
+        netPayout: dayList.reduce((sum, o) => sum + getOrderNetPayout(o), 0),
         expressOrders: dayExpress,
         status: i === 0 ? "Accruing" : "Reconciled",
       });
@@ -329,7 +343,10 @@ export function AnalyticsScreen() {
     statusFilter,
   ]);
 
-  const useBackendAuth = Boolean(backendData) && clientSubFilterCount === 0;
+  const useBackendAuth =
+    Boolean(backendData) &&
+    clientSubFilterCount === 0 &&
+    period !== "custom";
 
   const totalRevenue = useBackendAuth ? backendData!.totalRevenue : clientAggregated.totalRevenue;
   const completedOrders = useBackendAuth ? backendData!.completedOrders : clientAggregated.completedOrders;
@@ -514,7 +531,7 @@ export function AnalyticsScreen() {
       count: b.count,
       percentage: sum > 0 ? Math.round((b.count / sum) * 100) : 0,
     }));
-  }, [backendData?.hourlySlots, activeFilterCount, clientAggregated.relevantOrders]);
+  }, [useBackendAuth, backendData?.hourlySlots, activeFilterCount, clientAggregated.relevantOrders]);
 
   const handleShareReport = () => {
     const periodLabel = PERIOD_OPTIONS.find((p) => p.id === period)?.label || period;
@@ -525,11 +542,15 @@ export function AnalyticsScreen() {
   };
 
   const handleExportCsv = () => {
-    const header = "Date,Orders,Express Orders,Gross Revenue (INR),Net Payout (INR),Status";
-    const rows = clientAggregated.dateWiseRecords.map(
-      (r) =>
-        `"${r.fullDate}",${r.ordersCount},${r.expressOrders},${r.grossRevenue},${r.netPayout},"${r.status}"`
-    );
+    const header = "Date,Orders,Revenue (INR),Net Payout (INR),Status";
+    const rows = useBackendAuth && backendData?.trendLabels?.length
+      ? backendData.trendLabels.map((lbl, i) =>
+          `"${lbl}",${backendData.ordersTrend?.[i] ?? 0},${backendData.revenueTrend?.[i] ?? 0},${backendData.earningsTrend?.[i] ?? 0},"Settled"`
+        )
+      : clientAggregated.dateWiseRecords.map(
+          (r) =>
+            `"${r.fullDate}",${r.ordersCount},${r.grossRevenue},${r.netPayout},"${r.status}"`
+        );
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);

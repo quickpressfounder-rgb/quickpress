@@ -7,7 +7,6 @@ import {
   IndianRupee,
   MessageSquare,
   Package,
-  RefreshCw,
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -447,20 +446,6 @@ export const RiderNotificationsScreen: React.FC = () => {
                 {t("Mark read")}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(15);
-                void loadNotifications(true);
-              }}
-              disabled={refreshing}
-              className="size-8 rounded-full bg-slate-100 hover:bg-slate-200/70 text-slate-700 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-              title={t("Refresh Notifications")}
-              aria-label={t("Refresh Notifications")}
-            >
-              <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin text-emerald-700" : ""}`} />
-            </button>
           </div>
         </div>
 

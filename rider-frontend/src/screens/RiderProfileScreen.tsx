@@ -532,20 +532,6 @@ export function RiderProfileScreen() {
           <button
             type="button"
             onClick={() => {
-              triggerHaptic(15);
-              void loadProfileData();
-            }}
-            disabled={loading}
-            className="size-9 rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-            title={t("Refresh Profile")}
-            aria-label={t("Refresh Profile")}
-          >
-            <RefreshCw className={`size-4 ${loading ? "animate-spin text-zinc-950" : ""}`} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
               triggerHaptic(20);
               setShowIdCardModal(true);
             }}
