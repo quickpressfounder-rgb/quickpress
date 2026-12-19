@@ -522,7 +522,10 @@ export function PromotionsPage() {
   };
 
   return (
-    <AdminShell>
+    <AdminShell
+      title="Promotions, Stories & Banners Hub"
+      subtitle="Live in-app story reels, thumbnails, Google Forms & drawer mystery banners for Rider and Customer apps."
+    >
       <div className="space-y-6 max-w-7xl mx-auto pb-12">
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-5">

@@ -450,12 +450,14 @@ class CartRepository:
 
     # -------------------------------------------------------------- projections
 
-    async def cart(self, user_id: str, coupon_discount: int = 0) -> CartResponse:
+    async def cart(self, user_id: str, coupon_discount: int = 0, *, payment_mode: str = "upi") -> CartResponse:
         """GET /api/cart — items + live totals."""
         items = await self.lines(user_id)
         items_sub = sum(item.price * item.qty for item in items)
         pid = next((item.partnerId for item in items if item.partnerId), None)
-        charges = await self.charges(user_id, items_subtotal=items_sub, partner_id=pid)
+        charges = await self.charges(
+            user_id, items_subtotal=items_sub, partner_id=pid, payment_mode=payment_mode
+        )
         return CartResponse(
             items=items,
             store=await self._store(items),
@@ -463,12 +465,14 @@ class CartRepository:
             totals=compute_totals(items, charges, coupon_discount),
         )
 
-    async def summary(self, user_id: str, coupon_discount: int = 0) -> CartSummaryResponse:
+    async def summary(self, user_id: str, coupon_discount: int = 0, *, payment_mode: str = "upi") -> CartSummaryResponse:
         """GET /api/cart/summary — store, items, coupons, charges and totals."""
         items = await self.lines(user_id)
         items_sub = sum(item.price * item.qty for item in items)
         pid = next((item.partnerId for item in items if item.partnerId), None)
-        charges = await self.charges(user_id, items_subtotal=items_sub, partner_id=pid)
+        charges = await self.charges(
+            user_id, items_subtotal=items_sub, partner_id=pid, payment_mode=payment_mode
+        )
         store = await self._store(items)
         return CartSummaryResponse(
             store=store or _fallback_store(),

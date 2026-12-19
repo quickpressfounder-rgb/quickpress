@@ -21,6 +21,8 @@ function getStoredOrBridgeFcmToken(): string {
   }
 }
 
+let retryScheduled = false;
+
 export async function syncPartnerFcmTokenWithIdentity(sessionLike?: any): Promise<void> {
   if (typeof window === "undefined") return;
   const storedSession = sessionLike || readSession("partner");
@@ -35,7 +37,16 @@ export async function syncPartnerFcmTokenWithIdentity(sessionLike?: any): Promis
     (window as any).QuickPressNativeBridge?.setPartnerIdentity?.(partnerId, userId, phone);
   } catch {}
   const token = getStoredOrBridgeFcmToken();
-  if (!token) return;
+  if (!token) {
+    if (!retryScheduled) {
+      retryScheduled = true;
+      setTimeout(() => {
+        retryScheduled = false;
+        void syncPartnerFcmTokenWithIdentity(storedSession);
+      }, 2000);
+    }
+    return;
+  }
 
   try {
     const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform() : "android";

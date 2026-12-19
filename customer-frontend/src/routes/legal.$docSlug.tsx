@@ -204,7 +204,7 @@ function LegalDocScreen() {
               key={item.slug}
               to="/legal/$docSlug"
               params={{ docSlug: item.slug }}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition border ${
+              className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition border ${
                 docSlug === item.slug
                   ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
                   : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"

@@ -172,6 +172,7 @@ export interface BlinkitPaymentDrawerProps {
   onRememberOnlineMethod?: (preference: RememberedPaymentPreference) => void;
   onPaymentSuccess: (method: string, paymentId: string) => Promise<void>;
   onSelectCod: () => Promise<void>;
+  onPaymentModeChange?: (mode: "upi" | "cod" | "wallet") => void;
 }
 
 export function BlinkitPaymentDrawer({
@@ -185,6 +186,7 @@ export function BlinkitPaymentDrawer({
   onRememberOnlineMethod,
   onPaymentSuccess,
   onSelectCod,
+  onPaymentModeChange,
 }: BlinkitPaymentDrawerProps) {
   const [currentView, setCurrentView] = useState<PaymentView>("main");
   const [busyMethod, setBusyMethod] = useState<string | null>(null);
@@ -253,8 +255,17 @@ export function BlinkitPaymentDrawer({
     }
   };
 
+  const wasOpenRef = useRef<boolean>(false);
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
+    if (!justOpened) return;
+
     setCurrentView("main");
     setShowAllUpiApps(false);
     setPaymentFailure(null);
@@ -302,6 +313,21 @@ export function BlinkitPaymentDrawer({
     const timer = setTimeout(syncInstalledApps, 350);
     return () => clearTimeout(timer);
   }, [isOpen, customerName, initialPreference, walletBalance, grandTotal]);
+
+  useEffect(() => {
+    if (!onPaymentModeChange) return;
+    if (!isOpen) {
+      onPaymentModeChange("upi");
+      return;
+    }
+    const mode: "upi" | "cod" | "wallet" =
+      selected.type === "cod"
+        ? "cod"
+        : useWallet && walletBalance >= grandTotal
+          ? "wallet"
+          : "upi";
+    onPaymentModeChange(mode);
+  }, [isOpen, selected.type, useWallet, walletBalance, grandTotal, onPaymentModeChange]);
 
   const rawDigits = (customerPhone || "").replace(/\D/g, "");
   const cleanPhone =

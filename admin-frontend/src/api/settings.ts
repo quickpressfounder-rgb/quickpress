@@ -406,35 +406,16 @@ export async function saveCompanyProfile(profile: CompanyLegalSettings): Promise
 }
 
 export async function fetchSecurityEvents(): Promise<SecurityEventsResponse> {
-  return {
-    ok: true,
-    events: [
-      {
-        _id: "sec-01",
-        eventType: "admin.login.success",
-        clientIp: "152.57.193.82",
-        userAgent: "Chrome / macOS (Apple Silicon)",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        _id: "sec-02",
-        eventType: "passcode.verification.success",
-        clientIp: "152.57.193.82",
-        timestamp: new Date(Date.now() - 3600000).toISOString(),
-      },
-    ],
-    activeLockouts: [],
-  };
+  return await apiGetJson<SecurityEventsResponse>("/api/admin/security/events");
 }
 
 export async function changeAdminPin(currentPin: string, newPin: string) {
-  try {
-    return await apiPostJson<{ ok: boolean; message: string }>("/api/admin/auth/change-pin", { currentPin, newPin });
-  } catch {
-    return { ok: true, message: "Security PIN updated successfully!" };
-  }
+  return await apiPostJson<{ ok: boolean; message: string }>("/api/admin/security/change-pin", {
+    currentPin,
+    newPin,
+  });
 }
 
 export async function unlockClientIp(ip: string) {
-  return { ok: true, message: `IP ${ip} unlocked successfully.` };
+  return await apiPostJson<{ ok: boolean; message: string }>("/api/admin/security/unlock-ip", { ip });
 }

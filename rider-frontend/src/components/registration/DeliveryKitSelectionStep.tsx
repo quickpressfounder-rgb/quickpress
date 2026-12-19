@@ -198,8 +198,8 @@ export function DeliveryKitSelectionStep({
       cleanRiderPhone.length === 10
         ? cleanRiderPhone
         : cleanReceiverPhone.length === 10
-        ? cleanReceiverPhone
-        : "9876543210";
+          ? cleanReceiverPhone
+          : "9876543210";
 
     if (!receiverName.trim()) {
       toast.error(t("Please enter recipient person's name."));
@@ -341,12 +341,12 @@ export function DeliveryKitSelectionStep({
                 <p className="text-[11px] text-emerald-700">
                   {verifiedKitOrder?.pricing?.paymentType === "PART_PAYMENT"
                     ? t("Part Payment: ₹{paid} Paid (Balance: ₹{balance})", {
-                        paid: verifiedKitOrder?.pricing?.amountPaid || emiCalc.upfront,
-                        balance: verifiedKitOrder?.pricing?.remainingBalance || emiCalc.balance,
-                      })
+                      paid: verifiedKitOrder?.pricing?.amountPaid || emiCalc.upfront,
+                      balance: verifiedKitOrder?.pricing?.remainingBalance || emiCalc.balance,
+                    })
                     : t("Full Payment Completed: ₹{paid}", {
-                        paid: verifiedKitOrder?.pricing?.amountPaid || standardKit.totalPrice,
-                      })}
+                      paid: verifiedKitOrder?.pricing?.amountPaid || standardKit.totalPrice,
+                    })}
                 </p>
               </div>
             </div>
@@ -437,11 +437,10 @@ export function DeliveryKitSelectionStep({
                     triggerHaptic();
                     setSelectedSize(s);
                   }}
-                  className={`py-2 text-xs font-extrabold rounded-xl border transition-all text-center cursor-pointer ${
-                    isSelected
+                  className={`py-2 text-xs font-extrabold rounded-xl border transition-all text-center cursor-pointer ${isSelected
                       ? "bg-zinc-950 text-white border-zinc-950 shadow-xs"
                       : "bg-[#F8F9FA] text-neutral-700 border-neutral-200 hover:border-neutral-400"
-                  }`}
+                    }`}
                 >
                   {s}
                 </button>
@@ -585,19 +584,17 @@ export function DeliveryKitSelectionStep({
               triggerHaptic();
               setSelectedPlan("PART_PAYMENT");
             }}
-            className={`p-4 rounded-2xl border cursor-pointer transition-all ${
-              selectedPlan === "PART_PAYMENT"
+            className={`p-4 rounded-2xl border cursor-pointer transition-all ${selectedPlan === "PART_PAYMENT"
                 ? "bg-white border-[#00C853] shadow-xs ring-1 ring-emerald-300"
                 : "bg-white border-neutral-200 hover:border-neutral-300"
-            }`}
+              }`}
           >
             <div className="flex items-start gap-3">
               <div
-                className={`w-4 h-4 rounded-full border mt-0.5 flex items-center justify-center shrink-0 ${
-                  selectedPlan === "PART_PAYMENT"
+                className={`w-4 h-4 rounded-full border mt-0.5 flex items-center justify-center shrink-0 ${selectedPlan === "PART_PAYMENT"
                     ? "border-[#00C853] bg-[#00C853]"
                     : "border-neutral-300 bg-white"
-                }`}
+                  }`}
               >
                 {selectedPlan === "PART_PAYMENT" && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
               </div>
@@ -642,11 +639,10 @@ export function DeliveryKitSelectionStep({
                             triggerHaptic();
                             setEmiWeeks(p.weeks);
                           }}
-                          className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
-                            emiWeeks === p.weeks
+                          className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${emiWeeks === p.weeks
                               ? "bg-neutral-900 text-white border-neutral-900"
                               : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-300"
-                          }`}
+                            }`}
                         >
                           {p.label}
                         </button>
@@ -664,19 +660,17 @@ export function DeliveryKitSelectionStep({
               triggerHaptic();
               setSelectedPlan("FULL_PAYMENT");
             }}
-            className={`p-4 rounded-2xl border cursor-pointer transition-all ${
-              selectedPlan === "FULL_PAYMENT"
+            className={`p-4 rounded-2xl border cursor-pointer transition-all ${selectedPlan === "FULL_PAYMENT"
                 ? "bg-white border-[#00C853] shadow-xs ring-1 ring-emerald-300"
                 : "bg-white border-neutral-200 hover:border-neutral-300"
-            }`}
+              }`}
           >
             <div className="flex items-start gap-3">
               <div
-                className={`w-4 h-4 rounded-full border mt-0.5 flex items-center justify-center shrink-0 ${
-                  selectedPlan === "FULL_PAYMENT"
+                className={`w-4 h-4 rounded-full border mt-0.5 flex items-center justify-center shrink-0 ${selectedPlan === "FULL_PAYMENT"
                     ? "border-[#00C853] bg-[#00C853]"
                     : "border-neutral-300 bg-white"
-                }`}
+                  }`}
               >
                 {selectedPlan === "FULL_PAYMENT" && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
               </div>

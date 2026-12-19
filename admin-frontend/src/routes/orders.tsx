@@ -351,9 +351,65 @@ export function OrdersPage() {
     },
   });
 
+const CANONICAL_ORDER_STATUS_MAP: Record<string, string> = {
+  pending_partner_acceptance: "pending_partner_acceptance",
+  placed: "pending_partner_acceptance",
+  pending: "pending_partner_acceptance",
+  new: "pending_partner_acceptance",
+  order_created: "pending_partner_acceptance",
+  "order placed": "pending_partner_acceptance",
+  partner_accepted: "partner_accepted",
+  accepted: "partner_accepted",
+  store_accepted: "partner_accepted",
+  "partner accepted": "partner_accepted",
+  rider_searching: "partner_accepted",
+  pickup_rider_assigned: "pickup_rider_assigned",
+  "pickup assigned": "pickup_rider_assigned",
+  "pickup rider assigned": "pickup_rider_assigned",
+  rider_assigned: "pickup_rider_assigned",
+  pickup_rider_accepted: "pickup_rider_assigned",
+  rider_accepted: "pickup_rider_assigned",
+  pickup_otp_pending: "pickup_rider_assigned",
+  picked_up: "picked_up",
+  "picked up": "picked_up",
+  dropped_at_partner: "picked_up",
+  at_partner: "at_partner",
+  at_store: "at_partner",
+  "reached store": "at_partner",
+  store_drop_confirmed: "store_drop_confirmed",
+  "store handover confirmed": "store_drop_confirmed",
+  processing: "processing",
+  in_wash: "processing",
+  washing: "processing",
+  dry_cleaning: "processing",
+  ironing: "processing",
+  "in processing": "processing",
+  "in cleaning": "processing",
+  ready_for_delivery: "ready_for_delivery",
+  ready: "ready_for_delivery",
+  completed: "ready_for_delivery",
+  "ready for delivery": "ready_for_delivery",
+  out_for_delivery: "out_for_delivery",
+  "out for delivery": "out_for_delivery",
+  "delivery assigned": "out_for_delivery",
+  delivery_rider_assigned: "out_for_delivery",
+  delivery_rider_accepted: "out_for_delivery",
+  dispatch_otp_pending: "out_for_delivery",
+  delivery_otp_pending: "delivery_otp_pending",
+  "delivery otp pending": "delivery_otp_pending",
+  delivered: "delivered",
+  cancelled: "cancelled",
+  refunded: "cancelled",
+};
+
+function toCanonicalOrderStatus(status?: string): string {
+  const key = String(status || "").toLowerCase().trim();
+  return CANONICAL_ORDER_STATUS_MAP[key] ?? "out_for_delivery";
+}
+
   const openQuickStatusModal = (ord: AdminOrder) => {
     setQuickStatusOrder(ord);
-    setQuickTargetStatus(String((ord as any).status || "out_for_delivery"));
+    setQuickTargetStatus(toCanonicalOrderStatus(ord.rawStatus || ord.status));
     setQuickStatusReason("");
   };
 
@@ -2474,7 +2530,7 @@ function Order360FullPage({
             variant="outline"
             size="sm"
             onClick={() => {
-              setTargetStatus(String(currentStatus || "out_for_delivery"));
+              setTargetStatus(toCanonicalOrderStatus(data?.rawStatus || order.rawStatus || currentStatus));
               setStatusReason("");
               setStatusModalOpen(true);
             }}

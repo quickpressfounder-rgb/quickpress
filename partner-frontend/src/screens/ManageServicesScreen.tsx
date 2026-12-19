@@ -29,7 +29,6 @@ import { partnerRoutes } from "../navigation/partner-routes";
 export function ManageServicesScreen() {
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const [mounted, setMounted] = useState(false);
   const { data: profile } = usePartnerResource(fetchPartnerProfile);
   const {
     services,
@@ -42,7 +41,6 @@ export function ManageServicesScreen() {
     addOffer,
     removeOffer,
   } = usePartnerServices();
-
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [detailsId, setDetailsId] = useState<string | null>(null);
@@ -50,10 +48,6 @@ export function ManageServicesScreen() {
   const [offerPresetId, setOfferPresetId] = useState<string | undefined>(undefined);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const pendingCount = useMemo(
     () => services.filter((s) => s.pendingApproval || s.approvalStatus === "pending").length,
@@ -157,8 +151,10 @@ export function ManageServicesScreen() {
                   {t("Services & Rate Card", "Services & Rate Card")}
                 </h1>
                 <p className="text-[11px] font-semibold text-zinc-500 tabular-nums truncate">
-                  {mounted ? `${trueLiveCount} of ${services.length} live` : t("Loading...", "Loading...")}
-                  {mounted && profile?.city ? ` · ${profile.city}` : ""}
+                  {isLoading && services.length === 0
+                    ? t("Loading...", "Loading...")
+                    : `${trueLiveCount} of ${services.length} live`}
+                  {profile?.city ? ` · ${profile.city}` : ""}
                 </p>
               </div>
 
@@ -234,7 +230,7 @@ export function ManageServicesScreen() {
         {/* Unified Responsive Grid */}
         <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
           <PullToRefresh onRefresh={refresh}>
-            {!mounted || isLoading ? (
+            {isLoading && services.length === 0 ? (
               <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {[1, 2, 3, 4, 5, 6].map((i) => (
                   <div

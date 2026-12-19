@@ -1505,17 +1505,23 @@ def to_partner_order(order: Dict[str, Any]) -> Dict[str, Any]:
 
 
 
+def _safe_dict(val: Any) -> Dict[str, Any]:
+    return val if isinstance(val, dict) else {}
+
+
 def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
     """Canonical order -> the rider app's task shape (same orderId)."""
-    customer = order.get("customer") or {}
-    partner = order.get("partner") or {}
-    totals = order.get("totals") or {}
-    payment = order.get("payment") or {}
-    items = order.get("items") or []
+    customer = _safe_dict(order.get("customer"))
+    partner = _safe_dict(order.get("partner"))
+    totals = _safe_dict(order.get("totals"))
+    payment = _safe_dict(order.get("payment"))
+    raw_items = order.get("items")
+    items = raw_items if isinstance(raw_items, list) else []
     status = order_status(order)
-    address = _address_line(order.get("address") or {})
+    raw_address = order.get("address")
+    address = _address_line(raw_address) if isinstance(raw_address, dict) else str(raw_address or "")
 
-    otp_obj = order.get("otp") or {}
+    otp_obj = _safe_dict(order.get("otp"))
     pickup_otp = otp_obj.get("pickup") or {}
     dispatch_otp = otp_obj.get("dispatch") or {}
     delivery_otp = otp_obj.get("delivery") or {}
@@ -1524,20 +1530,22 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
     dispatch_verified = dispatch_otp.get("verified", False) if isinstance(dispatch_otp, dict) else False
     delivery_verified = delivery_otp.get("verified", False) if isinstance(delivery_otp, dict) else False
 
+    delivery_obj = _safe_dict(order.get("delivery"))
+    addr_obj = _safe_dict(raw_address)
     dist_km = float(
         order.get("distanceKm")
-        or (order.get("delivery") or {}).get("distanceKm")
-        or (order.get("address") or {}).get("distanceKm")
+        or delivery_obj.get("distanceKm")
+        or addr_obj.get("distanceKm")
         or 2.8
     )
     eta_mins = int(
         order.get("etaMinutes")
-        or (order.get("delivery") or {}).get("etaMinutes")
+        or delivery_obj.get("etaMinutes")
         or max(8, round(dist_km * 4.5))
     )
 
     partner_addr = (
-        (order.get("partner") or {}).get("address")
+        partner.get("address")
         or order.get("partnerAddress")
         or order.get("storeAddress")
         or "QuickPress Partner Store Hub"
@@ -1556,10 +1564,10 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
                 return fla, flo
         return 0.0, 0.0
 
-    p_obj = order.get("partner") or {}
-    p_loc = p_obj.get("location") if isinstance(p_obj.get("location"), dict) else {}
-    pl_obj = order.get("partnerLocation") or order.get("storeLocation") or {}
-    p_coords_obj = order.get("partnerCoords") or {}
+    p_obj = partner
+    p_loc = _safe_dict(p_obj.get("location"))
+    pl_obj = _safe_dict(order.get("partnerLocation") or order.get("storeLocation"))
+    p_coords_obj = _safe_dict(order.get("partnerCoords"))
     p_lat, p_lng = _valid_pair(
         (p_obj.get("latitude"), p_obj.get("longitude")),
         (p_obj.get("lat"), p_obj.get("lng")),
@@ -1570,10 +1578,9 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         (p_coords_obj.get("lat"), p_coords_obj.get("lng")),
     )
 
-    addr_obj = order.get("address") or {}
-    daddr_obj = order.get("deliveryAddress") if isinstance(order.get("deliveryAddress"), dict) else {}
-    cloc_obj = order.get("pickupLocation") or order.get("customerLocation") or order.get("deliveryLocation") or {}
-    c_coords_obj = order.get("customerCoords") or {}
+    daddr_obj = _safe_dict(order.get("deliveryAddress"))
+    cloc_obj = _safe_dict(order.get("pickupLocation") or order.get("customerLocation") or order.get("deliveryLocation"))
+    c_coords_obj = _safe_dict(order.get("customerCoords"))
     c_lat, c_lng = _valid_pair(
         (addr_obj.get("latitude"), addr_obj.get("longitude")),
         (addr_obj.get("lat"), addr_obj.get("lng")),
@@ -1584,15 +1591,20 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         (c_coords_obj.get("lat"), c_coords_obj.get("lng")),
     )
 
+    pricing_obj = _safe_dict(order.get("pricing"))
+    reassignment_obj = _safe_dict(order.get("reassignment"))
+    rider_obj = _safe_dict(order.get("rider"))
+    pickup_obj = _safe_dict(order.get("pickup"))
+
     order_amount = int(
         totals.get("grandTotal")
-        or (order.get("pricing") or {}).get("finalTotal")
+        or pricing_obj.get("finalTotal")
         or order.get("total_amount")
         or order.get("amount")
         or 0
     )
     delivery_earning = int(
-        (order.get("pricing") or {}).get("deliveryFee")
+        pricing_obj.get("deliveryFee")
         or max(35, round(order_amount * 0.12) if order_amount > 0 else 45)
     )
     placed_at = (
@@ -1614,8 +1626,8 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         (dispatch_otp.get("code") if isinstance(dispatch_otp, dict) else str(dispatch_otp or ""))
         or str(
             order.get("dispatchOtp")
-            or (order.get("reassignment") or {}).get("dispatchOtp")
-            or (order.get("reassignment") or {}).get("handoverOtp")
+            or reassignment_obj.get("dispatchOtp")
+            or reassignment_obj.get("handoverOtp")
             or ""
         )
     )
@@ -1623,7 +1635,7 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "id": order_id_of(order),
         "orderId": order_id_of(order),
-        "riderId": (order.get("rider") or {}).get("id", "") or str(order.get("assignedRiderId") or order.get("riderId") or ""),
+        "riderId": rider_obj.get("id", "") or str(order.get("assignedRiderId") or order.get("riderId") or ""),
         "code": order.get("code", "") or order.get("orderCode", ""),
         "taskType": "delivery" if status in (READY_FOR_DELIVERY, READY, OUT_FOR_DELIVERY, DELIVERY_OTP_PENDING, DELIVERED) else "pickup",
         "status": RIDER_STATUS.get(status, "assigned"),
@@ -1653,9 +1665,9 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         "distanceKm": round(dist_km, 1),
         "etaMinutes": eta_mins,
         "estimatedEarning": delivery_earning,
-        "itemCount": sum(int(item.get("qty", 0)) for item in items) or len(items) or 1,
+        "itemCount": sum(int(item.get("qty", 0)) for item in items if isinstance(item, dict)) or len(items) or 1,
         "items": items,
-        "slot": (order.get("pickup") or {}).get("slot", "") or "Standard Slot",
+        "slot": pickup_obj.get("slot", "") or "Standard Slot",
         "placedAt": placed_at,
         "paymentMode": order.get("paymentMode") or payment.get("mode", "cod"),
         "paymentStatus": order.get("paymentStatus") or ("paid" if payment.get("paid") else "pending"),

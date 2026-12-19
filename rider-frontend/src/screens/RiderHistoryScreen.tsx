@@ -178,7 +178,13 @@ export function RiderHistoryScreen() {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => navigate({ to: "/wallet" })}
+              onClick={() => {
+                if (typeof window !== "undefined" && window.history.length > 1) {
+                  window.history.back();
+                } else {
+                  navigate({ to: "/wallet" });
+                }
+              }}
               className="w-8 h-8 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-xl flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               aria-label={t("Back")}
             >

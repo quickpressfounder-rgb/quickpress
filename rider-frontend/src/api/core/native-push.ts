@@ -26,6 +26,8 @@ function getStoredOrBridgeFcmToken(): string {
   }
 }
 
+let retryScheduled = false;
+
 export async function syncRiderFcmTokenWithIdentity(sessionLike?: any): Promise<void> {
   if (typeof window === "undefined") return;
   const storedSession = sessionLike || readSession("rider") || readSession();
@@ -42,7 +44,16 @@ export async function syncRiderFcmTokenWithIdentity(sessionLike?: any): Promise<
   } catch {}
 
   const token = getStoredOrBridgeFcmToken();
-  if (!token) return;
+  if (!token) {
+    if (!retryScheduled) {
+      retryScheduled = true;
+      setTimeout(() => {
+        retryScheduled = false;
+        void syncRiderFcmTokenWithIdentity(storedSession);
+      }, 2000);
+    }
+    return;
+  }
 
   try {
     const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform() : "android";

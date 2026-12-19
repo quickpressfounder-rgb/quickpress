@@ -138,6 +138,7 @@ function PaymentMethodsScreen() {
   const [bankModalOpen, setBankModalOpen] = useState(false);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [walletModalTitle, setWalletModalTitle] = useState("");
+  const [walletPhone, setWalletPhone] = useState("");
 
   // Card Form Fields
   const [cardNumber, setCardNumber] = useState("");
@@ -295,6 +296,31 @@ function PaymentMethodsScreen() {
       void loadData();
     } catch (err: any) {
       toast.error(err?.message || "Failed to link bank");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLinkWallet = async () => {
+    const digits = walletPhone.replace(/\D/g, "").slice(-10);
+    if (digits.length < 10) {
+      toast.error("Enter a valid 10-digit mobile number linked to your wallet");
+      return;
+    }
+    setSaving(true);
+    try {
+      await addPaymentMethod({
+        kind: "wallet",
+        name: walletModalTitle || "Wallet",
+        masked: `+91 ••••••${digits.slice(-4)}`,
+        isDefault: methods?.length === 0,
+      });
+      toast.success(`${walletModalTitle} linked cleanly!`);
+      setWalletModalOpen(false);
+      setWalletPhone("");
+      void loadData();
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to link ${walletModalTitle}`);
     } finally {
       setSaving(false);
     }
@@ -954,19 +980,28 @@ function PaymentMethodsScreen() {
               </button>
             </div>
 
-            <p className="text-xs text-muted-foreground mb-4">
-              Authenticate your {walletModalTitle} account using your registered mobile number.
+            <p className="text-xs text-muted-foreground mb-3">
+              Enter your 10-digit mobile number to link {walletModalTitle}.
             </p>
+
+            <input
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              value={walletPhone}
+              onChange={(e) => setWalletPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              placeholder="10-digit mobile number"
+              className="mb-4 h-11 w-full rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 px-3.5 text-sm font-semibold text-foreground outline-none focus:border-emerald-500"
+            />
 
             <button
               type="button"
-              onClick={() => {
-                toast.success(`${walletModalTitle} authentication OTP sent!`);
-                setWalletModalOpen(false);
-              }}
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-emerald-600 font-bold text-sm text-white shadow-md hover:bg-emerald-700 transition-all cursor-pointer"
+              disabled={saving}
+              onClick={() => void handleLinkWallet()}
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-emerald-600 font-bold text-sm text-white shadow-md hover:bg-emerald-700 disabled:opacity-60 transition-all cursor-pointer"
             >
-              Send OTP &amp; Link
+              {saving ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
+              Link {walletModalTitle}
             </button>
           </div>
         </div>

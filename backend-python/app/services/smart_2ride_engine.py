@@ -1079,6 +1079,7 @@ class Smart2RideEngine:
         city: str,
         excluded_rider_ids: List[str],
         preferred_rider_id: Optional[str] = None,
+        enforce_cod_limit: bool = False,
     ) -> List[Tuple[Dict[str, Any], float]]:
         """Find ONLINE, AVAILABLE riders within radius, ranked by distance to target."""
         target_city_norm = normalize_city_name(city)
@@ -1279,7 +1280,7 @@ class Smart2RideEngine:
                 # Floating COD Cash Limit Check (Only applicable for Cash-on-Delivery Delivery Rides, NOT Pickup Rides)
                 floating_cash = float(rider.get("floatingCash") or rider.get("cashInHand") or 0.0)
                 max_cod_limit = float(rider.get("maxCodLimit") or 50000.0)
-                if floating_cash >= max_cod_limit:
+                if enforce_cod_limit and floating_cash >= max_cod_limit:
                     logger.info(
                         "Captain %s floating COD cash (₹%.2f) reached limit (₹%.2f). Skipping new dispatch.",
                         r_id,
@@ -1362,6 +1363,11 @@ class Smart2RideEngine:
         from app.services.zomato_dispatch_engine import zomato_dispatch_engine
         wave_max_km = max(8.0, float(zomato_dispatch_engine.wave_3_radius_km or 8.0))
 
+        is_cod_delivery = (
+            str(ride_type or "").lower() == "delivery"
+            and str(ride.get("paymentMode") or "cod").lower() in ("cod", "cash")
+        )
+
         ranked_riders = await self.find_ranked_eligible_riders(
             target_lat=t_lat,
             target_lng=t_lng,
@@ -1369,6 +1375,7 @@ class Smart2RideEngine:
             city=clean_target_city,
             excluded_rider_ids=attempted,
             preferred_rider_id=ride.get("preferredRiderId"),
+            enforce_cod_limit=is_cod_delivery,
         )
 
         # If none found within Wave 3 radius, check same-city online riders without GPS or within extended 15 km
@@ -1380,6 +1387,7 @@ class Smart2RideEngine:
                 city=clean_target_city,
                 excluded_rider_ids=attempted,
                 preferred_rider_id=ride.get("preferredRiderId"),
+                enforce_cod_limit=is_cod_delivery,
             )
 
         # Same-city online fallback when target or rider lacks GPS (never leak across unrelated cities)
@@ -1405,6 +1413,11 @@ class Smart2RideEngine:
                     r_city_norm = normalize_city_name(r_city)
                     if clean_target_city:
                         if not r_city_norm or not is_city_match(r_city_norm, clean_target_city):
+                            continue
+                    if is_cod_delivery:
+                        f_cash = float(rider.get("floatingCash") or rider.get("cashInHand") or 0.0)
+                        m_cod = float(rider.get("maxCodLimit") or 50000.0)
+                        if f_cash >= m_cod:
                             continue
                     ranked_riders.append((rider, 6.5))
 

@@ -307,7 +307,7 @@ export function WalletPage() {
       if (w.role === "partner") partnerBalance += w.balance || 0;
       if (w.role === "rider") {
         riderBalance += w.balance || 0;
-        if (w.codBalance) codFloat += w.codBalance;
+        if (w.codCashInHand) codFloat += w.codCashInHand;
       }
       if (w.status === "Blocked" || (w as any).isBlocked) {
         blockedCount += 1;
@@ -370,7 +370,7 @@ export function WalletPage() {
       w.balance.toFixed(2),
       w.totalEarned.toFixed(2),
       (w.totalSpent ?? 0).toFixed(2),
-      (w.codBalance ?? 0).toFixed(2),
+      (w.codCashInHand ?? 0).toFixed(2),
       w.status,
       w.updatedAt || w.createdAt || "N/A",
     ]);
@@ -568,7 +568,7 @@ export function WalletPage() {
           <SectionCard
             title="Auto Settlement & Profit Margin Engine"
             description="Autonomous double-entry clearing house: Partner store net payouts, Captain delivery earnings, and QuickPress platform commission margin."
-            action={
+            actions={
               <Button
                 size="sm"
                 onClick={() => {
@@ -715,7 +715,7 @@ export function WalletPage() {
                   <StatusPill
                     key="status"
                     status={s.status.toLowerCase() === "settled" ? "completed" : "pending"}
-                    label={s.status}
+                    value={s.status}
                   />,
                   <span key="utr" className="font-mono text-[11px] text-zinc-500">{s.utr}</span>,
                   <span key="date" className="text-[11px] text-zinc-500">{s.date}</span>,
@@ -942,10 +942,10 @@ export function WalletPage() {
                   key: "cod",
                   label: "COD Float",
                   render: (w) =>
-                    w.role === "rider" && (w.codBalance ?? 0) > 0 ? (
+                    w.role === "rider" && (w.codCashInHand ?? 0) > 0 ? (
                       <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200">
                         <Banknote className="size-3 text-amber-700" />
-                        ₹{(w.codBalance ?? 0).toFixed(2)}
+                        ₹{(w.codCashInHand ?? 0).toFixed(2)}
                       </span>
                     ) : (
                       <span className="text-xs text-zinc-400">-</span>
@@ -1759,12 +1759,12 @@ function UserWalletStatementDialog({ target, onClose }: { target: AccountWallet;
   const handleExportStatementCsv = () => {
     const headers = ["Timestamp", "Transaction ID", "Order Reference", "Type", "Amount (INR)", "Description", "Status"];
     const rows = historyItems.map((h) => [
-      h.createdAt,
+      h.date,
       h.id,
-      h.orderCode || "N/A",
+      h.refOrder || "N/A",
       h.type.toUpperCase(),
       h.amount.toFixed(2),
-      h.description,
+      h.reason,
       h.status,
     ]);
 
@@ -1891,12 +1891,12 @@ function UserWalletStatementDialog({ target, onClose }: { target: AccountWallet;
                   {historyItems.map((item) => (
                     <tr key={item.id} className="hover:bg-zinc-50/70 transition-colors">
                       <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-600 whitespace-nowrap">
-                        {item.createdAt}
+                        {item.date}
                       </td>
                       <td className="py-2.5 px-3">
                         <span className="font-mono text-xs font-bold text-zinc-900 block">{item.id}</span>
-                        {item.orderCode && (
-                          <span className="text-[10px] text-zinc-400 font-mono">Order: #{item.orderCode}</span>
+                        {item.refOrder && (
+                          <span className="text-[10px] text-zinc-400 font-mono">Order: #{item.refOrder}</span>
                         )}
                       </td>
                       <td className="py-2.5 px-3">
@@ -1910,8 +1910,8 @@ function UserWalletStatementDialog({ target, onClose }: { target: AccountWallet;
                           {item.type === "credit" ? "+" : "-"}₹{item.amount.toFixed(2)}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-zinc-700 max-w-xs truncate" title={item.description}>
-                        {item.description}
+                      <td className="py-2.5 px-3 text-zinc-700 max-w-xs truncate" title={item.reason}>
+                        {item.reason}
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
@@ -1955,7 +1955,10 @@ function BlockWalletDialog({ target, onClose }: { target: AccountWallet; onClose
         reason,
       }),
     onSuccess: (res) => {
-      toast.success(res.message);
+      toast.success(
+        res.reason ||
+          (res.isBlocked ? "Account wallet frozen successfully." : "Account wallet unfrozen successfully.")
+      );
       onClose();
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "all-wallets"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "finance", "transactions"] });

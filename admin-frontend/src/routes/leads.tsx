@@ -75,10 +75,14 @@ const CATEGORY_META: Array<{
 
 const STATUS_OPTIONS = [
   "new",
+  "new_inquiry",
   "pending",
   "received",
+  "sent",
   "in_review",
   "contacted",
+  "trial_scheduled",
+  "contract_active",
   "converted",
   "resolved",
   "closed",
@@ -331,6 +335,8 @@ function AdminLeadsScreen() {
     data: leadsData,
     isLoading: leadsLoading,
     isFetching: leadsFetching,
+    isError: leadsError,
+    error: leadsErrorObj,
     refetch: refetchLeads,
   } = useQuery({
     queryKey: ["admin", "unified-leads", selectedCategory, statusFilter, searchQuery],
@@ -347,6 +353,8 @@ function AdminLeadsScreen() {
     data: cookieData,
     isLoading: cookiesLoading,
     isFetching: cookiesFetching,
+    isError: cookiesError,
+    error: cookiesErrorObj,
     refetch: refetchCookies,
   } = useQuery({
     queryKey: ["admin", "cookie-consents"],
@@ -738,7 +746,7 @@ function AdminLeadsScreen() {
                     >
                       {STATUS_OPTIONS.map((st) => (
                         <option key={st} value={st}>
-                          {st.replace("_", " ").toUpperCase()}
+                          {st.replace(/_/g, " ").toUpperCase()}
                         </option>
                       ))}
                     </select>
@@ -891,10 +899,13 @@ function AdminLeadsScreen() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                if (activeView === "leads") refetchLeads();
-                else refetchCookies();
-                toast.success("Synced live records");
+              onClick={async () => {
+                const res = activeView === "leads" ? await refetchLeads() : await refetchCookies();
+                if (res.isError) {
+                  toast.error("Failed to sync live records");
+                } else {
+                  toast.success("Synced live records");
+                }
               }}
               disabled={leadsFetching || cookiesFetching}
               className="gap-1.5 text-xs font-bold"
@@ -960,7 +971,7 @@ function AdminLeadsScreen() {
                 <option value="all">All Statuses</option>
                 {STATUS_OPTIONS.map((st) => (
                   <option key={st} value={st}>
-                    {st.replace("_", " ").toUpperCase()}
+                    {st.replace(/_/g, " ").toUpperCase()}
                   </option>
                 ))}
               </select>
@@ -972,6 +983,23 @@ function AdminLeadsScreen() {
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="h-14 rounded-xl bg-zinc-100 animate-pulse" />
                 ))}
+              </div>
+            ) : leadsError ? (
+              <div className="text-center py-14 border border-rose-200 rounded-2xl bg-rose-50/50 space-y-3">
+                <ShieldAlert className="size-8 text-rose-500 mx-auto" />
+                <p className="text-sm font-bold text-rose-900">Could not load leads from the server</p>
+                <p className="text-xs text-rose-700">
+                  {leadsErrorObj instanceof Error ? leadsErrorObj.message : "Please check your connection and try again."}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => refetchLeads()}
+                  className="gap-1.5 text-xs font-bold border-rose-300 text-rose-800 hover:bg-rose-100"
+                >
+                  <RefreshCw className="size-3.5" />
+                  Retry
+                </Button>
               </div>
             ) : leads.length === 0 ? (
               <div className="text-center py-14 border border-dashed border-zinc-200 rounded-2xl bg-zinc-50/60">
@@ -1154,6 +1182,23 @@ function AdminLeadsScreen() {
                 {Array.from({ length: 4 }).map((_, i) => (
                   <div key={i} className="h-12 rounded-xl bg-zinc-100 animate-pulse" />
                 ))}
+              </div>
+            ) : cookiesError ? (
+              <div className="text-center py-12 border border-rose-200 rounded-2xl bg-rose-50/50 space-y-3">
+                <ShieldAlert className="size-8 text-rose-500 mx-auto" />
+                <p className="text-sm font-bold text-rose-900">Could not load cookie consent logs</p>
+                <p className="text-xs text-rose-700">
+                  {cookiesErrorObj instanceof Error ? cookiesErrorObj.message : "Please check your connection and try again."}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => refetchCookies()}
+                  className="gap-1.5 text-xs font-bold border-rose-300 text-rose-800 hover:bg-rose-100"
+                >
+                  <RefreshCw className="size-3.5" />
+                  Retry
+                </Button>
               </div>
             ) : cookieConsents.length === 0 ? (
               <div className="text-center py-12 border border-dashed border-zinc-200 rounded-2xl bg-zinc-50/60">

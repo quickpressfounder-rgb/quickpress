@@ -3,7 +3,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { readSession, readToken } from "@/api/core/session-store";
 import type { AuthSession } from "@/shared/types";
 
-export function useAuthGuard(): {
+export function useAuthGuard(options?: { allowGuest?: boolean }): {
   session: AuthSession | null;
   isAuthenticated: boolean;
   isLoading: boolean;
@@ -16,17 +16,25 @@ export function useAuthGuard(): {
   useEffect(() => {
     const current = readSession("customer");
     const token = readToken("customer");
-    if (!current || !token) {
+    const isGuest =
+      Boolean(options?.allowGuest) &&
+      typeof window !== "undefined" &&
+      localStorage.getItem("qp_guest_mode") === "1";
+
+    if (current && token) {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("qp_guest_mode");
+      }
+      setSession(current);
+    } else if (!isGuest) {
       const currentPath = routerState.location.pathname;
       void navigate({
         to: "/login",
         search: { redirect: currentPath } as any,
       });
-    } else {
-      setSession(current);
     }
     setChecked(true);
-  }, [navigate, routerState.location.pathname]);
+  }, [navigate, routerState.location.pathname, options?.allowGuest]);
 
   return {
     session,

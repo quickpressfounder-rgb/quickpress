@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, Globe, HelpCircle, Sparkles, X } from "lucide-react";
+import { Check, Globe, HelpCircle, X } from "lucide-react";
 import { SUPPORTED_LANGUAGES, type LanguageCode, useLanguage } from "../../lib/i18n";
 
 interface LanguageSelectionModalProps {
@@ -78,12 +78,8 @@ export function LanguageSelectionModal({
           </div>
         </div>
 
-        {/* Floating Language Badges with Glassmorphism */}
+        {/* Language Badges with Glassmorphism */}
         <div className="relative z-10 flex items-center justify-center mt-6">
-          {/* Sparkles Particle Accents */}
-          <Sparkles className="absolute -top-6 left-8 size-4 text-amber-300/80" />
-          <Sparkles className="absolute bottom-2 right-6 size-3.5 text-emerald-300/80" />
-
           {/* Left Bubble ("आ" / Hindi) */}
           <div className="relative z-10 flex size-24 items-center justify-center rounded-3xl bg-gradient-to-br from-white/20 to-white/5 border border-white/20 shadow-2xl backdrop-blur-xl -mr-4 transform -rotate-6 transition-transform hover:scale-105">
             <span className="text-4xl font-black text-white drop-shadow-md">आ</span>
@@ -147,15 +143,9 @@ export function LanguageSelectionModal({
             onClick={handleConfirm}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0A192F] hover:bg-[#112240] py-3.5 text-sm font-black text-white shadow-lg active:scale-[0.98] transition-all cursor-pointer"
           >
-            <span>
-              {t(
-                "languageModal.continueWith",
-                {
-                  language:
-                    SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang)?.nativeName || "English",
-                },
-                "Confirm & Continue"
-              )}
+            <span key={selectedLang} data-no-i18n>
+              {SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang)?.subtext ||
+                t("languageModal.continueWith", { language: "English" }, "Continue in English")}
             </span>
           </button>
         </div>

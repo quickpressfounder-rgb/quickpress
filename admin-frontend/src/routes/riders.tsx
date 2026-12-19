@@ -881,7 +881,7 @@ export function RidersPage() {
       `  - Vehicle RC Book:         ${d?.kyc.rcVerified ? "VERIFIED (VAHAN) ✓" : "SUBMITTED"}`,
       `  - Rider Profile Photo:     ${d?.kyc.selfieVerified ? "VERIFIED (FACIAL MATCH) ✓" : "SUBMITTED"}`,
       `  - Police Verification:     ${d?.kyc.bgCheckStatus || "CLEAR / IN-PROGRESS"}`,
-      `  - Agreement Signed:        ${d?.agreement?.signed ? `YES (Signer: ${d.agreement.signedBy || r.name}, IP: ${d.agreement.ip || "103.21.54.12"}, At: ${formatTimestamp(d.agreement.signedAt)})` : "PENDING"}`,
+      `  - Agreement Signed:        ${d?.agreement?.isSigned ? `YES (Signer: ${d.agreement.signerName || r.name}, IP: ${d.agreement.ipAddress || "—"}, At: ${formatTimestamp(d.agreement.signedAt)})` : "PENDING"}`,
       "",
       "5. RECENT DISPATCH TRIPS & TELEMETRY",
       ...(d?.trips && d.trips.length > 0
@@ -4007,8 +4007,8 @@ export function RidersPage() {
                         </tr>
                         <tr>
                           <td className="p-2.5 font-bold">Digital Captain Agreement</td>
-                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.agreement?.signed ? "SIGNED & RATIFIED ✓" : "PENDING SIGNATURE"}</td>
-                          <td className="p-2.5 text-zinc-600 font-mono">IP: {data360?.agreement?.ip || "103.21.54.12"}</td>
+                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.agreement?.isSigned ? "SIGNED & RATIFIED ✓" : "PENDING SIGNATURE"}</td>
+                          <td className="p-2.5 text-zinc-600 font-mono">IP: {data360?.agreement?.ipAddress || "—"}</td>
                           <td className="p-2.5 text-zinc-500">{formatTimestamp(data360?.agreement?.signedAt)}</td>
                         </tr>
                       </tbody>

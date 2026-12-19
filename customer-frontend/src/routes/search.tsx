@@ -140,7 +140,7 @@ function SearchScreen() {
                 ref={inputRef}
                 value={term}
                 onChange={(event) => setTerm(event.target.value)}
-                type="search"
+                type="text"
                 enterKeyHint="search"
                 autoComplete="off"
                 autoCorrect="off"

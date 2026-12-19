@@ -22,6 +22,7 @@ import {
 } from "@/shared/types/order";
 import { rebindPartnerSocket, subscribePartnerOrders } from "@/lib/partner-socket";
 import { hasActiveSessionToken, readSession } from "@/api/core/session-store";
+import { usePartnerOperationalSession } from "@/lib/auth-guard";
 import {
   PartnerOrderCancelledAlertModal,
   type PartnerCancelledOrderAlert,
@@ -530,6 +531,12 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
     () => readPersistedSet(HANDOVER_CONFIRMED_ORDERS_KEY)
   );
 
+  const {
+    active: isOperationalSessionActive,
+    sessionRevision,
+    pathname,
+  } = usePartnerOperationalSession();
+
   // Stop any lingering alarm sirens immediately on mount
   useEffect(() => {
     stopOrderAlarm();
@@ -698,12 +705,12 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
     [isOperationalRoute],
   );
 
-  // Initial load
+  // Initial load & immediate sync on fresh login or route activation
   useEffect(() => {
-    if (hasActiveSessionToken("partner") && isOperationalRoute()) {
+    if (isOperationalSessionActive && hasActiveSessionToken("partner") && isOperationalRoute()) {
       void load();
     }
-  }, [load, isOperationalRoute]);
+  }, [load, isOperationalRoute, isOperationalSessionActive, sessionRevision, pathname]);
 
   // Pre-warm audio and unlock audio context immediately on mount
   useEffect(() => {
@@ -712,17 +719,17 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
 
   // Screen WakeLock: Keep merchant console screen active and prevent sleep
   useEffect(() => {
-    if (hasActiveSessionToken("partner") && isOperationalRoute()) {
+    if (isOperationalSessionActive && hasActiveSessionToken("partner") && isOperationalRoute()) {
       void acquirePartnerWakeLock();
     }
     return () => {
       void releasePartnerWakeLock();
     };
-  }, [isOperationalRoute]);
+  }, [isOperationalRoute, isOperationalSessionActive, sessionRevision, pathname]);
 
   // Real-time Socket.IO subscription for 0ms latency live order events
   useEffect(() => {
-    if (!hasActiveSessionToken("partner")) return;
+    if (!isOperationalSessionActive || !hasActiveSessionToken("partner") || !isOperationalRoute()) return;
     rebindPartnerSocket();
 
     const unsub = subscribePartnerOrders((data) => {
@@ -941,11 +948,11 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       void load({ silent: true });
     });
     return () => unsub();
-  }, [load, isOperationalRoute]);
+  }, [load, isOperationalRoute, isOperationalSessionActive, sessionRevision, pathname]);
 
   // Active fast polling when screen is active + tab visibility and Capacitor appStateChange listener for instant refresh on focus/resume
   useEffect(() => {
-    if (!hasActiveSessionToken("partner")) return;
+    if (!isOperationalSessionActive || !hasActiveSessionToken("partner") || !isOperationalRoute()) return;
 
     // Refresh immediately on tab focus or screen wake
     const handleVisibilityChange = () => {
@@ -988,7 +995,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", handleVisibilityChange);
       removeCapacitorListener?.();
     };
-  }, [load, isOperationalRoute]);
+  }, [load, isOperationalRoute, isOperationalSessionActive, sessionRevision, pathname]);
 
   // Stop alarm on unmount
   useEffect(() => {

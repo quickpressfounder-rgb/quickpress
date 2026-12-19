@@ -23,7 +23,7 @@ import {
 } from "@/api/partner/partner-profile-api";
 import { initPartnerSocket, subscribePartnerStatus } from "@/lib/partner-socket";
 import { clearSession, hasActiveSessionToken, readSession, writeSession } from "@/api/core/session-store";
-import { isOperationalRoute } from "@/lib/auth-guard";
+import { isOperationalRoute, usePartnerOperationalSession } from "@/lib/auth-guard";
 import { syncStoreStatusNotification } from "@/lib/order-alarm";
 import { playPartnerOrderChime } from "@/lib/partner-order-alert-sound";
 import { syncPartnerFcmTokenWithIdentity } from "@/api/core/native-push";
@@ -101,6 +101,7 @@ const PartnerContext = createContext<PartnerContextValue | null>(null);
 
 export function PartnerProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<PartnerSession | null>(null);
+  const { active: isOperationalSessionActive, sessionRevision, pathname } = usePartnerOperationalSession();
   const [phone, setPhoneState] = useState("");
   const [hydrating, setHydrating] = useState(true);
   const [isOnline, setIsOnlineState] = useState<boolean>(true);
@@ -180,9 +181,10 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     };
   }, [setPhone]);
 
-  // Sync real store status & break schedule from backend on session restore
+  // Sync real store status & break schedule from backend on session restore or fresh login
   useEffect(() => {
-    if (!isOperationalRoute() || !session || !hasActiveSessionToken("partner")) return;
+    const activeToken = hasActiveSessionToken("partner");
+    if (!isOperationalRoute() || (!session && !activeToken) || !activeToken) return;
     let active = true;
     void fetchPartnerProfile()
       .then((prof) => {
@@ -202,11 +204,12 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [session]);
+  }, [session, isOperationalSessionActive, sessionRevision, pathname]);
 
   // Realtime Socket.IO listener for store status
   useEffect(() => {
-    if (typeof window === "undefined" || !isOperationalRoute() || !session || !hasActiveSessionToken("partner")) return;
+    const activeToken = hasActiveSessionToken("partner");
+    if (typeof window === "undefined" || !isOperationalRoute() || (!session && !activeToken) || !activeToken) return;
     initPartnerSocket();
     const unsub = subscribePartnerStatus((data) => {
       if (data && typeof data.isOnline === "boolean") {
@@ -222,7 +225,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
       }
     });
     return unsub;
-  }, [session]);
+  }, [session, isOperationalSessionActive, sessionRevision, pathname]);
 
   // Listen to custom cross-window / cross-screen store status events
   useEffect(() => {

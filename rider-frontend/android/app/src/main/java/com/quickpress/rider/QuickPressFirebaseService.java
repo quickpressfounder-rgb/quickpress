@@ -13,8 +13,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
- * Native Android Firebase Cloud Messaging Service for QuickPress Captain / Rider.
- * Receives real-time background push notifications when app is closed, asleep, or minimized,
+ * Native Android Firebase Cloud Messaging Service for QuickPress Captain /
+ * Rider.
+ * Receives real-time background push notifications when app is closed, asleep,
+ * or minimized,
  * wakes the screen immediately, triggers continuous loud looping trip alarm,
  * and displays heads-up high-priority order dispatch alert over the lockscreen.
  */
@@ -37,7 +39,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
         }
 
         // Synchronize token to backend in background thread
-        syncTokenToBackend(token);
+        syncTokenToBackend(getApplicationContext(), token);
     }
 
     @Override
@@ -55,24 +57,34 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
         }
 
         if (data != null && !data.isEmpty()) {
-            if (title == null) title = data.get("title");
-            if (body == null) body = data.get("body");
-            if (body == null) body = data.get("description");
+            if (title == null)
+                title = data.get("title");
+            if (body == null)
+                body = data.get("body");
+            if (body == null)
+                body = data.get("description");
 
             String orderCode = data.get("orderCode");
-            if (orderCode == null) orderCode = data.get("order_code");
-            if (orderCode == null) orderCode = data.get("code");
-            if (orderCode == null) orderCode = data.get("orderId");
+            if (orderCode == null)
+                orderCode = data.get("order_code");
+            if (orderCode == null)
+                orderCode = data.get("code");
+            if (orderCode == null)
+                orderCode = data.get("orderId");
 
             String amount = data.get("amount");
-            if (amount == null) amount = data.get("fare");
-            if (amount == null) amount = data.get("total");
+            if (amount == null)
+                amount = data.get("fare");
+            if (amount == null)
+                amount = data.get("total");
 
             String customerName = data.get("customerName");
-            if (customerName == null) customerName = data.get("customer_name");
+            if (customerName == null)
+                customerName = data.get("customer_name");
 
             String pickupAddress = data.get("pickupAddress");
-            if (pickupAddress == null) pickupAddress = data.get("pickup_address");
+            if (pickupAddress == null)
+                pickupAddress = data.get("pickup_address");
 
             String channelId = data.get("channel_id");
             String ringBell = data.get("ring_bell");
@@ -93,58 +105,60 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
             }
 
             boolean isCancelEvent = "order-cancelled".equals(kind)
-                || "order.cancelled".equals(type)
-                || "ride.cancelled".equals(type)
-                || "quickpress_order_cancelled".equals(channelId)
-                || "cancel_bell".equals(ringBell);
+                    || "order.cancelled".equals(type)
+                    || "ride.cancelled".equals(type)
+                    || "quickpress_order_cancelled".equals(channelId)
+                    || "cancel_bell".equals(ringBell);
 
             if (isCancelEvent) {
                 MainActivity.stopBackgroundOrderRingDirectly(getApplicationContext());
                 String dedupKey = (orderId != null && !orderId.isEmpty()) ? orderId : orderCode;
-                if (isFreshCancel(cancelledAt) && !hasAlertedCancel(dedupKey) && !"false".equalsIgnoreCase(riderAccepted)) {
+                if (isFreshCancel(cancelledAt) && !hasAlertedCancel(dedupKey)
+                        && !"false".equalsIgnoreCase(riderAccepted)) {
                     rememberAlertedCancel(dedupKey);
                     MainActivity.triggerCancelBellNotification(
-                        getApplicationContext(),
-                        orderCode != null ? orderCode : "",
-                        reason != null ? reason : "Order cancelled",
-                        cancelledBy != null ? cancelledBy : "customer"
-                    );
+                            getApplicationContext(),
+                            orderCode != null ? orderCode : "",
+                            reason != null ? reason : "Order cancelled",
+                            cancelledBy != null ? cancelledBy : "customer");
                 }
                 return;
             }
 
             boolean isUrgentOrder = "quickpress_urgent_dispatch".equals(channelId)
-                || "quickpress_urgent_dispatch_v2".equals(channelId)
-                || "true".equalsIgnoreCase(ringBell)
-                || "true".equalsIgnoreCase(wakeScreen)
-                || "new_order_offer".equals(type)
-                || "order.rider_offer".equals(type)
-                || "order-new".equals(kind)
-                || (orderCode != null && !orderCode.isEmpty());
+                    || "quickpress_urgent_dispatch_v2".equals(channelId)
+                    || "true".equalsIgnoreCase(ringBell)
+                    || "true".equalsIgnoreCase(wakeScreen)
+                    || "new_order_offer".equals(type)
+                    || "order.rider_offer".equals(type)
+                    || "order-new".equals(kind)
+                    || (orderCode != null && !orderCode.isEmpty());
 
             if (isUrgentOrder) {
                 Log.d(TAG, "⚡ Starting foreground RiderOrderRingService for captain: " + orderCode);
                 RiderOrderRingService.startRing(
-                    getApplicationContext(),
-                    orderCode != null ? orderCode : "OFFER",
-                    orderId != null ? orderId : "",
-                    offerId != null ? offerId : "",
-                    amount != null ? amount : "50",
-                    customerName != null ? customerName : "Customer",
-                    pickupAddress != null ? pickupAddress : "Pickup Hub"
-                );
+                        getApplicationContext(),
+                        orderCode != null ? orderCode : "OFFER",
+                        orderId != null ? orderId : "",
+                        offerId != null ? offerId : "",
+                        amount != null ? amount : "50",
+                        customerName != null ? customerName : "Customer",
+                        pickupAddress != null ? pickupAddress : "Pickup Hub");
             }
         }
     }
 
     private boolean isFreshCancel(String cancelledAtIso) {
-        if (cancelledAtIso == null || cancelledAtIso.trim().isEmpty()) return true;
+        if (cancelledAtIso == null || cancelledAtIso.trim().isEmpty())
+            return true;
         try {
             String clean = cancelledAtIso.trim().replaceFirst("(\\.\\d+)?(Z|[+-]\\d\\d:?\\d\\d)$", "");
-            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US);
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss",
+                    java.util.Locale.US);
             sdf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
             java.util.Date parsed = sdf.parse(clean);
-            if (parsed == null) return true;
+            if (parsed == null)
+                return true;
             long ageMs = System.currentTimeMillis() - parsed.getTime();
             return ageMs <= 120_000L;
         } catch (Exception e) {
@@ -153,22 +167,27 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
     }
 
     private boolean hasAlertedCancel(String key) {
-        if (key == null || key.isEmpty()) return false;
+        if (key == null || key.isEmpty())
+            return false;
         SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         long exp = prefs.getLong("cancel_alert_" + key, 0L);
         return exp > System.currentTimeMillis();
     }
 
     private void rememberAlertedCancel(String key) {
-        if (key == null || key.isEmpty()) return;
+        if (key == null || key.isEmpty())
+            return;
         SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         prefs.edit().putLong("cancel_alert_" + key, System.currentTimeMillis() + 86_400_000L).apply();
     }
 
-    private void syncTokenToBackend(final String token) {
+    public static void syncTokenToBackend(final Context context, final String token) {
+        if (context == null || token == null || token.trim().isEmpty()) {
+            return;
+        }
         new Thread(() -> {
             try {
-                SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
                 String riderId = prefs.getString("rider_id", "");
                 String userId = prefs.getString("user_id", "");
                 String phone = prefs.getString("phone", "");
@@ -177,7 +196,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                     return;
                 }
 
-                String apiBaseUrl = getString(R.string.api_base_url).trim().replaceAll("/+$", "");
+                String apiBaseUrl = context.getString(R.string.api_base_url).trim().replaceAll("/+$", "");
                 URL url = new URL(apiBaseUrl + "/api/notifications/fcm-token");
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");
@@ -191,9 +210,12 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                 json.put("device", "android");
                 json.put("deviceType", "android");
                 json.put("role", "rider");
-                if (!riderId.isEmpty()) json.put("riderId", riderId);
-                if (!userId.isEmpty()) json.put("userId", userId);
-                if (!phone.isEmpty()) json.put("phone", phone);
+                if (!riderId.isEmpty())
+                    json.put("riderId", riderId);
+                if (!userId.isEmpty())
+                    json.put("userId", userId);
+                if (!phone.isEmpty())
+                    json.put("phone", phone);
 
                 try (OutputStream os = conn.getOutputStream()) {
                     byte[] input = json.toString().getBytes(StandardCharsets.UTF_8);

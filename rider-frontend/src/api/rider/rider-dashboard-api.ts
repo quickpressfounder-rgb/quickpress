@@ -92,8 +92,8 @@ export async function fetchRiderRatingTier(riderId: string): Promise<RiderRating
   const perks = Array.isArray(raw.perks)
     ? raw.perks
     : raw.perksSummary
-    ? [raw.perksSummary]
-    : [];
+      ? [raw.perksSummary]
+      : [];
 
   return {
     riderId: raw.riderId || riderId,

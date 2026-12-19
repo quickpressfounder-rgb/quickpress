@@ -7,11 +7,53 @@ import {
   Mail,
   MessageSquare,
   Search,
-  Sparkles,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { fetchPublicFaqs, type PublicFaq } from "@/api/customer/public-api";
+
+const OPERATIONAL_FALLBACK_FAQS: PublicFaq[] = [
+  {
+    id: "faq-pickup-speed",
+    category: "Pickup & Delivery",
+    sortOrder: 1,
+    question: "How fast does a QuickPress Captain pick up my laundry?",
+    answer:
+      "During active store hours, doorstep pickup arrives within 15–30 minutes for Express slots or at your chosen Standard pickup window.",
+  },
+  {
+    id: "faq-otp-safety",
+    category: "Garment Care",
+    sortOrder: 2,
+    question: "How are my clothes kept safe from mix-ups?",
+    answer:
+      "Every bag is sealed with OTP-verified pickup confirmation and barcoded order tags at the partner laundry hub before washing or steam pressing.",
+  },
+  {
+    id: "faq-turnaround",
+    category: "Pickup & Delivery",
+    sortOrder: 3,
+    question: "When will my washed or steam-pressed clothes be delivered back?",
+    answer:
+      "Wash & Fold and Steam Iron orders follow our 24-hour standard turnaround (faster Express options are shown on the store card before checkout).",
+  },
+  {
+    id: "faq-cancel-refund",
+    category: "Payments & Refunds",
+    sortOrder: 4,
+    question: "Can I cancel an order or get a refund?",
+    answer:
+      "You can cancel from the Live Order Tracking screen before garment pickup completes. Prepaid amounts are refunded back to Quick Money or your original payment method.",
+  },
+  {
+    id: "faq-support",
+    category: "Account & Help",
+    sortOrder: 5,
+    question: "How do I contact QuickPress Support?",
+    answer:
+      "Tap Help & Support inside the app or call +91 92587 30561. You can also write to official.quickpress@gmail.com with your #QP order code.",
+  },
+];
 
 export const Route = createFileRoute("/faqs")({
   head: () => ({
@@ -37,12 +79,18 @@ function FaqsScreen() {
     setLoading(true);
     fetchPublicFaqs()
       .then((data) => {
-        setFaqs(data);
-        if (data.length > 0 && data[0]?.id) {
-          setOpenIds({ [data[0].id]: true });
+        const list = Array.isArray(data) && data.length > 0 ? data : OPERATIONAL_FALLBACK_FAQS;
+        setFaqs(list);
+        if (list.length > 0 && list[0]?.id) {
+          setOpenIds({ [list[0].id]: true });
         }
       })
-      .catch((e) => console.error("Failed to load FAQs:", e))
+      .catch(() => {
+        setFaqs(OPERATIONAL_FALLBACK_FAQS);
+        if (OPERATIONAL_FALLBACK_FAQS[0]?.id) {
+          setOpenIds({ [OPERATIONAL_FALLBACK_FAQS[0].id]: true });
+        }
+      })
       .finally(() => setLoading(false));
   }, []);
 

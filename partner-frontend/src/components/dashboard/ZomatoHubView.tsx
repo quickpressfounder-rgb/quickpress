@@ -57,6 +57,7 @@ import { partnerRoutes } from "../../navigation/partner-routes";
 import { fetchDashboardSummary, getCachedDashboardSummary } from "../../api/partner/partner-dashboard-api";
 import { fetchEarnings } from "../../api/partner/partner-earnings-api";
 import { fetchPartnerProfile, fetchPartnerUnreadCount, getCachedPartnerProfile, getCleanPartnerName, isStoreStatusNotification } from "../../api/partner/partner-profile-api";
+import { fetchOperationsConfig, updateOperationsConfig } from "../../api/partner/partner-operations-api";
 import { subscribePartnerNotifications } from "../../lib/partner-socket";
 import { usePartnerContext } from "../../context/PartnerContext";
 import { usePartnerOrders } from "../../context/PartnerOrdersContext";
@@ -259,6 +260,11 @@ export function ZomatoHubView() {
     void fetchPartnerUnreadCount().then((cnt) => {
       if (mounted) setUnreadCount(cnt);
     });
+    void fetchOperationsConfig()
+      .then((ops) => {
+        if (mounted && typeof ops?.rushHour === "boolean") setIsRushHour(ops.rushHour);
+      })
+      .catch(() => {});
     const unsub = subscribePartnerNotifications((incoming) => {
       if (isStoreStatusNotification(incoming)) return;
       if (mounted) setUnreadCount((prev) => prev + 1);
@@ -1611,13 +1617,20 @@ export function ZomatoHubView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsRushHour((prev) => !prev);
-                      toast.success(
-                        !isRushHour
-                          ? t("Rush Hour turned ON (+15 min buffer)", "Rush Hour turned ON (+15 min buffer)")
-                          : t("Rush Hour turned OFF", "Rush Hour turned OFF")
-                      );
+                    onClick={async () => {
+                      const next = !isRushHour;
+                      setIsRushHour(next);
+                      try {
+                        await updateOperationsConfig({ rushHour: next });
+                        toast.success(
+                          next
+                            ? t("Rush Hour turned ON (+15 min buffer)", "Rush Hour turned ON (+15 min buffer)")
+                            : t("Rush Hour turned OFF", "Rush Hour turned OFF")
+                        );
+                      } catch (err: any) {
+                        setIsRushHour(!next);
+                        toast.error(err?.message || t("Could not update Rush Hour setting", "Could not update Rush Hour setting"));
+                      }
                     }}
                     className={`flex flex-col items-center justify-center rounded-xl border p-2.5 text-center shadow-xs active:scale-95 transition-transform cursor-pointer ${
                       isRushHour ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-white border-zinc-200 text-black hover:bg-zinc-50"

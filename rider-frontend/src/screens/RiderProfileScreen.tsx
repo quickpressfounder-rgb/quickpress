@@ -510,7 +510,11 @@ export function RiderProfileScreen() {
             type="button"
             onClick={() => {
               triggerHaptic(20);
-              navigate({ to: "/dashboard" });
+              if (typeof window !== "undefined" && window.history.length > 1) {
+                window.history.back();
+              } else {
+                navigate({ to: "/dashboard" });
+              }
             }}
             className="size-9 rounded-xl border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50 flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
             aria-label={t("Back to Dashboard")}

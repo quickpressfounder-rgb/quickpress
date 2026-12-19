@@ -10,7 +10,6 @@ import {
   Plus,
   QrCode,
   Search,
-  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -660,7 +659,7 @@ export function OrdersScreen() {
           ) : filteredOrders.length === 0 ? (
             <div className="rounded-2xl border border-zinc-200 bg-white px-6 py-12 text-center">
               <div className="mx-auto flex size-11 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-500">
-                <Sparkles className="size-5" />
+                <Package className="size-5" />
               </div>
               <p className="mt-3 text-sm font-bold text-zinc-950">
                 {query

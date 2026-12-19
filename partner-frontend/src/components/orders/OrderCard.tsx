@@ -40,6 +40,7 @@ import { OrderActionBar } from "./OrderActionBar";
 import type { OrderActionId } from "./order-actions";
 
 import { NeedMoreTimeModal } from "./NeedMoreTimeModal";
+import { printThermalOrderTag } from "../../lib/thermal-printer";
 import { useLanguage } from "../../lib/i18n";
 
 const PAYMENT_TONE: Record<PaymentStatus, string> = {
@@ -280,7 +281,22 @@ export const OrderCard = React.memo(function OrderCard({
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
-                    toast.info(`${t("Bag tag printed for Order", "Bag tag printed for Order")} #${order.code}`);
+                    printThermalOrderTag({
+                      id: order.id,
+                      code: order.code,
+                      customerName: order.customerName || t("QuickPress Customer", "QuickPress Customer"),
+                      customerPhone: order.customerPhone,
+                      placedAt: order.placedAt,
+                      amount: order.amount,
+                      paymentMode: order.paymentMode,
+                      paymentStatus: order.paymentStatus,
+                      items: order.items,
+                      itemCount: order.itemCount,
+                      services: order.services,
+                      pickupAddress: order.pickupAddress,
+                      specialInstructions: order.specialInstructions,
+                    });
+                    toast.success(`${t("Printing Bag Tag for Order", "Printing Bag Tag for Order")} #${order.code}`);
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-bold text-zinc-800 hover:bg-zinc-100 transition-colors cursor-pointer"
                 >
@@ -460,98 +476,98 @@ export const OrderCard = React.memo(function OrderCard({
       {/* 7. ACTION ROW (Hidden on Out for Delivery since no Partner action exists) */}
       {/* ========================================================================= */}
       {!isOutForDelivery && (
-      <div className="mt-3.5 flex items-center gap-2">
-        {isNew ? (
+        <div className="mt-3.5 flex items-center gap-2">
+          {isNew ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAction(order, "reject");
+              }}
+              className="px-3.5 py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-black text-rose-700 active:scale-[0.98] transition-all cursor-pointer shrink-0"
+            >
+              {t("Decline", "Decline")}
+            </button>
+          ) : null}
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAction(order, "reject");
-            }}
-            className="px-3.5 py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-black text-rose-700 active:scale-[0.98] transition-all cursor-pointer shrink-0"
-          >
-            {t("Decline", "Decline")}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={handlePrimaryClick}
-          disabled={busyAction !== null || isAwaitingCaptainDrop}
-          className={`flex-1 py-3 rounded-xl text-center text-sm font-black text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${isCancelled
-            ? "bg-rose-600 hover:bg-rose-700 cursor-pointer"
-            : isNew
-              ? "bg-blue-600 hover:bg-blue-700 cursor-pointer"
-              : isDelivered
-                ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-                : isAwaitingCaptainDrop
-                  ? "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
-                  : isReadyToConfirmHandover
-                    ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/30 cursor-pointer"
-                    : isReadyToStartProcessing
-                      ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
-                      : isProcessing
+            onClick={handlePrimaryClick}
+            disabled={busyAction !== null || isAwaitingCaptainDrop}
+            className={`flex-1 py-3 rounded-xl text-center text-sm font-black text-white shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${isCancelled
+              ? "bg-rose-600 hover:bg-rose-700 cursor-pointer"
+              : isNew
+                ? "bg-blue-600 hover:bg-blue-700 cursor-pointer"
+                : isDelivered
+                  ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                  : isAwaitingCaptainDrop
+                    ? "bg-amber-600/90 border border-amber-500 cursor-not-allowed text-white shadow-none"
+                    : isReadyToConfirmHandover
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/30 cursor-pointer"
+                      : isReadyToStartProcessing
                         ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
-                        : isReady
-                          ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
-                          : "bg-zinc-900 hover:bg-zinc-800 cursor-pointer"
-            }`}
-        >
-          {busyAction ? (
-            <span className="flex items-center justify-center gap-1.5">
-              <Loader2 className="size-4 animate-spin shrink-0" />
-              <span>{t("Updating order...", "Updating order...")}</span>
-            </span>
-          ) : isCancelled ? (
-            <span>{t("Cancelled", "Cancelled")}</span>
-          ) : isNew ? (
-            <span>{t("Accept Order", "Accept Order")}</span>
-          ) : isDelivered ? (
-            <span>{t("Delivered ✓", "Delivered ✓")}</span>
-          ) : isAwaitingCaptainDrop ? (
-            <span className="flex items-center gap-1.5 text-xs font-bold truncate px-1">
-              <Bike className="size-4 shrink-0 text-white" />
-              <span className="truncate">
-                {isPicked
-                  ? riderName
-                    ? `${t("Captain", "Captain")} ${riderName} ${t("Picked Up · En Route to Store", "Picked Up · En Route to Store")}`
-                    : t("Clothes Picked Up · En Route to Store", "Clothes Picked Up · En Route to Store")
-                  : riderName
-                    ? `${t("Captain", "Captain")} ${riderName} ${t("En Route · Awaiting Store Drop", "En Route · Awaiting Store Drop")}`
-                    : t("Assigning Captain · Awaiting Store Drop", "Assigning Captain · Awaiting Store Drop")}
-              </span>
-            </span>
-          ) : isReadyToConfirmHandover ? (
-            <span className="flex items-center gap-1.5">
-              <Package className="size-4 shrink-0" />
-              <span>{t("Confirm Handover from Captain", "Confirm Handover from Captain")}</span>
-            </span>
-          ) : isReadyToStartProcessing ? (
-            <span>{t("Start Processing", "Start Processing")}</span>
-          ) : isProcessing ? (
-            <span>{t("Order ready", "Order ready")} ({formatPrepTime(countdown)})</span>
-          ) : isReady ? (
-            <span>{t("View Details & Dispatch", "View Details & Dispatch")}</span>
-          ) : (
-            <span>{t("View Details", "View Details")}</span>
-          )}
-        </button>
-
-        {/* Need more time button (only during active processing) */}
-        {isProcessing && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowNeedMoreTime(true);
-            }}
-            className="flex items-center gap-1.5 px-3 py-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-black hover:bg-blue-100 active:scale-95 transition-all cursor-pointer shrink-0"
-            title={t("Request extra prep time", "Request extra prep time")}
+                        : isProcessing
+                          ? "bg-[#1D4ED8] hover:bg-[#1E40AF] cursor-pointer"
+                          : isReady
+                            ? "bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                            : "bg-zinc-900 hover:bg-zinc-800 cursor-pointer"
+              }`}
           >
-            <Clock className="size-3.5 text-blue-600" />
-            <span className="hidden sm:inline">{t("+ Time", "+ Time")}</span>
+            {busyAction ? (
+              <span className="flex items-center justify-center gap-1.5">
+                <Loader2 className="size-4 animate-spin shrink-0" />
+                <span>{t("Updating order...", "Updating order...")}</span>
+              </span>
+            ) : isCancelled ? (
+              <span>{t("Cancelled", "Cancelled")}</span>
+            ) : isNew ? (
+              <span>{t("Accept Order", "Accept Order")}</span>
+            ) : isDelivered ? (
+              <span>{t("Delivered ✓", "Delivered ✓")}</span>
+            ) : isAwaitingCaptainDrop ? (
+              <span className="flex items-center gap-1.5 text-xs font-bold truncate px-1">
+                <Bike className="size-4 shrink-0 text-white" />
+                <span className="truncate">
+                  {isPicked
+                    ? riderName
+                      ? `${t("Captain", "Captain")} ${riderName} ${t("Picked Up · En Route to Store", "Picked Up · En Route to Store")}`
+                      : t("Clothes Picked Up · En Route to Store", "Clothes Picked Up · En Route to Store")
+                    : riderName
+                      ? `${t("Captain", "Captain")} ${riderName} ${t("En Route · Awaiting Store Drop", "En Route · Awaiting Store Drop")}`
+                      : t("Assigning Captain · Awaiting Store Drop", "Assigning Captain · Awaiting Store Drop")}
+                </span>
+              </span>
+            ) : isReadyToConfirmHandover ? (
+              <span className="flex items-center gap-1.5">
+                <Package className="size-4 shrink-0" />
+                <span>{t("Confirm Handover from Captain", "Confirm Handover from Captain")}</span>
+              </span>
+            ) : isReadyToStartProcessing ? (
+              <span>{t("Start Processing", "Start Processing")}</span>
+            ) : isProcessing ? (
+              <span>{t("Order ready", "Order ready")} ({formatPrepTime(countdown)})</span>
+            ) : isReady ? (
+              <span>{t("View Details & Dispatch", "View Details & Dispatch")}</span>
+            ) : (
+              <span>{t("View Details", "View Details")}</span>
+            )}
           </button>
-        )}
-      </div>
+
+          {/* Need more time button (only during active processing) */}
+          {isProcessing && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowNeedMoreTime(true);
+              }}
+              className="flex items-center gap-1.5 px-3 py-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-black hover:bg-blue-100 active:scale-95 transition-all cursor-pointer shrink-0"
+              title={t("Request extra prep time", "Request extra prep time")}
+            >
+              <Clock className="size-3.5 text-blue-600" />
+              <span className="hidden sm:inline">{t("+ Time", "+ Time")}</span>
+            </button>
+          )}
+        </div>
       )}
 
       {/* Need More Time Modal (Image 5) */}

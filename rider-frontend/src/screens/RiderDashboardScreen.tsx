@@ -124,6 +124,7 @@ export function RiderDashboardScreen() {
             try {
               localStorage.removeItem("qp_active_rider_order");
               localStorage.removeItem("qp_active_delivery_order");
+              window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
             } catch {}
             return null;
           }
@@ -204,7 +205,11 @@ export function RiderDashboardScreen() {
       }
 
       if (walletRes) {
-        setWalletBalance(Number(walletRes.availableBalance ?? (walletRes as any).balance ?? 0));
+        const nextBal = Number(walletRes.availableBalance ?? (walletRes as any).balance ?? 0);
+        setWalletBalance(nextBal);
+        try {
+          localStorage.setItem("qp_wallet_balance", String(nextBal));
+        } catch {}
       }
 
       if (Array.isArray(offersRes)) {
@@ -216,7 +221,11 @@ export function RiderDashboardScreen() {
       }
 
       if (dashRes) {
-        setTodayEarnings(Number(dashRes.todayEarnings ?? (dashRes as any).metrics?.earningsToday ?? 0));
+        const nextToday = Number(dashRes.todayEarnings ?? (dashRes as any).metrics?.earningsToday ?? 0);
+        setTodayEarnings(nextToday);
+        try {
+          localStorage.setItem("qp_today_earnings", String(nextToday));
+        } catch {}
         setTodayDeliveries(
           Number(dashRes.todayDeliveries ?? (dashRes as any).metrics?.deliveriesCompletedToday ?? 0)
         );

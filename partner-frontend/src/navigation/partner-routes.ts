@@ -9,8 +9,8 @@ import {
   LogOut,
   Settings2,
   ShieldCheck,
+  Shirt,
   ShoppingBag,
-  Sparkles,
   Store,
   TrendingUp,
   UserRound,
@@ -57,7 +57,7 @@ export const partnerRoutes = {
  */
 export const partnerTabs = [
   { id: "orders", label: "Orders", icon: ShoppingBag, to: partnerRoutes.orders },
-  { id: "services", label: "Services", icon: Sparkles, to: partnerRoutes.services },
+  { id: "services", label: "Services", icon: Shirt, to: partnerRoutes.services },
   { id: "analytics", label: "Analytics", icon: TrendingUp, to: partnerRoutes.analytics },
   { id: "earnings", label: "Wallet", icon: Wallet, to: partnerRoutes.earnings },
   { id: "profile", label: "Store", icon: Store, to: partnerRoutes.profile },
@@ -68,7 +68,7 @@ export const partnerTabs = [
  */
 export const partnerOperationsLinks = [
   { id: "orders", label: "Orders", icon: ListOrdered, to: partnerRoutes.orders },
-  { id: "services", label: "Services", icon: Sparkles, to: partnerRoutes.services },
+  { id: "services", label: "Services", icon: Shirt, to: partnerRoutes.services },
   { id: "payouts", label: "Payouts", icon: BarChart3, to: partnerRoutes.earnings },
   { id: "analytics", label: "Analytics", icon: TrendingUp, to: partnerRoutes.analytics },
 ] as const;
@@ -93,7 +93,7 @@ export const partnerSidebarLinks = [
 
 export const partnerMenuLinks = [
   { id: "shop", label: "Shop Management", icon: Store, to: partnerRoutes.shop },
-  { id: "services", label: "Manage Services", icon: Sparkles, to: partnerRoutes.services },
+  { id: "services", label: "Manage Services", icon: Shirt, to: partnerRoutes.services },
   { id: "analytics", label: "Analytics & Growth", icon: TrendingUp, to: partnerRoutes.analytics },
   { id: "settings", label: "Business Settings", icon: Settings2, to: partnerRoutes.settings },
   { id: "notifications", label: "Notifications", icon: Bell, to: partnerRoutes.notifications },

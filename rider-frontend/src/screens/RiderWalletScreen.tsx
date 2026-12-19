@@ -16,7 +16,6 @@ import {
   IndianRupee,
   PhoneCall,
   ShieldCheck,
-  Sparkles,
   Wallet,
   X,
 } from "lucide-react";
@@ -400,7 +399,11 @@ export function RiderWalletScreen() {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => navigate({ to: "/dashboard" })}
+              onClick={() =>
+                typeof window !== "undefined" && window.history.length > 1
+                  ? window.history.back()
+                  : navigate({ to: "/dashboard" })
+              }
               className="w-8 h-8 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-xl flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               aria-label={t("common.back", "Back")}
             >
@@ -447,8 +450,8 @@ export function RiderWalletScreen() {
               setActiveWalletTab("earnings");
             }}
             className={`py-2 rounded-xl transition-all cursor-pointer ${activeWalletTab === "earnings"
-                ? "bg-zinc-950 text-white shadow-xs"
-                : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
+              ? "bg-zinc-950 text-white shadow-xs"
+              : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
               }`}
           >
             {t("Overview & Payout Status")}
@@ -460,8 +463,8 @@ export function RiderWalletScreen() {
               setActiveWalletTab("wallet");
             }}
             className={`py-2 rounded-xl transition-all cursor-pointer ${activeWalletTab === "wallet"
-                ? "bg-zinc-950 text-white shadow-xs"
-                : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
+              ? "bg-zinc-950 text-white shadow-xs"
+              : "bg-zinc-100 text-zinc-600 hover:text-zinc-900"
               }`}
           >
             {t("Statement & Ledger")}
@@ -534,10 +537,10 @@ export function RiderWalletScreen() {
               {latestPayout ? (
                 <span
                   className={`px-2.5 py-1 rounded-full border text-[11px] font-extrabold shrink-0 ${latestPayout.status === "success"
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                      : latestPayout.status === "failed"
-                        ? "bg-rose-50 border-rose-200 text-rose-700"
-                        : "bg-amber-50 border-amber-200 text-amber-800"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    : latestPayout.status === "failed"
+                      ? "bg-rose-50 border-rose-200 text-rose-700"
+                      : "bg-amber-50 border-amber-200 text-amber-800"
                     }`}
                 >
                   {latestPayout.status === "success"
@@ -568,10 +571,10 @@ export function RiderWalletScreen() {
                   <div className="space-y-1">
                     <div
                       className={`h-1.5 rounded-full ${latestPayout.status === "failed"
-                          ? "bg-rose-500"
-                          : latestPayout.status === "success"
-                            ? "bg-emerald-500"
-                            : "bg-amber-400"
+                        ? "bg-rose-500"
+                        : latestPayout.status === "success"
+                          ? "bg-emerald-500"
+                          : "bg-amber-400"
                         }`}
                     />
                     <p className="font-extrabold text-zinc-900">{t("Bank IMPS")}</p>
@@ -638,10 +641,10 @@ export function RiderWalletScreen() {
             <div className="w-full h-2 rounded-full bg-zinc-100 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all ${floatingCashData.isBlocked || codLimitPercent >= 85
-                    ? "bg-rose-500"
-                    : codLimitPercent >= 50
-                      ? "bg-amber-500"
-                      : "bg-emerald-500"
+                  ? "bg-rose-500"
+                  : codLimitPercent >= 50
+                    ? "bg-amber-500"
+                    : "bg-emerald-500"
                   }`}
                 style={{ width: `${codLimitPercent}%` }}
               />
@@ -681,19 +684,19 @@ export function RiderWalletScreen() {
           {ratingTier && (
             <div
               className={`rounded-2xl border p-3.5 flex items-center justify-between gap-3 ${ratingTier.holdWave0
-                  ? "bg-rose-50 border-rose-200"
-                  : ratingTier.perTripBonus > 0
-                    ? "bg-emerald-50 border-emerald-200"
-                    : "bg-white border-zinc-200/80"
+                ? "bg-rose-50 border-rose-200"
+                : ratingTier.perTripBonus > 0
+                  ? "bg-emerald-50 border-emerald-200"
+                  : "bg-white border-zinc-200/80"
                 }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <ShieldCheck
                   className={`size-5 shrink-0 ${ratingTier.holdWave0
-                      ? "text-rose-600"
-                      : ratingTier.perTripBonus > 0
-                        ? "text-emerald-700"
-                        : "text-zinc-600"
+                    ? "text-rose-600"
+                    : ratingTier.perTripBonus > 0
+                      ? "text-emerald-700"
+                      : "text-zinc-600"
                     }`}
                 />
                 <div className="min-w-0">
@@ -717,7 +720,7 @@ export function RiderWalletScreen() {
           {/* Daily Guarantee if active */}
           {guarantee && (
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center gap-3">
-              <Sparkles className="size-5 text-amber-600 shrink-0" />
+              <ShieldCheck className="size-5 text-amber-600 shrink-0" />
               <div className="text-xs">
                 <p className="font-extrabold text-amber-900">
                   {guarantee.headline || t("Minimum Daily Guarantee Active")}
@@ -897,8 +900,8 @@ export function RiderWalletScreen() {
                   setDateFilter(d.id);
                 }}
                 className={`px-3 py-1.5 rounded-full shrink-0 cursor-pointer transition-all ${dateFilter === d.id
-                    ? "bg-zinc-950 text-white"
-                    : "bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-50"
+                  ? "bg-zinc-950 text-white"
+                  : "bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-50"
                   }`}
               >
                 {d.label}
@@ -937,8 +940,8 @@ export function RiderWalletScreen() {
                   setFilterTxn(chip.id);
                 }}
                 className={`px-3 py-1.5 rounded-full shrink-0 cursor-pointer transition-all ${filterTxn === chip.id
-                    ? "bg-[#E8F0FE] text-blue-900 border border-[#D2E3FC] font-extrabold"
-                    : "bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-50"
+                  ? "bg-[#E8F0FE] text-blue-900 border border-[#D2E3FC] font-extrabold"
+                  : "bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-50"
                   }`}
               >
                 {chip.label}
@@ -1161,8 +1164,8 @@ export function RiderWalletScreen() {
               </h2>
               <span
                 className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border mt-1 ${selectedReceipt.status === "pending"
-                    ? "bg-amber-50 text-amber-800 border-amber-200"
-                    : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200"
                   }`}
               >
                 {selectedReceipt.status === "pending" ? t("Processing") : t("Settled & Reconciled")}

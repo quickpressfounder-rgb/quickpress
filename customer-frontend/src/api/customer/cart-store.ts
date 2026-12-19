@@ -243,10 +243,10 @@ function applyServerCart(cart: CartStateResponse) {
 }
 
 /** GET /api/cart — refresh line items and the server-computed summary. */
-export async function refreshCart(couponDiscount = 0): Promise<void> {
+export async function refreshCart(couponDiscount = 0, paymentMode = "upi"): Promise<void> {
   set({ syncing: true });
   try {
-    const serverCart = await fetchCartState(couponDiscount);
+    const serverCart = await fetchCartState(couponDiscount, paymentMode);
     applyServerCart(serverCart);
   } catch {
     // Keep local lines intact

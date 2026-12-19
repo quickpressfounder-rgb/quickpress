@@ -15,56 +15,77 @@ logger = logging.getLogger(__name__)
 
 
 async def register_fcm_token(user_id: str, fcm_token: str, device_type: str = "web") -> None:
-    """Register or update an FCM token for a user, partner, or rider."""
+    """Register or update an FCM token across all matching user, partner, and rider records (multi-device safe)."""
     if not user_id or not fcm_token:
         return
     try:
-        user = (
-            await database.find_one("users", {"_id": user_id})
-            or await database.find_one("users", {"linked_id": user_id})
-            or await database.find_one("users", {"linked_partner_id": user_id})
+        uid_str = str(user_id).strip()
+        # 1. Update all matching users records (up to 10 active device tokens per user)
+        matched_users = await database.find_many(
+            "users",
+            {"$or": [{"_id": uid_str}, {"linked_id": uid_str}, {"linked_partner_id": uid_str}]},
+        ) or []
+
+        # Resolve linked profile docs too so multi-phone logins on same Store or Captain share all device tokens
+        pp = await database.find_one(
+            "partner_profiles",
+            {"$or": [{"_id": uid_str}, {"partnerId": uid_str}, {"partner_id": uid_str}, {"userId": uid_str}]},
         )
-        if not user:
-            pp = await database.find_one(
-                "partner_profiles",
-                {"$or": [{"_id": user_id}, {"partnerId": user_id}, {"partner_id": user_id}]},
-            )
-            if pp:
-                if pp.get("userId"):
-                    user = await database.find_one("users", {"_id": str(pp["userId"])})
-                try:
-                    await database.collection("partner_profiles").update_one(
-                        {"_id": pp.get("_id")},
-                        {"$set": {"fcm_token": fcm_token, "device_type": device_type}}
-                    )
-                except Exception:
-                    pass
-        if not user:
-            rp = await database.find_one(
-                "rider_profiles",
-                {"$or": [{"_id": user_id}, {"riderId": user_id}, {"rider_id": user_id}]},
-            )
-            if rp:
-                if rp.get("userId"):
-                    user = await database.find_one("users", {"_id": str(rp["userId"])})
-                try:
-                    await database.collection("rider_profiles").update_one(
-                        {"_id": rp.get("_id")},
-                        {"$set": {"fcm_token": fcm_token, "device_type": device_type}}
-                    )
-                except Exception:
-                    pass
-        if not user:
-            return
-        uid = str(user.get("_id") or user.get("id"))
-        tokens = list(user.get("fcm_tokens") or [])
-        if fcm_token not in tokens:
+        if pp and pp.get("userId") and not matched_users:
+            extra_u = await database.find_one("users", {"_id": str(pp["userId"])})
+            if extra_u:
+                matched_users.append(extra_u)
+
+        rp = await database.find_one(
+            "rider_profiles",
+            {"$or": [{"_id": uid_str}, {"riderId": uid_str}, {"rider_id": uid_str}, {"userId": uid_str}]},
+        )
+        if rp and rp.get("userId") and not matched_users:
+            extra_u = await database.find_one("users", {"_id": str(rp["userId"])})
+            if extra_u:
+                matched_users.append(extra_u)
+
+        seen_user_ids: set[str] = set()
+        for user in matched_users:
+            doc_id = str(user.get("_id") or user.get("id") or "")
+            if not doc_id or doc_id in seen_user_ids:
+                continue
+            seen_user_ids.add(doc_id)
+            tokens = [t for t in (user.get("fcm_tokens") or []) if t]
+            if fcm_token in tokens:
+                tokens = [t for t in tokens if t != fcm_token]
             tokens.append(fcm_token)
-            # Keep at most last 5 active device tokens per user
-            tokens = tokens[-5:]
+            tokens = tokens[-10:]
             await database.collection("users").update_one(
-                {"_id": uid},
-                {"$set": {"fcm_tokens": tokens, "fcm_token": fcm_token, "device_type": device_type}}
+                {"_id": doc_id},
+                {"$set": {"fcm_tokens": tokens, "fcm_token": fcm_token, "device_type": device_type}},
+            )
+
+        # 2. Also maintain multi-device fcm_tokens on partner_profiles / rider_profiles
+        if pp:
+            p_tokens = [t for t in (pp.get("fcm_tokens") or []) if t]
+            if pp.get("fcm_token") and pp["fcm_token"] not in p_tokens:
+                p_tokens.append(pp["fcm_token"])
+            if fcm_token in p_tokens:
+                p_tokens = [t for t in p_tokens if t != fcm_token]
+            p_tokens.append(fcm_token)
+            p_tokens = p_tokens[-10:]
+            await database.collection("partner_profiles").update_one(
+                {"_id": pp.get("_id")},
+                {"$set": {"fcm_tokens": p_tokens, "fcm_token": fcm_token, "device_type": device_type}},
+            )
+
+        if rp:
+            r_tokens = [t for t in (rp.get("fcm_tokens") or []) if t]
+            if rp.get("fcm_token") and rp["fcm_token"] not in r_tokens:
+                r_tokens.append(rp["fcm_token"])
+            if fcm_token in r_tokens:
+                r_tokens = [t for t in r_tokens if t != fcm_token]
+            r_tokens.append(fcm_token)
+            r_tokens = r_tokens[-10:]
+            await database.collection("rider_profiles").update_one(
+                {"_id": rp.get("_id")},
+                {"$set": {"fcm_tokens": r_tokens, "fcm_token": fcm_token, "device_type": device_type}},
             )
     except Exception as e:
         logger.warning("Failed to register FCM token for user %s: %s", user_id, e)
@@ -128,39 +149,57 @@ async def send_fcm_push(
     if not user_ids:
         return 0
 
-    # Collect all FCM tokens for these users
+    # Collect all FCM tokens across ALL matching users, partner_profiles, and rider_profiles
     tokens: List[str] = []
+
+    def _add_doc_tokens(doc: Optional[Dict[str, Any]]) -> None:
+        if not doc:
+            return
+        for t in (doc.get("fcm_tokens") or []):
+            if t and t not in tokens:
+                tokens.append(t)
+        single = doc.get("fcm_token")
+        if single and single not in tokens:
+            tokens.append(single)
+
     for uid in user_ids:
         if not uid:
             continue
+        uid_str = str(uid).strip()
         try:
-            u = (
-                await database.find_one("users", {"_id": uid})
-                or await database.find_one("users", {"linked_id": uid})
-                or await database.find_one("users", {"linked_partner_id": uid})
-                or await database.find_one("users", {"firebase_uid": uid})
+            u_list = await database.find_many(
+                "users",
+                {
+                    "$or": [
+                        {"_id": uid_str},
+                        {"linked_id": uid_str},
+                        {"linked_partner_id": uid_str},
+                        {"firebase_uid": uid_str},
+                    ]
+                },
+            ) or []
+            for u in u_list:
+                _add_doc_tokens(u)
+
+            pp = await database.find_one(
+                "partner_profiles",
+                {"$or": [{"_id": uid_str}, {"partnerId": uid_str}, {"partner_id": uid_str}, {"userId": uid_str}]},
             )
-            if not u:
-                pp = await database.find_one(
-                    "partner_profiles",
-                    {"$or": [{"_id": uid}, {"partnerId": uid}, {"partner_id": uid}]},
-                )
-                if pp and pp.get("userId"):
-                    u = await database.find_one("users", {"_id": str(pp["userId"])})
-            if not u:
-                rp = await database.find_one(
-                    "rider_profiles",
-                    {"$or": [{"_id": uid}, {"riderId": uid}, {"rider_id": uid}]},
-                )
-                if rp and rp.get("userId"):
-                    u = await database.find_one("users", {"_id": str(rp["userId"])})
-            if u:
-                for t in (u.get("fcm_tokens") or []):
-                    if t and t not in tokens:
-                        tokens.append(t)
-                single = u.get("fcm_token")
-                if single and single not in tokens:
-                    tokens.append(single)
+            if pp:
+                _add_doc_tokens(pp)
+                if pp.get("userId"):
+                    linked_u = await database.find_one("users", {"_id": str(pp["userId"])})
+                    _add_doc_tokens(linked_u)
+
+            rp = await database.find_one(
+                "rider_profiles",
+                {"$or": [{"_id": uid_str}, {"riderId": uid_str}, {"rider_id": uid_str}, {"userId": uid_str}]},
+            )
+            if rp:
+                _add_doc_tokens(rp)
+                if rp.get("userId"):
+                    linked_u = await database.find_one("users", {"_id": str(rp["userId"])})
+                    _add_doc_tokens(linked_u)
         except Exception:
             pass
 

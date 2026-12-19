@@ -113,7 +113,7 @@ const ICONS: Record<string, LucideIcon> = {
 
 
 function HomeScreen() {
-  useAuthGuard();
+  useAuthGuard({ allowGuest: true });
   const navigate = useNavigate();
   const {
     sections,

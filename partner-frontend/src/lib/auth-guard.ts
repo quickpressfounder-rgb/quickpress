@@ -1,5 +1,6 @@
-import { redirect } from "@tanstack/react-router";
-import { readSession } from "../api/core/session-store";
+import { useEffect, useState } from "react";
+import { redirect, useRouterState } from "@tanstack/react-router";
+import { hasActiveSessionToken, readSession, subscribeSession } from "../api/core/session-store";
 import { partnerRoutes } from "../navigation/partner-routes";
 
 /**
@@ -164,13 +165,7 @@ export function requirePendingVerification() {
   }
 }
 
-/**
- * Returns true only when the app is on an operational authenticated screen.
- * Disables background polling, socket alerts, and API fetches on /auth, /otp, /registration, etc.
- */
-export function isOperationalRoute(): boolean {
-  if (typeof window === "undefined") return false;
-  const path = window.location.pathname;
+export function isPartnerOperationalPath(path: string): boolean {
   if (
     path === "/auth" ||
     path.startsWith("/auth") ||
@@ -181,4 +176,41 @@ export function isOperationalRoute(): boolean {
     return false;
   }
   return true;
+}
+
+/**
+ * Returns true only when the app is on an operational authenticated screen.
+ * Disables background polling, socket alerts, and API fetches on /auth, /otp, /registration, etc.
+ */
+export function isOperationalRoute(): boolean {
+  if (typeof window === "undefined") return false;
+  return isPartnerOperationalPath(window.location.pathname || "/");
+}
+
+/**
+ * Reactive session + route state for root-mounted Partner providers so fresh
+ * OTP login or post-auth navigation activates sockets, polling, and data loads
+ * immediately without requiring an app restart.
+ */
+export function usePartnerOperationalSession() {
+  const pathname = useRouterState({
+    select: (s) => s.location.pathname || "/",
+  });
+  const [sessionRevision, setSessionRevision] = useState(0);
+
+  useEffect(() => {
+    return subscribeSession(() => {
+      setSessionRevision((n) => n + 1);
+    });
+  }, []);
+
+  const hasToken = hasActiveSessionToken("partner");
+  const isOperational = isPartnerOperationalPath(pathname);
+  return {
+    pathname,
+    sessionRevision,
+    hasToken,
+    isOperational,
+    active: hasToken && isOperational,
+  };
 }

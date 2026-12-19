@@ -14,7 +14,6 @@ import {
   MapPin,
   Navigation,
   ShieldCheck,
-  Sparkles,
   TrendingUp,
   Wallet,
   X,
@@ -380,7 +379,37 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
             type="button"
             onClick={() => {
               triggerHaptic(20);
-              toast.success(t("Settlement statement ready to share!"));
+              if (!data?.cycle) {
+                toast.error(t("Settlement statement is still loading"));
+                return;
+              }
+              const lines = [
+                `QUICKPRESS CAPTAIN SETTLEMENT STATEMENT`,
+                `Cycle: ${data.cycle.period || cycleId}`,
+                `Status: ${data.cycle.status || "PENDING"}`,
+                `Net Payout: ₹${Number(data.cycle.netPayout ?? 0).toFixed(2)}`,
+                data.bankDetails?.utr ? `UTR: ${data.bankDetails.utr}` : "",
+                data.bankDetails?.accountMasked ? `Bank: ${data.bankDetails.bankName || ""} ${data.bankDetails.accountMasked}` : "",
+                `Trips Count: ${data.trips?.length ?? 0}`,
+                ...(data.trips || []).map(
+                  (tr: any, idx: number) =>
+                    `${idx + 1}. #${tr.code || tr.id} | +₹${Number(tr.fare || 0).toFixed(2)} | ${tr.pickupAddress || ""} -> ${tr.dropAddress || ""}`
+                ),
+              ].filter(Boolean);
+              try {
+                const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `QuickPress-Settlement-${(data.cycle.period || cycleId).replace(/[^a-zA-Z0-9_-]/g, "_")}.txt`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                toast.success(t("Settlement slip downloaded"));
+              } catch {
+                window.print?.();
+              }
             }}
             className="flex-1 py-2.5 rounded-xl bg-zinc-900 hover:bg-black text-white text-xs font-black flex items-center justify-center gap-1.5 active:scale-98 transition-all cursor-pointer"
           >

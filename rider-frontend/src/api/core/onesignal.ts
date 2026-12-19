@@ -7,6 +7,7 @@
  * 3. High-priority foreground notification listener & continuous siren alarm trigger.
  */
 
+import { apiBaseUrl } from "@/api/customer/api/config";
 import { startOrderAlertRing } from "@/lib/order-alert-sound";
 
 export const ONESIGNAL_APP_ID =
@@ -91,7 +92,7 @@ async function syncPlayerIdWithBackend(playerId: string): Promise<void> {
     const token = localStorage.getItem("qp_rider_token") || sessionStorage.getItem("qp_rider_token") || localStorage.getItem("qp_access_token");
     if (!token) return;
 
-    await fetch("/api/notifications/onesignal/player-id", {
+    await fetch(`${apiBaseUrl().replace(/\/+$/, "")}/api/notifications/onesignal/player-id`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

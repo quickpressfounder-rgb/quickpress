@@ -41,20 +41,22 @@ def _cart_uid(user: Optional[User], request: Request) -> str:
 async def get_cart(
     request: Request,
     couponDiscount: int = Query(default=0, ge=0),
+    payment_mode: str = Query(default="upi"),
     user: Optional[User] = Depends(optional_user),
 ) -> CartResponse:
     uid = _cart_uid(user, request)
-    return await cart_repository.cart(uid, couponDiscount)
+    return await cart_repository.cart(uid, couponDiscount, payment_mode=payment_mode)
 
 
 @router.get("/cart/summary", response_model=CartSummaryResponse)
 async def get_cart_summary(
     request: Request,
     couponDiscount: int = Query(default=0, ge=0),
+    payment_mode: str = Query(default="upi"),
     user: Optional[User] = Depends(optional_user),
 ) -> CartSummaryResponse:
     uid = _cart_uid(user, request)
-    return await cart_repository.summary(uid, couponDiscount)
+    return await cart_repository.summary(uid, couponDiscount, payment_mode=payment_mode)
 
 
 @router.get("/cart/coupons", response_model=list)

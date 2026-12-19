@@ -39,7 +39,6 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Star,
   Store,
   Sun,
@@ -1263,7 +1262,7 @@ function ProfileScreen() {
                     id: "stores",
                     label: "Favourite Laundry Stores",
                     note: "Partners you love ordering from",
-                    icon: Sparkles,
+                    icon: Store,
                     action: () => setFavouriteStoresOpen(true),
                   },
                 ]}
@@ -1781,7 +1780,7 @@ function SavedServicesPage({ onBack }: { onBack: () => void }) {
                 }}
                 className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-6 text-xs font-bold text-primary-foreground shadow-cta hover:brightness-105 active:scale-95 transition-all"
               >
-                <Sparkles className="size-4" />
+                <Store className="size-4" />
                 <span>Browse All Services</span>
               </button>
             </div>
@@ -1796,7 +1795,7 @@ function SavedServicesPage({ onBack }: { onBack: () => void }) {
                 className="card-soft group relative flex items-center gap-3.5 p-4 border border-border hover:border-primary/50 cursor-pointer active:scale-[0.99] transition-all"
               >
                 <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary shadow-xs">
-                  <Sparkles className="size-6 text-brand-dark" />
+                  <Heart className="size-6 text-brand-dark" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <h4 className="truncate text-sm font-bold text-foreground">{item.title || item.name}</h4>

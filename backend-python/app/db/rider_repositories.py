@@ -46,6 +46,29 @@ def _ist_today_str() -> str:
     return _ist_now().strftime("%Y-%m-%d")
 
 
+def _as_dict(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _as_float(value: Any, default: float = 0.0) -> float:
+    if value is None or isinstance(value, (bool, dict, list)):
+        return default
+    try:
+        num = float(value)
+        return num if num == num else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _as_int(value: Any, default: int = 0) -> int:
+    if value is None or isinstance(value, (bool, dict, list)):
+        return default
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return default
+
+
 def _ist_date(ts_val: Any) -> str:
     if not ts_val:
         return ""
@@ -504,135 +527,171 @@ class RiderDeliveryRepository:
         return lifecycle.to_rider_delivery(updated)
 
     async def history(self, rider_id: str) -> List[Dict[str, Any]]:
-        rows = []
+        rows: List[Dict[str, Any]] = []
         seen_order_ids = set()
 
-        for document in await self._orders_for(rider_id):
-            status = str(lifecycle.order_status(document)).lower()
-            task = lifecycle.to_rider_delivery(document)
-            order_id = str(task["id"])
-            seen_order_ids.add(order_id)
+        orders_docs = await self._orders_for(rider_id)
+        candidate_ids = [
+            str(d.get("id") or d.get("_id") or d.get("orderId") or "")
+            for d in orders_docs
+            if d.get("id") or d.get("_id") or d.get("orderId")
+        ]
+        reviews_by_oid: Dict[str, Dict[str, Any]] = {}
+        if candidate_ids:
+            try:
+                rev_docs = await database.find_many(
+                    "order_reviews",
+                    {"orderId": {"$in": candidate_ids}, "sourceRole": "rider"},
+                ) or []
+                for rev in rev_docs:
+                    oid_key = str(rev.get("orderId") or "")
+                    if oid_key and oid_key not in reviews_by_oid:
+                        reviews_by_oid[oid_key] = rev
+            except Exception:
+                pass
 
-            fin = document.get("financialSnapshot") or task.get("financialSnapshot") or {}
-            actual_payout = float(
-                document.get("deliverySettlement")
-                or fin.get("actualDeliveryFee")
-                or fin.get("deliveryFee")
-                or task.get("estimatedEarning")
-                or document.get("estimatedEarning")
-                or document.get("fare")
-                or 0.0
-            )
+        for document in orders_docs:
+            try:
+                status = str(lifecycle.order_status(document)).lower()
+                task = lifecycle.to_rider_delivery(document)
+                order_id = str(task.get("id") or document.get("id") or document.get("_id") or "")
+                if not order_id:
+                    continue
+                seen_order_ids.add(order_id)
 
-            if status in (lifecycle.DELIVERED, "completed", "delivery_otp_verified"):
-                outcome = "completed"
-                payout = actual_payout or 45.0
-            elif status in (lifecycle.CANCELLED, "cancelled"):
-                outcome = "cancelled"
-                payout = 0.0
-            elif status in ("missed", "rejected", "declined", "expired", "claimed_by_other"):
-                outcome = "missed"
-                payout = 0.0
-            else:
-                # Active in-transit or processing orders assigned to this rider
-                outcome = "processing"
-                payout = actual_payout or 45.0
+                fin = _as_dict(document.get("financialSnapshot") or task.get("financialSnapshot"))
+                actual_payout = _as_float(
+                    document.get("deliverySettlement")
+                    or fin.get("actualDeliveryFee")
+                    or fin.get("deliveryFee")
+                    or task.get("estimatedEarning")
+                    or document.get("estimatedEarning")
+                    or document.get("fare"),
+                    0.0,
+                )
 
-            # Check if captain submitted review
-            existing_rev = await database.find_one("order_reviews", {"orderId": order_id, "sourceRole": "rider"})
+                if status in (lifecycle.DELIVERED, "completed", "delivery_otp_verified"):
+                    outcome = "completed"
+                    payout = actual_payout or 45.0
+                elif status in (lifecycle.CANCELLED, "cancelled"):
+                    outcome = "cancelled"
+                    payout = 0.0
+                elif status in ("missed", "rejected", "declined", "expired", "claimed_by_other"):
+                    outcome = "missed"
+                    payout = 0.0
+                else:
+                    outcome = "processing"
+                    payout = actual_payout or 45.0
 
-            dist = float(task.get("distanceKm") or document.get("distanceKm") or 2.5)
-            dur = int(task.get("durationMinutes") or document.get("durationMinutes") or max(15, round(dist * 5) + 8))
+                existing_rev = reviews_by_oid.get(order_id)
 
-            # Compute timeline sub-durations
-            p_transit = max(4, round(dist * 1.5))
-            s_proc = max(8, round(dur * 0.35))
-            d_transit = max(6, dur - p_transit - s_proc)
+                dist = _as_float(task.get("distanceKm") or document.get("distanceKm"), 2.5)
+                dur = _as_int(task.get("durationMinutes") or document.get("durationMinutes"), max(15, round(dist * 5) + 8))
 
-            delivered_ts = (
-                task.get("deliveredAt")
-                or document.get("deliveredAt")
-                or document.get("completedAt")
-                or task.get("updatedAt")
-                or task.get("placedAt")
-                or _now()
-            )
-            p_date = task.get("placedAt") or document.get("createdAt") or delivered_ts
-            items_list = document.get("items") or []
-            totals = document.get("totals") or {}
+                p_transit = max(4, round(dist * 1.5))
+                s_proc = max(8, round(dur * 0.35))
+                d_transit = max(6, dur - p_transit - s_proc)
 
-            base_fare_val = float(document.get("baseFare") or document.get("pickupLegPayout") or payout or 0.0)
-            dist_bonus_val = float(document.get("distanceBonus") or 0.0)
-            surge_bonus_val = float(document.get("surgeBonus") or document.get("riderExpressBonus") or 0.0)
-            bag_surcharge_val = float(document.get("bagSurcharge") or 0.0)
-            tip_val = float(document.get("tipAmount") or (existing_rev.get("tipAmount") if existing_rev else 0.0) or 0.0)
+                delivered_ts = (
+                    task.get("deliveredAt")
+                    or document.get("deliveredAt")
+                    or document.get("completedAt")
+                    or task.get("updatedAt")
+                    or task.get("placedAt")
+                    or _now()
+                )
+                p_date = task.get("placedAt") or document.get("createdAt") or delivered_ts
+                raw_items = document.get("items")
+                items_list = raw_items if isinstance(raw_items, list) else []
+                totals = _as_dict(document.get("totals"))
+                partner_doc = _as_dict(document.get("partner"))
+                pickup_loc = _as_dict(document.get("pickupLocation"))
+                drop_loc = _as_dict(document.get("dropLocation"))
+                raw_addr = document.get("address")
+                addr_dict = _as_dict(raw_addr)
+                addr_fallback = raw_addr if isinstance(raw_addr, str) else ""
 
-            rows.append(
-                {
-                    "id": order_id,
-                    "code": task.get("code") or (order_id[-6:].upper() if len(order_id) >= 6 else order_id),
-                    "customerName": task.get("customerName") or "Customer",
-                    "customerPhone": mask_phone(task.get("customerPhone") or "") if task.get("customerPhone") else "",
-                    "customerPhoneMasked": mask_phone(task.get("customerPhone") or "") if task.get("customerPhone") else "",
-                    "isNumberMasked": True,
-                    "partnerName": task.get("partnerName") or (document.get("partner") or {}).get("name") or "",
-                    "partnerPhone": task.get("partnerPhone") or (document.get("partner") or {}).get("phone") or "",
-                    "pickupAddress": task.get("pickupAddress") or (document.get("pickupLocation") or {}).get("address") or "",
-                    "pickupPhone": (document.get("pickupLocation") or {}).get("phone") or task.get("partnerPhone") or "",
-                    "pickupTime": task.get("pickedUpAt") or task.get("pickedAt") or document.get("pickedUpAt"),
-                    "acceptedTime": document.get("acceptedAt") or document.get("assignedAt"),
-                    "arrivedPickupTime": document.get("arrivedAtPickupAt"),
-                    "pickupOtp": str(task.get("pickupOtp") or document.get("pickupOtp") or ""),
-                    "storeName": task.get("partnerName") or (document.get("partner") or {}).get("name") or "",
-                    "storeAddress": task.get("partnerAddress") or (document.get("partner") or {}).get("address") or "",
-                    "storePhone": task.get("partnerPhone") or (document.get("partner") or {}).get("phone") or "",
-                    "storeArrivalTime": document.get("droppedAtPartnerAt") or document.get("storeArrivalAt"),
-                    "storeDispatchTime": document.get("dispatchedAt") or document.get("handedOverAt"),
-                    "dispatchOtp": str(task.get("dispatchOtp") or document.get("dispatchOtp") or ""),
-                    "bagCount": int(document.get("bagCount") or document.get("packageCount") or len(items_list) or 1),
-                    "itemSummary": document.get("itemSummary") or f"{len(items_list) or 1} Items",
-                    "storeNotes": document.get("storeNotes") or "",
-                    "dropAddress": task.get("dropAddress") or (document.get("dropLocation") or {}).get("address") or (document.get("address") or {}).get("line") or "",
-                    "deliveryArrivalTime": document.get("arrivedAtCustomerAt"),
-                    "deliveredTime": delivered_ts,
-                    "deliveryOtp": str(task.get("deliveryOtp") or ""),
-                    "date": delivered_ts,
-                    "placedAt": p_date,
-                    "createdAt": p_date,
-                    "amount": payout,
-                    "orderTotal": float(task.get("amount") or totals.get("grandTotal") or document.get("total_amount") or 0.0),
-                    "distanceKm": dist,
-                    "durationMinutes": dur,
-                    "pickupTransitMinutes": p_transit,
-                    "storeProcessingMinutes": s_proc,
-                    "deliveryTransitMinutes": d_transit,
-                    "outcome": outcome,
-                    "status": status,
-                    "paymentType": task.get("paymentMode") or document.get("paymentMethod") or "Prepaid UPI",
-                    "paymentStatus": "PAID" if task.get("paymentMode") != "cod" else ("COD COLLECTED" if outcome == "completed" else "COD PENDING"),
-                    "rideType": task.get("rideType") or document.get("type") or "delivery",
-                    "rating": float((existing_rev.get("customerRating") if existing_rev else None) or document.get("rating") or 5.0),
-                    "feedback": (existing_rev.get("customerFeedback") if existing_rev else None) or document.get("feedback") or "",
-                    "baseFare": base_fare_val,
-                    "distanceBonus": dist_bonus_val,
-                    "surgeBonus": surge_bonus_val,
-                    "bagSurcharge": bag_surcharge_val,
-                    "tipAmount": tip_val,
-                    "serviceCharges": float(totals.get("subtotal") or document.get("serviceCharges") or task.get("amount") or 0.0),
-                    "customerDeliveryFee": float(totals.get("deliveryFee") or totals.get("pickupFee") or document.get("customerDeliveryFee") or 0.0),
-                    "customerGst": float(totals.get("tax") or document.get("customerGst") or 0.0),
-                    "reviewed": bool(existing_rev or document.get("isReviewed")),
-                    "riderReview": {
-                        "customerRating": existing_rev.get("customerRating", 5),
-                        "customerFeedback": existing_rev.get("customerFeedback", ""),
-                        "customerTags": existing_rev.get("customerTags", []),
-                        "storeRating": existing_rev.get("storeRating", 5),
-                        "storeFeedback": existing_rev.get("storeFeedback", ""),
-                        "storeTags": existing_rev.get("storeTags", []),
-                        "createdAt": existing_rev.get("createdAt"),
-                    } if existing_rev else None,
-                }
-            )
+                base_fare_val = _as_float(document.get("baseFare") or document.get("pickupLegPayout") or payout, 0.0)
+                dist_bonus_val = _as_float(document.get("distanceBonus"), 0.0)
+                surge_bonus_val = _as_float(document.get("surgeBonus") or document.get("riderExpressBonus"), 0.0)
+                bag_surcharge_val = _as_float(document.get("bagSurcharge"), 0.0)
+                tip_val = _as_float(
+                    document.get("tipAmount") or (existing_rev.get("tipAmount") if existing_rev else 0.0),
+                    0.0,
+                )
+                rating_raw = (existing_rev.get("customerRating") if existing_rev else None) or document.get("rating")
+                if isinstance(rating_raw, dict):
+                    rating_raw = rating_raw.get("stars") or rating_raw.get("rating") or rating_raw.get("score")
+
+                rows.append(
+                    {
+                        "id": order_id,
+                        "code": task.get("code") or (order_id[-6:].upper() if len(order_id) >= 6 else order_id),
+                        "customerName": task.get("customerName") or "Customer",
+                        "customerPhone": mask_phone(task.get("customerPhone") or "") if task.get("customerPhone") else "",
+                        "customerPhoneMasked": mask_phone(task.get("customerPhone") or "") if task.get("customerPhone") else "",
+                        "isNumberMasked": True,
+                        "partnerName": task.get("partnerName") or partner_doc.get("name") or "",
+                        "partnerPhone": task.get("partnerPhone") or partner_doc.get("phone") or "",
+                        "pickupAddress": task.get("pickupAddress") or pickup_loc.get("address") or "",
+                        "pickupPhone": pickup_loc.get("phone") or task.get("partnerPhone") or "",
+                        "pickupTime": task.get("pickedUpAt") or task.get("pickedAt") or document.get("pickedUpAt"),
+                        "acceptedTime": document.get("acceptedAt") or document.get("assignedAt"),
+                        "arrivedPickupTime": document.get("arrivedAtPickupAt"),
+                        "pickupOtp": str(task.get("pickupOtp") or document.get("pickupOtp") or ""),
+                        "storeName": task.get("partnerName") or partner_doc.get("name") or "",
+                        "storeAddress": task.get("partnerAddress") or partner_doc.get("address") or "",
+                        "storePhone": task.get("partnerPhone") or partner_doc.get("phone") or "",
+                        "storeArrivalTime": document.get("droppedAtPartnerAt") or document.get("storeArrivalAt"),
+                        "storeDispatchTime": document.get("dispatchedAt") or document.get("handedOverAt"),
+                        "dispatchOtp": str(task.get("dispatchOtp") or document.get("dispatchOtp") or ""),
+                        "bagCount": _as_int(document.get("bagCount") or document.get("packageCount"), len(items_list) or 1) or 1,
+                        "itemSummary": document.get("itemSummary") or f"{len(items_list) or 1} Items",
+                        "storeNotes": document.get("storeNotes") or "",
+                        "dropAddress": task.get("dropAddress") or drop_loc.get("address") or addr_dict.get("line") or addr_fallback or "",
+                        "deliveryArrivalTime": document.get("arrivedAtCustomerAt"),
+                        "deliveredTime": delivered_ts,
+                        "deliveryOtp": str(task.get("deliveryOtp") or ""),
+                        "date": delivered_ts,
+                        "placedAt": p_date,
+                        "createdAt": p_date,
+                        "amount": payout,
+                        "orderTotal": _as_float(task.get("amount") or totals.get("grandTotal") or document.get("total_amount"), 0.0),
+                        "distanceKm": dist,
+                        "durationMinutes": dur,
+                        "pickupTransitMinutes": p_transit,
+                        "storeProcessingMinutes": s_proc,
+                        "deliveryTransitMinutes": d_transit,
+                        "outcome": outcome,
+                        "status": status,
+                        "paymentType": task.get("paymentMode") or document.get("paymentMethod") or "Prepaid UPI",
+                        "paymentStatus": "PAID" if task.get("paymentMode") != "cod" else ("COD COLLECTED" if outcome == "completed" else "COD PENDING"),
+                        "rideType": task.get("rideType") or document.get("type") or "delivery",
+                        "rating": _as_float(rating_raw, 5.0),
+                        "feedback": (existing_rev.get("customerFeedback") if existing_rev else None) or document.get("feedback") or "",
+                        "baseFare": base_fare_val,
+                        "distanceBonus": dist_bonus_val,
+                        "surgeBonus": surge_bonus_val,
+                        "bagSurcharge": bag_surcharge_val,
+                        "tipAmount": tip_val,
+                        "serviceCharges": _as_float(totals.get("subtotal") or document.get("serviceCharges") or task.get("amount"), 0.0),
+                        "customerDeliveryFee": _as_float(totals.get("deliveryFee") or totals.get("pickupFee") or document.get("customerDeliveryFee"), 0.0),
+                        "customerGst": _as_float(totals.get("tax") or document.get("customerGst"), 0.0),
+                        "reviewed": bool(existing_rev or document.get("isReviewed")),
+                        "riderReview": {
+                            "customerRating": existing_rev.get("customerRating", 5),
+                            "customerFeedback": existing_rev.get("customerFeedback", ""),
+                            "customerTags": existing_rev.get("customerTags", []),
+                            "storeRating": existing_rev.get("storeRating", 5),
+                            "storeFeedback": existing_rev.get("storeFeedback", ""),
+                            "storeTags": existing_rev.get("storeTags", []),
+                            "createdAt": existing_rev.get("createdAt"),
+                        } if existing_rev else None,
+                    }
+                )
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("Skipping malformed order in rider history (%s): %s", document.get("id") or document.get("_id"), exc)
 
         # Include missed/declined/expired offers for this rider so the Missed filter reflects real activity
         try:
@@ -658,9 +717,9 @@ class RiderDeliveryRepository:
                         "date": m_ts,
                         "placedAt": mdoc.get("placedAt") or m_ts,
                         "createdAt": m_ts,
-                        "amount": float(mdoc.get("fare") or mdoc.get("estimatedEarning") or 0.0),
-                        "orderTotal": float(mdoc.get("amount") or 0.0),
-                        "distanceKm": float(mdoc.get("distanceKm") or mdoc.get("pickupDistanceKm") or 2.0),
+                        "amount": _as_float(mdoc.get("fare") or mdoc.get("estimatedEarning"), 0.0),
+                        "orderTotal": _as_float(mdoc.get("amount"), 0.0),
+                        "distanceKm": _as_float(mdoc.get("distanceKm") or mdoc.get("pickupDistanceKm"), 2.0),
                         "durationMinutes": 0,
                         "outcome": "missed",
                         "status": str(mdoc.get("status") or "missed"),
@@ -670,23 +729,6 @@ class RiderDeliveryRepository:
                 )
         except Exception:
             pass
-
-        # Check any pending reviews in order_reviews collection
-
-        for r in rows:
-            if not r.get("reviewed"):
-                rev = await database.find_one("order_reviews", {"orderId": r["id"], "sourceRole": "rider"})
-                if rev:
-                    r["reviewed"] = True
-                    r["riderReview"] = {
-                        "customerRating": rev.get("customerRating", 5),
-                        "customerFeedback": rev.get("customerFeedback", ""),
-                        "customerTags": rev.get("customerTags", []),
-                        "storeRating": rev.get("storeRating", 5),
-                        "storeFeedback": rev.get("storeFeedback", ""),
-                        "storeTags": rev.get("storeTags", []),
-                        "createdAt": rev.get("createdAt"),
-                    }
 
         rows.sort(key=lambda x: str(x.get("date") or ""), reverse=True)
         return rows

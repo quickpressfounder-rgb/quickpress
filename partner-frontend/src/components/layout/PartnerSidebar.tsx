@@ -13,8 +13,8 @@ import {
   MessageSquare,
   Power,
   Settings2,
+  Shirt,
   ShoppingBag,
-  Sparkles,
   Store,
   Volume2,
   Wallet,
@@ -80,7 +80,7 @@ export function PartnerSidebar({
     {
       id: "services",
       label: t("Rate Card & Menu", "Rate Card & Menu"),
-      icon: Sparkles,
+      icon: Shirt,
       to: partnerRoutes.services,
       isActive: pathname.startsWith("/services"),
     },

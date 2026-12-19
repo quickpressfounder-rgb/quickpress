@@ -25,7 +25,7 @@ import {
   type ShopStatusId,
 } from "../data/partner-shop-mock";
 import { hasActiveSessionToken } from "@/api/core/session-store";
-import { isOperationalRoute } from "@/lib/auth-guard";
+import { isOperationalRoute, usePartnerOperationalSession } from "@/lib/auth-guard";
 import { syncStoreStatusNotification } from "@/lib/order-alarm";
 
 export type ShopEditableFields = Pick<
@@ -232,13 +232,15 @@ export function PartnerShopProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const { active: isOperationalSessionActive, sessionRevision, pathname } = usePartnerOperationalSession();
+
   useEffect(() => {
-    if (isOperationalRoute() && hasActiveSessionToken("partner")) {
+    if (isOperationalSessionActive && isOperationalRoute() && hasActiveSessionToken("partner")) {
       void load();
     } else {
       setIsLoading(false);
     }
-  }, [load]);
+  }, [load, isOperationalSessionActive, sessionRevision, pathname]);
 
   const refresh = useCallback(() => load(), [load]);
 

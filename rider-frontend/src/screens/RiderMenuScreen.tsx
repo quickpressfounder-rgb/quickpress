@@ -113,6 +113,10 @@ export function RiderMenuScreen() {
       }
       if (wallData.status === "fulfilled" && wallData.value) {
         setWallet(wallData.value);
+        try {
+          localStorage.setItem("qp_wallet_balance", String(wallData.value.balance ?? 0));
+          localStorage.setItem("qp_today_earnings", String(wallData.value.todayEarned ?? 0));
+        } catch {}
       } else {
         anyFailed = true;
       }

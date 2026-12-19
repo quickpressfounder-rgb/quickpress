@@ -168,9 +168,9 @@ export type PickupOption = {
 };
 
 /** GET /api/cart/summary — store, items, coupons, charges and server totals. */
-export async function fetchCart(couponDiscount = 0): Promise<CartData> {
+export async function fetchCart(couponDiscount = 0, paymentMode = "upi"): Promise<CartData> {
   const data = await apiGetJson<CartData>(CART_API_ENDPOINTS.cart, {
-    params: { couponDiscount },
+    params: { couponDiscount, payment_mode: paymentMode },
   });
   return {
     ...data,
@@ -182,9 +182,9 @@ export async function fetchCart(couponDiscount = 0): Promise<CartData> {
 }
 
 /** GET /api/cart — line items plus live totals (the Smart Cart source of truth). */
-export async function fetchCartState(couponDiscount = 0): Promise<CartStateResponse> {
+export async function fetchCartState(couponDiscount = 0, paymentMode = "upi"): Promise<CartStateResponse> {
   const data = await apiGetJson<CartStateResponse>(CART_API_ENDPOINTS.cartState, {
-    params: { couponDiscount },
+    params: { couponDiscount, payment_mode: paymentMode },
   });
   return {
     items: data.items ?? [],

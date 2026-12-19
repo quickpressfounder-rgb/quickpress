@@ -26,6 +26,7 @@ import { SmartRouteBatchModal } from "../components/trips/SmartRouteBatchModal";
 import { CaptainRouteBookingModal } from "../components/navigation/CaptainRouteBookingModal";
 import {
   acceptRiderOrder,
+  countOrderGarments,
   fetchRiderOffers,
   fetchRiderOrder,
   fetchRiderOrders,
@@ -527,91 +528,160 @@ export function RiderOrdersScreen() {
     } catch { }
 
     try {
+      const clearActiveOrderState = () => {
+        try {
+          localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
+          localStorage.removeItem("qp_active_delivery_order");
+          window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
+        } catch { }
+        activeOrderRef.current = null;
+        setActiveOrder(null);
+        setIsHudMinimized(false);
+        try {
+          stopOrderAlertSound();
+          stopBackgroundOrderRing();
+        } catch { }
+      };
+
+      const curActive = activeOrderRef.current as any;
+      const curActiveId = String(curActive?.orderId || curActive?.id || "");
+      let curActiveConfirmedAlive = false;
+
       const serverOrders = await fetchRiderOrders();
-      if (Array.isArray(serverOrders)) {
-        for (const ord of serverOrders as any[]) {
-          const st = String(ord.canonicalStatus || ord.status || "").toLowerCase();
-          const id = String(ord.orderId || ord.id || ord._id || "");
-          if (!id) continue;
+      const confirmedWaitingIds = new Set<string>();
+      const myId = session?.riderId || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : "");
 
-          const myId = session?.riderId || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : "");
-          const reassignedAway =
-            Boolean((ord as any).riderDeliveryOptOut) ||
-            ["delivery_rider_reassigning", "delivery_reassignment_required", "delivery_failed"].includes(st);
-          const ordRiderId = String((ord as any).riderId || (ord as any).assignedRiderId || "");
-          const assignedToMe = !ordRiderId || !myId || sameRiderIdentity(ordRiderId, myId);
+      const applyServerOrderToWaiting = (ord: any) => {
+        const st = String(ord?.canonicalStatus || ord?.status || "").toLowerCase();
+        const id = String(ord?.orderId || ord?.id || ord?._id || "");
+        if (!id) return;
+        confirmedWaitingIds.add(id);
 
-          if (TERMINAL_CLEAR_WAITING_STATUSES.has(st) || reassignedAway || !assignedToMe) {
-            mergedMap.delete(id);
-            continue;
+        const reassignedAway =
+          Boolean((ord as any).riderDeliveryOptOut) ||
+          ["delivery_rider_reassigning", "delivery_reassignment_required", "delivery_failed"].includes(st);
+        const ordRiderId = String((ord as any).riderId || (ord as any).assignedRiderId || "");
+        const assignedToMe = !ordRiderId || !myId || sameRiderIdentity(ordRiderId, myId);
+
+        if (TERMINAL_CLEAR_WAITING_STATUSES.has(st) || st === "rejected" || st === "expired" || reassignedAway || !assignedToMe) {
+          mergedMap.delete(id);
+          if (curActiveId && (curActiveId === id || curActive?.orderCode === ord.orderCode || curActive?.orderCode === ord.code)) {
+            clearActiveOrderState();
           }
+          return;
+        }
 
-          const isWaitingOrOngoingPhase =
-            WAITING_STATUSES.has(st) ||
-            ACTIVE_DELIVERY_STATUSES.has(st) ||
-            Boolean(ord.riderHandoverInitiated || ord.droppedAtPartnerAt || ord.droppedAtStoreAt);
+        if (curActiveId && curActiveId === id) {
+          curActiveConfirmedAlive = true;
+        }
 
-          if (isWaitingOrOngoingPhase) {
-            mergedMap.set(id, {
-              orderId: id,
-              orderCode: String(ord.orderCode || ord.code || id.slice(-6).toUpperCase()),
-              partnerName: ord.partnerName || ord.partner?.name || "QuickPress Partner Store",
-              partnerAddress: ord.partnerAddress || ord.partner?.address || "",
-              customerName: ord.customerName || ord.customer?.name || "Customer",
-              dropAddress: ord.deliveryAddress || ord.dropAddress || "",
-              status: st,
-              pickupPayout: Number(ord.roundTripTotalFare || ord.pickupLegPayout || ord.fare || 35),
-              garmentsCount: Array.isArray(ord.items) ? ord.items.length : Number(ord.garmentsCount || 0),
-              processingStartedAt: ord.processingStartedAt || ord.droppedAtStoreAt || ord.droppedAtPartnerAt || ord.updatedAt || new Date().toISOString(),
-              estimatedReadyAt: ord.estimatedReadyAt,
-              processingEstimateMinutes: Number(ord.processingEstimateMinutes || 120),
-              rawOrder: ord,
-            });
+        const isWaitingOrOngoingPhase =
+          WAITING_STATUSES.has(st) ||
+          ACTIVE_DELIVERY_STATUSES.has(st) ||
+          Boolean(ord.riderHandoverInitiated || ord.droppedAtPartnerAt || ord.droppedAtStoreAt);
 
-            if (ACTIVE_DELIVERY_STATUSES.has(st)) {
-              const curActiveId = String(activeOrderRef.current?.orderId || (activeOrderRef.current as any)?.id || "");
-              const deliveryOrder = buildActiveOrderFromPayload(ord, id, true);
-              if (st === "ready_for_delivery" || st === "ready") {
-                const alreadyReadyActive =
-                  curActiveId === id &&
-                  ((activeOrderRef.current as any)?.stage === "ready_pickup_store" ||
-                    String(activeOrderRef.current?.status || "").toLowerCase() === "ready_for_delivery" ||
-                    String(activeOrderRef.current?.status || "").toLowerCase() === "ready");
-                if (!alreadyReadyActive) {
-                  triggerReadyAlertForOrder(ord, id);
-                }
+        if (isWaitingOrOngoingPhase) {
+          mergedMap.set(id, {
+            orderId: id,
+            orderCode: String(ord.orderCode || ord.code || id.slice(-6).toUpperCase()),
+            partnerName: ord.partnerName || ord.partner?.name || "QuickPress Partner Store",
+            partnerAddress: ord.partnerAddress || ord.partner?.address || "",
+            customerName: ord.customerName || ord.customer?.name || "Customer",
+            dropAddress: ord.deliveryAddress || ord.dropAddress || "",
+            status: st,
+            pickupPayout: Number(ord.roundTripTotalFare || ord.pickupLegPayout || ord.fare || 35),
+            garmentsCount: countOrderGarments(ord.items, ord.garmentsCount || 0),
+            processingStartedAt: ord.processingStartedAt || ord.droppedAtStoreAt || ord.droppedAtPartnerAt || ord.updatedAt || new Date().toISOString(),
+            estimatedReadyAt: ord.estimatedReadyAt,
+            processingEstimateMinutes: Number(ord.processingEstimateMinutes || 120),
+            rawOrder: ord,
+          });
+
+          if (ACTIVE_DELIVERY_STATUSES.has(st)) {
+            const deliveryOrder = buildActiveOrderFromPayload(ord, id, true);
+            if (st === "ready_for_delivery" || st === "ready") {
+              const alreadyReadyActive =
+                curActiveId === id &&
+                ((activeOrderRef.current as any)?.stage === "ready_pickup_store" ||
+                  String(activeOrderRef.current?.status || "").toLowerCase() === "ready_for_delivery" ||
+                  String(activeOrderRef.current?.status || "").toLowerCase() === "ready");
+              if (!alreadyReadyActive) {
+                triggerReadyAlertForOrder(ord, id);
               }
-              // Sync active order snapshot silently without jarring open-HUD flicker if user is inspecting Waiting detail
-              if (!activeOrderRef.current) {
+            }
+            if (!activeOrderRef.current) {
+              try {
+                localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(deliveryOrder));
+                localStorage.setItem("qp_active_delivery_order", JSON.stringify(deliveryOrder));
+              } catch { }
+              activeOrderRef.current = deliveryOrder;
+              setActiveOrder(deliveryOrder);
+              if (!selectedWaitingOrderRef.current && headerTab !== "waiting") {
+                setIsHudMinimized(false);
+              } else {
+                setIsHudMinimized(true);
+              }
+            } else if (curActiveId === id) {
+              const curRank = String(activeOrderRef.current?.status || "").toLowerCase();
+              if (curRank !== st) {
+                const mergedActive = { ...activeOrderRef.current, ...deliveryOrder };
                 try {
-                  localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(deliveryOrder));
-                  localStorage.setItem("qp_active_delivery_order", JSON.stringify(deliveryOrder));
+                  localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(mergedActive));
+                  localStorage.setItem("qp_active_delivery_order", JSON.stringify(mergedActive));
                 } catch { }
-                activeOrderRef.current = deliveryOrder;
-                setActiveOrder(deliveryOrder);
-                if (!selectedWaitingOrderRef.current && headerTab !== "waiting") {
-                  setIsHudMinimized(false);
-                } else {
-                  setIsHudMinimized(true);
-                }
-              } else if (curActiveId === id) {
-                const curRank = String(activeOrderRef.current?.status || "").toLowerCase();
-                if (curRank !== st) {
-                  const mergedActive = { ...activeOrderRef.current, ...deliveryOrder };
-                  try {
-                    localStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, JSON.stringify(mergedActive));
-                    localStorage.setItem("qp_active_delivery_order", JSON.stringify(mergedActive));
-                  } catch { }
-                  activeOrderRef.current = mergedActive;
-                  setActiveOrder(mergedActive);
-                }
+                activeOrderRef.current = mergedActive;
+                setActiveOrder(mergedActive);
               }
             }
           }
         }
+      };
+
+      if (Array.isArray(serverOrders)) {
+        for (const ord of serverOrders as any[]) {
+          applyServerOrderToWaiting(ord);
+        }
+      }
+
+      // Per-order fallback reconciliation so cached waiting items still refresh if the list call fails or omits an order
+      const unconfirmedIds = Array.from(mergedMap.keys()).filter((id) => !confirmedWaitingIds.has(id)).slice(0, 5);
+      if (unconfirmedIds.length > 0) {
+        const fallbackResults = await Promise.allSettled(unconfirmedIds.map((id) => fetchRiderOrder(id)));
+        fallbackResults.forEach((res) => {
+          if (res.status === "fulfilled" && res.value) {
+            applyServerOrderToWaiting(res.value);
+          }
+        });
+      }
+
+      try {
+        localStorage.setItem(WAITING_ORDERS_STORAGE_KEY, JSON.stringify(Array.from(mergedMap.values())));
+      } catch { }
+
+      // If current activeOrder was not confirmed live in serverOrders, verify it explicitly so cancelled/terminal orders never stick in Active tab
+      if (curActiveId && !curActiveConfirmedAlive) {
         try {
-          localStorage.setItem(WAITING_ORDERS_STORAGE_KEY, JSON.stringify(Array.from(mergedMap.values())));
-        } catch { }
+          const srvOrd: any = await fetchRiderOrder(curActiveId);
+          const st = String(srvOrd?.canonicalStatus || srvOrd?.status || "").toLowerCase();
+          const isCurPickup =
+            curActive?.rideType !== "delivery" &&
+            curActive?.rideType !== "handover_delivery" &&
+            curActive?.currentLeg !== "store_to_customer";
+          const curHandedOver = isCurPickup && isPickupLegSupersededStatus(st, Boolean(srvOrd?.partnerHandoverConfirmed));
+          if (
+            TERMINAL_CLEAR_WAITING_STATUSES.has(st) ||
+            st === "rejected" ||
+            st === "expired" ||
+            Boolean(srvOrd?.autoCancelled) ||
+            curHandedOver
+          ) {
+            clearActiveOrderState();
+          }
+        } catch (err: any) {
+          if (err?.status === 404 || err?.statusCode === 404 || err?.status === 410 || err?.statusCode === 410) {
+            clearActiveOrderState();
+          }
+        }
       }
     } catch { }
 
@@ -701,8 +771,11 @@ export function RiderOrdersScreen() {
           ) {
             return false;
           }
-          // Do not offer pickup if order is already picked up, at store, handed over, or processing
+          // Do not offer any order that is already cancelled, completed, expired, or rejected
           const st = String(r.status || r.orderStatus || "").toLowerCase();
+          if (["cancelled", "canceled", "delivered", "completed", "rejected", "expired", "failed"].includes(st) || Boolean(r.autoCancelled)) {
+            return false;
+          }
           const isDelivery = r.rideType === "delivery" || r.type === "delivery" || r.type === "handover_delivery";
           const pickedStatuses = [
             "picked",
@@ -967,16 +1040,41 @@ export function RiderOrdersScreen() {
         String(eventData?.status || "").toLowerCase() === "cancelled"
       ) {
         const cId = String(targetOrderId || eventData?.id || eventData?._id || "");
-        if (cId) {
-          setOffers((prev) => prev.filter((o) => o.orderId !== cId && o.id !== cId));
+        const cRideId = String(eventData?.rideId || "");
+        const cCode = String(eventData?.code || eventData?.orderCode || "").toUpperCase();
+        const matchesIdOrCode = (obj: any) => {
+          if (!obj) return false;
+          const oId = String(obj.orderId || obj.id || obj._id || "");
+          const oRide = String(obj.rideId || "");
+          const oCode = String(obj.orderCode || obj.code || "").toUpperCase();
+          return Boolean(
+            (cId && (oId === cId || oRide === cId)) ||
+            (cRideId && (oId === cRideId || oRide === cRideId)) ||
+            (cCode && oCode === cCode)
+          );
+        };
+        if (cId || cRideId || cCode) {
+          setOffers((prev) => prev.filter((o) => !matchesIdOrCode(o)));
+          setWaitingOrders((prev) => {
+            const next = prev.filter((w) => !matchesIdOrCode(w));
+            try {
+              localStorage.setItem(WAITING_ORDERS_STORAGE_KEY, JSON.stringify(next));
+            } catch { }
+            return next;
+          });
           setActiveOrder((prev) => {
-            if (prev && (prev.orderId === cId || prev.id === cId)) {
+            if (matchesIdOrCode(prev)) {
               try {
                 localStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY);
                 localStorage.removeItem("qp_active_delivery_order");
                 window.dispatchEvent(new CustomEvent("qp:active_order_updated", { detail: null }));
               } catch { }
+              activeOrderRef.current = null;
               setIsHudMinimized(false);
+              try {
+                stopOrderAlertSound();
+                stopBackgroundOrderRing();
+              } catch { }
               return null;
             }
             return prev;
@@ -1514,6 +1612,7 @@ export function RiderOrdersScreen() {
               onClick={() => {
                 triggerHaptic(15);
                 setHeaderTab("active");
+                void syncWaitingOrders();
               }}
               className={`py-2 rounded-full transition cursor-pointer flex items-center justify-center gap-1.5 ${headerTab === "active"
                   ? "bg-white text-emerald-700 font-bold shadow-2xs"

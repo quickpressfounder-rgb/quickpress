@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
@@ -174,6 +175,7 @@ public class MainActivity extends BridgeActivity {
                             android.util.Log.d("MainActivity", "FCM token retrieved: " + token);
                             getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
                                     .edit().putString("fcm_token", token).apply();
+                            QuickPressFirebaseService.syncTokenToBackend(getApplicationContext(), token);
                         }
                     });
         } catch (Throwable t) {
@@ -262,7 +264,8 @@ public class MainActivity extends BridgeActivity {
                 try {
                     WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                     if (webView == null) {
-                        if (attempts++ < 15) handler.postDelayed(this, 350);
+                        if (attempts++ < 15)
+                            handler.postDelayed(this, 350);
                         return;
                     }
 
@@ -280,7 +283,8 @@ public class MainActivity extends BridgeActivity {
                     webView.evaluateJavascript(
                             "(function(){"
                                     + "if(window.__qpPartnerOrdersReady){"
-                                    + "  window.dispatchEvent(new CustomEvent('" + eventName + "',{detail:{code:'" + safeCode + "'}}));"
+                                    + "  window.dispatchEvent(new CustomEvent('" + eventName + "',{detail:{code:'"
+                                    + safeCode + "'}}));"
                                     + "  return 'READY';"
                                     + "}"
                                     + "return 'WAIT';"
@@ -293,7 +297,8 @@ public class MainActivity extends BridgeActivity {
                                     handler.postDelayed(this, 350);
                                 }
                             });
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
             }
         };
         handler.postDelayed(dispatchTask, 250);
@@ -684,8 +689,10 @@ public class MainActivity extends BridgeActivity {
             if (manager == null)
                 return;
 
-            // 1. High-Priority Urgent Dispatch Channel for Partner (Locksceen + FullScreenIntent,
-            // silent channel so PartnerOrderRingService's single MediaPlayer owns the ring sound without double-bell)
+            // 1. High-Priority Urgent Dispatch Channel for Partner (Locksceen +
+            // FullScreenIntent,
+            // silent channel so PartnerOrderRingService's single MediaPlayer owns the ring
+            // sound without double-bell)
             NotificationChannel urgentChannelV2 = new NotificationChannel(
                     "quickpress_urgent_dispatch_v2",
                     "QuickPress Urgent Order Alerts",
@@ -1012,12 +1019,25 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setPartnerIdentity(final String partnerId, final String userId, final String phone) {
             try {
-                getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE)
-                        .edit()
+                SharedPreferences prefs = getSharedPreferences("qp_partner_prefs", Context.MODE_PRIVATE);
+                prefs.edit()
                         .putString("partner_id", partnerId != null ? partnerId : "")
                         .putString("user_id", userId != null ? userId : "")
                         .putString("phone", phone != null ? phone : "")
                         .apply();
+                String savedToken = prefs.getString("fcm_token", "");
+                if (savedToken != null && !savedToken.isEmpty()) {
+                    QuickPressFirebaseService.syncTokenToBackend(getApplicationContext(), savedToken);
+                } else {
+                    com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                            .addOnCompleteListener(task -> {
+                                if (task.isSuccessful() && task.getResult() != null) {
+                                    String tok = task.getResult();
+                                    prefs.edit().putString("fcm_token", tok).apply();
+                                    QuickPressFirebaseService.syncTokenToBackend(getApplicationContext(), tok);
+                                }
+                            });
+                }
             } catch (Exception ignored) {
             }
         }

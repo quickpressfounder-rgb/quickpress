@@ -53,7 +53,7 @@ export function CapacitorBackHandler() {
         return;
       }
 
-      // 3. Operational subpages: safely return to /dashboard without touching login history
+      // 3. Operational subpages: respect navigation stack first, fall back to /dashboard
       if (
         currentPath === "/orders" ||
         currentPath === "/deliveries" ||
@@ -63,7 +63,11 @@ export function CapacitorBackHandler() {
         currentPath === "/incentives" ||
         currentPath === "/notifications"
       ) {
-        router.navigate({ to: "/dashboard" });
+        if (canGoBack && window.history.length > 1) {
+          window.history.back();
+        } else {
+          router.navigate({ to: "/dashboard" });
+        }
         return;
       }
 

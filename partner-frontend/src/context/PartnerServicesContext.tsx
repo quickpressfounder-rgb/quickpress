@@ -25,7 +25,7 @@ import {
   type ServiceOffer,
 } from "../data/partner-services-mock";
 import { hasActiveSessionToken } from "@/api/core/session-store";
-import { isOperationalRoute } from "@/lib/auth-guard";
+import { isOperationalRoute, usePartnerOperationalSession } from "@/lib/auth-guard";
 
 /* ------------------------------------------------------------------ */
 /* Filter / sort vocabulary                                            */
@@ -300,13 +300,15 @@ export function PartnerServicesProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const { active: isOperationalSessionActive, sessionRevision, pathname } = usePartnerOperationalSession();
+
   useEffect(() => {
-    if (!isOperationalRoute() || !hasActiveSessionToken("partner")) {
+    if (!isOperationalSessionActive || !isOperationalRoute() || !hasActiveSessionToken("partner")) {
       setIsLoading(false);
       return;
     }
     void load();
-  }, [load]);
+  }, [load, isOperationalSessionActive, sessionRevision, pathname]);
 
   const refresh = useCallback(() => load(), [load]);
 

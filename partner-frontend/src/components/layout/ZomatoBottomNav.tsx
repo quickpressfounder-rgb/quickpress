@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
   Bell,
-  Sparkles,
+  Shirt,
   TrendingUp,
   Wallet,
   Store,
@@ -59,7 +59,7 @@ export function ZomatoBottomNav({
             isInventoryActive ? "text-[#5B63D3]" : "text-zinc-500 hover:text-zinc-900"
           }`}
         >
-          <Sparkles className={`size-5 stroke-[2] ${isInventoryActive ? "text-[#5B63D3]" : "text-zinc-500"}`} />
+          <Shirt className={`size-5 stroke-[2] ${isInventoryActive ? "text-[#5B63D3]" : "text-zinc-500"}`} />
           <span className="text-[10px] font-bold tracking-tight">{t("Services", "Services")}</span>
         </Link>
 

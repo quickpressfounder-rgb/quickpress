@@ -93,6 +93,7 @@ import { RiderHandoverWaitingCard } from "../orders/RiderHandoverWaitingCard";
 import { DoorstepRazorpayQrCard } from "../orders/DoorstepRazorpayQrCard";
 import { CaptainReviewModal } from "./CaptainReviewModal";
 import { pushRiderLocation } from "../../api/rider/rider-dashboard-api";
+import { createCaptainSupportTicket } from "../../api/rider/rider-support-api";
 import { RiderCustomerOtpInput, RiderStoreDispatchDisplay } from "./RiderOtpCard";
 import { useLanguage } from "../../lib/i18n";
 import { RiderTripDetailModal } from "../trips/RiderTripDetailModal";
@@ -2705,9 +2706,26 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   triggerHaptic(50);
-                  toast.error(t("Emergency SOS Beacon Dispatched to Safety Team"));
+                  toast.loading(t("Sending SOS alert to QuickPress Safety Desk..."), { id: "sos-alert" });
+                  try {
+                    await createCaptainSupportTicket({
+                      subject: `URGENT SOS — Order #${order.code || order.id}`,
+                      category: "Safety & SOS",
+                      description: `Emergency SOS triggered on order #${order.code || order.id} (stage: ${stage}).`,
+                      orderId: order.id,
+                      priority: "urgent",
+                      callbackRequested: true,
+                      ...(driverLoc ? { location: { lat: driverLoc.lat, lng: driverLoc.lng } } : {}),
+                    });
+                    toast.error(t("Emergency SOS logged! Opening helpline dialer (112)..."), { id: "sos-alert" });
+                  } catch {
+                    toast.error(t("Opening Emergency Helpline (112)..."), { id: "sos-alert" });
+                  }
+                  try {
+                    window.location.href = "tel:112";
+                  } catch {}
                 }}
                 className="flex items-center justify-center w-9 h-9 bg-white/95 text-rose-600 rounded-full shadow-md border border-slate-200 active:scale-90 transition-transform cursor-pointer text-xs font-bold"
                 aria-label={t("SOS Emergency")}
@@ -3898,12 +3916,13 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   type="button"
                   onClick={() => {
                     setShowCallModal(false);
-                    toast.info(t("Connecting via QuickPress Privacy Call Bridge (Customer phone is shielded)"));
-                    const phone = activeDestPhone || order.customerPhone;
-                    if (phone && !phone.includes("••")) {
-                      window.open(`tel:${phone.replace(/\s/g, "")}`);
+                    const phone = activeDestPhone || order.customerPhone || "";
+                    const clean = phone.replace(/[^\d+]/g, "");
+                    if (clean && !phone.includes("••") && clean.length >= 10) {
+                      window.open(`tel:${clean}`);
                     } else {
-                      toast.success(t("Privacy Call: Patching through via virtual bridge"));
+                      toast.info(t("Number is privacy-masked — opening WhatsApp / Support channel"));
+                      navigate({ to: "/support" });
                     }
                   }}
                   className="flex-1 h-11 bg-[#00C853] hover:bg-[#00B248] text-white font-black text-xs rounded-xl shadow-md shadow-emerald-500/25 flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"

@@ -69,11 +69,10 @@ export function RiderSidebar({
         <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3">
           <div className="flex items-center gap-2.5">
             <span
-              className={`size-2.5 rounded-full ${
-                isOnline
-                  ? "bg-emerald-500 shadow-sm shadow-emerald-500/50 animate-pulse"
-                  : "bg-slate-400"
-              }`}
+              className={`size-2.5 rounded-full ${isOnline
+                ? "bg-emerald-500 shadow-sm shadow-emerald-500/50 animate-pulse"
+                : "bg-slate-400"
+                }`}
             />
             <div>
               <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
@@ -88,14 +87,12 @@ export function RiderSidebar({
             type="button"
             onClick={onToggleStatus}
             aria-label={t("Toggle captain duty status")}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-              isOnline ? "bg-emerald-600" : "bg-slate-300"
-            }`}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isOnline ? "bg-emerald-600" : "bg-slate-300"
+              }`}
           >
             <span
-              className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                isOnline ? "translate-x-5" : "translate-x-0"
-              }`}
+              className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${isOnline ? "translate-x-5" : "translate-x-0"
+                }`}
             />
           </button>
         </div>
@@ -109,16 +106,14 @@ export function RiderSidebar({
             <Link
               key={link.id}
               to={link.to}
-              className={`group flex items-center gap-3 rounded-2xl px-3.5 py-3 text-xs transition-all ${
-                isActive
-                  ? "bg-emerald-50 font-black text-emerald-800 shadow-2xs"
-                  : "font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-              }`}
+              className={`group flex items-center gap-3 rounded-2xl px-3.5 py-3 text-xs transition-all ${isActive
+                ? "bg-emerald-50 font-black text-emerald-800 shadow-2xs"
+                : "font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+                }`}
             >
               <link.icon
-                className={`size-4.5 transition-transform duration-200 group-hover:scale-110 ${
-                  isActive ? "text-emerald-700 stroke-[2.5]" : "text-slate-400"
-                }`}
+                className={`size-4.5 transition-transform duration-200 group-hover:scale-110 ${isActive ? "text-emerald-700 stroke-[2.5]" : "text-slate-400"
+                  }`}
               />
               <span className="flex-1">{link.label}</span>
             </Link>

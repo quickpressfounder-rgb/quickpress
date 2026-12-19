@@ -2,7 +2,6 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
   ArrowLeft,
-  ChevronDown,
   Headphones,
   Loader2,
   MessageSquare,
@@ -271,7 +270,6 @@ export function PartnerAuthScreen() {
                 <div className="flex items-center gap-1.5 pr-3 border-r border-zinc-200 text-zinc-900 font-bold text-sm select-none">
                   <span className="text-base">🇮🇳</span>
                   <span>+91</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
                 </div>
 
                 {/* Phone Input */}

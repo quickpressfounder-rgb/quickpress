@@ -1153,7 +1153,55 @@ class CMSRepository:
         query: Dict[str, Any] = {"isPublished": True}
         if category and category.lower() != "all":
             query["category"] = {"$regex": f"^{category}$", "$options": "i"}
-        return await database.find_many("website_faqs", query, sort_key="sortOrder")
+        rows = await database.find_many("website_faqs", query, sort_key="sortOrder")
+        if rows:
+            return rows
+
+        defaults = [
+            {
+                "id": "faq-pickup-speed",
+                "category": "Pickup & Delivery",
+                "question": "How fast does a QuickPress Captain pick up my laundry?",
+                "answer": "During active store hours in Kasganj and supported zones, doorstep pickup arrives within 15–30 minutes for Express slots or at your chosen Standard pickup window.",
+                "isPublished": True,
+                "sortOrder": 1,
+            },
+            {
+                "id": "faq-otp-safety",
+                "category": "Garment Care",
+                "question": "How are my clothes kept safe from mix-ups?",
+                "answer": "Every bag is sealed with OTP-verified pickup confirmation and barcoded order tags at the partner laundry hub before washing or steam pressing begins.",
+                "isPublished": True,
+                "sortOrder": 2,
+            },
+            {
+                "id": "faq-turnaround",
+                "category": "Pickup & Delivery",
+                "question": "When will my washed or steam-pressed clothes be delivered back?",
+                "answer": "Wash & Fold and Steam Iron orders follow our 24-hour standard turnaround (faster Express options are shown on the store card before checkout).",
+                "isPublished": True,
+                "sortOrder": 3,
+            },
+            {
+                "id": "faq-cancel-refund",
+                "category": "Payments & Refunds",
+                "question": "Can I cancel an order or get a refund?",
+                "answer": "You can cancel from the Live Order Tracking screen before garment pickup completes. Prepaid UPI/card amounts are refunded back to your Quick Money wallet or original source automatically.",
+                "isPublished": True,
+                "sortOrder": 4,
+            },
+            {
+                "id": "faq-support",
+                "category": "Account & Help",
+                "question": "How do I contact QuickPress Support?",
+                "answer": "Tap Help & Support inside the app or call +91 92587 30561. You can also write to official.quickpress@gmail.com with your #QP order code.",
+                "isPublished": True,
+                "sortOrder": 5,
+            },
+        ]
+        if category and category.lower() != "all":
+            return [f for f in defaults if f["category"].lower() == category.lower()]
+        return defaults
 
     async def get_all_faqs_admin(self) -> List[Dict[str, Any]]:
         return await database.find_many("website_faqs", {}, sort_key="sortOrder")

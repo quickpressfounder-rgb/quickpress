@@ -9,7 +9,7 @@
  * PUT /api/admin/cities/{id}/zones/{zoneId}-> Update sector / zone geofence
  * DELETE /api/admin/cities/{id}/zones/{zoneId} -> Remove zone
  * POST /api/admin/partners/{id}/assign-zone-> Map partner store to sector/zone
- * POST /api/admin/riders/{id}/assign-zone  -> Map rider to sector/zone
+ * POST /api/admin/riders/{id}/assign-pincodes -> Map rider to operating pincodes / territory
  * POST/PUT/DELETE /api/admin/cities        -> City lifecycle management
  */
 import { apiGetJson, apiPostJson, apiPutJson, apiPatchJson, apiDeleteJson } from "@/api/core/transport";
@@ -268,7 +268,7 @@ export async function assignPartnerTerritory(
   return await apiPostJson<any>(`/api/admin/partners/${encodeURIComponent(partnerId)}/assign-zone`, payload);
 }
 
-/** POST /api/admin/riders/{id}/assign-zone */
+/** POST /api/admin/riders/{id}/assign-pincodes */
 export async function assignRiderTerritory(
   riderId: string,
   payload: {
@@ -276,9 +276,27 @@ export async function assignRiderTerritory(
     city?: string;
     sector?: string;
     zoneId?: string;
+    pincode?: string;
+    primaryPincode?: string;
+    pincodes?: string[];
+    operatingPincodes?: string[];
   },
 ) {
-  return await apiPostJson<any>(`/api/admin/riders/${encodeURIComponent(riderId)}/assign-zone`, payload);
+  const operatingPincodes =
+    payload.operatingPincodes ??
+    payload.pincodes ??
+    (payload.pincode ? [payload.pincode] : []);
+  const primaryPincode = payload.pincode ?? payload.primaryPincode ?? operatingPincodes[0];
+  return await apiPostJson<any>(
+    `/api/admin/riders/${encodeURIComponent(riderId)}/assign-pincodes`,
+    {
+      operatingPincodes,
+      pincodes: operatingPincodes,
+      ...(primaryPincode ? { pincode: primaryPincode, primaryPincode } : {}),
+      ...(payload.city ? { city: payload.city } : {}),
+      ...(payload.state ? { state: payload.state } : {}),
+    },
+  );
 }
 
 export async function fetchCities(): Promise<CityIntelligence[]> {
@@ -476,16 +494,22 @@ export async function deleteCityPincode(cityId: string, pincode: string) {
 
 export async function assignPartnerPincodes(
   partnerId: string,
-  payload: { servicePincodes: string[]; pincode?: string; city?: string; state?: string },
+  payload: string[] | { servicePincodes: string[]; pincode?: string; city?: string; state?: string },
 ) {
-  return await apiPostJson<any>(`/api/admin/partners/${encodeURIComponent(partnerId)}/assign-pincodes`, payload);
+  const body = Array.isArray(payload)
+    ? { servicePincodes: payload, pincodes: payload, ...(payload[0] ? { pincode: payload[0] } : {}) }
+    : payload;
+  return await apiPostJson<any>(`/api/admin/partners/${encodeURIComponent(partnerId)}/assign-pincodes`, body);
 }
 
 export async function assignRiderPincodes(
   riderId: string,
-  payload: { operatingPincodes: string[]; pincode?: string; city?: string; state?: string },
+  payload: string[] | { operatingPincodes: string[]; pincode?: string; city?: string; state?: string },
 ) {
-  return await apiPostJson<any>(`/api/admin/riders/${encodeURIComponent(riderId)}/assign-pincodes`, payload);
+  const body = Array.isArray(payload)
+    ? { operatingPincodes: payload, pincodes: payload, ...(payload[0] ? { pincode: payload[0] } : {}) }
+    : payload;
+  return await apiPostJson<any>(`/api/admin/riders/${encodeURIComponent(riderId)}/assign-pincodes`, body);
 }
 
 export type ZomatoDispatchConfig = {

@@ -46,6 +46,18 @@ export async function fetchRiderOrders(): Promise<RiderOrder[]> {
 export const WAITING_ORDERS_KEY = "qp_waiting_orders";
 export const OPEN_WAITING_TAB_FLAG_KEY = "qp_open_tab_once";
 
+/** Counts total individual garments across line items rather than line-item count. */
+export function countOrderGarments(items: unknown, fallback: number | string = 0): number {
+  if (Array.isArray(items) && items.length > 0) {
+    const sum = items.reduce(
+      (acc, it: any) => acc + Math.max(1, Number(it?.qty ?? it?.quantity ?? 1) || 1),
+      0
+    );
+    if (sum > 0) return sum;
+  }
+  return Number(fallback || 0);
+}
+
 export function upsertWaitingOrderFromPayload(payload: any, fallback?: any, openWaitingTab = false): any[] {
   if (typeof window === "undefined") return [];
   const mergedSource = { ...(fallback || {}), ...(payload || {}) };
@@ -109,9 +121,10 @@ export function upsertWaitingOrderFromPayload(payload: any, fallback?: any, open
           ? Number(mergedSource.roundTripTotalFare || mergedSource.fare) / 2
           : 35)
     ),
-    garmentsCount: Array.isArray(mergedSource.items)
-      ? mergedSource.items.length
-      : Number(mergedSource.garmentsCount || mergedSource.itemCount || 0),
+    garmentsCount: countOrderGarments(
+      mergedSource.items,
+      mergedSource.garmentsCount || mergedSource.itemCount || 0
+    ),
     processingStartedAt: procStarted,
     estimatedReadyAt: estReady,
     processingEstimateMinutes: estMins,

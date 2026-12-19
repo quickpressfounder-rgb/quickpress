@@ -37,7 +37,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
         }
 
         // Synchronize token to backend in background thread
-        syncTokenToBackend(token);
+        syncTokenToBackend(getApplicationContext(), token);
     }
 
     @Override
@@ -173,10 +173,13 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
         prefs.edit().putLong("cancel_alert_" + key, System.currentTimeMillis() + 86_400_000L).apply();
     }
 
-    private void syncTokenToBackend(final String token) {
+    public static void syncTokenToBackend(final Context context, final String token) {
+        if (context == null || token == null || token.trim().isEmpty()) {
+            return;
+        }
         new Thread(() -> {
             try {
-                SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
                 String partnerId = prefs.getString("partner_id", "");
                 String userId = prefs.getString("user_id", "");
                 String phone = prefs.getString("phone", "");
@@ -185,7 +188,7 @@ public class QuickPressFirebaseService extends FirebaseMessagingService {
                     return;
                 }
 
-                String apiBaseUrl = getString(R.string.api_base_url).trim().replaceAll("/+$", "");
+                String apiBaseUrl = context.getString(R.string.api_base_url).trim().replaceAll("/+$", "");
                 URL url = new URL(apiBaseUrl + "/api/notifications/fcm-token");
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("POST");

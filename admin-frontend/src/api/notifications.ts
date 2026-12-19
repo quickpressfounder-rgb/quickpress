@@ -4,7 +4,7 @@
  * GET /api/admin/notifications           — List all historical broadcasts
  * POST /api/admin/notifications/broadcast — Transmit multi-channel broadcast
  */
-import { apiGetJson, apiPostJson } from "@/api/core/transport";
+import { apiGetJson, apiPostJson, apiPutJson } from "@/api/core/transport";
 
 export type Campaign = {
   id: string;
@@ -395,5 +395,5 @@ export async function fetchOmniSettings(): Promise<OmniSettings> {
 }
 
 export async function updateOmniSettings(payload: Partial<OmniSettings["omniChannel"] & OmniSettings["dispatch"]>) {
-  return await apiPostJson<any>("/api/admin/omni/settings", payload, { method: "PUT" });
+  return await apiPutJson<any>("/api/admin/omni/settings", payload);
 }

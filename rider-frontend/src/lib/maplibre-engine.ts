@@ -152,11 +152,11 @@ export async function createBlinkitMap(
     const removeIfExists = (layerId: string, sourceId?: string) => {
       try {
         if (map.getLayer(layerId)) map.removeLayer(layerId);
-      } catch {}
+      } catch { }
       if (sourceId) {
         try {
           if (map.getSource(sourceId)) map.removeSource(sourceId);
-        } catch {}
+        } catch { }
       }
     };
 
@@ -257,7 +257,7 @@ export async function createBlinkitMap(
       usedFallback = true;
       try {
         map.setStyle(getRasterFallbackStyle());
-      } catch {}
+      } catch { }
     }
   });
 
@@ -278,7 +278,7 @@ export async function createBlinkitMap(
       if (!destroyed) {
         try {
           map.resize();
-        } catch {}
+        } catch { }
       }
     });
     ro.observe(container);
@@ -288,7 +288,7 @@ export async function createBlinkitMap(
     if (!destroyed) {
       try {
         map.resize();
-      } catch {}
+      } catch { }
     }
   }, 150);
 
@@ -301,7 +301,7 @@ export async function createBlinkitMap(
       usedFallback = false;
       try {
         map.setStyle(getMapStyleForLayer(nextLayer));
-      } catch {}
+      } catch { }
     },
     setRoutes(routeOpts: RouteLineOptions | null) {
       lastRouteOpts = routeOpts;
@@ -318,10 +318,10 @@ export async function createBlinkitMap(
       window.clearTimeout(resizeTimer);
       try {
         ro?.disconnect();
-      } catch {}
+      } catch { }
       try {
         map.remove();
-      } catch {}
+      } catch { }
     },
   };
 }

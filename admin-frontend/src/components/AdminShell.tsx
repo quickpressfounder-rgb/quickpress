@@ -40,13 +40,13 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/shared/ui/sheet
 import { adminNavItems, adminRoutes } from "../navigation/admin-routes";
 import { useTheme } from "../hooks/use-theme";
 import { adminLogout } from "../api/auth";
-import { readSession, subscribeSession } from "../api/core/session-store";
+import { clearSession, readSession, subscribeSession } from "../api/core/session-store";
 import type { Account, AuthSession } from "@/shared/types";
 
 const NAV_GROUPS = [
   {
     title: "OPERATIONS",
-    items: ["dashboard", "crm", "leads", "promotions", "orders", "customers", "partners", "riders", "delivery-kits", "b2b"],
+    items: ["dashboard", "crm", "leads", "promotions", "orders", "reviews", "customers", "partners", "riders", "delivery-kits", "b2b"],
   },
   {
     title: "CATALOG & NETWORK",
@@ -54,7 +54,7 @@ const NAV_GROUPS = [
   },
   {
     title: "FINANCE & GROWTH",
-    items: ["finance-engine", "wallet", "coupons", "memberships", "analytics"],
+    items: ["finance-engine", "wallet", "coupons", "referrals", "memberships", "analytics"],
   },
   {
     title: "SYSTEM & GOVERNANCE",
@@ -105,6 +105,7 @@ export function canAccessModule(moduleId: string, account?: Account | null): boo
     "finance-engine": ["finance", "finance-engine", "rules", "payouts", "settlement", "commercial", "pricing", "pricing-engine"],
     wallet: ["finance", "payouts", "wallet"],
     coupons: ["campaigns", "marketing", "coupons"],
+    referrals: ["referrals", "growth", "coupons", "marketing"],
     memberships: ["growth", "memberships"],
     analytics: ["reports", "analytics", "insights"],
     services: ["catalog", "services"],
@@ -116,6 +117,7 @@ export function canAccessModule(moduleId: string, account?: Account | null): boo
     crm: ["crm", "customers", "partners", "riders", "users", "operations"],
     leads: ["leads", "crm", "promotions", "support"],
     orders: ["orders", "dispatch", "live"],
+    reviews: ["reviews", "orders", "support"],
     customers: ["customers", "users"],
     partners: ["partners", "stores", "merchants"],
     riders: ["riders", "fleet", "captains"],
@@ -461,14 +463,43 @@ export function AdminShell({
     } catch {
       /* ignore */
     } finally {
-      // Clear local storage and redirect to Cloudflare Access logout endpoint to clear perimeter cookie
+      clearSession("admin");
       try {
         localStorage.removeItem("admin_session");
+        localStorage.removeItem("quickpress.last_staff_email");
         sessionStorage.clear();
       } catch {
         /* ignore */
       }
-      window.location.href = "/cdn-cgi/access/logout";
+
+      const isLocalHost =
+        typeof window !== "undefined" &&
+        (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+      if (isLocalHost) {
+        window.location.assign("/auth");
+        return;
+      }
+
+      try {
+        const probe = await fetch("/cdn-cgi/access/logout", {
+          method: "HEAD",
+          credentials: "include",
+          redirect: "manual",
+        });
+        if (
+          probe.type === "opaqueredirect" ||
+          probe.status === 302 ||
+          (probe.ok && Boolean(probe.headers.get("cf-ray")))
+        ) {
+          window.location.href = "/cdn-cgi/access/logout";
+          return;
+        }
+      } catch {
+        /* Cloudflare Access unavailable — fall back to local route */
+      }
+
+      window.location.assign("/auth");
     }
   };
 

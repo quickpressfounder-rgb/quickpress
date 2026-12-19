@@ -126,7 +126,7 @@ export function InAppVoiceNavigationModal({
           pitch: 50,
           zoom: 17.6,
         });
-      } catch {}
+      } catch { }
     }
   }, []);
 
@@ -195,7 +195,7 @@ export function InAppVoiceNavigationModal({
           maxZoom: 17,
           duration: 700,
         });
-      } catch {}
+      } catch { }
     }
   }, []);
 
@@ -537,11 +537,10 @@ export function InAppVoiceNavigationModal({
             type="button"
             onClick={handleRecenter}
             aria-label={t("Recenter")}
-            className={`w-11 h-11 rounded-full shadow-lg border flex items-center justify-center cursor-pointer transition-colors ${
-              isCameraLocked
-                ? "bg-white border-zinc-200 text-blue-600"
-                : "bg-blue-600 border-blue-700 text-white"
-            }`}
+            className={`w-11 h-11 rounded-full shadow-lg border flex items-center justify-center cursor-pointer transition-colors ${isCameraLocked
+              ? "bg-white border-zinc-200 text-blue-600"
+              : "bg-blue-600 border-blue-700 text-white"
+              }`}
           >
             <Locate className="size-4.5" />
           </button>

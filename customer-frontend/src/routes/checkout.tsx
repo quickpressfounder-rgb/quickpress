@@ -12,6 +12,7 @@ import { useEffect, useState, useRef } from "react";
 import { toast } from "sonner";
 
 import { useCart } from "@/hooks/useCart";
+import { refreshCart } from "@/api/customer/cart-store";
 import { BlinkitPaymentDrawer } from "@/components/payment/BlinkitPaymentDrawer";
 import {
   applyCoupon,
@@ -190,6 +191,12 @@ export function CheckoutPage() {
   // Membership & 1-Click Upsell Hook
   const [membership, setMembership] = useState<Membership | null>(() => readStaleCache<Membership>(CACHE_KEYS.membership) || null);
   const [clubAddon, setClubAddon] = useState<boolean>(false);
+  const [quotePaymentMode, setQuotePaymentMode] = useState<"upi" | "cod" | "wallet">("upi");
+
+  useEffect(() => {
+    if (!cart.count) return;
+    void refreshCart(cart.totals.couponDiscount || 0, quotePaymentMode);
+  }, [quotePaymentMode, cart.count]);
 
   useEffect(() => {
     fetchMembership()
@@ -339,18 +346,21 @@ export function CheckoutPage() {
   const baseDeliveryFee = financeRules?.delivery?.slabs?.[0]?.fee ?? (financeRules?.delivery?.baseFee ?? 25);
 
   const serverDelFee = serverCharges?.delivery;
+  const serverPickupFee = typeof serverCharges?.pickup === "number" ? serverCharges.pickup : 0;
   const isFreeDelivery =
     itemsSubtotal > 0 &&
     (typeof serverDelFee === "number" ? serverDelFee === 0 : isEligibleForFree);
   const customerDelCharge =
     typeof serverDelFee === "number"
-      ? serverDelFee
+      ? serverDelFee + serverPickupFee
       : isFreeDelivery
       ? 0
       : baseDeliveryFee;
   const deliveryFee = itemsSubtotal > 0 ? customerDelCharge : 0;
 
-  // Consolidated Platform Fee (backend combines platform + handling when active)
+  // Consolidated Platform Fee (matches server-computed platform + handling charge quote)
+  const serverConsolidatedHandling =
+    typeof serverCharges?.handling === "number" ? serverCharges.handling : null;
   const isHandlingFeeEnabled = Boolean((financeRules as any)?.fees?.handlingFeeEnabled);
   const handlingFee = (itemsSubtotal > 0 && isHandlingFeeEnabled)
     ? (financeRules?.fees?.handlingFee ?? financeRules?.pricing?.handlingFee ?? 0)
@@ -361,7 +371,12 @@ export function CheckoutPage() {
   const packagingFeeAmount = Number((financeRules as any)?.fees?.packagingFee ?? (financeRules?.pricing as any)?.packagingFee ?? 0);
   const packagingFee = (itemsSubtotal > 0 && isPackagingFeeEnabled && packagingFeeAmount > 0) ? packagingFeeAmount : 0;
 
-  const platformFee = itemsSubtotal > 0 ? (financeRules?.pricing?.platformFee ?? 15) : 0;
+  const fallbackPlatformFee = financeRules?.pricing?.platformFee ?? 15;
+  const platformFee = itemsSubtotal > 0
+    ? (serverConsolidatedHandling !== null && serverConsolidatedHandling > 0
+        ? Math.max(0, serverConsolidatedHandling - handlingFee)
+        : fallbackPlatformFee)
+    : 0;
 
   const expressFee = financeRules?.pricing?.universalExpressPrice ?? financeRules?.expressPickup?.fee ?? 49;
   const isExpressEnabled = financeRules?.expressPickup?.enabled !== false;
@@ -981,6 +996,7 @@ export function CheckoutPage() {
         }}
         onPaymentSuccess={handlePaymentSuccess}
         onSelectCod={handleSelectCod}
+        onPaymentModeChange={setQuotePaymentMode}
       />
 
       {/* Fabric Care & Loss Liability Policy Modal */}

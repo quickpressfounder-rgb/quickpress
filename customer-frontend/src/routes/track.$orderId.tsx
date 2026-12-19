@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { apiGetJson } from "@/api/core/transport";
 import { fetchBanners, type Banner } from "@/api/customer/services/banner-service";
 import { ZomatoRatingBadge } from "@/components/common/ZomatoRatingBadge";
 import { useCustomerOrderRealtime } from "@/shared/hooks/use-customer-realtime";
@@ -367,9 +368,7 @@ function TrackOrderScreen() {
     let alive = true;
     const fetchLoc = async () => {
       try {
-        const res = await fetch(`/api/maps/live/rider/${riderId}`);
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = await apiGetJson<any>(`/api/maps/live/rider/${riderId}`);
         if (alive && data && data.latitude && data.longitude) {
           setPolledRiderLoc({
             lat: Number(data.latitude),

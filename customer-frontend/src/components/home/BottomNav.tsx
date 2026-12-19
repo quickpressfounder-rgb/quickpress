@@ -1,4 +1,4 @@
-import { Home, Package, Sparkles } from "lucide-react";
+import { Crown, Home, Package } from "lucide-react";
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -138,7 +138,7 @@ export function BottomNav({ active = "home" }: { active?: string }) {
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Sparkles
+            <Crown
               className={`size-[1.2rem] shrink-0 transition-transform duration-300 ease-out ${
                 pressed === "quick" ? "scale-[1.22]" : quickActive ? "scale-110" : "scale-100"
               }`}

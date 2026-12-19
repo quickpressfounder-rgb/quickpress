@@ -71,21 +71,21 @@ export type FareSimulationRequest = {
 };
 
 export async function fetchFareEngineConfig(): Promise<DistanceRateConfig> {
-  return apiGetJson<DistanceRateConfig>("/admin/fare-engine/config");
+  return apiGetJson<DistanceRateConfig>("/api/admin/fare-engine/config");
 }
 
 export async function updateFareEngineConfig(
   payload: Partial<DistanceRateConfig>
 ): Promise<DistanceRateConfig> {
-  return apiPutJson<DistanceRateConfig>("/admin/fare-engine/config", payload);
+  return apiPutJson<DistanceRateConfig>("/api/admin/fare-engine/config", payload);
 }
 
 export async function simulateFareCalculation(
   payload: FareSimulationRequest
 ): Promise<FareBreakdownResult> {
-  return apiPostJson<FareBreakdownResult>("/admin/fare-engine/simulate", payload);
+  return apiPostJson<FareBreakdownResult>("/api/admin/fare-engine/simulate", payload);
 }
 
 export async function resetFareEngineConfig(): Promise<DistanceRateConfig> {
-  return apiPostJson<DistanceRateConfig>("/admin/fare-engine/reset-defaults", {});
+  return apiPostJson<DistanceRateConfig>("/api/admin/fare-engine/reset-defaults", {});
 }

@@ -89,66 +89,66 @@ function normalizeRemoteOrder(remote: any): ManagedOrder {
 
   const isAlreadyAccepted = Boolean(
     remote?.partnerAccepted ||
-      remote?.partnerAcceptedAt ||
-      remote?.partner_accepted_at ||
-      remote?.assignedRider ||
-      remote?.riderName
+    remote?.partnerAcceptedAt ||
+    remote?.partner_accepted_at ||
+    remote?.assignedRider ||
+    remote?.riderName
   );
 
   const normalizedStage =
     rawStatus === "cancelled" ||
-    rawStatus === "rejected" ||
-    rawStatus === "store_rejected" ||
-    rawStatus === "cancelled_by_customer" ||
-    rawStatus === "cancelled_by_partner" ||
-    rawStatus === "cancelled_by_admin" ||
-    rawStatus === "auto_cancelled" ||
-    rawStatus === "payment_failed" ||
-    Boolean(remote?.autoCancelled || remote?.cancelledBy || remote?.cancelledReason || remote?.cancellationReason)
+      rawStatus === "rejected" ||
+      rawStatus === "store_rejected" ||
+      rawStatus === "cancelled_by_customer" ||
+      rawStatus === "cancelled_by_partner" ||
+      rawStatus === "cancelled_by_admin" ||
+      rawStatus === "auto_cancelled" ||
+      rawStatus === "payment_failed" ||
+      Boolean(remote?.autoCancelled || remote?.cancelledBy || remote?.cancelledReason || remote?.cancellationReason)
       ? "cancelled"
       : rawStatus === "refund_pending" || rawStatus === "refunded"
         ? "refunded"
         : rawStatus === "delivered" || rawStatus === "completed"
           ? "completed"
           : rawStatus === "out_for_delivery" ||
-              rawStatus === "delivery_otp_pending" ||
-              rawStatus === "dispatch_otp_verified"
+            rawStatus === "delivery_otp_pending" ||
+            rawStatus === "dispatch_otp_verified"
             ? "ready"
             : rawStatus === "ready_for_delivery" ||
-                rawStatus === "ready" ||
-                rawStatus === "packed" ||
-                rawStatus === "processing_completed"
+              rawStatus === "ready" ||
+              rawStatus === "packed" ||
+              rawStatus === "processing_completed"
               ? "ready"
               : rawStatus === "processing_started" ||
-                  rawStatus === "processing" ||
-                  rawStatus === "washing" ||
-                  rawStatus === "sorting" ||
-                  rawStatus === "dry_cleaning" ||
-                  rawStatus === "ironing" ||
-                  rawStatus === "drying"
+                rawStatus === "processing" ||
+                rawStatus === "washing" ||
+                rawStatus === "sorting" ||
+                rawStatus === "dry_cleaning" ||
+                rawStatus === "ironing" ||
+                rawStatus === "drying"
                 ? "processing"
                 : rawStatus === "at_store" ||
-                    rawStatus === "at_partner" ||
-                    rawStatus === "at-store" ||
-                    rawStatus === "at-partner" ||
-                    rawStatus === "store_received" ||
-                    rawStatus === "store_drop_confirmed"
+                  rawStatus === "at_partner" ||
+                  rawStatus === "at-store" ||
+                  rawStatus === "at-partner" ||
+                  rawStatus === "store_received" ||
+                  rawStatus === "store_drop_confirmed"
                   ? "at_partner"
                   : rawStatus === "pickup_pending" ||
-                      rawStatus === "pickup_rider_assigned" ||
-                      rawStatus === "pickup_rider_accepted" ||
-                      rawStatus === "picked" ||
-                      rawStatus === "picked_up" ||
-                      rawStatus === "in_transit_to_store"
+                    rawStatus === "pickup_rider_assigned" ||
+                    rawStatus === "pickup_rider_accepted" ||
+                    rawStatus === "picked" ||
+                    rawStatus === "picked_up" ||
+                    rawStatus === "in_transit_to_store"
                     ? "pickup_pending"
                     : rawStatus === "accepted" || rawStatus === "partner_accepted"
                       ? "accepted"
                       : rawStatus === "new" ||
-                          rawStatus === "placed" ||
-                          rawStatus === "pending" ||
-                          rawStatus === "pending_partner_acceptance" ||
-                          rawStatus === "order_created" ||
-                          !rawStatus
+                        rawStatus === "placed" ||
+                        rawStatus === "pending" ||
+                        rawStatus === "pending_partner_acceptance" ||
+                        rawStatus === "order_created" ||
+                        !rawStatus
                         ? (isAlreadyAccepted ? "accepted" : "new")
                         : "new";
 
@@ -207,8 +207,8 @@ function normalizeRemoteOrder(remote: any): ManagedOrder {
     invoiceNo: remote?.invoiceNo || null,
     cancelReason:
       remote?.status === "cancelled" ||
-      remote?.canonicalStatus === "cancelled" ||
-      remote?.canonicalStatus === "refunded"
+        remote?.canonicalStatus === "cancelled" ||
+        remote?.canonicalStatus === "refunded"
         ? cancelledEntry?.label ?? remote?.cancelledReason ?? "Cancelled"
         : null,
     assignedRider: remote?.assignedRider || remote?.rider || remote?.riderName || null,
@@ -407,9 +407,9 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
 
   const isOrderCancelled = Boolean(
     order?.stage === "cancelled" ||
-      (order?.stage as string) === "rejected" ||
-      (order as any)?.status === "cancelled" ||
-      order?.cancelReason
+    (order?.stage as string) === "rejected" ||
+    (order as any)?.status === "cancelled" ||
+    order?.cancelReason
   );
 
   const rawRider =
@@ -432,7 +432,7 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
 
   const hasAssignedRider = Boolean(
     (riderObj && (riderObj.name || riderObj.id || riderObj.phone)) ||
-      (riderName && !["pending", "unassigned", "none", "null"].includes(riderName.toLowerCase()))
+    (riderName && !["pending", "unassigned", "none", "null"].includes(riderName.toLowerCase()))
   );
 
   const rawStatus = String((order as any)?.status || (order as any)?.canonicalStatus || "")
@@ -444,10 +444,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
 
   const isProcessingStage = Boolean(
     order &&
-      (order.stage === "processing" ||
-        order.stage === "washing" ||
-        order.stage === "dry_cleaning" ||
-        order.stage === "ironing")
+    (order.stage === "processing" ||
+      order.stage === "washing" ||
+      order.stage === "dry_cleaning" ||
+      order.stage === "ironing")
   );
 
   const isReadyStage = Boolean(
@@ -455,31 +455,31 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
   );
   const isOutForDeliveryStage = Boolean(
     order &&
-      ((order.stage as string) === "out_for_delivery" ||
-        (order.stage as string) === "dispatch_otp_verified")
+    ((order.stage as string) === "out_for_delivery" ||
+      (order.stage as string) === "dispatch_otp_verified")
   );
   const isCompletedStage = Boolean(
     order &&
-      (order.stage === "completed" ||
-        (order.stage as string) === "delivered" ||
-        (order.stage as string) === "delivery_otp_verified")
+    (order.stage === "completed" ||
+      (order.stage as string) === "delivered" ||
+      (order.stage as string) === "delivery_otp_verified")
   );
 
   const isReadyToConfirmHandover = Boolean(
     order &&
-      !isProcessingStage &&
-      !isReadyStage &&
-      !isCompletedStage &&
-      isRiderHandedOver &&
-      !isPartnerHandoverConfirmed
+    !isProcessingStage &&
+    !isReadyStage &&
+    !isCompletedStage &&
+    isRiderHandedOver &&
+    !isPartnerHandoverConfirmed
   );
   const isReadyToStartProcessing = Boolean(
     order &&
-      !isProcessingStage &&
-      !isReadyStage &&
-      !isCompletedStage &&
-      isRiderHandedOver &&
-      isPartnerHandoverConfirmed
+    !isProcessingStage &&
+    !isReadyStage &&
+    !isCompletedStage &&
+    isRiderHandedOver &&
+    isPartnerHandoverConfirmed
   );
 
   const [processingSecsLeft, setProcessingSecsLeft] = useState<number>(() =>
@@ -639,13 +639,12 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         {t("Copy", "Copy")}
                       </button>
                       <span
-                        className={`text-xs font-semibold ${
-                          isOrderCancelled
-                            ? "text-rose-600"
-                            : isCompletedStage || isReadyStage
-                              ? "text-emerald-700"
-                              : "text-blue-600"
-                        }`}
+                        className={`text-xs font-semibold ${isOrderCancelled
+                          ? "text-rose-600"
+                          : isCompletedStage || isReadyStage
+                            ? "text-emerald-700"
+                            : "text-blue-600"
+                          }`}
                       >
                         {isOrderCancelled ? t("Cancelled", "Cancelled") : isCompletedStage ? t("Delivered", "Delivered") : stageLabel}
                       </span>
@@ -813,33 +812,30 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
                         <div key={step.id} className="space-y-1.5">
                           <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-300 ${
-                                done
-                                  ? "w-full bg-emerald-600"
-                                  : active
-                                    ? "w-2/3 bg-blue-600"
-                                    : "w-0 bg-slate-200"
-                              }`}
+                              className={`h-full rounded-full transition-all duration-300 ${done
+                                ? "w-full bg-emerald-600"
+                                : active
+                                  ? "w-2/3 bg-blue-600"
+                                  : "w-0 bg-slate-200"
+                                }`}
                             />
                           </div>
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`size-2 rounded-full shrink-0 ${
-                                done
-                                  ? "bg-emerald-600"
-                                  : active
-                                    ? "bg-blue-600"
-                                    : "bg-slate-200"
-                              }`}
+                              className={`size-2 rounded-full shrink-0 ${done
+                                ? "bg-emerald-600"
+                                : active
+                                  ? "bg-blue-600"
+                                  : "bg-slate-200"
+                                }`}
                             />
                             <span
-                              className={`text-[11px] font-semibold truncate ${
-                                done
-                                  ? "text-emerald-700"
-                                  : active
-                                    ? "text-slate-950 font-bold"
-                                    : "text-slate-400"
-                              }`}
+                              className={`text-[11px] font-semibold truncate ${done
+                                ? "text-emerald-700"
+                                : active
+                                  ? "text-slate-950 font-bold"
+                                  : "text-slate-400"
+                                }`}
                             >
                               {t(step.label, step.label)}
                             </span>
@@ -1515,10 +1511,10 @@ export function OrderDetailsScreen({ orderId: propOrderId }: { orderId?: string 
             setFetchedOrder((prev) =>
               prev
                 ? {
-                    ...prev,
-                    hasDefectsReported: true,
-                    garmentDefects: [...(prev.garmentDefects || []), newDefect],
-                  }
+                  ...prev,
+                  hasDefectsReported: true,
+                  garmentDefects: [...(prev.garmentDefects || []), newDefect],
+                }
                 : prev
             );
           }}

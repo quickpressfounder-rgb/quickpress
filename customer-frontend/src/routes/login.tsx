@@ -175,8 +175,13 @@ function AuthScreen() {
         <div className="flex justify-end px-5 pt-[max(0.9rem,env(safe-area-inset-top))]">
           <button
             type="button"
-            onClick={() => void navigate({ to: (redirectTarget as any) || "/home" })}
-            className="min-h-11 rounded-full px-4 text-[13px] font-bold text-muted-foreground transition-colors hover:text-foreground"
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                localStorage.setItem("qp_guest_mode", "1");
+              }
+              void navigate({ to: (redirectTarget as any) || "/home" });
+            }}
+            className="min-h-11 rounded-full px-4 text-[13px] font-bold text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
           >
             Skip
           </button>

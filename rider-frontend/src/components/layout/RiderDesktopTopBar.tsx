@@ -50,16 +50,14 @@ export function RiderDesktopTopBar({
         <button
           type="button"
           onClick={onToggleStatus}
-          className={`flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-bold transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-2xs ${
-            isOnline
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-slate-200 bg-slate-100 text-slate-600"
-          }`}
+          className={`flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-bold transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-2xs ${isOnline
+            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+            : "border-slate-200 bg-slate-100 text-slate-600"
+            }`}
         >
           <span
-            className={`size-2 rounded-full ${
-              isOnline ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
-            }`}
+            className={`size-2 rounded-full ${isOnline ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+              }`}
           />
           <span className="font-extrabold">{isOnline ? t("dash.onDuty", "ON DUTY") : t("dash.offDuty", "OFF DUTY")}</span>
         </button>

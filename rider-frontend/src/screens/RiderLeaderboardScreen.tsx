@@ -91,7 +91,11 @@ export function RiderLeaderboardScreen() {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => navigate({ to: "/dashboard" })}
+              onClick={() =>
+                typeof window !== "undefined" && window.history.length > 1
+                  ? window.history.back()
+                  : navigate({ to: "/dashboard" })
+              }
               className="w-8 h-8 -ml-1 text-zinc-900 hover:bg-zinc-100 rounded-xl flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               aria-label={t("common.back", "Back")}
             >

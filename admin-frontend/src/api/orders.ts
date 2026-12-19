@@ -33,6 +33,7 @@ export type AdminOrder = {
   partner: string;
   rider: string;
   status: OrderStatus;
+  rawStatus?: string;
   payment: "Paid" | "COD" | "Refunded";
   placedAt: string;
   total: string;
@@ -181,6 +182,7 @@ function toAdminOrder(row: AdminOrderRow): AdminOrder {
     partner: row.partner,
     rider: row.rider,
     status: isRefunded ? "Refunded" : (STATUS_LABEL[row.status] ?? "Pending"),
+    rawStatus: row.status,
     payment: isRefunded || row.status === "cancelled" ? "Refunded" : row.paymentMode === "cod" ? "COD" : "Paid",
     placedAt: row.placedOn,
     total: money(row.amount),
@@ -683,9 +685,36 @@ export async function downloadInvoice(orderId?: string, orderCode?: string): Pro
   return await downloadOrderInvoicePdfBlob(orderId, orderCode ? `QuickPress-Tax-Invoice-${orderCode}.pdf` : undefined);
 }
 
-/** No admin order-refund endpoint exists on the backend yet. */
-export async function refundOrder(): Promise<never> {
-  throw new Error("Refunding an order from here is not available yet.");
+export type OrderRefundPayload = {
+  amount: number;
+  reason?: string;
+  refundAttribution?: "partner_fault" | "platform_goodwill";
+  sudoToken?: string;
+};
+
+export type OrderRefundResponse = {
+  ok: boolean;
+  requiresDualControl?: boolean;
+  status: string;
+  orderId?: string;
+  amount?: number;
+  refundAttribution?: string;
+  creditNote?: unknown;
+  ticket?: unknown;
+  message: string;
+};
+
+/** POST /api/admin/orders/{id}/refund — Issue Finance-authorized order refund. */
+export async function refundOrder(
+  orderId: string,
+  payload: OrderRefundPayload
+): Promise<OrderRefundResponse> {
+  const { sudoToken, ...body } = payload;
+  return await apiPostJson<OrderRefundResponse>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/refund`,
+    body,
+    sudoToken ? { headers: { "X-Sudo-Token": sudoToken } } : {}
+  );
 }
 
 /**
