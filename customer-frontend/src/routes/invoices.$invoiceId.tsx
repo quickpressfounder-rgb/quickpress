@@ -95,19 +95,12 @@ function InvoiceDetailScreen() {
   const handleDownload = async () => {
     setBusy("download");
     try {
-      // Mark download count in backend
       void downloadInvoice(invoiceId).catch(() => {});
       const fileName = invoice?.invoiceNumber
         ? `QuickPress-${invoice.invoiceNumber.replace(/\//g, "-")}.pdf`
         : `QuickPress-Invoice-${invoiceId}.pdf`;
-      try {
-        await downloadInvoicePdfBlob(invoiceId, fileName);
-        toast.success("Tax Invoice PDF downloaded successfully!");
-      } catch {
-        const url = getInvoicePdfUrl(invoiceId);
-        window.open(url, "_blank", "noopener");
-        toast.success("Opening Tax Invoice PDF...");
-      }
+      await downloadInvoicePdfBlob(invoiceId, fileName);
+      toast.success("Invoice PDF downloaded!");
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Download failed. Try again.");
     } finally {
@@ -119,8 +112,17 @@ function InvoiceDetailScreen() {
     setBusy("share");
     try {
       const result = await shareInvoice(invoiceId, "whatsapp");
-      toast.success(result.message || "Invoice shared");
-      if (result.shareUrl) window.open(result.shareUrl, "_blank", "noopener");
+      const shareText = invoice
+        ? `QuickPress Invoice ${invoice.invoiceNumber} (${invoice.orderNumber}) · ${formatInvoiceAmount(invoice.totals.grandTotal)}`
+        : "QuickPress Tax Invoice";
+      const pdfUrl = getInvoicePdfUrl(invoiceId);
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({ title: shareText, text: shareText, url: pdfUrl }).catch(() => {});
+      } else {
+        const waUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${pdfUrl}`)}`;
+        window.open(waUrl, "_blank", "noopener");
+      }
+      toast.success(result.message || "Invoice ready to share");
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Sharing failed. Try again.");
     } finally {

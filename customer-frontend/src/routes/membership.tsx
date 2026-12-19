@@ -39,6 +39,9 @@ import {
   type MembershipPlanId,
   type MembershipPlans,
 } from "@/api/customer/membership-api";
+import { apiBaseUrl } from "@/api/customer/api/config";
+import { readToken } from "@/api/core/session-store";
+import { downloadAuthenticatedFile } from "@/lib/file-download";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 
 export const Route = createFileRoute("/membership")({
@@ -1371,14 +1374,23 @@ function MembershipScreen() {
                                   {item.paymentStatus}
                                 </span>
                                 {item.amount > 0 && item.paymentStatus === "paid" ? (
-                                  <a
-                                    href={`/api/membership/transactions/${encodeURIComponent(item.id)}/invoice/pdf`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="mt-1 block text-[10px] font-bold text-[#0C831F] hover:underline"
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const url = `${apiBaseUrl()}/api/membership/transactions/${encodeURIComponent(item.id)}/invoice/pdf`;
+                                      void downloadAuthenticatedFile({
+                                        url,
+                                        token: readToken(),
+                                        fileName: `QuickPress-Plus-${item.id}.pdf`,
+                                        mimeType: "application/pdf",
+                                      })
+                                        .then(() => toast.success("Subscription GST Invoice downloaded"))
+                                        .catch((err) => toast.error(err instanceof Error ? err.message : "Could not download invoice"));
+                                    }}
+                                    className="mt-1 block text-[10px] font-bold text-[#0C831F] hover:underline cursor-pointer"
                                   >
                                     GST Invoice PDF
-                                  </a>
+                                  </button>
                                 ) : null}
                               </div>
                             </div>

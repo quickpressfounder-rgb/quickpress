@@ -185,596 +185,346 @@ def _fmt_money(val: Any) -> str:
 
 
 def generate_invoice_pdf(data: Dict[str, Any], output_target: Any = None) -> bytes:
-    """Generate 2-page QuickPress Tax Invoice matching Indian GST marketplace format:
-    Page 1: Tax Invoice on behalf of Partner (SAC 999791: Laundry & Garment Care Services, 5% GST)
-    Page 2: Tax Invoice by Platform (QUICKPRESS TECHNOLOGIES PVT LTD, SAC 999799 Platform fee & Delivery, 18% GST)
+    """Generate a clean, simple, easy-to-read 1-page QuickPress Tax Invoice PDF (A4).
+
+    Consolidates store service items, delivery/platform fees, CGST/SGST/IGST breakdown,
+    payment summary, and QuickPress Technologies Private Limited GST compliance into
+    one crisp daylight-clean layout suitable for both Customers and Partners.
     """
     buffer = io.BytesIO() if output_target is None else output_target
 
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
-        leftMargin=36,
-        rightMargin=36,
-        topMargin=32,
-        bottomMargin=32,
+        leftMargin=34,
+        rightMargin=34,
+        topMargin=28,
+        bottomMargin=26,
     )
 
     styles = getSampleStyleSheet()
+    emerald = colors.HexColor("#05AC5F")
+    ink = colors.HexColor("#0C0C0C")
+    muted = colors.HexColor("#475569")
+    border_col = colors.HexColor("#DDE5ED")
+    surface = colors.HexColor("#F8FAFC")
+    emerald_soft = colors.HexColor("#ECFDF5")
 
-    # Typography styles
-    text_bold = ParagraphStyle(
-        "PBold",
-        parent=styles["Normal"],
-        fontName=FONT_BOLD,
-        fontSize=8.5,
-        leading=11.5,
-        textColor=colors.HexColor("#0f172a"),
-    )
-    text_reg = ParagraphStyle(
-        "PReg",
-        parent=styles["Normal"],
-        fontName=FONT_REGULAR,
-        fontSize=8.5,
-        leading=11.5,
-        textColor=colors.HexColor("#0f172a"),
-    )
-    text_small = ParagraphStyle(
-        "PSmall",
-        parent=styles["Normal"],
-        fontName=FONT_REGULAR,
-        fontSize=7.5,
-        leading=10,
-        textColor=colors.HexColor("#475569"),
-    )
-    text_title_center = ParagraphStyle(
-        "PTitleCenter",
-        parent=styles["Normal"],
-        fontName=FONT_BOLD,
-        fontSize=12,
-        leading=15,
-        textColor=colors.HexColor("#0f172a"),
-        alignment=1,
-    )
-    text_sub_center = ParagraphStyle(
-        "PSubCenter",
-        parent=styles["Normal"],
-        fontName=FONT_REGULAR,
-        fontSize=8.5,
-        leading=11,
-        textColor=colors.HexColor("#334155"),
-        alignment=1,
-    )
-    table_cell = ParagraphStyle(
-        "TCell",
-        parent=styles["Normal"],
-        fontName=FONT_REGULAR,
-        fontSize=7.5,
-        leading=10,
-        textColor=colors.HexColor("#0f172a"),
-    )
-    table_cell_bold = ParagraphStyle(
-        "TCellBold",
-        parent=styles["Normal"],
-        fontName=FONT_BOLD,
-        fontSize=7.5,
-        leading=10,
-        textColor=colors.HexColor("#0f172a"),
-    )
-    table_cell_right = ParagraphStyle(
-        "TCellRight",
-        parent=styles["Normal"],
-        fontName=FONT_REGULAR,
-        fontSize=7.5,
-        leading=10,
-        textColor=colors.HexColor("#0f172a"),
-        alignment=2,
-    )
-    table_cell_right_bold = ParagraphStyle(
-        "TCellRightBold",
-        parent=styles["Normal"],
-        fontName=FONT_BOLD,
-        fontSize=7.5,
-        leading=10,
-        textColor=colors.HexColor("#0f172a"),
-        alignment=2,
-    )
+    s_title = ParagraphStyle("InvTitle", parent=styles["Normal"], fontName=FONT_BOLD, fontSize=16, leading=20, textColor=ink, alignment=2)
+    s_subtitle = ParagraphStyle("InvSub", parent=styles["Normal"], fontName=FONT_REGULAR, fontSize=8.5, leading=11, textColor=muted, alignment=2)
+    s_h = ParagraphStyle("InvHeading", parent=styles["Normal"], fontName=FONT_BOLD, fontSize=8.5, leading=11, textColor=emerald)
+    s_reg = ParagraphStyle("InvReg", parent=styles["Normal"], fontName=FONT_REGULAR, fontSize=8.5, leading=12, textColor=ink)
+    s_bold = ParagraphStyle("InvBold", parent=styles["Normal"], fontName=FONT_BOLD, fontSize=8.5, leading=12, textColor=ink)
+    s_small = ParagraphStyle("InvSmall", parent=styles["Normal"], fontName=FONT_REGULAR, fontSize=7.5, leading=10.5, textColor=muted)
+    s_th = ParagraphStyle("InvTh", parent=styles["Normal"], fontName=FONT_BOLD, fontSize=8.5, leading=11, textColor=ink)
+    s_th_r = ParagraphStyle("InvThR", parent=s_th, alignment=2)
+    s_th_c = ParagraphStyle("InvThC", parent=s_th, alignment=1)
+    s_td = ParagraphStyle("InvTd", parent=styles["Normal"], fontName=FONT_REGULAR, fontSize=8.5, leading=11.5, textColor=ink)
+    s_td_r = ParagraphStyle("InvTdR", parent=s_td, alignment=2)
+    s_td_c = ParagraphStyle("InvTdC", parent=s_td, alignment=1)
+    s_td_b_r = ParagraphStyle("InvTdBR", parent=s_bold, alignment=2)
 
-    story = []
+    comp = get_live_company_profile()
+    company_legal = data.get("company_legal_name") or comp["legal_name"]
+    company_pan = data.get("company_pan") or comp["pan"]
+    company_tan = data.get("company_tan") or comp["tan"]
+    company_cin = data.get("company_cin") or comp["cin"]
+    company_gst = data.get("company_gst") or comp["gstin"]
+    company_addr = data.get("company_address") or comp["address"]
+    company_email = data.get("company_email") or comp["email"]
+    company_phone = data.get("company_phone") or comp["phone"]
 
-    # ==========================================
-    # PAGE 1: Tax Invoice on behalf of Partner
-    # ==========================================
+    invoice_no = str(data.get("invoice_no") or "QP/2026/000001")
+    invoice_date = str(data.get("invoice_date") or datetime.now().strftime("%d/%m/%Y"))
+    order_id = str(data.get("order_number") or data.get("order_id") or "QP-ORDER")
+    order_date = _format_date(data.get("order_time") or invoice_date)
+    place_of_supply = str(data.get("place_of_supply") or f"{comp['state']} ({comp['state_code']})")
 
-    # 1. Header Banner: Left QuickPress branding, Right quickpress brand name
+    partner_name = str(data.get("partner_name") or "QuickPress Partner Hub")
+    partner_legal = str(data.get("partner_legal_name") or partner_name)
+    partner_addr = str(data.get("partner_address") or "Kasganj, Uttar Pradesh")
+    partner_gst = str(data.get("partner_gst") or "UNREGISTERED")
+
+    customer_name = str(data.get("customer_name") or "Valued Customer")
+    customer_phone = str(data.get("customer_phone") or "")
+    delivery_addr = str(data.get("pickup_address") or data.get("drop_address") or "Customer Address")
+
+    pay_method = str(data.get("payment_method") or "Online / UPI")
+    pay_status = str(data.get("payment_status") or "PAID").upper()
+    pay_txn = str(data.get("transaction_id") or "")
+
+    story: list[Any] = []
+
+    # 1. Clean Brand & Invoice Header
     logo_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "logo.png")
     if os.path.exists(logo_path):
-        logo_elem = RLImage(logo_path, width=72, height=22)
+        logo_elem: Any = RLImage(logo_path, width=82, height=25)
     else:
-        logo_elem = Paragraph("<b>quickpress</b>", ParagraphStyle("BrandL", fontName=FONT_BOLD, fontSize=16, leading=18, textColor=colors.HexColor("#059669")))
+        logo_elem = Paragraph(
+            "<b>quickpress</b>",
+            ParagraphStyle("BrandFallback", fontName=FONT_BOLD, fontSize=18, leading=20, textColor=emerald),
+        )
 
-    header_brand_table = Table(
-        [
-            [
-                logo_elem,
-                Paragraph("<b>quickpress</b>", ParagraphStyle("BrandR", fontName=FONT_BOLD, fontSize=18, leading=20, textColor=colors.HexColor("#0f172a"), alignment=2)),
-            ]
-        ],
-        colWidths=[260, 263],
-    )
-    header_brand_table.setStyle(
+    left_brand = [
+        logo_elem,
+        Spacer(1, 3),
+        Paragraph(f"<b>{company_legal}</b>", s_small),
+    ]
+    right_title = [
+        Paragraph("<b>Tax Invoice</b>", s_title),
+        Paragraph("ORIGINAL For Recipient", s_subtitle),
+        Paragraph(f"<b>Invoice No:</b> {invoice_no} &nbsp;|&nbsp; <b>Date:</b> {invoice_date}", s_subtitle),
+    ]
+    header_tbl = Table([[left_brand, right_title]], colWidths=[260, 267])
+    header_tbl.setStyle(
         TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("LEFTPADDING", (0, 0), (-1, -1), 0),
             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
             ("TOPPADDING", (0, 0), (-1, -1), 0),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("LINEBELOW", (0, 0), (-1, 0), 1.5, emerald),
         ])
     )
-    story.append(header_brand_table)
+    story.append(header_tbl)
     story.append(Spacer(1, 10))
 
-    # Center Title
-    story.append(Paragraph("<b>Tax Invoice</b>", text_title_center))
-    story.append(Spacer(1, 2))
-    story.append(Paragraph("ORIGINAL For Recipient", text_sub_center))
-    story.append(Spacer(1, 12))
-
-    # Service Provider (Laundromat Partner) Block
-    partner_legal_name = data.get("partner_legal_name") or data.get("partner_name") or "Authorized Laundromat Partner"
-    partner_store_name = data.get("partner_name") or "QuickPress Partner Store"
-    partner_address = data.get("partner_address") or "Partner Store Address, Kasganj, Uttar Pradesh"
-    partner_gstin = data.get("partner_gst") or "UNREGISTERED"
-    invoice_no = data.get("invoice_no") or "QP26UP000123"
-    invoice_date = data.get("invoice_date") or datetime.now().strftime("%d/%m/%Y")
-
-    p1_details_text = f"""<b>Tax Invoice on behalf of -</b><br/><br/>
-<b>Legal Entity Name :</b> {partner_legal_name}<br/>
-<b>Laundromat Name :</b> {partner_store_name}<br/>
-<b>Laundromat Address :</b> {partner_address}<br/>
-<b>Laundromat GSTIN :</b> {partner_gstin}<br/>
-<b>Invoice No. :</b> {invoice_no}<br/>
-<b>Invoice Date :</b> {invoice_date}"""
-
-    story.append(Paragraph(p1_details_text, text_reg))
+    # 2. Clean 2-Column Parties Card (From Store/Platform & Bill To Customer)
+    partner_legal_line = f"<br/>Legal Name: {partner_legal}" if partner_legal and partner_legal != partner_name else ""
+    from_html = (
+        f"<b>SERVICED BY (LAUNDRY PARTNER)</b><br/>"
+        f"<b>{partner_name}</b>{partner_legal_line}<br/>"
+        f"{partner_addr}<br/>"
+        f"Partner GSTIN: {partner_gst}<br/>"
+        f"Platform Facilitator: {company_legal}<br/>"
+        f"QuickPress GSTIN: {company_gst or '—'}"
+    )
+    cust_phone_line = f"<br/>Phone: {customer_phone}" if customer_phone else ""
+    to_html = (
+        f"<b>BILLED TO (CUSTOMER)</b><br/>"
+        f"<b>{customer_name}</b>{cust_phone_line}<br/>"
+        f"{delivery_addr}<br/>"
+        f"<b>Order ID:</b> {order_id} &nbsp;|&nbsp; <b>Order Date:</b> {order_date}<br/>"
+        f"<b>Place of Supply:</b> {place_of_supply}"
+    )
+    parties_tbl = Table(
+        [[Paragraph(from_html, s_reg), Paragraph(to_html, s_reg)]],
+        colWidths=[263, 264],
+    )
+    parties_tbl.setStyle(
+        TableStyle([
+            ("BOX", (0, 0), (-1, -1), 0.75, border_col),
+            ("INNERGRID", (0, 0), (-1, -1), 0.75, border_col),
+            ("BACKGROUND", (0, 0), (-1, -1), surface),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ])
+    )
+    story.append(parties_tbl)
     story.append(Spacer(1, 10))
 
-    # Customer Block
-    customer_name = data.get("customer_name") or "Valued Customer"
-    delivery_address = data.get("pickup_address") or data.get("drop_address") or "Customer Registered Address, Kasganj, UP"
-    place_of_supply = data.get("place_of_supply") or "Uttar Pradesh(09)"
-
-    cust_block_text = f"""<b>Customer Name :</b> {customer_name}<br/>
-<b>Delivery Address :</b> {delivery_address}<br/>
-<b>State name & Place of Supply :</b> {place_of_supply}"""
-    story.append(Paragraph(cust_block_text, text_reg))
-    story.append(Spacer(1, 10))
-
-    # Service Description & SAC
-    sac_code = data.get("sac_code") or "9997"
-    service_desc = data.get("service_description") or "Laundry and Dry Cleaning Services"
-    hsn_block_text = f"""<b>SAC Code :</b> {sac_code}<br/>
-<b>Service Description :</b> {service_desc}"""
-    story.append(Paragraph(hsn_block_text, text_reg))
-    story.append(Spacer(1, 12))
-
-    # Items Grid Table
-    table_headers = [
-        Paragraph("<b>Particulars</b>", table_cell_bold),
-        Paragraph("<b>Gross<br/>value</b>", table_cell_right_bold),
-        Paragraph("<b>Discount</b>", table_cell_right_bold),
-        Paragraph("<b>Net<br/>value</b>", table_cell_right_bold),
-        Paragraph("<b>CGST<br/>(Rate)</b>", table_cell_right_bold),
-        Paragraph("<b>CGST<br/>(INR)</b>", table_cell_right_bold),
-        Paragraph("<b>SGST<br/>(Rate)</b>", table_cell_right_bold),
-        Paragraph("<b>SGST<br/>(INR)</b>", table_cell_right_bold),
-        Paragraph("<b>Total</b>", table_cell_right_bold),
-    ]
-
-    p1_rows = [table_headers]
-
+    # 3. Clean 5-Column Itemized Services Table
     items_list = data.get("items") or []
     if not items_list:
-        serv_name = data.get("service_name") or "Laundry & Dry Cleaning Service"
-        ride_charge = float(data.get("ride_charge") or data.get("total_amount") or 249.0)
-        item_gst_r = float(data.get("item_gst_rate") or 0.0)
-        divisor = 1.0 + (item_gst_r / 100.0)
-        net_val = round(ride_charge / divisor, 2) if divisor > 0 else ride_charge
-        tax_val = round((ride_charge - net_val) / 2, 2)
-        half_pct = f"{round(item_gst_r / 2.0, 1):g}%"
-        items_list = [{
-            "name": f"1 x {serv_name}",
-            "gross_value": net_val,
-            "discount": 0.0,
-            "net_value": net_val,
-            "cgst_rate": half_pct,
-            "cgst_amt": tax_val,
-            "sgst_rate": half_pct,
-            "sgst_amt": tax_val,
-            "total": ride_charge,
-        }]
+        serv_name = str(data.get("service_name") or "Laundry & Garment Care Services")
+        base_amt = float(data.get("items_total") or data.get("ride_charge") or data.get("total_amount") or 0.0)
+        items_list = [{"name": serv_name, "qty": 1, "unit_price": base_amt, "total": base_amt}]
 
-    tot_gross = 0.0
-    tot_disc = 0.0
-    tot_net = 0.0
-    tot_cgst = 0.0
-    tot_sgst = 0.0
-    tot_final = 0.0
+    item_rows: list[list[Any]] = [[
+        Paragraph("<b>#</b>", s_th_c),
+        Paragraph("<b>Service / Garment Item</b>", s_th),
+        Paragraph("<b>Qty</b>", s_th_c),
+        Paragraph("<b>Rate (₹)</b>", s_th_r),
+        Paragraph("<b>Amount (₹)</b>", s_th_r),
+    ]]
 
-    for itm in items_list:
-        g_val = float(itm.get("gross_value") or itm.get("total") or 0)
-        d_val = float(itm.get("discount") or 0)
-        n_val = float(itm.get("net_value") or (g_val - d_val))
-        cgst_r = itm.get("cgst_rate") or "2.5%"
-        cgst_a = float(itm.get("cgst_amt") or 0)
-        sgst_r = itm.get("sgst_rate") or "2.5%"
-        sgst_a = float(itm.get("sgst_amt") or 0)
-        row_tot = float(itm.get("total") or (n_val + cgst_a + sgst_a))
+    computed_items_sum = 0.0
+    for idx, itm in enumerate(items_list, start=1):
+        qty = int(itm.get("qty") or itm.get("quantity") or 1)
+        raw_name = str(itm.get("name") or "Laundry Service")
+        desc = str(itm.get("description") or "").strip()
+        label_html = f"<b>{raw_name}</b>" + (f"<br/><font size='7.5' color='#64748b'>{desc}</font>" if desc else "")
+        line_total = float(itm.get("gross_value") or itm.get("total") or 0.0)
+        unit_price = float(itm.get("unit_price") or (line_total / max(qty, 1)))
+        if line_total <= 0 and unit_price > 0:
+            line_total = round(unit_price * qty, 2)
+        computed_items_sum += line_total
 
-        tot_gross += g_val
-        tot_disc += d_val
-        tot_net += n_val
-        tot_cgst += cgst_a
-        tot_sgst += sgst_a
-        tot_final += row_tot
-
-        p1_rows.append([
-            Paragraph(str(itm.get("name") or "Laundry Service"), table_cell),
-            Paragraph(_fmt_money(g_val), table_cell_right),
-            Paragraph(_fmt_money(d_val), table_cell_right),
-            Paragraph(_fmt_money(n_val), table_cell_right),
-            Paragraph(cgst_r, table_cell_right),
-            Paragraph(_fmt_money(cgst_a), table_cell_right),
-            Paragraph(sgst_r, table_cell_right),
-            Paragraph(_fmt_money(sgst_a), table_cell_right),
-            Paragraph(_fmt_money(row_tot), table_cell_right),
+        item_rows.append([
+            Paragraph(str(idx), s_td_c),
+            Paragraph(label_html, s_td),
+            Paragraph(str(qty), s_td_c),
+            Paragraph(_fmt_money(unit_price), s_td_r),
+            Paragraph(_fmt_money(line_total), s_td_b_r),
         ])
 
-    # Summary Rows
-    p1_rows.append([
-        Paragraph("<b>Item(s) Total</b>", table_cell_bold),
-        Paragraph(f"<b>{_fmt_money(tot_gross)}</b>", table_cell_right_bold),
-        Paragraph(f"<b>{_fmt_money(tot_disc)}</b>", table_cell_right_bold),
-        Paragraph(f"<b>{_fmt_money(tot_net)}</b>", table_cell_right_bold),
-        Paragraph("", table_cell_right),
-        Paragraph(f"<b>{_fmt_money(tot_cgst)}</b>", table_cell_right_bold),
-        Paragraph("", table_cell_right),
-        Paragraph(f"<b>{_fmt_money(tot_sgst)}</b>", table_cell_right_bold),
-        Paragraph(f"<b>{_fmt_money(tot_final)}</b>", table_cell_right_bold),
-    ])
-
-    p1_rows.append([
-        Paragraph("<b>Total Value</b>", table_cell_bold),
-        Paragraph("", table_cell_right),
-        Paragraph("", table_cell_right),
-        Paragraph(f"<b>{_fmt_money(tot_net)}</b>", table_cell_right_bold),
-        Paragraph("", table_cell_right),
-        Paragraph(f"<b>{_fmt_money(tot_cgst)}</b>", table_cell_right_bold),
-        Paragraph("", table_cell_right),
-        Paragraph(f"<b>{_fmt_money(tot_sgst)}</b>", table_cell_right_bold),
-        Paragraph(f"<b>{_fmt_money(tot_final)}</b>", table_cell_right_bold),
-    ])
-
-    col_widths = [163, 45, 45, 45, 40, 45, 40, 45, 55]
-    items_table = Table(p1_rows, colWidths=col_widths, repeatRows=1)
-    items_table.setStyle(
+    items_tbl = Table(item_rows, colWidths=[30, 292, 45, 75, 85], repeatRows=1)
+    items_tbl.setStyle(
         TableStyle([
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#0f172a")),
+            ("BOX", (0, 0), (-1, -1), 0.75, border_col),
+            ("BACKGROUND", (0, 0), (-1, 0), surface),
+            ("LINEBELOW", (0, 0), (-1, 0), 0.75, border_col),
+            ("INNERGRID", (0, 1), (-1, -1), 0.4, colors.HexColor("#E2E8F0")),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-            ("LEFTPADDING", (0, 0), (-1, -1), 3),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f8fafc")),
-            ("BACKGROUND", (0, -2), (-1, -1), colors.HexColor("#f8fafc")),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LEFTPADDING", (0, 0), (-1, -1), 7),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 7),
         ])
     )
-    story.append(items_table)
+    story.append(items_tbl)
     story.append(Spacer(1, 10))
 
-    # Amount in words
-    amount_in_words_str = num_to_words_inr(tot_final)
-    story.append(Paragraph(f"<b>Amount (in words):</b> {amount_in_words_str}", text_reg))
-    story.append(Spacer(1, 8))
+    # 4. Clean Bill & GST Summary + Payment Box
+    items_total = float(data.get("items_total") if data.get("items_total") is not None else computed_items_sum)
+    discount = float(data.get("discount") or 0.0)
+    pickup_charge = float(data.get("pickup_charge") or 0.0)
+    delivery_charge = float(data.get("delivery_charge") or 0.0)
+    handling_fee = float(data.get("handling_fee") or 0.0)
+    logistics_total = round(pickup_charge + delivery_charge, 2)
 
-    # Settlement details
-    order_id = data.get("order_number") or data.get("order_id") or "QP-2026-001"
-    order_date = data.get("order_time") or invoice_date
-    total_order_amount = float(data.get("total_amount") or tot_final)
-    order_amount_ref = f" (Total Order Value: INR {_fmt_money(total_order_amount)})" if total_order_amount > 0 and abs(total_order_amount - tot_final) > 0.01 else ""
-    settlement_text = (
-        f"Amount of INR {_fmt_money(tot_final)}{order_amount_ref} settled through digital mode/payment received against "
-        f"Order ID: {order_id} dated {_format_date(order_date)}.<br/>"
-        "Supply attracts reverse charge : No"
-    )
-    story.append(Paragraph(settlement_text, text_reg))
-    story.append(Spacer(1, 36))
+    taxable_value = float(data.get("taxable_value") if data.get("taxable_value") is not None else max(0.0, items_total - discount + logistics_total + handling_fee))
+    cgst_total = float(data.get("cgst") or 0.0)
+    sgst_total = float(data.get("sgst") or 0.0)
+    igst_total = float(data.get("igst") or 0.0)
+    total_tax = float(data.get("total_tax") if data.get("total_tax") is not None else round(cgst_total + sgst_total + igst_total, 2))
+    grand_total = float(data.get("total_amount") if data.get("total_amount") is not None else round(taxable_value + total_tax, 2))
 
-    # Facilitator Block & Signature (Page 1 Footer)
-    company_pan = data.get("company_pan") or COMPANY_PAN
-    company_tan = data.get("company_tan") or COMPANY_TAN
-    company_cin = data.get("company_cin") or COMPANY_CIN
-    company_gst = data.get("company_gst") or COMPANY_GSTIN
-    company_legal = data.get("company_legal_name") or COMPANY_LEGAL_NAME
-
-    facilitator_info = f"""<b>For {company_legal} (AS MARKETPLACE FACILITATOR)</b><br/><br/>
-QuickPress PAN : {company_pan} &nbsp;|&nbsp; TAN : {company_tan}<br/>
-QuickPress CIN : {company_cin}<br/>
-QuickPress GST : {company_gst}<br/>
-QuickPress Helpline : {COMPANY_PHONE} &nbsp;|&nbsp; {COMPANY_EMAIL}"""
-
-    sig_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "authorized_signature.png")
-    if os.path.exists(sig_path):
-        sig_cell: Any = [
-            RLImage(sig_path, width=72, height=36),
-            Spacer(1, 2),
-            Paragraph('<font size="8" color="#0f172a"><b>Authorised Signatory</b></font>', ParagraphStyle("P1Sig", parent=text_reg, alignment=2)),
-        ]
+    summary_rows: list[list[Any]] = [
+        [Paragraph("Items Subtotal", s_td), Paragraph(f"₹{_fmt_money(items_total)}", s_td_r)],
+    ]
+    if discount > 0:
+        summary_rows.append([
+            Paragraph("Discount Applied", s_td),
+            Paragraph(f"<font color='#059669'>-₹{_fmt_money(discount)}</font>", s_td_r),
+        ])
+    if logistics_total > 0:
+        summary_rows.append([
+            Paragraph("Pickup & Delivery Fee", s_td),
+            Paragraph(f"₹{_fmt_money(logistics_total)}", s_td_r),
+        ])
+    if handling_fee > 0:
+        summary_rows.append([
+            Paragraph("Platform & Handling Fee", s_td),
+            Paragraph(f"₹{_fmt_money(handling_fee)}", s_td_r),
+        ])
+    summary_rows.append([
+        Paragraph("Taxable Value", s_td),
+        Paragraph(f"₹{_fmt_money(taxable_value)}", s_td_r),
+    ])
+    if igst_total > 0:
+        summary_rows.append([
+            Paragraph("IGST (SAC 9997 / 9983)", s_td),
+            Paragraph(f"₹{_fmt_money(igst_total)}", s_td_r),
+        ])
+    elif cgst_total > 0 or sgst_total > 0:
+        summary_rows.append([
+            Paragraph("CGST", s_td),
+            Paragraph(f"₹{_fmt_money(cgst_total)}", s_td_r),
+        ])
+        summary_rows.append([
+            Paragraph("SGST", s_td),
+            Paragraph(f"₹{_fmt_money(sgst_total)}", s_td_r),
+        ])
     else:
-        sig_markup = """<font size="14" color="#059669"><i>QuickPress</i></font><br/>
-<font size="8" color="#0f172a"><b>Authorised Signatory</b></font>"""
-        sig_cell = Paragraph(sig_markup, ParagraphStyle("P1Sig", parent=text_reg, alignment=2))
+        summary_rows.append([
+            Paragraph("GST", s_td),
+            Paragraph("₹0.00", s_td_r),
+        ])
+    summary_rows.append([
+        Paragraph("<b>Grand Total</b>", ParagraphStyle("GTL", parent=s_bold, fontSize=10, textColor=ink)),
+        Paragraph(f"<b>₹{_fmt_money(grand_total)}</b>", ParagraphStyle("GTR", parent=s_bold, fontSize=10, alignment=2, textColor=colors.HexColor("#048A4C"))),
+    ])
 
-    p1_footer_table = Table(
-        [
-            [
-                Paragraph(facilitator_info, text_reg),
-                sig_cell,
-            ]
-        ],
-        colWidths=[360, 163],
-    )
-    p1_footer_table.setStyle(
+    summary_tbl = Table(summary_rows, colWidths=[157, 95])
+    summary_tbl.setStyle(
         TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("BOX", (0, 0), (-1, -1), 0.75, border_col),
+            ("INNERGRID", (0, 0), (-1, -2), 0.35, colors.HexColor("#E2E8F0")),
+            ("LINEABOVE", (0, -1), (-1, -1), 1.0, emerald),
+            ("BACKGROUND", (0, -1), (-1, -1), emerald_soft),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ])
+    )
+
+    txn_line = f"<br/><b>Transaction ID:</b> {pay_txn}" if pay_txn else ""
+    amt_words = num_to_words_inr(grand_total)
+    left_pay_html = (
+        f"<b>PAYMENT & TAX SUMMARY</b><br/>"
+        f"<b>Method:</b> {pay_method}<br/>"
+        f"<b>Status:</b> {pay_status}{txn_line}<br/>"
+        f"<b>SAC Codes:</b> 9997 (Laundry) · 9983 (Platform)<br/>"
+        f"<b>Reverse Charge:</b> No<br/><br/>"
+        f"<b>Amount in Words:</b><br/>{amt_words}"
+    )
+    split_tbl = Table(
+        [[Paragraph(left_pay_html, s_reg), summary_tbl]],
+        colWidths=[275, 252],
+    )
+    split_tbl.setStyle(
+        TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (0, 0), 2),
             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
             ("TOPPADDING", (0, 0), (-1, -1), 0),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
         ])
     )
-    story.append(p1_footer_table)
+    story.append(split_tbl)
+    story.append(Spacer(1, 14))
 
-    # ==========================================
-    # PAGE 2: Tax Invoice by Platform
-    # ==========================================
-    story.append(PageBreak())
-
-    # Page 2 Header Banner
-    p2_header_table = Table(
-        [
-            [
-                logo_elem,
-                Paragraph("<b>ORIGINAL FOR RECIPIENT</b>", ParagraphStyle("P2Orig", fontName=FONT_BOLD, fontSize=10, leading=12, textColor=colors.HexColor("#0f172a"), alignment=1)),
-                Paragraph("<b>quickpress</b>", ParagraphStyle("P2BrandR", fontName=FONT_BOLD, fontSize=18, leading=20, textColor=colors.HexColor("#0f172a"), alignment=2)),
-            ]
-        ],
-        colWidths=[140, 243, 140],
-    )
-    p2_header_table.setStyle(
-        TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-            ("TOPPADDING", (0, 0), (-1, -1), 0),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ])
-    )
-    story.append(p2_header_table)
-    story.append(Spacer(1, 10))
-
-    story.append(Paragraph("<b>Tax Invoice</b>", ParagraphStyle("P2Title", fontName=FONT_BOLD, fontSize=12, leading=15, textColor=colors.HexColor("#0f172a"))))
-    story.append(Spacer(1, 6))
-
-    # Platform Details Box
-    plat_invoice_no = data.get("platform_invoice_no") or f"QP26UPOT{str(abs(hash(order_id)))[:8]}"
-    plat_invoice_date = data.get("platform_invoice_date") or _format_date(order_date)
-
-    p2_company_grid = [
-        [
-            Paragraph(f"<b>{company_legal}</b>", table_cell_bold),
-            "",
-        ],
-        [
-            Paragraph(f"<b>Address:</b> {COMPANY_ADDRESS}", table_cell),
-            Paragraph(f"<b>PAN / TAN:</b> {company_pan} / {company_tan}", table_cell),
-        ],
-        [
-            Paragraph(f"<b>State:</b> {COMPANY_STATE} (Code: 09)", table_cell),
-            Paragraph(f"<b>CIN:</b> {company_cin}", table_cell),
-        ],
-        [
-            Paragraph(f"<b>Helpline:</b> {COMPANY_PHONE} &nbsp;|&nbsp; {COMPANY_EMAIL}", table_cell),
-            Paragraph(f"<b>GSTIN:</b> {company_gst}", table_cell),
-        ],
-        [
-            Paragraph(f"<b>Invoice No:</b> {plat_invoice_no}", table_cell),
-            Paragraph(f"<b>Invoice Date:</b> {plat_invoice_date}", table_cell),
-        ],
-    ]
-    p2_comp_table = Table(p2_company_grid, colWidths=[310, 213])
-    p2_comp_table.setStyle(
-        TableStyle([
-            ("SPAN", (0, 0), (1, 0)),
-            ("BACKGROUND", (0, 0), (1, 0), colors.HexColor("#94a3b8")),
-            ("TEXTCOLOR", (0, 0), (1, 0), colors.white),
-            ("BACKGROUND", (0, 1), (-1, -1), colors.HexColor("#f8fafc")),
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ])
-    )
-    story.append(p2_comp_table)
-    story.append(Spacer(1, 8))
-
-    # Customer Details Box
-    p2_cust_grid = [
-        [
-            Paragraph("<b>Customer Details</b>", table_cell_bold),
-            "",
-        ],
-        [
-            Paragraph(f"<b>Name:</b> {customer_name}", table_cell),
-            Paragraph("<b>GSTIN:</b> UNREGISTERED", table_cell),
-        ],
-        [
-            Paragraph(f"<b>Delivery Address:</b> {delivery_address}", table_cell),
-            Paragraph(f"<b>Place of Supply:</b> {place_of_supply}", table_cell),
-        ],
-    ]
-    p2_cust_table = Table(p2_cust_grid, colWidths=[310, 213])
-    p2_cust_table.setStyle(
-        TableStyle([
-            ("SPAN", (0, 0), (1, 0)),
-            ("BACKGROUND", (0, 0), (1, 0), colors.HexColor("#94a3b8")),
-            ("TEXTCOLOR", (0, 0), (1, 0), colors.white),
-            ("BACKGROUND", (0, 1), (-1, -1), colors.HexColor("#f8fafc")),
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ])
-    )
-    story.append(p2_cust_table)
-    story.append(Spacer(1, 8))
-
-    # Service Details Box
-    p2_serv_grid = [
-        [
-            Paragraph("<b>Service Details</b>", table_cell_bold),
-            "",
-        ],
-        [
-            Paragraph("<b>SAC Code:</b> 9983 / 999799", table_cell),
-            Paragraph("<b>Supply Description:</b> Marketplace Platform Fee & Doorstep Logistics (SAC 9968/9983)", table_cell),
-        ],
-    ]
-    p2_serv_table = Table(p2_serv_grid, colWidths=[200, 323])
-    p2_serv_table.setStyle(
-        TableStyle([
-            ("SPAN", (0, 0), (1, 0)),
-            ("BACKGROUND", (0, 0), (1, 0), colors.HexColor("#94a3b8")),
-            ("TEXTCOLOR", (0, 0), (1, 0), colors.white),
-            ("BACKGROUND", (0, 1), (-1, -1), colors.HexColor("#f8fafc")),
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ])
-    )
-    story.append(p2_serv_table)
-    story.append(Spacer(1, 10))
-
-    # Fee Items Table
-    booking_fee = float(data.get("booking_fee") or 14.75)
-    taxable_platform = round(booking_fee / 1.18, 2)
-    cgst_platform = round((booking_fee - taxable_platform) / 2, 2)
-    sgst_platform = round((booking_fee - taxable_platform) / 2, 2)
-
-    p2_fee_rows = [
-        [
-            Paragraph("<b>Sr.No</b>", table_cell_bold),
-            Paragraph("<b>Particulars</b>", table_cell_bold),
-            Paragraph("<b>Taxable Amount</b>", table_cell_right_bold),
-            Paragraph("<b>CGST (9%)</b>", table_cell_right_bold),
-            Paragraph("<b>SGST (9%)</b>", table_cell_right_bold),
-            Paragraph("<b>Total</b>", table_cell_right_bold),
-        ],
-        [
-            "",
-            Paragraph(f"<b>Order ID :{order_id}</b><br/><b>Order Date :{_format_date(order_date)}</b>", table_cell),
-            "",
-            "",
-            "",
-            "",
-        ],
-        [
-            Paragraph("1", table_cell),
-            Paragraph("Platform fee", table_cell),
-            Paragraph(_fmt_money(taxable_platform), table_cell_right),
-            Paragraph(_fmt_money(cgst_platform), table_cell_right),
-            Paragraph(_fmt_money(sgst_platform), table_cell_right),
-            Paragraph(_fmt_money(booking_fee), table_cell_right),
-        ],
-        [
-            "",
-            Paragraph("<b>Total</b>", table_cell_bold),
-            Paragraph(f"<b>{_fmt_money(taxable_platform)}</b>", table_cell_right_bold),
-            Paragraph(f"<b>{_fmt_money(cgst_platform)}</b>", table_cell_right_bold),
-            Paragraph(f"<b>{_fmt_money(sgst_platform)}</b>", table_cell_right_bold),
-            Paragraph(f"<b>{_fmt_money(booking_fee)}</b>", table_cell_right_bold),
-        ],
-    ]
-
-    p2_fee_table = Table(p2_fee_rows, colWidths=[40, 223, 70, 65, 65, 60])
-    p2_fee_table.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#94a3b8")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("SPAN", (1, 1), (-1, 1)),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-            ("LEFTPADDING", (0, 0), (-1, -1), 4),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-            ("LINEABOVE", (0, 3), (-1, 3), 0.5, colors.HexColor("#94a3b8")),
-            ("LINEBELOW", (0, 3), (-1, 3), 0.5, colors.HexColor("#94a3b8")),
-        ])
-    )
-    story.append(p2_fee_table)
-    story.append(Spacer(1, 8))
-
-    # Note
-    p2_settle_text = (
-        f"Amount of ₹{_fmt_money(booking_fee)} settled through digital mode/payment received against "
-        f"Order id ({order_id}) dated ({_format_date(order_date)})<br/>"
-        "Tax is not payable on reverse charge basis"
-    )
-    story.append(Paragraph(p2_settle_text, text_reg))
-    story.append(Spacer(1, 60))
-
-    # Page 2 Footer Signatory
+    # 5. Clean Signatory & Company Statutory Footer
+    sig_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "authorized_signature.png")
+    s_sig = ParagraphStyle("SigText", parent=s_small, fontSize=7, leading=9.5, alignment=2)
     if os.path.exists(sig_path):
-        p2_for_p = Paragraph(f"<b>For {company_legal}</b>", ParagraphStyle("P2For", parent=text_reg, alignment=2))
-        p2_auth_p = Paragraph("<b>Authorised Signatory</b>", ParagraphStyle("P2Sig", parent=text_reg, alignment=2))
-        p2_sig_inner = Table([[p2_for_p], [RLImage(sig_path, width=76, height=38)], [p2_auth_p]], colWidths=[200])
-        p2_sig_inner.setStyle(TableStyle([
+        sig_block: Any = Table(
+            [
+                [Paragraph(f"<b>For {company_legal}</b>", s_sig)],
+                [RLImage(sig_path, width=68, height=32)],
+                [Paragraph("<b>Authorised Signatory</b>", s_sig)],
+            ],
+            colWidths=[178],
+        )
+        sig_block.setStyle(TableStyle([
             ("ALIGN", (0, 0), (-1, -1), "RIGHT"),
             ("LEFTPADDING", (0, 0), (-1, -1), 0),
             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
             ("TOPPADDING", (0, 0), (-1, -1), 1),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
         ]))
-        p2_sig_table = Table([[Paragraph("", text_reg), p2_sig_inner]], colWidths=[323, 200])
-        p2_sig_table.setStyle(TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-            ("TOPPADDING", (0, 0), (-1, -1), 0),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ]))
-        story.append(p2_sig_table)
     else:
-        p2_sig_block = f"""<b>For {company_legal}</b><br/><br/>
-<font size="14" color="#059669"><i>QuickPress</i></font><br/>
-<b>Authorised Signatory</b>"""
-        story.append(Paragraph(p2_sig_block, ParagraphStyle("P2Sig", parent=text_reg, alignment=2)))
-    story.append(Spacer(1, 20))
+        sig_block = Paragraph(
+            f"<b>For {company_legal}</b><br/><br/><b>Authorised Signatory</b>",
+            s_sig,
+        )
 
-    # Bottom Legal communication address & terms URL
-    comm_addr_text = (
-        f"Communication Address: {COMPANY_ADDRESS}<br/>"
-        "Please refer to https://withquickpress.com/#terms for current version of full terms & conditions "
-        "which are incorporated in this invoice by reference."
+    legal_footer_html = (
+        f"<b>{company_legal}</b> (Marketplace Facilitator)<br/>"
+        f"CIN: {company_cin} · PAN: {company_pan} · TAN: {company_tan} · GSTIN: {company_gst}<br/>"
+        f"Reg. Office: {company_addr}<br/>"
+        f"Helpline: {company_phone} · {company_email} · Terms: https://withquickpress.com/#terms<br/>"
+        f"<i>Computer-generated GST compliant invoice. No physical signature required.</i>"
     )
-    story.append(Paragraph(comm_addr_text, text_small))
+    footer_tbl = Table([[Paragraph(legal_footer_html, s_small), sig_block]], colWidths=[329, 198])
+    footer_tbl.setStyle(
+        TableStyle([
+            ("BOX", (0, 0), (-1, -1), 0.75, border_col),
+            ("BACKGROUND", (0, 0), (-1, -1), surface),
+            ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+            ("TOPPADDING", (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ])
+    )
+    story.append(footer_tbl)
 
     doc.build(story)
     if output_target is None:
@@ -783,7 +533,7 @@ QuickPress Helpline : {COMPANY_PHONE} &nbsp;|&nbsp; {COMPANY_EMAIL}"""
 
 
 def build_invoice_pdf_payload(invoice: Any, order: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Map an Invoice model / dictionary and its parent Order into the 2-page GST marketplace template payload."""
+    """Map an Invoice model / dictionary and its parent Order into the clean 1-page Tax Invoice payload."""
     if hasattr(invoice, "model_dump"):
         inv_dict = invoice.model_dump()
     elif hasattr(invoice, "dict"):
@@ -793,86 +543,77 @@ def build_invoice_pdf_payload(invoice: Any, order: Optional[Dict[str, Any]] = No
     ord_dict = order or {}
 
     totals = inv_dict.get("totals") or {}
-    items_total = float(totals.get("itemsTotal") or 0)
-    grand_total = float(totals.get("grandTotal") or 0)
-    delivery = float(totals.get("deliveryCharge") or totals.get("delivery") or 0)
-    pickup = float(totals.get("pickupCharge") or totals.get("pickup") or 0)
-    handling = float(totals.get("handlingFee") or totals.get("handling") or 0)
-    discount = float(totals.get("discount") or 0)
-
-    # Booking & platform fee
-    booking_fee = round(delivery + pickup + handling, 2)
-    if booking_fee <= 0:
-        booking_fee = 14.75  # Default convenience & platform fee (12.50 base + 2.25 18% GST)
-
-    ride_charge = grand_total - booking_fee if grand_total > booking_fee else (items_total - discount)
-    if ride_charge <= 0:
-        ride_charge = max(grand_total, 184.80)
+    items_total = float(totals.get("itemsTotal") or 0.0)
+    discount = float(totals.get("discount") or 0.0)
+    delivery = float(totals.get("deliveryCharge") or totals.get("delivery") or 0.0)
+    pickup = float(totals.get("pickupCharge") or totals.get("pickup") or 0.0)
+    handling = float(totals.get("handlingFee") or totals.get("handling") or 0.0)
+    taxable_value = float(totals.get("taxableValue") if totals.get("taxableValue") is not None else max(0.0, items_total - discount + delivery + pickup + handling))
+    taxes_total = float(totals.get("taxes") or 0.0)
+    grand_total = float(totals.get("grandTotal") or 0.0)
 
     customer = inv_dict.get("customer") or {}
     partner = inv_dict.get("partner") or {}
     payment = inv_dict.get("payment") or {}
     gst = inv_dict.get("gst") or {}
 
-    order_num = inv_dict.get("orderNumber") or ord_dict.get("code") or "QP-2026-001"
+    order_num = inv_dict.get("orderNumber") or ord_dict.get("code") or "QP-ORDER"
     order_time = inv_dict.get("invoiceDate") or ord_dict.get("createdAt") or datetime.now().isoformat()
-    invoice_num = inv_dict.get("invoiceNumber") or f"QP26UP{str(abs(hash(order_num)))[:8]}"
+    invoice_num = inv_dict.get("invoiceNumber") or f"QP/2026/{order_num}"
 
-    cust_addr = customer.get("addressLine") or customer.get("city") or "Customer Registered Address, Kasganj, UP"
+    cust_addr = customer.get("addressLine") or customer.get("city") or "Customer Address"
     if customer.get("city") and customer.get("city") not in cust_addr:
         cust_addr = f"{cust_addr}, {customer.get('city')}"
 
-    part_addr = partner.get("addressLine") or partner.get("city") or "QuickPress Partner Store Hub, Uttar Pradesh"
+    part_addr = partner.get("addressLine") or partner.get("city") or "QuickPress Partner Hub"
+    if partner.get("city") and partner.get("city") not in part_addr:
+        part_addr = f"{part_addr}, {partner.get('city')}"
 
-    # Map items from invoice or order (respect Option A Partner GST 0% unregistered/composition vs 18% regular)
     sec_a = inv_dict.get("sectionA") or {}
     sec_b = inv_dict.get("sectionB") or {}
-    item_gst_pct = float(sec_a.get("gstRate") if sec_a.get("gstRate") is not None else gst.get("taxRate", 0.0))
-    half_gst_pct = round(item_gst_pct / 2.0, 1)
-    rate_label = f"{half_gst_pct:g}%"
-    item_rate_dec = item_gst_pct / 100.0
+    cgst_total = float(gst.get("cgst") or 0.0)
+    sgst_total = float(gst.get("sgst") or 0.0)
+    igst_total = float(gst.get("igst") or 0.0)
+    total_tax = float(gst.get("totalTax") or taxes_total or round(cgst_total + sgst_total + igst_total, 2))
+    if total_tax > 0 and cgst_total == 0 and sgst_total == 0 and igst_total == 0:
+        cgst_total = round(total_tax / 2.0, 2)
+        sgst_total = round(total_tax - cgst_total, 2)
 
     raw_items = inv_dict.get("items") or ord_dict.get("items") or []
     mapped_items = []
-    if raw_items:
-        total_raw_val = sum(float(it.get("total") or (float(it.get("unitPrice", 0)) * int(it.get("quantity", 1)))) for it in raw_items) or 1.0
-        for itm in raw_items:
-            qty = int(itm.get("quantity") or 1)
-            name = itm.get("name") or "Laundry Service"
-            item_tot = float(itm.get("total") or (float(itm.get("unitPrice", 0)) * qty))
-            item_disc = round(discount * (item_tot / total_raw_val), 2) if discount > 0 else 0.0
-            net_val = round(item_tot - item_disc, 2)
-            cgst_val = round(net_val * (item_rate_dec / 2.0), 2)
-            sgst_val = round(net_val * (item_rate_dec / 2.0), 2)
-            final_item_tot = round(net_val + cgst_val + sgst_val, 2)
-            mapped_items.append({
-                "name": f"{qty} x {name}",
-                "gross_value": item_tot,
-                "discount": item_disc,
-                "net_value": net_val,
-                "cgst_rate": rate_label,
-                "cgst_amt": cgst_val,
-                "sgst_rate": rate_label,
-                "sgst_amt": sgst_val,
-                "total": final_item_tot,
-            })
-    else:
-        serv_name = inv_dict.get("serviceLabel") or "Laundry and Dry Cleaning Services"
-        divisor = 1.0 + item_rate_dec
-        base_val = round(ride_charge / divisor, 2) if divisor > 0 else ride_charge
-        cgst_val = round((ride_charge - base_val) / 2, 2)
-        sgst_val = round((ride_charge - base_val) / 2, 2)
+    for itm in raw_items:
+        qty = int(itm.get("quantity") or itm.get("qty") or 1)
+        name = str(itm.get("name") or "Laundry Service")
+        desc = str(itm.get("description") or itm.get("service") or "").strip()
+        unit_price = float(itm.get("unitPrice") or itm.get("price") or 0.0)
+        item_tot = float(itm.get("total") or round(unit_price * qty, 2))
+        if unit_price <= 0 and item_tot > 0:
+            unit_price = round(item_tot / max(qty, 1), 2)
         mapped_items.append({
-            "name": f"1 x {serv_name}",
-            "gross_value": base_val,
-            "discount": discount,
-            "net_value": base_val,
-            "cgst_rate": rate_label,
-            "cgst_amt": cgst_val,
-            "sgst_rate": rate_label,
-            "sgst_amt": sgst_val,
-            "total": ride_charge,
+            "name": name,
+            "description": desc,
+            "qty": qty,
+            "unit_price": unit_price,
+            "gross_value": item_tot,
+            "total": item_tot,
         })
+
+    if not mapped_items:
+        serv_name = inv_dict.get("serviceLabel") or "Laundry & Garment Care Services"
+        fallback_amt = items_total if items_total > 0 else grand_total
+        mapped_items.append({
+            "name": serv_name,
+            "description": "",
+            "qty": 1,
+            "unit_price": fallback_amt,
+            "gross_value": fallback_amt,
+            "total": fallback_amt,
+        })
+
+    if items_total <= 0:
+        items_total = round(sum(it["total"] for it in mapped_items), 2)
+    if grand_total <= 0:
+        grand_total = round(max(0.0, items_total - discount + delivery + pickup + handling + total_tax), 2)
 
     partner_legal = partner.get("legalName") or partner.get("name") or "Authorized Laundromat Partner"
     partner_gstin = sec_a.get("partnerGstin") or partner.get("gstin") or "UNREGISTERED"
@@ -882,40 +623,45 @@ def build_invoice_pdf_payload(invoice: Any, order: Optional[Dict[str, Any]] = No
         "order_number": order_num,
         "order_id": order_num,
         "order_time": order_time,
-        "total_amount": f"{grand_total:.2f}",
+        "items_total": round(items_total, 2),
+        "discount": round(discount, 2),
+        "pickup_charge": round(pickup, 2),
+        "delivery_charge": round(delivery, 2),
+        "handling_fee": round(handling, 2),
+        "taxable_value": round(taxable_value, 2),
+        "cgst": round(cgst_total, 2),
+        "sgst": round(sgst_total, 2),
+        "igst": round(igst_total, 2),
+        "total_tax": round(total_tax, 2),
+        "total_amount": round(grand_total, 2),
         "pickup_address": cust_addr,
         "drop_address": part_addr,
-        "distance": ord_dict.get("distance") or "2.28 kms",
-        "duration": ord_dict.get("duration") or "5.92 mins",
-        "service_name": inv_dict.get("serviceLabel") or "Laundry and Dry Cleaning Services",
+        "service_name": inv_dict.get("serviceLabel") or "Laundry & Dry Cleaning Services",
         "sac_code": sec_a.get("sacCode") or gst.get("sacCode") or "9997",
-        "item_gst_rate": item_gst_pct,
-        "ride_charge": f"{ride_charge:.2f}",
-        "booking_fee": f"{float(sec_b.get('total') or (booking_fee * 1.18)):.2f}",
-        "discount": f"{discount:.2f}",
         "payment_method": payment.get("methodLabel") or payment.get("method") or "UPI",
+        "payment_status": str(payment.get("status") or inv_dict.get("status") or "paid").upper(),
+        "transaction_id": payment.get("transactionId") or "",
         "invoice_no": invoice_num,
         "invoice_date": _format_date(order_time),
         "state": comp["state"],
-        "place_of_supply": gst.get("placeOfSupply") or f"{comp['state']}({comp['state_code']})",
+        "place_of_supply": gst.get("placeOfSupply") or f"{comp['state']} ({comp['state_code']})",
         "partner_gst": partner_gstin,
         "partner_name": partner.get("name") or "QuickPress Partner Hub",
         "partner_legal_name": partner_legal,
         "partner_address": part_addr,
-        "partner_reg_no": partner.get("registrationNumber") or "N/A",
-        "captain_name": ord_dict.get("riderName") or "Delivery Captain",
         "customer_name": customer.get("name") or "Valued Customer",
+        "customer_phone": customer.get("phone") or "",
         "items": mapped_items,
-        "sac_code": "999791",
-        "service_description": "Laundry and Dry Cleaning Services",
-        "platform_invoice_no": f"QP26UPOT{str(abs(hash(invoice_num)))[:8]}",
-        "platform_invoice_date": _format_date(order_time),
+        "booking_fee": round(delivery + pickup + handling, 2),
+        "sec_b_total": float(sec_b.get("total") or 0.0),
         "company_legal_name": comp["legal_name"],
         "company_pan": comp["pan"],
+        "company_tan": comp["tan"],
         "company_cin": comp["cin"],
         "company_gst": comp["gstin"],
         "company_address": comp["address"],
         "company_email": comp["email"],
+        "company_phone": comp["phone"],
     }
 
 
@@ -1576,10 +1322,10 @@ def generate_subscription_invoice_pdf(tx_doc: Dict[str, Any], user_doc: Optional
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
     styles = getSampleStyleSheet()
-    title_s = ParagraphStyle("SubTitle", parent=styles["Heading2"], textColor=colors.HexColor("#0f172a"), fontSize=15, spaceAfter=4)
-    sub_s = ParagraphStyle("SubMeta", parent=styles["Normal"], textColor=colors.HexColor("#475569"), fontSize=9, leading=13)
-    cell_s = ParagraphStyle("SubCell", parent=styles["Normal"], fontSize=9, leading=12)
-    cell_b = ParagraphStyle("SubCellB", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=9, leading=12)
+    title_s = ParagraphStyle("SubTitle", parent=styles["Heading2"], fontName=FONT_BOLD, textColor=colors.HexColor("#0C0C0C"), fontSize=15, spaceAfter=4)
+    sub_s = ParagraphStyle("SubMeta", parent=styles["Normal"], fontName=FONT_REGULAR, textColor=colors.HexColor("#475569"), fontSize=9, leading=13)
+    cell_s = ParagraphStyle("SubCell", parent=styles["Normal"], fontName=FONT_REGULAR, fontSize=9, leading=12)
+    cell_b = ParagraphStyle("SubCellB", parent=styles["Normal"], fontName=FONT_BOLD, fontSize=9, leading=12)
 
     story = [
         Paragraph(f"<b>{comp['legal_name']}</b> — Subscription Tax Invoice", title_s),

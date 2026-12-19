@@ -18,6 +18,7 @@ import { apiGetJson, apiPostJson } from "../core/transport";
 import { readToken } from "../core/session-store";
 import { apiBaseUrl } from "./api/config";
 import { ApiError } from "../core/errors";
+import { downloadAuthenticatedFile } from "@/lib/file-download";
 import {
   CACHE_KEYS,
   clearCache,
@@ -504,29 +505,34 @@ export function getOrderInvoicePdfUrl(orderId: string): string {
   return `${base}/api/orders/${cleanId}/invoice/pdf${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 }
 
-/** Directly trigger a native client-side PDF file download via Blob. */
+/** Directly download (or save & open in Android APK) the Tax Invoice PDF. */
 export async function downloadInvoicePdfBlob(invoiceId: string, customFileName?: string): Promise<string> {
   const token = readToken();
   const base = apiBaseUrl();
   const cleanId = encodeURIComponent(invoiceId);
-  const url = `${base}/api/invoices/${cleanId}/pdf${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-  const response = await fetch(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!response.ok) {
-    throw new Error(`Failed to download invoice (HTTP ${response.status})`);
-  }
-  const blob = await response.blob();
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = blobUrl;
+  const url = `${base}/api/invoices/${cleanId}/pdf`;
   const fileName = customFileName || `QuickPress-Invoice-${invoiceId.replace(/\//g, "-")}.pdf`;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-  return fileName;
+  return downloadAuthenticatedFile({
+    url,
+    token,
+    fileName,
+    mimeType: "application/pdf",
+  });
+}
+
+/** Directly download (or save & open in Android APK) an Order Tax Invoice PDF by order ID/code. */
+export async function downloadOrderInvoicePdfBlob(orderId: string, customFileName?: string): Promise<string> {
+  const token = readToken();
+  const base = apiBaseUrl();
+  const cleanId = encodeURIComponent(orderId);
+  const url = `${base}/api/orders/${cleanId}/invoice/pdf`;
+  const fileName = customFileName || `QuickPress-Invoice-${orderId.replace(/\//g, "-")}.pdf`;
+  return downloadAuthenticatedFile({
+    url,
+    token,
+    fileName,
+    mimeType: "application/pdf",
+  });
 }
 
 /** POST /api/invoices/{invoiceId}/download. */

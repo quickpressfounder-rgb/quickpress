@@ -133,14 +133,8 @@ function InvoicesScreen() {
       const fileName = invoice.invoiceNumber
         ? `QuickPress-${invoice.invoiceNumber.replace(/\//g, "-")}.pdf`
         : `QuickPress-Invoice-${invoice.id}.pdf`;
-      try {
-        await downloadInvoicePdfBlob(invoice.id, fileName);
-        toast.success(`Downloaded ${invoice.invoiceNumber}`);
-      } catch {
-        const url = getInvoicePdfUrl(invoice.id);
-        window.open(url, "_blank", "noopener");
-        toast.success(`Opening ${invoice.invoiceNumber}...`);
-      }
+      await downloadInvoicePdfBlob(invoice.id, fileName);
+      toast.success(`Downloaded ${invoice.invoiceNumber}`);
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Download failed. Try again.");
     } finally {

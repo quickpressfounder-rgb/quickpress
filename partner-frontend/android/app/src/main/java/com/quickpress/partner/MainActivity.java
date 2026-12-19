@@ -649,6 +649,43 @@ public class MainActivity extends BridgeActivity {
                     }
                 }, "QuickPressGoogleAuth");
 
+                // Expose Native File Downloader & Viewer (saves PDFs/CSVs to Downloads and opens viewer)
+                webView.addJavascriptInterface(new Object() {
+                    @JavascriptInterface
+                    public boolean isAvailable() {
+                        return true;
+                    }
+
+                    @JavascriptInterface
+                    public String saveAndOpenBase64File(String base64Data, String fileName, String mimeType) {
+                        return handleNativeFileDownload(base64Data, fileName, mimeType, true);
+                    }
+
+                    @JavascriptInterface
+                    public String saveBase64File(String base64Data, String fileName, String mimeType) {
+                        return handleNativeFileDownload(base64Data, fileName, mimeType, false);
+                    }
+                }, "QuickPressFileDownloader");
+
+                webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+                    try {
+                        if (url == null || url.startsWith("blob:") || url.startsWith("data:")) {
+                            return;
+                        }
+                        android.app.DownloadManager.Request request = new android.app.DownloadManager.Request(Uri.parse(url));
+                        String guessedName = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimetype);
+                        request.setMimeType(mimetype != null ? mimetype : "application/pdf");
+                        request.addRequestHeader("User-Agent", userAgent);
+                        request.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                        request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "QuickPress-Partner/" + guessedName);
+                        android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                        if (dm != null) {
+                            dm.enqueue(request);
+                            runOnUiThread(() -> Toast.makeText(MainActivity.this, "Downloading " + guessedName, Toast.LENGTH_SHORT).show());
+                        }
+                    } catch (Throwable ignored) {}
+                });
+
                 // Safely enable offscreen pre-rasterization via reflection if supported by
                 // Chromium engine
                 try {
@@ -659,6 +696,93 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
             // Best effort webview tuning
+        }
+    }
+
+    private String handleNativeFileDownload(String base64Data, String rawFileName, String rawMimeType, boolean openAfterSave) {
+        try {
+            if (base64Data == null || base64Data.trim().isEmpty()) {
+                return "{\"ok\":false,\"error\":\"Empty file data\"}";
+            }
+            String cleanBase64 = base64Data.trim();
+            int commaIdx = cleanBase64.indexOf(',');
+            if (cleanBase64.startsWith("data:") && commaIdx != -1) {
+                cleanBase64 = cleanBase64.substring(commaIdx + 1);
+            }
+            byte[] fileBytes = android.util.Base64.decode(cleanBase64, android.util.Base64.DEFAULT);
+            String safeName = (rawFileName != null && !rawFileName.trim().isEmpty())
+                ? rawFileName.trim().replaceAll("[^a-zA-Z0-9._-]", "_")
+                : "QuickPress-Document.pdf";
+            String mimeType = (rawMimeType != null && !rawMimeType.trim().isEmpty())
+                ? rawMimeType.trim()
+                : (safeName.endsWith(".csv") ? "text/csv" : "application/pdf");
+
+            Uri publicUri = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                android.content.ContentValues values = new android.content.ContentValues();
+                values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName);
+                values.put(android.provider.MediaStore.Downloads.MIME_TYPE, mimeType);
+                values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/QuickPress-Partner");
+                values.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                android.content.ContentResolver resolver = getContentResolver();
+                publicUri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (publicUri != null) {
+                    try (java.io.OutputStream os = resolver.openOutputStream(publicUri)) {
+                        if (os != null) {
+                            os.write(fileBytes);
+                            os.flush();
+                        }
+                    }
+                    values.clear();
+                    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                    resolver.update(publicUri, values, null, null);
+                }
+            } else {
+                java.io.File dlDir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+                if (dlDir != null) {
+                    if (!dlDir.exists()) dlDir.mkdirs();
+                    java.io.File outFile = new java.io.File(dlDir, safeName);
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                        fos.write(fileBytes);
+                        fos.flush();
+                    }
+                }
+            }
+
+            java.io.File cacheFile = new java.io.File(getCacheDir(), safeName);
+            try (java.io.FileOutputStream cfos = new java.io.FileOutputStream(cacheFile)) {
+                cfos.write(fileBytes);
+                cfos.flush();
+            }
+            Uri providerUri = androidx.core.content.FileProvider.getUriForFile(
+                MainActivity.this,
+                getPackageName() + ".fileprovider",
+                cacheFile
+            );
+            final Uri openUri = providerUri != null ? providerUri : publicUri;
+
+            runOnUiThread(() -> {
+                Toast.makeText(MainActivity.this, "Saved to Downloads: " + safeName, Toast.LENGTH_SHORT).show();
+                if (openAfterSave && openUri != null) {
+                    try {
+                        Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                        viewIntent.setDataAndType(openUri, mimeType);
+                        viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(viewIntent);
+                    } catch (Throwable noViewer) {
+                        try {
+                            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                            shareIntent.setType(mimeType);
+                            shareIntent.putExtra(Intent.EXTRA_STREAM, openUri);
+                            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(Intent.createChooser(shareIntent, "Open or Share " + safeName));
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            });
+            return "{\"ok\":true,\"fileName\":\"" + safeName + "\"}";
+        } catch (Throwable err) {
+            return "{\"ok\":false,\"error\":\"" + String.valueOf(err.getMessage()).replace("\"", "'") + "\"}";
         }
     }
 

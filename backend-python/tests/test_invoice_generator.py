@@ -68,24 +68,15 @@ async def test_invoice_pdf_generation():
     assert len(pdf_bytes) > 1000
     assert pdf_bytes.startswith(b"%PDF")
 
-    # Verify 2 pages were created
+    # Verify clean 1-page invoice was created
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-    assert len(doc) == 2
+    assert len(doc) == 1
 
-    # Check page 1 text (Tax Invoice on behalf of Laundromat Partner)
-    page1_text = doc[0].get_text()
-    assert "Tax Invoice" in page1_text
-    assert "ORIGINAL For Recipient" in page1_text
-    assert "RD17821057521220686" in page1_text
-    assert "Kasganj" in page1_text
-    assert "Aarav Sharma" in page1_text
-    assert "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED" in page1_text
-
-    # Check page 2 text (Tax Invoice by QuickPress Platform)
-    page2_text = doc[1].get_text()
-    assert "Tax Invoice" in page2_text
-    assert "ORIGINAL FOR RECIPIENT" in page2_text
-    assert "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED" in page2_text
-    assert "999799" in page2_text
-    assert "Platform fee" in page2_text
-    assert "RD17821057521220686" in page2_text
+    page_text = doc[0].get_text()
+    assert "Tax Invoice" in page_text
+    assert "ORIGINAL For Recipient" in page_text
+    assert "RD17821057521220686" in page_text
+    assert "Kasganj" in page_text
+    assert "Aarav Sharma" in page_text
+    assert "QUICKPRESS TECHNOLOGIES PRIVATE LIMITED" in page_text
+    assert "20.00" in page_text

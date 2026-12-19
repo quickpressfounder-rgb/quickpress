@@ -15,8 +15,9 @@ from __future__ import annotations
 import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.security import HTTPAuthorizationCredentials
 
-from app.core.deps import current_user, optional_user
+from app.core.deps import bearer_scheme, current_user, optional_user
 from app.db.client import database
 from app.db.membership_repositories import MembershipConflict, membership_repository
 from app.models.membership import (
@@ -45,9 +46,14 @@ router = APIRouter(tags=["membership"])
 @router.get("/membership/invoice/{tx_id}/pdf")
 async def download_membership_invoice_pdf(
     tx_id: str,
-    user: User = Depends(current_user),
+    token: Optional[str] = None,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
 ) -> Response:
     """Download an 18% GST Tax Invoice PDF for a QuickPress Plus subscription transaction."""
+    tok = credentials.credentials if credentials and credentials.credentials else token
+    if not tok:
+        raise HTTPException(status_code=401, detail="Authentication required to download subscription invoice.")
+    user = await current_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=tok))
     tx = await database.find_one("membership_transactions", {"_id": tx_id, "user_id": user.id})
     if not tx:
         raise HTTPException(status_code=404, detail="Subscription transaction not found.")

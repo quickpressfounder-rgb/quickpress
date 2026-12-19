@@ -136,9 +136,9 @@ async def test_customer_and_partner_invoice_flow():
         assert res_part_pdf.status_code == 200
         assert res_part_pdf.content.startswith(b"%PDF")
 
-        # F. Verify 2-page structure with PyMuPDF
+        # F. Verify clean 1-page invoice structure with PyMuPDF
         doc = fitz.open(stream=res_part_pdf.content, filetype="pdf")
-        assert len(doc) == 2
+        assert len(doc) == 1
         text_all = "".join(page.get_text() for page in doc)
         assert "Tax Invoice" in text_all
         assert "ORIGINAL For Recipient" in text_all

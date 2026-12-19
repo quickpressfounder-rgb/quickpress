@@ -161,16 +161,21 @@ export function InvoiceSheet({ order, onClose }: { order: ManagedOrder; onClose:
     try {
       await downloadPartnerInvoicePdfBlob(orderId, `QuickPress-Tax-Invoice-${order.code}.pdf`);
       toast.success(t("Tax Invoice PDF downloaded successfully!", "Tax Invoice PDF downloaded successfully!"));
-    } catch {
-      const url = getPartnerOrderInvoicePdfUrl(orderId);
-      window.open(url, "_blank", "noopener");
-      toast.success(t("Opening Tax Invoice PDF...", "Opening Tax Invoice PDF..."));
+    } catch (err: any) {
+      toast.error(err?.message || t("Failed to download tax invoice", "Failed to download tax invoice"));
     } finally {
       setDownloading(false);
     }
   };
 
   const handlePrint = () => {
+    const isNativeApp =
+      typeof window !== "undefined" &&
+      Boolean((window as unknown as { QuickPressFileDownloader?: { isAvailable?: () => boolean } }).QuickPressFileDownloader?.isAvailable?.());
+    if (isNativeApp) {
+      void handleDownloadPdf();
+      return;
+    }
     const url = getPartnerOrderInvoicePdfUrl(orderId);
     window.open(url, "_blank", "noopener");
   };
