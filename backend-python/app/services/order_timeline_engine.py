@@ -268,6 +268,19 @@ class OrderTimelineEngine:
 
                         await self._process_auto_refund(updated, "Store did not accept in 2 min")
                         expired_partner_orders.append(order_id)
+                        try:
+                            from app.core.email_service import send_admin_sla_breach_alert_email
+                            asyncio.create_task(
+                                send_admin_sla_breach_alert_email(
+                                    order_id=order_id,
+                                    order_code=str(updated.get("code") or order_id),
+                                    breach_type="Partner Acceptance (2m)",
+                                    elapsed_seconds=int(age_seconds),
+                                    customer_info=updated.get("customer") if isinstance(updated.get("customer"), dict) else {},
+                                )
+                            )
+                        except Exception:
+                            pass
 
                         # Broadcast cancellation event via Socket.IO
                         await broadcast_order_event(
@@ -379,6 +392,19 @@ class OrderTimelineEngine:
 
                         await self._process_auto_refund(order, "No delivery captain available within 2 hours")
                         expired_rider_orders.append(order_id)
+                        try:
+                            from app.core.email_service import send_admin_sla_breach_alert_email
+                            asyncio.create_task(
+                                send_admin_sla_breach_alert_email(
+                                    order_id=order_id,
+                                    order_code=str(order.get("code") or order_id),
+                                    breach_type="Rider Dispatch Expiry (2h)",
+                                    elapsed_seconds=7200,
+                                    customer_info=order.get("customer") if isinstance(order.get("customer"), dict) else {},
+                                )
+                            )
+                        except Exception:
+                            pass
 
                         expired_order_payload = {
                             **order,

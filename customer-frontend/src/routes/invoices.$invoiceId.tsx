@@ -95,10 +95,19 @@ function InvoiceDetailScreen() {
   const handleDownload = async () => {
     setBusy("download");
     try {
+      // Mark download count in backend
       void downloadInvoice(invoiceId).catch(() => {});
       const fileName = invoice?.invoiceNumber
         ? `QuickPress-${invoice.invoiceNumber.replace(/\//g, "-")}.pdf`
         : `QuickPress-Invoice-${invoiceId}.pdf`;
+      try {
+        await downloadInvoicePdfBlob(invoiceId, fileName);
+        toast.success("Tax Invoice PDF downloaded successfully!");
+      } catch {
+        const url = getInvoicePdfUrl(invoiceId);
+        window.open(url, "_blank", "noopener");
+        toast.success("Opening Tax Invoice PDF...");
+      }
       await downloadInvoicePdfBlob(invoiceId, fileName);
       toast.success("Invoice PDF downloaded!");
     } catch (cause) {
@@ -112,6 +121,8 @@ function InvoiceDetailScreen() {
     setBusy("share");
     try {
       const result = await shareInvoice(invoiceId, "whatsapp");
+      toast.success(result.message || "Invoice shared");
+      if (result.shareUrl) window.open(result.shareUrl, "_blank", "noopener");
       const shareText = invoice
         ? `QuickPress Invoice ${invoice.invoiceNumber} (${invoice.orderNumber}) · ${formatInvoiceAmount(invoice.totals.grandTotal)}`
         : "QuickPress Tax Invoice";

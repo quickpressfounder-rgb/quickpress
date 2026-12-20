@@ -290,6 +290,22 @@ async def razorpay_webhook(
                 payment_doc["failureReason"] = failure_reason
                 await repo._save_payment(payment_doc)
                 logger.info("Razorpay webhook marked payment %s as failed", payment_doc["_id"])
+                try:
+                    import asyncio
+                    from app.core.email_service import send_payment_failed_alert_email
+                    asyncio.create_task(
+                        send_payment_failed_alert_email(
+                            order_code=str(payment_doc.get("orderId") or payment_doc.get("_id") or rzp_order_id),
+                            amount=float(payment_doc.get("amount") or (entity.get("amount") or 0) / 100.0),
+                            reason=failure_reason,
+                            customer_id=str(payment_doc.get("accountId") or ""),
+                            customer_email=entity.get("email"),
+                            customer_phone=entity.get("contact"),
+                            gateway_order_id=rzp_order_id,
+                        )
+                    )
+                except Exception:
+                    pass
         for pending_coll in ("rider_deposit_orders", "membership_orders", "rider_kit_pending_orders"):
             await database.collection(pending_coll).update_one(
                 {"_id": rzp_order_id, "status": "created"},

@@ -1012,6 +1012,52 @@ async def disburse_payout(
     except Exception as e:
         logger.warning("GL posting warning for %s payout: %s", entity_type, e)
 
+    try:
+        from app.core.email_service import send_partner_settlement_email, send_rider_payout_summary_email
+        if entity_type == "partner":
+            p_doc = await database.find_one("partner_profiles", {"$or": [{"_id": entity_id}, {"partnerId": entity_id}]}) or {}
+            p_email = str(p_doc.get("email") or "").strip().lower()
+            if p_email and "@" in p_email:
+                stl_pdf = None
+                try:
+                    from app.services.settlement_engine import settlement_engine
+                    from app.services.invoice_pdf_generator import generate_settlement_statement_pdf
+                    brk = await settlement_engine.compute_cycle_breakdown(entity_id, "current")
+                    stl_pdf = generate_settlement_statement_pdf(brk)
+                except Exception:
+                    pass
+                asyncio.create_task(
+                    send_partner_settlement_email(
+                        partner_email=p_email,
+                        business_name=str(p_doc.get("businessName") or p_doc.get("storeName") or "Partner Store"),
+                        cycle_period=notes or "Bank Settlement Disbursement",
+                        net_payout=amount,
+                        gross_orders_count=int(body.get("orderCount") or 0),
+                        commission_deducted=float(body.get("commission") or 0.0),
+                        tds_deducted=float(body.get("tds") or 0.0),
+                        payout_ref=utr,
+                        attachment_bytes=stl_pdf,
+                        attachment_name=f"QuickPress-Settlement-{utr}.pdf" if stl_pdf else None,
+                    )
+                )
+        else:
+            r_doc = await database.find_one("rider_profiles", {"$or": [{"_id": entity_id}, {"riderId": entity_id}]}) or {}
+            r_email = str(r_doc.get("email") or "").strip().lower()
+            if r_email and "@" in r_email:
+                asyncio.create_task(
+                    send_rider_payout_summary_email(
+                        rider_email=r_email,
+                        rider_name=str(r_doc.get("name") or r_doc.get("fullName") or "Captain"),
+                        period=notes or f"UTR {utr}",
+                        total_trips=int(body.get("trips") or 0),
+                        net_earnings=amount,
+                        tips_amount=float(body.get("tips") or 0.0),
+                        distance_km=float(body.get("distanceKm") or 0.0),
+                    )
+                )
+    except Exception:
+        pass
+
     return {"ok": True, "disbursal": record, "utr": utr, "status": "SETTLED"}
 
 

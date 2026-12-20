@@ -166,6 +166,21 @@ async def fulfill_verified_membership_order(
             billing_cycle,
             payment_reference=payment_id,
         )
+        try:
+            import asyncio
+            from app.core.email_service import send_membership_activated_email
+            tx_obj = sub_res.transaction.model_dump() if hasattr(sub_res.transaction, "model_dump") else (dict(sub_res.transaction) if sub_res.transaction else {})
+            tx_doc = await database.find_one("membership_transactions", {"user_id": user.id, "payment_reference": payment_id}) or tx_obj
+            u_doc = await database.find_one("users", {"_id": user.id}) or {
+                "_id": user.id,
+                "name": getattr(user, "display_name", None) or "Valued Member",
+                "email": getattr(user, "email", None),
+                "phone": getattr(user, "phone", None),
+            }
+            if tx_doc:
+                asyncio.create_task(send_membership_activated_email(u_doc, tx_doc))
+        except Exception as eml_err:
+            logging.getLogger(__name__).debug("Membership email hook skipped: %s", eml_err)
         return MembershipRazorpayVerifyResponse(
             ok=True,
             message=sub_res.message or "Membership activated successfully!",

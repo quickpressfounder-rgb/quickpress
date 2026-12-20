@@ -997,6 +997,31 @@ class Smart2RideEngine:
 
         # Re-dispatch Ride 2 with reassignment bonus
         asyncio.create_task(self.reassign_delivery_to_rider_2(canonical_id, bonus_amount=deduction_20))
+        try:
+            from app.core.email_service import send_admin_sla_breach_alert_email, send_dispatch_escalation_alert_email
+            order_code_s = str(order.get("code") or order.get("orderCode") or canonical_id[:8])
+            cust_obj = order.get("customer") if isinstance(order.get("customer"), dict) else {}
+            asyncio.create_task(
+                send_admin_sla_breach_alert_email(
+                    order_id=canonical_id,
+                    order_code=order_code_s,
+                    breach_type="Rider Return SLA (2m)",
+                    elapsed_seconds=120,
+                    customer_info=cust_obj,
+                )
+            )
+            asyncio.create_task(
+                send_dispatch_escalation_alert_email(
+                    order_id=canonical_id,
+                    order_code=order_code_s,
+                    stage="Delivery Leg Reassignment",
+                    reason=f"Captain {rider_id} missed 2-min store pickup SLA; auto-reassigning Rider 2.",
+                    partner_name=str((order.get("partner") or {}).get("name") or ""),
+                    customer_phone=str(cust_obj.get("phone") or ""),
+                )
+            )
+        except Exception:
+            pass
         return {"ok": True, "reassignmentPool": deduction_20}
 
     async def reassign_delivery_to_rider_2(self, order_id: str, bonus_amount: float = 0.0) -> Optional[Dict[str, Any]]:
@@ -1287,6 +1312,20 @@ class Smart2RideEngine:
                         floating_cash,
                         max_cod_limit,
                     )
+                    try:
+                        r_email = str(rider.get("email") or "").strip().lower()
+                        if r_email and "@" in r_email:
+                            from app.core.email_service import send_rider_cod_limit_warning_email
+                            asyncio.create_task(
+                                send_rider_cod_limit_warning_email(
+                                    rider_email=r_email,
+                                    rider_name=str(rider.get("name") or rider.get("fullName") or "Captain"),
+                                    cash_in_hand=floating_cash,
+                                    threshold_limit=max_cod_limit,
+                                )
+                            )
+                    except Exception:
+                        pass
                     continue
 
                 eligible.append((rider, dist))
@@ -1432,6 +1471,20 @@ class Smart2RideEngine:
                 {"rideId": ride_id, "orderId": order_id, "rideType": ride_type},
                 room="admins",
             )
+            try:
+                from app.core.email_service import send_dispatch_escalation_alert_email
+                asyncio.create_task(
+                    send_dispatch_escalation_alert_email(
+                        order_id=str(order_id),
+                        order_code=str(ride.get("orderCode") or order_id),
+                        stage=f"Zero Online Captains ({ride_type})",
+                        reason="No online Captain available within serviceable radius at dispatch.",
+                        partner_name=str((ride.get("pickupLocation") or {}).get("contactName") or ""),
+                        customer_phone=str((ride.get("pickupLocation") or {}).get("contactPhone") or ""),
+                    )
+                )
+            except Exception:
+                pass
             return
 
         timeout_sec = 900  # 15 minutes offer validity matching SLA
@@ -2118,6 +2171,18 @@ class Smart2RideEngine:
                 "🚨 [GEOFENCE ALERT] Order #%s Pickup: Rider #%s is %.1fm away (Allowed: %.0fm)",
                 canonical_id, rider_id, geofence_status["distanceMeters"], geofence_status["allowedRadiusMeters"]
             )
+            try:
+                from app.core.email_service import send_geofence_fraud_alert_email
+                asyncio.create_task(
+                    send_geofence_fraud_alert_email(
+                        rider_id=str(rider_id),
+                        order_id=str(canonical_id),
+                        order_code=str(order.get("code") or order.get("orderCode") or canonical_id),
+                        distance_km=round(float(geofence_status.get("distanceMeters") or 0.0) / 1000.0, 2),
+                    )
+                )
+            except Exception:
+                pass
             if strict_geofence:
                 raise ValueError(
                     f"Geofence security violation: Captain is {geofence_status['distanceMeters']:.0f}m away (Maximum allowed: {max_geofence_meters:.0f}m). Strict Geofence Enforcement is enabled by Admin."

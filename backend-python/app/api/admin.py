@@ -1005,6 +1005,20 @@ async def approve_rider(rider_id: str, user: User = Depends(current_user)):
         clean_phone = phone.replace("+91", "").replace(" ", "").replace("-", "").strip()
         await database.update("users", {"$or": [{"phone": phone}, {"phone": clean_phone}, {"phone": f"+91{clean_phone}"}], "role": "rider"}, user_changes)
 
+    try:
+        import asyncio
+        rider_email = str(profile.get("email") or "").strip().lower()
+        if rider_email and "@" in rider_email:
+            from app.core.email_service import send_rider_welcome_email
+            asyncio.create_task(
+                send_rider_welcome_email(
+                    rider_email=rider_email,
+                    rider_name=str(profile.get("name") or profile.get("fullName") or "Captain"),
+                )
+            )
+    except Exception:
+        pass
+
     return await _rider_transition(rid_clean, "active", "approve", user)
 
 
@@ -3070,6 +3084,23 @@ async def approve_partner_change_request(
     admin_name = getattr(user, "name", None) or getattr(user, "email", "Admin")
     try:
         updated = await approval_engine.approve_request(request_id, admin_name=admin_name)
+        try:
+            import asyncio
+            p_id = str(updated.get("partnerId") or "")
+            p_doc = await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"partnerId": p_id}]}) or {}
+            p_email = str(p_doc.get("email") or "").strip().lower()
+            if p_email and "@" in p_email:
+                from app.core.email_service import send_partner_approval_status_email
+                asyncio.create_task(
+                    send_partner_approval_status_email(
+                        partner_email=p_email,
+                        business_name=str(p_doc.get("businessName") or p_doc.get("storeName") or "Partner Store"),
+                        request_type=str(updated.get("requestType") or "profile_update"),
+                        status="approved",
+                    )
+                )
+        except Exception:
+            pass
         return {"ok": True, "message": "Partner change request approved successfully.", "request": updated}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -3087,6 +3118,24 @@ async def reject_partner_change_request(
     reason = str((body or {}).get("reason") or "Verification failed / Invalid details.")
     try:
         updated = await approval_engine.reject_request(request_id, admin_name=admin_name, reason=reason)
+        try:
+            import asyncio
+            p_id = str(updated.get("partnerId") or "")
+            p_doc = await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"partnerId": p_id}]}) or {}
+            p_email = str(p_doc.get("email") or "").strip().lower()
+            if p_email and "@" in p_email:
+                from app.core.email_service import send_partner_approval_status_email
+                asyncio.create_task(
+                    send_partner_approval_status_email(
+                        partner_email=p_email,
+                        business_name=str(p_doc.get("businessName") or p_doc.get("storeName") or "Partner Store"),
+                        request_type=str(updated.get("requestType") or "profile_update"),
+                        status="rejected",
+                        reason=reason,
+                    )
+                )
+        except Exception:
+            pass
         return {"ok": True, "message": "Partner change request rejected.", "request": updated}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

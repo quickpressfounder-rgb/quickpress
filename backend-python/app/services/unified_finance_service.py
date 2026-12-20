@@ -2018,6 +2018,23 @@ class UnifiedFinanceService:
                         bank_utr=payout_reference,
                         approved_by=admin_id,
                     )
+                    p_id = str(p.get("partnerId") or "")
+                    p_doc = await database.find_one("partner_profiles", {"$or": [{"_id": p_id}, {"partnerId": p_id}]}) or {}
+                    p_email = str(p_doc.get("email") or "").strip().lower()
+                    if p_email and "@" in p_email:
+                        from app.core.email_service import send_partner_settlement_email
+                        asyncio.create_task(
+                            send_partner_settlement_email(
+                                partner_email=p_email,
+                                business_name=str(p.get("businessName") or p_doc.get("businessName") or "Partner Store"),
+                                cycle_period=str(batch.get("periodLabel") or batch.get("cycleId") or "Weekly Cycle"),
+                                net_payout=amt,
+                                gross_orders_count=int(p.get("orderCount") or 0),
+                                commission_deducted=float(p.get("commission") or 0.0),
+                                tds_deducted=float(p.get("tdsDeduction") or 0.0),
+                                payout_ref=payout_reference,
+                            )
+                        )
                 except Exception as e:
                     logger.warning("GL posting warning for partner %s: %s", p.get("partnerId"), e)
 
@@ -2032,6 +2049,22 @@ class UnifiedFinanceService:
                         bank_utr=payout_reference,
                         approved_by=admin_id,
                     )
+                    r_id = str(r.get("riderId") or "")
+                    r_doc = await database.find_one("rider_profiles", {"$or": [{"_id": r_id}, {"riderId": r_id}]}) or {}
+                    r_email = str(r_doc.get("email") or "").strip().lower()
+                    if r_email and "@" in r_email:
+                        from app.core.email_service import send_rider_payout_summary_email
+                        asyncio.create_task(
+                            send_rider_payout_summary_email(
+                                rider_email=r_email,
+                                rider_name=str(r.get("name") or r_doc.get("name") or "Captain"),
+                                period=str(batch.get("periodLabel") or batch.get("cycleId") or "Weekly Cycle"),
+                                total_trips=int(r.get("trips") or r.get("orderCount") or 0),
+                                net_earnings=amt,
+                                tips_amount=float(r.get("tips") or 0.0),
+                                distance_km=float(r.get("distanceKm") or 0.0),
+                            )
+                        )
                 except Exception as e:
                     logger.warning("GL posting warning for rider %s: %s", r.get("riderId"), e)
 

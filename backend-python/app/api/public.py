@@ -560,13 +560,30 @@ async def submit_public_contact(payload: ContactFormPayload) -> Dict[str, Any]:
     if len(clean_phone) < 10:
         raise HTTPException(status_code=422, detail="Please enter a valid 10-digit Indian phone number.")
 
-    return await cms_repo.save_contact_message(
+    res = await cms_repo.save_contact_message(
         name=payload.name,
         email=payload.email,
         phone=clean_phone,
         subject=payload.subject,
         message=payload.message
     )
+    try:
+        import asyncio
+        from app.core.email_service import send_website_lead_alert_email
+        asyncio.create_task(
+            send_website_lead_alert_email(
+                lead_type="contact",
+                reference_id=str(res.get("id") or "CONTACT"),
+                name=payload.name,
+                phone=clean_phone,
+                email=payload.email,
+                subject_line=payload.subject,
+                details=payload.message,
+            )
+        )
+    except Exception:
+        pass
+    return res
 
 
 # =========================================================================
@@ -664,6 +681,23 @@ async def submit_public_fraud_report(payload: FraudReportPayload) -> Dict[str, A
         await database.insert("fraud_reports", doc)
     except Exception as e:
         logger.warning(f"Could not save fraud report to DB: {e}")
+
+    try:
+        import asyncio
+        from app.core.email_service import send_website_lead_alert_email
+        asyncio.create_task(
+            send_website_lead_alert_email(
+                lead_type="fraud_report",
+                reference_id=ticket_id,
+                name=payload.reporterName,
+                phone=payload.reporterPhone,
+                email=payload.reporterEmail or "",
+                subject_line=payload.scamCategory,
+                details=f"Suspect: {payload.suspectInfo or 'N/A'} | Date: {payload.incidentDate or 'N/A'} | {payload.description}",
+            )
+        )
+    except Exception:
+        pass
 
     return {
         "success": True,
@@ -840,6 +874,24 @@ async def submit_contact_inquiry(payload: ContactInquiryPayload) -> Dict[str, An
         await database.insert("contact_inquiries", doc)
     except Exception as e:
         logger.warning(f"Could not save contact inquiry: {e}")
+
+    try:
+        import asyncio
+        from app.core.email_service import send_website_lead_alert_email
+        asyncio.create_task(
+            send_website_lead_alert_email(
+                lead_type="consultation_or_partner",
+                reference_id=inq_id,
+                name=payload.fullName,
+                phone=payload.phone,
+                email=payload.email,
+                city=payload.city,
+                subject_line=payload.subject or payload.sourcePage or "Website Inquiry",
+                details=payload.details or payload.message or "",
+            )
+        )
+    except Exception:
+        pass
 
     return {
         "success": True,

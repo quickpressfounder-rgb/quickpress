@@ -281,6 +281,18 @@ async def _issue_session(user: User, is_new: bool = False) -> AuthSessionRespons
 
     asyncio.create_task(_persist_session_background())
 
+    if is_new and user.role == Role.customer and getattr(user, "email", None) and "@" in str(user.email):
+        try:
+            from app.core.email_service import send_welcome_email
+            asyncio.create_task(
+                send_welcome_email(
+                    to_email=str(user.email).strip().lower(),
+                    customer_name=getattr(user, "display_name", None) or "QuickPress Member",
+                )
+            )
+        except Exception:
+            pass
+
     account = AccountResponse.from_user(user)
     account.isNewUser = is_new
 

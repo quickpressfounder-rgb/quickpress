@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import smtplib
 import uuid
 from datetime import datetime, timezone
@@ -269,14 +270,19 @@ async def send_hostinger_email(
             "https://api.titan.email/v1/emails/send",
             "https://api.hostinger.com/v1/mail/send",
         ]
-        async with httpx.AsyncClient(timeout=8.0) as client:
+        async with httpx.AsyncClient(timeout=2.5) as client:
             for endpoint in endpoints:
                 try:
                     resp = await client.post(endpoint, json=payload, headers=headers)
                     if resp.status_code in (200, 201, 202):
                         data = resp.json() if resp.text.startswith("{") else {}
                         logger.info("Hostinger API Email successfully dispatched to %s via %s", to, endpoint)
-                        return {"ok": True, "method": "hostinger_api", "id": data.get("id") or "hostinger-api-sent"}
+                        return {
+                            "ok": True,
+                            "method": "hostinger_api",
+                            "from": sender,
+                            "id": data.get("id") or "hostinger-api-sent",
+                        }
                 except Exception:
                     continue
     except Exception as exc:
@@ -307,6 +313,84 @@ async def send_hostinger_email(
     return {"ok": False, "method": "hostinger", "error": smtp_res.get("error", "Hostinger gateway unavailable")}
 
 
+def get_admin_alert_email() -> str:
+    """Resolve Admin alert receiver email from env (`ADMIN_EMAILS`, `NOTIFICATION_EMAIL`, or `SMTP_USER`)."""
+    settings = get_settings()
+    raw_admins = (os.getenv("ADMIN_EMAILS") or os.getenv("ADMIN_EMAIL") or "").strip()
+    if raw_admins:
+        for candidate in raw_admins.replace(";", ",").split(","):
+            cand = candidate.strip().lower()
+            if "@" in cand:
+                return cand
+    notif = (getattr(settings, "notification_email", "") or "").strip().lower()
+    if "@" in notif:
+        return notif
+    smtp_u = (getattr(settings, "smtp_user", "") or "").strip().lower()
+    if "@" in smtp_u:
+        return smtp_u
+    return "official.quickpress@gmail.com"
+
+
+async def _resolve_user_email(
+    *,
+    explicit_email: Optional[str] = None,
+    user_id: Optional[str] = None,
+    phone: Optional[str] = None,
+) -> str:
+    """Resolve real email from explicit payload, users table by ID, or users table by phone."""
+    cand = str(explicit_email or "").strip().lower()
+    if cand and "@" in cand:
+        return cand
+    try:
+        from app.db.repositories import users
+        if user_id and str(user_id).strip():
+            u_doc = await users.by_id(str(user_id).strip())
+            if u_doc and getattr(u_doc, "email", None) and "@" in str(u_doc.email):
+                return str(u_doc.email).strip().lower()
+        if phone and str(phone).strip():
+            u_phone = await users.by_phone(str(phone).strip())
+            if u_phone and getattr(u_phone, "email", None) and "@" in str(u_phone.email):
+                return str(u_phone.email).strip().lower()
+    except Exception:
+        pass
+    return ""
+
+
+async def _log_skipped_email(
+    *,
+    recipient: str,
+    recipient_name: str,
+    subject: str,
+    reason: str,
+    audience: str,
+    category: str,
+    metadata: Optional[Dict[str, Any]] = None,
+    attachment_name: Optional[str] = None,
+) -> None:
+    """Record skipped/missing-email events in email_logs so Admin Panel Emails retains full audit visibility."""
+    try:
+        settings = get_settings()
+        sender_addr = "info@withquickpress.com" if settings.hostinger_email_api_key else (settings.smtp_user or "official.quickpress@gmail.com")
+        await email_repository.log_email(
+            recipient=recipient or "no-email@missing.quickpress",
+            recipient_name=recipient_name,
+            subject=subject,
+            html_body=f"<p>{reason}</p>",
+            plain_text=reason,
+            audience=audience,
+            category=category,
+            status="failed",
+            method="missing_email",
+            sender=sender_addr,
+            error_message=reason,
+            metadata=metadata or {},
+            has_attachment=bool(attachment_name),
+            attachment_name=attachment_name,
+        )
+    except Exception as exc:
+        logger.debug("Skipped email log error: %s", exc)
+
+
 async def dispatch_email(
     to: str,
     subject: str,
@@ -335,7 +419,8 @@ async def dispatch_email(
     email_id = f"eml-{uuid.uuid4().hex[:12]}"
 
     # Inject 1x1 transparent open tracking pixel into HTML
-    base_tracking_url = getattr(settings, "api_base_url", None) or getattr(settings, "app_url", None) or "http://localhost:8000"
+    default_api = "https://api.withquickpress.com" if str(settings.app_env).lower() == "production" else "http://localhost:8000"
+    base_tracking_url = getattr(settings, "api_base_url", None) or getattr(settings, "app_url", None) or default_api
     base_tracking_url = str(base_tracking_url).rstrip("/")
     tracking_pixel = (
         f'<img src="{base_tracking_url}/api/emails/track/open/{email_id}.png" '
@@ -345,6 +430,8 @@ async def dispatch_email(
         final_html = html.replace("</body>", f"{tracking_pixel}</body>")
     else:
         final_html = f"{html}\n{tracking_pixel}"
+
+    default_sender = "info@withquickpress.com" if settings.hostinger_email_api_key else (settings.smtp_user or "official.quickpress@gmail.com")
 
     # 0. Global Sliding-Window Rate Limit (Max 30 outbound emails/minute platform-wide)
     allowed, current_count, retry_after = await email_rate_limiter.check_and_increment(
@@ -370,7 +457,7 @@ async def dispatch_email(
             category=category,
             status="failed",
             method="rate_limited",
-            sender=settings.smtp_user or "official.quickpress@gmail.com",
+            sender=default_sender,
             error_message=error_msg,
             metadata=metadata or {},
             is_reply=is_reply,
@@ -403,7 +490,7 @@ async def dispatch_email(
             res = hostinger_res
             method_used = hostinger_res.get("method", "hostinger")
 
-    # 2. Try Gmail SMTP (official.quickpress@gmail.com) if Hostinger not available or failed
+    # 2. Try Gmail SMTP / configured SMTP if Hostinger not available or failed
     if not res.get("ok") and settings.smtp_user and settings.smtp_password:
         smtp_res = await send_smtp_email(
             to=to,
@@ -439,6 +526,7 @@ async def dispatch_email(
         error_msg = res.get("error") or "Email gateway dispatch failed"
 
     status = "sent" if res.get("ok") else "failed"
+    actual_sender = str(res.get("from") or default_sender)
 
     # 3. Permanent Audit Logging
     logged_doc = await email_repository.log_email(
@@ -451,7 +539,7 @@ async def dispatch_email(
         category=category,
         status=status,
         method=method_used,
-        sender=settings.smtp_user or "official.quickpress@gmail.com",
+        sender=actual_sender,
         error_message=error_msg,
         metadata=metadata or {},
         is_reply=is_reply,
@@ -830,10 +918,29 @@ async def send_order_confirmation_email(order: Dict[str, Any]) -> Dict[str, Any]
     pickup_slot = order.get("pickupSlot") or "Scheduled Today"
 
     items_html = ""
-    for it in items[:6]:
-        qty = it.get("qty") or it.get("quantity") or 1
+    for it in items[:8]:
+        qty = int(it.get("qty") or it.get("quantity") or 1)
         name = it.get("name") or "Garment"
-        items_html += f"<tr><td style='padding: 6px 0; color: #334155;'>{name}</td><td style='text-align: right; font-weight: 700; color: #0f172a;'>x{qty}</td></tr>"
+        line_amt = float(it.get("total") or (float(it.get("price") or it.get("unitPrice") or 0) * qty))
+        items_html += f"<tr><td style='padding: 6px 0; color: #334155;'>{name} &times; {qty}</td><td style='text-align: right; font-weight: 700; color: #0f172a;'>₹{line_amt:.2f}</td></tr>"
+
+    if not recipient_email:
+        recipient_email = await _resolve_user_email(
+            explicit_email=order.get("customerEmail") or customer.get("email"),
+            user_id=str(order.get("userId") or order.get("customerId") or customer.get("id") or ""),
+            phone=order.get("customerPhone") or customer.get("phone"),
+        )
+    if not recipient_email:
+        await _log_skipped_email(
+            recipient="",
+            recipient_name=customer_name,
+            subject=f"Order Confirmed #{order_code} — QuickPress Laundry",
+            reason=f"Order #{order_code} placed, but no customer email found on profile.",
+            audience="customer",
+            category="order",
+            metadata={"orderCode": order_code, "orderId": str(order.get("_id") or ""), "event": "order_placed"},
+        )
+        return {"ok": False, "skipped": True, "reason": "No customer email"}
 
     subject = f"Order Confirmed #{order_code} — QuickPress Laundry"
     content = f"""
@@ -893,12 +1000,16 @@ async def send_clothes_inspected_email(
     order_code = order.get("code") or "QP"
     customer = order.get("customer") or {}
     customer_name = order.get("customerName") or customer.get("name") or "Valued Customer"
-    recipient_email = order.get("customerEmail") or customer.get("email") or ""
+    recipient_email = await _resolve_user_email(
+        explicit_email=order.get("customerEmail") or customer.get("email"),
+        user_id=str(order.get("userId") or order.get("customerId") or customer.get("id") or ""),
+        phone=order.get("customerPhone") or customer.get("phone"),
+    )
     partner = order.get("partner") or {}
     partner_name = partner.get("name") or "QuickPress Certified Laundromat"
 
     if not recipient_email:
-        return {"ok": False, "skipped": True}
+        return {"ok": False, "skipped": True, "reason": "No customer email"}
 
     subject = f"Clothes Verified & In-Process #{order_code} — QuickPress"
     content = f"""
@@ -941,12 +1052,17 @@ async def send_clothes_inspected_email(
     )
 
 
-# (6) Order Delivered & Tax Invoice PDF Email (Enhanced with audit logging)
+# (6) Order Delivered & Tax Invoice PDF Email (Idempotent + Audit Logged + 1-Page Clean PDF)
 async def send_order_completion_email(order_or_id: str | Dict[str, Any]) -> Dict[str, Any]:
-    """Automated Order Completion & Tax Invoice Email Dispatcher with PDF Attachment."""
+    """Automated Order Completion & 1-Page Tax Invoice Email Dispatcher with PDF Attachment."""
     from app.db.client import database
     from app.db.invoice_repositories import invoice_repository
     from app.services import order_lifecycle as lifecycle
+    from app.services.invoice_pdf_generator import (
+        build_invoice_pdf_payload,
+        generate_invoice_pdf,
+        get_live_company_profile,
+    )
 
     order: Optional[Dict[str, Any]] = None
     if isinstance(order_or_id, dict):
@@ -962,48 +1078,104 @@ async def send_order_completion_email(order_or_id: str | Dict[str, Any]) -> Dict
     order_id = lifecycle.order_id_of(order)
     order_code = order.get("code") or f"QP-{order_id[-6:]}"
 
+    # Prevent duplicate dispatch when called from multiple hooks on delivery
+    try:
+        already_logged = await database.find_one(
+            "email_logs",
+            {
+                "metadata.orderId": order_id,
+                "metadata.event": "order_delivered_invoice",
+                "status": "sent",
+            },
+        )
+        if already_logged:
+            return {
+                "ok": True,
+                "skipped": True,
+                "reason": "Delivery invoice email already dispatched for this order",
+                "emailId": already_logged.get("id") or already_logged.get("_id"),
+            }
+    except Exception:
+        pass
+
     customer = order.get("customer") or {}
     customer_name = order.get("customerName") or customer.get("name") or "QuickPress Customer"
-    recipient_email = order.get("customerEmail") or customer.get("email") or ""
-
+    customer_phone = order.get("customerPhone") or customer.get("phone") or ""
     user_id = str(order.get("userId") or order.get("customerId") or customer.get("id") or "")
-    if not recipient_email and user_id:
-        from app.db.repositories import users
-        user_doc = await users.by_id(user_id)
-        if user_doc and user_doc.email:
-            recipient_email = user_doc.email
+
+    recipient_email = await _resolve_user_email(
+        explicit_email=order.get("customerEmail") or customer.get("email"),
+        user_id=user_id,
+        phone=customer_phone,
+    )
+
+    pdf_filename = f"QuickPress-Tax-Invoice-{order_code}.pdf"
+    subject = f"Order #{order_code} Delivered — Your QuickPress Tax Invoice"
 
     if not recipient_email:
+        await _log_skipped_email(
+            recipient="",
+            recipient_name=customer_name,
+            subject=subject,
+            reason=f"Order #{order_code} delivered, but customer email is not set on account.",
+            audience="customer",
+            category="order",
+            metadata={
+                "orderId": order_id,
+                "orderCode": order_code,
+                "event": "order_delivered_invoice",
+                "customerId": user_id,
+            },
+            attachment_name=pdf_filename,
+        )
         return {"ok": False, "skipped": True, "reason": "No customer email"}
 
-    address = order.get("address") or customer.get("address") or {}
-    delivery_addr_str = address.get("formatted") or address.get("street") or "Customer Address"
+    address = order.get("address") or order.get("delivery") or customer.get("address") or {}
+    delivery_addr_str = (
+        address.get("formatted")
+        or address.get("line")
+        or address.get("address")
+        or address.get("street")
+        or "Customer Address"
+    )
     partner = order.get("partner") or {}
     partner_name = partner.get("name") or "QuickPress Partner Hub"
-    rider = order.get("rider") or {}
-    captain_name = rider.get("name") or "QuickPress Delivery Captain"
+    rider = order.get("rider") or order.get("deliveryRider") or {}
+    captain_name = rider.get("name") or order.get("riderName") or "QuickPress Delivery Captain"
 
     items = order.get("items") or []
     totals = order.get("totals") or order.get("pricing") or {}
-    subtotal = float(totals.get("subtotal") or totals.get("itemsTotal") or 0.0)
-    discount = float(totals.get("discount") or totals.get("couponDiscount") or 0.0)
+    snap = order.get("financialSnapshot") or {}
+    subtotal = float(snap.get("itemsSubtotal") or totals.get("itemsTotal") or totals.get("subtotal") or 0.0)
+    discount = float(snap.get("discount") or totals.get("discount") or totals.get("couponDiscount") or 0.0)
     delivery_fee = float(totals.get("delivery") or totals.get("deliveryFee") or 0.0)
-    taxes = float(totals.get("gst") or totals.get("tax") or 0.0)
-    grand_total = float(totals.get("grandTotal") or totals.get("total") or 0.0)
+    pickup_fee = float(totals.get("pickup") or 0.0)
+    handling_fee = float(totals.get("handling") or 0.0)
+    taxes = float(snap.get("totalGst") or totals.get("gst") or totals.get("tax") or 0.0)
+    grand_total = float(snap.get("grandTotal") or totals.get("grandTotal") or totals.get("total") or 0.0)
     if subtotal <= 0 and grand_total > 0:
         subtotal = grand_total
 
     payment = order.get("payment") or {}
-    payment_mode = str(payment.get("mode") or payment.get("method") or "online")
-    order_date = (order.get("createdAt") or lifecycle.now_iso())[:10]
+    payment_mode = str(payment.get("label") or payment.get("mode") or payment.get("method") or "Online Payment")
+    comp = get_live_company_profile()
 
-    # Generate Tax Invoice PDF
+    # Build/fetch canonical invoice & generate clean 1-page Tax Invoice PDF
     pdf_bytes: Optional[bytes] = None
-    pdf_filename = f"QuickPress-Tax-Invoice-{order_code}.pdf"
+    invoice_number = f"QP/2026/{order_code}"
     try:
-        from app.services.invoice_pdf_generator import build_invoice_pdf_payload, generate_invoice_pdf
-        invoice_doc = await database.find_one("invoices", {"order_id": order_id})
+        invoice_doc = await database.find_one(
+            "invoices",
+            {"$or": [{"order_id": order_id}, {"order_number": order_code}]},
+        )
+        if not invoice_doc:
+            try:
+                invoice_doc = await invoice_repository._build(None, order, force=True)
+            except Exception:
+                invoice_doc = None
+
         if invoice_doc:
+            invoice_number = str(invoice_doc.get("invoice_number") or invoice_doc.get("invoiceNumber") or invoice_number)
             try:
                 inv_model = invoice_repository._to_model(invoice_doc)
                 payload = build_invoice_pdf_payload(inv_model, order)
@@ -1012,94 +1184,98 @@ async def send_order_completion_email(order_or_id: str | Dict[str, Any]) -> Dict
         else:
             inv_dict = {
                 "orderNumber": order_code,
-                "invoiceNumber": f"QP/2026/{order_code.replace('QP-', '')}",
-                "invoiceDate": order.get("createdAt") or lifecycle.now_iso(),
-                "serviceLabel": order.get("serviceLabel") or "Premium Laundry & Dry Cleaning",
-                "customer": {"name": customer_name, "phone": order.get("customerPhone") or "", "addressLine": delivery_addr_str, "city": "Kasganj"},
-                "partner": {"name": partner_name, "addressLine": "QuickPress Laundromat Hub", "city": "Kasganj"},
-                "totals": {"itemsTotal": subtotal, "discount": discount, "delivery": delivery_fee, "gst": taxes, "grandTotal": grand_total},
-                "payment": {"mode": payment_mode, "methodLabel": payment.get("method") or "Online Payment", "paid": True},
-                "gst": {"gstin": "09AAHCR1710J1ZE", "placeOfSupply": "Uttar Pradesh"},
+                "invoiceNumber": invoice_number,
+                "invoiceDate": order.get("deliveredAt") or order.get("createdAt") or lifecycle.now_iso(),
+                "serviceLabel": order.get("serviceLabel") or "Laundry & Garment Care",
+                "customer": {"name": customer_name, "phone": customer_phone, "addressLine": delivery_addr_str, "city": address.get("city") or comp["state"]},
+                "partner": {"name": partner_name, "addressLine": partner.get("addressLine") or partner.get("city") or comp["state"], "city": partner.get("city") or comp["state"]},
+                "totals": {
+                    "itemsTotal": subtotal,
+                    "discount": discount,
+                    "deliveryCharge": delivery_fee,
+                    "pickupCharge": pickup_fee,
+                    "handlingFee": handling_fee,
+                    "taxes": taxes,
+                    "grandTotal": grand_total,
+                },
+                "payment": {"method": payment_mode, "methodLabel": payment_mode, "status": "paid"},
+                "gst": {"gstin": comp["gstin"], "placeOfSupply": f"{comp['state']} ({comp['state_code']})", "totalTax": taxes},
             }
             payload = build_invoice_pdf_payload(inv_dict, order)
 
         pdf_bytes = generate_invoice_pdf(payload)
+        safe_inv_no = invoice_number.replace("/", "-")
+        pdf_filename = f"QuickPress-{safe_inv_no}.pdf"
     except Exception as exc:
         logger.warning("Could not generate PDF attachment for Order #%s: %s", order_code, exc)
 
-    items_rows = "".join([
-        f"""
+    items_rows = ""
+    for it in items:
+        qty = int(it.get("qty") or it.get("quantity") or 1)
+        unit_price = float(it.get("price") or it.get("unitPrice") or 0.0)
+        line_total = float(it.get("total") or round(unit_price * qty, 2))
+        items_rows += f"""
         <div style="display: table; width: 100%; padding: 8px 0; border-bottom: 1px dashed #e5e7eb; font-size: 13px;">
           <div style="display: table-cell; color: #374151; font-weight: 600;">
-            {it.get('qty', 1)} X {it.get('name', 'Garment Care')}
+            {qty} &times; {it.get('name', 'Garment Care')}
           </div>
           <div style="display: table-cell; text-align: right; font-weight: 700; color: #111827;">
-            ₹{float(it.get('total') or (float(it.get('unitPrice') or 0)*int(it.get('qty') or 1))):.2f}
+            ₹{line_total:.2f}
           </div>
         </div>
         """
-        for it in items
-    ])
     if not items_rows:
         items_rows = f"""
         <div style="display: table; width: 100%; padding: 8px 0; border-bottom: 1px dashed #e5e7eb; font-size: 13px;">
-          <div style="display: table-cell; color: #374151; font-weight: 600;">1 X Premium Laundry & Dry Cleaning</div>
+          <div style="display: table-cell; color: #374151; font-weight: 600;">1 &times; Laundry &amp; Garment Care</div>
           <div style="display: table-cell; text-align: right; font-weight: 700; color: #111827;">₹{grand_total:.2f}</div>
         </div>
         """
 
-    subject = f"Order #{order_code} Delivered — Your QuickPress Tax Invoice & Summary"
     content = f"""
-      <p style="font-size: 15px; color: #111827; margin: 0 0 10px 0; font-weight: 600;">
+      <p style="font-size: 15px; color: #0C0C0C; margin: 0 0 8px 0; font-weight: 600;">
         Hi {customer_name},
       </p>
-      <div style="font-size: 20px; font-weight: 800; color: #111827; line-height: 1.3; margin: 0 0 18px 0; letter-spacing: -0.4px;">
-        Thank you for ordering from {partner_name}
+      <div style="font-size: 20px; font-weight: 800; color: #0C0C0C; line-height: 1.3; margin: 0 0 16px 0; letter-spacing: -0.3px;">
+        Your order from {partner_name} has been delivered
       </div>
 
-      <!-- Partner Laundromat Merchant Card -->
-      <div style="display: table; width: 100%; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; margin: 16px 0;">
-        <div style="display: table-cell; vertical-align: top; width: 44px;">
-          <div style="width: 38px; height: 38px; background: #e11d48; color: #ffffff; border-radius: 8px; font-weight: 900; font-size: 14px; line-height: 38px; text-align: center;">
-            QP
-          </div>
+      <div style="display: table; width: 100%; background: #F8FAFC; border: 1px solid #DDE5ED; border-radius: 12px; padding: 14px 16px; margin: 14px 0;">
+        <div style="display: table-cell; vertical-align: middle;">
+          <div style="font-size: 14px; font-weight: 800; color: #0C0C0C;">{partner_name}</div>
+          <div style="font-size: 12px; color: #475569; line-height: 1.4; margin-top: 2px;">{delivery_addr_str}</div>
         </div>
-        <div style="display: table-cell; vertical-align: middle; padding-left: 12px;">
-          <div style="font-size: 14px; font-weight: 800; color: #111827;">{partner_name}</div>
-          <div style="font-size: 12px; color: #6b7280; line-height: 1.4; margin-top: 2px;">{delivery_addr_str}</div>
+        <div style="display: table-cell; vertical-align: middle; text-align: right;">
+          <span style="display: inline-block; background: #ECFDF5; color: #048A4C; border: 1px solid #A7F3D0; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 4px 10px;">
+            Delivered
+          </span>
         </div>
       </div>
 
-      <!-- Items Ordered -->
-      <div style="margin: 20px 0 12px 0;">
-        <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #6b7280; margin-bottom: 8px;">
-          ITEMS
+      <div style="margin: 18px 0 10px 0;">
+        <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #64748B; margin-bottom: 6px;">
+          GARMENT ITEMS ({len(items) or 1})
         </div>
         {items_rows}
       </div>
 
-      <!-- Total Paid Row -->
-      <div style="display: table; width: 100%; padding: 14px 0; border-top: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; margin: 16px 0;">
-        <div style="display: table-cell; font-size: 16px; font-weight: 800; color: #111827;">
-          Total paid - ₹{grand_total:.2f}
+      <div style="display: table; width: 100%; padding: 14px 0; border-top: 1px solid #DDE5ED; border-bottom: 1px solid #DDE5ED; margin: 14px 0;">
+        <div style="display: table-cell; font-size: 16px; font-weight: 800; color: #0C0C0C;">
+          Total Paid — ₹{grand_total:.2f}
         </div>
-        <div style="display: table-cell; text-align: right; font-size: 12px; font-weight: 700; color: #059669;">
-          PAID VIA {payment_mode.upper()}
+        <div style="display: table-cell; text-align: right; font-size: 12px; font-weight: 700; color: #05AC5F;">
+          {payment_mode.upper()}
         </div>
       </div>
 
-      <!-- Official Tax Invoice Attached Banner -->
-      <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 12px 14px; margin: 18px 0; display: table; width: 100%;">
-        <div style="display: table-cell; vertical-align: middle; width: 28px; font-size: 18px;">📄</div>
-        <div style="display: table-cell; vertical-align: middle; padding-left: 8px;">
-          <div style="font-size: 13px; font-weight: 700; color: #166534;">Official GST Tax Invoice Attached (PDF)</div>
-          <div style="font-size: 11px; color: #15803d; margin-top: 1px;">Invoice #{order_code} · SAC 999799 · Delivered by Captain {captain_name}</div>
-        </div>
+      <div style="background-color: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 10px; padding: 12px 14px; margin: 16px 0;">
+        <div style="font-size: 13px; font-weight: 700; color: #048A4C;">Official 1-Page Tax Invoice Attached (PDF)</div>
+        <div style="font-size: 11.5px; color: #334155; margin-top: 2px;">Invoice No: {invoice_number} &middot; Order #{order_code} &middot; Delivered by {captain_name}</div>
       </div>
     """
     html = _render_base_email(
-        preheader_text=f"Your QuickPress order #{order_code} from {partner_name} has been delivered. Invoice attached.",
-        badge_label="Delivered",
+        preheader_text=f"Your QuickPress order #{order_code} from {partner_name} is delivered. Tax Invoice {invoice_number} attached.",
+        badge_label="Order Delivered",
         headline="",
         subheadline="",
         content_html=content,
@@ -1111,13 +1287,20 @@ async def send_order_completion_email(order_or_id: str | Dict[str, Any]) -> Dict
         to=recipient_email,
         subject=subject,
         html=html,
-        text=f"Hello {customer_name}, your order #{order_code} is delivered! Total: ₹{grand_total:.2f}. Invoice attached.",
+        text=f"Hi {customer_name}, your QuickPress order #{order_code} is delivered. Total Paid: ₹{grand_total:.2f}. Invoice {invoice_number} is attached.",
         recipient_name=customer_name,
         audience="customer",
         category="order",
-        metadata={"orderCode": order_code, "grandTotal": grand_total},
+        metadata={
+            "orderId": order_id,
+            "orderCode": order_code,
+            "invoiceNumber": invoice_number,
+            "grandTotal": grand_total,
+            "customerId": user_id,
+            "event": "order_delivered_invoice",
+        },
         attachment_bytes=pdf_bytes,
-        attachment_name=pdf_filename,
+        attachment_name=pdf_filename if pdf_bytes else None,
     )
 
 
@@ -1132,10 +1315,14 @@ async def send_order_cancellation_email(
     order_code = order.get("code") or "QP"
     customer = order.get("customer") or {}
     customer_name = order.get("customerName") or customer.get("name") or "Valued Customer"
-    recipient_email = order.get("customerEmail") or customer.get("email") or ""
+    recipient_email = await _resolve_user_email(
+        explicit_email=order.get("customerEmail") or customer.get("email"),
+        user_id=str(order.get("userId") or order.get("customerId") or customer.get("id") or ""),
+        phone=order.get("customerPhone") or customer.get("phone"),
+    )
 
     if not recipient_email:
-        return {"ok": False, "skipped": True}
+        return {"ok": False, "skipped": True, "reason": "No customer email"}
 
     subject = f"Order #{order_code} Cancelled — Refund Processed"
     content = f"""
@@ -1904,6 +2091,8 @@ async def send_partner_settlement_email(
     commission_deducted: float,
     tds_deducted: float,
     payout_ref: str,
+    attachment_bytes: Optional[bytes] = None,
+    attachment_name: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Send automated weekly financial settlement report to partner store."""
     subject = f"Weekly Settlement Statement #{payout_ref} — ₹{net_payout:.2f}"
@@ -1951,6 +2140,8 @@ async def send_partner_settlement_email(
         audience="partner",
         category="finance",
         metadata={"cyclePeriod": cycle_period, "netPayout": net_payout, "ref": payout_ref},
+        attachment_bytes=attachment_bytes,
+        attachment_name=attachment_name,
     )
 
 
@@ -2222,8 +2413,7 @@ async def send_admin_sla_breach_alert_email(
     customer_info: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Instant high-priority escalation to operations admin when order breaches SLA."""
-    settings = get_settings()
-    admin_email = settings.smtp_user or "official.quickpress@gmail.com"
+    admin_email = get_admin_alert_email()
     subject = f"🚨 URGENT SLA BREACH: Order #{order_code} ({breach_type})"
 
     cust_name = (customer_info or {}).get("name") or "Customer"
@@ -2336,8 +2526,7 @@ async def send_geofence_fraud_alert_email(
     distance_km: float,
 ) -> Dict[str, Any]:
     """Alert operations team when captain attempts OTP validation far away from geofence."""
-    settings = get_settings()
-    admin_email = settings.smtp_user or "official.quickpress@gmail.com"
+    admin_email = get_admin_alert_email()
     subject = f"🛡️ GEOFENCE FRAUD ALERT: Captain #{rider_id} ({distance_km:.2f} km away)"
     content = f"""
       <div style="background: #fff1f2; border: 2px solid #f43f5e; border-radius: 12px; padding: 18px; margin-bottom: 20px;">
@@ -2383,8 +2572,7 @@ async def send_customer_claim_alert_email(
     claim_description: str,
 ) -> Dict[str, Any]:
     """Alert support team when customer files garment damage or missing item ticket."""
-    settings = get_settings()
-    admin_email = settings.smtp_user or "official.quickpress@gmail.com"
+    admin_email = get_admin_alert_email()
     subject = f"⚠️ CUSTOMER CLAIM TICKET #{ticket_id}: Order #{order_code}"
     content = f"""
       <div style="background: #fffbeb; border: 2px solid #f59e0b; border-radius: 12px; padding: 18px; margin-bottom: 20px;">
@@ -2555,8 +2743,7 @@ async def send_b2b_inquiry_confirmation_email(b2b_doc: Dict[str, Any]) -> Dict[s
 
 async def send_b2b_inquiry_admin_alert_email(b2b_doc: Dict[str, Any]) -> Dict[str, Any]:
     """Sends immediate high-priority alert email to Super Admin when an enterprise lead registers."""
-    settings = get_settings()
-    admin_recipient = "official.quickpress@gmail.com"
+    admin_recipient = get_admin_alert_email()
     b2b_id = b2b_doc.get("b2bId") or b2b_doc.get("id") or b2b_doc.get("_id") or "QP-B2B"
     business_name = b2b_doc.get("businessName") or "Enterprise Client"
     category = b2b_doc.get("category") or "Commercial"
@@ -2636,4 +2823,420 @@ async def send_b2b_inquiry_admin_alert_email(b2b_doc: Dict[str, Any]) -> Dict[st
         audience="admin",
         category="b2b_lead",
         metadata={"b2bId": b2b_id, "businessName": business_name, "category": category},
+    )
+
+
+# =============================================================================
+# 6. ADDITIONAL LIFECYCLE & CRITICAL OPERATIONS ALERT AUTOMATIONS
+# =============================================================================
+
+async def send_membership_activated_email(
+    user_doc: Dict[str, Any],
+    tx_doc: Dict[str, Any],
+    pdf_bytes: Optional[bytes] = None,
+) -> Dict[str, Any]:
+    """Send Quick+ Membership activation receipt with 18% GST Tax Invoice PDF attached."""
+    customer_name = str(user_doc.get("name") or user_doc.get("display_name") or "Valued Member")
+    user_id = str(user_doc.get("_id") or user_doc.get("id") or tx_doc.get("user_id") or "")
+    recipient_email = await _resolve_user_email(
+        explicit_email=user_doc.get("email"),
+        user_id=user_id,
+        phone=user_doc.get("phone"),
+    )
+    tx_id = str(tx_doc.get("_id") or tx_doc.get("id") or "MTX-QP")
+    plan_name = str(tx_doc.get("plan_name") or "QuickPress Plus")
+    billing_cycle = str(tx_doc.get("billing_cycle") or "monthly").title()
+    amount = float(tx_doc.get("amount") or 0.0)
+    subject = f"Welcome to {plan_name} — Subscription & 18% GST Invoice Attached"
+
+    if not recipient_email:
+        await _log_skipped_email(
+            recipient="",
+            recipient_name=customer_name,
+            subject=subject,
+            reason=f"{plan_name} ({tx_id}) activated, but customer email is missing.",
+            audience="customer",
+            category="finance",
+            metadata={"txId": tx_id, "planName": plan_name, "event": "membership_activated"},
+            attachment_name=f"QuickPress-Plus-{tx_id}.pdf",
+        )
+        return {"ok": False, "skipped": True, "reason": "No customer email"}
+
+    if pdf_bytes is None and amount > 0:
+        try:
+            from app.services.invoice_pdf_generator import generate_subscription_invoice_pdf
+            pdf_bytes = generate_subscription_invoice_pdf(tx_doc, user_doc)
+        except Exception as exc:
+            logger.warning("Subscription invoice PDF generation skipped: %s", exc)
+
+    content = f"""
+      <p style="font-size: 15px; color: #0C0C0C; margin-top: 0; font-weight: 600;">
+        Hi {customer_name},
+      </p>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+        Your <strong>{plan_name}</strong> ({billing_cycle}) membership is now active! Zero doorstep pickup &amp; delivery fees and priority wash queue benefits apply automatically on your next booking.
+      </p>
+      <div class="card">
+        <table class="meta-table">
+          <tr><td class="meta-label">PLAN</td><td class="meta-val">{plan_name} ({billing_cycle})</td></tr>
+          <tr><td class="meta-label">AMOUNT PAID</td><td class="meta-val" style="color: #05AC5F;">₹{amount:.2f} (Incl. 18% GST)</td></tr>
+          <tr><td class="meta-label">REFERENCE ID</td><td class="meta-val">{tx_doc.get("payment_reference") or tx_id}</td></tr>
+        </table>
+      </div>
+    """
+    html = _render_base_email(
+        preheader_text=f"{plan_name} activated! Your 18% GST Tax Invoice is attached.",
+        badge_label="Quick+ Active",
+        headline=f"{plan_name} Activated",
+        subheadline="Enjoy free doorstep pickup & priority processing",
+        content_html=content,
+        order_code=tx_id,
+        status_label="Active",
+    )
+    return await dispatch_email(
+        to=recipient_email,
+        subject=subject,
+        html=html,
+        text=f"Hi {customer_name}, your {plan_name} ({billing_cycle}) membership is active. Amount paid: ₹{amount:.2f}.",
+        recipient_name=customer_name,
+        audience="customer",
+        category="finance",
+        metadata={"txId": tx_id, "planName": plan_name, "amount": amount, "event": "membership_activated"},
+        attachment_bytes=pdf_bytes,
+        attachment_name=f"QuickPress-Plus-{tx_id}.pdf" if pdf_bytes else None,
+    )
+
+
+async def send_payment_failed_alert_email(
+    *,
+    order_code: str,
+    amount: float,
+    reason: str,
+    customer_name: str = "Customer",
+    customer_email: Optional[str] = None,
+    customer_id: Optional[str] = None,
+    customer_phone: Optional[str] = None,
+    gateway_order_id: str = "",
+) -> Dict[str, Any]:
+    """Notify customer to retry payment AND alert Operations Admin for Razorpay payment/refund failure."""
+    admin_email = get_admin_alert_email()
+    resolved_cust_email = await _resolve_user_email(
+        explicit_email=customer_email,
+        user_id=customer_id,
+        phone=customer_phone,
+    )
+
+    if resolved_cust_email:
+        cust_subject = f"Payment Incomplete for Order #{order_code} — Action Needed"
+        cust_html = _render_base_email(
+            preheader_text=f"Payment of ₹{amount:.2f} for #{order_code} could not be completed.",
+            badge_label="Payment Update",
+            headline="Payment Could Not Be Completed",
+            subheadline=f"Order #{order_code}",
+            content_html=f"""
+              <p style="font-size: 15px; color: #0C0C0C; font-weight: 600;">Hi {customer_name},</p>
+              <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+                Your payment attempt of <strong>₹{amount:.2f}</strong> for order <strong>#{order_code}</strong> did not go through ({reason}). If any amount was debited by your bank, it is automatically reversed within 3–5 business days.
+              </p>
+            """,
+            order_code=order_code,
+            status_label="Retry Needed",
+        )
+        await dispatch_email(
+            to=resolved_cust_email,
+            subject=cust_subject,
+            html=cust_html,
+            text=f"Hi {customer_name}, your payment of ₹{amount:.2f} for #{order_code} failed: {reason}.",
+            recipient_name=customer_name,
+            audience="customer",
+            category="finance",
+            metadata={"orderCode": order_code, "amount": amount, "gatewayOrderId": gateway_order_id, "event": "payment_failed"},
+        )
+
+    admin_subject = f"PAYMENT FAILURE ALERT: Order #{order_code} (₹{amount:.2f})"
+    admin_html = _render_base_email(
+        preheader_text=f"Gateway payment failed for #{order_code}: {reason}",
+        badge_label="Payment Alert",
+        headline="Payment Failure Detected",
+        subheadline=f"Order #{order_code} · ₹{amount:.2f}",
+        content_html=f"""
+          <div class="card">
+            <table class="meta-table">
+              <tr><td class="meta-label">ORDER / REF</td><td class="meta-val">#{order_code}</td></tr>
+              <tr><td class="meta-label">CUSTOMER</td><td class="meta-val">{customer_name} ({customer_phone or resolved_cust_email or 'N/A'})</td></tr>
+              <tr><td class="meta-label">AMOUNT</td><td class="meta-val" style="color: #dc2626;">₹{amount:.2f}</td></tr>
+              <tr><td class="meta-label">GATEWAY ORDER</td><td class="meta-val">{gateway_order_id or 'N/A'}</td></tr>
+              <tr><td class="meta-label">REASON</td><td class="meta-val">{reason}</td></tr>
+            </table>
+          </div>
+        """,
+        order_code=order_code,
+        status_label="Failed",
+    )
+    return await dispatch_email(
+        to=admin_email,
+        subject=admin_subject,
+        html=admin_html,
+        text=f"Payment failure alert for #{order_code} (₹{amount:.2f}): {reason}",
+        recipient_name="Finance & Ops Admin",
+        audience="admin",
+        category="alert",
+        metadata={"orderCode": order_code, "amount": amount, "gatewayOrderId": gateway_order_id, "event": "payment_failed_admin"},
+    )
+
+
+async def send_support_ticket_email(
+    *,
+    ticket_id: str,
+    ticket_number: str,
+    subject_line: str,
+    description: str,
+    user_name: str,
+    user_email: Optional[str],
+    user_id: Optional[str] = None,
+    user_phone: Optional[str] = None,
+    user_role: str = "customer",
+    order_code: Optional[str] = None,
+    event: str = "created",  # "created" | "admin_reply" | "closed"
+    reply_body: str = "",
+) -> Dict[str, Any]:
+    """Send support ticket confirmation/reply to user AND escalation alert to Admin on new tickets."""
+    resolved_email = await _resolve_user_email(
+        explicit_email=user_email,
+        user_id=user_id,
+        phone=user_phone,
+    )
+    audience = "rider" if user_role in ("rider", "captain") else ("partner" if user_role in ("partner", "store") else "customer")
+
+    if resolved_email:
+        if event == "admin_reply":
+            u_subj = f"Support Update [{ticket_number}]: {subject_line}"
+            u_body = f"""
+              <p style="font-size: 15px; color: #0C0C0C; font-weight: 600;">Hi {user_name},</p>
+              <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+                Our QuickPress Support team replied to your ticket <strong>{ticket_number}</strong>:
+              </p>
+              <div class="card" style="background: #F8FAFC; border-left: 4px solid #05AC5F; padding: 14px;">
+                <p style="margin: 0; font-size: 14px; color: #0C0C0C;">{reply_body}</p>
+              </div>
+            """
+        elif event == "closed":
+            u_subj = f"Ticket Resolved [{ticket_number}]: {subject_line}"
+            u_body = f"""
+              <p style="font-size: 15px; color: #0C0C0C; font-weight: 600;">Hi {user_name},</p>
+              <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+                Your support ticket <strong>{ticket_number}</strong> has been marked as <strong>Resolved &amp; Closed</strong>. {reply_body}
+              </p>
+            """
+        else:
+            u_subj = f"Support Ticket Received [{ticket_number}] — QuickPress Care"
+            u_body = f"""
+              <p style="font-size: 15px; color: #0C0C0C; font-weight: 600;">Hi {user_name},</p>
+              <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+                We have received your request (<strong>{ticket_number}</strong>{f' for Order #{order_code}' if order_code else ''}). Our support desk is reviewing it now.
+              </p>
+              <div class="card"><p style="margin: 0; font-size: 13px; color: #334155;">{description}</p></div>
+            """
+
+        u_html = _render_base_email(
+            preheader_text=u_subj,
+            badge_label="Support Update",
+            headline=subject_line,
+            subheadline=f"Ticket {ticket_number}",
+            content_html=u_body,
+            order_code=ticket_number,
+        )
+        await dispatch_email(
+            to=resolved_email,
+            subject=u_subj,
+            html=u_html,
+            text=f"{u_subj}\n\n{reply_body or description}",
+            recipient_name=user_name,
+            audience=audience,
+            category="alert",
+            metadata={"ticketId": ticket_id, "ticketNumber": ticket_number, "event": f"ticket_{event}"},
+        )
+
+    if event == "created":
+        admin_email = get_admin_alert_email()
+        a_subj = f"NEW {audience.upper()} TICKET [{ticket_number}]: {subject_line}"
+        a_html = _render_base_email(
+            preheader_text=f"New support ticket {ticket_number} raised by {user_name}",
+            badge_label="Support Ticket",
+            headline=f"New {audience.title()} Support Ticket",
+            subheadline=f"{ticket_number} · {user_name} ({user_phone or 'No phone'})",
+            content_html=f"""
+              <div class="card">
+                <table class="meta-table">
+                  <tr><td class="meta-label">TICKET</td><td class="meta-val">{ticket_number}</td></tr>
+                  <tr><td class="meta-label">USER</td><td class="meta-val">{user_name} ({audience})</td></tr>
+                  <tr><td class="meta-label">ORDER</td><td class="meta-val">{order_code or '—'}</td></tr>
+                </table>
+                <p style="font-size: 13px; color: #334155; margin: 10px 0 0 0;">{description}</p>
+              </div>
+              <div style="text-align: center; margin-top: 16px;">
+                <a href="https://ops.withquickpress.com/support" class="btn">Open Support Desk</a>
+              </div>
+            """,
+            order_code=ticket_number,
+        )
+        return await dispatch_email(
+            to=admin_email,
+            subject=a_subj,
+            html=a_html,
+            text=f"New ticket {ticket_number} from {user_name}: {subject_line} — {description}",
+            recipient_name="Support Admin",
+            audience="admin",
+            category="alert",
+            metadata={"ticketId": ticket_id, "ticketNumber": ticket_number, "event": "ticket_created_admin"},
+        )
+    return {"ok": True, "event": event}
+
+
+async def send_website_lead_alert_email(
+    *,
+    lead_type: str,  # "contact" | "consultation_or_partner" | "fraud_report"
+    reference_id: str,
+    name: str,
+    phone: str = "",
+    email: str = "",
+    city: str = "",
+    subject_line: str = "",
+    details: str = "",
+) -> Dict[str, Any]:
+    """Send immediate Admin alert whenever a public website contact, lead, or fraud report form is submitted."""
+    admin_email = get_admin_alert_email()
+    tag_map = {
+        "fraud_report": ("ANTI-FRAUD ALERT", "Security Fraud Report"),
+        "consultation_or_partner": ("NEW LEAD / PARTNER INQUIRY", "Inbound Partner / Lead Inquiry"),
+        "contact": ("WEBSITE CONTACT MESSAGE", "Public Website Inquiry"),
+    }
+    prefix, heading = tag_map.get(lead_type, ("NEW WEBSITE LEAD", "Inbound Website Form"))
+    subj = f"[{prefix}] {name} — {subject_line or reference_id}"
+    html = _render_base_email(
+        preheader_text=subj,
+        badge_label=heading,
+        headline=heading,
+        subheadline=f"Reference: {reference_id}",
+        content_html=f"""
+          <div class="card">
+            <table class="meta-table">
+              <tr><td class="meta-label">REFERENCE ID</td><td class="meta-val">{reference_id}</td></tr>
+              <tr><td class="meta-label">NAME</td><td class="meta-val">{name}</td></tr>
+              <tr><td class="meta-label">PHONE</td><td class="meta-val">{phone or '—'}</td></tr>
+              <tr><td class="meta-label">EMAIL</td><td class="meta-val">{email or '—'}</td></tr>
+              <tr><td class="meta-label">CITY / SUBJECT</td><td class="meta-val">{city or subject_line or '—'}</td></tr>
+            </table>
+          </div>
+          <div class="card"><p style="margin: 0; font-size: 13px; color: #334155;">{details}</p></div>
+          <div style="text-align: center; margin-top: 16px;">
+            <a href="https://ops.withquickpress.com/leads" class="btn">Review in Admin Leads</a>
+          </div>
+        """,
+        order_code=reference_id,
+    )
+    return await dispatch_email(
+        to=admin_email,
+        subject=subj,
+        html=html,
+        text=f"{prefix} ({reference_id}) from {name} ({phone} / {email}): {details}",
+        recipient_name="QuickPress Operations",
+        audience="admin",
+        category="alert",
+        metadata={"referenceId": reference_id, "leadType": lead_type, "event": "website_lead_alert"},
+    )
+
+
+async def send_dispatch_escalation_alert_email(
+    *,
+    order_id: str,
+    order_code: str,
+    stage: str,
+    reason: str,
+    partner_name: str = "",
+    customer_phone: str = "",
+) -> Dict[str, Any]:
+    """Alert Operations Admin when dispatch fails, zero riders accept, or 2nd-leg SLA breaches."""
+    admin_email = get_admin_alert_email()
+    subj = f"DISPATCH ESCALATION: Order #{order_code} ({stage})"
+    html = _render_base_email(
+        preheader_text=f"Dispatch attention needed on Order #{order_code}: {reason}",
+        badge_label="Dispatch Escalation",
+        headline=f"Order #{order_code} Needs Attention",
+        subheadline=stage,
+        content_html=f"""
+          <div class="card">
+            <table class="meta-table">
+              <tr><td class="meta-label">ORDER CODE</td><td class="meta-val">#{order_code}</td></tr>
+              <tr><td class="meta-label">STAGE</td><td class="meta-val">{stage}</td></tr>
+              <tr><td class="meta-label">PARTNER STORE</td><td class="meta-val">{partner_name or '—'}</td></tr>
+              <tr><td class="meta-label">CUSTOMER PHONE</td><td class="meta-val">{customer_phone or '—'}</td></tr>
+            </table>
+            <p style="margin: 10px 0 0 0; font-size: 13px; color: #b91c1c; font-weight: 600;">{reason}</p>
+          </div>
+          <div style="text-align: center; margin-top: 16px;">
+            <a href="https://ops.withquickpress.com/orders" class="btn">Assign Captain Manually</a>
+          </div>
+        """,
+        order_code=order_code,
+    )
+    return await dispatch_email(
+        to=admin_email,
+        subject=subj,
+        html=html,
+        text=f"Dispatch escalation for #{order_code} ({stage}): {reason}",
+        recipient_name="Operations Admin",
+        audience="admin",
+        category="alert",
+        metadata={"orderId": order_id, "orderCode": order_code, "stage": stage, "event": "dispatch_escalation"},
+    )
+
+
+async def send_partner_commission_invoice_email(
+    *,
+    partner_email: str,
+    business_name: str,
+    period_name: str,
+    invoice_number: str,
+    commission_amount: float,
+    gst_amount: float,
+    pdf_bytes: Optional[bytes] = None,
+) -> Dict[str, Any]:
+    """Send monthly GST Commission Tax Invoice PDF (for ITC claim) to partner store."""
+    if not partner_email or "@" not in partner_email:
+        return {"ok": False, "skipped": True, "reason": "No partner email"}
+    total_val = round(commission_amount + gst_amount, 2)
+    subject = f"Monthly GST Commission Tax Invoice ({period_name}) — {invoice_number}"
+    html = _render_base_email(
+        preheader_text=f"Your ITC-eligible GST commission invoice for {period_name} is attached.",
+        badge_label="Partner Tax Invoice",
+        headline=f"Commission Tax Invoice — {period_name}",
+        subheadline=f"{invoice_number} · {business_name}",
+        content_html=f"""
+          <p style="font-size: 15px; color: #0C0C0C; font-weight: 600;">Dear {business_name},</p>
+          <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+            Your monthly Input Tax Credit (ITC) Commission GST Tax Invoice for <strong>{period_name}</strong> is attached.
+          </p>
+          <div class="card">
+            <table class="meta-table">
+              <tr><td class="meta-label">INVOICE NO</td><td class="meta-val">{invoice_number}</td></tr>
+              <tr><td class="meta-label">TAXABLE FEE</td><td class="meta-val">₹{commission_amount:.2f}</td></tr>
+              <tr><td class="meta-label">GST (18%)</td><td class="meta-val">₹{gst_amount:.2f}</td></tr>
+              <tr><td class="meta-label">TOTAL VALUE</td><td class="meta-val" style="color: #05AC5F;">₹{total_val:.2f}</td></tr>
+            </table>
+          </div>
+        """,
+        order_code=invoice_number,
+    )
+    return await dispatch_email(
+        to=partner_email,
+        subject=subject,
+        html=html,
+        text=f"Dear {business_name}, your GST Commission Invoice {invoice_number} for {period_name} (Total ₹{total_val:.2f}) is attached.",
+        recipient_name=business_name,
+        audience="partner",
+        category="finance",
+        metadata={"invoiceNumber": invoice_number, "period": period_name, "event": "commission_invoice"},
+        attachment_bytes=pdf_bytes,
+        attachment_name=f"QuickPress-Commission-{invoice_number.replace('/', '-')}.pdf" if pdf_bytes else None,
     )

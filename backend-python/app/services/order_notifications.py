@@ -795,15 +795,7 @@ async def dispatch_order_transition_notifications(
                     )
                 except Exception as wa_err:
                     print(f"[Notifications] Error queueing delivered WhatsApp: {wa_err}")
-            if customer_email or user_id:
-                try:
-                    from app.core.email_service import send_order_completion_email
-                    order_copy = dict(order)
-                    if customer_email:
-                        order_copy["customerEmail"] = customer_email
-                    tasks.append(send_order_completion_email(order_copy))
-                except Exception as eml_err:
-                    print(f"[Notifications] Error queueing completion email: {eml_err}")
+            # Order delivery invoice email is dispatched cleanly once from order_lifecycle.py with idempotency.
             if partner_id:
                 tasks.append(
                     send_partner_notification(
@@ -879,7 +871,19 @@ async def dispatch_order_transition_notifications(
                     order_copy = dict(order)
                     if customer_email:
                         order_copy["customerEmail"] = customer_email
-                    tasks.append(send_order_cancellation_email(order_copy, reason=reason))
+                    payment_info = order.get("payment") or {}
+                    totals_info = order.get("totals") or {}
+                    is_prepaid = bool(payment_info.get("paid"))
+                    ref_amt = float(order.get("refundAmount") or (totals_info.get("grandTotal") if is_prepaid else 0.0) or 0.0)
+                    ref_dest = "QuickPress Wallet / Original Payment" if is_prepaid else "No charge deducted (Pay on Delivery)"
+                    tasks.append(
+                        send_order_cancellation_email(
+                            order_copy,
+                            reason=reason or "Order Cancelled",
+                            refund_amount=ref_amt,
+                            refund_method=ref_dest,
+                        )
+                    )
                 except Exception as eml_err:
                     print(f"[Notifications] Error queueing cancellation email: {eml_err}")
             if partner_id and str(actor_role or "").lower() != "partner":

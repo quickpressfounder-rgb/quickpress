@@ -4234,12 +4234,47 @@ async def get_settlement_statement_excel(
 async def email_settlement_statement(
     cycle_id: str, partner_id: str = Depends(_partner_id)
 ) -> dict:
-    """Dispatches settlement statement to registered merchant email."""
+    """Dispatches settlement statement PDF to registered merchant email."""
+    from app.core.email_service import send_partner_settlement_email
+    from app.services.invoice_pdf_generator import generate_settlement_statement_pdf
     from app.services.settlement_engine import settlement_engine
+
     data = await settlement_engine.compute_cycle_breakdown(partner_id, cycle_id)
+    profile, _ = await settlement_engine.resolve_partner_profile_and_bank(partner_id)
+    partner_email = str(profile.get("email") or "").strip().lower()
+    if not partner_email or "@" not in partner_email:
+        raise HTTPException(
+            status_code=400,
+            detail="No verified email address found on your Partner profile. Update your email in Store Profile first.",
+        )
+
+    pdf_bytes = generate_settlement_statement_pdf(data)
+    clean_cycle = cycle_id.replace("cycle-", "").replace("month-", "")
+    file_name = f"QuickPress-Settlement-{clean_cycle}-{partner_id}.pdf"
+    ded_c = data.get("orderLevelDeductionsC") or {}
+    tax_d = data.get("taxDeductionsD") or {}
+    bank_d = data.get("bankDetails") or {}
+
+    res = await send_partner_settlement_email(
+        partner_email=partner_email,
+        business_name=str(data.get("businessName") or profile.get("businessName") or "Partner Store"),
+        cycle_period=str((data.get("cycle") or {}).get("period") or cycle_id),
+        net_payout=float(data.get("estNetPayout") or 0.0),
+        gross_orders_count=int(data.get("totalOrders") or 0),
+        commission_deducted=float(ded_c.get("platformCommission") or 0.0),
+        tds_deducted=float(tax_d.get("tds194o") or 0.0),
+        payout_ref=str(bank_d.get("utr") or f"STM-{clean_cycle}"),
+        attachment_bytes=pdf_bytes,
+        attachment_name=file_name,
+    )
     return {
-        "ok": True,
-        "message": f"Settlement statement for cycle {data['cycle']['period']} has been dispatched to your registered email.",
+        "ok": bool(res.get("ok")),
+        "emailId": res.get("emailId"),
+        "message": (
+            f"Settlement statement PDF for {(data.get('cycle') or {}).get('period')} sent to {partner_email}."
+            if res.get("ok")
+            else f"Statement generated, delivery notice: {res.get('error') or 'Check SMTP configuration'}"
+        ),
         "sentAt": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -4579,6 +4614,64 @@ async def get_commission_invoice_excel(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="QuickPress-Commission-{period_key}-{resolved["partner_suffix"]}.csv"'},
     )
+
+
+@router.post("/finance/commission-invoices/{period_key}/email")
+async def email_commission_invoice(
+    period_key: str,
+    partner_id: str = Depends(_partner_id),
+    user: User = Depends(current_user),
+) -> dict:
+    """Dispatches monthly GST Commission Tax Invoice PDF (ITC) to partner's registered email."""
+    from app.core.email_service import send_partner_commission_invoice_email
+    from app.services.invoice_pdf_generator import generate_commission_invoice_pdf
+    from app.services.settlement_engine import settlement_engine
+
+    ctx = await _build_partner_commission_month_data(partner_id, period_key=period_key)
+    profile, _ = await settlement_engine.resolve_partner_profile_and_bank(partner_id)
+    partner_email = str(profile.get("email") or getattr(user, "email", None) or "").strip().lower()
+    if not partner_email or "@" not in partner_email:
+        raise HTTPException(status_code=400, detail="Partner email not found on profile.")
+
+    month_orders = [
+        o for o in ctx["valid_orders"]
+        if str(o.get("deliveredAt") or o.get("completedAt") or o.get("createdAt") or o.get("placedAt") or "")[:7] == period_key
+    ]
+    m_gross, comm_val, cgst_val, sgst_val = ctx["compute_fn"](month_orders)
+    try:
+        period_name = datetime.strptime(period_key, "%Y-%m").strftime("%B %Y")
+    except Exception:
+        period_name = period_key
+    inv_no = f"INV/QP/COMM/{period_key.replace('-', '')}/{ctx['partner_suffix']}"
+    payload = {
+        "invoice_number": inv_no,
+        "date": datetime.now(timezone.utc).strftime("%d-%b-%Y"),
+        "period": period_name,
+        "partner_name": profile.get("businessName") or profile.get("storeName") or "Partner Store",
+        "partner_id": partner_id,
+        "partner_gst": profile.get("gstin") or "Unregistered / Composition",
+        "partner_city": profile.get("city") or "",
+        "order_count": len(month_orders),
+        "gross_sales": m_gross,
+        "commission_amount": comm_val,
+        "cgst": cgst_val,
+        "sgst": sgst_val,
+    }
+    pdf_bytes = generate_commission_invoice_pdf(payload)
+    res = await send_partner_commission_invoice_email(
+        partner_email=partner_email,
+        business_name=payload["partner_name"],
+        period_name=period_name,
+        invoice_number=inv_no,
+        commission_amount=comm_val,
+        gst_amount=round(cgst_val + sgst_val, 2),
+        pdf_bytes=pdf_bytes,
+    )
+    return {
+        "ok": bool(res.get("ok")),
+        "emailId": res.get("emailId"),
+        "message": f"GST Commission Invoice ({period_name}) dispatched to {partner_email}." if res.get("ok") else (res.get("error") or "Dispatch failed"),
+    }
 
 
 

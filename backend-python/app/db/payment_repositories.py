@@ -613,6 +613,23 @@ async def record_failure(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
     payment["status"] = "cancelled" if payload.get("code") == "checkout_dismissed" else "failed"
     payment["failureReason"] = payload.get("reason") or "Payment failed at the gateway."
     await _save_payment(payment)
+    if payment["status"] == "failed":
+        try:
+            from app.core.email_service import send_payment_failed_alert_email
+            asyncio.create_task(
+                send_payment_failed_alert_email(
+                    order_code=str(payment.get("orderId") or payment.get("_id") or ""),
+                    amount=float(payment.get("amount") or 0.0),
+                    reason=str(payment["failureReason"]),
+                    customer_name=getattr(user, "display_name", None) or "Customer",
+                    customer_email=getattr(user, "email", None),
+                    customer_id=user.id,
+                    customer_phone=getattr(user, "phone", None),
+                    gateway_order_id=str(payment.get("gatewayOrderId") or ""),
+                )
+            )
+        except Exception:
+            pass
     return {"ok": True, "payment": _payment_out(payment)}
 
 

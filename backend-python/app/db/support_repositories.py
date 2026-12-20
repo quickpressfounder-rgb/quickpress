@@ -572,6 +572,40 @@ class SupportRepository:
         except Exception as e:
             logger.warning("Could not mirror ticket %s into admin_support_tickets: %s", ticket_id, e)
 
+        # 3. Email ticket confirmation to user + critical escalation alert to Admin
+        try:
+            import asyncio
+            from app.core.email_service import send_support_ticket_email, send_customer_claim_alert_email
+            asyncio.create_task(
+                send_support_ticket_email(
+                    ticket_id=ticket_id,
+                    ticket_number=document["ticket_number"],
+                    subject_line=payload.subject.strip(),
+                    description=desc_text,
+                    user_name=cust_name or role_label,
+                    user_email=getattr(user, "email", None),
+                    user_id=user.id,
+                    user_phone=user.phone,
+                    user_role=role_label.lower(),
+                    order_code=order_number or payload.orderId,
+                    event="created",
+                )
+            )
+            claim_keywords = ("damage", "missing", "lost", "stain", "torn", "claim", "refund", "shrink")
+            combined_txt = f"{payload.category} {payload.subject} {desc_text}".lower()
+            if any(k in combined_txt for k in claim_keywords):
+                asyncio.create_task(
+                    send_customer_claim_alert_email(
+                        ticket_id=document["ticket_number"],
+                        order_code=order_number or payload.orderId or "N/A",
+                        customer_name=cust_name or "Customer",
+                        customer_phone=user.phone or "N/A",
+                        claim_description=desc_text,
+                    )
+                )
+        except Exception as eml_err:
+            logger.debug("Support ticket email trigger skipped: %s", eml_err)
+
         refreshed = await database.collection(TICKETS).find_one({"_id": ticket_id})
         return await self._to_model(refreshed or document, with_messages=True)
 

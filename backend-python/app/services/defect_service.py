@@ -164,6 +164,21 @@ class DefectService:
         except Exception as push_err:
             logger.debug("Push notification enqueue error for defect: %s", push_err)
 
+        # 6. Email Customer about garment inspection & defect check
+        try:
+            import asyncio
+            from app.core.email_service import send_clothes_inspected_email
+            items_cnt = len(order.get("items") or []) or 1
+            asyncio.create_task(
+                send_clothes_inspected_email(
+                    order,
+                    verified_count=items_cnt,
+                    service_type=f"{defect_record.item_name} — {defect_record.defect_type.value.replace('_', ' ').title()}",
+                )
+            )
+        except Exception as eml_err:
+            logger.debug("Defect inspection email skipped: %s", eml_err)
+
         logger.info(
             "Garment defect %s reported for order %s on %s by %s",
             defect_id,

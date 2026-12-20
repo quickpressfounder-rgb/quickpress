@@ -201,6 +201,18 @@ async def resend_email(email_id: str, request: Request) -> Dict[str, Any]:
             detail=f"Email record #{email_id} not found",
         )
 
+    att_bytes = None
+    att_name = original.get("attachmentName")
+    meta = original.get("metadata") or {}
+    if original.get("hasAttachment") and meta.get("orderId") and meta.get("event") == "order_delivered_invoice":
+        try:
+            from app.db.invoice_repositories import invoice_repository
+            from app.services.invoice_pdf_generator import build_invoice_pdf_payload, generate_invoice_pdf
+            inv = await invoice_repository.for_order(None, str(meta["orderId"]))
+            att_bytes = generate_invoice_pdf(build_invoice_pdf_payload(inv, None))
+        except Exception:
+            pass
+
     result = await email_service.dispatch_email(
         to=original["recipient"],
         subject=f"[Resent] {original.get('subject', 'QuickPress Notification')}",
@@ -210,6 +222,8 @@ async def resend_email(email_id: str, request: Request) -> Dict[str, Any]:
         audience=original.get("audience", "customer"),
         category=original.get("category", "manual"),
         metadata={"resentFromId": email_id},
+        attachment_bytes=att_bytes,
+        attachment_name=att_name if att_bytes else None,
     )
     return result
 

@@ -368,6 +368,26 @@ class WalletRepository:
         except Exception:
             pass
 
+        if status == "success" and amount > 0:
+            try:
+                user_email = getattr(user, "email", None)
+                if not user_email:
+                    u_doc = await database.find_one("users", {"_id": user.id}) or {}
+                    user_email = u_doc.get("email")
+                if user_email and "@" in str(user_email):
+                    from app.core.email_service import send_wallet_credit_email
+                    asyncio.create_task(
+                        send_wallet_credit_email(
+                            to_email=str(user_email),
+                            customer_name=getattr(user, "display_name", None) or "QuickPress Customer",
+                            amount=float(amount),
+                            new_balance=float(_money(document.get("balance"))),
+                            reason=description or title,
+                        )
+                    )
+            except Exception:
+                pass
+
         return document, transaction
 
     async def debit(

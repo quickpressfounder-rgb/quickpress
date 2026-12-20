@@ -439,6 +439,7 @@ def generate_invoice_pdf(data: Dict[str, Any], output_target: Any = None) -> byt
         Paragraph(f"<b>₹{_fmt_money(grand_total)}</b>", ParagraphStyle("GTR", parent=s_bold, fontSize=10, alignment=2, textColor=colors.HexColor("#048A4C"))),
     ])
 
+    summary_tbl = Table(summary_rows, colWidths=[145, 95])
     summary_tbl = Table(summary_rows, colWidths=[157, 95])
     summary_tbl.setStyle(
         TableStyle([

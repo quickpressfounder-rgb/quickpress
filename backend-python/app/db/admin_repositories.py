@@ -1808,6 +1808,21 @@ class AdminPartnerRepository:
             "createdAt": now,
         })
 
+        try:
+            p_email = str(p_doc.get("email") or "").strip().lower()
+            if p_email and "@" in p_email:
+                from app.core.email_service import send_partner_kyc_status_email
+                asyncio.create_task(
+                    send_partner_kyc_status_email(
+                        partner_email=p_email,
+                        business_name=str(p_doc.get("businessName") or p_doc.get("storeName") or "Partner Store"),
+                        status="approved",
+                        remarks="Your store onboarding & KYC compliance verification is complete.",
+                    )
+                )
+        except Exception:
+            pass
+
         # Broadcast real-time approval events across all partner and admin channels
         try:
             from app.services.socket_service import sio, _get_partner_room_variants
@@ -1998,6 +2013,26 @@ class AdminPartnerRepository:
             "reason": reason,
             "createdAt": now,
         })
+        try:
+            p_profile = (
+                await database.find_one("partner_profiles", {"_id": partner_id})
+                or await database.find_one("admin_partners", {"_id": partner_id})
+                or await database.find_one("partners", {"_id": partner_id})
+                or {}
+            )
+            p_email = str(p_profile.get("email") or "").strip().lower()
+            if p_email and "@" in p_email:
+                from app.core.email_service import send_partner_kyc_status_email
+                asyncio.create_task(
+                    send_partner_kyc_status_email(
+                        partner_email=p_email,
+                        business_name=str(p_profile.get("businessName") or p_profile.get("storeName") or "Partner Store"),
+                        status="approved" if is_ver else ("rejected" if is_rej else "action_required"),
+                        remarks=reason,
+                    )
+                )
+        except Exception:
+            pass
         return {"ok": True, "kycStatus": changes["kycStatus"]}
 
     async def update_commission(self, partner_id: str, rate: float, service_rates: Optional[Dict[str, float]], admin_id: str) -> Dict[str, Any]:
@@ -8008,6 +8043,28 @@ class SupportRepository:
                 )
             except Exception as e:
                 logger.warning("FCM support reply push failed: %s", e)
+
+            # 4. Automated Email Reply Notification
+            try:
+                from app.core.email_service import send_support_ticket_email
+                asyncio.create_task(
+                    send_support_ticket_email(
+                        ticket_id=str(ticket_id),
+                        ticket_number=clean_tnum,
+                        subject_line=str((doc or st_doc or {}).get("subject") or f"Support Ticket #{clean_tnum}"),
+                        description="",
+                        user_name=str((doc or st_doc or {}).get("raisedBy") or "Valued User"),
+                        user_email=str((doc or st_doc or {}).get("email") or "") or None,
+                        user_id=target_uid,
+                        user_phone=str((doc or st_doc or {}).get("phone") or "") or None,
+                        user_role=target_role,
+                        order_code=str((doc or st_doc or {}).get("refOrder") or "") or None,
+                        event="admin_reply",
+                        reply_body=body,
+                    )
+                )
+            except Exception:
+                pass
 
             # 4. Socket.IO Real-Time Stream to User Screen
             try:
