@@ -1310,32 +1310,13 @@ function TrackOrderScreen() {
                     </div>
                   ) : null}
 
-                  {/* Tax Invoice View & Download — not available for cancelled orders */}
                   {/* Tax Invoice View & Direct PDF Download — available after delivery */}
                   {detail.status !== "cancelled" ? (
-                    <div className="mt-3 pt-2.5 border-t border-dashed border-border flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <FileText className="size-3.5 text-brand-green" />
-                        <span>Official GST Bill</span>
                     <div className="mt-3 pt-2.5 border-t border-dashed border-border flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
                         <FileText className="size-3.5 shrink-0 text-brand-green" />
                         <span className="truncate">Official Tax Invoice</span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const invKey = detail.code || orderId;
-                          void navigate({
-                            to: "/invoices/$invoiceId",
-                            params: { invoiceId: invKey },
-                          });
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-brand-green/10 px-3 py-1.5 text-xs font-black text-brand-green hover:bg-brand-green/20 active:scale-95 transition-all shadow-xs"
-                      >
-                        <Download className="size-3.5" />
-                        <span>Download Tax Invoice</span>
-                      </button>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {(detail.status === "delivered" || detail.status === "completed") ? (
                           <button

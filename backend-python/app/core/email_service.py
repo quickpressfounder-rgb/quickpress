@@ -206,7 +206,7 @@ async def send_resend_email(
             if response.status_code in (200, 201):
                 data = response.json()
                 logger.info("Resend Email successfully dispatched to %s. Message ID: %s", to, data.get("id"))
-                return {"ok": True, "method": "resend", "id": data.get("id")}
+                return {"ok": True, "method": "resend", "from": sender, "id": data.get("id")}
             else:
                 return {"ok": False, "method": "resend", "status": response.status_code, "error": response.text}
     except Exception as exc:

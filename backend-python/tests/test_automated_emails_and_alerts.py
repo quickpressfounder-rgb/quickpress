@@ -165,3 +165,4 @@ async def test_critical_alerts_and_lifecycle_emails_logged_in_admin():
     await database.collection(EMAIL_LOGS_COLLECTION).delete_many(
         {"$or": [{"metadata.orderCode": {"$in": ["QP-FAIL-01", "QP-DISP-01"]}}, {"metadata.referenceId": "QP-INQ-888111"}, {"metadata.txId": "mtx-1"}]}
     )
+

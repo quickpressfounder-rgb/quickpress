@@ -322,9 +322,6 @@ export async function fetchPartnerOrderInvoice(orderId: string): Promise<any> {
 export async function downloadPartnerInvoicePdfBlob(orderId: string, customFileName?: string): Promise<string> {
   const token = readToken();
   const cleanId = encodeURIComponent(orderId);
-  const url = `${apiBaseUrl()}/api/partner/orders/${cleanId}/invoice/pdf${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-  const response = await fetch(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
   const url = `${apiBaseUrl()}/api/partner/orders/${cleanId}/invoice/pdf`;
   const fileName = customFileName || `QuickPress-Invoice-${orderId.replace(/\//g, "-")}.pdf`;
   return downloadAuthenticatedFile({
@@ -333,28 +330,11 @@ export async function downloadPartnerInvoicePdfBlob(orderId: string, customFileN
     fileName,
     mimeType: "application/pdf",
   });
-  if (!response.ok) {
-    throw new Error(`Failed to download invoice (HTTP ${response.status})`);
-  }
-  const blob = await response.blob();
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = blobUrl;
-  const fileName = customFileName || `QuickPress-Invoice-${orderId.replace(/\//g, "-")}.pdf`;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-  return fileName;
 }
 
 export async function downloadCommissionInvoicePdfBlob(periodKey: string, customFileName?: string): Promise<string> {
   const token = readToken();
   const cleanKey = encodeURIComponent(periodKey);
-  const url = `${apiBaseUrl()}/api/partner/finance/commission-invoices/${cleanKey}/pdf${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-  const response = await fetch(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
   const url = `${apiBaseUrl()}/api/partner/finance/commission-invoices/${cleanKey}/pdf`;
   const fileName = customFileName || `QuickPress-Commission-Invoice-${periodKey}.pdf`;
   return downloadAuthenticatedFile({
@@ -363,28 +343,11 @@ export async function downloadCommissionInvoicePdfBlob(periodKey: string, custom
     fileName,
     mimeType: "application/pdf",
   });
-  if (!response.ok) {
-    throw new Error(`Failed to download commission invoice (HTTP ${response.status})`);
-  }
-  const blob = await response.blob();
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = blobUrl;
-  const fileName = customFileName || `QuickPress-Commission-Invoice-${periodKey}.pdf`;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-  return fileName;
 }
 
 export async function downloadCommissionInvoiceExcelBlob(periodKey: string, customFileName?: string): Promise<string> {
   const token = readToken();
   const cleanKey = encodeURIComponent(periodKey);
-  const url = `${apiBaseUrl()}/api/partner/finance/commission-invoices/${cleanKey}/excel${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-  const response = await fetch(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
   const url = `${apiBaseUrl()}/api/partner/finance/commission-invoices/${cleanKey}/excel`;
   const fileName = customFileName || `QuickPress-Commission-Invoice-${periodKey}.csv`;
   return downloadAuthenticatedFile({
@@ -393,28 +356,11 @@ export async function downloadCommissionInvoiceExcelBlob(periodKey: string, cust
     fileName: fileName.endsWith(".xlsx") ? fileName.replace(/\.xlsx$/i, ".csv") : fileName,
     mimeType: "text/csv",
   });
-  if (!response.ok) {
-    throw new Error(`Failed to download commission invoice Excel (HTTP ${response.status})`);
-  }
-  const blob = await response.blob();
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = blobUrl;
-  const fileName = customFileName || `QuickPress-Commission-Invoice-${periodKey}.csv`;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-  return fileName;
 }
 
 export async function downloadSettlementPdfBlob(cycleId: string, customFileName?: string): Promise<string> {
   const token = readToken();
   const cleanId = encodeURIComponent(cycleId);
-  const url = `${apiBaseUrl()}/api/partner/finance/statement/${cleanId}/pdf${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-  const response = await fetch(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
   const url = `${apiBaseUrl()}/api/partner/finance/statement/${cleanId}/pdf`;
   const fileName = customFileName || `QuickPress-Settlement-${cycleId.replace(/\//g, "-")}.pdf`;
   return downloadAuthenticatedFile({
@@ -423,28 +369,11 @@ export async function downloadSettlementPdfBlob(cycleId: string, customFileName?
     fileName,
     mimeType: "application/pdf",
   });
-  if (!response.ok) {
-    throw new Error(`Failed to download settlement statement PDF (HTTP ${response.status})`);
-  }
-  const blob = await response.blob();
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = blobUrl;
-  const fileName = customFileName || `QuickPress-Settlement-${cycleId.replace(/\//g, "-")}.pdf`;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-  return fileName;
 }
 
 export async function downloadSettlementExcelBlob(cycleId: string, customFileName?: string): Promise<string> {
   const token = readToken();
   const cleanId = encodeURIComponent(cycleId);
-  const url = `${apiBaseUrl()}/api/partner/finance/statement/${cleanId}/excel${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-  const response = await fetch(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
   const url = `${apiBaseUrl()}/api/partner/finance/statement/${cleanId}/excel`;
   const fileName = customFileName || `QuickPress-Settlement-${cycleId.replace(/\//g, "-")}.csv`;
   return downloadAuthenticatedFile({
@@ -453,20 +382,6 @@ export async function downloadSettlementExcelBlob(cycleId: string, customFileNam
     fileName: fileName.endsWith(".xlsx") ? fileName.replace(/\.xlsx$/i, ".csv") : fileName,
     mimeType: "text/csv",
   });
-  if (!response.ok) {
-    throw new Error(`Failed to download settlement statement Excel (HTTP ${response.status})`);
-  }
-  const blob = await response.blob();
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = blobUrl;
-  const fileName = customFileName || `QuickPress-Settlement-${cycleId.replace(/\//g, "-")}.csv`;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-  return fileName;
 }
 
 export async function requestPartnerInstantPayout(amount: number) {

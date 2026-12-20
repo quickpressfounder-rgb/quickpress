@@ -1168,10 +1168,8 @@ export function EarningsScreen() {
                               type="button"
                               disabled={downloadingId === `comm-pdf-${inv.invoiceNumber}`}
                               onClick={() => handleDownloadCommissionPdf(inv)}
-                              className="rounded-xl bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
                               className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
                             >
-                              PDF
                               <Download className="size-3" />
                               {downloadingId === `comm-pdf-${inv.invoiceNumber}` ? "..." : "PDF"}
                             </button>
