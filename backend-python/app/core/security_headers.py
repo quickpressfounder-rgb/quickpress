@@ -11,19 +11,99 @@ Implements Defense-in-Depth HTTP security headers:
 
 from __future__ import annotations
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+_SENSITIVE_PREFIXES = (
+    "/api/auth",
+    "/api/profile",
+    "/api/wallet",
+    "/api/payments",
+    "/api/admin",
+    "/api/finance-engine",
+    "/api/finance",
+    "/api/orders",
+    "/api/invoices",
+)
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+def _apply_security_headers(headers: MutableHeaders, path: str, proto: str, is_prod: bool) -> None:
+    headers["X-Frame-Options"] = "DENY"
+    headers["X-Content-Type-Options"] = "nosniff"
+    headers["X-XSS-Protection"] = "1; mode=block"
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
+    headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+    headers["X-Permitted-Cross-Domain-Policies"] = "none"
+
+    is_swagger_route = path.startswith("/docs") or path.startswith("/redoc") or path.startswith("/openapi")
+    if not is_swagger_route or is_prod:
+        headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; object-src 'none'"
+
+    if any(path.startswith(prefix) for prefix in _SENSITIVE_PREFIXES):
+        headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+        headers["Pragma"] = "no-cache"
+
+    if proto == "https" or is_prod:
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
+
+
+class SecurityHeadersMiddleware:
+    """Zero-overhead pure ASGI defense-in-depth security headers middleware."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+        headers = Headers(scope=scope)
+        proto = headers.get("x-forwarded-proto", scope.get("scheme", "http")).lower()
+        host = headers.get("host", "").lower()
+        ua = headers.get("user-agent", "").lower()
+
+        is_healthcheck = (
+            path in ("/", "/health", "/api/health", "/favicon.ico")
+            or path.startswith("/health")
+            or path.startswith("/api/health")
+            or "railway" in ua
+            or "health" in ua
+            or "probe" in ua
+        )
+
+        from app.config import get_settings
+        settings = get_settings()
+        is_prod = (settings.app_env or "development").strip().lower() == "production"
+        is_local = "localhost" in host or "127.0.0.1" in host or host.startswith("testclient")
+
+        if not is_healthcheck and is_prod and not is_local and proto == "http":
+            qs = scope.get("query_string", b"")
+            suffix = f"?{qs.decode('latin-1')}" if qs else ""
+            https_url = f"https://{host}{path}{suffix}"
+            redirect_res = RedirectResponse(url=https_url, status_code=301)
+            redirect_res.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
+            await redirect_res(scope, receive, send)
+            return
+
+        async def send_with_sec_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                _apply_security_headers(MutableHeaders(scope=message), path, proto, is_prod)
+            await send(message)
+
+        await self.app(scope, receive, send_with_sec_headers)
+
     async def dispatch(self, request: Request, call_next) -> Response:
         path = request.url.path
         proto = request.headers.get("x-forwarded-proto", request.url.scheme).lower()
         host = request.headers.get("host", "").lower()
         ua = request.headers.get("user-agent", "").lower()
 
-        # 1. Health check probes (Railway, Docker, Kubernetes) must NEVER be redirected
         is_healthcheck = (
             path in ("/", "/health", "/api/health", "/favicon.ico")
             or path.startswith("/health")
@@ -45,38 +125,6 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             return redirect_res
 
         response: Response = await call_next(request)
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-XSS-Protection"] = "1; mode=block"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
-        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
-        response.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
-        response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
-
-        # Content-Security-Policy: restrict framing and object execution
-        # Allow Swagger/ReDoc assets when running in development mode
-        is_swagger_route = path.startswith("/docs") or path.startswith("/redoc") or path.startswith("/openapi")
-        if not is_swagger_route or is_prod:
-            response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; object-src 'none'"
-
-        # Cache Protection for sensitive customer, partner, and financial endpoints
-        sensitive_prefixes = (
-            "/api/auth",
-            "/api/profile",
-            "/api/wallet",
-            "/api/payments",
-            "/api/admin",
-            "/api/finance-engine",
-            "/api/finance",
-            "/api/orders",
-            "/api/invoices",
-        )
-        if any(path.startswith(prefix) for prefix in sensitive_prefixes):
-            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
-            response.headers["Pragma"] = "no-cache"
-
-        if proto == "https" or is_prod:
-            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
+        _apply_security_headers(response.headers, path, proto, is_prod)
         return response
 

@@ -8,12 +8,21 @@ if __name__ == "__main__":
     except (ValueError, TypeError):
         port = 8000
 
-    print(f"Starting QuickPress API on 0.0.0.0:{port} with high-throughput engine...")
+    app_env = os.environ.get("APP_ENV", "development").strip().lower()
+    is_prod = app_env == "production"
+    reload_env = os.environ.get("UVICORN_RELOAD", "").strip().lower()
+    enable_reload = (not is_prod) if reload_env == "" else (reload_env in ("1", "true", "yes"))
+
+    print(
+        f"Starting QuickPress API on 0.0.0.0:{port} "
+        f"(env={app_env}, reload={enable_reload}) with high-throughput engine..."
+    )
     uvicorn.run(
         "app.main:app",
         host="0.0.0.0",
         port=port,
-        reload=True,
+        reload=enable_reload,
         timeout_keep_alive=65,
+        backlog=2048,
         access_log=False,
     )

@@ -493,16 +493,15 @@ class SupabaseCollection:
         # Invalidate query cache immediately on any write
         self._invalidate_query_cache()
 
-        # In-memory cache write-through for instant freshness
+        # Update in-memory collection cache ONLY when it is already populated;
+        # never initialize a dynamic collection cache from a single write doc.
         if self._cache is not None:
             existing_idx = next((i for i, d in enumerate(self._cache) if str(d.get("_id") or d.get("id")) == doc_id), None)
             if existing_idx is not None:
                 self._cache[existing_idx] = dict(doc)
             else:
                 self._cache.insert(0, dict(doc))
-        else:
-            self._cache = [dict(doc)]
-        self._cache_ts = time.time()
+            self._cache_ts = time.time()
 
         # Direct database persistence
         try:
@@ -961,8 +960,8 @@ class SupabaseDatabase:
                 ssl_mode = "require" if ("sslmode=require" in self.database_url or ("supabase" in self.database_url and not is_local)) else None
                 self._pool = await asyncpg.create_pool(
                     self.database_url,
-                    min_size=1,
-                    max_size=4,
+                    min_size=2,
+                    max_size=16,
                     max_inactive_connection_lifetime=300.0,
                     statement_cache_size=0,
                     command_timeout=15.0,

@@ -291,6 +291,10 @@ export function subscribePartnerStatus(callback: (status: any) => void): () => v
   };
 }
 
+export function isPartnerSocketConnected(): boolean {
+  return Boolean(socket && socket.connected);
+}
+
 export function subscribePartnerNotifications(callback: (notification: any) => void): () => void {
   notificationListeners.add(callback);
   rebindPartnerSocket();

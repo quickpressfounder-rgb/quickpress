@@ -12,6 +12,7 @@ Every route requires a bearer token and is scoped to `current_user`.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -63,7 +64,7 @@ async def download_membership_invoice_pdf(
         "name": getattr(user, "display_name", None) or "Valued Member",
         "phone": user.phone,
     }
-    pdf_bytes = generate_subscription_invoice_pdf(tx, user_doc)
+    pdf_bytes = await asyncio.to_thread(generate_subscription_invoice_pdf, tx, user_doc)
     safe_name = f"QuickPress-Plus-{tx_id}.pdf"
     return Response(
         content=pdf_bytes,

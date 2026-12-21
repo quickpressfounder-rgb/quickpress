@@ -20,7 +20,7 @@ import {
   getZomatoStageForStatus,
   normalizeOrderStatus,
 } from "@/shared/types/order";
-import { rebindPartnerSocket, subscribePartnerOrders } from "@/lib/partner-socket";
+import { isPartnerSocketConnected, rebindPartnerSocket, subscribePartnerOrders } from "@/lib/partner-socket";
 import { hasActiveSessionToken, readSession } from "@/api/core/session-store";
 import { usePartnerOperationalSession } from "@/lib/auth-guard";
 import {
@@ -378,21 +378,21 @@ function toManagedOrder(order: PartnerOrder | any): ManagedOrder {
     dispatchOtp: order?.dispatchOtp || (typeof order?.otp?.dispatch === "object" ? order?.otp?.dispatch?.code : order?.otp?.dispatch) || null,
     riderHandoverInitiated: Boolean(
       order?.riderHandoverInitiated ||
-        order?.droppedAtPartnerAt ||
-        order?.droppedAtStoreAt ||
-        effectiveStatus === "at_partner" ||
-        effectiveStatus === "at_store" ||
-        effectiveStatus === "store_received" ||
-        effectiveStatus === "store_drop_confirmed"
+      order?.droppedAtPartnerAt ||
+      order?.droppedAtStoreAt ||
+      effectiveStatus === "at_partner" ||
+      effectiveStatus === "at_store" ||
+      effectiveStatus === "store_received" ||
+      effectiveStatus === "store_drop_confirmed"
     ),
     partnerHandoverConfirmed: Boolean(
       order?.partnerHandoverConfirmed ||
-        effectiveStatus === "store_received" ||
-        effectiveStatus === "processing" ||
-        effectiveStatus === "processing_started" ||
-        effectiveStatus === "washing" ||
-        effectiveStatus === "dry_cleaning" ||
-        effectiveStatus === "ironing"
+      effectiveStatus === "store_received" ||
+      effectiveStatus === "processing" ||
+      effectiveStatus === "processing_started" ||
+      effectiveStatus === "washing" ||
+      effectiveStatus === "dry_cleaning" ||
+      effectiveStatus === "ironing"
     ),
     partnerAccepted: Boolean(order?.partnerAccepted || isAcceptedByMeta),
   } as any;
@@ -530,6 +530,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
   const [confirmedHandoverIdsState, setConfirmedHandoverIdsState] = useState<Set<string>>(
     () => readPersistedSet(HANDOVER_CONFIRMED_ORDERS_KEY)
   );
+  const lastSocketAwarePollRef = useRef<number>(0);
 
   const {
     active: isOperationalSessionActive,
@@ -841,7 +842,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
                 const map = JSON.parse(rawAlerted) as Record<string, number>;
                 if (map[orderId] && map[orderId] > Date.now()) alreadyAlerted = true;
               }
-            } catch {}
+            } catch { }
           }
 
           if (matchesStore && !isSelfCancelled && isFreshCancel && !alreadyAlerted && isOperationalRoute()) {
@@ -856,7 +857,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
                 }
                 map[orderId] = nowMs + 24 * 60 * 60 * 1000;
                 window.localStorage.setItem("qp_partner_cancel_bell_alerted_v1", JSON.stringify(map));
-              } catch {}
+              } catch { }
             }
             stopOrderAlarm();
             if (!isAlarmMutedRef.current) {
@@ -901,14 +902,14 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
             const handoverFields =
               newStage === "at_partner"
                 ? {
-                    riderHandoverInitiated: true,
-                    droppedAtPartnerAt:
-                      data?.droppedAtPartnerAt ||
-                      data?.reachedStoreAt ||
-                      data?.droppedAtStoreAt ||
-                      new Date().toISOString(),
-                    partnerHandoverConfirmed: Boolean(data?.partnerHandoverConfirmed),
-                  }
+                  riderHandoverInitiated: true,
+                  droppedAtPartnerAt:
+                    data?.droppedAtPartnerAt ||
+                    data?.reachedStoreAt ||
+                    data?.droppedAtStoreAt ||
+                    new Date().toISOString(),
+                  partnerHandoverConfirmed: Boolean(data?.partnerHandoverConfirmed),
+                }
                 : newStage === "processing" || newStage === "washing"
                   ? { riderHandoverInitiated: true, partnerHandoverConfirmed: true }
                   : {};
@@ -982,12 +983,25 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
         .catch(() => { });
     }
 
-    // Fast 2.0s fallback interval when tab is focused, 6s when in background
+    // Socket-aware polling: 12s safety sync when real-time socket is active (cuts rush API load 6x),
+    // 3s fast fallback only when socket is disconnected, 10s when tab is backgrounded.
     const pollInterval = setInterval(() => {
       if (hasActiveSessionToken("partner") && isOperationalRoute()) {
+        const hidden = typeof document !== "undefined" && document.visibilityState !== "visible";
+        const sockOk = isPartnerSocketConnected();
+        if (hidden || sockOk) {
+          // Use internal throttle timestamp check via lighter frequency unless disconnected
+          const now = Date.now();
+          if (now - lastSocketAwarePollRef.current < (hidden ? 15000 : 12000)) {
+            return;
+          }
+          lastSocketAwarePollRef.current = now;
+        } else {
+          lastSocketAwarePollRef.current = Date.now();
+        }
         void load({ silent: true });
       }
-    }, typeof document !== "undefined" && document.visibilityState === "visible" ? 2000 : 6000);
+    }, 3000);
 
     return () => {
       clearInterval(pollInterval);
@@ -1183,7 +1197,7 @@ export function PartnerOrdersProvider({ children }: { children: ReactNode }) {
       } else {
         handleViewFromNotification({ detail: { code: pending.code } });
       }
-    }).catch(() => {});
+    }).catch(() => { });
 
     return () => {
       (window as any).__qpPartnerOrdersReady = false;

@@ -35,6 +35,7 @@ Business rules enforced here
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Any, Dict, List, Optional
 
@@ -683,7 +684,7 @@ class InvoiceRepository:
         from app.services.invoice_pdf_generator import build_invoice_pdf_payload, generate_invoice_pdf
 
         payload = build_invoice_pdf_payload(invoice_model, order_doc)
-        pdf_bytes = generate_invoice_pdf(payload)
+        pdf_bytes = await asyncio.to_thread(generate_invoice_pdf, payload)
         safe_number = invoice_model.invoiceNumber.replace("/", "-")
         return pdf_bytes, f"QuickPress-{safe_number}.pdf"
 

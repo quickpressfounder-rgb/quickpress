@@ -1203,7 +1203,7 @@ async def send_order_completion_email(order_or_id: str | Dict[str, Any]) -> Dict
             }
             payload = build_invoice_pdf_payload(inv_dict, order)
 
-        pdf_bytes = generate_invoice_pdf(payload)
+        pdf_bytes = await asyncio.to_thread(generate_invoice_pdf, payload)
         safe_inv_no = invoice_number.replace("/", "-")
         pdf_filename = f"QuickPress-{safe_inv_no}.pdf"
     except Exception as exc:
@@ -2865,7 +2865,7 @@ async def send_membership_activated_email(
     if pdf_bytes is None and amount > 0:
         try:
             from app.services.invoice_pdf_generator import generate_subscription_invoice_pdf
-            pdf_bytes = generate_subscription_invoice_pdf(tx_doc, user_doc)
+            pdf_bytes = await asyncio.to_thread(generate_subscription_invoice_pdf, tx_doc, user_doc)
         except Exception as exc:
             logger.warning("Subscription invoice PDF generation skipped: %s", exc)
 

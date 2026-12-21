@@ -5,9 +5,10 @@ from __future__ import annotations
 import html
 import re
 from typing import Any, Dict, List
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import QueryParams
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 # Attack signatures
 SQL_INJECTION_PATTERN = re.compile(
@@ -68,37 +69,57 @@ def is_malicious_payload(text: str) -> bool:
     return False
 
 
-class InputSanitizerMiddleware(BaseHTTPMiddleware):
-    """Sanitizes query parameters & path to prevent SQLi, XSS, and NoSQL operator injection."""
+def _inspect_scope_or_request(path: str, raw_qs: bytes | None, query_params: Any = None) -> JSONResponse | None:
+    if path in ("/", "/health", "/api/health") or path.startswith("/health") or path.startswith("/api/health"):
+        return None
 
-    async def dispatch(self, request: Request, call_next) -> Response:
-        path = request.url.path
-        if path in ("/", "/health", "/api/health") or path.startswith("/health") or path.startswith("/api/health"):
-            return await call_next(request)
+    if is_malicious_payload(path):
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "Security violation: Malicious payload pattern detected in request path."},
+        )
 
-        # 1. Inspect URL path for traversal or embedded script payloads
-        if is_malicious_payload(path):
+    if query_params is None:
+        if not raw_qs:
+            return None
+        query_params = QueryParams(raw_qs)
+
+    for key, val in query_params.items():
+        val_str = str(val)
+        if key.startswith("$") or any(op in val_str for op in NOSQL_OPERATORS):
             return JSONResponse(
                 status_code=400,
-                content={"detail": "Security violation: Malicious payload pattern detected in request path."},
+                content={"detail": "Security violation: Invalid NoSQL query operator detected."},
             )
+        if is_malicious_payload(key) or is_malicious_payload(val_str):
+            return JSONResponse(
+                status_code=400,
+                content={"detail": "Security violation: Potential SQL Injection or XSS vector blocked."},
+            )
+    return None
 
-        # 2. Inspect query parameters for NoSQL, SQLi, and XSS
-        for key, val in request.query_params.items():
-            val_str = str(val)
-            # Check for NoSQL operators
-            if key.startswith("$") or any(op in val_str for op in NOSQL_OPERATORS):
-                return JSONResponse(
-                    status_code=400,
-                    content={"detail": "Security violation: Invalid NoSQL query operator detected."},
-                )
 
-            # Check for SQL injection and XSS
-            if is_malicious_payload(key) or is_malicious_payload(val_str):
-                return JSONResponse(
-                    status_code=400,
-                    content={"detail": "Security violation: Potential SQL Injection or XSS vector blocked."},
-                )
+class InputSanitizerMiddleware:
+    """Zero-overhead pure ASGI middleware preventing SQLi, XSS, and NoSQL injection."""
 
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        rejection = _inspect_scope_or_request(scope.get("path", ""), scope.get("query_string", b""))
+        if rejection is not None:
+            await rejection(scope, receive, send)
+            return
+
+        await self.app(scope, receive, send)
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        rejection = _inspect_scope_or_request(request.url.path, None, request.query_params)
+        if rejection is not None:
+            return rejection
         return await call_next(request)
 

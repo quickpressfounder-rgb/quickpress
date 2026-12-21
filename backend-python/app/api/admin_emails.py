@@ -12,6 +12,7 @@ Endpoints:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -209,7 +210,7 @@ async def resend_email(email_id: str, request: Request) -> Dict[str, Any]:
             from app.db.invoice_repositories import invoice_repository
             from app.services.invoice_pdf_generator import build_invoice_pdf_payload, generate_invoice_pdf
             inv = await invoice_repository.for_order(None, str(meta["orderId"]))
-            att_bytes = generate_invoice_pdf(build_invoice_pdf_payload(inv, None))
+            att_bytes = await asyncio.to_thread(generate_invoice_pdf, build_invoice_pdf_payload(inv, None))
         except Exception:
             pass
 

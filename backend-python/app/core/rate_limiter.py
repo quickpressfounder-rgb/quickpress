@@ -6,8 +6,9 @@ import time
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
 from fastapi import HTTPException, Request, status
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
 class SlidingWindowRateLimiter:
@@ -90,28 +91,34 @@ class SlidingWindowRateLimiter:
 rate_limiter = SlidingWindowRateLimiter()
 
 
-class GlobalRateLimiterMiddleware(BaseHTTPMiddleware):
-    """Sub-microsecond Sliding-Window Rate Limiter & Anti-Abuse Shield.
-    
-    Protects both server CPU and Supabase database from excessive polling,
-    brute force authentication attacks, and accidental client loops while
-    allowing high-throughput legitimate user traffic and multi-tenant testing.
+class GlobalRateLimiterMiddleware:
+    """Zero-overhead Pure ASGI Sliding-Window Rate Limiter & Anti-Abuse Shield.
+
+    Protects both server CPU and PostgreSQL from excessive polling and brute force
+    attacks while allowing high-throughput legitimate user traffic.
     """
 
     # Quotas: (max_requests, window_seconds)
     SUDO_ADMIN_LIMIT = (40, 60)   # 40 requests / minute (Sudo re-auth & sensitive security)
     AUTH_LIMIT = (120, 60)        # 120 requests / minute (OTP dispatch & login mutations)
-    PAYMENT_LIMIT = (60, 60)      # 60 requests / minute (Payment init, verification, wallet debit)
+    PAYMENT_LIMIT = (90, 60)      # 90 requests / minute (Payment init, verification, wallet debit)
     POLLING_LIMIT = (300, 60)     # 300 requests / minute (Rider/Partner live heartbeat)
     MUTATION_LIMIT = (150, 60)    # 150 requests / minute (General mutating APIs)
     GLOBAL_LIMIT = (600, 60)      # 600 requests / minute (General read APIs)
 
-    async def dispatch(self, request: Request, call_next):
-        # 1. Skip preflights, static assets, health probes, and API documentation
-        if request.method == "OPTIONS":
-            return await call_next(request)
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
 
-        path = request.url.path
+    def _evaluate(
+        self,
+        method: str,
+        path: str,
+        headers: Headers,
+        client_host: str,
+    ) -> Tuple[Optional[JSONResponse], Optional[Tuple[int, int, int]]]:
+        if method == "OPTIONS":
+            return None, None
+
         if (
             path == "/"
             or path == "/health"
@@ -122,10 +129,8 @@ class GlobalRateLimiterMiddleware(BaseHTTPMiddleware):
             or path.startswith("/redoc")
             or path.startswith("/favicon")
         ):
-            return await call_next(request)
+            return None, None
 
-        # 2. Exempt all operational merchant, rider, customer, wallet, and admin console endpoints
-        # These routes are fully protected by JWT auth & role guards and must NEVER be throttled with 429
         if (
             path.startswith("/api/partner")
             or path.startswith("/api/rider")
@@ -136,38 +141,32 @@ class GlobalRateLimiterMiddleware(BaseHTTPMiddleware):
             or path.startswith("/api/live_locations")
             or path.startswith("/api/admin")
         ):
-            # Anti-brute-force for sudo confirmation is strictly retained
             if not (path.startswith("/api/admin/security/sudo-confirm") or "/sudo" in path):
-                return await call_next(request)
+                return None, None
 
-        # 2. Extract Canonical Client IP across Cloudflare, Vercel, and Railway reverse proxies
-        cf_ip = request.headers.get("cf-connecting-ip")
-        real_ip = request.headers.get("x-real-ip")
-        forwarded = request.headers.get("x-forwarded-for")
+        cf_ip = headers.get("cf-connecting-ip")
+        real_ip = headers.get("x-real-ip")
+        forwarded = headers.get("x-forwarded-for")
 
         if cf_ip and cf_ip.strip():
             client_ip = cf_ip.strip()
         elif real_ip and real_ip.strip():
             client_ip = real_ip.strip()
         elif forwarded and forwarded.strip():
-            # First IP in X-Forwarded-For is canonical client originating IP
             client_ip = forwarded.split(",")[0].strip()
         else:
-            client_ip = request.client.host if request.client else "unknown"
+            client_ip = client_host or "unknown"
 
-        # Allow internal automated test client (e.g. pytest TestClient) & local development hosts
         if client_ip in ("testclient", "testserver", "localhost", "127.0.0.1", "::1"):
-            return await call_next(request)
+            return None, None
 
         if client_ip == "unknown":
-            dev_id = request.headers.get("x-device-id") or request.headers.get("x-request-id")
+            dev_id = headers.get("x-device-id") or headers.get("x-request-id")
             if dev_id:
                 client_ip = f"dev:{dev_id[:32]}"
 
-        # 3. Route-specific Rate Limit Policy
-        # Read & session endpoints must NOT consume strict OTP/Auth quotas
         if (
-            request.method == "GET"
+            method == "GET"
             or path in (
                 "/api/auth/me",
                 "/api/auth/refresh",
@@ -204,40 +203,86 @@ class GlobalRateLimiterMiddleware(BaseHTTPMiddleware):
         ):
             tier_name = "poll"
             max_req, win_sec = self.POLLING_LIMIT
-        elif request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        elif method in ("POST", "PUT", "PATCH", "DELETE"):
             tier_name = "mut"
             max_req, win_sec = self.MUTATION_LIMIT
         else:
             tier_name = "api"
             max_req, win_sec = self.GLOBAL_LIMIT
 
-        auth_hdr = request.headers.get("authorization")
+        auth_hdr = headers.get("authorization")
         if auth_hdr and auth_hdr.startswith("Bearer ") and len(auth_hdr) > 15:
-            # Key authenticated users by their unique token tail to prevent shared reverse-proxy IP throttling
             token_fingerprint = auth_hdr.strip()[-20:]
             rate_key = f"{tier_name}:u_{token_fingerprint}"
         else:
             rate_key = f"{tier_name}:{client_ip}"
+
         allowed, remaining, reset_sec = rate_limiter.check_limit_with_info(rate_key, max_req, win_sec)
-
         if not allowed:
-            return JSONResponse(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                content={
-                    "detail": "Too many requests. Please slow down and try again.",
-                    "retry_after": reset_sec,
-                    "tier": tier_name,
-                },
-                headers={
-                    "Retry-After": str(reset_sec),
-                    "X-RateLimit-Limit": str(max_req),
-                    "X-RateLimit-Remaining": "0",
-                    "X-RateLimit-Reset": str(reset_sec),
-                },
+            return (
+                JSONResponse(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    content={
+                        "detail": "Too many requests. Please slow down and try again.",
+                        "retry_after": reset_sec,
+                        "tier": tier_name,
+                    },
+                    headers={
+                        "Retry-After": str(reset_sec),
+                        "X-RateLimit-Limit": str(max_req),
+                        "X-RateLimit-Remaining": "0",
+                        "X-RateLimit-Reset": str(reset_sec),
+                    },
+                ),
+                None,
             )
+        return None, (max_req, remaining, reset_sec)
 
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        client = scope.get("client")
+        rejection, rl_info = self._evaluate(
+            scope.get("method", "GET"),
+            scope.get("path", ""),
+            Headers(scope=scope),
+            client[0] if client else "unknown",
+        )
+        if rejection is not None:
+            await rejection(scope, receive, send)
+            return
+
+        if rl_info is None:
+            await self.app(scope, receive, send)
+            return
+
+        max_req, remaining, reset_sec = rl_info
+
+        async def send_with_rl_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                hdrs = MutableHeaders(scope=message)
+                hdrs["X-RateLimit-Limit"] = str(max_req)
+                hdrs["X-RateLimit-Remaining"] = str(remaining)
+                hdrs["X-RateLimit-Reset"] = str(reset_sec)
+            await send(message)
+
+        await self.app(scope, receive, send_with_rl_headers)
+
+    async def dispatch(self, request: Request, call_next):
+        rejection, rl_info = self._evaluate(
+            request.method,
+            request.url.path,
+            request.headers,
+            request.client.host if request.client else "unknown",
+        )
+        if rejection is not None:
+            return rejection
         response = await call_next(request)
-        response.headers["X-RateLimit-Limit"] = str(max_req)
-        response.headers["X-RateLimit-Remaining"] = str(remaining)
-        response.headers["X-RateLimit-Reset"] = str(reset_sec)
+        if rl_info is not None:
+            max_req, remaining, reset_sec = rl_info
+            response.headers["X-RateLimit-Limit"] = str(max_req)
+            response.headers["X-RateLimit-Remaining"] = str(remaining)
+            response.headers["X-RateLimit-Reset"] = str(reset_sec)
         return response

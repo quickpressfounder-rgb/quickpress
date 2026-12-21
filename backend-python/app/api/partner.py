@@ -4194,7 +4194,7 @@ async def get_settlement_statement_pdf(
     from app.services.invoice_pdf_generator import generate_settlement_statement_pdf
 
     data = await settlement_engine.compute_cycle_breakdown(partner_id, cycle_id)
-    pdf_bytes = generate_settlement_statement_pdf(data)
+    pdf_bytes = await asyncio.to_thread(generate_settlement_statement_pdf, data)
     clean_cycle = cycle_id.replace("cycle-", "").replace("month-", "")
     return Response(
         content=pdf_bytes,
@@ -4248,7 +4248,7 @@ async def email_settlement_statement(
             detail="No verified email address found on your Partner profile. Update your email in Store Profile first.",
         )
 
-    pdf_bytes = generate_settlement_statement_pdf(data)
+    pdf_bytes = await asyncio.to_thread(generate_settlement_statement_pdf, data)
     clean_cycle = cycle_id.replace("cycle-", "").replace("month-", "")
     file_name = f"QuickPress-Settlement-{clean_cycle}-{partner_id}.pdf"
     ded_c = data.get("orderLevelDeductionsC") or {}
@@ -4589,7 +4589,7 @@ async def get_commission_invoice_pdf(
     from app.services.invoice_pdf_generator import generate_commission_invoice_pdf
 
     resolved = await _resolve_commission_export_payload(period_key, token, credentials)
-    pdf_bytes = generate_commission_invoice_pdf(resolved["payload"])
+    pdf_bytes = await asyncio.to_thread(generate_commission_invoice_pdf, resolved["payload"])
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -4657,7 +4657,7 @@ async def email_commission_invoice(
         "cgst": cgst_val,
         "sgst": sgst_val,
     }
-    pdf_bytes = generate_commission_invoice_pdf(payload)
+    pdf_bytes = await asyncio.to_thread(generate_commission_invoice_pdf, payload)
     res = await send_partner_commission_invoice_email(
         partner_email=partner_email,
         business_name=payload["partner_name"],

@@ -1023,7 +1023,7 @@ async def disburse_payout(
                     from app.services.settlement_engine import settlement_engine
                     from app.services.invoice_pdf_generator import generate_settlement_statement_pdf
                     brk = await settlement_engine.compute_cycle_breakdown(entity_id, "current")
-                    stl_pdf = generate_settlement_statement_pdf(brk)
+                    stl_pdf = await asyncio.to_thread(generate_settlement_statement_pdf, brk)
                 except Exception:
                     pass
                 asyncio.create_task(
