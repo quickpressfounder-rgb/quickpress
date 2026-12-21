@@ -2595,7 +2595,7 @@ class UnifiedFinanceService:
         actual_user_id = str(user_doc.get("_id") or user_doc.get("id") or clean_id) if user_doc else clean_id
         customer_phone = (user_doc.get("phone") if user_doc else clean_id) or clean_id
         customer_name = (user_doc.get("display_name") or user_doc.get("name") or "QuickPress Customer") if user_doc else f"Customer ({clean_id})"
-        customer_email = (user_doc.get("email") or "customer@quickpress.in") if user_doc else "customer@quickpress.in"
+        customer_email = (user_doc.get("email") or "") if user_doc else ""
 
         # 2. Query Orders for this customer
         query_candidates = [{"userId": actual_user_id}]

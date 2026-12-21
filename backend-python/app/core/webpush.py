@@ -27,7 +27,7 @@ _DEFAULT_VAPID_PRIVATE_KEY = os.getenv(
 )
 _DEFAULT_VAPID_CLAIM_EMAIL = os.getenv(
     "VAPID_CLAIM_EMAIL",
-    "mailto:support@quickpress.com",
+    "mailto:info@withquickpress.com",
 )
 
 

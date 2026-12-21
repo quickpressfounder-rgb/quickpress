@@ -204,7 +204,7 @@ def create_app() -> FastAPI:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=prod_origins,
-            allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1)(:[0-9]+)?|capacitor://localhost|ionic://localhost|https://([a-zA-Z0-9-]+\.)?(quickpress\.com|withquickpress\.com|quickpress\.online|quickpress\.in))$",
+            allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1)(:[0-9]+)?|capacitor://localhost|ionic://localhost|https://(?:www\.|app\.|ops\.|api\.)?withquickpress\.com|https://(?:www\.)?quickpress\.online)$",
             allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["*"],
@@ -240,7 +240,7 @@ def create_app() -> FastAPI:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=allowed_origins,
-            allow_origin_regex=r"^(capacitor://localhost|ionic://localhost|https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|([a-zA-Z0-9-]+\.)?(quickpress\.com|withquickpress\.com|quickpress\.online|quickpress\.in))(:[0-9]+)?)$",
+            allow_origin_regex=r"^(capacitor://localhost|ionic://localhost|https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(:[0-9]+)?|https://(?:www\.|app\.|ops\.|api\.)?withquickpress\.com|https://(?:www\.)?quickpress\.online)$",
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],
@@ -375,7 +375,7 @@ def create_app() -> FastAPI:
     from fastapi.exceptions import RequestValidationError
 
     ALLOWED_ORIGIN_REGEX = re.compile(
-        r"^(capacitor://localhost|ionic://localhost|https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|([a-zA-Z0-9-]+\.)?(quickpress\.com|withquickpress\.com|quickpress\.online|quickpress\.in))(:[0-9]+)?)$"
+        r"^(capacitor://localhost|ionic://localhost|https?://(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(:[0-9]+)?|https://(?:www\.|app\.|ops\.|api\.)?withquickpress\.com|https://(?:www\.)?quickpress\.online)$"
     )
 
     def _resolve_safe_origin(origin_header: str | None) -> str | None:

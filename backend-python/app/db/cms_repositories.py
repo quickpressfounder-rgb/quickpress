@@ -780,7 +780,7 @@ WEBSITE_SETTINGS_SEED: Dict[str, Any] = {
     "subheading": "Pickup. Clean. Care. Delivered.",
     "supportPhone": "",
     "supportPhoneRaw": "+919000090000",
-    "supportEmail": "support@quickpress.in",
+    "supportEmail": "info@withquickpress.com",
     "supportWhatsapp": "+919000090000",
     "operatingAddress": "0, JAIL ROAD, NAGLA BENI, NEAR GADDA FACTORY, KALIYANPUR, Kasganj, Kasganj, Uttar Pradesh, 207123, India",
     "registeredOffice": "0, JAIL ROAD, NAGLA BENI, NEAR GADDA FACTORY, KALIYANPUR, Kasganj, Kasganj, Uttar Pradesh, 207123, India",

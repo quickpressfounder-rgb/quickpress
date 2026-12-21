@@ -678,7 +678,7 @@ DEFAULT_SYSTEM_TEMPLATES = [
         "couponCode": "",
         "primaryColor": "#2563eb",
         "accentColor": "#60a5fa",
-        "footerNote": "Government compliance team: compliance@quickpress.in",
+        "footerNote": "Compliance team: info@withquickpress.com",
     },
     {
         "id": "partner_settlement",

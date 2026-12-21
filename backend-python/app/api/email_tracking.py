@@ -73,7 +73,7 @@ async def track_email_click(
 
     # Validate destination URL to prevent open redirect abuse
     if not (target_url.startswith("http://") or target_url.startswith("https://")):
-        target_url = "https://quickpress.in"
+        target_url = "https://withquickpress.com"
 
     try:
         await email_repository.record_click(

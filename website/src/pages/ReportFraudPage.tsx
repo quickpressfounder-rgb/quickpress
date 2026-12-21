@@ -39,7 +39,7 @@ const SAFETY_ADVISORIES = [
   {
     number: "03",
     title: "Verify Official QuickPress Domains",
-    desc: "Authentic communications come strictly from @withquickpress.com, @quickpress.in, or official.quickpress@gmail.com. Cross-check support numbers inside the official app or website.",
+    desc: "Authentic communications come strictly from @withquickpress.com or official.quickpress@gmail.com. Cross-check support numbers inside the official app or website.",
   },
 ];
 

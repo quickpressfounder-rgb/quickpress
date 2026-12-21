@@ -155,7 +155,7 @@ async def _run_campaign_worker(campaign_id: str, payload: Dict[str, Any], recipi
           </div>
           {voucher_html}
           <div style="text-align: center; margin: 24px 0;">
-            <a href="https://quickpress.in" class="btn">Open QuickPress &amp; Book Now ➜</a>
+            <a href="https://app.withquickpress.com" class="btn">Open QuickPress &amp; Book Now ➜</a>
           </div>
         """
 

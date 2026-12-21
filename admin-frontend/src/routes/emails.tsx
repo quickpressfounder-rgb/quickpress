@@ -1151,7 +1151,7 @@ function EmailHubPage() {
               </Label>
               <Input
                 type="text"
-                placeholder="ops@quickpress.com, store@laundromat.com"
+                placeholder="info@withquickpress.com, store@quickpress.online"
                 value={formCc}
                 onChange={(e) => setFormCc(e.target.value)}
                 className="bg-white border-zinc-300 text-zinc-900 text-xs mt-1 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"

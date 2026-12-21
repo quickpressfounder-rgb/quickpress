@@ -185,7 +185,7 @@ export function printThermalOrderTag(order: ThermalPrintOrderData): void {
 
       <div class="text-center" style="font-size: 9px; margin-top: 6px;">
         Thank You for choosing QuickPress!
-        <br/>www.quickpress.in
+        <br/>withquickpress.com
       </div>
     </body>
     </html>

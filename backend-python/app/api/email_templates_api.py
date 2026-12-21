@@ -136,7 +136,7 @@ async def preview_email_template(
         </table>
       </div>
       <div style="text-align: center; margin: 24px 0;">
-        <a href="https://quickpress.in" class="btn">View Order in QuickPress App ➜</a>
+        <a href="https://app.withquickpress.com" class="btn">View Order in QuickPress App ➜</a>
       </div>
     """
 

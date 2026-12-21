@@ -295,7 +295,7 @@ async def get_app_meta(response: Response) -> dict:
         "appVersion": "1.0.0",
         "memberSince": "Aug 2026",
         "supportPhone": "+91 80 4000 5000",
-        "supportEmail": "support@quickpress.in",
+        "supportEmail": "info@withquickpress.com",
     }
 
 
