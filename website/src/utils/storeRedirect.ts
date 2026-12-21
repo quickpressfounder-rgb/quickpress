@@ -10,30 +10,31 @@ import {
   triggerInstantAppLaunch,
   isAndroidDevice,
   isAppleDevice,
+  CUSTOMER_WEB_APP_URL,
   PLAY_STORE_CUSTOMER_URL,
   APP_STORE_CUSTOMER_URL,
   APK_CUSTOMER_DOWNLOAD_URL,
 } from "./mobileAppRedirect";
 import { trackEvent } from "./analytics";
 
-export const PLAY_STORE_URL = PLAY_STORE_CUSTOMER_URL;
-export const PLAY_STORE_PACKAGE_URL = PLAY_STORE_CUSTOMER_URL;
-export const APP_STORE_URL = APP_STORE_CUSTOMER_URL;
+export const PLAY_STORE_URL = PLAY_STORE_CUSTOMER_URL || APK_CUSTOMER_DOWNLOAD_URL;
+export const PLAY_STORE_PACKAGE_URL = PLAY_STORE_CUSTOMER_URL || APK_CUSTOMER_DOWNLOAD_URL;
+export const APP_STORE_URL = APP_STORE_CUSTOMER_URL || CUSTOMER_WEB_APP_URL;
 
 export { isAppleDevice, isAndroidDevice };
 
 /**
- * Returns the relevant App Store or APK URL for the user's platform.
+ * Returns the relevant App Store, Web App, or APK URL for the user's platform.
  */
 export function getStoreUrl(): string {
-  if (isAppleDevice()) return APP_STORE_CUSTOMER_URL;
-  return APK_CUSTOMER_DOWNLOAD_URL;
+  if (isAppleDevice()) return APP_STORE_CUSTOMER_URL || CUSTOMER_WEB_APP_URL;
+  return PLAY_STORE_CUSTOMER_URL || APK_CUSTOMER_DOWNLOAD_URL;
 }
 
 /**
  * Main Get Started / Order Now handler:
- * - On Mobile (Android / iOS): Immediately launches the installed QuickPress Customer App!
- * - On Desktop: Navigates smoothly to booking or downloads.
+ * - On Mobile (Android / iOS): Immediately launches installed Customer App, or falls back to APK (Android) / Live Web App (iOS).
+ * - On Desktop: Opens live Customer Web App (https://app.withquickpress.com).
  */
 export function handleGetStartedRedirect(e?: React.SyntheticEvent | Event, subpath?: string) {
   if (e && typeof e.preventDefault === "function") {
@@ -48,12 +49,8 @@ export function handleGetStartedRedirect(e?: React.SyntheticEvent | Event, subpa
   });
 
   if (isApple || isAndroid) {
-    // Instant Native App Launch (0.0002 ms) - never sends to Google Play if APK is installed!
     triggerInstantAppLaunch(subpath || "home");
-  } else {
-    // Desktop browser: open booking or smooth scroll
-    if (typeof window !== "undefined") {
-      window.location.hash = "#booking";
-    }
+  } else if (typeof window !== "undefined") {
+    window.location.href = CUSTOMER_WEB_APP_URL;
   }
 }

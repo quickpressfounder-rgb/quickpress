@@ -506,11 +506,25 @@ class EmailRepository:
         click_rate = round((clicked_count / opened_count * 100), 1) if opened_count > 0 else 0.0
 
         settings = get_settings()
-        gateway_name = (
-            "Gmail SMTP"
-            if "gmail" in (settings.smtp_host or "").lower()
-            else (settings.smtp_host or "SMTP Gateway")
-        )
+        if (settings.hostinger_email_api_key or "").strip():
+            gateway_name = "Hostinger Business Email (Primary)"
+            sender_email = settings.hostinger_from_email or "info@withquickpress.com"
+        elif (settings.resend_api_key or "").strip() and not (settings.smtp_password or "").strip():
+            gateway_name = "Resend Transactional API"
+            sender_email = settings.resend_from_email or "onboarding@resend.dev"
+        elif (settings.smtp_host or "").strip():
+            gateway_name = (
+                "Gmail SMTP"
+                if "gmail" in (settings.smtp_host or "").lower()
+                else (settings.smtp_host or "SMTP Gateway")
+            )
+            sender_email = settings.smtp_user or ""
+        elif (settings.resend_api_key or "").strip():
+            gateway_name = "Resend Transactional API"
+            sender_email = settings.resend_from_email or "onboarding@resend.dev"
+        else:
+            gateway_name = "Unconfigured Gateway"
+            sender_email = ""
 
         return {
             "total": total,
@@ -524,8 +538,8 @@ class EmailRepository:
             "clickRate": click_rate,
             "byAudience": audience_counts,
             "byCategory": category_counts,
-            "gateway": gateway_name if settings.smtp_host else "Unconfigured Gateway",
-            "senderEmail": settings.smtp_user or "",
+            "gateway": gateway_name,
+            "senderEmail": sender_email,
         }
 
     async def delete_email(self, email_id: str) -> bool:

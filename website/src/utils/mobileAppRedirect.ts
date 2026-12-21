@@ -12,14 +12,20 @@
  *    fall back to direct APK download (/apks/QuickPress-Customer.apk).
  */
 
+export const CUSTOMER_WEB_APP_URL =
+  "https://app.withquickpress.com";
+
 export const PLAY_STORE_CUSTOMER_URL =
-  "https://play.google.com/store/apps/details?id=com.quickpress.customer";
+  (import.meta.env?.VITE_PLAY_STORE_CUSTOMER_URL || "").trim();
 
 export const APP_STORE_CUSTOMER_URL =
-  "https://apps.apple.com/app/quickpress-laundry/id6449000000";
+  (import.meta.env?.VITE_APP_STORE_CUSTOMER_URL || "").trim();
 
 export const APK_CUSTOMER_DOWNLOAD_URL =
   "/apks/QuickPress-Customer.apk";
+
+export const ABSOLUTE_APK_CUSTOMER_DOWNLOAD_URL =
+  "https://withquickpress.com/apks/QuickPress-Customer.apk";
 
 export const IOS_CUSTOM_SCHEME_URL =
   "quickpress://open";
@@ -135,8 +141,8 @@ export function shouldBypassRedirect(): boolean {
  */
 export function buildAndroidIntentUrl(subpath: string = "open"): string {
   const cleanPath = subpath.replace(/^\/+/, "");
-  const playStoreUrl = PLAY_STORE_CUSTOMER_URL;
-  return `intent://${cleanPath || "open"}#Intent;scheme=quickpress;package=com.quickpress.customer;S.browser_fallback_url=${encodeURIComponent(playStoreUrl)};end`;
+  const fallbackUrl = PLAY_STORE_CUSTOMER_URL || ABSOLUTE_APK_CUSTOMER_DOWNLOAD_URL;
+  return `intent://${cleanPath || "open"}#Intent;scheme=quickpress;package=com.quickpress.customer;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
 }
 
 /**
@@ -183,7 +189,7 @@ export function triggerInstantAppLaunch(targetSubpath?: string) {
 
     setTimeout(() => {
       if (!document.hidden && Date.now() - startTime < 2000) {
-        window.location.href = APP_STORE_CUSTOMER_URL;
+        window.location.href = APP_STORE_CUSTOMER_URL || CUSTOMER_WEB_APP_URL;
       }
     }, 1200);
   }

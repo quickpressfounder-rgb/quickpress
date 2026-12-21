@@ -243,5 +243,14 @@ def get_settings() -> Settings:
                 "Fix these in the Render dashboard → Environment tab.",
                 ", ".join(missing),
             )
+        if settings.allow_test_otp_bypass:
+            _log.critical(
+                "CRITICAL SECURITY ALERT: ALLOW_TEST_OTP_BYPASS=true in production! "
+                "Set ALLOW_TEST_OTP_BYPASS=false in GitHub Secrets / EC2 .env before public launch."
+            )
+        if not settings.razorpay_is_production:
+            _log.warning(
+                "PRODUCTION PAYMENT CHECK: RAZORPAY_KEY_ID is not a live rzp_live_ key or is missing."
+            )
     return settings
 
