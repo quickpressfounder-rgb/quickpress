@@ -19,7 +19,7 @@ import { IPhone15OrderTracking } from "@/components/IPhone15OrderTracking";
 import { IconApple, IconGooglePlay } from "@/components/Icons";
 import { handleGetStartedRedirect } from "@/utils/storeRedirect";
 import { trackEvent } from "@/utils/analytics";
-import { APK_CUSTOMER_DOWNLOAD_URL } from "@/utils/mobileAppRedirect";
+import { APK_CUSTOMER_DOWNLOAD_URL, APK_CAPTAIN_DOWNLOAD_URL } from "@/utils/mobileAppRedirect";
 import customerLogo from "@/assets/quickpress-customer-logo.jpg";
 import partnerLogo from "@/assets/quickpress-partner-blue.png";
 import captainLogo from "@/assets/quickpress-captain-logo.jpg";
@@ -425,7 +425,7 @@ export function HomePage({
               onClick={() => {
                 trackEvent("download_app_click", { app_type: "captain", source: "home_why_us_card" });
                 const a = document.createElement("a");
-                a.href = "/apks/QuickPress-Captain.apk";
+                a.href = APK_CAPTAIN_DOWNLOAD_URL;
                 a.download = "QuickPress-Captain.apk";
                 a.click();
               }}

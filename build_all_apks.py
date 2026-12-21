@@ -75,6 +75,11 @@ def generate_index_html(app_dir, port):
 
     env = get_extended_env()
     env["PORT"] = str(port)
+    env["NODE_ENV"] = "production"
+    env["VITE_API_BASE_URL"] = "https://api.withquickpress.com"
+    env["VITE_SOCKET_URL"] = "https://api.withquickpress.com"
+    env["VITE_APP_ENV"] = "production"
+    env["VITE_RAZORPAY_KEY_ID"] = "rzp_live_UDB1iNVwAyssT5"
     node_bin = shutil.which("node", path=env["PATH"]) or "/usr/local/bin/node"
     proc = subprocess.Popen([node_bin, server_script], cwd=app_dir, env=env)
     
@@ -125,22 +130,24 @@ def copy_to_artifacts(src_apk, apk_name, apks_dir):
     shutil.copy2(src_apk, target)
     print(f"✓ Saved to {target} ({os.path.getsize(src_apk)} bytes)")
 
-    # Mirror APK to website public assets so withquickpress.com serves updated APKs
-    website_apk_dir = os.path.join(ROOT_DIR, "website", "public", "apks")
-    if os.path.exists(website_apk_dir) and apk_name.endswith(".apk"):
-        shutil.copy2(src_apk, os.path.join(website_apk_dir, apk_name))
-        print(f"✓ Mirrored to website public apks: {apk_name}")
+    # Mirror APK to website public/dist assets so withquickpress.com serves updated APKs
+    for web_sub in ("public", "dist"):
+        website_apk_dir = os.path.join(ROOT_DIR, "website", web_sub, "apks")
+        if os.path.exists(os.path.join(ROOT_DIR, "website", web_sub)) and apk_name.endswith(".apk"):
+            os.makedirs(website_apk_dir, exist_ok=True)
+            shutil.copy2(src_apk, os.path.join(website_apk_dir, apk_name))
+            print(f"✓ Mirrored to website/{web_sub}/apks: {apk_name}")
 
     # Immediately upload to EC2 production server so live download links serve the fresh APK
     if apk_name.endswith(".apk"):
         try:
             print(f"Uploading {apk_name} to EC2 server (/var/www/quickpress/website/apks/)...")
             res = subprocess.run(
-                f'scp -o ConnectTimeout=10 "{src_apk}" ubuntu@65.0.127.43:/home/ubuntu/{apk_name} && ssh -o ConnectTimeout=10 ubuntu@65.0.127.43 "sudo mkdir -p /var/www/quickpress/website/apks && sudo cp /home/ubuntu/{apk_name} /var/www/quickpress/website/apks/{apk_name} && sudo chown www-data:www-data /var/www/quickpress/website/apks/{apk_name}"',
+                f'COPYFILE_DISABLE=1 scp -o ConnectTimeout=10 "{src_apk}" ubuntu@65.0.127.43:/home/ubuntu/{apk_name} && ssh -o ConnectTimeout=10 ubuntu@65.0.127.43 "sudo mkdir -p /var/www/quickpress/website/apks && sudo rm -f /var/www/quickpress/website/apks/._* && sudo mv -f /home/ubuntu/{apk_name} /var/www/quickpress/website/apks/{apk_name} && sudo chown www-data:www-data /var/www/quickpress/website/apks/{apk_name} && sudo chmod 644 /var/www/quickpress/website/apks/{apk_name}"',
                 shell=True,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=180,
             )
             if res.returncode == 0:
                 print(f"✓ Uploaded {apk_name} directly to EC2 (/var/www/quickpress/website/apks/{apk_name})")
@@ -161,9 +168,18 @@ def copy_to_artifacts(src_apk, apk_name, apks_dir):
             except Exception:
                 pass
 
+PROD_BUILD_ENV = (
+    "NITRO_PRESET=node-server NODE_ENV=production "
+    "VITE_API_BASE_URL=https://api.withquickpress.com "
+    "VITE_SOCKET_URL=https://api.withquickpress.com "
+    "VITE_APP_ENV=production "
+    "VITE_RAZORPAY_KEY_ID=rzp_live_UDB1iNVwAyssT5"
+)
+
+
 def build_customer(apks_dir):
     print("\n--- [Customer App] Building Customer App ---")
-    run_cmd("NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build:customer", ROOT_DIR)
+    run_cmd(f"{PROD_BUILD_ENV} npm run build:customer", ROOT_DIR)
     cust_frontend_dir = os.path.join(ROOT_DIR, "customer-frontend")
     patch_ssr_bundle(cust_frontend_dir)
     generate_index_html(cust_frontend_dir, 8091)
@@ -209,7 +225,7 @@ def build_customer(apks_dir):
 
 def build_partner(apks_dir):
     print("\n--- [Partner App] Building Partner App ---")
-    run_cmd("NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build:partner", ROOT_DIR)
+    run_cmd(f"{PROD_BUILD_ENV} npm run build:partner", ROOT_DIR)
     part_frontend_dir = os.path.join(ROOT_DIR, "partner-frontend")
     patch_ssr_bundle(part_frontend_dir)
     generate_index_html(part_frontend_dir, 8093)
@@ -247,7 +263,7 @@ def build_partner(apks_dir):
 
 def build_rider(apks_dir):
     print("\n--- [Rider App] Building Rider / Captain App (APK + Play Store AAB) ---")
-    run_cmd("NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build:rider", ROOT_DIR)
+    run_cmd(f"{PROD_BUILD_ENV} npm run build:rider", ROOT_DIR)
     rdr_frontend_dir = os.path.join(ROOT_DIR, "rider-frontend")
     patch_ssr_bundle(rdr_frontend_dir)
     generate_index_html(rdr_frontend_dir, 8092)

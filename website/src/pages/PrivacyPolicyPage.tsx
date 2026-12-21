@@ -702,7 +702,7 @@ export function PrivacyPolicyPage({
       </div>
 
       {/* Mobile Collapsible TOC Bar */}
-      <div className="lg:hidden sticky top-14 sm:top-16 z-30 bg-white border-b border-[#DDE5ED] px-4 py-3">
+      <div className="lg:hidden sticky top-0 z-30 bg-white border-b border-[#DDE5ED] px-4 py-3">
         <button
           onClick={() => setIsMobileTocOpen(!isMobileTocOpen)}
           className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200/80 text-xs font-bold text-gray-900 transition-colors"

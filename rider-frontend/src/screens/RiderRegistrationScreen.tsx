@@ -1800,8 +1800,18 @@ export function RiderRegistrationScreen() {
         lastName: lastName.trim(),
         fatherName: fatherName.trim() || undefined,
         fathers_name: fatherName.trim() || undefined,
-        phone: targetPhone.startsWith("+91") ? targetPhone : `+91${targetPhone.replace(/\D/g, "")}`,
-        mobile: targetPhone.startsWith("+91") ? targetPhone : `+91${targetPhone.replace(/\D/g, "")}`,
+        phone: (() => {
+          const raw = (targetPhone || session?.phone || phone || "").trim();
+          const digits = raw.replace(/\D/g, "");
+          if (raw.startsWith("+")) return raw;
+          return digits.length >= 10 ? `+91${digits.slice(-10)}` : raw;
+        })(),
+        mobile: (() => {
+          const raw = (targetPhone || session?.phone || phone || "").trim();
+          const digits = raw.replace(/\D/g, "");
+          if (raw.startsWith("+")) return raw;
+          return digits.length >= 10 ? `+91${digits.slice(-10)}` : raw;
+        })(),
         email: email.trim().toLowerCase(),
         isEmailVerified: true,
         gender: gender || "male",
@@ -1890,7 +1900,6 @@ export function RiderRegistrationScreen() {
         isVerified: false,
         isOnboarded: true,
         riderId: (session as any)?.account?.linkedId || (session as any)?.account?.id || (session as any)?.riderId || (session as any)?.id || "",
-        phone: targetPhone || session?.phone || phone,
         referral_code: referralCode.trim() || undefined,
         referralCode: referralCode.trim() || undefined,
       };

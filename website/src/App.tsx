@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { MotionConfig, AnimatePresence, motion } from "framer-motion";
 import { PageType, ModalType, ServiceInfo } from "@/types";
-import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CookieBanner } from "@/components/CookieBanner";
 import {
@@ -11,6 +10,7 @@ import {
   DownloadAppModal,
 } from "@/components/Modals";
 import { handleGetStartedRedirect } from "@/utils/storeRedirect";
+import { APK_CUSTOMER_DOWNLOAD_URL } from "@/utils/mobileAppRedirect";
 import { applyHeadSeo } from "@/utils/seo";
 import { apiUrl } from "@/utils/api";
 import { trackPageView, trackEvent } from "@/utils/analytics";
@@ -478,13 +478,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Global Navigation Header */}
-      <Navbar
-        currentPage={currentPage}
-        onNavigate={navigateTo}
-        onOpenModal={handleOpenModal}
-      />
-
       {/* Primary Page Outlet with Smooth Framer Motion Crossfade */}
       <main className="flex-grow">
         <AnimatePresence mode="wait">
@@ -618,8 +611,8 @@ export default function App() {
         <div className="fixed bottom-0 left-0 right-0 z-30 md:hidden bg-white/95 backdrop-blur-md border-t border-[#DDE5ED] px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
           <div className="grid grid-cols-2 gap-2">
             <a
-              href="/apks/QuickPress-Customer.apk"
-              download
+              href={APK_CUSTOMER_DOWNLOAD_URL}
+              download="QuickPress-Customer.apk"
               className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] text-[#0C0C0C] text-xs font-bold"
             >
               <span>Download APK</span>

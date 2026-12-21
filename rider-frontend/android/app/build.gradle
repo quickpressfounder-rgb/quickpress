@@ -16,8 +16,8 @@ android {
         applicationId "com.quickpress.rider"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 34
-        versionName "1.0.35"
+        versionCode 36
+        versionName "1.0.36"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [
             MAPS_API_KEY: System.getenv("VITE_GOOGLE_MAPS_API_KEY") ?: "AIzaSyBuvaMarQp5yDk71YaHDIcARIK5jPN22Fc"

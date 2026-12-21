@@ -22,10 +22,16 @@ export const APP_STORE_CUSTOMER_URL =
   (import.meta.env?.VITE_APP_STORE_CUSTOMER_URL || "").trim();
 
 export const APK_CUSTOMER_DOWNLOAD_URL =
-  "/apks/QuickPress-Customer.apk";
+  "/apks/QuickPress-Customer.apk?v=1.0.16";
 
 export const ABSOLUTE_APK_CUSTOMER_DOWNLOAD_URL =
-  "https://withquickpress.com/apks/QuickPress-Customer.apk";
+  "https://withquickpress.com/apks/QuickPress-Customer.apk?v=1.0.16";
+
+export const APK_PARTNER_DOWNLOAD_URL =
+  "/apks/QuickPress-Partner.apk?v=1.0.31";
+
+export const APK_CAPTAIN_DOWNLOAD_URL =
+  "/apks/QuickPress-Captain.apk?v=1.0.36";
 
 export const IOS_CUSTOM_SCHEME_URL =
   "quickpress://open";

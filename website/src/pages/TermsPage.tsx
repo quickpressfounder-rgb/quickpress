@@ -226,7 +226,7 @@ export function TermsPage({
       </section>
 
       {/* ─── Tab Navigation Bar ───────────────────────────────────────────────── */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mb-6 sm:mb-8 sticky top-14 sm:top-16 z-30 bg-white py-2.5 sm:py-3 border-b border-[#DDE5ED]">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mb-6 sm:mb-8 sticky top-0 z-30 bg-white py-2.5 sm:py-3 border-b border-[#DDE5ED]">
         <div className="flex items-center justify-between gap-3 overflow-x-auto pb-1 no-scrollbar">
           <div className="flex items-center gap-2">
             {TABS.map((tab) => {
