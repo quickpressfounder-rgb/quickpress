@@ -84,12 +84,12 @@ def test_recommended_meta_templates_complete():
     assert names["quickpress_login_otp"] == "AUTHENTICATION"
     assert names["order_confirmed"] == "UTILITY"
     assert names["captain_assigned"] == "UTILITY"
-    assert names["pickup_otp"] == "UTILITY"
     assert names["clothes_inspected"] == "UTILITY"
-    assert names["out_for_delivery"] == "UTILITY"
     assert names["order_delivered"] == "UTILITY"
     assert names["quickpress_announcement"] == "UTILITY"
     assert names["quickpress_promo_offer"] == "MARKETING"
+    assert "pickup_otp" not in names
+    assert "out_for_delivery" not in names
 
 
 @pytest.mark.asyncio

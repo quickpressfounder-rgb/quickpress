@@ -156,28 +156,6 @@ def get_recommended_meta_templates(language_code: str = "en_US") -> List[Dict[st
             },
         },
         {
-            "key": "pickup_otp",
-            "name": settings.whatsapp_pickup_otp_template,
-            "language": lang,
-            "category": "UTILITY",
-            "description": "Doorstep pickup verification OTP shared with captain at pickup.",
-            "payload": {
-                "name": settings.whatsapp_pickup_otp_template,
-                "language": lang,
-                "category": "UTILITY",
-                "components": [
-                    {
-                        "type": "BODY",
-                        "text": (
-                            "Hello {{1}}, Captain {{2}} has arrived for Order #{{3}}. "
-                            "Your Doorstep Pickup OTP is {{4}}. Share only when handing over your garments."
-                        ),
-                        "example": {"body_text": [["Rahul", "Amit Kumar", "QP-2026", "4821"]]},
-                    }
-                ],
-            },
-        },
-        {
             "key": "clothes_inspected",
             "name": settings.whatsapp_clothes_inspected_template,
             "language": lang,
@@ -195,28 +173,6 @@ def get_recommended_meta_templates(language_code: str = "en_US") -> List[Dict[st
                             "Verified garments: {{4}}. Professional eco-wash and barcode tagging has started."
                         ),
                         "example": {"body_text": [["Rahul", "QuickPress Hub", "QP-2026", "5"]]},
-                    }
-                ],
-            },
-        },
-        {
-            "key": "out_for_delivery",
-            "name": settings.whatsapp_out_for_delivery_template,
-            "language": lang,
-            "category": "UTILITY",
-            "description": "Out for delivery notice with customer 4-digit delivery OTP.",
-            "payload": {
-                "name": settings.whatsapp_out_for_delivery_template,
-                "language": lang,
-                "category": "UTILITY",
-                "components": [
-                    {
-                        "type": "BODY",
-                        "text": (
-                            "Hello {{1}}, your order #{{2}} is out for delivery with Captain {{3}}. "
-                            "Your Delivery Verification OTP is {{4}}. Share only after receiving your sealed package."
-                        ),
-                        "example": {"body_text": [["Rahul", "QP-2026", "Amit Kumar", "7392"]]},
                     }
                 ],
             },

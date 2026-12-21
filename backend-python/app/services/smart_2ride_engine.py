@@ -2816,24 +2816,24 @@ class Smart2RideEngine:
                 )
             )
 
-            # Automated WhatsApp Out For Delivery Alert to Customer
+            # Automated WhatsApp Out For Delivery Alert to Customer (NO Delivery OTP in WhatsApp; OTP stays in Customer App)
             try:
                 from app.core.whatsapp_service import whatsapp_service
                 cust_phone = (updated or order).get("customerPhone") or ((updated or order).get("customer") or {}).get("phone")
                 cust_name = (updated or order).get("customerName") or ((updated or order).get("customer") or {}).get("name") or "Valued Customer"
-                d_otp = str(
-                    (updated or order).get("deliveryOtp")
-                    or ((updated or order).get("otp") or {}).get("delivery", {}).get("code")
-                    or "1234"
-                )
+                rider_obj = (updated or order).get("rider") or {}
+                cap_name = str(rider_obj.get("name") or "QuickPress Captain")
+                cap_phone = str(rider_obj.get("phone") or "9258730561")
                 if cust_phone:
                     asyncio.create_task(
-                        whatsapp_service.send_out_for_delivery_whatsapp(
+                        whatsapp_service.send_captain_assigned_whatsapp(
                             phone=str(cust_phone),
                             customer_name=str(cust_name),
                             order_id=canonical_id,
-                            delivery_otp=d_otp,
-                            captain_name=str(assigned_rider_id or "Captain"),
+                            captain_name=cap_name,
+                            captain_phone=cap_phone,
+                            eta_minutes=15,
+                            ride_type="delivery",
                         )
                     )
             except Exception as exc:

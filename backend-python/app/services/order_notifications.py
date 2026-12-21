@@ -599,20 +599,7 @@ async def dispatch_order_transition_notifications(
                         order_code=code,
                     )
                 )
-            if customer_phone and pickup_otp:
-                try:
-                    from app.core.whatsapp_service import whatsapp_service
-                    tasks.append(
-                        whatsapp_service.send_pickup_otp_whatsapp(
-                            customer_phone,
-                            customer_name,
-                            code,
-                            pickup_otp,
-                            rider_name,
-                        )
-                    )
-                except Exception as wa_err:
-                    print(f"[Notifications] Error queueing pickup OTP WhatsApp: {wa_err}")
+            # Pickup OTP is shown strictly inside Customer App & In-App notification (not dispatched via WhatsApp).
             if partner_id:
                 tasks.append(
                     send_partner_notification(
@@ -737,20 +724,7 @@ async def dispatch_order_transition_notifications(
                         order_code=code,
                     )
                 )
-            if customer_phone and delivery_otp:
-                try:
-                    from app.core.whatsapp_service import whatsapp_service
-                    tasks.append(
-                        whatsapp_service.send_out_for_delivery_whatsapp(
-                            customer_phone,
-                            customer_name,
-                            code,
-                            delivery_otp,
-                            rider_name,
-                        )
-                    )
-                except Exception as wa_err:
-                    print(f"[Notifications] Error queueing out for delivery WhatsApp: {wa_err}")
+            # Delivery OTP is displayed strictly inside Customer App & In-App notification (not dispatched via WhatsApp).
             if partner_id:
                 tasks.append(
                     send_partner_notification(
