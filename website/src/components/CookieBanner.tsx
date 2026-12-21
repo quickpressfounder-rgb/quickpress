@@ -119,9 +119,9 @@ export function CookieBanner({ onNavigate }: { onNavigate: (page: PageType) => v
     <div
       role="dialog"
       aria-label="Cookie Consent Preferences"
-      className="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:max-w-lg z-50"
+      className="fixed bottom-16 md:bottom-4 left-3 right-3 sm:left-4 sm:right-4 md:left-auto md:right-6 md:max-w-lg z-40"
     >
-      <div className="bg-white text-[#0C0C0C] p-5 sm:p-6 rounded-3xl border border-[#DDE5ED] shadow-xl">
+      <div className="bg-white text-[#0C0C0C] p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-[#DDE5ED] shadow-xl max-h-[82dvh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3 mb-2">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#048A4C] block mb-0.5">

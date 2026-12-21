@@ -18,10 +18,10 @@ export function Footer({
   onOpenModal: (type: ModalType) => void;
 }) {
   return (
-    <footer className="bg-[#F4F7F9] text-[#0C0C0C] font-sans border-t border-[#DDE5ED] pt-16 pb-12 select-none">
+    <footer className="bg-[#F4F7F9] text-[#0C0C0C] font-sans border-t border-[#DDE5ED] pt-12 sm:pt-16 pb-24 md:pb-12 select-none">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top 5-Column Pronto Layout on Light Surface */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 pb-12 border-b border-[#DDE5ED] text-left">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-6 sm:gap-8 pb-10 sm:pb-12 border-b border-[#DDE5ED] text-left">
           <div className="col-span-2 md:col-span-1 space-y-3">
             <button
               type="button"
@@ -141,15 +141,15 @@ export function Footer({
             </ul>
           </div>
 
-          <div>
+          <div className="col-span-2 md:col-span-1">
             <h5 className="text-xs font-bold tracking-wider uppercase text-[#0C0C0C] mb-4">
               APPS &amp; SOCIAL
             </h5>
-            <div className="space-y-2 max-w-[165px] mb-4">
+            <div className="grid grid-cols-2 sm:grid-cols-1 gap-2 sm:max-w-[180px] mb-4">
               <a
                 href={APK_CUSTOMER_DOWNLOAD_URL}
                 download
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] transition-colors text-left"
+                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] transition-colors text-left min-h-[42px]"
               >
                 <IconGooglePlay className="w-4 h-4 text-[#05AC5F] shrink-0" />
                 <span className="text-xs font-bold text-[#0C0C0C]">Android APK</span>
@@ -157,10 +157,10 @@ export function Footer({
               <button
                 type="button"
                 onClick={() => handleGetStartedRedirect()}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] transition-colors text-left cursor-pointer"
+                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white border border-[#DDE5ED] hover:border-[#05AC5F] transition-colors text-left cursor-pointer min-h-[42px]"
               >
                 <IconApple className="w-4 h-4 text-[#0C0C0C] shrink-0" />
-                <span className="text-xs font-bold text-[#0C0C0C]">App Store</span>
+                <span className="text-xs font-bold text-[#0C0C0C]">App / Web</span>
               </button>
             </div>
             <div className="flex items-center gap-2">

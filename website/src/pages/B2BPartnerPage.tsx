@@ -253,7 +253,7 @@ export function B2BPartnerPage({
   const hasErrors = Object.keys(formErrors).length > 0;
 
   return (
-    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
+    <div className="pt-5 sm:pt-10 pb-16 sm:pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
       {/* Subtle inline back navigation */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
         <button
@@ -335,6 +335,12 @@ export function B2BPartnerPage({
             </div>
 
             {/* Clean Step Indicator */}
+            <div className="sm:hidden px-4 py-2 bg-[#E8F5EE]/70 border-b border-[#DDE5ED] flex items-center justify-between text-xs font-bold text-[#048A4C]">
+              <span>
+                Step {step}: {STEP_LABELS.find((s) => s.step === step)?.label}
+              </span>
+              <span className="text-[#666666] font-medium">{step} / 5</span>
+            </div>
             <div className="grid grid-cols-5 border-b border-[#DDE5ED] bg-[#F9FAFC] text-center text-xs">
               {STEP_LABELS.map((item) => {
                 const isCurrent = step === item.step;
@@ -365,7 +371,7 @@ export function B2BPartnerPage({
               })}
             </div>
 
-            <form onSubmit={handleSubmit} noValidate className="p-6 sm:p-9 space-y-6">
+            <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-9 space-y-5 sm:space-y-6">
               {hasErrors && (
                 <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-semibold text-rose-700 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />

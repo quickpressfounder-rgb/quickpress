@@ -193,7 +193,7 @@ export function WhoWeArePage({
       : PROBLEM_SOLUTION_CASES.filter((item) => item.category === selectedCategory);
 
   return (
-    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
+    <div className="pt-5 sm:pt-10 pb-16 sm:pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
       {/* Subtle inline back navigation */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
         <button

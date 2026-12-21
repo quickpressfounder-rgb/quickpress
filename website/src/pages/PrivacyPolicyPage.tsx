@@ -702,7 +702,7 @@ export function PrivacyPolicyPage({
       </div>
 
       {/* Mobile Collapsible TOC Bar */}
-      <div className="lg:hidden sticky top-0 z-30 bg-white border-b border-[#DDE5ED] px-4 py-3">
+      <div className="lg:hidden sticky top-14 sm:top-16 z-30 bg-white border-b border-[#DDE5ED] px-4 py-3">
         <button
           onClick={() => setIsMobileTocOpen(!isMobileTocOpen)}
           className="w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200/80 text-xs font-bold text-gray-900 transition-colors"
@@ -807,21 +807,27 @@ export function PrivacyPolicyPage({
               <section
                 key={s.id}
                 id={s.id}
-                className="scroll-mt-28 p-6 sm:p-8 rounded-3xl bg-white border border-gray-200/90 shadow-2xs hover:border-black transition-all space-y-4"
+                className="scroll-mt-32 p-5 sm:p-8 rounded-2xl sm:rounded-3xl bg-white border border-gray-200/90 shadow-2xs hover:border-black transition-all space-y-4"
               >
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-                  <h2 className="text-lg sm:text-xl font-black text-gray-950 flex items-center gap-2.5">
-                    <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-zinc-100 text-black font-black">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-gray-100">
+                  <h2 className="text-base sm:text-xl font-black text-gray-950 flex items-center gap-2 sm:gap-2.5 min-w-0">
+                    <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-zinc-100 text-black font-black shrink-0">
                       {s.num}
                     </span>
-                    <span>{s.title}</span>
+                    <span className="break-words">{s.title}</span>
                   </h2>
                   <button
-                    onClick={() => {
-                      navigator.clipboard?.writeText(`${window.location.origin}/#privacy`);
-                      alert("Link to Privacy Policy copied to clipboard!");
+                    type="button"
+                    onClick={(e) => {
+                      const url = `${window.location.origin}/#privacy-${s.id}`;
+                      navigator.clipboard?.writeText(url);
+                      const btn = e.currentTarget;
+                      btn.textContent = "Copied";
+                      setTimeout(() => {
+                        btn.textContent = "Share";
+                      }, 1500);
                     }}
-                    className="text-[11px] font-bold text-gray-400 hover:text-black transition-colors"
+                    className="text-xs font-bold text-gray-500 hover:text-black transition-colors shrink-0 px-2 py-1 rounded-lg hover:bg-gray-100"
                     title="Copy section link"
                   >
                     Share

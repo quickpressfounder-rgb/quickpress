@@ -237,15 +237,15 @@ export function HomePage({
       {/* ═══════════════════════════════════════════════════════════════════════
           1. PRONTO HERO BANNER (Cutout Branded QuickPress Cap + Polo Character)
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="pt-10 pb-0 sm:pt-14 bg-white">
+      <section className="pt-6 pb-0 sm:pt-12 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            <div className="lg:col-span-7 space-y-6 text-left pb-10 lg:pb-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 lg:gap-12 items-center">
+            <div className="lg:col-span-7 space-y-4 sm:space-y-6 text-left pb-4 lg:pb-16">
               <motion.h1
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="text-4xl sm:text-6xl lg:text-[64px] font-bold tracking-[-0.04em] leading-[1.06] text-[#0C0C0C]"
+                className="text-[32px] sm:text-5xl lg:text-[64px] font-bold tracking-[-0.04em] leading-[1.08] sm:leading-[1.06] text-[#0C0C0C]"
               >
                 Trusted laundry care{" "}
                 <span className="text-[#05AC5F]">in minutes!</span>
@@ -255,13 +255,13 @@ export function HomePage({
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.45, delay: 0.08 }}
-                className="text-base sm:text-lg text-[#333333] max-w-xl leading-relaxed"
+                className="text-[15px] sm:text-lg text-[#333333] max-w-xl leading-relaxed"
               >
                 15-minute express doorstep pickup, separate bag tagging at vetted local laundromat partners, and crisp 24-hour standard delivery.
               </motion.p>
 
               {/* App Store & Direct Android APK Buttons + Rating */}
-              <div className="flex flex-wrap items-center gap-4 pt-2">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-1 sm:pt-2">
                 <a
                   href={APK_CUSTOMER_DOWNLOAD_URL}
                   download
@@ -323,7 +323,7 @@ export function HomePage({
               <img
                 src="/images/hero-pro-namaste.jpg"
                 alt="QuickPress Captain in branded uniform cap and shirt"
-                className="w-full max-w-[380px] sm:max-w-[430px] h-auto object-contain mix-blend-multiply select-none pointer-events-none"
+                className="w-full max-w-[270px] sm:max-w-[400px] lg:max-w-[430px] h-auto object-contain mix-blend-multiply select-none pointer-events-none"
               />
             </motion.div>
           </div>
@@ -367,9 +367,9 @@ export function HomePage({
             {/* Card 1: quickpress (Customer App) */}
             <div
               onClick={() => handleGetStartedRedirect()}
-              className="rounded-[40px] p-8 sm:p-10 flex flex-col items-center text-center justify-between min-h-[440px] border border-amber-200/80 bg-gradient-to-b from-[#FEFCE8]/90 via-[#FFFDF5] to-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
+              className="rounded-[28px] sm:rounded-[40px] p-6 sm:p-10 flex flex-col items-center text-center justify-between min-h-[330px] sm:min-h-[440px] border border-amber-200/80 bg-gradient-to-b from-[#FEFCE8]/90 via-[#FFFDF5] to-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
             >
-              <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-[36px] bg-[#FFCA28] shadow-md flex items-center justify-center p-3 mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden">
+              <div className="w-28 h-28 sm:w-44 sm:h-44 rounded-[28px] sm:rounded-[36px] bg-[#FFCA28] shadow-md flex items-center justify-center p-3 mb-5 sm:mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden">
                 <img
                   src={customerLogo}
                   alt="QuickPress Customer App"
@@ -395,9 +395,9 @@ export function HomePage({
             {/* Card 2: partner hub (Partner App) */}
             <div
               onClick={() => onOpenModal("partner")}
-              className="rounded-[40px] p-8 sm:p-10 flex flex-col items-center text-center justify-between min-h-[440px] border border-blue-200/80 bg-gradient-to-b from-[#EFF6FF]/90 via-[#F8FAFC] to-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
+              className="rounded-[28px] sm:rounded-[40px] p-6 sm:p-10 flex flex-col items-center text-center justify-between min-h-[330px] sm:min-h-[440px] border border-blue-200/80 bg-gradient-to-b from-[#EFF6FF]/90 via-[#F8FAFC] to-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
             >
-              <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-[36px] bg-[#1D4ED8] shadow-md flex items-center justify-center p-3 mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden">
+              <div className="w-28 h-28 sm:w-44 sm:h-44 rounded-[28px] sm:rounded-[36px] bg-[#1D4ED8] shadow-md flex items-center justify-center p-3 mb-5 sm:mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden">
                 <img
                   src={partnerLogo}
                   alt="QuickPress Partner Hub"
@@ -429,9 +429,9 @@ export function HomePage({
                 a.download = "QuickPress-Captain.apk";
                 a.click();
               }}
-              className="rounded-[40px] p-8 sm:p-10 flex flex-col items-center text-center justify-between min-h-[440px] border border-[#DDE5ED] hover:border-[#05AC5F] bg-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
+              className="rounded-[28px] sm:rounded-[40px] p-6 sm:p-10 flex flex-col items-center text-center justify-between min-h-[330px] sm:min-h-[440px] border border-[#DDE5ED] hover:border-[#05AC5F] bg-white shadow-sm hover:shadow-xl hover:-translate-y-3 transition-all duration-500 cursor-pointer group relative overflow-hidden pronto-reveal"
             >
-              <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-[36px] bg-white shadow-sm flex items-center justify-center p-3 mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden border border-[#DDE5ED]">
+              <div className="w-28 h-28 sm:w-44 sm:h-44 rounded-[28px] sm:rounded-[36px] bg-white shadow-sm flex items-center justify-center p-3 mb-5 sm:mb-7 group-hover:scale-108 transition-transform duration-500 overflow-hidden border border-[#DDE5ED]">
                 <img
                   src={captainLogo}
                   alt="QuickPress Captain Fleet"
@@ -572,7 +572,7 @@ export function HomePage({
             </div>
 
             {/* Mobile Vertical Road Line */}
-            <div className="lg:hidden absolute left-6 top-6 bottom-6 w-1 bg-[#DDE5ED] rounded-full overflow-hidden">
+            <div className="lg:hidden absolute left-4 top-6 bottom-6 w-1 bg-[#DDE5ED] rounded-full overflow-hidden">
               <motion.div
                 className="w-full bg-[#05AC5F] origin-top h-full"
                 style={{ scaleY: smoothRoadProgress }}
@@ -617,7 +617,7 @@ export function HomePage({
                     <p className="text-sm text-[#4B5563] mt-2 leading-relaxed">{node.desc}</p>
 
                     {/* Micro Sub-Stage Checkpoints */}
-                    <div className="mt-4 pt-4 border-t border-[#F4F7F9] grid grid-cols-3 gap-2">
+                    <div className="mt-4 pt-4 border-t border-[#F4F7F9] grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
                       {node.stages.map((sub, sIdx) => (
                         <div
                           key={sub}
@@ -665,11 +665,11 @@ export function HomePage({
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true, amount: 0.2 }}
                     transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                    className="relative flex items-center lg:grid lg:grid-cols-12 lg:gap-8 pl-16 lg:pl-0"
+                    className="relative flex flex-col gap-4 items-stretch lg:grid lg:grid-cols-12 lg:gap-8 lg:items-center pl-11 sm:pl-14 lg:pl-0"
                   >
                     {/* Mobile Pin */}
                     <div
-                      className={`lg:hidden absolute left-2 top-6 w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs transition-colors ${
+                      className={`lg:hidden absolute left-0 top-5 w-8 h-8 sm:w-9 sm:h-9 rounded-full font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs transition-colors ${
                         isActive ? "bg-[#05AC5F] text-white" : "bg-white text-[#0C0C0C] border-[#05AC5F]"
                       }`}
                     >
@@ -677,7 +677,7 @@ export function HomePage({
                     </div>
 
                     {/* Left Side (Card on Left steps, Branded Character on Right steps) */}
-                    <div className="lg:col-span-5 lg:order-1 w-full">
+                    <div className={`lg:col-span-5 lg:order-1 w-full ${isLeft ? "order-1" : "order-2"}`}>
                       {isLeft ? cardContent : characterShowcase}
                     </div>
 
@@ -698,7 +698,7 @@ export function HomePage({
                     </div>
 
                     {/* Right Side (Branded Character on Left steps, Card on Right steps) */}
-                    <div className="lg:col-span-5 lg:order-3 w-full">
+                    <div className={`lg:col-span-5 lg:order-3 w-full ${isLeft ? "order-2" : "order-1"}`}>
                       {isLeft ? characterShowcase : cardContent}
                     </div>
                   </motion.div>
@@ -725,7 +725,7 @@ export function HomePage({
         <div className="pronto-marquee-wrap pronto-marquee-fade space-y-5">
           <div className="pronto-marquee-left gap-5">
             {[...REVIEWS_ROW_1, ...REVIEWS_ROW_1].map((r, idx) => (
-              <div key={`t1-${idx}`} className="w-[330px] sm:w-[370px] shrink-0 rounded-3xl bg-white border border-[#DDE5ED] p-6">
+              <div key={`t1-${idx}`} className="w-[276px] sm:w-[360px] shrink-0 rounded-2xl sm:rounded-3xl bg-white border border-[#DDE5ED] p-5 sm:p-6">
                 <div className="flex items-center gap-1 mb-3 text-[#05AC5F]">
                   {[1, 2, 3, 4, 5].map((s) => (
                     <Star key={s} className="w-3.5 h-3.5 fill-[#05AC5F]" />
@@ -747,7 +747,7 @@ export function HomePage({
 
           <div className="pronto-marquee-right gap-5">
             {[...REVIEWS_ROW_2, ...REVIEWS_ROW_2].map((r, idx) => (
-              <div key={`t2-${idx}`} className="w-[330px] sm:w-[370px] shrink-0 rounded-3xl bg-white border border-[#DDE5ED] p-6">
+              <div key={`t2-${idx}`} className="w-[276px] sm:w-[360px] shrink-0 rounded-2xl sm:rounded-3xl bg-white border border-[#DDE5ED] p-5 sm:p-6">
                 <div className="flex items-center gap-1 mb-3 text-[#05AC5F]">
                   {[1, 2, 3, 4, 5].map((s) => (
                     <Star key={s} className="w-3.5 h-3.5 fill-[#05AC5F]" />
@@ -857,12 +857,12 @@ export function HomePage({
       {/* ═══════════════════════════════════════════════════════════════════════
           8. UPGRADED PRONTO MINT CTA CARD + 3-PHONE FANNED ANIMATED STACK
       ═══════════════════════════════════════════════════════════════════════ */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-white overflow-x-clip">
+      <section className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 bg-white overflow-x-clip">
         <div
-          className="max-w-6xl mx-auto rounded-[32px] p-8 sm:p-12 lg:p-16 border border-[#BFE3CE]"
+          className="max-w-6xl mx-auto rounded-3xl sm:rounded-[32px] p-5 sm:p-12 lg:p-16 border border-[#BFE3CE]"
           style={{ background: "linear-gradient(135deg, #E8F5EE 0%, #C5E5D2 100%)" }}
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
             <div className="lg:col-span-6 space-y-5 text-left">
               <span className="text-xs font-bold tracking-[0.2em] uppercase text-[#048A4C] block">
                 GET THE QUICKPRESS APP

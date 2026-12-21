@@ -5,7 +5,14 @@ import { trackEvent } from "@/utils/analytics";
 import { ServiceInfo, JobPosition } from "@/types";
 import { IconClose, IconCheck, IconApple, IconGooglePlay } from "./Icons";
 import { FormConsentCheckbox } from "./FormConsentCheckbox";
-import { triggerInstantAppLaunch, isAndroidDevice } from "@/utils/mobileAppRedirect";
+import {
+  triggerInstantAppLaunch,
+  isAndroidDevice,
+  CUSTOMER_WEB_APP_URL,
+  APK_CUSTOMER_DOWNLOAD_URL,
+  PLAY_STORE_CUSTOMER_URL,
+  APP_STORE_CUSTOMER_URL,
+} from "@/utils/mobileAppRedirect";
 
 const GREEN = "#1A7A3C";
 const YELLOW = "#F59E0B";
@@ -124,11 +131,12 @@ export function BookingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 animate-fade-in">
+      <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-8 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-8 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[92dvh] overflow-y-auto">
         <button
           onClick={handleResetAndClose}
-          className="absolute top-5 right-5 p-2 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+          aria-label="Close modal"
+          className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
         >
           <IconClose className="w-5 h-5" />
         </button>
@@ -492,13 +500,13 @@ export function PartnerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55">
-      <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-xl border border-[#DDE5ED] relative max-h-[92vh] overflow-y-auto text-left">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55">
+      <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full p-5 sm:p-8 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-8 shadow-xl border border-[#DDE5ED] relative max-h-[92dvh] overflow-y-auto text-left">
         <button
           type="button"
           onClick={handleResetAndClose}
           aria-label="Close onboarding form"
-          className="absolute top-5 right-5 p-2 rounded-full text-[#4B5563] hover:text-[#0C0C0C] hover:bg-[#F4F7F9] transition-colors cursor-pointer"
+          className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full text-[#4B5563] hover:text-[#0C0C0C] hover:bg-[#F4F7F9] transition-colors cursor-pointer"
         >
           <IconClose className="w-5 h-5" />
         </button>
@@ -1055,11 +1063,12 @@ export function ContactModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 animate-fade-in overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-9 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[92vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/65 animate-fade-in">
+      <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full p-5 sm:p-9 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-9 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[92dvh] overflow-y-auto">
         <button
           onClick={handleReset}
-          className="absolute top-5 right-5 p-2 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer transition-colors"
+          aria-label="Close contact modal"
+          className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer transition-colors"
         >
           <IconClose className="w-5 h-5" />
         </button>
@@ -1407,11 +1416,12 @@ export function JobApplyModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 animate-fade-in">
+      <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-8 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-8 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[92dvh] overflow-y-auto">
         <button
           onClick={handleResetAndClose}
-          className="absolute top-5 right-5 p-2 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+          aria-label="Close job application modal"
+          className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
         >
           <IconClose className="w-5 h-5" />
         </button>
@@ -1575,8 +1585,8 @@ export function DownloadAppModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 animate-fade-in">
-      <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-10 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[92vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/65 animate-fade-in">
+      <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-xl w-full p-5 sm:p-10 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-10 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[92dvh] overflow-y-auto">
         <button
           onClick={onClose}
           className="absolute top-5 right-5 p-2.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
@@ -1597,12 +1607,12 @@ export function DownloadAppModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
           {/* Apple App Store */}
           <a
-            href="https://apps.apple.com"
+            href={APP_STORE_CUSTOMER_URL || CUSTOMER_WEB_APP_URL}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => {
               trackEvent("download_app_click", { app_type: "customer", store: "app_store" });
-              onShowToast("Redirecting to Apple App Store...");
+              onShowToast(APP_STORE_CUSTOMER_URL ? "Redirecting to Apple App Store..." : "Opening QuickPress Instant App...");
             }}
             className="flex items-center gap-3.5 p-4 rounded-2xl bg-white text-gray-950 border-2 border-zinc-200 hover:border-black transition-all shadow-sm hover:shadow-md hover:scale-[1.02] cursor-pointer group"
           >
@@ -1612,23 +1622,22 @@ export function DownloadAppModal({
                 Download on the
               </span>
               <span className="text-sm font-black text-gray-950 block">
-                Apple App Store
+                {APP_STORE_CUSTOMER_URL ? "Apple App Store" : "iOS & Web App"}
               </span>
             </div>
           </a>
 
           {/* Google Play Store */}
           <a
-            href="https://play.google.com"
-            target="_blank"
-            rel="noopener noreferrer"
+            href={PLAY_STORE_CUSTOMER_URL || APK_CUSTOMER_DOWNLOAD_URL}
+            {...(PLAY_STORE_CUSTOMER_URL ? { target: "_blank", rel: "noopener noreferrer" } : { download: "QuickPress-Customer.apk" })}
             onClick={(e) => {
               trackEvent("download_app_click", { app_type: "customer", store: "play_store" });
               if (isAndroidDevice()) {
                 e.preventDefault();
                 triggerInstantAppLaunch();
               } else {
-                onShowToast("Opening QuickPress on Google Play...");
+                onShowToast(PLAY_STORE_CUSTOMER_URL ? "Opening QuickPress on Google Play..." : "Downloading QuickPress Customer APK...");
               }
             }}
             className="flex items-center gap-3.5 p-4 rounded-2xl bg-white text-gray-950 border-2 border-zinc-200 hover:border-black transition-all shadow-sm hover:shadow-md hover:scale-[1.02] cursor-pointer group"
@@ -1639,7 +1648,7 @@ export function DownloadAppModal({
                 GET IT ON
               </span>
               <span className="text-sm font-black text-gray-950 block">
-                Google Play Store
+                {PLAY_STORE_CUSTOMER_URL ? "Google Play Store" : "Android Direct APK"}
               </span>
             </div>
           </a>
@@ -1735,8 +1744,8 @@ export function ServiceDetailModal({
   if (!service) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-gray-100 relative animate-slide-up">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 animate-fade-in">
+      <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-8 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-8 shadow-2xl border border-gray-100 relative animate-slide-up max-h-[92dvh] overflow-y-auto">
         <button
           onClick={onClose}
           className="absolute top-5 right-5 p-2 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"

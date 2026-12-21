@@ -125,7 +125,7 @@ export function AboutPage({
   const travelingMarkerTop = useTransform(smoothJourneyProgress, [0, 1], ["4%", "92%"]);
 
   return (
-    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
+    <div className="pt-5 sm:pt-10 pb-16 sm:pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
       {/* Subtle inline back navigation since top page header is removed */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
         <button
@@ -163,7 +163,7 @@ export function AboutPage({
             observed the daily chaos of household laundry and urgent ironing — and built India&apos;s organized doorstep garment-care marketplace.
           </p>
 
-          <div className="grid grid-cols-3 gap-3 sm:gap-5 pt-3 max-w-xl mx-auto">
+          <div className="grid grid-cols-3 gap-2 sm:gap-5 pt-3 max-w-xl mx-auto">
             {[
               { val: "15 Mins", label: "Express Pickup" },
               { val: "24 Hrs", label: "Standard Return" },
@@ -171,10 +171,10 @@ export function AboutPage({
             ].map((s) => (
               <div
                 key={s.label}
-                className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] px-4 py-4 text-center"
+                className="rounded-2xl bg-[#F9FAFC] border border-[#DDE5ED] px-2.5 py-3 sm:px-4 sm:py-4 text-center"
               >
-                <div className="text-lg sm:text-2xl font-bold text-[#0C0C0C]">{s.val}</div>
-                <div className="text-[11px] font-medium text-[#666666] mt-0.5">{s.label}</div>
+                <div className="text-[15px] sm:text-2xl font-bold text-[#0C0C0C]">{s.val}</div>
+                <div className="text-[10px] sm:text-[11px] font-medium text-[#666666] mt-0.5">{s.label}</div>
               </div>
             ))}
           </div>
@@ -216,7 +216,7 @@ export function AboutPage({
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-3 pt-1">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2.5 sm:gap-3 pt-1">
                 {[
                   { label: "Origin", value: "Kasganj, UP" },
                   { label: "Platform", value: "3 Live Apps" },
@@ -479,7 +479,7 @@ export function AboutPage({
               </motion.div>
             </div>
 
-            <div className="lg:hidden absolute left-6 top-6 bottom-6 w-1 bg-[#DDE5ED] rounded-full overflow-hidden">
+            <div className="lg:hidden absolute left-4 top-6 bottom-6 w-1 bg-[#DDE5ED] rounded-full overflow-hidden">
               <motion.div
                 className="w-full bg-[#05AC5F] origin-top h-full"
                 style={{ scaleY: smoothJourneyProgress }}
@@ -546,16 +546,16 @@ export function AboutPage({
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true, amount: 0.2 }}
                     transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                    className="relative flex items-center lg:grid lg:grid-cols-12 lg:gap-8 pl-16 lg:pl-0"
+                    className="relative flex flex-col gap-3 items-stretch lg:grid lg:grid-cols-12 lg:gap-8 lg:items-center pl-11 sm:pl-14 lg:pl-0"
                   >
                     <div
-                      className={`lg:hidden absolute left-2 top-6 w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs transition-colors ${isActive ? "bg-[#05AC5F] text-white" : "bg-white text-[#0C0C0C] border-[#05AC5F]"
+                      className={`lg:hidden absolute left-0 top-5 w-8 h-8 sm:w-9 sm:h-9 rounded-full font-bold text-xs flex items-center justify-center border-4 border-[#F4F7F9] shadow-xs transition-colors ${isActive ? "bg-[#05AC5F] text-white" : "bg-white text-[#0C0C0C] border-[#05AC5F]"
                         }`}
                     >
                       {node.step}
                     </div>
 
-                    <div className="lg:col-span-5 lg:order-1 w-full">
+                    <div className={isLeft ? "lg:col-span-5 lg:order-1 w-full" : "hidden lg:block lg:col-span-5 lg:order-1 w-full"}>
                       {isLeft ? storyCard : milestoneMarker}
                     </div>
 
@@ -573,7 +573,7 @@ export function AboutPage({
                       </motion.button>
                     </div>
 
-                    <div className="lg:col-span-5 lg:order-3 w-full">
+                    <div className={isLeft ? "hidden lg:block lg:col-span-5 lg:order-3 w-full" : "lg:col-span-5 lg:order-3 w-full"}>
                       {isLeft ? milestoneMarker : storyCard}
                     </div>
                   </motion.div>

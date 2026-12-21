@@ -54,19 +54,19 @@ export function IPhone15OrderTracking({
       transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
       className="relative mx-auto flex items-center justify-center select-none w-full"
     >
-      {/* ─── IPHONE 15 PRO MAX NATURAL TITANIUM CHASSIS (Crisp Hardware, Zero Glow) ─── */}
-      <div className="relative w-full max-w-[360px] sm:max-w-[388px] rounded-[58px] p-[11px] bg-gradient-to-b from-[#D6D4CE] via-[#B9B7B0] to-[#98968F] shadow-[0_28px_70px_rgba(15,23,42,0.16),inset_0_1px_2px_rgba(255,255,255,0.85)] border border-[#A8A69E]">
+      {/* ─── IPHONE 15 PRO MAX NATURAL TITANIUM CHASSIS (Mobile Scaled Cleanly) ─── */}
+      <div className="relative w-full max-w-[310px] sm:max-w-[384px] rounded-[42px] sm:rounded-[58px] p-[8px] sm:p-[11px] bg-gradient-to-b from-[#D6D4CE] via-[#B9B7B0] to-[#98968F] shadow-[0_24px_60px_rgba(15,23,42,0.16),inset_0_1px_2px_rgba(255,255,255,0.85)] border border-[#A8A69E]">
         {/* Precision Titanium Side Action & Volume Keys */}
-        <div className="absolute -left-[5px] top-24 w-[4px] h-7 bg-[#9A9891] rounded-l-md" />
-        <div className="absolute -left-[5px] top-36 w-[4px] h-14 bg-[#9A9891] rounded-l-md" />
-        <div className="absolute -left-[5px] top-54 w-[4px] h-14 bg-[#9A9891] rounded-l-md" />
-        <div className="absolute -right-[5px] top-40 w-[4px] h-20 bg-[#9A9891] rounded-r-md" />
+        <div className="hidden sm:block absolute -left-[5px] top-24 w-[4px] h-7 bg-[#9A9891] rounded-l-md" />
+        <div className="hidden sm:block absolute -left-[5px] top-36 w-[4px] h-14 bg-[#9A9891] rounded-l-md" />
+        <div className="hidden sm:block absolute -left-[5px] top-54 w-[4px] h-14 bg-[#9A9891] rounded-l-md" />
+        <div className="hidden sm:block absolute -right-[5px] top-40 w-[4px] h-20 bg-[#9A9891] rounded-r-md" />
 
         {/* Slim Uniform Black Pro Max Bezel Framing Pure Bright Display */}
-        <div className="rounded-[48px] p-[5px] bg-[#141416] shadow-inner">
-          <div className="relative rounded-[43px] bg-white text-[#0C0C0C] overflow-hidden flex flex-col justify-between min-h-[690px] font-sans">
+        <div className="rounded-[34px] sm:rounded-[48px] p-[4px] sm:p-[5px] bg-[#141416] shadow-inner">
+          <div className="relative rounded-[30px] sm:rounded-[43px] bg-white text-[#0C0C0C] overflow-hidden flex flex-col justify-between min-h-[540px] sm:min-h-[680px] font-sans">
             {/* ─── PRO MAX STATUS BAR & INTERACTIVE DYNAMIC ISLAND ─── */}
-            <div className="pt-2.5 px-6 pb-2 bg-white border-b border-[#E5E7EB]">
+            <div className="pt-2 px-4 sm:px-6 pb-2 bg-white border-b border-[#E5E7EB]">
               <motion.button
                 type="button"
                 layout

@@ -147,7 +147,7 @@ export function CityLandingPage({ onOpenModal, serviceFocus = "laundry", cityNam
   ];
 
   return (
-    <div className="min-h-screen bg-white text-[#0C0C0C] pt-8 sm:pt-12 pb-20 overflow-x-clip">
+    <div className="min-h-screen bg-white text-[#0C0C0C] pt-5 sm:pt-10 pb-16 sm:pb-20 overflow-x-clip">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 pb-4 flex items-center justify-between">
         <a
           href="/"

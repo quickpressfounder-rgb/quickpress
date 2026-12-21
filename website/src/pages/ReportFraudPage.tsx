@@ -213,7 +213,7 @@ export function ReportFraudPage({
   };
 
   return (
-    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
+    <div className="pt-5 sm:pt-10 pb-16 sm:pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
       {/* Subtle inline back navigation since top header is removed */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
         <button
@@ -239,7 +239,7 @@ export function ReportFraudPage({
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="text-4xl sm:text-6xl font-bold tracking-[-0.04em] leading-[1.06] text-[#0C0C0C]"
+            className="text-[32px] sm:text-5xl lg:text-6xl font-bold tracking-[-0.04em] leading-[1.08] sm:leading-[1.06] text-[#0C0C0C]"
           >
             Report fraud, impersonation{" "}
             <span className="text-[#DC2626]">or suspicious links.</span>
@@ -276,7 +276,7 @@ export function ReportFraudPage({
             {SAFETY_ADVISORIES.map((item) => (
               <div
                 key={item.number}
-                className="rounded-3xl bg-white border border-[#DDE5ED] p-7 space-y-3"
+                className="rounded-2xl sm:rounded-3xl bg-white border border-[#DDE5ED] p-5 sm:p-7 space-y-3"
               >
                 <span className="text-xs font-bold tracking-widest text-[#048A4C] block">
                   {item.number}

@@ -158,7 +158,7 @@ export function TermsPage({
   };
 
   return (
-    <div className="bg-white text-gray-900 min-h-screen pt-8 sm:pt-12 pb-24">
+    <div className="bg-white text-gray-900 min-h-screen pt-6 sm:pt-10 pb-20">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
         <button
           type="button"
@@ -181,7 +181,7 @@ export function TermsPage({
         </p>
 
         {/* Corporate Entity Bar */}
-        <div className="mt-6 inline-flex flex-wrap items-center justify-center gap-3 p-3 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-600 font-mono">
+        <div className="mt-6 inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 p-3 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-600 font-mono max-w-full text-center break-words">
           <span><strong>Legal Entity:</strong> {legalProfile.legalName}</span>
           <span className="text-gray-300">•</span>
           <span><strong>CIN:</strong> {legalProfile.cin}</span>
@@ -226,7 +226,7 @@ export function TermsPage({
       </section>
 
       {/* ─── Tab Navigation Bar ───────────────────────────────────────────────── */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mb-8 sticky top-0 z-30 bg-white py-3 border-b border-[#DDE5ED]">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mb-6 sm:mb-8 sticky top-14 sm:top-16 z-30 bg-white py-2.5 sm:py-3 border-b border-[#DDE5ED]">
         <div className="flex items-center justify-between gap-3 overflow-x-auto pb-1 no-scrollbar">
           <div className="flex items-center gap-2">
             {TABS.map((tab) => {
@@ -262,7 +262,7 @@ export function TermsPage({
 
       {/* ─── Main Document Canvas ────────────────────────────────────────────── */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 reveal-on-scroll delay-100">
-        <div className="bg-white rounded-3xl p-6 sm:p-12 border-2 border-gray-200 shadow-sm space-y-10">
+        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-10 lg:p-12 border-2 border-gray-200 shadow-sm space-y-8 sm:space-y-10">
           {/* Active Tab Subtitle & Version Strip */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-gray-100">
             <div>

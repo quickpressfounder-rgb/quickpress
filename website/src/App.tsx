@@ -613,6 +613,28 @@ export default function App() {
       {/* Cookie Consent Banner */}
       <CookieBanner onNavigate={navigateTo} />
 
+      {/* Mobile Sticky Bottom Quick-Action Bar */}
+      {!activeModal && (
+        <div className="fixed bottom-0 left-0 right-0 z-30 md:hidden bg-white/95 backdrop-blur-md border-t border-[#DDE5ED] px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href="/apks/QuickPress-Customer.apk"
+              download
+              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#F9FAFC] border border-[#DDE5ED] text-[#0C0C0C] text-xs font-bold"
+            >
+              <span>Download APK</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => handleGetStartedRedirect()}
+              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#05AC5F] text-white text-xs font-bold cursor-pointer"
+            >
+              <span>Book Pickup Now</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Global Multi-Column Footer */}
       <Footer onNavigate={navigateTo} onOpenModal={handleOpenModal} />
 

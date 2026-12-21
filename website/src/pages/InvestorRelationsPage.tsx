@@ -173,7 +173,7 @@ export function InvestorRelationsPage({
   };
 
   return (
-    <div className="pt-8 sm:pt-12 pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
+    <div className="pt-5 sm:pt-10 pb-16 sm:pb-20 bg-white text-[#0C0C0C] font-sans overflow-x-clip">
       {/* Subtle inline back navigation */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 flex items-center justify-between">
         <button
@@ -199,7 +199,7 @@ export function InvestorRelationsPage({
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="text-4xl sm:text-6xl font-bold tracking-[-0.04em] leading-[1.06] text-[#0C0C0C]"
+            className="text-[32px] sm:text-5xl lg:text-6xl font-bold tracking-[-0.04em] leading-[1.08] sm:leading-[1.06] text-[#0C0C0C]"
           >
             Organizing everyday garment care{" "}
             <span className="text-[#05AC5F]">without factory overhead.</span>
@@ -243,7 +243,7 @@ export function InvestorRelationsPage({
             {BUSINESS_PILLARS.map((item) => (
               <div
                 key={item.number}
-                className="rounded-3xl bg-white border border-[#DDE5ED] p-7 space-y-3 flex flex-col justify-between"
+                className="rounded-2xl sm:rounded-3xl bg-white border border-[#DDE5ED] p-5 sm:p-7 space-y-3 flex flex-col justify-between"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">

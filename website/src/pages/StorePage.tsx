@@ -187,7 +187,7 @@ export function StorePage({
   }
 
   return (
-    <div className="min-h-screen bg-white pt-8 sm:pt-12 pb-20 font-sans text-[#0C0C0C] overflow-x-clip">
+    <div className="min-h-screen bg-white pt-5 sm:pt-10 pb-16 sm:pb-20 font-sans text-[#0C0C0C] overflow-x-clip">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 text-left">
         {/* Top Navigation */}
         <div className="flex items-center justify-between">
