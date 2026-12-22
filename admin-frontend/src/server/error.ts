@@ -1,7 +1,11 @@
+import * as Sentry from "@sentry/tanstackstart-react";
 import { type H3Event } from "h3";
 import { FastResponse } from "srvx";
 
 export default function errorHandler(error: unknown, event: H3Event) {
+  if (error != null && Sentry.getClient()) {
+    Sentry.captureException(error);
+  }
   const reqHeaders = event?.req?.headers ?? event?.headers;
   const acceptHeader = typeof reqHeaders?.get === "function" ? (reqHeaders.get("accept") ?? "") : "";
   const isHtml = String(acceptHeader || "").includes("text/html");

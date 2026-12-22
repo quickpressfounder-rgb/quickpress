@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import appCss from "../styles.css?url";
+import { reportAppError } from "../shared/lib/lovable-error-reporting";
 import { RiderProvider } from "../context/RiderContext";
 import { LanguageProvider } from "../lib/i18n";
 import { safeStorage } from "../lib/safe-storage";
@@ -51,6 +52,7 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   // Log full error securely to internal console only - NEVER disclose stack traces or variable names in UI
   console.error("[QuickPress Captain ErrorBoundary]", error);
+  reportAppError(error, { boundary: "captain_root_error_component" });
   const router = useRouter();
 
   const handleTryAgain = () => {

@@ -1,6 +1,7 @@
 /**
  * QuickPress Application Error Reporting & Diagnostics
  */
+import * as Sentry from "@sentry/tanstackstart-react";
 
 export interface ErrorReportOptions {
   mechanism?: "manual" | "onerror" | "unhandledrejection" | "react_error_boundary";
@@ -19,6 +20,16 @@ export function reportAppError(error: unknown, context: Record<string, unknown> 
         : String(error);
 
   const stack = error instanceof Error ? error.stack : undefined;
+
+  if (Sentry.getClient()) {
+    const errObj = error instanceof Error ? error : new Error(message);
+    Sentry.captureException(errObj, {
+      extra: {
+        ...context,
+        route: window.location.pathname,
+      },
+    });
+  }
 
   console.error("[QuickPress Error Boundary]", {
     message,

@@ -1,6 +1,7 @@
 import React, { Component, type ReactNode } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useLanguage } from "../../lib/i18n";
+import { reportAppError } from "../../shared/lib/lovable-error-reporting";
 
 function ScreenErrorFallback({
   fallbackTitle,
@@ -56,6 +57,10 @@ export class ScreenErrorBoundary extends Component<Props, State> {
 
   override componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     console.error("[QuickPress Captain ScreenErrorBoundary]", error, errorInfo);
+    reportAppError(error, {
+      boundary: "captain_screen_error_boundary",
+      componentStack: errorInfo.componentStack,
+    });
   }
 
   handleRetry = (): void => {
@@ -67,11 +72,11 @@ export class ScreenErrorBoundary extends Component<Props, State> {
         try {
           localStorage.removeItem("qp_active_rider_order");
           localStorage.removeItem("qp_active_delivery_order");
-        } catch {}
+        } catch { }
         window.location.reload();
         return;
       }
-    } catch {}
+    } catch { }
     this.setState({ hasError: false, error: null });
   };
 
