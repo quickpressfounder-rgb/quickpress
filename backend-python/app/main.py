@@ -183,7 +183,7 @@ def create_app() -> FastAPI:
             import sentry_sdk
             sentry_sdk.init(
                 dsn=settings.sentry_dsn,
-                traces_sample_rate=0.2,
+                traces_sample_rate=0.2 if is_prod else 1.0,
                 environment=settings.app_env,
             )
             logger.info("Sentry threat & error monitoring initialized.")

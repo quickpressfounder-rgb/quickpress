@@ -31,11 +31,19 @@ export function initSentryServer() {
   const dsn = readSentryDsn();
   if (!dsn) return;
 
+  const environment =
+    process.env.APP_ENV || process.env.VITE_APP_ENV || process.env.NODE_ENV || "production";
+
   Sentry.init({
     dsn,
-    environment:
-      process.env.APP_ENV || process.env.VITE_APP_ENV || process.env.NODE_ENV || "production",
-    tracesSampleRate: 0.2,
+    environment,
+    tracesSampleRate: environment === "production" ? 0.2 : 1.0,
+    tracePropagationTargets: [
+      "localhost",
+      /^\/api\//,
+      /^https:\/\/(?:[\w-]+\.)?withquickpress\.com(?:\/|$)/,
+      /^https:\/\/(?:[\w-]+\.)?quickpress\.online(?:\/|$)/,
+    ],
     initialScope: {
       tags: {
         app: "customer-web",

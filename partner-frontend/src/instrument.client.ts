@@ -18,7 +18,13 @@ export function initSentryClient(): void {
   Sentry.init({
     dsn,
     environment,
-    tracesSampleRate: 0.2,
+    tracesSampleRate: environment === "development" ? 1.0 : 0.2,
+    tracePropagationTargets: [
+      "localhost",
+      /^\/api\//,
+      /^https:\/\/(?:[\w-]+\.)?withquickpress\.com(?:\/|$)/,
+      /^https:\/\/(?:[\w-]+\.)?quickpress\.online(?:\/|$)/,
+    ],
     replaysSessionSampleRate: 0.05,
     replaysOnErrorSampleRate: 1.0,
     integrations: [
