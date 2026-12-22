@@ -78,5 +78,15 @@
 	<string>QuickPress uses your camera to capture clothing items or stain instructions.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>QuickPress allows selecting photos from library for garment care requests.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tez</string>
+		<string>phonepe</string>
+		<string>paytmmp</string>
+		<string>upi</string>
+		<string>bhim</string>
+		<string>credpay</string>
+		<string>amazonpay</string>
+	</array>
 </dict>
 </plist>

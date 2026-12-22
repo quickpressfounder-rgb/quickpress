@@ -20,7 +20,10 @@ import { ApiError } from "../core/errors";
 import { CACHE_KEYS, readCache, readStaleCache, writeCache } from "./api/cache";
 import { isOnline } from "./api/network";
 import { readToken } from "../core/session-store";
-import { openRazorpayCheckout } from "../core/razorpay";
+import {
+  openRazorpayCheckout,
+  type CheckoutCardDetails,
+} from "../core/razorpay";
 import type { RazorpayOrderResult } from "@/shared/types/payment";
 
 export type MembershipPlanId = "silver" | "gold" | "platinum" | "elite" | string;
@@ -763,13 +766,23 @@ export async function verifyMembershipRazorpayPayment(payload: {
 export async function payMembershipWithRazorpay(input: {
   planId: MembershipPlanId;
   billingCycle: BillingCycle;
-  customerName?: string;
-  customerPhone?: string;
-  customerEmail?: string;
-  planName?: string;
-  amount?: number;
+  customerName?: string | undefined;
+  customerPhone?: string | undefined;
+  customerEmail?: string | undefined;
+  planName?: string | undefined;
+  amount?: number | undefined;
+  preferredMethod?: "upi" | "card" | "netbanking" | "wallet" | undefined;
+  upiAppPackage?: string | undefined;
+  vpa?: string | undefined;
+  bank?: string | undefined;
+  wallet?: string | undefined;
+  card?: CheckoutCardDetails | undefined;
+  customerId?: string | undefined;
+  tokenId?: string | undefined;
+  saveCard?: boolean | undefined;
 }): Promise<{
   status: "success" | "user_dropped" | "failed";
+  paymentId?: string;
   message?: string;
   membership?: Membership;
 }> {
@@ -788,6 +801,7 @@ export async function payMembershipWithRazorpay(input: {
       amountInPaise: Math.round(order.amount * 100),
       fullyPaidByWallet: false,
       receipt: `rcpt_${order.gatewayOrderId}`,
+      customerId: input.customerId ?? null,
       notes: {
         planId: input.planId,
         billingCycle: input.billingCycle,
@@ -804,6 +818,15 @@ export async function payMembershipWithRazorpay(input: {
       },
       appName: "QuickPress",
       themeColor: "#059669",
+      preferredMethod: input.preferredMethod,
+      upiAppPackage: input.upiAppPackage,
+      vpa: input.vpa,
+      bank: input.bank,
+      wallet: input.wallet,
+      card: input.card,
+      customerId: input.customerId,
+      tokenId: input.tokenId,
+      saveCard: input.saveCard,
     });
 
     if (outcome.status === "dismissed") {
@@ -823,6 +846,7 @@ export async function payMembershipWithRazorpay(input: {
 
     return {
       status: "success",
+      paymentId: outcome.payload.razorpay_payment_id || order.gatewayOrderId,
       message: result.message,
       membership: result.membership,
     };

@@ -26,13 +26,16 @@ from app.core.deps import current_user
 from app.db import payment_repositories as repo
 from app.db.client import database
 from app.models.payment import (
+    CheckoutQrResponse,
     CreateOrderPayload,
     GatewayPayment,
     PaymentFailurePayload,
+    PaymentStatusResponse,
     PaymentVerificationResult,
     RazorpayConfig,
     RazorpayOrderResult,
     RazorpaySuccessPayload,
+    RazorpayTokensResponse,
     RefundRequestPayload,
     SimulateCheckoutPayload,
 )
@@ -80,6 +83,42 @@ async def verify_payment(
     except repo.PaymentError as error:
         raise _fail(error) from error
     return PaymentVerificationResult(**result)
+
+
+@router.get("/payments/razorpay/tokens", response_model=RazorpayTokensResponse)
+async def list_razorpay_tokens(user: User = Depends(current_user)) -> RazorpayTokensResponse:
+    """List RBI-tokenized saved cards / UPI instruments for the logged-in user."""
+    try:
+        return RazorpayTokensResponse(**await repo.list_saved_tokens(user))
+    except repo.PaymentError as error:
+        raise _fail(error) from error
+
+
+@router.delete("/payments/razorpay/tokens/{token_id}")
+async def delete_razorpay_token(token_id: str, user: User = Depends(current_user)) -> dict:
+    """Delete a saved Razorpay token."""
+    try:
+        return await repo.delete_saved_token(user, token_id)
+    except repo.PaymentError as error:
+        raise _fail(error) from error
+
+
+@router.post("/payments/razorpay/{payment_id}/qr", response_model=CheckoutQrResponse)
+async def create_checkout_qr(payment_id: str, user: User = Depends(current_user)) -> CheckoutQrResponse:
+    """Generate a single-use Razorpay Dynamic UPI QR linked to an in-app payment."""
+    try:
+        return CheckoutQrResponse(**await repo.create_checkout_qr(user, payment_id))
+    except repo.PaymentError as error:
+        raise _fail(error) from error
+
+
+@router.get("/payments/razorpay/{payment_id}/status", response_model=PaymentStatusResponse)
+async def get_checkout_payment_status(payment_id: str, user: User = Depends(current_user)) -> PaymentStatusResponse:
+    """Poll and reconcile live payment state from Razorpay (Dynamic QR & UPI App Switch fallback)."""
+    try:
+        return PaymentStatusResponse(**await repo.check_payment_status(user, payment_id))
+    except repo.PaymentError as error:
+        raise _fail(error) from error
 
 
 @router.post("/payments/razorpay/failure")
@@ -198,17 +237,26 @@ async def razorpay_webhook(
     )
 
     if event_type in ("qr_code.credited", "payment_link.paid") or (
-        event_type == "payment.captured" and (rzp_qr_id or notes.get("qrFlow") == "rider_doorstep")
+        event_type == "payment.captured" and (rzp_qr_id or notes.get("qrFlow") == "rider_doorstep" or notes.get("flow") == "checkout_qr")
     ):
-        await repo.mark_order_qr_paid(
-            notes.get("orderId"),
-            qr_id=rzp_qr_id,
-            gateway_payment_id=rzp_payment_id,
-            utr=utr,
-            amount=captured_amount,
-            rider_id=notes.get("riderId"),
-        )
-        logger.info("Razorpay webhook confirmed doorstep QR payment for order=%s qr=%s", notes.get("orderId"), rzp_qr_id)
+        if notes.get("flow") == "checkout_qr" or (notes.get("paymentId") and notes.get("qrFlow") != "rider_doorstep"):
+            await repo.reconcile_checkout_qr(
+                notes.get("paymentId"),
+                qr_id=rzp_qr_id,
+                gateway_payment_id=rzp_payment_id,
+                utr=utr,
+            )
+            logger.info("Razorpay webhook confirmed checkout QR paymentId=%s qr=%s", notes.get("paymentId"), rzp_qr_id)
+        else:
+            await repo.mark_order_qr_paid(
+                notes.get("orderId"),
+                qr_id=rzp_qr_id,
+                gateway_payment_id=rzp_payment_id,
+                utr=utr,
+                amount=captured_amount,
+                rider_id=notes.get("riderId"),
+            )
+            logger.info("Razorpay webhook confirmed doorstep QR payment for order=%s qr=%s", notes.get("orderId"), rzp_qr_id)
 
     elif event_type in ("payment.captured", "order.paid") and rzp_order_id:
         purpose = str(notes.get("purpose") or "").strip()

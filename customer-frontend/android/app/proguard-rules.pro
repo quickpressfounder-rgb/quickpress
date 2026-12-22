@@ -20,4 +20,7 @@
 -keep class com.quickpress.customer.MainActivity {
     public *;
 }
+-keep class com.quickpress.customer.RazorpayCustomBridge {
+    public *;
+}
 

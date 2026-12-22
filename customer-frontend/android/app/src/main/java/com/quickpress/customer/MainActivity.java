@@ -29,15 +29,13 @@ import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
 import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.tasks.Task;
-import com.razorpay.Checkout;
-import com.razorpay.PaymentData;
-import com.razorpay.PaymentResultWithDataListener;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MainActivity extends BridgeActivity implements PaymentResultWithDataListener {
+public class MainActivity extends BridgeActivity {
     private long lastBackPressTime = 0;
+    private RazorpayCustomBridge razorpayCustomBridge = null;
     private GoogleSignInClient googleSignInClient = null;
     private ActivityResultLauncher<Intent> googleSignInLauncher = null;
 
@@ -120,10 +118,7 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Preload Razorpay Checkout SDK for instant in-app payment sheet
-        try {
-            Checkout.preload(getApplicationContext());
-        } catch (Throwable ignored) {}
+        razorpayCustomBridge = new RazorpayCustomBridge(this, () -> getBridge() != null ? getBridge().getWebView() : null);
 
         // 1. Enable Hardware Acceleration at the Window level
         getWindow().setFlags(
@@ -143,6 +138,9 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (razorpayCustomBridge != null && razorpayCustomBridge.handleBackPressed()) {
+                    return;
+                }
                 WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                 if (webView != null) {
                     webView.evaluateJavascript(
@@ -476,56 +474,10 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
                     }
                 }, "AndroidUpiLauncher");
 
-                // Expose Native Razorpay Checkout SDK to Web JavaScript
-                webView.addJavascriptInterface(new Object() {
-                    @android.webkit.JavascriptInterface
-                    public void openRazorpay(String optionsJson) {
-                        runOnUiThread(() -> {
-                            try {
-                                Checkout checkout = new Checkout();
-                                JSONObject options = new JSONObject(optionsJson);
-                                if (options.has("key")) {
-                                    checkout.setKeyID(options.getString("key"));
-                                }
-                                if (options.has("upi_app_package_name")) {
-                                    options.put("method", "upi");
-                                    if (!options.has("_[flow]")) {
-                                        options.put("_[flow]", "intent");
-                                    }
-                                }
-                                checkout.open(MainActivity.this, options);
-                            } catch (Exception e) {
-                                sendRazorpayEvent("razorpay:error", -1, e.getMessage(), "{}");
-                            }
-                        });
-                    }
-
-                    @android.webkit.JavascriptInterface
-                    public String getInstalledUpiApps() {
-                        try {
-                            android.content.pm.PackageManager pm = getPackageManager();
-                            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-                            intent.setData(android.net.Uri.parse("upi://pay"));
-                            java.util.List<android.content.pm.ResolveInfo> activities = pm.queryIntentActivities(intent, 0);
-                            org.json.JSONArray appList = new org.json.JSONArray();
-                            java.util.Set<String> seen = new java.util.HashSet<>();
-                            if (activities != null) {
-                                for (android.content.pm.ResolveInfo info : activities) {
-                                    if (info.activityInfo != null && !seen.contains(info.activityInfo.packageName)) {
-                                        seen.add(info.activityInfo.packageName);
-                                        org.json.JSONObject o = new org.json.JSONObject();
-                                        o.put("packageName", info.activityInfo.packageName);
-                                        o.put("appName", info.loadLabel(pm).toString());
-                                        appList.put(o);
-                                    }
-                                }
-                            }
-                            return appList.toString();
-                        } catch (Exception e) {
-                            return "[]";
-                        }
-                    }
-                }, "NativeRazorpay");
+                // Expose Native Razorpay Custom UI SDK to Web JavaScript
+                if (razorpayCustomBridge != null) {
+                    razorpayCustomBridge.attachToWebView(webView);
+                }
 
                 // Expose Native Android OS Notifications directly to Web JavaScript
                 webView.addJavascriptInterface(new Object() {
@@ -785,34 +737,10 @@ public class MainActivity extends BridgeActivity implements PaymentResultWithDat
     }
 
     @Override
-    public void onPaymentSuccess(String razorpayPaymentID, PaymentData paymentData) {
-        try {
-            JSONObject data = new JSONObject();
-            data.put("razorpay_payment_id", razorpayPaymentID);
-            if (paymentData != null) {
-                data.put("razorpay_order_id", paymentData.getOrderId() != null ? paymentData.getOrderId() : "");
-                data.put("razorpay_signature", paymentData.getSignature() != null ? paymentData.getSignature() : "");
-            }
-            sendRazorpayEvent("razorpay:success", 0, "success", data.toString());
-        } catch (Exception e) {
-            sendRazorpayEvent("razorpay:success", 0, razorpayPaymentID, "{}");
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (razorpayCustomBridge != null) {
+            razorpayCustomBridge.onActivityResult(requestCode, resultCode, data);
         }
-    }
-
-    @Override
-    public void onPaymentError(int code, String response, PaymentData paymentData) {
-        sendRazorpayEvent("razorpay:error", code, response, "{}");
-    }
-
-    private void sendRazorpayEvent(String eventName, int code, String message, String dataJson) {
-        runOnUiThread(() -> {
-            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-            if (webView != null) {
-                String safeMsg = JSONObject.quote(message != null ? message : "");
-                String safeData = (dataJson != null && !dataJson.isEmpty()) ? dataJson : "{}";
-                String js = "window.dispatchEvent(new CustomEvent('" + eventName + "', { detail: { code: " + code + ", message: " + safeMsg + ", data: " + safeData + " } }));";
-                webView.evaluateJavascript(js, null);
-            }
-        });
+        super.onActivityResult(requestCode, resultCode, data);
     }
 }

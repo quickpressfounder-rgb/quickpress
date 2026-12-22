@@ -19,8 +19,10 @@ Collections
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -28,6 +30,8 @@ from typing import Any, Dict, List, Optional
 from app.db.client import database
 from app.models.user import Role, User
 from app.services import razorpay_client, wallet_ledger as ledger
+
+logger = logging.getLogger(__name__)
 
 CURRENCY = "INR"
 MIN_WITHDRAWAL = 100.0
@@ -40,8 +44,9 @@ WITHDRAWALS = "withdrawals"
 ORDER_SECRETS = "gateway_order_secrets"
 DOORSTEP_QRS = "gateway_qr_codes"
 ORDERS = "customer_orders"
-# TEST-MODE ONLY fallback signing secret (never used in production / live mode).
-LOCAL_TEST_SECRET = "rzp_test_local_secret"
+# TEST-MODE ONLY fallback signing secret (reused from razorpay_client so
+# simulate_checkout and verify_signature never diverge).
+LOCAL_TEST_SECRET = razorpay_client.LOCAL_TEST_SECRET
 
 money = ledger.money
 now_iso = ledger.now_iso
@@ -302,6 +307,86 @@ def _payment_out(document: Dict[str, Any]) -> Dict[str, Any]:
 
 # ----------------------------------------------------------------- ordering
 
+async def ensure_razorpay_customer(user: User) -> Optional[str]:
+    """Ensure a Razorpay Customer ID (`cust_...`) is linked to this user for tokenization."""
+    user_doc = await database.find_one("users", {"_id": user.id})
+    existing = str((user_doc or {}).get("razorpayCustomerId") or "").strip()
+    if existing.startswith("cust_"):
+        return existing
+
+    name = getattr(user, "display_name", None) or (user_doc or {}).get("name") or "QuickPress Customer"
+    email = getattr(user, "email", None) or (user_doc or {}).get("email")
+    contact = getattr(user, "phone", None) or (user_doc or {}).get("phone")
+    if not contact and not email:
+        return None
+
+    try:
+        cust = await razorpay_client.create_or_fetch_customer(
+            name=name,
+            email=email,
+            contact=contact,
+            notes={"userId": user.id},
+        )
+        cust_id = str(cust.get("id") or "").strip()
+        if cust_id.startswith("cust_"):
+            await database.collection("users").update_one(
+                {"_id": user.id},
+                {"$set": {"razorpayCustomerId": cust_id, "updatedAt": now_iso()}},
+            )
+            return cust_id
+    except Exception as exc:
+        logger.warning("Could not ensure Razorpay customer for user %s: %s", user.id, exc)
+    return None
+
+
+def _format_rzp_token(tok: Dict[str, Any]) -> Dict[str, Any]:
+    token_id = str(tok.get("id") or "").strip()
+    method = str(tok.get("method") or "card").lower()
+    card = tok.get("card") or {}
+    vpa_obj = tok.get("vpa") or {}
+    last4 = str(card.get("last4") or "")
+    network = str(card.get("network") or "CARD").upper()
+    card_type = str(card.get("type") or "credit").lower()
+    exp_mm = str(card.get("expiry_month") or "").zfill(2) if card.get("expiry_month") else ""
+    exp_yy = str(card.get("expiry_year") or "")
+    holder = str(card.get("name") or "")
+    vpa = str(vpa_obj.get("username") or "")
+    label = f"{network} •••• {last4}" if last4 else (vpa or token_id)
+    return {
+        "id": token_id,
+        "tokenId": token_id,
+        "method": method,
+        "last4": last4,
+        "network": network,
+        "cardType": card_type,
+        "issuer": str(card.get("issuer") or ""),
+        "expiryMonth": exp_mm,
+        "expiryYear": exp_yy,
+        "holderName": holder,
+        "vpa": vpa,
+        "label": label,
+    }
+
+
+async def list_saved_tokens(user: User) -> Dict[str, Any]:
+    """Return tokenized cards/UPI handles stored in Razorpay for the customer."""
+    customer_id = await ensure_razorpay_customer(user)
+    if not customer_id:
+        return {"ok": True, "customerId": None, "items": []}
+
+    raw_tokens = await razorpay_client.fetch_customer_tokens(customer_id)
+    formatted = [_format_rzp_token(t) for t in raw_tokens if t.get("id")]
+    return {"ok": True, "customerId": customer_id, "items": formatted}
+
+
+async def delete_saved_token(user: User, token_id: str) -> Dict[str, Any]:
+    """Delete a tokenized saved card/instrument from Razorpay."""
+    customer_id = await ensure_razorpay_customer(user)
+    if customer_id and token_id:
+        await razorpay_client.delete_customer_token(customer_id, token_id)
+    return {"ok": True, "deleted": True}
+
+
 async def create_order(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
     amount = money(payload.get("amount") or 0)
     if amount <= 0:
@@ -315,6 +400,7 @@ async def create_order(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
     cfg = config()
     created_at = now_iso()
     payment_id = new_id("pay")
+    razorpay_customer_id = await ensure_razorpay_customer(user) if payable > 0 else None
 
     gateway_order_id = ""
     if payable > 0:
@@ -323,6 +409,8 @@ async def create_order(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
             "orderId": payload.get("orderId") or "",
             "purpose": payload.get("purpose") or "QuickPress Order",
         }
+        if razorpay_customer_id:
+            order_notes["razorpayCustomerId"] = razorpay_customer_id
         if isinstance(payload.get("notes"), dict):
             for k, v in payload["notes"].items():
                 if v is not None:
@@ -355,6 +443,7 @@ async def create_order(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
         "_id": payment_id,
         "orderId": payload.get("orderId"),
         "accountId": account_id,
+        "razorpayCustomerId": razorpay_customer_id,
         "gateway": "mixed" if wallet_applied > 0 and payable > 0 else ("razorpay" if payable > 0 else "wallet"),
         "status": "created" if payable > 0 else "paid",
         "amount": amount,
@@ -403,11 +492,213 @@ async def create_order(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
         "amountInPaise": round(payable * 100),
         "fullyPaidByWallet": payable <= 0,
         "receipt": f"rcpt_{payment_id}",
+        "customerId": razorpay_customer_id,
         "notes": {
             "accountId": account_id,
             "purpose": payment["purpose"],
             "orderId": payload.get("orderId") or "",
         },
+    }
+
+
+async def create_checkout_qr(user: User, payment_id: str) -> Dict[str, Any]:
+    """Create a real single-use Razorpay Dynamic UPI QR linked to an in-app payment."""
+    import time
+
+    payment = await _payment_doc(payment_id)
+    if not payment:
+        raise PaymentError("Payment not found.", 404)
+    _assert_access(user, payment)
+
+    payable = money(payment.get("gatewayAmount") if payment.get("gatewayAmount") is not None else payment.get("amount"))
+    if payable <= 0:
+        raise PaymentError("No online amount left to pay via QR.", 400)
+
+    if payment.get("qrId") and payment.get("qrString"):
+        existing_exp = int(payment.get("qrExpiresAt") or 0)
+        if existing_exp > int(time.time()) + 30:
+            return {
+                "ok": True,
+                "paymentId": payment_id,
+                "qrId": payment["qrId"],
+                "entity": payment.get("qrEntity") or "qr_code",
+                "qrString": payment["qrString"],
+                "imageUrl": payment.get("qrImageUrl") or "",
+                "amount": payable,
+                "expiresAt": existing_exp,
+            }
+
+    close_by_ts = int(time.time()) + 600
+    notes = {
+        "flow": "checkout_qr",
+        "paymentId": payment_id,
+        "accountId": payment["accountId"],
+        "orderId": payment.get("orderId") or "",
+        "purpose": payment.get("purpose") or "QuickPress Checkout",
+    }
+    qr_res = await razorpay_client.create_dynamic_qr_code(
+        amount=payable,
+        name=payment.get("purpose") or "QuickPress Order",
+        description=f"QuickPress {payment_id}",
+        close_by_ts=close_by_ts,
+        notes=notes,
+    )
+
+    qr_id = str(qr_res.get("id") or "")
+    qr_entity = str(qr_res.get("entity") or "qr_code")
+    qr_string = str(qr_res.get("qr_string") or "")
+    image_url = str(qr_res.get("image_url") or "")
+    expires_at = int(qr_res.get("close_by") or close_by_ts)
+
+    payment["qrId"] = qr_id
+    payment["qrEntity"] = qr_entity
+    payment["qrString"] = qr_string
+    payment["qrImageUrl"] = image_url
+    payment["qrExpiresAt"] = expires_at
+    await _save_payment(payment)
+
+    if qr_id:
+        await database.collection(DOORSTEP_QRS).update_one(
+            {"_id": qr_id},
+            {
+                "$set": {
+                    "_id": qr_id,
+                    "paymentId": payment_id,
+                    "accountId": payment["accountId"],
+                    "orderId": payment.get("orderId"),
+                    "flow": "checkout_qr",
+                    "entity": qr_entity,
+                    "amount": payable,
+                    "status": "active",
+                    "updatedAt": now_iso(),
+                }
+            },
+            upsert=True,
+        )
+
+    return {
+        "ok": True,
+        "paymentId": payment_id,
+        "qrId": qr_id,
+        "entity": qr_entity,
+        "qrString": qr_string,
+        "imageUrl": image_url,
+        "amount": payable,
+        "expiresAt": expires_at,
+    }
+
+
+async def reconcile_checkout_qr(
+    payment_id: Optional[str],
+    *,
+    qr_id: Optional[str] = None,
+    gateway_payment_id: Optional[str] = None,
+    utr: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Idempotently confirm an in-sheet Razorpay Dynamic QR / UPI Link checkout payment."""
+    if not payment_id and qr_id:
+        qr_doc = await database.find_one(DOORSTEP_QRS, {"_id": qr_id})
+        if qr_doc:
+            payment_id = qr_doc.get("paymentId")
+    if not payment_id:
+        return None
+
+    payment = await _payment_doc(str(payment_id))
+    if not payment:
+        return None
+
+    if payment.get("status") != "paid":
+        payment["status"] = "paid"
+        payment["signatureVerified"] = True
+        payment["gatewayPaymentId"] = gateway_payment_id or payment.get("gatewayPaymentId") or f"pay_{qr_id or payment_id}"
+        if utr:
+            payment["utr"] = utr
+        await _save_payment(payment)
+
+    if payment.get("qrId") or qr_id:
+        resolved_qr = str(payment.get("qrId") or qr_id)
+        await database.collection(DOORSTEP_QRS).update_one(
+            {"_id": resolved_qr},
+            {
+                "$set": {
+                    "status": "paid",
+                    "gatewayPaymentId": payment.get("gatewayPaymentId"),
+                    "utr": utr,
+                    "paidAt": now_iso(),
+                    "updatedAt": now_iso(),
+                }
+            },
+            upsert=False,
+        )
+
+    await fulfill_verified_payment(payment, gateway_payment_id=payment.get("gatewayPaymentId"))
+
+    try:
+        from app.services.socket_service import sio
+        ev = {
+            "paymentId": payment["_id"],
+            "gatewayPaymentId": payment.get("gatewayPaymentId"),
+            "status": "paid",
+            "verified": True,
+            "utr": utr,
+        }
+        await sio.emit("checkout.payment_confirmed", ev, room=f"customer:{payment['accountId']}")
+        await sio.emit("checkout.payment_confirmed", ev, room=f"payment:{payment['_id']}")
+    except Exception:
+        pass
+
+    return _payment_out(payment)
+
+
+async def check_payment_status(user: User, payment_id: str) -> Dict[str, Any]:
+    """Check and reconcile payment status with Razorpay (handles QR polling and UPI Intent return)."""
+    payment = await _payment_doc(payment_id)
+    if not payment:
+        raise PaymentError("Payment not found.", 404)
+    _assert_access(user, payment)
+
+    if payment.get("status") != "paid":
+        # 1. Reconcile Dynamic QR / Payment Link if present
+        if payment.get("qrId") and config()["enabled"]:
+            try:
+                qr_status = await razorpay_client.fetch_qr_payments(
+                    str(payment["qrId"]),
+                    entity_type=str(payment.get("qrEntity") or "qr_code"),
+                )
+                if qr_status.get("paid"):
+                    gw_item = qr_status.get("payment") or {}
+                    gw_pid = str(gw_item.get("id") or "") or None
+                    acq = gw_item.get("acquirer_data") or {}
+                    utr = acq.get("rrn") or acq.get("upi_transaction_id") or gw_item.get("vpa")
+                    await reconcile_checkout_qr(payment_id, qr_id=str(payment["qrId"]), gateway_payment_id=gw_pid, utr=utr)
+                    payment = await _payment_doc(payment_id) or payment
+            except Exception as exc:
+                logger.warning("Checkout QR reconcile error for %s: %s", payment_id, exc)
+
+        # 2. Reconcile standard/custom Razorpay order payments (handles slow UPI callback after app switch)
+        if payment.get("status") != "paid" and payment.get("gatewayOrderId") and config()["enabled"]:
+            try:
+                order_payments = await razorpay_client.fetch_order_payments(str(payment["gatewayOrderId"]))
+                captured = next(
+                    (p for p in order_payments if str(p.get("status") or "").lower() == "captured"),
+                    None,
+                )
+                if captured:
+                    payment["status"] = "paid"
+                    payment["signatureVerified"] = True
+                    payment["gatewayPaymentId"] = str(captured.get("id") or "")
+                    await _save_payment(payment)
+                    await fulfill_verified_payment(payment, user=user, gateway_payment_id=payment["gatewayPaymentId"])
+            except Exception as exc:
+                logger.warning("Order payment reconcile error for %s: %s", payment_id, exc)
+
+    return {
+        "ok": True,
+        "paymentId": payment["_id"],
+        "status": str(payment.get("status") or "created"),
+        "verified": bool(payment.get("signatureVerified")) and payment.get("status") == "paid",
+        "gatewayPaymentId": payment.get("gatewayPaymentId"),
+        "payment": _payment_out(payment),
     }
 
 
@@ -512,12 +803,18 @@ async def verify_payment(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
     given_sig = str(payload.get("razorpay_signature") or "").strip()
 
     if needs_gateway_sig:
-        if not rzp_order_id or not rzp_payment_id or not given_sig:
+        secret = _signing_secret()
+        if not secret or not rzp_order_id or not rzp_payment_id or not given_sig:
             verified = False
         elif expected_order_id and rzp_order_id != expected_order_id:
             verified = False
         else:
-            verified = razorpay_client.verify_signature(rzp_order_id, rzp_payment_id, given_sig)
+            verified = razorpay_client.verify_signature(
+                rzp_order_id,
+                rzp_payment_id,
+                given_sig,
+                key_secret=secret,
+            )
         gateway_payment_id = rzp_payment_id or gateway_payment_id
     else:
         verified = True

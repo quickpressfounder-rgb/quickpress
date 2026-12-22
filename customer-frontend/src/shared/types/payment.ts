@@ -51,7 +51,43 @@ export type RazorpayOrderResult = {
   /** True when wallet covered everything and no checkout is required. */
   fullyPaidByWallet: boolean;
   receipt: string;
+  customerId?: string | null;
   notes: Record<string, string>;
+};
+
+export type RazorpayToken = {
+  id: string;
+  tokenId: string;
+  method: "card" | "upi" | string;
+  last4: string;
+  network: string;
+  cardType: string;
+  issuer: string;
+  expiryMonth: string;
+  expiryYear: string;
+  holderName: string;
+  vpa: string;
+  label: string;
+};
+
+export type CheckoutQrResult = {
+  ok: boolean;
+  paymentId: string;
+  qrId: string;
+  entity: string;
+  qrString: string;
+  imageUrl: string;
+  amount: number;
+  expiresAt: number;
+};
+
+export type PaymentStatusResult = {
+  ok: boolean;
+  paymentId: string;
+  status: string;
+  verified: boolean;
+  gatewayPaymentId?: string | null;
+  payment?: GatewayPayment | null;
 };
 
 /** Checkout handler payload handed back by Razorpay. */

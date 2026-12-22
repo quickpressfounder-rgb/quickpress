@@ -413,3 +413,98 @@ async def close_qr_code(qr_id: str, entity_type: str = "qr_code") -> Dict[str, A
         except httpx.RequestError:
             pass
     return {"id": qr_id, "status": "close_requested"}
+
+
+async def create_or_fetch_customer(
+    *,
+    name: Optional[str] = None,
+    email: Optional[str] = None,
+    contact: Optional[str] = None,
+    notes: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Create or reuse an existing Razorpay Customer (fail_existing='0') for card tokenization."""
+    import re
+    import uuid
+
+    cfg = get_pg_config()
+    clean_contact = re.sub(r"\D", "", contact or "")
+    if len(clean_contact) == 12 and clean_contact.startswith("91"):
+        clean_contact = clean_contact[2:]
+    elif len(clean_contact) > 10:
+        clean_contact = clean_contact[-10:]
+
+    safe_name = (name or "QuickPress Customer").strip()[:50] or "QuickPress Customer"
+    safe_email = (email or "").strip() or (f"{clean_contact}@customers.withquickpress.com" if clean_contact else "")
+
+    if not cfg["is_configured"]:
+        return {
+            "id": f"cust_{uuid.uuid4().hex[:14]}",
+            "entity": "customer",
+            "name": safe_name,
+            "email": safe_email,
+            "contact": clean_contact,
+        }
+
+    payload: Dict[str, Any] = {
+        "name": safe_name,
+        "fail_existing": "0",
+        "notes": {str(k): str(v) for k, v in (notes or {}).items() if v is not None},
+    }
+    if clean_contact:
+        payload["contact"] = f"+91{clean_contact}" if len(clean_contact) == 10 else clean_contact
+    if safe_email:
+        payload["email"] = safe_email
+
+    headers = _get_auth_header(cfg)
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        resp = await client.post(f"{RAZORPAY_API_BASE}/customers", json=payload, headers=headers)
+        data = resp.json()
+        if resp.status_code not in (200, 201):
+            err_desc = (data.get("error") or {}).get("description") or str(data)
+            raise RazorpayError(f"Razorpay Customer Error: {err_desc}", status_code=resp.status_code, details=data)
+        return data
+
+
+async def fetch_customer_tokens(customer_id: str) -> list[Dict[str, Any]]:
+    """Fetch saved RBI-tokenized cards / instruments for a Razorpay customer."""
+    cfg = get_pg_config()
+    if not cfg["is_configured"] or not customer_id:
+        return []
+
+    headers = _get_auth_header(cfg)
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        resp = await client.get(f"{RAZORPAY_API_BASE}/customers/{customer_id}/tokens", headers=headers)
+        if resp.status_code != 200:
+            return []
+        data = resp.json() or {}
+        return list(data.get("items") or [])
+
+
+async def delete_customer_token(customer_id: str, token_id: str) -> bool:
+    """Delete a saved Razorpay token for a customer."""
+    cfg = get_pg_config()
+    if not cfg["is_configured"] or not customer_id or not token_id:
+        return True
+
+    headers = _get_auth_header(cfg)
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        resp = await client.delete(
+            f"{RAZORPAY_API_BASE}/customers/{customer_id}/tokens/{token_id}",
+            headers=headers,
+        )
+        return resp.status_code in (200, 204)
+
+
+async def fetch_order_payments(order_id: str) -> list[Dict[str, Any]]:
+    """Fetch captured/authorized payments for an order directly from Razorpay."""
+    cfg = get_pg_config()
+    if not cfg["is_configured"] or not order_id:
+        return []
+
+    headers = _get_auth_header(cfg)
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        resp = await client.get(f"{RAZORPAY_API_BASE}/orders/{order_id}/payments", headers=headers)
+        if resp.status_code != 200:
+            return []
+        data = resp.json() or {}
+        return list(data.get("items") or [])

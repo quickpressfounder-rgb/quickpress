@@ -54,6 +54,10 @@ declare global {
       openUpiApp: (uriStr: string, packageName?: string) => boolean;
       getInstalledUpiApps?: () => string;
     };
+    NativeRazorpayCustom?: {
+      submitCustomPayment: (optionsJson: string) => void;
+      getInstalledUpiApps?: () => string;
+    };
     NativeRazorpay?: {
       openRazorpay: (optionsJson: string) => void;
       getInstalledUpiApps?: () => string;
@@ -82,6 +86,11 @@ export function detectInstalledUpiApps(): InstalledUpiApp[] {
   if (typeof window === "undefined") return [];
 
   try {
+    if (window.NativeRazorpayCustom && typeof window.NativeRazorpayCustom.getInstalledUpiApps === "function") {
+      const raw = window.NativeRazorpayCustom.getInstalledUpiApps();
+      const list = JSON.parse(raw || "[]") as InstalledUpiApp[];
+      if (Array.isArray(list) && list.length > 0) return list;
+    }
     if (window.AndroidUpiLauncher && typeof window.AndroidUpiLauncher.getInstalledUpiApps === "function") {
       const raw = window.AndroidUpiLauncher.getInstalledUpiApps();
       const list = JSON.parse(raw || "[]") as InstalledUpiApp[];

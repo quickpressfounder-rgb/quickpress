@@ -48,6 +48,7 @@ public class MainActivity extends BridgeActivity {
     public static final int NOTIFICATION_ID_CANCELLED_ORDER = 2009;
 
     private long lastBackPressTime = 0;
+    private RazorpayCustomBridge razorpayCustomBridge = null;
     private static MediaPlayer backgroundAlarmPlayer = null;
     private static MediaPlayer cancelBellPlayer = null;
     private static PowerManager.WakeLock orderAlarmWakeLock = null;
@@ -138,6 +139,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        razorpayCustomBridge = new RazorpayCustomBridge(this, () -> getBridge() != null ? getBridge().getWebView() : null);
 
         // 1. Enable Hardware Acceleration at the Window level and Keep Screen On for
         // Merchant Orders
@@ -186,6 +188,9 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (razorpayCustomBridge != null && razorpayCustomBridge.handleBackPressed()) {
+                    return;
+                }
                 WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                 if (webView != null) {
                     webView.evaluateJavascript(
@@ -231,6 +236,14 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleActionIntent(intent);
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (razorpayCustomBridge != null) {
+            razorpayCustomBridge.onActivityResult(requestCode, resultCode, data);
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
@@ -600,6 +613,9 @@ public class MainActivity extends BridgeActivity {
                 QuickPressMerchantBridge merchantBridge = new QuickPressMerchantBridge();
                 webView.addJavascriptInterface(merchantBridge, "QuickPressNativeBridge");
                 webView.addJavascriptInterface(merchantBridge, "QuickPressMerchantBridge");
+                if (razorpayCustomBridge != null) {
+                    razorpayCustomBridge.attachToWebView(webView);
+                }
 
                 // Register Native Fast Google Sign-In Bridge
                 webView.addJavascriptInterface(new Object() {

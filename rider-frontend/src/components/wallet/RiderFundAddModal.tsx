@@ -17,6 +17,10 @@ import { createRiderDepositOrder, verifyRiderDeposit } from "../../api/rider/rid
 import { openRazorpayCheckout } from "../../api/core/razorpay";
 import { fetchRiderProfile } from "../../api/rider/rider-profile-api";
 import { useLanguage } from "../../lib/i18n";
+import {
+  RiderUpiMethodSelector,
+  type RiderPaymentSelection,
+} from "../payments/RiderUpiMethodSelector";
 
 interface RiderFundAddModalProps {
   isOpen: boolean;
@@ -33,14 +37,19 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
   onSuccess,
   floatingCash = 0,
   maxCodLimit = 3000,
-  initialTab = "settle_cod",
+  initialTab: _initialTab = "settle_cod",
 }) => {
-  if (!isOpen) return null;
-
   const { t } = useLanguage();
   const [amount, setAmount] = useState<number>(floatingCash > 0 ? floatingCash : 200);
   const [isProcessing, setIsProcessing] = useState(false);
   const isProcessingRef = useRef(false);
+  const [paymentChoice, setPaymentChoice] = useState<RiderPaymentSelection>({
+    preferredMethod: "upi",
+    upiAppPackage: "com.google.android.apps.nbu.paisa.user",
+    label: "GPay",
+  });
+
+  if (!isOpen) return null;
 
   const quickAmounts = [
     ...(floatingCash > 0 ? [Math.ceil(floatingCash)] : []),
@@ -54,6 +63,14 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
     if (isProcessingRef.current || isProcessing) return;
     if (amount <= 0) {
       toast.error(t("Please enter a valid deposit amount"));
+      return;
+    }
+    if (
+      paymentChoice.preferredMethod === "upi" &&
+      !paymentChoice.upiAppPackage &&
+      !(paymentChoice.vpa && paymentChoice.vpa.includes("@"))
+    ) {
+      toast.error(t("Please enter a valid UPI ID (e.g. name@okicici)"));
       return;
     }
 
@@ -71,7 +88,7 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
         throw new Error(t("Could not create Razorpay payment order. Please retry."));
       }
 
-      // 3. Open Razorpay Checkout modal
+      // 3. Execute Custom Checkout SDK directly (no Razorpay modal redirect when UPI selected)
       const outcome = await openRazorpayCheckout(
         {
           keyId: orderRes.keyId || orderRes.order.keyId,
@@ -84,6 +101,9 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
           appName: t("QuickPress Captain"),
           description: t("COD Cash Settlement (₹{amount})", { amount }),
           themeColor: "#059669",
+          preferredMethod: paymentChoice.preferredMethod,
+          upiAppPackage: paymentChoice.upiAppPackage,
+          vpa: paymentChoice.vpa,
           profile: {
             name: profile?.fullName || profile?.name || t("Delivery Captain"),
             contact: profile?.phone || "",
@@ -222,32 +242,8 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
             </div>
           </div>
 
-          {/* Razorpay Gateway Trust Card */}
-          <div className="p-4 rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50/50 via-white to-slate-50 shadow-2xs space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black text-indigo-950 flex items-center gap-1.5">
-                  <Lock className="size-3.5 text-indigo-600" />
-                  <span>{t("Razorpay Official Gateway")}</span>
-                </span>
-              </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                {t("Instant Auto-Credit")}
-              </span>
-            </div>
-
-            <p className="text-[11px] text-zinc-600 leading-relaxed">
-              {t("Pay securely via UPI (Google Pay, PhonePe, Paytm, BHIM), NetBanking, or Debit/Credit cards. Your float clears automatically upon successful payment.")}
-            </p>
-
-            <div className="flex items-center gap-2 pt-1 text-[10px] font-semibold text-zinc-500">
-              <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">GPay</span>
-              <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">PhonePe</span>
-              <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">Paytm</span>
-              <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">{t("UPI Apps")}</span>
-              <span className="px-2 py-1 bg-white rounded-lg border border-zinc-200">{t("Cards")}</span>
-            </div>
-          </div>
+          {/* 1-Tap Direct UPI & In-App Custom Checkout Selector */}
+          <RiderUpiMethodSelector value={paymentChoice} onChange={setPaymentChoice} />
 
           {/* Security note */}
           <div className="p-3 bg-zinc-50 rounded-xl border border-zinc-200 text-xs text-zinc-600 flex items-center gap-2">
@@ -267,12 +263,14 @@ export const RiderFundAddModal: React.FC<RiderFundAddModalProps> = ({
             {isProcessing ? (
               <>
                 <RotateCw className="size-4 animate-spin" />
-                <span>{t("Opening Razorpay Gateway...")}</span>
+                <span>{t("Connecting {method}...", { method: paymentChoice.label })}</span>
               </>
             ) : (
               <>
                 <Zap className="size-4" />
-                <span>{t("Pay ₹{amount} with Razorpay", { amount })}</span>
+                <span>
+                  {t("Pay ₹{amount} via {method}", { amount, method: paymentChoice.label })}
+                </span>
               </>
             )}
           </button>

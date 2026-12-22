@@ -55,7 +55,7 @@ import {
   type PaymentRecord,
   type RefundRecord,
 } from "@/api/customer/payments-api";
-import { payWithRazorpay } from "@/api/payments/razorpay-api";
+import { BlinkitPaymentDrawer } from "@/components/payment/BlinkitPaymentDrawer";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 import { onRealtimeEvent } from "@/api/core/socket-client";
 
@@ -275,8 +275,9 @@ function WalletScreen() {
   // Add Money Drawer State
   const [addOpen, setAddOpen] = useState(false);
   const [amount, setAmount] = useState<string>("500");
-  const [adding, setAdding] = useState(false);
-  const isAddingRef = useRef<boolean>(false);
+  const [paymentDrawerOpen, setPaymentDrawerOpen] = useState(false);
+  const [pendingAddAmount, setPendingAddAmount] = useState<number>(500);
+  const adding = false;
 
   // Settings & Receipt Modal States
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -335,8 +336,7 @@ function WalletScreen() {
   }, [load]);
 
   /* ------------------- Real Payment Gateway Top-up ------------------- */
-  const handleProceedAddMoney = async (value: number) => {
-    if (isAddingRef.current || adding) return;
+  const handleProceedAddMoney = (value: number) => {
     if (!Number.isFinite(value) || value <= 0) {
       toast.error("Please enter an amount greater than ₹0");
       return;
@@ -345,37 +345,9 @@ function WalletScreen() {
       toast.error("Amount cannot exceed ₹1,00,000");
       return;
     }
-
-    isAddingRef.current = true;
-    setAdding(true);
-    try {
-      // 1. Trigger Razorpay Checkout with Real Live API Key
-      const outcome = await payWithRazorpay({
-        amount: value,
-        purpose: "Quick Money Wallet Recharge",
-        customerName: session?.account?.name || undefined,
-        customerPhone: session?.account?.phone || undefined,
-        customerEmail: session?.account?.email || undefined,
-      });
-
-      if (outcome.status === "success" && outcome.paymentId) {
-        // Payment signature already verified & wallet credited server-side by /api/payments/razorpay/verify
-        toast.success(`₹${value} added to Quick Money successfully!`);
-        setAddOpen(false);
-        setAmount("500");
-        await load(true);
-      } else if (outcome.status === "user_dropped") {
-        toast.info("Payment cancelled. You can retry anytime.");
-      } else {
-        const failureReason = "reason" in outcome ? outcome.reason : "Payment was not completed. Please try again.";
-        toast.error(failureReason || "Payment was not completed. Please try again.");
-      }
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : "Payment processing error.");
-    } finally {
-      isAddingRef.current = false;
-      setAdding(false);
-    }
+    setPendingAddAmount(Number(value.toFixed(2)));
+    setAddOpen(false);
+    setPaymentDrawerOpen(true);
   };
 
   /* ------------------- Filtered Transactions Ledger ------------------- */
@@ -767,24 +739,15 @@ function WalletScreen() {
               </div>
             )}
 
-            {/* Proceed Pay Button (Launches Live Razorpay) */}
+            {/* Proceed Pay Button (Opens In-App Custom Checkout Drawer) */}
             <button
               type="button"
-              disabled={adding || numAmount <= 0}
-              onClick={() => void handleProceedAddMoney(numAmount)}
+              disabled={numAmount <= 0}
+              onClick={() => handleProceedAddMoney(numAmount)}
               className="mt-5 w-full py-4 px-6 rounded-2xl bg-[#00C853] hover:bg-[#00B048] text-white font-bold text-sm shadow-md shadow-[#00C853]/25 active:scale-[0.98] transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed cursor-pointer"
             >
-              {adding ? (
-                <>
-                  <Loader2 className="size-4.5 animate-spin" />
-                  <span>Opening Payment Gateway...</span>
-                </>
-              ) : (
-                <>
-                  <Lock className="size-4" />
-                  <span>Pay &amp; Add ₹{numAmount || 0}</span>
-                </>
-              )}
+              <Lock className="size-4" />
+              <span>Pay &amp; Add ₹{numAmount || 0}</span>
             </button>
 
             {/* Security Badge */}
@@ -1014,6 +977,26 @@ function WalletScreen() {
         onRedeemSuccess={() => {
           void load(true);
         }}
+      />
+
+      {/* In-App Custom Checkout Sheet for Wallet Recharge */}
+      <BlinkitPaymentDrawer
+        isOpen={paymentDrawerOpen}
+        onClose={() => setPaymentDrawerOpen(false)}
+        grandTotal={pendingAddAmount}
+        customerName={session?.account?.name || "QuickPress Customer"}
+        customerPhone={session?.account?.phone || "9999999999"}
+        customerEmail={session?.account?.email || undefined}
+        purpose="Quick Money Wallet Recharge"
+        walletBalance={0}
+        hideWalletAndCod
+        onPaymentSuccess={async () => {
+          toast.success(`₹${pendingAddAmount} added to Quick Money successfully!`);
+          setPaymentDrawerOpen(false);
+          setAmount("500");
+          await load(true);
+        }}
+        onSelectCod={async () => {}}
       />
 
       {/* Bottom Navigation */}

@@ -26,6 +26,10 @@ import {
   type DeliveryKitPackage,
 } from "../../api/rider/rider-auth-api";
 import { openRazorpayCheckout } from "../../api/core/razorpay";
+import {
+  RiderUpiMethodSelector,
+  type RiderPaymentSelection,
+} from "../payments/RiderUpiMethodSelector";
 
 interface DeliveryKitSelectionStepProps {
   riderPhone: string;
@@ -73,6 +77,11 @@ export function DeliveryKitSelectionStep({
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
   const [paymentCompleted, setPaymentCompleted] = useState<boolean>(isAlreadyPaid);
   const [verifiedKitOrder, setVerifiedKitOrder] = useState<any>(existingKitOrder);
+  const [paymentChoice, setPaymentChoice] = useState<RiderPaymentSelection>({
+    preferredMethod: "upi",
+    upiAppPackage: "com.google.android.apps.nbu.paisa.user",
+    label: "GPay",
+  });
 
   // Load configuration and check existing payment status on mount
   useEffect(() => {
@@ -232,6 +241,15 @@ export function DeliveryKitSelectionStep({
       emiBalance: selectedPlan === "PART_PAYMENT" ? emiCalc.balance : 0,
     };
 
+    if (
+      paymentChoice.preferredMethod === "upi" &&
+      !paymentChoice.upiAppPackage &&
+      !(paymentChoice.vpa && paymentChoice.vpa.includes("@"))
+    ) {
+      toast.error(t("Please enter a valid UPI ID (e.g. name@okicici)"));
+      return;
+    }
+
     setIsProcessingPayment(true);
     try {
       // 1. Create server-side Razorpay order
@@ -250,7 +268,7 @@ export function DeliveryKitSelectionStep({
         throw new Error(t("Unable to create order. Please try again."));
       }
 
-      // 2. Open official live Razorpay modal
+      // 2. Execute direct Custom Checkout (no Razorpay modal redirect when UPI selected)
       const checkoutResult = await openRazorpayCheckout(
         {
           orderId: orderRes.razorpayOrderId,
@@ -267,6 +285,9 @@ export function DeliveryKitSelectionStep({
             name: riderName || "Captain",
             contact: riderPhone,
           },
+          preferredMethod: paymentChoice.preferredMethod,
+          upiAppPackage: paymentChoice.upiAppPackage,
+          vpa: paymentChoice.vpa,
           themeColor: "#00C853",
           appName: t("QuickPress Captain"),
         }
@@ -699,6 +720,11 @@ export function DeliveryKitSelectionStep({
         </div>
       )}
 
+      {/* 5b. 1-Tap Direct UPI / Payment Method Selector */}
+      {!paymentCompleted && (
+        <RiderUpiMethodSelector value={paymentChoice} onChange={setPaymentChoice} />
+      )}
+
       {/* 6. Primary Action Button: Proceed to Payment */}
       {!paymentCompleted ? (
         <div className="flex items-center gap-3">
@@ -724,7 +750,7 @@ export function DeliveryKitSelectionStep({
               </>
             ) : (
               <>
-                <span>{t("Proceed to Payment")}</span>
+                <span>{t("Pay via {method}", { method: paymentChoice.label })}</span>
                 <ArrowRight className="w-4 h-4 text-black ml-1" />
               </>
             )}

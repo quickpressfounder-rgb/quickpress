@@ -15,6 +15,10 @@ import { toast } from "sonner";
 
 import { BottomNav } from "@/components/home/BottomNav";
 import { FloatingCartBar } from "@/components/cart/FloatingCartBar";
+import {
+  BlinkitPaymentDrawer,
+  type CustomOrderPayParams,
+} from "@/components/payment/BlinkitPaymentDrawer";
 import { EmptyState } from "@/components/common/EmptyState";
 import {
   MembershipHistorySkeleton,
@@ -717,40 +721,34 @@ function MembershipScreen() {
     }
   }, [memberTab, history, historyLoading, loadHistory]);
 
+  const [pendingPaymentPlan, setPendingPaymentPlan] = useState<{
+    planId: MembershipPlanId;
+    billingCycle: BillingCycle;
+    planName: string;
+    amount: number;
+  } | null>(null);
+
   const handleSubscribe = async (planId: MembershipPlanId, targetCycle: BillingCycle = cycle) => {
+    const targetPlan = plans?.plans.find((p) => p.id === planId);
+    const pricing = targetPlan ? getCyclePricing(targetPlan, targetCycle) : { price: 0 };
+
+    if (planId !== "free" && pricing.price > 0) {
+      setPendingPaymentPlan({
+        planId,
+        billingCycle: targetCycle,
+        planName: targetPlan?.name || "Quick+",
+        amount: pricing.price,
+      });
+      return;
+    }
+
     setPendingPlan(planId);
     try {
-      const targetPlan = plans?.plans.find((p) => p.id === planId);
-      const pricing = targetPlan ? getCyclePricing(targetPlan, targetCycle) : { price: 0 };
-
-      if (planId !== "free" && pricing.price > 0) {
-        const outcome = await payMembershipWithRazorpay({
-          planId,
-          billingCycle: targetCycle,
-          amount: pricing.price,
-          planName: targetPlan?.name || "Quick+",
-          ...(session?.account?.name ? { customerName: session.account.name } : {}),
-          ...(session?.account?.phone ? { customerPhone: session.account.phone } : {}),
-          ...(session?.account?.email ? { customerEmail: session.account.email } : {}),
-        });
-
-        if (outcome.status === "success") {
-          toast.success(outcome.message || `Quick+ ${targetPlan?.name || ""} activated!`);
-          setHistory(null);
-          await load({ refresh: true });
-          setMemberTab("overview");
-        } else if (outcome.status === "user_dropped") {
-          toast.info("Payment cancelled.");
-        } else {
-          toast.error(outcome.message || "Payment failed. Please try again.");
-        }
-      } else {
-        const result = await subscribeMembership(planId, targetCycle);
-        toast.success(result.message);
-        setHistory(null);
-        await load({ refresh: true });
-        setMemberTab("overview");
-      }
+      const result = await subscribeMembership(planId, targetCycle);
+      toast.success(result.message);
+      setHistory(null);
+      await load({ refresh: true });
+      setMemberTab("overview");
     } catch (caught) {
       toast.error(
         isApiError(caught) ? caught.userMessage : "We couldn't update your membership.",
@@ -1492,6 +1490,66 @@ function MembershipScreen() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {pendingPaymentPlan ? (
+        <BlinkitPaymentDrawer
+          isOpen
+          onClose={() => setPendingPaymentPlan(null)}
+          grandTotal={pendingPaymentPlan.amount}
+          customerName={session?.account?.name || "QuickPress Customer"}
+          customerPhone={session?.account?.phone || "9999999999"}
+          customerEmail={session?.account?.email || undefined}
+          purpose={`QuickPress Membership: ${pendingPaymentPlan.planName}`}
+          walletBalance={0}
+          hideWalletAndCod
+          customOrderRunner={async (params: CustomOrderPayParams) => {
+            const outcome = await payMembershipWithRazorpay({
+              planId: pendingPaymentPlan.planId,
+              billingCycle: pendingPaymentPlan.billingCycle,
+              amount: pendingPaymentPlan.amount,
+              planName: pendingPaymentPlan.planName,
+              customerName: session?.account?.name || undefined,
+              customerPhone: session?.account?.phone || undefined,
+              customerEmail: session?.account?.email || undefined,
+              preferredMethod: params.preferredMethod,
+              upiAppPackage: params.upiAppPackage,
+              vpa: params.vpa,
+              bank: params.bank,
+              wallet: params.wallet,
+              card: params.card,
+              customerId: params.customerId,
+              tokenId: params.tokenId,
+              saveCard: params.saveCard,
+            });
+            if (outcome.status === "success") {
+              return {
+                status: "success",
+                paymentId: outcome.paymentId || `mem_${Date.now()}`,
+                fullyPaidByWallet: false,
+              };
+            }
+            if (outcome.status === "user_dropped") {
+              return {
+                status: "user_dropped",
+                reason: outcome.message || "Payment cancelled.",
+              };
+            }
+            return {
+              status: "failed",
+              reason: outcome.message || "Membership payment failed.",
+            };
+          }}
+          onPaymentSuccess={async () => {
+            const activatedName = pendingPaymentPlan.planName;
+            setPendingPaymentPlan(null);
+            toast.success(`Quick+ ${activatedName} activated!`);
+            setHistory(null);
+            await load({ refresh: true });
+            setMemberTab("overview");
+          }}
+          onSelectCod={async () => {}}
+        />
       ) : null}
 
       <FloatingCartBar />

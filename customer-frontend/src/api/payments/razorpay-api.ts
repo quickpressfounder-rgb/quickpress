@@ -9,7 +9,7 @@
  *   POST /api/payments/razorpay/simulate
  */
 
-import { apiGetJson, apiPostJson } from "../core/transport";
+import { apiDeleteJson, apiGetJson, apiPostJson } from "../core/transport";
 import { ApiError } from "../core/errors";
 import {
   envRazorpayKeyId,
@@ -21,12 +21,15 @@ import {
   type CheckoutCardDetails,
 } from "../core/razorpay";
 import type {
+  CheckoutQrResult,
   GatewayPayment,
   GatewayRefund,
+  PaymentStatusResult,
   PaymentVerificationResult,
   RazorpayConfig,
   RazorpayOrderResult,
   RazorpaySuccessPayload,
+  RazorpayToken,
 } from "@/shared/types/payment";
 
 export const RAZORPAY_ENDPOINTS = {
@@ -34,6 +37,10 @@ export const RAZORPAY_ENDPOINTS = {
   order: "/api/payments/razorpay/order",
   verify: "/api/payments/razorpay/verify",
   failure: "/api/payments/razorpay/failure",
+  tokens: "/api/payments/razorpay/tokens",
+  deleteToken: (tokenId: string) => `/api/payments/razorpay/tokens/${encodeURIComponent(tokenId)}`,
+  checkoutQr: (paymentId: string) => `/api/payments/razorpay/${encodeURIComponent(paymentId)}/qr`,
+  status: (paymentId: string) => `/api/payments/razorpay/${encodeURIComponent(paymentId)}/status`,
   gatewayPayments: "/api/payments/gateway",
   simulate: "/api/payments/razorpay/simulate",
   refund: (paymentId: string) => `/api/payments/${encodeURIComponent(paymentId)}/refund`,
@@ -95,8 +102,40 @@ export async function createRazorpayOrder(input: CreateOrderInput): Promise<Razo
     amountInPaise: raw.amountInPaise ?? Math.round(payableAmount * 100),
     fullyPaidByWallet: raw.fullyPaidByWallet ?? payableAmount <= 0,
     receipt: raw.receipt ?? "",
+    customerId: raw.customerId ?? null,
     notes: raw.notes ?? {},
   };
+}
+
+/** GET /api/payments/razorpay/tokens — RBI-tokenized saved cards / handles. */
+export async function fetchSavedRazorpayTokens(): Promise<{ customerId: string | null; items: RazorpayToken[] }> {
+  try {
+    const raw = await apiGetJson<{ ok?: boolean; customerId?: string | null; items?: RazorpayToken[] }>(
+      RAZORPAY_ENDPOINTS.tokens,
+    );
+    return {
+      customerId: raw.customerId ?? null,
+      items: Array.isArray(raw.items) ? raw.items : [],
+    };
+  } catch {
+    return { customerId: null, items: [] };
+  }
+}
+
+/** DELETE /api/payments/razorpay/tokens/{tokenId} */
+export async function deleteSavedRazorpayToken(tokenId: string): Promise<void> {
+  if (!tokenId) return;
+  await apiDeleteJson<{ ok?: boolean }>(RAZORPAY_ENDPOINTS.deleteToken(tokenId));
+}
+
+/** POST /api/payments/razorpay/{paymentId}/qr — live single-use Razorpay Dynamic QR for desktop/in-sheet scan. */
+export async function createCheckoutRazorpayQr(paymentId: string): Promise<CheckoutQrResult> {
+  return await apiPostJson<CheckoutQrResult>(RAZORPAY_ENDPOINTS.checkoutQr(paymentId), {});
+}
+
+/** GET /api/payments/razorpay/{paymentId}/status — reconcile QR / async UPI capture status. */
+export async function pollCheckoutRazorpayStatus(paymentId: string): Promise<PaymentStatusResult> {
+  return await apiGetJson<PaymentStatusResult>(RAZORPAY_ENDPOINTS.status(paymentId));
 }
 
 /** POST /api/payments/razorpay/verify — server-side HMAC SHA256 verification. */
@@ -163,15 +202,18 @@ export interface PayWithRazorpayInput {
   bank?: string | undefined;
   wallet?: string | undefined;
   card?: CheckoutCardDetails | undefined;
+  customerId?: string | undefined;
+  tokenId?: string | undefined;
+  saveCard?: boolean | undefined;
 }
 
 /**
  * End-to-end payment runner for QuickPress Customer App:
- * 1. Creates order on server with wallet allocation.
- * 2. If fully covered by wallet, bypasses checkout modal.
- * 3. Opens Razorpay standard checkout modal (Native Android SDK on APK, Web SDK on browser).
- * 4. Supports direct 1-click Headless routing (Direct UPI Intent to PhonePe/GPay/Paytm, Bank Netbanking, Card 3DS).
- * 5. Verifies HMAC-SHA256 signature server-to-server.
+ * 1. Creates order on server with wallet allocation & Razorpay Customer ID.
+ * 2. If fully covered by wallet, bypasses checkout gateway.
+ * 3. Uses headless Custom Checkout SDK (`com.razorpay:customui` on Android APK, `razorpay.js` `createPayment` on Web)
+ *    without redirecting to Razorpay hosted pages.
+ * 4. Verifies HMAC-SHA256 signature server-to-server (with order reconciliation fallback on Android UPI switch).
  */
 export async function payWithRazorpay(input: PayWithRazorpayInput): Promise<PayResult> {
   try {
@@ -205,9 +247,22 @@ export async function payWithRazorpay(input: PayWithRazorpayInput): Promise<PayR
       bank: input.bank,
       wallet: input.wallet,
       card: input.card,
+      customerId: order.customerId ?? input.customerId,
+      tokenId: input.tokenId,
+      saveCard: input.saveCard,
     });
 
     if (outcome.status === "dismissed") {
+      // Check once with server in case UPI app completed just as sheet dismissed
+      const reconciled = await pollCheckoutRazorpayStatus(order.paymentId).catch(() => null);
+      if (reconciled?.verified) {
+        return {
+          status: "success",
+          paymentId: order.paymentId,
+          gatewayOrderId: order.gatewayOrderId,
+          fullyPaidByWallet: false,
+        };
+      }
       return { status: "user_dropped", reason: outcome.reason };
     }
 

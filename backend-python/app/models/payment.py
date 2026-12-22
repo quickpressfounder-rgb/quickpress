@@ -61,7 +61,49 @@ class RazorpayOrderResult(BaseModel):
     amountInPaise: int
     fullyPaidByWallet: bool
     receipt: str
+    customerId: Optional[str] = None
     notes: Dict[str, str] = Field(default_factory=dict)
+
+
+class RazorpayTokenOut(BaseModel):
+    id: str
+    tokenId: str
+    method: str = "card"
+    last4: str = ""
+    network: str = "CARD"
+    cardType: str = "credit"
+    issuer: str = ""
+    expiryMonth: str = ""
+    expiryYear: str = ""
+    holderName: str = ""
+    vpa: str = ""
+    label: str = ""
+
+
+class RazorpayTokensResponse(BaseModel):
+    ok: bool = True
+    customerId: Optional[str] = None
+    items: List[RazorpayTokenOut] = Field(default_factory=list)
+
+
+class CheckoutQrResponse(BaseModel):
+    ok: bool = True
+    paymentId: str
+    qrId: str
+    entity: str = "qr_code"
+    qrString: str = ""
+    imageUrl: str = ""
+    amount: float = 0.0
+    expiresAt: int = 0
+
+
+class PaymentStatusResponse(BaseModel):
+    ok: bool = True
+    paymentId: str
+    status: str
+    verified: bool = False
+    gatewayPaymentId: Optional[str] = None
+    payment: Optional[GatewayPayment] = None
 
 
 class GatewayPayment(BaseModel):

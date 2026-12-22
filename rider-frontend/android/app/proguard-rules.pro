@@ -16,6 +16,24 @@
 # debugging stack traces.
 #-keepattributes SourceFile,LineNumberTable
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Razorpay SDK Proguard Rules
+-keepattributes *Annotation*
+-dontwarn com.razorpay.**
+-keep class com.razorpay.** {*;}
+-optimizations !class/merging/vertical*,!class/merging/horizontal*
+-keepclasseswithmembers class * {
+    public void onPaymentSuccess(...);
+    public void onPaymentError(...);
+}
+
+# Preserve WebView JavascriptInterface annotations and bridge methods
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+-keep class com.quickpress.rider.MainActivity {
+    public *;
+}
+-keep class com.quickpress.rider.RazorpayCustomBridge {
+    public *;
+}

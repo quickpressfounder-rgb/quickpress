@@ -13,6 +13,11 @@ import { ApiError } from "./errors";
 import type { RazorpayOrderResult, RazorpaySuccessPayload } from "@/shared/types/payment";
 
 const CHECKOUT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
+const CUSTOM_CHECKOUT_SRC = "https://checkout.razorpay.com/v1/razorpay.js";
+
+export function razorpayCustomCheckoutUrl(): string {
+  return CUSTOM_CHECKOUT_SRC;
+}
 
 /** Publishable key from the build environment (optional — backend also serves it). */
 export function envRazorpayKeyId(): string {

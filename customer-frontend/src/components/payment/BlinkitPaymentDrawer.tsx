@@ -26,7 +26,17 @@ import {
   generateUpiQrDataUrl,
   type InstalledUpiApp,
 } from "@/lib/upi-intent";
-import { payWithRazorpay } from "@/api/payments/razorpay-api";
+import {
+  createCheckoutRazorpayQr,
+  createRazorpayOrder,
+  deleteSavedRazorpayToken,
+  fetchSavedRazorpayTokens,
+  payWithRazorpay,
+  pollCheckoutRazorpayStatus,
+  type PayResult,
+} from "@/api/payments/razorpay-api";
+import { onRealtimeEvent } from "@/api/core/socket-client";
+import type { CheckoutCardDetails } from "@/api/core/razorpay";
 import {
   fetchPaymentMethods,
   addPaymentMethod,
@@ -34,6 +44,7 @@ import {
   type PaymentMethod,
 } from "@/api/customer/payments-api";
 import type { RememberedPaymentPreference } from "@/api/customer/payment-preference";
+import type { RazorpayToken } from "@/shared/types/payment";
 import {
   AmexNetworkBadge,
   AmazonPayLogo,
@@ -120,6 +131,12 @@ const DEFAULT_UPI_APPS: InstalledUpiApp[] = [
 ];
 
 export const getCardBrandMeta = (num: string) => {
+  const lower = (num || "").toLowerCase().trim();
+  if (lower.includes("visa")) return { brand: "visa", label: "VISA" };
+  if (lower.includes("master") || lower === "mc") return { brand: "mastercard", label: "Mastercard" };
+  if (lower.includes("rupay")) return { brand: "rupay", label: "RuPay" };
+  if (lower.includes("amex") || lower.includes("american express")) return { brand: "amex", label: "AMEX" };
+
   const clean = num.replace(/\D/g, "");
   if (/^4/.test(clean)) return { brand: "visa", label: "VISA" };
   if (/^(5[1-5]|2[2-7])/.test(clean)) return { brand: "mastercard", label: "Mastercard" };
@@ -158,8 +175,21 @@ type ActiveSelection =
   | { type: "upi_app"; packageName: string; name: string }
   | { type: "saved_upi"; method: PaymentMethod }
   | { type: "saved_card"; method: PaymentMethod }
+  | { type: "tokenized_card"; token: RazorpayToken }
   | { type: "wallet"; walletCode: "amazonpay" | "mobikwik"; name: string }
   | { type: "cod" };
+
+export type CustomOrderPayParams = {
+  preferredMethod?: "upi" | "card" | "netbanking" | "wallet" | undefined;
+  upiAppPackage?: string | undefined;
+  vpa?: string | undefined;
+  bank?: string | undefined;
+  wallet?: string | undefined;
+  card?: CheckoutCardDetails | undefined;
+  customerId?: string | undefined;
+  tokenId?: string | undefined;
+  saveCard?: boolean | undefined;
+};
 
 export interface BlinkitPaymentDrawerProps {
   isOpen: boolean;
@@ -167,9 +197,13 @@ export interface BlinkitPaymentDrawerProps {
   grandTotal: number;
   customerName: string;
   customerPhone: string;
+  customerEmail?: string | undefined;
+  purpose?: string | undefined;
   walletBalance: number;
+  hideWalletAndCod?: boolean | undefined;
   initialPreference?: RememberedPaymentPreference | null | undefined;
   onRememberOnlineMethod?: (preference: RememberedPaymentPreference) => void;
+  customOrderRunner?: ((params: CustomOrderPayParams) => Promise<PayResult>) | undefined;
   onPaymentSuccess: (method: string, paymentId: string) => Promise<void>;
   onSelectCod: () => Promise<void>;
   onPaymentModeChange?: (mode: "upi" | "cod" | "wallet") => void;
@@ -181,9 +215,13 @@ export function BlinkitPaymentDrawer({
   grandTotal,
   customerName,
   customerPhone,
+  customerEmail,
+  purpose,
   walletBalance,
+  hideWalletAndCod = false,
   initialPreference,
   onRememberOnlineMethod,
+  customOrderRunner,
   onPaymentSuccess,
   onSelectCod,
   onPaymentModeChange,
@@ -223,6 +261,8 @@ export function BlinkitPaymentDrawer({
   const [upiTab, setUpiTab] = useState<"id" | "qr">("id");
   const [customVpa, setCustomVpa] = useState<string>("");
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
+  const [liveQrPaymentId, setLiveQrPaymentId] = useState<string | null>(null);
+  const [liveQrError, setLiveQrError] = useState<string | null>(null);
   const [isGeneratingQr, setIsGeneratingQr] = useState<boolean>(false);
   const [saveUpiForFuture, setSaveUpiForFuture] = useState<boolean>(true);
 
@@ -230,28 +270,37 @@ export function BlinkitPaymentDrawer({
   const [selectedBank, setSelectedBank] = useState<string>("HDFC Bank");
   const [searchBankQuery, setSearchBankQuery] = useState<string>("");
 
-  // Saved Payment Methods
+  // Saved Payment Methods & Razorpay Customer Tokens
   const [savedMethods, setSavedMethods] = useState<PaymentMethod[]>([]);
+  const [savedTokens, setSavedTokens] = useState<RazorpayToken[]>([]);
+  const [rzpCustomerId, setRzpCustomerId] = useState<string | null>(null);
   const [savedCardCvv, setSavedCardCvv] = useState<Record<string, string>>({});
 
   const loadSavedMethods = async () => {
     try {
-      const res = await fetchPaymentMethods({ forceRefresh: true });
-      const list = res.methods || [];
+      const [res, tokenRes] = await Promise.all([
+        fetchPaymentMethods({ forceRefresh: true }),
+        fetchSavedRazorpayTokens().catch(() => ({ customerId: null, items: [] })),
+      ]);
+      const list = (res.methods || []).filter((m) => m.kind !== "credit-card" && m.kind !== "debit-card");
       setSavedMethods(list);
+      setSavedTokens(tokenRes.items || []);
+      setRzpCustomerId(tokenRes.customerId || null);
+
       if (initialPreference?.type === "saved_upi") {
         const matched = list.find(
           (m) => m.id === initialPreference.methodId || m.masked === initialPreference.vpa,
         );
         if (matched) setSelected({ type: "saved_upi", method: matched });
       } else if (initialPreference?.type === "saved_card") {
-        const matched = list.find(
-          (m) => m.id === initialPreference.methodId || m.masked === initialPreference.masked,
+        const tokMatched = (tokenRes.items || []).find(
+          (t) => t.tokenId === initialPreference.methodId || t.label === initialPreference.masked,
         );
-        if (matched) setSelected({ type: "saved_card", method: matched });
+        if (tokMatched) setSelected({ type: "tokenized_card", token: tokMatched });
       }
     } catch {
       setSavedMethods([]);
+      setSavedTokens([]);
     }
   };
 
@@ -269,33 +318,17 @@ export function BlinkitPaymentDrawer({
     setCurrentView("main");
     setShowAllUpiApps(false);
     setPaymentFailure(null);
+    setQrDataUrl("");
+    setLiveQrPaymentId(null);
+    setLiveQrError(null);
     setCardHolder(customerName || "");
+    if (hideWalletAndCod) {
+      setUseWallet(false);
+    }
     void loadSavedMethods();
 
-    if (initialPreference) {
-      if (initialPreference.type === "upi_app") {
-        setSelected({
-          type: "upi_app",
-          packageName: initialPreference.packageName,
-          name: initialPreference.name,
-        });
-      } else if (initialPreference.type === "wallet") {
-        setSelected({
-          type: "wallet",
-          walletCode: initialPreference.walletCode,
-          name: initialPreference.name,
-        });
-      } else if (initialPreference.type === "qp_wallet" && walletBalance >= grandTotal) {
-        setUseWallet(true);
-      } else if (initialPreference.type === "netbanking") {
-        setSelectedBank(initialPreference.bankName);
-      } else if (initialPreference.type === "upi_id") {
-        setCustomVpa(initialPreference.vpa);
-      }
-    }
-
     const syncInstalledApps = () => {
-      const isBridge = Boolean(window.AndroidUpiLauncher || window.NativeRazorpay);
+      const isBridge = Boolean(window.NativeRazorpayCustom || window.AndroidUpiLauncher || window.NativeRazorpay);
       setHasNativeBridge(isBridge);
       const apps = detectInstalledUpiApps();
       const firstApp = apps[0];
@@ -337,30 +370,136 @@ export function BlinkitPaymentDrawer({
         ? rawDigits.slice(-10)
         : rawDigits;
 
-  const upiUri = buildUpiUri({
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialPreference) {
+      if (initialPreference.type === "upi_app") {
+        setSelected({
+          type: "upi_app",
+          packageName: initialPreference.packageName,
+          name: initialPreference.name,
+        });
+      } else if (initialPreference.type === "wallet") {
+        setSelected({
+          type: "wallet",
+          walletCode: initialPreference.walletCode,
+          name: initialPreference.name,
+        });
+      } else if (initialPreference.type === "qp_wallet" && !hideWalletAndCod && walletBalance >= grandTotal) {
+        setUseWallet(true);
+      } else if (initialPreference.type === "netbanking") {
+        setSelectedBank(initialPreference.bankName);
+      } else if (initialPreference.type === "upi_id") {
+        setCustomVpa(initialPreference.vpa);
+      }
+    }
+  }, [isOpen, initialPreference, hideWalletAndCod, walletBalance, grandTotal]);
+
+  // Live Razorpay Dynamic UPI QR Generation + Auto-Verification Poll (Zero Redirect)
+  const fallbackUpiUri = buildUpiUri({
     amount: grandTotal,
     txnRef: upiTxnRef,
     payeeName: "QuickPress Laundry",
-    note: `QuickPress Order ${upiTxnRef}`,
+    note: `${purpose || "QuickPress Order"} ${upiTxnRef}`,
   });
 
   useEffect(() => {
-    if (currentView === "upi_id" && upiTab === "qr" && !qrDataUrl) {
-      setIsGeneratingQr(true);
-      generateUpiQrDataUrl(upiUri)
-        .then((url) => setQrDataUrl(url))
-        .catch(() => {})
-        .finally(() => setIsGeneratingQr(false));
+    if (!isOpen || currentView !== "upi_id" || upiTab !== "qr" || customOrderRunner) {
+      return;
     }
-  }, [currentView, upiTab, upiUri, qrDataUrl]);
+    if (qrDataUrl && liveQrPaymentId) return;
+
+    let cancelled = false;
+    setIsGeneratingQr(true);
+    setLiveQrError(null);
+
+    const initLiveQr = async () => {
+      try {
+        const walletAlloc = !hideWalletAndCod && useWallet ? appliedWalletAmount : 0;
+        const order = await createRazorpayOrder({
+          amount: grandTotal,
+          walletAmount: walletAlloc,
+          purpose: purpose || "QuickPress UPI QR Payment",
+        });
+        if (cancelled) return;
+        if (order.fullyPaidByWallet || order.payableAmount <= 0) {
+          await onPaymentSuccess("wallet", order.paymentId);
+          onClose();
+          return;
+        }
+        const qrRes = await createCheckoutRazorpayQr(order.paymentId);
+        if (cancelled) return;
+        setLiveQrPaymentId(qrRes.paymentId);
+        if (qrRes.imageUrl) {
+          setQrDataUrl(qrRes.imageUrl);
+        } else {
+          const rendered = await generateUpiQrDataUrl(qrRes.qrString || fallbackUpiUri);
+          if (!cancelled) setQrDataUrl(rendered);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setLiveQrError(err instanceof Error ? err.message : "Could not generate live QR.");
+        const fallbackImg = await generateUpiQrDataUrl(fallbackUpiUri).catch(() => "");
+        if (!cancelled) setQrDataUrl(fallbackImg);
+      } finally {
+        if (!cancelled) setIsGeneratingQr(false);
+      }
+    };
+
+    void initLiveQr();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, currentView, upiTab, customOrderRunner, grandTotal, useWallet, hideWalletAndCod, purpose]);
+
+  useEffect(() => {
+    if (!isOpen || currentView !== "upi_id" || upiTab !== "qr" || !liveQrPaymentId) {
+      return;
+    }
+    let settled = false;
+    const handleConfirmed = async (pid: string) => {
+      if (settled || isProcessingRef.current) return;
+      settled = true;
+      isProcessingRef.current = true;
+      try {
+        toast.success("UPI QR Payment Verified!");
+        await onPaymentSuccess("upi", pid);
+        onClose();
+      } finally {
+        isProcessingRef.current = false;
+      }
+    };
+
+    const unsubSocket = onRealtimeEvent("checkout.payment_confirmed", (ev: Record<string, unknown>) => {
+      if (String(ev["paymentId"] || "") === liveQrPaymentId && ev["verified"]) {
+        void handleConfirmed(liveQrPaymentId);
+      }
+    });
+
+    const interval = setInterval(() => {
+      if (settled) return;
+      void pollCheckoutRazorpayStatus(liveQrPaymentId)
+        .then((res) => {
+          if (res.verified) {
+            void handleConfirmed(res.paymentId);
+          }
+        })
+        .catch(() => {});
+    }, 2500);
+
+    return () => {
+      unsubSocket();
+      clearInterval(interval);
+    };
+  }, [isOpen, currentView, upiTab, liveQrPaymentId, onPaymentSuccess, onClose]);
 
   if (!isOpen) return null;
 
   // Derived Wallet split math (real server allocation via Razorpay `walletAmount`)
-  const canUseWallet = walletBalance > 0 && grandTotal > 0;
+  const canUseWallet = !hideWalletAndCod && walletBalance > 0 && grandTotal > 0;
   const appliedWalletAmount = useWallet && canUseWallet ? Math.min(walletBalance, grandTotal) : 0;
   const remainingPayable = Math.max(0, Number((grandTotal - appliedWalletAmount).toFixed(2)));
-  const isFullWalletCover = useWallet && appliedWalletAmount >= grandTotal && grandTotal > 0;
+  const isFullWalletCover = !hideWalletAndCod && useWallet && appliedWalletAmount >= grandTotal && grandTotal > 0;
 
   const displayedUpiApps: InstalledUpiApp[] =
     hasNativeBridge && installedUpiApps.length > 0 ? installedUpiApps : DEFAULT_UPI_APPS;
@@ -384,11 +523,13 @@ export function BlinkitPaymentDrawer({
     preferredMethod: "upi" | "card" | "netbanking" | "wallet" = "upi",
     vpa?: string,
     bank?: string,
-    card?: { number: string; expiryMonth: string; expiryYear: string; cvv: string; name?: string },
+    card?: CheckoutCardDetails,
     upiAppPackage?: string,
     wallet?: string,
     walletAllocAmount?: number,
-    rememberedPref?: RememberedPaymentPreference
+    rememberedPref?: RememberedPaymentPreference,
+    tokenId?: string,
+    saveCardToken?: boolean
   ) => {
     if (isProcessingRef.current || busyMethod) return;
     isProcessingRef.current = true;
@@ -407,19 +548,35 @@ export function BlinkitPaymentDrawer({
     try {
       toast.info(`Connecting to ${methodLabel}...`);
 
-      const outcome = await payWithRazorpay({
-        amount: grandTotal,
-        walletAmount: walletAllocAmount && walletAllocAmount > 0 ? walletAllocAmount : undefined,
-        purpose: `QuickPress Laundry (${methodLabel})`,
-        customerName: (card?.name || cardHolder).trim() || customerName.trim() || "QuickPress Customer",
-        customerPhone: cleanPhone || "9999999999",
-        preferredMethod,
-        upiAppPackage,
-        vpa,
-        bank,
-        wallet,
-        card,
-      });
+      const outcome: PayResult = customOrderRunner
+        ? await customOrderRunner({
+            preferredMethod,
+            upiAppPackage,
+            vpa,
+            bank,
+            wallet,
+            card,
+            customerId: rzpCustomerId || undefined,
+            tokenId,
+            saveCard: saveCardToken,
+          })
+        : await payWithRazorpay({
+            amount: grandTotal,
+            walletAmount: walletAllocAmount && walletAllocAmount > 0 ? walletAllocAmount : undefined,
+            purpose: purpose || `QuickPress Laundry (${methodLabel})`,
+            customerName: (card?.name || cardHolder).trim() || customerName.trim() || "QuickPress Customer",
+            customerPhone: cleanPhone || "9999999999",
+            customerEmail: customerEmail || undefined,
+            preferredMethod,
+            upiAppPackage,
+            vpa,
+            bank,
+            wallet,
+            card,
+            customerId: rzpCustomerId || undefined,
+            tokenId,
+            saveCard: saveCardToken,
+          });
 
       if (outcome.status === "success") {
         if (rememberedPref) {
@@ -581,34 +738,39 @@ export function BlinkitPaymentDrawer({
       return;
     }
 
-    if (selected.type === "saved_card") {
-      const cvv = (savedCardCvv[selected.method.id] || "").trim();
+    if (selected.type === "tokenized_card") {
+      const cvv = (savedCardCvv[selected.token.tokenId] || "").trim();
       if (cvv.length < 3) {
         toast.info("Please enter your 3 or 4 digit CVV");
         return;
       }
       await executeOnlinePayment(
-        selected.method.name,
+        selected.token.label || "Saved Card",
         "card",
         undefined,
         undefined,
         {
-          number: selected.method.masked,
-          expiryMonth: "12",
-          expiryYear: "30",
           cvv,
-          name: selected.method.name,
+          name: selected.token.holderName || customerName || "Cardholder",
         },
         undefined,
         undefined,
         walletAlloc,
         {
           type: "saved_card",
-          methodId: selected.method.id,
-          name: selected.method.name,
-          masked: selected.method.masked,
-        }
+          methodId: selected.token.tokenId,
+          name: selected.token.label,
+          masked: `${selected.token.network} •••• ${selected.token.last4}`,
+        },
+        selected.token.tokenId,
+        false
       );
+      return;
+    }
+
+    if (selected.type === "saved_card") {
+      setCurrentView("card");
+      toast.info("Please enter your card once to save it with RBI tokenization.");
       return;
     }
 
@@ -653,21 +815,6 @@ export function BlinkitPaymentDrawer({
       return;
     }
 
-    if (saveCard) {
-      try {
-        const last4 = rawNumber.slice(-4);
-        await addPaymentMethod({
-          kind: "credit-card",
-          name: cardHolder.trim() || `${cardBrandMeta.label} •••• ${last4}`,
-          masked: `•••• •••• •••• ${last4}`,
-          isDefault: true,
-        });
-        void loadSavedMethods();
-      } catch {
-        // Non-blocking save failure
-      }
-    }
-
     await executeOnlinePayment(
       "Credit / Debit Card",
       "card",
@@ -682,7 +829,10 @@ export function BlinkitPaymentDrawer({
       },
       undefined,
       undefined,
-      useWallet ? appliedWalletAmount : undefined
+      useWallet ? appliedWalletAmount : undefined,
+      undefined,
+      undefined,
+      saveCard
     );
   };
 
@@ -719,6 +869,24 @@ export function BlinkitPaymentDrawer({
       useWallet ? appliedWalletAmount : undefined,
       { type: "upi_id", vpa, label: vpa }
     );
+  };
+
+  const handleRemoveSavedToken = async (tokenId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await deleteSavedRazorpayToken(tokenId);
+      setSavedTokens((prev) => prev.filter((t) => t.tokenId !== tokenId));
+      if (selected.type === "tokenized_card" && selected.token.tokenId === tokenId) {
+        setSelected({
+          type: "upi_app",
+          packageName: topUpiApps[0]?.packageName || "com.google.android.apps.nbu.paisa.user",
+          name: topUpiApps[0]?.appName || "Google Pay",
+        });
+      }
+      toast.success("Saved card removed");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to remove saved card");
+    }
   };
 
   const handleRemoveSavedMethod = async (id: string, e: React.MouseEvent) => {
@@ -768,12 +936,16 @@ export function BlinkitPaymentDrawer({
     if (selected.type === "cod") return `Place Order • Pay on Delivery (₹${grandTotal})`;
     if (selected.type === "upi_app") return `Pay ₹${payAmt} with ${selected.name}`;
     if (selected.type === "saved_upi") return `Pay ₹${payAmt} via ${selected.method.masked}`;
+    if (selected.type === "tokenized_card") return `Pay ₹${payAmt} with ${selected.token.label}`;
     if (selected.type === "saved_card") return `Pay ₹${payAmt} with Card`;
     return `Pay ₹${payAmt} with ${selected.name}`;
   })();
 
   const isMainCtaDisabled =
     Boolean(busyMethod) ||
+    (selected.type === "tokenized_card" &&
+      !isFullWalletCover &&
+      (savedCardCvv[selected.token.tokenId] || "").length < 3) ||
     (selected.type === "saved_card" &&
       !isFullWalletCover &&
       (savedCardCvv[selected.method.id] || "").length < 3);
@@ -875,7 +1047,7 @@ export function BlinkitPaymentDrawer({
                   <RotateCcw className="size-3.5" />
                   <span>Retry</span>
                 </button>
-                {grandTotal >= 50 && (
+                {!hideWalletAndCod && grandTotal >= 50 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -897,9 +1069,10 @@ export function BlinkitPaymentDrawer({
           {currentView === "main" && (
             <>
               {/* QUICKPRESS WALLET CLEAN TOGGLE */}
-              <button
-                type="button"
-                disabled={!canUseWallet}
+              {!hideWalletAndCod && (
+                <button
+                  type="button"
+                  disabled={!canUseWallet}
                 onClick={() => {
                   if (!canUseWallet) return;
                   const next = !useWallet;
@@ -941,6 +1114,7 @@ export function BlinkitPaymentDrawer({
                   <span className="size-5 rounded-full bg-white shadow-xs" />
                 </div>
               </button>
+              )}
 
               {/* UPI QUICK DOCK + ALL REAL LOGOS */}
               {!isFullWalletCover && (
@@ -1056,15 +1230,88 @@ export function BlinkitPaymentDrawer({
                 </div>
               )}
 
-              {/* SAVED CARDS & UPI */}
-              {!isFullWalletCover && savedMethods.length > 0 && (
+              {/* SAVED TOKENIZED CARDS & UPI */}
+              {!isFullWalletCover && (savedTokens.length > 0 || savedMethods.length > 0) && (
                 <div>
                   <div className="px-1 pb-2">
                     <span className="text-[12.5px] font-semibold text-slate-500">
-                      Saved Methods
+                      Saved Cards &amp; UPI
                     </span>
                   </div>
                   <div className="rounded-[18px] bg-white border border-zinc-200/90 overflow-hidden divide-y divide-zinc-100">
+                    {savedTokens.map((tok) => {
+                      const isSel =
+                        selected.type === "tokenized_card" && selected.token.tokenId === tok.tokenId;
+                      return (
+                        <div key={tok.tokenId} className={isSel ? "bg-[#f0fdf4]/70" : ""}>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setSelected({ type: "tokenized_card", token: tok })}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                setSelected({ type: "tokenized_card", token: tok });
+                              }
+                            }}
+                            className="p-3.5 px-4 flex items-center justify-between gap-3 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="size-10 rounded-[13px] bg-slate-50 border border-zinc-200/80 flex items-center justify-center shrink-0">
+                                {renderSavedCardNetwork(tok.network)}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-[14px] font-semibold text-slate-900 truncate">
+                                  {tok.label}
+                                </p>
+                                <p className="text-[12px] font-medium text-slate-500 truncate">
+                                  Tokenized {tok.cardType} · Exp {tok.expiryMonth}/{tok.expiryYear}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => void handleRemoveSavedToken(tok.tokenId, e)}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                                aria-label="Remove tokenized card"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                              <span
+                                className={`size-5 rounded-full transition-all ${
+                                  isSel
+                                    ? "border-[6px] border-[#0c831f] bg-white"
+                                    : "border border-zinc-300 bg-white"
+                                }`}
+                              />
+                            </div>
+                          </div>
+
+                          {isSel && (
+                            <div className="px-4 pb-3.5 pl-[68px] flex items-center gap-2.5">
+                              <input
+                                type="password"
+                                inputMode="numeric"
+                                maxLength={4}
+                                placeholder="CVV"
+                                value={savedCardCvv[tok.tokenId] || ""}
+                                onChange={(e) =>
+                                  setSavedCardCvv((prev) => ({
+                                    ...prev,
+                                    [tok.tokenId]: e.target.value.replace(/\D/g, ""),
+                                  }))
+                                }
+                                className="w-20 h-9 rounded-xl border border-zinc-300 bg-white text-center font-mono text-sm font-bold tracking-widest focus:border-[#0c831f] focus:outline-none"
+                              />
+                              <span className="text-xs font-medium text-slate-500">
+                                Enter CVV for 1-tap pay
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                     {savedMethods.map((method) => {
                       const isUpi = method.kind === "upi";
                       const isSel =
@@ -1297,6 +1544,7 @@ export function BlinkitPaymentDrawer({
                     </button>
 
                     {/* Pay on Delivery */}
+                    {!hideWalletAndCod && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1330,6 +1578,7 @@ export function BlinkitPaymentDrawer({
                         }`}
                       />
                     </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -1339,30 +1588,32 @@ export function BlinkitPaymentDrawer({
           {/* ==================== VIEW: UPI ID / QR ==================== */}
           {currentView === "upi_id" && (
             <div className="space-y-4">
-              <div className="flex p-1 bg-slate-200/80 rounded-[14px] gap-1">
-                <button
-                  type="button"
-                  onClick={() => setUpiTab("id")}
-                  className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold transition cursor-pointer ${
-                    upiTab === "id"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  Enter UPI ID
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUpiTab("qr")}
-                  className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold transition cursor-pointer ${
-                    upiTab === "qr"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  Scan QR Code
-                </button>
-              </div>
+              {!customOrderRunner && (
+                <div className="flex p-1 bg-slate-200/80 rounded-[14px] gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setUpiTab("id")}
+                    className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold transition cursor-pointer ${
+                      upiTab === "id"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Enter UPI ID
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUpiTab("qr")}
+                    className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold transition cursor-pointer ${
+                      upiTab === "qr"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Scan QR Code
+                  </button>
+                </div>
+              )}
 
               {upiTab === "id" ? (
                 <form
@@ -1436,7 +1687,9 @@ export function BlinkitPaymentDrawer({
                       Scan &amp; Pay ₹{remainingPayable}
                     </p>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Scan with any UPI app on your phone
+                      {liveQrPaymentId
+                        ? "Auto-verifying live with Razorpay once you pay"
+                        : liveQrError || "Scan with any UPI app on your phone"}
                     </p>
                   </div>
                   <div className="flex items-center justify-center gap-3 pt-1">
@@ -1654,36 +1907,61 @@ export function BlinkitPaymentDrawer({
           )}
 
           {currentView === "upi_id" && (
-            <button
-              type="button"
-              disabled={Boolean(busyMethod) || (upiTab === "id" && !customVpa.trim())}
-              onClick={() =>
-                upiTab === "id"
-                  ? void handleUpiIdSubmit()
-                  : void executeOnlinePayment(
-                      "Live UPI QR",
-                      "upi",
-                      undefined,
-                      undefined,
-                      undefined,
-                      undefined,
-                      undefined,
-                      useWallet ? appliedWalletAmount : undefined
-                    )
-              }
-              className="w-full h-[50px] rounded-[15px] bg-[#0c831f] hover:bg-[#097019] active:scale-[0.99] text-white font-bold text-[15px] flex items-center justify-center gap-2 transition cursor-pointer disabled:bg-zinc-200 disabled:text-slate-500 disabled:cursor-not-allowed"
-            >
-              {busyMethod ? (
-                <Loader2 className="size-5 animate-spin" />
-              ) : upiTab === "id" ? (
-                <span>Verify &amp; Pay ₹{remainingPayable}</span>
-              ) : (
-                <>
-                  <QrCode className="size-4.5" />
-                  <span>Pay ₹{remainingPayable} via Live Razorpay QR</span>
-                </>
-              )}
-            </button>
+            upiTab === "id" ? (
+              <button
+                type="button"
+                disabled={Boolean(busyMethod) || !customVpa.trim()}
+                onClick={() => void handleUpiIdSubmit()}
+                className="w-full h-[50px] rounded-[15px] bg-[#0c831f] hover:bg-[#097019] active:scale-[0.99] text-white font-bold text-[15px] flex items-center justify-center gap-2 transition cursor-pointer disabled:bg-zinc-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+              >
+                {busyMethod ? (
+                  <Loader2 className="size-5 animate-spin" />
+                ) : (
+                  <span>Verify &amp; Pay ₹{remainingPayable}</span>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={Boolean(busyMethod)}
+                onClick={() =>
+                  liveQrPaymentId
+                    ? void pollCheckoutRazorpayStatus(liveQrPaymentId)
+                        .then(async (res) => {
+                          if (res.verified) {
+                            toast.success("UPI QR Payment Verified!");
+                            await onPaymentSuccess("upi", res.paymentId);
+                            onClose();
+                          } else {
+                            toast.info("Waiting for payment confirmation... Scan the QR from your UPI app.");
+                          }
+                        })
+                        .catch(() => toast.info("Waiting for payment confirmation..."))
+                    : void executeOnlinePayment(
+                        "UPI Intent",
+                        "upi",
+                        undefined,
+                        undefined,
+                        undefined,
+                        undefined,
+                        undefined,
+                        useWallet ? appliedWalletAmount : undefined
+                      )
+                }
+                className="w-full h-[50px] rounded-[15px] bg-[#0c831f] hover:bg-[#097019] active:scale-[0.99] text-white font-bold text-[15px] flex items-center justify-center gap-2 transition cursor-pointer disabled:bg-zinc-200 disabled:text-slate-500 disabled:cursor-not-allowed"
+              >
+                {busyMethod ? (
+                  <Loader2 className="size-5 animate-spin" />
+                ) : (
+                  <>
+                    <QrCode className="size-4.5" />
+                    <span>
+                      {liveQrPaymentId ? "Check Payment Status" : `Pay ₹${remainingPayable} via UPI`}
+                    </span>
+                  </>
+                )}
+              </button>
+            )
           )}
 
           {currentView === "netbanking" && (

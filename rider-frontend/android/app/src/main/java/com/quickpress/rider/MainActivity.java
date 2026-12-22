@@ -43,6 +43,7 @@ public class MainActivity extends BridgeActivity {
     private boolean isWebViewConfigured = false;
     private boolean apiFixScheduled = false;
     private final QuickPressRiderBridge riderBridge = new QuickPressRiderBridge();
+    private RazorpayCustomBridge razorpayCustomBridge = null;
 
     private static final int NOTIFICATION_ID_URGENT_ORDER = 9001;
     private static final int NOTIFICATION_ID_CANCELLED_ORDER = 9009;
@@ -200,6 +201,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        razorpayCustomBridge = new RazorpayCustomBridge(this, () -> getBridge() != null ? getBridge().getWebView() : null);
 
         // 1. Enable Hardware Acceleration & Lockscreen Wakeup
         getWindow().setFlags(
@@ -238,6 +240,9 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (razorpayCustomBridge != null && razorpayCustomBridge.handleBackPressed()) {
+                    return;
+                }
                 WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                 if (webView != null) {
                     webView.evaluateJavascript(
@@ -403,6 +408,14 @@ public class MainActivity extends BridgeActivity {
         if (isCaptainOnline) {
             startFloatingBubbleInternal();
         }
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (razorpayCustomBridge != null) {
+            razorpayCustomBridge.onActivityResult(requestCode, resultCode, data);
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
@@ -721,6 +734,9 @@ public class MainActivity extends BridgeActivity {
                 // Register Native Captain Bridge once
                 webView.addJavascriptInterface(riderBridge, "QuickPressNativeBridge");
                 webView.addJavascriptInterface(riderBridge, "QuickPressRiderBridge");
+                if (razorpayCustomBridge != null) {
+                    razorpayCustomBridge.attachToWebView(webView);
+                }
 
                 webView.requestFocus();
             }

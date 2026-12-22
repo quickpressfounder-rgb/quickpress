@@ -1,16 +1,19 @@
 /**
- * Razorpay Checkout SDK Integration for QuickPress Customer App.
+ * Razorpay Zomato-Style Custom Checkout SDK Engine for QuickPress Customer App.
  *
- * Responsibilities:
- *   - Load the Razorpay Checkout script dynamically in the browser/app.
- *   - Open Checkout modal with custom QuickPress styling & callbacks.
- *   - Zero hardcoded credentials: Key ID is loaded dynamically from backend or env.
+ * Execution hierarchy (zero-redirect in-app first):
+ *   1. Native Android Capacitor Bridge (`NativeRazorpayCustom.submitCustomPayment` -> `com.razorpay:customui`)
+ *      OR legacy `NativeRazorpay.openRazorpay`.
+ *   2. Web Custom Checkout SDK (`https://checkout.razorpay.com/v1/razorpay.js`) via `createPayment()`.
+ *   3. Automatic fallback to Standard Checkout (`https://checkout.razorpay.com/v1/checkout.js`)
+ *      only if no method was specified or merchant Custom Checkout permission is not yet active.
  */
 
 import { ApiError } from "./errors";
 import type { RazorpayOrderResult, RazorpaySuccessPayload } from "@/shared/types/payment";
 
-const CHECKOUT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
+const CUSTOM_CHECKOUT_SRC = "https://checkout.razorpay.com/v1/razorpay.js";
+const STANDARD_CHECKOUT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
 
 /** Publishable key from client build environment (backend also provides it dynamically). */
 export function envRazorpayKeyId(): string {
@@ -25,9 +28,10 @@ export function razorpayMode(keyId: string): "test" | "live" | "disabled" {
 }
 
 type RazorpayInstance = {
-  open: () => void;
+  open?: () => void;
+  createPayment?: (data: Record<string, unknown>) => void;
   on: (event: string, handler: (payload: unknown) => void) => void;
-  close: () => void;
+  close?: () => void;
 };
 
 type RazorpayConstructor = new (options: Record<string, unknown>) => RazorpayInstance;
@@ -37,44 +41,85 @@ function windowRazorpay(): RazorpayConstructor | null {
   return (window as unknown as { Razorpay?: RazorpayConstructor }).Razorpay ?? null;
 }
 
-let loader: Promise<RazorpayConstructor> | null = null;
+let loadedMode: "custom" | "standard" | null = null;
+let loaderPromise: Promise<RazorpayConstructor> | null = null;
 
-/** Injects the Checkout script once; resolves with the global constructor. */
-export function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
+function removeExistingRazorpayScripts(): void {
+  if (typeof document === "undefined") return;
+  for (const src of [CUSTOM_CHECKOUT_SRC, STANDARD_CHECKOUT_SRC]) {
+    document.querySelectorAll<HTMLScriptElement>(`script[src="${src}"]`).forEach((el) => {
+      try {
+        el.remove();
+      } catch {
+        // Ignore removal failure
+      }
+    });
+  }
+  try {
+    delete (window as unknown as { Razorpay?: unknown }).Razorpay;
+  } catch {
+    (window as unknown as { Razorpay?: unknown }).Razorpay = undefined;
+  }
+}
+
+/** Lazily loads either `v1/razorpay.js` (Custom Checkout) or `v1/checkout.js` (Standard). */
+function loadRazorpayScript(mode: "custom" | "standard"): Promise<RazorpayConstructor> {
   if (typeof window === "undefined") {
     return Promise.reject(new ApiError("unconfigured", "Razorpay Checkout requires a browser window."));
   }
   const existing = windowRazorpay();
-  if (existing) return Promise.resolve(existing);
-  if (loader) return loader;
+  if (existing && loadedMode === mode) {
+    return Promise.resolve(existing);
+  }
+  if (loaderPromise && loadedMode === mode) {
+    return loaderPromise;
+  }
 
-  loader = new Promise<RazorpayConstructor>((resolve, reject) => {
-    const previous = document.querySelector<HTMLScriptElement>(`script[src="${CHECKOUT_SRC}"]`);
-    if (previous && !windowRazorpay()) {
-      // Remove stale/failed script node to ensure a clean network retry
-      try {
-        previous.remove();
-      } catch {}
-    }
+  // Switching between custom (`razorpay.js`) and standard (`checkout.js`) requires clearing the shared `window.Razorpay` global.
+  if (loadedMode && loadedMode !== mode) {
+    removeExistingRazorpayScripts();
+    loaderPromise = null;
+  }
+
+  const targetSrc = mode === "custom" ? CUSTOM_CHECKOUT_SRC : STANDARD_CHECKOUT_SRC;
+  loadedMode = mode;
+
+  loaderPromise = new Promise<RazorpayConstructor>((resolve, reject) => {
     const script = document.createElement("script");
-    const settle = () => {
+    script.addEventListener("load", () => {
       const ctor = windowRazorpay();
-      if (ctor) resolve(ctor);
-      else reject(new ApiError("unconfigured", "Razorpay Checkout failed to initialise."));
-    };
-    script.addEventListener("load", settle);
+      if (ctor) {
+        resolve(ctor);
+      } else {
+        loaderPromise = null;
+        reject(new ApiError("unconfigured", "Razorpay SDK failed to initialize."));
+      }
+    });
     script.addEventListener("error", () => {
-      loader = null;
+      loaderPromise = null;
+      loadedMode = null;
       try {
         script.remove();
-      } catch {}
+      } catch {
+        // Ignore cleanup failure
+      }
       reject(new ApiError("network", "Could not reach Razorpay CDN. Please check your connection."));
     });
-    script.src = CHECKOUT_SRC;
+    script.src = targetSrc;
     script.async = true;
     document.head.appendChild(script);
   });
-  return loader;
+
+  return loaderPromise;
+}
+
+/** Kept for backward callers — loads Standard Checkout script cleanly. */
+export function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
+  return loadRazorpayScript("standard");
+}
+
+export function loadRazorpayCustomCheckout(): Promise<RazorpayConstructor> {
+  return loadRazorpayScript("custom");
 }
 
 export type CheckoutProfile = {
@@ -85,6 +130,10 @@ export type CheckoutProfile = {
 
 declare global {
   interface Window {
+    NativeRazorpayCustom?: {
+      submitCustomPayment: (optionsJson: string) => void;
+      getInstalledUpiApps?: () => string;
+    };
     NativeRazorpay?: {
       openRazorpay: (optionsJson: string) => void;
       getInstalledUpiApps?: () => string;
@@ -98,9 +147,9 @@ export type CheckoutOutcome =
   | { status: "dismissed"; reason: string; code: "checkout_dismissed" };
 
 export type CheckoutCardDetails = {
-  number: string;
-  expiryMonth: string;
-  expiryYear: string;
+  number?: string | undefined;
+  expiryMonth?: string | undefined;
+  expiryYear?: string | undefined;
   cvv: string;
   name?: string | undefined;
 };
@@ -116,190 +165,292 @@ export type CheckoutOptions = {
   bank?: string | undefined;
   wallet?: string | undefined;
   card?: CheckoutCardDetails | undefined;
+  customerId?: string | undefined;
+  tokenId?: string | undefined;
+  saveCard?: boolean | undefined;
 };
 
-/**
- * Opens Razorpay Checkout modal for a server-created order.
- * Automatically selects Native Android Razorpay SDK if available, or Web Checkout SDK.
- * Supports direct headless intent routing (Zomato-style 1-Click UPI/Card/NetBanking).
- */
-export async function openRazorpayCheckout(
-  order: RazorpayOrderResult,
-  options: CheckoutOptions = {},
-): Promise<CheckoutOutcome> {
-  if (!order.keyId) {
-    throw new ApiError("unconfigured", "Razorpay Key ID is missing.");
-  }
-  if (!order.gatewayOrderId) {
-    throw new ApiError("validation", "No Razorpay order ID found to pay for.");
-  }
+function normalizeContact(raw?: string): string {
+  const digits = (raw || "").replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  if (digits.length > 10) return digits.slice(-10);
+  return digits;
+}
 
-  // Normalize Indian phone number for Razorpay prefill
-  let normalizedContact = (options.profile?.contact || "").replace(/\D/g, "");
-  if (normalizedContact.length === 12 && normalizedContact.startsWith("91")) {
-    normalizedContact = normalizedContact.slice(2);
-  } else if (normalizedContact.length > 10) {
-    normalizedContact = normalizedContact.slice(-10);
-  }
+function buildNativeCustomPayload(
+  order: Partial<RazorpayOrderResult> & {
+    orderId?: string;
+    razorpayOrderId?: string;
+    gatewayOrderId?: string;
+    keyId?: string;
+    amount?: number;
+    amountInPaise?: number;
+    currency?: string;
+    customerId?: string | null;
+    notes?: Record<string, unknown>;
+  },
+  options: CheckoutOptions,
+  contact: string,
+  email: string,
+): Record<string, unknown> {
+  const actualOrderId = order.gatewayOrderId || order.orderId || order.razorpayOrderId || "";
+  const actualAmountPaise = order.amountInPaise ?? (order.amount ? Math.round(order.amount * 100) : 0);
+  const resolvedCustomerId = options.customerId || order.customerId || undefined;
 
-  const razorpayPayload: Record<string, any> = {
+  const payload: Record<string, unknown> = {
     key: order.keyId,
-    amount: order.amountInPaise,
+    amount: actualAmountPaise,
     currency: order.currency || "INR",
     name: options.appName ?? "QuickPress",
     description: options.description ?? (order.notes?.["purpose"] as string) ?? "Laundry Order Payment",
-    order_id: order.gatewayOrderId,
+    order_id: actualOrderId,
+    contact: contact || "9999999999",
+    email,
     prefill: {
-      name: options.profile?.name ?? "",
-      email: options.profile?.email ?? "",
-      contact: normalizedContact,
+      name: options.profile?.name ?? "Customer",
+      email,
+      contact: contact || "9999999999",
       ...(options.preferredMethod ? { method: options.preferredMethod } : {}),
       ...(options.vpa ? { vpa: options.vpa } : {}),
       ...(options.bank ? { bank: options.bank } : {}),
       ...(options.wallet ? { wallet: options.wallet } : {}),
     },
-    notes: order.notes,
+    ...(resolvedCustomerId ? { customer_id: resolvedCustomerId } : {}),
+    notes: order.notes || {},
     theme: { color: options.themeColor ?? "#0c831f" },
   };
 
-  // Direct Method Routing (Zomato-style 1-Click Intent / Direct 3DS)
   if (options.preferredMethod === "upi") {
-    razorpayPayload["method"] = "upi";
+    payload["method"] = "upi";
     if (options.upiAppPackage) {
-      razorpayPayload["_[flow]"] = "intent";
-      razorpayPayload["upi_app_package_name"] = options.upiAppPackage;
-    }
-    if (options.vpa) {
-      razorpayPayload["vpa"] = options.vpa;
+      payload["_[flow]"] = "intent";
+      payload["upi_app_package_name"] = options.upiAppPackage;
+    } else if (options.vpa) {
+      payload["_[flow]"] = "collect";
+      payload["vpa"] = options.vpa;
+    } else {
+      payload["_[flow]"] = "intent";
     }
   } else if (options.preferredMethod === "card") {
-    razorpayPayload["method"] = "card";
-    if (options.card) {
-      razorpayPayload["card[number]"] = options.card.number.replace(/\s/g, "");
-      razorpayPayload["card[expiry_month]"] = options.card.expiryMonth;
-      razorpayPayload["card[expiry_year]"] = options.card.expiryYear;
-      razorpayPayload["card[cvv]"] = options.card.cvv;
+    payload["method"] = "card";
+    if (options.tokenId && options.card) {
+      payload["token"] = options.tokenId;
+      payload["card[cvv]"] = options.card.cvv;
+    } else if (options.card?.number) {
+      payload["card[number]"] = options.card.number.replace(/\s/g, "");
+      payload["card[expiry_month]"] = options.card.expiryMonth ?? "";
+      payload["card[expiry_year]"] = options.card.expiryYear ?? "";
+      payload["card[cvv]"] = options.card.cvv;
       if (options.card.name) {
-        razorpayPayload["card[name]"] = options.card.name;
+        payload["card[name]"] = options.card.name;
+      }
+      if (options.saveCard && resolvedCustomerId) {
+        payload["save"] = 1;
       }
     }
   } else if (options.preferredMethod === "netbanking") {
-    razorpayPayload["method"] = "netbanking";
-    if (options.bank) {
-      razorpayPayload["bank"] = options.bank;
-    }
+    payload["method"] = "netbanking";
+    if (options.bank) payload["bank"] = options.bank;
   } else if (options.preferredMethod === "wallet") {
-    razorpayPayload["method"] = "wallet";
-    if (options.wallet) {
-      razorpayPayload["wallet"] = options.wallet;
+    payload["method"] = "wallet";
+    if (options.wallet) payload["wallet"] = options.wallet;
+  }
+
+  return payload;
+}
+
+function buildWebCustomPaymentData(
+  order: Partial<RazorpayOrderResult> & {
+    orderId?: string;
+    razorpayOrderId?: string;
+    gatewayOrderId?: string;
+    amount?: number;
+    amountInPaise?: number;
+    currency?: string;
+    customerId?: string | null;
+    notes?: Record<string, unknown>;
+  },
+  options: CheckoutOptions,
+  contact: string,
+  email: string,
+): Record<string, unknown> {
+  const actualOrderId = order.gatewayOrderId || order.orderId || order.razorpayOrderId || "";
+  const actualAmountPaise = order.amountInPaise ?? (order.amount ? Math.round(order.amount * 100) : 0);
+  const resolvedCustomerId = options.customerId || order.customerId || undefined;
+
+  const data: Record<string, unknown> = {
+    amount: actualAmountPaise,
+    currency: order.currency || "INR",
+    order_id: actualOrderId,
+    email,
+    contact: contact || "9999999999",
+    notes: order.notes || {},
+    ...(resolvedCustomerId ? { customer_id: resolvedCustomerId } : {}),
+  };
+
+  if (options.preferredMethod === "upi") {
+    data["method"] = "upi";
+    if (options.vpa) {
+      data["vpa"] = options.vpa;
+      data["upi"] = { flow: "collect", vpa: options.vpa };
+    } else {
+      data["_[flow]"] = "intent";
+      data["upi"] = { flow: "intent" };
+      if (options.upiAppPackage) {
+        data["upi_app_package_name"] = options.upiAppPackage;
+      }
     }
+  } else if (options.preferredMethod === "card") {
+    data["method"] = "card";
+    if (options.tokenId && options.card) {
+      data["token"] = options.tokenId;
+      data["card"] = { cvv: options.card.cvv };
+    } else if (options.card?.number) {
+      const yy = (options.card.expiryYear || "").trim();
+      const normalizedYear = yy.length === 4 ? yy.slice(-2) : yy;
+      data["card"] = {
+        number: options.card.number.replace(/\s/g, ""),
+        expiry_month: (options.card.expiryMonth || "").padStart(2, "0"),
+        expiry_year: normalizedYear,
+        cvv: options.card.cvv,
+        ...(options.card.name ? { name: options.card.name } : {}),
+      };
+      if (options.saveCard && resolvedCustomerId) {
+        data["save"] = 1;
+      }
+    }
+  } else if (options.preferredMethod === "netbanking" && options.bank) {
+    data["method"] = "netbanking";
+    data["bank"] = options.bank;
+  } else if (options.preferredMethod === "wallet" && options.wallet) {
+    data["method"] = "wallet";
+    data["wallet"] = options.wallet;
   }
 
-  // 1. Check if running inside Native Android APK with official Razorpay Native SDK
-  if (typeof window !== "undefined" && window.NativeRazorpay && typeof window.NativeRazorpay.openRazorpay === "function") {
-    return new Promise<CheckoutOutcome>((resolve) => {
-      let settled = false;
-      const cleanup = () => {
-        window.removeEventListener("razorpay:success", handleSuccess as EventListener);
-        window.removeEventListener("razorpay:error", handleError as EventListener);
-      };
+  return data;
+}
 
-      const finish = (outcome: CheckoutOutcome) => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        resolve(outcome);
-      };
+function shouldFallbackToStandard(reason: string, code: string): boolean {
+  const txt = `${code} ${reason}`.toLowerCase();
+  return (
+    txt.includes("custom checkout") ||
+    txt.includes("not enabled") ||
+    txt.includes("not allowed") ||
+    txt.includes("pci") ||
+    txt.includes("unsupported method") ||
+    txt.includes("createpayment is not a function")
+  );
+}
 
-      const handleSuccess = (evt: CustomEvent<{ code: number; message: string; data: string | Record<string, unknown> }>) => {
-        const rawData = evt.detail?.data;
-        let detail: Record<string, any> = {};
+function parseNativeSuccessDetail(
+  detail: { code?: number; message?: string; data?: string | Record<string, unknown> } | undefined,
+  fallbackOrderId: string,
+): RazorpaySuccessPayload {
+  const rawData = detail?.data;
+  let parsed: Record<string, unknown> = {};
+  if (typeof rawData === "string") {
+    try {
+      parsed = JSON.parse(rawData || "{}") as Record<string, unknown>;
+    } catch {
+      parsed = {};
+    }
+  } else if (rawData && typeof rawData === "object") {
+    parsed = rawData;
+  }
 
-        if (typeof rawData === "string") {
-          try {
-            detail = JSON.parse(rawData || "{}");
-          } catch {
-            detail = {};
+  const paymentId = String(
+    parsed["razorpay_payment_id"] ||
+      parsed["payment_id"] ||
+      (typeof detail?.message === "string" && detail.message !== "success" ? detail.message : "") ||
+      "",
+  );
+  const orderId = String(parsed["razorpay_order_id"] || parsed["order_id"] || fallbackOrderId);
+  const signature = String(parsed["razorpay_signature"] || parsed["signature"] || "");
+
+  return {
+    razorpay_payment_id: paymentId,
+    razorpay_order_id: orderId,
+    razorpay_signature: signature,
+  };
+}
+
+function invokeNativeBridge(
+  payload: Record<string, unknown>,
+  fallbackOrderId: string,
+): Promise<CheckoutOutcome> {
+  return new Promise<CheckoutOutcome>((resolve) => {
+    let settled = false;
+    const cleanup = () => {
+      window.removeEventListener("razorpay:success", handleSuccess as EventListener);
+      window.removeEventListener("razorpay:error", handleError as EventListener);
+    };
+    const finish = (outcome: CheckoutOutcome) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(outcome);
+    };
+
+    const handleSuccess = (
+      evt: CustomEvent<{ code: number; message: string; data: string | Record<string, unknown> }>,
+    ) => {
+      finish({
+        status: "success",
+        payload: parseNativeSuccessDetail(evt.detail, fallbackOrderId),
+      });
+    };
+
+    const handleError = (evt: CustomEvent<{ code: number; message: string }>) => {
+      const code = Number(evt.detail?.code ?? -1);
+      const rawMsg = evt.detail?.message || "";
+      let friendlyReason = rawMsg;
+      try {
+        if (rawMsg.startsWith("{") && rawMsg.endsWith("}")) {
+          const parsed = JSON.parse(rawMsg) as { error?: { description?: string } };
+          if (parsed?.error?.description) {
+            friendlyReason = parsed.error.description;
           }
-        } else if (rawData && typeof rawData === "object") {
-          detail = rawData as Record<string, any>;
         }
+      } catch {
+        // Use raw message
+      }
 
-        const paymentId =
-          detail["razorpay_payment_id"] ||
-          detail["payment_id"] ||
-          (typeof evt.detail?.message === "string" && evt.detail.message !== "success" ? evt.detail.message : "") ||
-          "";
-
-        const orderId =
-          detail["razorpay_order_id"] ||
-          detail["order_id"] ||
-          order.gatewayOrderId;
-
-        const signature =
-          detail["razorpay_signature"] ||
-          detail["signature"] ||
-          "";
-
+      if (code === 0) {
         finish({
-          status: "success",
-          payload: {
-            razorpay_payment_id: paymentId,
-            razorpay_order_id: orderId,
-            razorpay_signature: signature,
-          },
+          status: "dismissed",
+          reason: friendlyReason || "Payment window was closed.",
+          code: "checkout_dismissed",
         });
-      };
+      } else if (code === 2) {
+        finish({
+          status: "failed",
+          reason: "Internet connection was lost during payment. Please check your data connection and retry.",
+          code: "network_error",
+        });
+      } else {
+        finish({
+          status: "failed",
+          reason: friendlyReason || "Payment failed at Razorpay gateway.",
+          code: String(code || "payment_failed"),
+        });
+      }
+    };
 
-      const handleError = (evt: CustomEvent<{ code: number; message: string; data?: any }>) => {
-        const code = Number(evt.detail?.code ?? -1);
-        const rawMsg = evt.detail?.message || "";
+    window.addEventListener("razorpay:success", handleSuccess as EventListener);
+    window.addEventListener("razorpay:error", handleError as EventListener);
 
-        // Parse possible embedded JSON error message from Razorpay Android SDK
-        let friendlyReason = rawMsg;
-        try {
-          if (rawMsg.startsWith("{") && rawMsg.endsWith("}")) {
-            const parsed = JSON.parse(rawMsg);
-            if (parsed?.error?.description) {
-              friendlyReason = parsed.error.description;
-            }
-          }
-        } catch {}
+    if (window.NativeRazorpayCustom && typeof window.NativeRazorpayCustom.submitCustomPayment === "function") {
+      window.NativeRazorpayCustom.submitCustomPayment(JSON.stringify(payload));
+    } else {
+      window.NativeRazorpay!.openRazorpay(JSON.stringify(payload));
+    }
+  });
+}
 
-        // In Razorpay Android SDK:
-        // Checkout.PAYMENT_CANCELED = 0 (user pressed back button)
-        // Checkout.NETWORK_ERROR = 2 (lost internet connectivity)
-        if (code === 0) {
-          finish({
-            status: "dismissed",
-            reason: friendlyReason || "Payment window was closed.",
-            code: "checkout_dismissed",
-          });
-        } else if (code === 2) {
-          finish({
-            status: "failed",
-            reason: "Internet connection was lost during payment. Please check your data connection and retry.",
-            code: "network_error",
-          });
-        } else {
-          finish({
-            status: "failed",
-            reason: friendlyReason || "Payment failed at Razorpay gateway.",
-            code: String(code || "payment_failed"),
-          });
-        }
-      };
-
-      window.addEventListener("razorpay:success", handleSuccess as EventListener);
-      window.addEventListener("razorpay:error", handleError as EventListener);
-
-      window.NativeRazorpay!.openRazorpay(JSON.stringify(razorpayPayload));
-    });
-  }
-
-  // 2. Standard Web Browser Checkout SDK
-  const Razorpay = await loadRazorpayCheckout();
-
+async function openStandardWebCheckout(
+  payload: Record<string, unknown>,
+): Promise<CheckoutOutcome> {
+  const Razorpay = await loadRazorpayScript("standard");
   return new Promise<CheckoutOutcome>((resolve) => {
     let settled = false;
     const finish = (outcome: CheckoutOutcome) => {
@@ -309,7 +460,7 @@ export async function openRazorpayCheckout(
     };
 
     const instance = new Razorpay({
-      ...razorpayPayload,
+      ...payload,
       modal: {
         ondismiss: () =>
           finish({
@@ -330,6 +481,128 @@ export async function openRazorpayCheckout(
       });
     });
 
-    instance.open();
+    if (typeof instance.open === "function") {
+      instance.open();
+    } else {
+      finish({ status: "failed", reason: "Razorpay Checkout open() unavailable.", code: "sdk_error" });
+    }
   });
+}
+
+/**
+ * Initiates a Zomato-style no-redirect Razorpay Custom Checkout payment when possible,
+ * routing automatically to Android Native CustomUI (`com.razorpay:customui`) or Web `razorpay.js`
+ * (`createPayment()`), with safe fallback to Standard Checkout if needed.
+ */
+export async function openRazorpayCheckout(
+  order: Partial<RazorpayOrderResult> & {
+    orderId?: string;
+    razorpayOrderId?: string;
+    gatewayOrderId?: string;
+    keyId?: string;
+    amount?: number;
+    amountInPaise?: number;
+    currency?: string;
+    customerId?: string | null;
+    notes?: Record<string, any>;
+  },
+  options: CheckoutOptions = {},
+): Promise<CheckoutOutcome> {
+  const keyId = (order.keyId || envRazorpayKeyId() || "").trim();
+  const actualOrderId = order.gatewayOrderId || order.orderId || order.razorpayOrderId || "";
+  if (!keyId) {
+    throw new ApiError("unconfigured", "Razorpay Key ID is missing.");
+  }
+  if (!actualOrderId) {
+    throw new ApiError("validation", "No Razorpay order ID found to pay for.");
+  }
+
+  const contact = normalizeContact(options.profile?.contact);
+  const email = (options.profile?.email || "").trim() || `${contact || "customer"}@customers.withquickpress.com`;
+
+  const nativePayload = buildNativeCustomPayload(
+    { ...order, keyId },
+    options,
+    contact,
+    email,
+  );
+
+  // 1. Capacitor Android APK: use `NativeRazorpayCustom` (`com.razorpay:customui`) or legacy `NativeRazorpay`
+  if (
+    typeof window !== "undefined" &&
+    ((window.NativeRazorpayCustom && typeof window.NativeRazorpayCustom.submitCustomPayment === "function") ||
+      (window.NativeRazorpay && typeof window.NativeRazorpay.openRazorpay === "function"))
+  ) {
+    return invokeNativeBridge(nativePayload, actualOrderId);
+  }
+
+  // 2. Web / mWeb / iOS: prefer headless Custom Checkout (`razorpay.js` `createPayment`) when method details exist
+  const canTryCustomWeb = Boolean(
+    options.preferredMethod &&
+      (options.preferredMethod !== "card" || options.tokenId || options.card?.number),
+  );
+
+  if (canTryCustomWeb) {
+    try {
+      const RazorpayCustom = await loadRazorpayScript("custom");
+      const customData = buildWebCustomPaymentData(order, options, contact, email);
+
+      const outcome = await new Promise<CheckoutOutcome>((resolve) => {
+        let settled = false;
+        const finish = (res: CheckoutOutcome) => {
+          if (settled) return;
+          settled = true;
+          resolve(res);
+        };
+
+        const instance = new RazorpayCustom({
+          key: keyId,
+          order_id: actualOrderId,
+          theme: { color: options.themeColor ?? "#0c831f" },
+        });
+
+        if (typeof instance.createPayment !== "function") {
+          finish({
+            status: "failed",
+            reason: "createPayment is not a function",
+            code: "custom_unavailable",
+          });
+          return;
+        }
+
+        instance.on("payment.success", (response) => {
+          finish({
+            status: "success",
+            payload: response as RazorpaySuccessPayload,
+          });
+        });
+
+        instance.on("payment.error", (raw) => {
+          const errObj = (raw as { error?: { description?: string; reason?: string; code?: string } }).error;
+          finish({
+            status: "failed",
+            reason: errObj?.description || errObj?.reason || "Payment failed at Razorpay gateway.",
+            code: errObj?.code || "payment_failed",
+          });
+        });
+
+        try {
+          instance.createPayment(customData);
+        } catch (invokeErr) {
+          const msg = invokeErr instanceof Error ? invokeErr.message : "Failed to submit payment";
+          finish({ status: "failed", reason: msg, code: "custom_invoke_error" });
+        }
+      });
+
+      if (outcome.status === "failed" && shouldFallbackToStandard(outcome.reason, outcome.code)) {
+        return openStandardWebCheckout(nativePayload);
+      }
+      return outcome;
+    } catch {
+      return openStandardWebCheckout(nativePayload);
+    }
+  }
+
+  // 3. Fallback when caller opens checkout without pre-selected method
+  return openStandardWebCheckout(nativePayload);
 }
