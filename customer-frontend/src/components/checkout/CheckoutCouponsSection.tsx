@@ -1,13 +1,12 @@
 import React, { useState } from "react";
-import { Check, Tag } from "lucide-react";
+import { ChevronRight, Tag } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 
 interface CheckoutCouponsSectionProps {
   appliedCoupon: string | null;
   couponDiscount: number;
   onApplyCoupon: (code: string) => void;
   onRemoveCoupon: () => void;
-  clubAddon: boolean;
-  onToggleClubAddon: (val: boolean) => void;
   isMember: boolean;
 }
 
@@ -21,8 +20,6 @@ export function CheckoutCouponsSection({
   couponDiscount,
   onApplyCoupon,
   onRemoveCoupon,
-  clubAddon,
-  onToggleClubAddon,
   isMember,
 }: CheckoutCouponsSectionProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -128,36 +125,23 @@ export function CheckoutCouponsSection({
           </div>
         )}
 
-        {/* QuickPress+ Pass Inline Row */}
+        {/* QuickPress+ Membership Link */}
         {!isMember && (
-          <button
-            type="button"
-            aria-pressed={clubAddon}
-            onClick={() => onToggleClubAddon(!clubAddon)}
-            className={`w-full border-t border-zinc-100 px-3.5 py-3 text-left transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-              clubAddon ? "bg-emerald-50/50" : "bg-white hover:bg-zinc-50/60"
-            }`}
+          <Link
+            to="/membership"
+            className="w-full border-t border-zinc-100 px-3.5 py-3 text-left transition-colors flex items-center justify-between gap-3 bg-white hover:bg-zinc-50/60"
           >
             <div className="min-w-0">
               <p className="text-[12.5px] font-bold text-zinc-950">
                 QuickPress+ Pass{" "}
-                <span className="font-medium text-zinc-500 tabular-nums">(3 Mo · +₹99)</span>
+                <span className="font-medium text-emerald-700">Verified Plans</span>
               </p>
               <p className="text-[11.5px] text-zinc-500 truncate mt-0.5">
-                Free delivery, 10% extra off &amp; zero surge fee
+                Free delivery, member discounts &amp; zero surge fee
               </p>
             </div>
-
-            <div
-              className={`size-5 rounded-full flex items-center justify-center border shrink-0 transition-colors ${
-                clubAddon
-                  ? "bg-[#059669] border-[#059669] text-white"
-                  : "border-zinc-300 bg-white"
-              }`}
-            >
-              {clubAddon && <Check className="size-3 stroke-[3]" />}
-            </div>
-          </button>
+            <ChevronRight className="size-4 text-zinc-400 shrink-0" />
+          </Link>
         )}
       </div>
     </section>

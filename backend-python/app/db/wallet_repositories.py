@@ -469,7 +469,13 @@ class WalletRepository:
         return value
 
     async def add_funds(
-        self, user: User, amount: float, method: str = "wallet", payment_reference: Optional[str] = None
+        self,
+        user: User,
+        amount: float,
+        method: str = "wallet",
+        payment_reference: Optional[str] = None,
+        *,
+        is_admin: bool = False,
     ) -> AddFundsResponse:
         value = self._validate_amount(amount)
         method_clean = (method or "wallet").strip().lower()
@@ -485,6 +491,15 @@ class WalletRepository:
                 },
             )
             if gw_payment and gw_payment.get("status") == "paid" and gw_payment.get("signatureVerified"):
+                if gw_payment.get("orderId") or gw_payment.get("consumedByOrderId") or gw_payment.get("consumedByMembership"):
+                    raise WalletError("Payment belongs to an order/membership and cannot be credited to wallet.", 400)
+                purpose_l = str(gw_payment.get("purpose") or "").lower()
+                if not any(k in purpose_l for k in ("top-up", "topup", "add-funds", "add funds", "wallet", "recharge")):
+                    raise WalletError("Payment purpose is not a wallet top-up.", 400)
+                await database.collection("gateway_payments").update_one(
+                    {"_id": gw_payment["_id"]},
+                    {"$set": {"consumedByWallet": True}},
+                )
                 gw_id = str(gw_payment["_id"])
                 document, transaction = await self.credit(
                     user,
@@ -517,8 +532,8 @@ class WalletRepository:
                     payment=self._to_payment(normalized_gw),
                 )
 
-        # Online/Razorpay top-ups must be cryptographically verified via /api/payments/razorpay/verify first
-        if method_clean in ("razorpay", "upi", "card", "netbanking", "online"):
+        # Reject all unverified client wallet top-ups (must verify through Razorpay first or admin grant)
+        if not is_admin:
             raise WalletError(
                 "Online wallet top-ups require verified Razorpay signature via /api/payments/razorpay/verify.",
                 400,

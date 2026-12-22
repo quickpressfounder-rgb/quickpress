@@ -137,6 +137,16 @@ async def mark_order_paid(order_id: Optional[str], payment: Dict[str, Any]) -> N
     block = dict(order.get("payment") or {})
     if block.get("paid") and block.get("gatewayPaymentId") == payment.get("gatewayPaymentId"):
         return  # idempotent: already recorded for this gateway payment
+    ord_total = float((order.get("totals") or {}).get("grandTotal") or 0.0)
+    pay_total = float(payment.get("amount") or 0.0)
+    if ord_total > 0 and pay_total + 1.0 < ord_total:
+        logger.warning(
+            "Skipping mark_order_paid on %s: paid ₹%.2f < order total ₹%.2f",
+            order.get("_id"),
+            pay_total,
+            ord_total,
+        )
+        return
     block["paid"] = True
     block["mode"] = "online"
     block["paymentId"] = payment.get("_id")
@@ -393,6 +403,19 @@ async def create_order(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
         raise PaymentError("Payment amount must be greater than ₹0.", 400)
 
     account_id = user.id
+    requested_order_id = str(payload.get("orderId") or "").strip() or None
+    if requested_order_id:
+        existing_ord = await database.find_one(ORDERS, {"_id": requested_order_id}) or await database.find_one(
+            ORDERS, {"code": requested_order_id.replace("ord-", "")}
+        )
+        if existing_ord:
+            if existing_ord.get("userId") and existing_ord.get("userId") != account_id and user.role != Role.admin:
+                raise PaymentError("This order belongs to another account.", 403)
+            already_paid = bool((existing_ord.get("payment") or {}).get("paid"))
+            ord_total = float((existing_ord.get("totals") or {}).get("grandTotal") or 0.0)
+            if not already_paid and ord_total > 0 and amount + 1.0 < ord_total:
+                raise PaymentError("Payment amount cannot be less than the order total.", 400)
+
     requested_wallet = money(max(0.0, float(payload.get("walletAmount") or 0)))
     current_balance = await ledger.balance(account_id)
     wallet_applied = money(min(requested_wallet, current_balance, amount))
@@ -803,12 +826,27 @@ async def verify_payment(user: User, payload: Dict[str, Any]) -> Dict[str, Any]:
     given_sig = str(payload.get("razorpay_signature") or "").strip()
 
     if needs_gateway_sig:
+        from app.config import get_settings
+        settings = get_settings()
+        is_live_or_prod = settings.app_env.lower() in ("production", "prod") or config()["mode"] == "live"
         secret = _signing_secret()
         if not secret or not rzp_order_id or not rzp_payment_id or not given_sig:
+            verified = False
+        elif is_live_or_prod and rzp_payment_id.startswith("pay_simulated_"):
             verified = False
         elif expected_order_id and rzp_order_id != expected_order_id:
             verified = False
         else:
+            replay_doc = await database.find_one(
+                PAYMENTS,
+                {
+                    "_id": {"$ne": payment["_id"]},
+                    "gatewayPaymentId": rzp_payment_id,
+                    "signatureVerified": True,
+                },
+            )
+            if replay_doc:
+                raise PaymentError("This Razorpay payment ID has already been claimed.", 409)
             verified = razorpay_client.verify_signature(
                 rzp_order_id,
                 rzp_payment_id,

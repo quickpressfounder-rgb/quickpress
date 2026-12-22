@@ -35,7 +35,7 @@ from app.models.membership import (
     SubscribePayload,
     SubscribeResponse,
 )
-from app.models.user import User, utcnow
+from app.models.user import Role, User, utcnow
 from app.services import razorpay_client
 
 logger = logging.getLogger(__name__)
@@ -103,6 +103,68 @@ async def membership_dashboard(
 async def subscribe_membership(
     payload: SubscribePayload, user: User = Depends(current_user)
 ) -> SubscribeResponse:
+    plan = await membership_repository._plan_by_id(payload.planId)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="That membership plan doesn't exist.")
+
+    cycle = payload.billingCycle or "monthly"
+    if cycle == "yearly":
+        required_amount = float(plan.yearlyPrice or 0)
+    elif cycle == "quarterly":
+        required_amount = float(plan.quarterlyPrice if plan.quarterlyPrice > 0 else (plan.monthlyPrice * 3))
+    else:
+        required_amount = float(plan.monthlyPrice or 0)
+
+    if required_amount > 0 and user.role != Role.admin:
+        ref = str(payload.paymentReference or "").strip()
+        if not ref:
+            raise HTTPException(
+                status_code=402,
+                detail="Paid membership plans require verified Razorpay payment.",
+            )
+        mem_order = await database.find_one(
+            MEMBERSHIP_ORDERS,
+            {
+                "userId": user.id,
+                "$or": [{"_id": ref}, {"paymentId": ref}],
+                "status": "paid",
+                "signatureVerified": True,
+            },
+        )
+        gw_payment = None
+        if not mem_order:
+            gw_payment = await database.find_one(
+                "gateway_payments",
+                {
+                    "accountId": user.id,
+                    "$or": [{"_id": ref}, {"gatewayPaymentId": ref}],
+                    "status": "paid",
+                    "signatureVerified": True,
+                },
+            )
+        if mem_order:
+            if str(mem_order.get("planId") or "") != plan.id:
+                raise HTTPException(status_code=402, detail="Payment order belongs to a different membership plan.")
+        elif gw_payment:
+            if (
+                gw_payment.get("orderId")
+                or gw_payment.get("consumedByOrderId")
+                or gw_payment.get("consumedByWallet")
+                or gw_payment.get("consumedByMembership")
+            ):
+                raise HTTPException(status_code=402, detail="Payment reference has already been consumed.")
+            if float(gw_payment.get("amount") or 0) + 1.0 < required_amount:
+                raise HTTPException(status_code=402, detail="Payment amount does not cover selected membership plan.")
+            await database.collection("gateway_payments").update_one(
+                {"_id": gw_payment["_id"]},
+                {"$set": {"consumedByMembership": True}},
+            )
+        else:
+            raise HTTPException(
+                status_code=402,
+                detail="Paid membership plans require verified Razorpay payment.",
+            )
+
     try:
         return await membership_repository.subscribe(
             user, payload.planId, payload.billingCycle, payload.paymentReference
@@ -309,6 +371,13 @@ async def verify_membership_razorpay_payment(
     if not verified:
         logger.warning("Rejected invalid Razorpay membership signature for user=%s order=%s", user.id, payload.razorpayOrderId)
         raise HTTPException(status_code=400, detail="Invalid Razorpay payment signature.")
+
+    claimed_other = await database.find_one(
+        "membership_transactions",
+        {"payment_reference": payload.razorpayPaymentId, "user_id": {"$ne": user.id}},
+    )
+    if claimed_other:
+        raise HTTPException(status_code=409, detail="This Razorpay payment ID has already been claimed.")
 
     plan_id = str((order_rec or {}).get("planId") or payload.planId)
     billing_cycle = str((order_rec or {}).get("billingCycle") or payload.billingCycle)

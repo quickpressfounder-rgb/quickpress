@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.deps import current_user
 from app.db.wallet_repositories import WalletError, wallet_repository
-from app.models.user import User
+from app.models.user import Role, User
 from app.models.wallet import (
     AddFundsPayload,
     AddFundsResponse,
@@ -51,7 +51,7 @@ async def add_funds(payload: AddFundsPayload, user: User = Depends(current_user)
     try:
         ref = payload.paymentReference or payload.paymentId or payload.idempotencyKey
         return await wallet_repository.add_funds(
-            user, payload.amount, payload.method, ref
+            user, payload.amount, payload.method, ref, is_admin=(user.role == Role.admin)
         )
     except WalletError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message) from error

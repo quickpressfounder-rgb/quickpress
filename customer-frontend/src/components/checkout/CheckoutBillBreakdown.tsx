@@ -17,7 +17,6 @@ interface CheckoutBillBreakdownProps {
   isExpressActive: boolean;
   expressFee: number;
   memberDiscount: number;
-  clubAddon: boolean;
   gst: number;
   couponDiscount: number;
   appliedCoupon: string | null;
@@ -42,7 +41,6 @@ export function CheckoutBillBreakdown({
   isExpressActive,
   expressFee,
   memberDiscount,
-  clubAddon,
   gst,
   couponDiscount,
   appliedCoupon,
@@ -119,14 +117,6 @@ export function CheckoutBillBreakdown({
                   <span className="font-bold text-zinc-950">+₹{surgeFee}</span>
                 )}
               </div>
-            </div>
-          )}
-
-          {/* Club Pass Subscription */}
-          {clubAddon && (
-            <div className="flex justify-between items-center">
-              <span>QuickPress+ Pass (3 Mo)</span>
-              <span className="font-bold text-zinc-950 tabular-nums">₹99</span>
             </div>
           )}
 

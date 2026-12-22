@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  buildUpiUri,
   detectInstalledUpiApps,
   generateUpiQrDataUrl,
   type InstalledUpiApp,
@@ -247,8 +246,6 @@ export function BlinkitPaymentDrawer({
     isUserCancelled?: boolean;
   } | null>(null);
 
-  const [upiTxnRef] = useState<string>(() => `QP${Date.now().toString().slice(-8)}`);
-
   // Card sub-screen state
   const [cardNumber, setCardNumber] = useState<string>("");
   const [cardExpiry, setCardExpiry] = useState<string>("");
@@ -264,6 +261,7 @@ export function BlinkitPaymentDrawer({
   const [liveQrPaymentId, setLiveQrPaymentId] = useState<string | null>(null);
   const [liveQrError, setLiveQrError] = useState<string | null>(null);
   const [isGeneratingQr, setIsGeneratingQr] = useState<boolean>(false);
+  const [qrRetryCount, setQrRetryCount] = useState<number>(0);
   const [saveUpiForFuture, setSaveUpiForFuture] = useState<boolean>(true);
 
   // Net Banking sub-screen state
@@ -395,14 +393,7 @@ export function BlinkitPaymentDrawer({
     }
   }, [isOpen, initialPreference, hideWalletAndCod, walletBalance, grandTotal]);
 
-  // Live Razorpay Dynamic UPI QR Generation + Auto-Verification Poll (Zero Redirect)
-  const fallbackUpiUri = buildUpiUri({
-    amount: grandTotal,
-    txnRef: upiTxnRef,
-    payeeName: "QuickPress Laundry",
-    note: `${purpose || "QuickPress Order"} ${upiTxnRef}`,
-  });
-
+  // Live Razorpay Dynamic UPI QR Generation + Auto-Verification Poll (Zero Redirect, No Unverified Fallback QR)
   useEffect(() => {
     if (!isOpen || currentView !== "upi_id" || upiTab !== "qr" || customOrderRunner) {
       return;
@@ -429,18 +420,25 @@ export function BlinkitPaymentDrawer({
         }
         const qrRes = await createCheckoutRazorpayQr(order.paymentId);
         if (cancelled) return;
+        if (!qrRes.qrId || (!qrRes.imageUrl && !qrRes.qrString)) {
+          throw new Error("Razorpay QR could not be initialized. Please retry or use UPI App.");
+        }
         setLiveQrPaymentId(qrRes.paymentId);
         if (qrRes.imageUrl) {
           setQrDataUrl(qrRes.imageUrl);
         } else {
-          const rendered = await generateUpiQrDataUrl(qrRes.qrString || fallbackUpiUri);
+          const rendered = await generateUpiQrDataUrl(qrRes.qrString);
           if (!cancelled) setQrDataUrl(rendered);
         }
       } catch (err) {
         if (cancelled) return;
-        setLiveQrError(err instanceof Error ? err.message : "Could not generate live QR.");
-        const fallbackImg = await generateUpiQrDataUrl(fallbackUpiUri).catch(() => "");
-        if (!cancelled) setQrDataUrl(fallbackImg);
+        setQrDataUrl("");
+        setLiveQrPaymentId(null);
+        setLiveQrError(
+          err instanceof Error
+            ? err.message
+            : "Could not generate verified Razorpay QR. Please retry or select a UPI app."
+        );
       } finally {
         if (!cancelled) setIsGeneratingQr(false);
       }
@@ -450,7 +448,7 @@ export function BlinkitPaymentDrawer({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, currentView, upiTab, customOrderRunner, grandTotal, useWallet, hideWalletAndCod, purpose]);
+  }, [isOpen, currentView, upiTab, customOrderRunner, grandTotal, useWallet, hideWalletAndCod, purpose, qrRetryCount]);
 
   useEffect(() => {
     if (!isOpen || currentView !== "upi_id" || upiTab !== "qr" || !liveQrPaymentId) {
@@ -484,7 +482,7 @@ export function BlinkitPaymentDrawer({
             void handleConfirmed(res.paymentId);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }, 2500);
 
     return () => {
@@ -550,33 +548,33 @@ export function BlinkitPaymentDrawer({
 
       const outcome: PayResult = customOrderRunner
         ? await customOrderRunner({
-            preferredMethod,
-            upiAppPackage,
-            vpa,
-            bank,
-            wallet,
-            card,
-            customerId: rzpCustomerId || undefined,
-            tokenId,
-            saveCard: saveCardToken,
-          })
+          preferredMethod,
+          upiAppPackage,
+          vpa,
+          bank,
+          wallet,
+          card,
+          customerId: rzpCustomerId || undefined,
+          tokenId,
+          saveCard: saveCardToken,
+        })
         : await payWithRazorpay({
-            amount: grandTotal,
-            walletAmount: walletAllocAmount && walletAllocAmount > 0 ? walletAllocAmount : undefined,
-            purpose: purpose || `QuickPress Laundry (${methodLabel})`,
-            customerName: (card?.name || cardHolder).trim() || customerName.trim() || "QuickPress Customer",
-            customerPhone: cleanPhone || "9999999999",
-            customerEmail: customerEmail || undefined,
-            preferredMethod,
-            upiAppPackage,
-            vpa,
-            bank,
-            wallet,
-            card,
-            customerId: rzpCustomerId || undefined,
-            tokenId,
-            saveCard: saveCardToken,
-          });
+          amount: grandTotal,
+          walletAmount: walletAllocAmount && walletAllocAmount > 0 ? walletAllocAmount : undefined,
+          purpose: purpose || `QuickPress Laundry (${methodLabel})`,
+          customerName: (card?.name || cardHolder).trim() || customerName.trim() || "QuickPress Customer",
+          customerPhone: cleanPhone || "9999999999",
+          customerEmail: customerEmail || undefined,
+          preferredMethod,
+          upiAppPackage,
+          vpa,
+          bank,
+          wallet,
+          card,
+          customerId: rzpCustomerId || undefined,
+          tokenId,
+          saveCard: saveCardToken,
+        });
 
       if (outcome.status === "success") {
         if (rememberedPref) {
@@ -960,9 +958,8 @@ export function BlinkitPaymentDrawer({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[2px] animate-in fade-in duration-200"
     >
       <div
-        className={`w-full sm:max-w-[420px] max-h-[93dvh] bg-[#f8fafc] text-slate-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden select-none ${
-          busyMethod ? "pointer-events-none opacity-90" : ""
-        }`}
+        className={`w-full sm:max-w-[420px] max-h-[93dvh] bg-[#f8fafc] text-slate-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden select-none ${busyMethod ? "pointer-events-none opacity-90" : ""
+          }`}
       >
         {/* CLEAN STICKY HEADER */}
         <header className="sticky top-0 z-10 flex items-center justify-between px-4 py-3.5 bg-white border-b border-zinc-200/80">
@@ -1073,47 +1070,45 @@ export function BlinkitPaymentDrawer({
                 <button
                   type="button"
                   disabled={!canUseWallet}
-                onClick={() => {
-                  if (!canUseWallet) return;
-                  const next = !useWallet;
-                  setUseWallet(next);
-                  if (next && selected.type === "cod") {
-                    setSelected({
-                      type: "upi_app",
-                      packageName: topUpiApps[0]?.packageName || "com.google.android.apps.nbu.paisa.user",
-                      name: topUpiApps[0]?.appName || "Google Pay",
-                    });
-                  }
-                }}
-                className={`w-full rounded-[18px] border p-3.5 flex items-center justify-between gap-3 text-left transition cursor-pointer disabled:opacity-60 disabled:cursor-default ${
-                  useWallet
+                  onClick={() => {
+                    if (!canUseWallet) return;
+                    const next = !useWallet;
+                    setUseWallet(next);
+                    if (next && selected.type === "cod") {
+                      setSelected({
+                        type: "upi_app",
+                        packageName: topUpiApps[0]?.packageName || "com.google.android.apps.nbu.paisa.user",
+                        name: topUpiApps[0]?.appName || "Google Pay",
+                      });
+                    }
+                  }}
+                  className={`w-full rounded-[18px] border p-3.5 flex items-center justify-between gap-3 text-left transition cursor-pointer disabled:opacity-60 disabled:cursor-default ${useWallet
                     ? "bg-[#f0fdf4] border-[#0c831f]"
                     : "bg-white border-zinc-200/90 hover:border-zinc-300"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="size-[42px] rounded-[13px] bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0">
-                    <Wallet className="size-5 text-[#0c831f]" />
-                  </div>
-                  <div>
-                    <p className="text-[14px] font-semibold text-slate-900 leading-tight">
-                      QuickPress Wallet
-                    </p>
-                    <p className="text-[12px] font-medium text-[#0c831f] mt-0.5">
-                      Available ₹{walletBalance}
-                      {useWallet && appliedWalletAmount > 0 ? ` · Using ₹${appliedWalletAmount}` : ""}
-                    </p>
-                  </div>
-                </div>
-
-                <div
-                  className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                    useWallet ? "bg-[#0c831f] justify-end" : "bg-zinc-300 justify-start"
-                  }`}
+                    }`}
                 >
-                  <span className="size-5 rounded-full bg-white shadow-xs" />
-                </div>
-              </button>
+                  <div className="flex items-center gap-3">
+                    <div className="size-[42px] rounded-[13px] bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0">
+                      <Wallet className="size-5 text-[#0c831f]" />
+                    </div>
+                    <div>
+                      <p className="text-[14px] font-semibold text-slate-900 leading-tight">
+                        QuickPress Wallet
+                      </p>
+                      <p className="text-[12px] font-medium text-[#0c831f] mt-0.5">
+                        Available ₹{walletBalance}
+                        {useWallet && appliedWalletAmount > 0 ? ` · Using ₹${appliedWalletAmount}` : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${useWallet ? "bg-[#0c831f] justify-end" : "bg-zinc-300 justify-start"
+                      }`}
+                  >
+                    <span className="size-5 rounded-full bg-white shadow-xs" />
+                  </div>
+                </button>
               )}
 
               {/* UPI QUICK DOCK + ALL REAL LOGOS */}
@@ -1150,11 +1145,10 @@ export function BlinkitPaymentDrawer({
                                 name: app.appName,
                               })
                             }
-                            className={`flex flex-col items-center gap-1.5 py-2.5 px-1 rounded-[14px] border transition cursor-pointer ${
-                              isSel
-                                ? "bg-[#f0fdf4] border-[#0c831f]"
-                                : "bg-slate-50/80 border-transparent hover:bg-slate-100/80"
-                            }`}
+                            className={`flex flex-col items-center gap-1.5 py-2.5 px-1 rounded-[14px] border transition cursor-pointer ${isSel
+                              ? "bg-[#f0fdf4] border-[#0c831f]"
+                              : "bg-slate-50/80 border-transparent hover:bg-slate-100/80"
+                              }`}
                           >
                             <UpiBrandIcon
                               packageName={app.packageName}
@@ -1187,11 +1181,10 @@ export function BlinkitPaymentDrawer({
                                   name: app.appName,
                                 })
                               }
-                              className={`flex flex-col items-center gap-1.5 py-2.5 px-1 rounded-[14px] border transition cursor-pointer ${
-                                isSel
-                                  ? "bg-[#f0fdf4] border-[#0c831f]"
-                                  : "bg-slate-50/80 border-transparent hover:bg-slate-100/80"
-                              }`}
+                              className={`flex flex-col items-center gap-1.5 py-2.5 px-1 rounded-[14px] border transition cursor-pointer ${isSel
+                                ? "bg-[#f0fdf4] border-[#0c831f]"
+                                : "bg-slate-50/80 border-transparent hover:bg-slate-100/80"
+                                }`}
                             >
                               <UpiBrandIcon
                                 packageName={app.packageName}
@@ -1279,11 +1272,10 @@ export function BlinkitPaymentDrawer({
                                 <Trash2 className="size-3.5" />
                               </button>
                               <span
-                                className={`size-5 rounded-full transition-all ${
-                                  isSel
-                                    ? "border-[6px] border-[#0c831f] bg-white"
-                                    : "border border-zinc-300 bg-white"
-                                }`}
+                                className={`size-5 rounded-full transition-all ${isSel
+                                  ? "border-[6px] border-[#0c831f] bg-white"
+                                  : "border border-zinc-300 bg-white"
+                                  }`}
                               />
                             </div>
                           </div>
@@ -1372,11 +1364,10 @@ export function BlinkitPaymentDrawer({
                                 <Trash2 className="size-3.5" />
                               </button>
                               <span
-                                className={`size-5 rounded-full transition-all ${
-                                  isSel
-                                    ? "border-[6px] border-[#0c831f] bg-white"
-                                    : "border border-zinc-300 bg-white"
-                                }`}
+                                className={`size-5 rounded-full transition-all ${isSel
+                                  ? "border-[6px] border-[#0c831f] bg-white"
+                                  : "border border-zinc-300 bg-white"
+                                  }`}
                               />
                             </div>
                           </div>
@@ -1489,11 +1480,10 @@ export function BlinkitPaymentDrawer({
                       onClick={() =>
                         setSelected({ type: "wallet", walletCode: "amazonpay", name: "Amazon Pay" })
                       }
-                      className={`w-full p-3.5 px-4 flex items-center justify-between gap-3 transition text-left cursor-pointer ${
-                        selected.type === "wallet" && selected.walletCode === "amazonpay"
-                          ? "bg-[#f0fdf4]"
-                          : "hover:bg-slate-50"
-                      }`}
+                      className={`w-full p-3.5 px-4 flex items-center justify-between gap-3 transition text-left cursor-pointer ${selected.type === "wallet" && selected.walletCode === "amazonpay"
+                        ? "bg-[#f0fdf4]"
+                        : "hover:bg-slate-50"
+                        }`}
                     >
                       <div className="flex items-center gap-3">
                         <AmazonPayLogo className="size-10" />
@@ -1505,11 +1495,10 @@ export function BlinkitPaymentDrawer({
                         </div>
                       </div>
                       <span
-                        className={`size-5 rounded-full transition-all ${
-                          selected.type === "wallet" && selected.walletCode === "amazonpay"
-                            ? "border-[6px] border-[#0c831f] bg-white"
-                            : "border border-zinc-300 bg-white"
-                        }`}
+                        className={`size-5 rounded-full transition-all ${selected.type === "wallet" && selected.walletCode === "amazonpay"
+                          ? "border-[6px] border-[#0c831f] bg-white"
+                          : "border border-zinc-300 bg-white"
+                          }`}
                       />
                     </button>
 
@@ -1519,11 +1508,10 @@ export function BlinkitPaymentDrawer({
                       onClick={() =>
                         setSelected({ type: "wallet", walletCode: "mobikwik", name: "MobiKwik" })
                       }
-                      className={`w-full p-3.5 px-4 flex items-center justify-between gap-3 transition text-left cursor-pointer ${
-                        selected.type === "wallet" && selected.walletCode === "mobikwik"
-                          ? "bg-[#f0fdf4]"
-                          : "hover:bg-slate-50"
-                      }`}
+                      className={`w-full p-3.5 px-4 flex items-center justify-between gap-3 transition text-left cursor-pointer ${selected.type === "wallet" && selected.walletCode === "mobikwik"
+                        ? "bg-[#f0fdf4]"
+                        : "hover:bg-slate-50"
+                        }`}
                     >
                       <div className="flex items-center gap-3">
                         <MobikwikLogo className="size-10" />
@@ -1535,49 +1523,46 @@ export function BlinkitPaymentDrawer({
                         </div>
                       </div>
                       <span
-                        className={`size-5 rounded-full transition-all ${
-                          selected.type === "wallet" && selected.walletCode === "mobikwik"
-                            ? "border-[6px] border-[#0c831f] bg-white"
-                            : "border border-zinc-300 bg-white"
-                        }`}
+                        className={`size-5 rounded-full transition-all ${selected.type === "wallet" && selected.walletCode === "mobikwik"
+                          ? "border-[6px] border-[#0c831f] bg-white"
+                          : "border border-zinc-300 bg-white"
+                          }`}
                       />
                     </button>
 
                     {/* Pay on Delivery */}
                     {!hideWalletAndCod && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUseWallet(false);
-                        setSelected({ type: "cod" });
-                      }}
-                      className={`w-full p-3.5 px-4 flex items-center justify-between gap-3 transition text-left cursor-pointer ${
-                        selected.type === "cod" ? "bg-[#f0fdf4]" : "hover:bg-slate-50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="size-10 rounded-[13px] bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0">
-                          <Banknote className="size-5 text-[#0c831f]" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUseWallet(false);
+                          setSelected({ type: "cod" });
+                        }}
+                        className={`w-full p-3.5 px-4 flex items-center justify-between gap-3 transition text-left cursor-pointer ${selected.type === "cod" ? "bg-[#f0fdf4]" : "hover:bg-slate-50"
+                          }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="size-10 rounded-[13px] bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0">
+                            <Banknote className="size-5 text-[#0c831f]" />
+                          </div>
+                          <div>
+                            <p className="text-[14px] font-semibold text-slate-900 leading-tight">
+                              Pay on Delivery
+                            </p>
+                            <p className="text-[12px] text-slate-500 mt-0.5">
+                              {grandTotal < 50
+                                ? "Available for orders ₹50 & above"
+                                : "Cash or UPI QR at doorstep"}
+                            </p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-[14px] font-semibold text-slate-900 leading-tight">
-                            Pay on Delivery
-                          </p>
-                          <p className="text-[12px] text-slate-500 mt-0.5">
-                            {grandTotal < 50
-                              ? "Available for orders ₹50 & above"
-                              : "Cash or UPI QR at doorstep"}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={`size-5 rounded-full transition-all ${
-                          selected.type === "cod"
+                        <span
+                          className={`size-5 rounded-full transition-all ${selected.type === "cod"
                             ? "border-[6px] border-[#0c831f] bg-white"
                             : "border border-zinc-300 bg-white"
-                        }`}
-                      />
-                    </button>
+                            }`}
+                        />
+                      </button>
                     )}
                   </div>
                 </div>
@@ -1593,22 +1578,20 @@ export function BlinkitPaymentDrawer({
                   <button
                     type="button"
                     onClick={() => setUpiTab("id")}
-                    className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold transition cursor-pointer ${
-                      upiTab === "id"
-                        ? "bg-white text-slate-900 shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
+                    className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold transition cursor-pointer ${upiTab === "id"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                      }`}
                   >
                     Enter UPI ID
                   </button>
                   <button
                     type="button"
                     onClick={() => setUpiTab("qr")}
-                    className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold transition cursor-pointer ${
-                      upiTab === "qr"
-                        ? "bg-white text-slate-900 shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
+                    className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold transition cursor-pointer ${upiTab === "qr"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                      }`}
                   >
                     Scan QR Code
                   </button>
@@ -1674,13 +1657,20 @@ export function BlinkitPaymentDrawer({
                       <div className="size-52 flex items-center justify-center">
                         <Loader2 className="size-7 animate-spin text-[#0c831f]" />
                       </div>
-                    ) : qrDataUrl ? (
+                    ) : qrDataUrl && liveQrPaymentId ? (
                       <img
                         src={qrDataUrl}
-                        alt="QuickPress UPI QR Code"
+                        alt="QuickPress Verified Razorpay UPI QR"
                         className="size-52 rounded-lg"
                       />
-                    ) : null}
+                    ) : (
+                      <div className="size-52 flex flex-col items-center justify-center px-3 text-center gap-2">
+                        <AlertCircle className="size-7 text-rose-500" />
+                        <p className="text-xs font-medium text-rose-700 leading-snug">
+                          {liveQrError || "Verified QR unavailable right now."}
+                        </p>
+                      </div>
+                    )}
                   </div>
                   <div>
                     <p className="text-sm font-bold text-slate-900">
@@ -1689,7 +1679,7 @@ export function BlinkitPaymentDrawer({
                     <p className="text-xs text-slate-500 mt-0.5">
                       {liveQrPaymentId
                         ? "Auto-verifying live with Razorpay once you pay"
-                        : liveQrError || "Scan with any UPI app on your phone"}
+                        : "Retry QR generation or choose a UPI app above"}
                     </p>
                   </div>
                   <div className="flex items-center justify-center gap-3 pt-1">
@@ -1811,11 +1801,10 @@ export function BlinkitPaymentDrawer({
                         key={b.code}
                         type="button"
                         onClick={() => setSelectedBank(b.name)}
-                        className={`p-3 rounded-[16px] border flex flex-col items-center gap-2 transition cursor-pointer ${
-                          isSel
-                            ? "bg-[#f0fdf4] border-[#0c831f]"
-                            : "bg-white border-zinc-200/90 hover:border-zinc-300"
-                        }`}
+                        className={`p-3 rounded-[16px] border flex flex-col items-center gap-2 transition cursor-pointer ${isSel
+                          ? "bg-[#f0fdf4] border-[#0c831f]"
+                          : "bg-white border-zinc-200/90 hover:border-zinc-300"
+                          }`}
                       >
                         <BankLogo code={b.code} className="size-9" />
                         <span className="text-xs font-semibold text-slate-900">{b.short}</span>
@@ -1847,17 +1836,15 @@ export function BlinkitPaymentDrawer({
                         key={b}
                         type="button"
                         onClick={() => setSelectedBank(b)}
-                        className={`w-full px-3.5 py-2.5 text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
-                          isSel ? "bg-[#f0fdf4] text-[#0c831f]" : "text-slate-800 hover:bg-slate-50"
-                        }`}
+                        className={`w-full px-3.5 py-2.5 text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer ${isSel ? "bg-[#f0fdf4] text-[#0c831f]" : "text-slate-800 hover:bg-slate-50"
+                          }`}
                       >
                         <span>{b}</span>
                         <span
-                          className={`size-4 rounded-full ${
-                            isSel
-                              ? "border-[5px] border-[#0c831f] bg-white"
-                              : "border border-zinc-300 bg-white"
-                          }`}
+                          className={`size-4 rounded-full ${isSel
+                            ? "border-[5px] border-[#0c831f] bg-white"
+                            : "border border-zinc-300 bg-white"
+                            }`}
                         />
                       </button>
                     );
@@ -1923,40 +1910,31 @@ export function BlinkitPaymentDrawer({
             ) : (
               <button
                 type="button"
-                disabled={Boolean(busyMethod)}
+                disabled={Boolean(busyMethod) || isGeneratingQr}
                 onClick={() =>
                   liveQrPaymentId
                     ? void pollCheckoutRazorpayStatus(liveQrPaymentId)
-                        .then(async (res) => {
-                          if (res.verified) {
-                            toast.success("UPI QR Payment Verified!");
-                            await onPaymentSuccess("upi", res.paymentId);
-                            onClose();
-                          } else {
-                            toast.info("Waiting for payment confirmation... Scan the QR from your UPI app.");
-                          }
-                        })
-                        .catch(() => toast.info("Waiting for payment confirmation..."))
-                    : void executeOnlinePayment(
-                        "UPI Intent",
-                        "upi",
-                        undefined,
-                        undefined,
-                        undefined,
-                        undefined,
-                        undefined,
-                        useWallet ? appliedWalletAmount : undefined
-                      )
+                      .then(async (res) => {
+                        if (res.verified) {
+                          toast.success("UPI QR Payment Verified!");
+                          await onPaymentSuccess("upi", res.paymentId);
+                          onClose();
+                        } else {
+                          toast.info("Waiting for payment confirmation... Scan the QR from your UPI app.");
+                        }
+                      })
+                      .catch(() => toast.info("Waiting for payment confirmation..."))
+                    : setQrRetryCount((c) => c + 1)
                 }
                 className="w-full h-[50px] rounded-[15px] bg-[#0c831f] hover:bg-[#097019] active:scale-[0.99] text-white font-bold text-[15px] flex items-center justify-center gap-2 transition cursor-pointer disabled:bg-zinc-200 disabled:text-slate-500 disabled:cursor-not-allowed"
               >
-                {busyMethod ? (
+                {busyMethod || isGeneratingQr ? (
                   <Loader2 className="size-5 animate-spin" />
                 ) : (
                   <>
                     <QrCode className="size-4.5" />
                     <span>
-                      {liveQrPaymentId ? "Check Payment Status" : `Pay ₹${remainingPayable} via UPI`}
+                      {liveQrPaymentId ? "Check Payment Status" : "Retry Verified QR"}
                     </span>
                   </>
                 )}

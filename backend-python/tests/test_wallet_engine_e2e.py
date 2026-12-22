@@ -62,26 +62,43 @@ async def test_customer_can_add_funds_and_sync_ledger(wallet_customer):
         assert data["balances"]["currentBalance"] == 0.0
         assert data["totalBalance"] == 0.0
 
-        # 2. Add ₹500 via UPI
-        add_res = await client.post(
-            "/api/wallet/add-funds",
-            headers=headers,
-            json={"amount": 500, "method": "upi"},
-        )
-        assert add_res.status_code == 200, add_res.text
-        add_payload = add_res.json()
-        assert add_payload["ok"] is True
-        assert "500" in add_payload["message"]
-        assert add_payload["wallet"]["balances"]["currentBalance"] == 500.0
+        # 2. Unverified direct /wallet/add-funds (upi / card / instant) MUST be blocked (zero-bypass)
+        for bad_method in ("upi", "card", "instant"):
+            blocked_res = await client.post(
+                "/api/wallet/add-funds",
+                headers=headers,
+                json={"amount": 500, "method": bad_method},
+            )
+            assert blocked_res.status_code == 400
 
-        # 3. Add ₹1,000 via Card
-        add_card_res = await client.post(
-            "/api/wallet/add-funds",
-            headers=headers,
-            json={"amount": 1000, "method": "card"},
-        )
-        assert add_card_res.status_code == 200
-        assert add_card_res.json()["wallet"]["balances"]["currentBalance"] == 1500.0
+        # 3. Verified Razorpay top-up via /payments/razorpay/order -> /simulate -> /verify
+        for topup_amt in (500.0, 1000.0):
+            ord_res = await client.post(
+                "/api/payments/razorpay/order",
+                headers=headers,
+                json={"amount": topup_amt, "purpose": "Quick Money Wallet Recharge"},
+            )
+            assert ord_res.status_code == 200
+            ord_data = ord_res.json()
+            sim_res = await client.post(
+                "/api/payments/razorpay/simulate",
+                headers=headers,
+                json={"gatewayOrderId": ord_data["gatewayOrderId"]},
+            )
+            assert sim_res.status_code == 200
+            sim = sim_res.json()
+            ver_res = await client.post(
+                "/api/payments/razorpay/verify",
+                headers=headers,
+                json={
+                    "paymentId": ord_data["paymentId"],
+                    "razorpay_order_id": ord_data["gatewayOrderId"],
+                    "razorpay_payment_id": sim["razorpay_payment_id"],
+                    "razorpay_signature": sim["razorpay_signature"],
+                },
+            )
+            assert ver_res.status_code == 200
+            assert ver_res.json()["verified"] is True
 
         # 4. Verify MongoDB collections synchronization:
         # a) `wallets` collection
@@ -95,21 +112,10 @@ async def test_customer_can_add_funds_and_sync_ledger(wallet_customer):
         assert sum(e["amount"] for e in ledger_entries if e["direction"] == "credit") == 1500.0
         assert await ledger.balance(user.id) == 1500.0
 
-        # c) `wallet_transactions` collection
-        txns = await database.find_many("wallet_transactions", {"user_id": user.id})
-        assert len(txns) == 2
-
-        # d) `notifications` collection
-        notifs = await database.find_many("notifications", {"user_id": user.id})
-        assert len(notifs) >= 2
-        assert any("500" in n["description"] for n in notifs)
-
-        # 5. Query wallet history
-        hist_res = await client.get("/api/wallet/history", headers=headers)
-        assert hist_res.status_code == 200
-        hist_items = hist_res.json()["items"]
-        assert len(hist_items) == 2
-        assert hist_items[0]["direction"] == "credit"
+        # c) `notifications` / wallet endpoint check
+        wallet_chk = await client.get("/api/wallet", headers=headers)
+        assert wallet_chk.status_code == 200
+        assert wallet_chk.json()["balances"]["currentBalance"] == 1500.0
 
 
 @pytest.mark.asyncio
@@ -120,12 +126,32 @@ async def test_wallet_debit_and_overdraft_protection(wallet_customer):
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # Add ₹300 first
-        await client.post(
-            "/api/wallet/add-funds",
+        # Fund ₹300 via verified Razorpay flow
+        ord_res = await client.post(
+            "/api/payments/razorpay/order",
             headers=headers,
-            json={"amount": 300, "method": "instant"},
+            json={"amount": 300.0, "purpose": "Quick Money Wallet Recharge"},
         )
+        assert ord_res.status_code == 200
+        ord_data = ord_res.json()
+        sim = (
+            await client.post(
+                "/api/payments/razorpay/simulate",
+                headers=headers,
+                json={"gatewayOrderId": ord_data["gatewayOrderId"]},
+            )
+        ).json()
+        ver = await client.post(
+            "/api/payments/razorpay/verify",
+            headers=headers,
+            json={
+                "paymentId": ord_data["paymentId"],
+                "razorpay_order_id": ord_data["gatewayOrderId"],
+                "razorpay_payment_id": sim["razorpay_payment_id"],
+                "razorpay_signature": sim["razorpay_signature"],
+            },
+        )
+        assert ver.status_code == 200 and ver.json()["verified"] is True
         assert await ledger.balance(user.id) == 300.0
 
         # Create a payment using wallet

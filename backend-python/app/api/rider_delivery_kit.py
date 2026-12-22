@@ -387,7 +387,24 @@ async def verify_kit_payment(payload: VerifyKitPaymentPayload) -> Dict[str, Any]
         if idemp.is_processing:
             raise HTTPException(status_code=409, detail="Payment verification is already processing. Please wait.")
 
-    # 1. Cryptographic HMAC-SHA256 signature check
+    # 1. Reject synthetic simulated IDs when Razorpay is configured or in production
+    from app.config import get_settings
+    settings = get_settings()
+    pg_cfg = razorpay_client.get_pg_config()
+    if (pg_cfg.get("is_configured") or settings.app_env.lower() in ("production", "prod")) and payload.razorpayPaymentId.startswith("pay_simulated_"):
+        await idempotency_engine.release("rider_kit_payment", idemp_key)
+        raise HTTPException(status_code=400, detail="Simulated payment IDs are rejected in live mode.")
+
+    # 2. Prevent replaying one captain's razorpayPaymentId onto another captain's phone
+    replayed_kit = await database.find_one(
+        DELIVERY_KITS_COLLECTION,
+        {"payment.razorpayPaymentId": payload.razorpayPaymentId, "riderPhone": {"$ne": clean_phone}},
+    )
+    if replayed_kit:
+        await idempotency_engine.release("rider_kit_payment", idemp_key)
+        raise HTTPException(status_code=409, detail="This Razorpay payment ID has already been claimed by another captain.")
+
+    # 3. Cryptographic HMAC-SHA256 signature check
     is_valid_sig = razorpay_client.verify_payment_signature(
         order_id=payload.razorpayOrderId,
         payment_id=payload.razorpayPaymentId,

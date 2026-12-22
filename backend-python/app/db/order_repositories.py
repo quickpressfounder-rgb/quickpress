@@ -548,7 +548,13 @@ class OrderRepository:
 
         return final_discount, clean_code
 
-    async def create(self, user: User, payload: PlaceOrderPayload) -> OrderResponse:
+    async def create(
+        self,
+        user: User,
+        payload: PlaceOrderPayload,
+        *,
+        require_verified_online_payment: bool = False,
+    ) -> OrderResponse:
         if payload.items:
             # Synchronize server cart to match the exact line items & quantities confirmed at Checkout
             # so stale leftover DB rows or retry accumulations can never inflate an order.
@@ -637,6 +643,7 @@ class OrderRepository:
 
         partner = await self._partner(items, payload_partner_id=payload.partnerId)
         code = await self.next_number()
+        reserved_order_id = f"ord-{code}"
         created = _iso(_now())
         pickup = OrderPickup(
             date=pickup_date_label(payload.pickup),
@@ -645,28 +652,10 @@ class OrderRepository:
         )
         delivery = payload.delivery or delivery_estimate(payload.pickup)
         mode = payload.payment.mode
-
-        # Live wallet debit handling if paying with wallet balance
-        is_wallet_payment = (mode == "wallet") or (payload.payment.label and "wallet" in payload.payment.label.lower())
+        is_wallet_payment = (mode == "wallet") or (
+            payload.payment.label and "wallet" in payload.payment.label.lower()
+        )
         debited_wallet_amount = 0.0
-        if is_wallet_payment:
-            from app.db.wallet_repositories import wallet_repository
-            wallet_doc = await wallet_repository._wallet_document(user)
-            available_balance = float(wallet_doc.get("balance", 0.0))
-            if available_balance < float(totals.grandTotal):
-                raise ValueError(
-                    f"Insufficient wallet balance (₹{available_balance:.2f} available, ₹{totals.grandTotal:.2f} required). Please add funds to your wallet or choose UPI / Pay on Delivery."
-                )
-            await wallet_repository.debit(
-                user,
-                float(totals.grandTotal),
-                kind="order-payment",
-                title="Order Payment",
-                description=f"Payment for Order #{code}",
-                method="wallet",
-                reference=f"ord-{code}",
-            )
-            debited_wallet_amount = float(totals.grandTotal)
 
         # Permanent item price snapshots — historical order numbers never change on future rate updates
         item_snapshots = []
@@ -789,6 +778,93 @@ class OrderRepository:
 
         customer_del_fee = float(fin_calc["customerDeliveryFee"])
         cust_payable = float(fin_calc["customerPayable"])
+        effective_grand_total = round(cust_payable)
+
+        # Enforce Zero-Bypass Payment Verification & Atomic Payment Claim BEFORE inserting order
+        order_paid_flag = False
+        verified_payment_id_val: Optional[str] = "cod" if mode == "cod" else None
+        verified_gw_payment_id_val: Optional[str] = None
+        claimed_gateway_doc_id: Optional[str] = None
+        gw_consume_key: Optional[str] = None
+
+        if is_wallet_payment:
+            from app.db.wallet_repositories import wallet_repository
+            wallet_doc = await wallet_repository._wallet_document(user)
+            available_balance = float(wallet_doc.get("balance", 0.0))
+            charge_wallet = float(effective_grand_total)
+            if available_balance < charge_wallet:
+                raise ValueError(
+                    f"Insufficient wallet balance (₹{available_balance:.2f} available, ₹{charge_wallet:.2f} required). Please add funds to your wallet or choose UPI / Pay on Delivery."
+                )
+            if charge_wallet > 0:
+                await wallet_repository.debit(
+                    user,
+                    charge_wallet,
+                    kind="order-payment",
+                    title="Order Payment",
+                    description=f"Payment for Order #{code}",
+                    method="wallet",
+                    reference=reserved_order_id,
+                )
+            debited_wallet_amount = charge_wallet
+            order_paid_flag = True
+            verified_payment_id_val = "wallet"
+        elif mode == "cod":
+            order_paid_flag = False
+            verified_payment_id_val = "cod"
+            verified_gw_payment_id_val = None
+        elif require_verified_online_payment:
+            if effective_grand_total <= 0:
+                order_paid_flag = True
+                verified_payment_id_val = "promo_free"
+            else:
+                raw_ref = str(payload.payment.paymentId or payload.payment.gatewayPaymentId or "").strip()
+                if not raw_ref or raw_ref.lower().startswith("free_promo") or raw_ref in ("cod", "wallet"):
+                    raise ValueError("Verified online payment is required before placing this order.")
+                gw_payment = await database.find_one(
+                    "gateway_payments",
+                    {
+                        "accountId": user.id,
+                        "$or": [
+                            {"_id": raw_ref},
+                            {"gatewayPaymentId": raw_ref},
+                            {"gatewayOrderId": raw_ref},
+                        ],
+                    },
+                )
+                if gw_payment is None:
+                    raise ValueError("Verified payment record not found for your account.")
+                if gw_payment.get("status") != "paid" or not gw_payment.get("signatureVerified"):
+                    raise ValueError("Online payment has not been verified by Razorpay.")
+                if (
+                    gw_payment.get("consumedByOrderId")
+                    or gw_payment.get("consumedByWallet")
+                    or gw_payment.get("consumedByMembership")
+                    or (gw_payment.get("orderId") and str(gw_payment.get("orderId")) != reserved_order_id)
+                ):
+                    raise ValueError("This payment has already been claimed by another order or flow.")
+                paid_amt = float(gw_payment.get("amount") or 0.0)
+                if paid_amt + 1.0 < float(effective_grand_total):
+                    raise ValueError(
+                        f"Paid amount (₹{paid_amt:.0f}) does not match order total (₹{effective_grand_total:.0f})."
+                    )
+                from app.core.idempotency import idempotency_engine
+                gw_consume_key = str(gw_payment["_id"])
+                gw_lock = await idempotency_engine.acquire_or_wait("gw_pay_consume", gw_consume_key)
+                if gw_lock.is_duplicate:
+                    raise ValueError("This payment has already been claimed by another order.")
+                await database.collection("gateway_payments").update_one(
+                    {"_id": gw_payment["_id"]},
+                    {"$set": {"consumedByOrderId": reserved_order_id, "orderId": reserved_order_id}},
+                )
+                claimed_gateway_doc_id = gw_consume_key
+                order_paid_flag = True
+                verified_payment_id_val = claimed_gateway_doc_id
+                verified_gw_payment_id_val = gw_payment.get("gatewayPaymentId")
+        else:
+            order_paid_flag = mode == "online"
+            verified_payment_id_val = payload.payment.paymentId or payload.payment.gatewayPaymentId
+            verified_gw_payment_id_val = payload.payment.gatewayPaymentId or payload.payment.paymentId
 
         financial_snapshot = {
             "pricingRuleVersionId": str(fin_calc.get("pricingRuleVersionId") or "v2.5.0"),
@@ -842,7 +918,7 @@ class OrderRepository:
         }
 
         document: Dict[str, Any] = {
-            "_id": f"ord-{code}",
+            "_id": reserved_order_id,
             "userId": user.id,
             "code": code,
             "status": lifecycle.PENDING,
@@ -899,9 +975,9 @@ class OrderRepository:
                 mode="wallet" if is_wallet_payment else mode,
                 label="QuickPress Wallet" if is_wallet_payment else payload.payment.label,
                 note="Paid from QuickPress wallet balance" if is_wallet_payment else (payload.payment.note or ("Paid online" if mode == "online" else "Pay on delivery")),
-                paid=is_wallet_payment or (mode == "online"),
-                paymentId=payload.payment.paymentId or payload.payment.gatewayPaymentId or ("wallet" if is_wallet_payment else ("cod" if mode == "cod" else None)),
-                gatewayPaymentId=payload.payment.gatewayPaymentId or payload.payment.paymentId or None,
+                paid=order_paid_flag,
+                paymentId=verified_payment_id_val,
+                gatewayPaymentId=verified_gw_payment_id_val,
             ).model_dump(),
             "pickupOtp": str(pickup_otp_record["code"]),
             "deliveryOtp": str(delivery_otp_record["code"]),
@@ -926,7 +1002,22 @@ class OrderRepository:
         }
         try:
             await database.collection(COLLECTION).insert_one(document)
+            if claimed_gateway_doc_id and gw_consume_key:
+                from app.core.idempotency import idempotency_engine
+                await idempotency_engine.complete(
+                    "gw_pay_consume", gw_consume_key, {"orderId": reserved_order_id}
+                )
         except Exception as exc:
+            if claimed_gateway_doc_id and gw_consume_key:
+                try:
+                    await database.collection("gateway_payments").update_one(
+                        {"_id": claimed_gateway_doc_id},
+                        {"$set": {"consumedByOrderId": None}},
+                    )
+                    from app.core.idempotency import idempotency_engine
+                    await idempotency_engine.release("gw_pay_consume", gw_consume_key)
+                except Exception:
+                    pass
             if debited_wallet_amount > 0:
                 logger.error("Order creation failed after wallet debit for user %s: %s. Initiating auto-refund.", user.id, exc)
                 try:

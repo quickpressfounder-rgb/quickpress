@@ -5356,14 +5356,12 @@ async def record_verified_rider_cod_deposit(
 @router.post("/wallet/razorpay-order")
 async def create_deposit_razorpay_order(body: dict, user: Optional[User] = Depends(optional_user)) -> dict:
     """Create Razorpay order for rider COD deposit or wallet float recharge."""
-    resolved_id = None
-    if user:
-        try:
-            resolved_id = await _rider_id(user)
-        except Exception:
-            resolved_id = user.id
-    if not resolved_id:
-        resolved_id = (body or {}).get("riderId") or ""
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Rider authentication required")
+    try:
+        resolved_id = await _rider_id(user)
+    except Exception:
+        resolved_id = user.id
     if not resolved_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Rider authentication required")
 
@@ -5422,14 +5420,12 @@ async def create_deposit_razorpay_order(body: dict, user: Optional[User] = Depen
 @router.post("/wallet/razorpay-verify")
 async def verify_deposit_razorpay_payment(body: dict, user: Optional[User] = Depends(optional_user)) -> dict:
     """Cryptographically verify Razorpay payment signature and clear rider's floating COD cash."""
-    resolved_id = None
-    if user:
-        try:
-            resolved_id = await _rider_id(user)
-        except Exception:
-            resolved_id = user.id
-    if not resolved_id:
-        resolved_id = (body or {}).get("riderId") or ""
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Rider authentication required")
+    try:
+        resolved_id = await _rider_id(user)
+    except Exception:
+        resolved_id = user.id
     if not resolved_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Rider authentication required")
 
@@ -5470,6 +5466,16 @@ async def verify_deposit_razorpay_payment(body: dict, user: Optional[User] = Dep
             detail="Invalid Razorpay payment signature. Deposit rejected.",
         )
 
+    replay_dep = await database.find_one(
+        RIDER_DEPOSIT_ORDERS,
+        {"_id": {"$ne": order_id}, "razorpayPaymentId": payment_id, "signatureVerified": True},
+    )
+    if replay_dep:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This Razorpay payment ID has already been claimed.",
+        )
+
     return await record_verified_rider_cod_deposit(
         resolved_id=resolved_id,
         amount=amount,
@@ -5482,7 +5488,9 @@ async def verify_deposit_razorpay_payment(body: dict, user: Optional[User] = Dep
 async def credit(body: dict, user: Optional[User] = Depends(optional_user)) -> dict:
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
-    rider_id = await _rider_id(user)
+    if user.role != Role.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only administrators may credit rider wallets.")
+    rider_id = str((body or {}).get("riderId") or "").strip() or await _rider_id(user)
     
     amount = float((body or {}).get("amount", 0))
     title = str((body or {}).get("title") or "Milestone Bonus Credit")
@@ -5520,15 +5528,13 @@ async def get_floating_cash(user: Optional[User] = Depends(optional_user)) -> di
 
 @router.post("/deposit-cash")
 async def deposit_cash(body: dict, user: Optional[User] = Depends(optional_user)) -> dict:
-    """Allows rider to settle/deposit collected COD cash at hub or via instant UPI transfer."""
-    resolved_id = None
-    if user:
-        try:
-            resolved_id = await _rider_id(user)
-        except Exception:
-            resolved_id = user.id
-    if not resolved_id:
-        resolved_id = (body or {}).get("riderId") or ""
+    """Allows rider to submit physical hub cash deposit request (requires admin verification; online UPI must go via Razorpay)."""
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Rider authentication required")
+    try:
+        resolved_id = await _rider_id(user)
+    except Exception:
+        resolved_id = user.id
     if not resolved_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Rider authentication required")
 
@@ -5536,32 +5542,31 @@ async def deposit_cash(body: dict, user: Optional[User] = Depends(optional_user)
     if amount <= 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Deposit amount must be positive")
 
-    method = str((body or {}).get("method") or "upi").lower()
-    utr = str((body or {}).get("utr") or (body or {}).get("reference") or f"UPI-{int(datetime.now(timezone.utc).timestamp())}")
-    notes = str((body or {}).get("notes") or f"COD Float Remittance via {method.upper()}")
+    method = str((body or {}).get("method") or "cash").lower()
+    if method in ("upi", "online", "razorpay", "card", "netbanking"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Online COD settlement requires verified Razorpay payment via /api/rider/wallet/razorpay-verify.",
+        )
+
+    utr = str((body or {}).get("utr") or (body or {}).get("reference") or f"HUB-{int(datetime.now(timezone.utc).timestamp())}")
+    notes = str((body or {}).get("notes") or f"COD Cash Hub Dropoff ({method.upper()})")
     now_iso = _now()
 
     prof = await database.find_one("rider_profiles", {"$or": [{"_id": resolved_id}, {"riderId": resolved_id}]}) or {}
     current_cash = float(prof.get("floatingCash") or prof.get("cashInHand") or 0.0)
     deposit_amount = amount
 
-    new_balance = max(0.0, current_cash - deposit_amount)
-    await database.update(
-        "rider_profiles",
-        {"$or": [{"_id": resolved_id}, {"riderId": resolved_id}]},
-        {"floatingCash": new_balance, "cashInHand": new_balance, "updatedAt": now_iso},
-    )
-
-    # 1. Record transaction in rider wallet passbook
+    # Physical cash drops remain PENDING_VERIFICATION and do NOT reduce floatingCash until verified by hub/admin.
     txn_doc = {
         "_id": f"rwtx-{resolved_id}-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
         "rider_id": resolved_id,
         "riderId": resolved_id,
-        "title": f"COD Cash Settle ({method.upper()})",
+        "title": f"COD Hub Cash Drop ({method.upper()})",
         "date": now_iso,
         "amount": deposit_amount,
         "direction": "credit",
-        "status": "success",
+        "status": "pending",
         "kind": "cod_deposit",
         "method": method.upper(),
         "utr": utr,
@@ -5569,7 +5574,6 @@ async def deposit_cash(body: dict, user: Optional[User] = Depends(optional_user)
     }
     await database.insert("rider_wallet_transactions", txn_doc)
 
-    # 2. Record in cod_deposits collection for admin verification & ledger audit
     cod_dep = {
         "id": f"cod-dep-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
         "riderId": resolved_id,
@@ -5577,7 +5581,7 @@ async def deposit_cash(body: dict, user: Optional[User] = Depends(optional_user)
         "depositedAmount": deposit_amount,
         "paymentMethod": method,
         "bankUtr": utr,
-        "status": "VERIFIED" if method == "upi" else "PENDING_VERIFICATION",
+        "status": "PENDING_VERIFICATION",
         "createdAt": now_iso,
         "notes": notes,
     }
@@ -5586,26 +5590,25 @@ async def deposit_cash(body: dict, user: Optional[User] = Depends(optional_user)
     return {
         "ok": True,
         "depositedAmount": deposit_amount,
-        "remainingFloatingCash": new_balance,
+        "remainingFloatingCash": current_cash,
+        "status": "PENDING_VERIFICATION",
         "utr": utr,
         "method": method,
-        "message": f"Successfully settled ₹{deposit_amount:.2f} COD cash float via {method.upper()}.",
+        "message": f"Hub cash deposit of ₹{deposit_amount:.2f} recorded for Admin verification.",
     }
 
 
 @router.post("/wallet/add-funds")
 async def add_funds(body: dict, user: Optional[User] = Depends(optional_user)) -> dict:
-    """Rider tops up wallet / adds funds via UPI or payment gateway."""
-    resolved_id = None
-    if user:
-        try:
-            resolved_id = await _rider_id(user)
-        except Exception:
-            resolved_id = user.id
-    if not resolved_id:
-        resolved_id = (body or {}).get("riderId") or ""
-    if not resolved_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Rider authentication required")
+    """Admin-only rider wallet top-up; riders must settle via verified Razorpay gateway."""
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+    if user.role != Role.admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Rider fund additions must be completed via verified Razorpay checkout.",
+        )
+    resolved_id = str((body or {}).get("riderId") or "").strip() or await _rider_id(user)
 
     amount = float((body or {}).get("amount", 0))
     if amount <= 0:

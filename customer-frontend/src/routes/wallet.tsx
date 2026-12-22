@@ -576,11 +576,10 @@ function WalletScreen() {
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer ${
-                        isActive
-                          ? "border border-emerald-500 bg-emerald-50/70 text-emerald-800 font-bold shadow-2xs"
-                          : "border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 font-medium"
-                      }`}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer ${isActive
+                        ? "border border-emerald-500 bg-emerald-50/70 text-emerald-800 font-bold shadow-2xs"
+                        : "border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 font-medium"
+                        }`}
                     >
                       {tab.label}
                     </button>
@@ -604,11 +603,10 @@ function WalletScreen() {
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div
-                              className={`size-10 rounded-xl flex items-center justify-center shrink-0 ${
-                                isCredit
-                                  ? "bg-emerald-50 text-[#00C853] border border-emerald-100"
-                                  : "bg-neutral-100 text-neutral-700 border border-neutral-200"
-                              }`}
+                              className={`size-10 rounded-xl flex items-center justify-center shrink-0 ${isCredit
+                                ? "bg-emerald-50 text-[#00C853] border border-emerald-100"
+                                : "bg-neutral-100 text-neutral-700 border border-neutral-200"
+                                }`}
                             >
                               {isCredit ? (
                                 <ArrowDownLeft className="size-4.5 stroke-[2.5]" />
@@ -628,9 +626,8 @@ function WalletScreen() {
 
                           <div className="text-right shrink-0">
                             <span
-                              className={`text-sm font-black ${
-                                isCredit ? "text-[#00C853]" : "text-neutral-900"
-                              }`}
+                              className={`text-sm font-black ${isCredit ? "text-[#00C853]" : "text-neutral-900"
+                                }`}
                             >
                               {isCredit ? "+" : "−"}₹{txn.amount}
                             </span>
@@ -698,11 +695,10 @@ function WalletScreen() {
                       type="button"
                       disabled={adding}
                       onClick={() => setAmount(String(val))}
-                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition active:scale-95 cursor-pointer ${
-                        isSelected
-                          ? "border-[#00C853] bg-emerald-50 text-emerald-800 shadow-2xs"
-                          : "border-neutral-200 bg-neutral-50/60 text-neutral-700 hover:bg-neutral-100"
-                      }`}
+                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition active:scale-95 cursor-pointer ${isSelected
+                        ? "border-[#00C853] bg-emerald-50 text-emerald-800 shadow-2xs"
+                        : "border-neutral-200 bg-neutral-50/60 text-neutral-700 hover:bg-neutral-100"
+                        }`}
                     >
                       ₹{val}
                     </button>
@@ -854,11 +850,10 @@ function WalletScreen() {
 
             <div className="py-5 text-center">
               <div
-                className={`mx-auto size-12 rounded-2xl flex items-center justify-center ${
-                  selectedTxn.direction === "credit"
-                    ? "bg-emerald-50 text-[#00C853]"
-                    : "bg-neutral-100 text-neutral-700"
-                }`}
+                className={`mx-auto size-12 rounded-2xl flex items-center justify-center ${selectedTxn.direction === "credit"
+                  ? "bg-emerald-50 text-[#00C853]"
+                  : "bg-neutral-100 text-neutral-700"
+                  }`}
               >
                 {selectedTxn.direction === "credit" ? (
                   <ArrowDownLeft className="size-6 stroke-[2.5]" />
@@ -996,7 +991,7 @@ function WalletScreen() {
           setAmount("500");
           await load(true);
         }}
-        onSelectCod={async () => {}}
+        onSelectCod={async () => { }}
       />
 
       {/* Bottom Navigation */}

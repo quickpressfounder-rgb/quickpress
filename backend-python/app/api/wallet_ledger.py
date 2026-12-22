@@ -1,12 +1,12 @@
 """Wallet ledger routes — Phase 5 · Sprint 5.6."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.deps import current_user
 from app.db import payment_repositories as repo
 from app.models.payment import CreateWithdrawalPayload, WalletCreditPayload, WalletTopupPayload
-from app.models.user import User
+from app.models.user import Role, User
 from app.services import wallet_ledger as ledger
 
 router = APIRouter(tags=["wallet-ledger"])
@@ -43,6 +43,11 @@ async def wallet_topup(payload: WalletTopupPayload, user: User = Depends(current
 
 @router.post("/wallet/credit")
 async def wallet_credit(payload: WalletCreditPayload, user: User = Depends(current_user)) -> dict:
+    if user.role != Role.admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators may credit wallet ledger directly.",
+        )
     try:
         return await ledger.append_entry(
             account_id=user.id,

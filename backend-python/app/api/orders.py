@@ -108,7 +108,9 @@ async def place_order(
         payload.delivery = delivery_estimate(payload.pickup)
 
     try:
-        order = await order_repository.create(user, payload)
+        order = await order_repository.create(
+            user, payload, require_verified_online_payment=True
+        )
         if payload.idempotencyKey:
             from app.core.idempotency import idempotency_engine
             await idempotency_engine.complete(
@@ -121,7 +123,13 @@ async def place_order(
             from app.core.idempotency import idempotency_engine
             await idempotency_engine.release("order", f"{user.id}:{payload.idempotencyKey}")
         if isinstance(error, ValueError):
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
+            msg = str(error)
+            if any(
+                k in msg.lower()
+                for k in ("verified online payment", "verified payment", "not been verified", "already been used", "already been claimed", "does not cover", "does not match order total")
+            ):
+                raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=msg)
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=msg)
         raise
     return _place_order_response(order)
 

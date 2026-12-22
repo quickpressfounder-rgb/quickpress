@@ -42,7 +42,7 @@ import { loadRazorpayCheckout } from "@/api/core/razorpay";
 import { useAuthGuard } from "@/hooks/useAuthGuard";
 import { readSession } from "@/api/core/session-store";
 import { CACHE_KEYS, readStaleCache, writeCache } from "@/api/customer/api/cache";
-import { fetchMembership, subscribeMembership, type Membership } from "@/api/customer/membership-api";
+import { fetchMembership, type Membership } from "@/api/customer/membership-api";
 import { readSavedLocation } from "@/api/customer/services/location-service";
 import { triggerMobileOsNotification, requestDeviceNotificationPermission } from "@/lib/notifications";
 
@@ -188,9 +188,8 @@ export function CheckoutPage() {
   const isPlacingOrderRef = useRef<boolean>(false);
   const checkoutIdempotencyKeyRef = useRef<string>(`idem-cart-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
 
-  // Membership & 1-Click Upsell Hook
+  // Membership evaluation
   const [membership, setMembership] = useState<Membership | null>(() => readStaleCache<Membership>(CACHE_KEYS.membership) || null);
-  const [clubAddon, setClubAddon] = useState<boolean>(false);
   const [quotePaymentMode, setQuotePaymentMode] = useState<"upi" | "cod" | "wallet">("upi");
 
   useEffect(() => {
@@ -314,23 +313,20 @@ export function CheckoutPage() {
 
   // Membership evaluation
   const isMember = Boolean(membership?.active && membership.planId !== "free");
-  const isEffectiveMember = isMember || clubAddon;
+  const isEffectiveMember = isMember;
 
   // Unified Finance Engine calculations
   const universalBase = financeRules?.pricing?.universalBasePrice ?? 69;
   const itemsSubtotal = cart.lines.reduce((sum, item) => sum + (item.price || universalBase) * item.qty, 0);
   const totalMRP = cart.lines.reduce((sum, item) => sum + Math.round((item.price || universalBase) * 1.25) * item.qty, 0);
 
-  // Dynamic Member Discount derived from active Quick+ plan discountPercent (falls back to 10% for Silver clubAddon)
+  // Dynamic Member Discount derived from active Quick+ plan discountPercent
   const memberDiscountPct = isMember
     ? Number(membership?.plan?.discountPercent ?? 10)
-    : clubAddon
-      ? 10
-      : 0;
+    : 0;
   const memberDiscount = isEffectiveMember
     ? Math.round(itemsSubtotal * (memberDiscountPct / 100))
     : 0;
-  const clubPlanPrice = (!isMember && clubAddon) ? 99 : 0;
 
   const serverCharges = cart.charges as any;
   const freeDeliveryDistanceBand = String(
@@ -405,7 +401,7 @@ export function CheckoutPage() {
   const gst = laundryGst + serviceGst;
 
   const grandTotal = Math.round(
-    Math.max(0, itemsSubtotal + deliveryFee + handlingFee + packagingFee + platformFee + currentExpressFee + surgeFee + gst + clubPlanPrice - couponDiscount - memberDiscount)
+    Math.max(0, itemsSubtotal + deliveryFee + handlingFee + packagingFee + platformFee + currentExpressFee + surgeFee + gst - couponDiscount - memberDiscount)
   );
   const savings =
     Math.max(0, totalMRP - itemsSubtotal) +
@@ -595,10 +591,6 @@ export function CheckoutPage() {
         orderId: result.orderId,
       });
 
-      if (clubAddon) {
-        subscribeMembership("silver", "quarterly").catch(() => {});
-      }
-
       void updateProfile({ name: customerName.trim(), phone: cleanPhone }).catch(() => {});
 
       cart.clear();
@@ -680,10 +672,6 @@ export function CheckoutPage() {
         body: `Order #${(result.orderId || "").slice(-6).toUpperCase()} is confirmed! Nearest captain arriving shortly.`,
         orderId: result.orderId,
       });
-
-      if (clubAddon) {
-        subscribeMembership("silver", "quarterly").catch(() => {});
-      }
 
       void updateProfile({ name: customerName.trim(), phone: cleanPhone }).catch(() => {});
 
@@ -889,8 +877,6 @@ export function CheckoutPage() {
           couponDiscount={couponDiscount}
           onApplyCoupon={handleApplyCoupon}
           onRemoveCoupon={handleRemoveCoupon}
-          clubAddon={clubAddon}
-          onToggleClubAddon={setClubAddon}
           isMember={isMember}
         />
 
@@ -911,7 +897,6 @@ export function CheckoutPage() {
           isExpressActive={isExpressActive}
           expressFee={currentExpressFee}
           memberDiscount={memberDiscount}
-          clubAddon={clubAddon}
           gst={gst}
           couponDiscount={couponDiscount}
           appliedCoupon={appliedCoupon}
