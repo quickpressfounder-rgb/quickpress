@@ -31,42 +31,13 @@ const PARTNER_SRC = resolvePath(`./${APP_SRC_DIR}/`);
 
 export default defineConfig({
   tanstackStart: {
-    // Build the selected application source instead of the legacy ./src app.
+    // Build the selected isolated application source directory.
     srcDirectory: APP_SRC_DIR,
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
     server: { entry: "server" },
   },
 
   vite: {
-    // Resolve bare package imports made from files under ./shared (and ./backend),
-    // which are outside the app source directory.
-    plugins: [
-      {
-        name: "quickpress-resolve-external-workspace-deps",
-        enforce: "pre" as const,
-        async resolveId(this: any, source: string, importer: string | undefined, options: any) {
-          if (!importer) return null;
-          const normalized = importer.split("\\").join("/");
-          if (!/\/(shared|backend)\/src\//.test(normalized)) return null;
-          if (
-            source.startsWith(".") ||
-            source.startsWith("/") ||
-            source.startsWith("@shared/") ||
-            source.startsWith("@backend/") ||
-            source.startsWith("virtual:") ||
-            source.startsWith("node:")
-          ) {
-            return null;
-          }
-          const resolved = await this.resolve(source, `${PARTNER_SRC}router.tsx`, {
-            ...options,
-            skipSelf: true,
-          });
-          return resolved ?? null;
-        },
-      },
-    ],
     cacheDir: resolvePath(`./node_modules/.vite-${APP}`),
     optimizeDeps: {
       exclude: ["@capacitor/app", "@capacitor/core", "@capacitor/android"],
@@ -97,16 +68,14 @@ export default defineConfig({
                 return "vendor-charts";
               }
             }
+            return undefined;
           },
         },
       },
     },
     resolve: {
       alias: [
-        // "@/..." must point at the Partner app source, not the legacy ./src app.
         { find: /^@\//, replacement: PARTNER_SRC },
-        { find: /^@shared\//, replacement: `${resolvePath("./shared/src/")}` },
-        { find: /^@backend\//, replacement: `${resolvePath("./backend/src/")}` },
       ],
     },
   },
