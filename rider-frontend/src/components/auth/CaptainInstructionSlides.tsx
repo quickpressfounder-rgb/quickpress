@@ -67,7 +67,8 @@ export const CaptainInstructionSlides: React.FC<CaptainInstructionSlidesProps> =
     }
   };
 
-  const slide = slides[currentSlide];
+  const slide = slides[currentSlide] ?? slides[0];
+  if (!slide) return null;
   const IconComponent = slide.icon;
   const isLast = currentSlide === slides.length - 1;
 

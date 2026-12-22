@@ -277,6 +277,7 @@ export interface RouteBatchSummary {
   totalPickups: number;
   totalDeliveries: number;
   totalPiecesCarried: number;
+  hasPriorityOverride?: boolean;
   stops: Array<{
     sequence: number;
     stopId?: string;
@@ -298,6 +299,7 @@ export interface RouteBatchSummary {
     status: string;
     isNextStop: boolean;
     isNext?: boolean;
+    priorityOverride?: boolean;
     otpRequired?: string;
   }>;
   inventoryBags: Array<{
@@ -463,7 +465,7 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
       (sess as any)?.id ??
       "";
     const params: Record<string, string> = { scope: "history" };
-    if (riderId) params.rider_id = riderId;
+    if (riderId) params["rider_id"] = riderId;
 
     let res = await apiGetJson<any>("/api/rider/orders", {
       params,
@@ -483,6 +485,7 @@ export async function fetchRiderHistory(): Promise<RiderHistoryEntry[]> {
         const dur = Number(order.durationMinutes || Math.round(dist * 5) + 8);
         const pTransit = Number(order.pickupTransitMinutes || Math.max(4, Math.round(dist * 1.5)));
         const sProc = Number(order.storeProcessingMinutes || Math.max(8, Math.round(dur * 0.35)));
+        const dTransit = Number(order.deliveryTransitMinutes || Math.max(6, dur - pTransit - sProc));
         const amount = Number(
           order.deliverySettlement ??
           order.riderAmount ??

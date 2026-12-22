@@ -288,6 +288,62 @@ function matchesServiceType(serviceName: string | undefined, filter: string): bo
   return s.includes(f);
 }
 
+const CANONICAL_ORDER_STATUS_MAP: Record<string, string> = {
+  pending_partner_acceptance: "pending_partner_acceptance",
+  placed: "pending_partner_acceptance",
+  pending: "pending_partner_acceptance",
+  new: "pending_partner_acceptance",
+  order_created: "pending_partner_acceptance",
+  "order placed": "pending_partner_acceptance",
+  partner_accepted: "partner_accepted",
+  accepted: "partner_accepted",
+  store_accepted: "partner_accepted",
+  "partner accepted": "partner_accepted",
+  rider_searching: "partner_accepted",
+  pickup_rider_assigned: "pickup_rider_assigned",
+  "pickup assigned": "pickup_rider_assigned",
+  "pickup rider assigned": "pickup_rider_assigned",
+  rider_assigned: "pickup_rider_assigned",
+  pickup_rider_accepted: "pickup_rider_assigned",
+  rider_accepted: "pickup_rider_assigned",
+  pickup_otp_pending: "pickup_rider_assigned",
+  picked_up: "picked_up",
+  "picked up": "picked_up",
+  dropped_at_partner: "picked_up",
+  at_partner: "at_partner",
+  at_store: "at_partner",
+  "reached store": "at_partner",
+  store_drop_confirmed: "store_drop_confirmed",
+  "store handover confirmed": "store_drop_confirmed",
+  processing: "processing",
+  in_wash: "processing",
+  washing: "processing",
+  dry_cleaning: "processing",
+  ironing: "processing",
+  "in processing": "processing",
+  "in cleaning": "processing",
+  ready_for_delivery: "ready_for_delivery",
+  ready: "ready_for_delivery",
+  completed: "ready_for_delivery",
+  "ready for delivery": "ready_for_delivery",
+  out_for_delivery: "out_for_delivery",
+  "out for delivery": "out_for_delivery",
+  "delivery assigned": "out_for_delivery",
+  delivery_rider_assigned: "out_for_delivery",
+  delivery_rider_accepted: "out_for_delivery",
+  dispatch_otp_pending: "out_for_delivery",
+  delivery_otp_pending: "delivery_otp_pending",
+  "delivery otp pending": "delivery_otp_pending",
+  delivered: "delivered",
+  cancelled: "cancelled",
+  refunded: "cancelled",
+};
+
+function toCanonicalOrderStatus(status?: string): string {
+  const key = String(status || "").toLowerCase().trim();
+  return CANONICAL_ORDER_STATUS_MAP[key] ?? "out_for_delivery";
+}
+
 export function OrdersPage() {
   const queryClient = useQueryClient();
   const orders = useQuery({ queryKey: ["admin", "orders"], queryFn: fetchOrders });
@@ -350,62 +406,6 @@ export function OrdersPage() {
       toast.error(err?.message || "Failed to update order status");
     },
   });
-
-const CANONICAL_ORDER_STATUS_MAP: Record<string, string> = {
-  pending_partner_acceptance: "pending_partner_acceptance",
-  placed: "pending_partner_acceptance",
-  pending: "pending_partner_acceptance",
-  new: "pending_partner_acceptance",
-  order_created: "pending_partner_acceptance",
-  "order placed": "pending_partner_acceptance",
-  partner_accepted: "partner_accepted",
-  accepted: "partner_accepted",
-  store_accepted: "partner_accepted",
-  "partner accepted": "partner_accepted",
-  rider_searching: "partner_accepted",
-  pickup_rider_assigned: "pickup_rider_assigned",
-  "pickup assigned": "pickup_rider_assigned",
-  "pickup rider assigned": "pickup_rider_assigned",
-  rider_assigned: "pickup_rider_assigned",
-  pickup_rider_accepted: "pickup_rider_assigned",
-  rider_accepted: "pickup_rider_assigned",
-  pickup_otp_pending: "pickup_rider_assigned",
-  picked_up: "picked_up",
-  "picked up": "picked_up",
-  dropped_at_partner: "picked_up",
-  at_partner: "at_partner",
-  at_store: "at_partner",
-  "reached store": "at_partner",
-  store_drop_confirmed: "store_drop_confirmed",
-  "store handover confirmed": "store_drop_confirmed",
-  processing: "processing",
-  in_wash: "processing",
-  washing: "processing",
-  dry_cleaning: "processing",
-  ironing: "processing",
-  "in processing": "processing",
-  "in cleaning": "processing",
-  ready_for_delivery: "ready_for_delivery",
-  ready: "ready_for_delivery",
-  completed: "ready_for_delivery",
-  "ready for delivery": "ready_for_delivery",
-  out_for_delivery: "out_for_delivery",
-  "out for delivery": "out_for_delivery",
-  "delivery assigned": "out_for_delivery",
-  delivery_rider_assigned: "out_for_delivery",
-  delivery_rider_accepted: "out_for_delivery",
-  dispatch_otp_pending: "out_for_delivery",
-  delivery_otp_pending: "delivery_otp_pending",
-  "delivery otp pending": "delivery_otp_pending",
-  delivered: "delivered",
-  cancelled: "cancelled",
-  refunded: "cancelled",
-};
-
-function toCanonicalOrderStatus(status?: string): string {
-  const key = String(status || "").toLowerCase().trim();
-  return CANONICAL_ORDER_STATUS_MAP[key] ?? "out_for_delivery";
-}
 
   const openQuickStatusModal = (ord: AdminOrder) => {
     setQuickStatusOrder(ord);
@@ -1670,7 +1670,7 @@ function toCanonicalOrderStatus(status?: string): string {
                           } else if (p.days === 0) {
                             setFrom(toStr(now));
                             setTo(toStr(now));
-                          } else {
+                          } else if (typeof p.days === "number") {
                             const past = new Date(now);
                             past.setDate(past.getDate() - p.days);
                             setFrom(toStr(past));
@@ -1969,22 +1969,22 @@ function toCanonicalOrderStatus(status?: string): string {
                             <div className="flex items-center justify-between">
                               <span className="font-black text-zinc-950 flex items-center gap-1 truncate">
                                 <User className="size-3.5 text-zinc-400 shrink-0" />
-                                {r.customerName}
+                                {r.customer}
                               </span>
-                              {r.customerPhone && (
+                              {r.phone && (
                                 <a
-                                  href={`tel:${r.customerPhone}`}
+                                  href={`tel:${r.phone}`}
                                   onClick={(e) => e.stopPropagation()}
                                   className="text-[11px] font-mono font-bold text-zinc-600 hover:text-zinc-950 flex items-center gap-1 shrink-0"
                                 >
                                   <Phone className="size-3 text-zinc-400" />
-                                  {r.customerPhone}
+                                  {r.phone}
                                 </a>
                               )}
                             </div>
                             <div className="flex items-center gap-1 text-[11px] text-zinc-500 truncate">
                               <MapPin className="size-3 text-zinc-400 shrink-0" />
-                              <span className="truncate">{r.deliveryAddress || "Address on file"}</span>
+                              <span className="truncate">{r.city || "Address on file"}</span>
                             </div>
                           </div>
 
@@ -1994,16 +1994,16 @@ function toCanonicalOrderStatus(status?: string): string {
                               <p className="text-[10px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1">
                                 <Store className="size-3 text-zinc-400" /> Store
                               </p>
-                              <p className="font-bold text-zinc-900 truncate mt-0.5" title={r.partnerName}>
-                                {r.partnerName || "Auto-Assigning"}
+                              <p className="font-bold text-zinc-900 truncate mt-0.5" title={r.partner}>
+                                {r.partner || "Auto-Assigning"}
                               </p>
                             </div>
                             <div>
                               <p className="text-[10px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1">
                                 <Truck className="size-3 text-zinc-400" /> Pilot
                               </p>
-                              <p className="font-bold text-zinc-900 truncate mt-0.5" title={r.riderName}>
-                                {r.riderName || "Pending Dispatch"}
+                              <p className="font-bold text-zinc-900 truncate mt-0.5" title={r.rider}>
+                                {r.rider || "Pending Dispatch"}
                               </p>
                             </div>
                           </div>

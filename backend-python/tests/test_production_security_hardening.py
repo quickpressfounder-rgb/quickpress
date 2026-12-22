@@ -1,49 +1,57 @@
 """Production Security Hardening & Zero-Trust Gateway Verification Tests.
 
 Validates:
-1. Hardcoded OTP 000000 bypass is strictly blocked in production.
-2. Razorpay webhook signature is strictly enforced in production.
+1. Universal dev OTP bypass is strictly blocked in production.
+2. PostgreSQL-backed OTP verification accepts only genuinely stored codes.
+3. Razorpay webhook signature is strictly enforced in production.
 """
 
 from __future__ import annotations
 
-import hmac
-import hashlib
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.twilio_sms import store_otp, verify_phone_otp_code, verify_stored_otp
+from app.config import Settings
+from app.core.whatsapp_service import whatsapp_service
+from app.db.omni_channel_repositories import omni_channel_repo
 from app.main import create_app
 
 
 @pytest.mark.asyncio
 async def test_otp_bypass_blocked_in_production(monkeypatch):
-    """Ensure universal 000000 bypass is rejected when APP_ENV=production."""
+    """Ensure universal OTP bypass is rejected when APP_ENV=production."""
     test_phone = "+919876543999"
 
-    # In Production:
     monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.delenv("ALLOW_TEST_OTP", raising=False)
+    monkeypatch.setenv("ALLOW_TEST_OTP_BYPASS", "false")
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1234567890")
+    monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "live_meta_token")
 
-    # 1. 000000 must be rejected
-    assert not verify_stored_otp(test_phone, "000000")
-    assert not await verify_phone_otp_code(test_phone, "000000")
+    prod_settings = Settings()
+    assert prod_settings.otp_bypass_active is False
 
-    # 2. Genuine OTP must still verify successfully
-    store_otp(test_phone, "482910", ttl_seconds=60)
-    assert verify_stored_otp(test_phone, "482910")
+    # 1. Universal bypass codes must be rejected when not genuinely stored
+    ok_zero, _ = await whatsapp_service.verify_login_otp_code(test_phone, "000000")
+    assert not ok_zero
+    ok_dev, _ = await whatsapp_service.verify_login_otp_code(test_phone, "706513")
+    assert not ok_dev
+
+    # 2. Genuine OTP must still store and verify cleanly
+    await omni_channel_repo.store_phone_otp(test_phone, "482910", ttl_seconds=60)
+    ok_real, _ = await whatsapp_service.verify_login_otp_code(test_phone, "482910")
+    assert ok_real
 
 
 @pytest.mark.asyncio
 async def test_otp_bypass_allowed_in_dev(monkeypatch):
-    """Ensure 000000 bypass continues to work in development for local test suites."""
-    test_phone = "+919876543998"
-
+    """Ensure dev sandbox OTP bypass remains available in non-production environments."""
     monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.setenv("ALLOW_TEST_OTP", "true")
+    monkeypatch.setenv("ALLOW_TEST_OTP_BYPASS", "true")
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "1234567890")
+    monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "dev_meta_token")
 
-    assert verify_stored_otp(test_phone, "000000")
-    assert await verify_phone_otp_code(test_phone, "000000")
+    dev_settings = Settings()
+    assert dev_settings.otp_bypass_active is True
 
 
 def test_razorpay_webhook_signature_enforced_in_production(monkeypatch):

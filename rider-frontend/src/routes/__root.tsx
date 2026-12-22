@@ -48,7 +48,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   // Log full error securely to internal console only - NEVER disclose stack traces or variable names in UI
   console.error("[QuickPress Captain ErrorBoundary]", error);
   const router = useRouter();

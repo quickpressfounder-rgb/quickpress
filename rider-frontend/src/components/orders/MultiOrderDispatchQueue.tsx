@@ -30,19 +30,18 @@ export const MultiOrderDispatchQueue: React.FC<MultiOrderDispatchQueueProps> = (
   onReject,
 }) => {
   const { t } = useLanguage();
-
-  if (!offers || offers.length === 0) return null;
-
-  const [countdown, setCountdown] = useState(offers[0].expiresInSeconds || 10);
+  const topOffer = offers?.[0];
+  const [countdown, setCountdown] = useState(topOffer?.expiresInSeconds || 10);
 
   // Live 10s countdown timer for the active top offer
   useEffect(() => {
-    setCountdown(offers[0].expiresInSeconds || 10);
+    if (!topOffer) return undefined;
+    setCountdown(topOffer.expiresInSeconds || 10);
     const interval = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          onReject(offers[0]);
+          onReject(topOffer);
           return 0;
         }
         return prev - 1;
@@ -50,7 +49,9 @@ export const MultiOrderDispatchQueue: React.FC<MultiOrderDispatchQueueProps> = (
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [offers[0]?.id]);
+  }, [topOffer?.id]);
+
+  if (!offers || offers.length === 0 || !topOffer) return null;
 
   const totalOrders = offers.length;
 

@@ -85,6 +85,7 @@ import {
   unblockPartner,
   updatePartnerKyc,
   updatePartnerCommission,
+  updatePartner,
   adjustPartnerWallet,
   addPartnerNote,
   updatePartnerTags,
@@ -3592,7 +3593,7 @@ function PartnersPage() {
                               <div>
                                 <div className="text-[10px] uppercase font-black tracking-wider text-zinc-400">Orders</div>
                                 <div className="text-sm font-black text-zinc-950 mt-0.5 tabular-nums">
-                                  {(r.orders || 0).toLocaleString("en-IN")}
+                                  {(r.totalOrders || 0).toLocaleString("en-IN")}
                                 </div>
                               </div>
                               <div className="border-x border-zinc-200/80">

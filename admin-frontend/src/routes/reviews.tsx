@@ -190,7 +190,7 @@ export function AdminReviewsScreen() {
         {/* Toolbar & Filters */}
         <SectionCard
           title="Mutual Review Stream"
-          subtitle="Real-time audit log of mutual feedback across all parties"
+          description="Real-time audit log of mutual feedback across all parties"
           actions={
             <Button
               variant="outline"

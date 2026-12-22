@@ -762,6 +762,7 @@ function getCancelBellWavUrl(): string {
           if (t >= noteStart && t < noteStart + 0.45) {
             const dt = t - noteStart;
             const freq = notes[idx];
+            if (freq === undefined) continue;
             const decay = Math.exp(-dt * 8.5);
             sample +=
               (Math.sin(2 * Math.PI * freq * dt) * 0.5 +

@@ -218,3 +218,20 @@ async def test_unpriced_master_services_hidden_until_partner_rates_approved():
         assert len(ps_list) == 1
         assert ps_list[0].basePrice == 35
 
+
+@pytest.mark.asyncio
+async def test_home_recommendations_returns_live_services():
+    from httpx import ASGITransport, AsyncClient
+    from app.main import app
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.get("/api/recommendations")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert isinstance(data, list)
+        for item in data:
+            assert "id" in item
+            assert "title" in item
+            assert "price" in item
+

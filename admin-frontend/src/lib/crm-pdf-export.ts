@@ -22,8 +22,9 @@ export function exportRawJsonData(fileName: string, data: any) {
 
 export function exportCsvData(fileName: string, rows: Record<string, any>[]) {
   try {
-    if (!rows || rows.length === 0) return;
-    const headers = Object.keys(rows[0]);
+    const firstRow = rows?.[0];
+    if (!firstRow) return;
+    const headers = Object.keys(firstRow);
     const csvContent = [
       headers.join(","),
       ...rows.map((r) =>

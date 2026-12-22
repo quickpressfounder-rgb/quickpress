@@ -63,11 +63,11 @@ export function DeliveryKitSelectionStep({
   // Delivery Address Fields (Home Delivery via Courier Only)
   const [receiverName, setReceiverName] = useState<string>(riderName || "");
   const [receiverPhone, setReceiverPhone] = useState<string>(riderPhone || "");
-  const [addressLine, setAddressLine] = useState<string>(shippingAddress?.addressLine || "");
-  const [landmark, setLandmark] = useState<string>(shippingAddress?.landmark || "");
-  const [pincode, setPincode] = useState<string>(shippingAddress?.pincode || "");
-  const [deliveryCity, setDeliveryCity] = useState<string>(city || shippingAddress?.city || "");
-  const [deliveryState, setDeliveryState] = useState<string>(shippingAddress?.state || "Uttar Pradesh");
+  const [addressLine, setAddressLine] = useState<string>(shippingAddress?.["addressLine"] || "");
+  const [landmark, setLandmark] = useState<string>(shippingAddress?.["landmark"] || "");
+  const [pincode, setPincode] = useState<string>(shippingAddress?.["pincode"] || "");
+  const [deliveryCity, setDeliveryCity] = useState<string>(city || shippingAddress?.["city"] || "");
+  const [deliveryState, setDeliveryState] = useState<string>(shippingAddress?.["state"] || "Uttar Pradesh");
 
   // Payment process state
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
@@ -125,9 +125,9 @@ export function DeliveryKitSelectionStep({
     if (riderName && !receiverName) setReceiverName(riderName);
     if (riderPhone && !receiverPhone) setReceiverPhone(riderPhone);
     if (city && !deliveryCity) setDeliveryCity(city);
-    if (shippingAddress?.state && !deliveryState) setDeliveryState(shippingAddress.state);
-    if (shippingAddress?.pincode && !pincode) setPincode(shippingAddress.pincode);
-    if (shippingAddress?.addressLine && !addressLine) setAddressLine(shippingAddress.addressLine);
+    if (shippingAddress?.["state"] && !deliveryState) setDeliveryState(shippingAddress["state"]);
+    if (shippingAddress?.["pincode"] && !pincode) setPincode(shippingAddress["pincode"]);
+    if (shippingAddress?.["addressLine"] && !addressLine) setAddressLine(shippingAddress["addressLine"]);
   }, [riderName, riderPhone, city, shippingAddress]);
 
   // Pricing constants fallback

@@ -173,27 +173,31 @@ export async function loadDeliveryHistory(): Promise<DeliveryHistoryEntry[]> {
   try {
     const { fetchRiderHistory } = await import("@/api/rider/rider-orders-api");
     const history = await fetchRiderHistory();
-    return history.map((item) => ({
-      id: item.id,
-      orderId: item.code,
-      customerName: item.customerName,
-      partnerName: item.partnerName,
-      pickupAddress: "Pickup Store",
-      deliveryAddress: "Customer Location",
-      date: item.date ? new Date(item.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Today",
-      isoDate: item.date ? new Date(item.date).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
-      time: item.date ? new Date(item.date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "12:00 PM",
-      durationMinutes: 20,
-      distanceKm: item.distanceKm || 2.5,
-      earnings: item.amount || 0,
-      tips: 0,
-      paymentType: "Online",
-      outcome: item.outcome || "completed",
-      rating: 5,
-      feedback: null,
-      timeline: [],
-      breakdown: [{ id: "base", label: "Delivery Pay", amount: item.amount || 0 }],
-    }));
+    return history.map((item) => {
+      const parsedDate = item.date ? new Date(item.date) : new Date();
+      const validDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+      return {
+        id: item.id,
+        orderId: item.code,
+        customerName: item.customerName,
+        partnerName: item.partnerName,
+        pickupAddress: "Pickup Store",
+        deliveryAddress: "Customer Location",
+        date: item.date ? validDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Today",
+        isoDate: validDate.toISOString().slice(0, 10),
+        time: item.date ? validDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "12:00 PM",
+        durationMinutes: 20,
+        distanceKm: item.distanceKm || 2.5,
+        earnings: item.amount || 0,
+        tips: 0,
+        paymentType: "Online",
+        outcome: item.outcome === "cancelled" ? "cancelled" : "completed",
+        rating: 5,
+        feedback: null,
+        timeline: [],
+        breakdown: [{ id: "base", label: "Delivery Pay", amount: item.amount || 0 }],
+      };
+    });
   } catch {
     return [];
   }

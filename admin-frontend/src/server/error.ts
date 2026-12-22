@@ -3,7 +3,7 @@ import { FastResponse } from "srvx";
 
 export default function errorHandler(error: unknown, event: H3Event) {
   const reqHeaders = event?.req?.headers ?? event?.headers;
-  const acceptHeader = reqHeaders?.get ? reqHeaders.get("accept") : (reqHeaders?.["accept"] ?? "");
+  const acceptHeader = typeof reqHeaders?.get === "function" ? (reqHeaders.get("accept") ?? "") : "";
   const isHtml = String(acceptHeader || "").includes("text/html");
   const pathname = event?.url?.pathname || event?.path || "/";
   const isPage = !pathname.startsWith("/api/") && !pathname.includes(".");

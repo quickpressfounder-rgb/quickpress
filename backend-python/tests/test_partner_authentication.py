@@ -87,18 +87,32 @@ async def partner_test_users():
 async def test_partner_send_otp_endpoint(partner_test_users):
     """Verify send-otp for role='partner'."""
     from unittest.mock import AsyncMock, patch
-    with patch("app.core.twilio_sms.send_twilio_sms_otp", new_callable=AsyncMock) as mock_send:
-        mock_send.return_value = (True, "fast2sms", None)
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="https://test") as client:
-            resp = await client.post(
-                "/api/auth/phone/send-otp",
-                json={"phone": "+919876599999", "role": "partner"},
-            )
-            assert resp.status_code == 200
-            data = resp.json()
-            assert data["ok"] is True
-            assert "expiresInSeconds" in data
+    from app.config import get_settings
+
+    settings = get_settings()
+    orig_wa_id = settings.whatsapp_phone_number_id
+    orig_wa_tok = settings.whatsapp_access_token
+    try:
+        settings.whatsapp_phone_number_id = "123456"
+        settings.whatsapp_access_token = "test_wa_token"
+        with patch(
+            "app.core.whatsapp_service.whatsapp_service.send_login_otp_whatsapp",
+            new_callable=AsyncMock,
+            return_value=(True, "whatsapp_cloud", None),
+        ):
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="https://test") as client:
+                resp = await client.post(
+                    "/api/auth/phone/send-otp",
+                    json={"phone": "+919876599999", "role": "partner"},
+                )
+                assert resp.status_code == 200
+                data = resp.json()
+                assert data["ok"] is True
+                assert "expiresInSeconds" in data
+    finally:
+        settings.whatsapp_phone_number_id = orig_wa_id
+        settings.whatsapp_access_token = orig_wa_tok
 
 
 @pytest.mark.asyncio

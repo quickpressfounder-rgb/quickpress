@@ -39,7 +39,7 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
 
   useEffect(() => {
     if (!disabled) {
-      inputRefs[0].current?.focus();
+      inputRefs[0]?.current?.focus();
     }
   }, [disabled]);
 
@@ -97,6 +97,7 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
         ac.abort();
       };
     }
+    return undefined;
   }, []);
 
   const handleDigitChange = (index: number, val: string) => {
@@ -106,7 +107,7 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
     updateDigits(next);
 
     if (clean && index < 3) {
-      inputRefs[index + 1].current?.focus();
+      inputRefs[index + 1]?.current?.focus();
     }
 
     // Auto-accept immediately when 4th digit is entered
@@ -118,7 +119,7 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
 
   const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Backspace" && !currentDigits[index] && index > 0) {
-      inputRefs[index - 1].current?.focus();
+      inputRefs[index - 1]?.current?.focus();
     }
   };
 
@@ -128,14 +129,14 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
     if (pasteData.length > 0) {
       const next = ["", "", "", ""];
       for (let i = 0; i < pasteData.length; i++) {
-        next[i] = pasteData[i];
+        next[i] = pasteData[i] ?? "";
       }
       updateDigits(next);
       if (pasteData.length === 4) {
-        inputRefs[3].current?.focus();
+        inputRefs[3]?.current?.focus();
         triggerAutoAccept(pasteData);
       } else {
-        inputRefs[Math.min(3, pasteData.length)].current?.focus();
+        inputRefs[Math.min(3, pasteData.length)]?.current?.focus();
       }
     }
   };
@@ -216,7 +217,7 @@ export const RiderCustomerOtpInput: React.FC<RiderCustomerOtpInputProps> = ({
               type="button"
               onClick={() => {
                 updateDigits(["", "", "", ""]);
-                inputRefs[0].current?.focus();
+                inputRefs[0]?.current?.focus();
               }}
               className="font-bold text-rose-600 hover:text-rose-700 hover:underline px-2 py-0.5 cursor-pointer"
             >

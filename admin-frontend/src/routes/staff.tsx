@@ -618,7 +618,9 @@ export function StaffPage() {
                                   <div className="flex items-center gap-1.5">
                                     <span className="font-bold text-zinc-900 text-xs truncate">{m.name}</span>
                                     {isSuperAdmin && (
-                                      <Crown className="size-3.5 text-amber-500 shrink-0" title="Super Admin" />
+                                      <span title="Super Admin">
+                                        <Crown className="size-3.5 text-amber-500 shrink-0" />
+                                      </span>
                                     )}
                                   </div>
                                   <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 font-medium">
@@ -1001,10 +1003,10 @@ export function StaffPage() {
                         </td>
                       </tr>
                       {ALL_PERMISSIONS.filter((p) => p.category === cat).map((p) => {
-                        const opsHas = ROLE_PRESETS["Operations Admin"].permissions.includes(p.key);
-                        const fleetHas = ROLE_PRESETS["Fleet Dispatch Manager"].permissions.includes(p.key);
-                        const supportHas = ROLE_PRESETS["Support Lead"].permissions.includes(p.key);
-                        const finHas = ROLE_PRESETS["Finance & Settlements Lead"].permissions.includes(p.key);
+                        const opsHas = (ROLE_PRESETS["Operations Admin"]?.permissions ?? []).includes(p.key);
+                        const fleetHas = (ROLE_PRESETS["Fleet Dispatch Manager"]?.permissions ?? []).includes(p.key);
+                        const supportHas = (ROLE_PRESETS["Support Lead"]?.permissions ?? []).includes(p.key);
+                        const finHas = (ROLE_PRESETS["Finance & Settlements Lead"]?.permissions ?? []).includes(p.key);
 
                         return (
                           <tr key={p.key} className="hover:bg-zinc-50/60 transition-colors">
@@ -1680,7 +1682,7 @@ function AddStaffDialog() {
   const [role, setRole] = useState("Operations Admin");
   const [scope, setScope] = useState("Kasganj Market Hub");
   const [selectedPerms, setSelectedPerms] = useState<string[]>(
-    ROLE_PRESETS["Operations Admin"].permissions
+    ROLE_PRESETS["Operations Admin"]?.permissions ?? []
   );
 
   const mutation = useMutation({
@@ -1703,7 +1705,7 @@ function AddStaffDialog() {
       setPhone("");
       setPassword("Staff@2026");
       setRole("Operations Admin");
-      setSelectedPerms(ROLE_PRESETS["Operations Admin"].permissions);
+      setSelectedPerms(ROLE_PRESETS["Operations Admin"]?.permissions ?? []);
       queryClient.invalidateQueries({ queryKey: ["admin", "staff"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "activity-logs"] });
     },
@@ -1739,7 +1741,7 @@ function AddStaffDialog() {
     const catKeys = new Set(ALL_PERMISSIONS.filter((p) => p.category === cat).map((p) => p.key));
     setSelectedPerms((prev) =>
       prev.filter((p) => {
-        const base = p.split(":")[0];
+        const base = p.split(":")[0] ?? "";
         return !catKeys.has(base);
       })
     );
@@ -2124,7 +2126,7 @@ function EditStaffDialog({ staff, onClose }: { staff: StaffMember; onClose: () =
         scope,
         status,
         permissions: perms,
-        password: password.trim() ? password.trim() : undefined,
+        ...(password.trim() ? { password: password.trim() } : {}),
       });
       // 2. Explicitly update granular permissions endpoint
       await updateStaffPermissions(staff.id, perms);
@@ -2172,7 +2174,7 @@ function EditStaffDialog({ staff, onClose }: { staff: StaffMember; onClose: () =
     const catKeys = new Set(ALL_PERMISSIONS.filter((p) => p.category === cat).map((p) => p.key));
     setPerms((prev) =>
       prev.filter((p) => {
-        const base = p.split(":")[0];
+        const base = p.split(":")[0] ?? "";
         return !catKeys.has(base);
       })
     );

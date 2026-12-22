@@ -599,6 +599,7 @@ export function RiderRegistrationScreen() {
     const rect = canvas.getBoundingClientRect();
     if ("touches" in e) {
       const touch = e.touches[0];
+      if (!touch) return { x: 0, y: 0 };
       return {
         x: touch.clientX - rect.left,
         y: touch.clientY - rect.top,
@@ -963,63 +964,63 @@ export function RiderRegistrationScreen() {
           // Pre-fill form from existing profile if available
           if (statusRes.draftData) {
             const d = statusRes.draftData;
-            if (d.firstName && !isGenericRiderName(d.firstName)) setFirstName((prev) => prev || d.firstName);
-            if (d.lastName && !isGenericRiderName(d.lastName)) setLastName((prev) => prev || d.lastName);
-            if (d.fatherName) setFatherName((prev) => prev || d.fatherName);
-            if (d.address) setHomeAddress((prev) => prev || d.address);
-            if (d.state) setHomeState((prev) => prev || d.state);
-            if (d.fullName && !d.firstName) setRiderFullName(d.fullName);
-            if (d.email) {
-              setEmail((prev) => prev || d.email);
+            if (d["firstName"] && !isGenericRiderName(d["firstName"])) setFirstName((prev) => prev || d["firstName"]);
+            if (d["lastName"] && !isGenericRiderName(d["lastName"])) setLastName((prev) => prev || d["lastName"]);
+            if (d["fatherName"]) setFatherName((prev) => prev || d["fatherName"]);
+            if (d["address"]) setHomeAddress((prev) => prev || d["address"]);
+            if (d["state"]) setHomeState((prev) => prev || d["state"]);
+            if (d["fullName"] && !d["firstName"]) setRiderFullName(d["fullName"]);
+            if (d["email"]) {
+              setEmail((prev) => prev || d["email"]);
               setIsEmailVerified(true);
             }
-            if (d.gender) setGender((prev) => prev || d.gender);
-            if (d.dob) setDob((prev) => prev || d.dob);
-            if (d.city) setSelectedCity((prev) => prev || d.city);
-            if (d.pincode) setPincode((prev) => prev || d.pincode);
-            if (d.emergencyPhone) setEmergencyPhone((prev) => prev || d.emergencyPhone);
-            if (d.aadhaar) setAadhaarNumber((prev) => prev || d.aadhaar);
-            if (d.aadhaarFront) setAadhaarFrontUrl((prev) => prev || d.aadhaarFront);
-            if (d.aadhaarBack) setAadhaarBackUrl((prev) => prev || d.aadhaarBack);
-            if (d.pan) {
-              setPanNumber((prev) => prev || d.pan);
+            if (d["gender"]) setGender((prev) => prev || d["gender"]);
+            if (d["dob"]) setDob((prev) => prev || d["dob"]);
+            if (d["city"]) setSelectedCity((prev) => prev || d["city"]);
+            if (d["pincode"]) setPincode((prev) => prev || d["pincode"]);
+            if (d["emergencyPhone"]) setEmergencyPhone((prev) => prev || d["emergencyPhone"]);
+            if (d["aadhaar"]) setAadhaarNumber((prev) => prev || d["aadhaar"]);
+            if (d["aadhaarFront"]) setAadhaarFrontUrl((prev) => prev || d["aadhaarFront"]);
+            if (d["aadhaarBack"]) setAadhaarBackUrl((prev) => prev || d["aadhaarBack"]);
+            if (d["pan"]) {
+              setPanNumber((prev) => prev || d["pan"]);
               setPanVerified(true);
             }
-            if (d.panCard) setPanCardUrl((prev) => prev || d.panCard);
-            if (d.selfieUrl) {
-              setSelfieUrl((prev) => prev || d.selfieUrl);
+            if (d["panCard"]) setPanCardUrl((prev) => prev || d["panCard"]);
+            if (d["selfieUrl"]) {
+              setSelfieUrl((prev) => prev || d["selfieUrl"]);
               setSelfieVerified(true);
             }
-            if (d.vehicleNumber) {
-              setVehicleNumber((prev) => prev || d.vehicleNumber);
+            if (d["vehicleNumber"]) {
+              setVehicleNumber((prev) => prev || d["vehicleNumber"]);
               setRcVerified(true);
             }
-            if (d.vehicleType) setVehicleType((prev) => prev || (String(d.vehicleType).toLowerCase().includes("ev") ? "ev" : "bike"));
-            if (d.vehicleBrand) setSelectedBrand((prev) => prev || d.vehicleBrand);
-            if (d.vehicleModel) setSelectedModel((prev) => prev || d.vehicleModel);
-            if (d.bikePhoto) setBikePhotoUrl((prev) => prev || d.bikePhoto);
-            if (d.vehicleSidePhoto) setVehicleSidePhotoUrl((prev) => prev || d.vehicleSidePhoto);
-            if (d.rcFront) setRcFrontUrl((prev) => prev || d.rcFront);
-            if (d.rcBack) setRcBackUrl((prev) => prev || d.rcBack);
-            if (d.license) {
-              setDrivingLicense((prev) => prev || d.license);
+            if (d["vehicleType"]) setVehicleType((prev) => prev || (String(d["vehicleType"]).toLowerCase().includes("ev") ? "ev" : "bike"));
+            if (d["vehicleBrand"]) setSelectedBrand((prev) => prev || d["vehicleBrand"]);
+            if (d["vehicleModel"]) setSelectedModel((prev) => prev || d["vehicleModel"]);
+            if (d["bikePhoto"]) setBikePhotoUrl((prev) => prev || d["bikePhoto"]);
+            if (d["vehicleSidePhoto"]) setVehicleSidePhotoUrl((prev) => prev || d["vehicleSidePhoto"]);
+            if (d["rcFront"]) setRcFrontUrl((prev) => prev || d["rcFront"]);
+            if (d["rcBack"]) setRcBackUrl((prev) => prev || d["rcBack"]);
+            if (d["license"]) {
+              setDrivingLicense((prev) => prev || d["license"]);
               setDlVerified(true);
             }
-            if (d.dlExpiry) setDlExpiry((prev) => prev || d.dlExpiry);
-            if (d.dlFront) setDlFrontUrl((prev) => prev || d.dlFront);
-            if (d.dlBack) setDlBackUrl((prev) => prev || d.dlBack);
-            if (d.bankName) setCustomBankName((prev) => prev || d.bankName);
-            if (d.accountNumber) {
-              setAccountNumber((prev) => prev || d.accountNumber);
-              setConfirmAccountNumber((prev) => prev || d.accountNumber);
+            if (d["dlExpiry"]) setDlExpiry((prev) => prev || d["dlExpiry"]);
+            if (d["dlFront"]) setDlFrontUrl((prev) => prev || d["dlFront"]);
+            if (d["dlBack"]) setDlBackUrl((prev) => prev || d["dlBack"]);
+            if (d["bankName"]) setCustomBankName((prev) => prev || d["bankName"]);
+            if (d["accountNumber"]) {
+              setAccountNumber((prev) => prev || d["accountNumber"]);
+              setConfirmAccountNumber((prev) => prev || d["accountNumber"]);
               setBankVerified(true);
             }
-            if (d.ifsc) setIfsc((prev) => prev || d.ifsc);
-            if (d.upiId) setUpiId((prev) => prev || d.upiId);
-            if (d.passbookPhoto) setPassbookUrl((prev) => prev || d.passbookPhoto);
-            if (d.cancelledCheque) setCancelledChequeUrl((prev) => prev || d.cancelledCheque);
-            if (d.agreementSignature) {
-              setSignatureDataUrl((prev) => prev || d.agreementSignature);
+            if (d["ifsc"]) setIfsc((prev) => prev || d["ifsc"]);
+            if (d["upiId"]) setUpiId((prev) => prev || d["upiId"]);
+            if (d["passbookPhoto"]) setPassbookUrl((prev) => prev || d["passbookPhoto"]);
+            if (d["cancelledCheque"]) setCancelledChequeUrl((prev) => prev || d["cancelledCheque"]);
+            if (d["agreementSignature"]) {
+              setSignatureDataUrl((prev) => prev || d["agreementSignature"]);
               setHasSignature(true);
             }
           }

@@ -33,34 +33,34 @@ import { getUnifiedStatusLabel, normalizeOrderStatus } from "@/shared/types/orde
 
 export interface TripDetailData {
   orderId: string;
-  orderCode?: string;
-  customerName?: string;
-  customerPhone?: string;
-  customerPhoneMasked?: string;
+  orderCode?: string | undefined;
+  customerName?: string | undefined;
+  customerPhone?: string | undefined;
+  customerPhoneMasked?: string | undefined;
   pickupAddress: string;
-  pickupTitle?: string;
+  pickupTitle?: string | undefined;
   dropAddress: string;
-  dropTitle?: string;
-  partnerName?: string;
-  partnerAddress?: string;
-  partnerPhone?: string;
-  distanceKm?: number;
-  durationMinutes?: number;
+  dropTitle?: string | undefined;
+  partnerName?: string | undefined;
+  partnerAddress?: string | undefined;
+  partnerPhone?: string | undefined;
+  distanceKm?: number | undefined;
+  durationMinutes?: number | undefined;
   fare: number;
-  baseFare?: number;
-  distanceBonus?: number;
-  surgeBonus?: number;
-  expressBonus?: number;
-  tipAmount?: number;
-  paymentMode?: string;
-  amount?: number;
-  pickupOtp?: string;
-  dispatchOtp?: string;
-  deliveryOtp?: string;
-  items?: any[];
-  bagCount?: number;
-  rideType?: string;
-  status?: string;
+  baseFare?: number | undefined;
+  distanceBonus?: number | undefined;
+  surgeBonus?: number | undefined;
+  expressBonus?: number | undefined;
+  tipAmount?: number | undefined;
+  paymentMode?: string | undefined;
+  amount?: number | undefined;
+  pickupOtp?: string | undefined;
+  dispatchOtp?: string | undefined;
+  deliveryOtp?: string | undefined;
+  items?: any[] | undefined;
+  bagCount?: number | undefined;
+  rideType?: string | undefined;
+  status?: string | undefined;
 }
 
 interface RiderTripDetailModalProps {

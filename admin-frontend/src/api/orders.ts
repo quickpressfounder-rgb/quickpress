@@ -26,6 +26,7 @@ export type OrderStatus =
 
 export type AdminOrder = {
   id: string;
+  code?: string;
   customer: string;
   phone: string;
   service: string;
@@ -43,6 +44,7 @@ export type AdminOrder = {
   autoCancelled?: boolean;
   refundStatus?: string;
   refundAmount?: number;
+  refundDate?: string;
   isReassigned?: boolean;
   reassignment?: any;
   custody?: string;
@@ -175,6 +177,7 @@ function toAdminOrder(row: AdminOrderRow): AdminOrder {
 
   return {
     id: row.code,
+    code: row.code,
     customer: row.customer,
     phone: "",
     service: row.statusLabel,
@@ -186,16 +189,16 @@ function toAdminOrder(row: AdminOrderRow): AdminOrder {
     payment: isRefunded || row.status === "cancelled" ? "Refunded" : row.paymentMode === "cod" ? "COD" : "Paid",
     placedAt: row.placedOn,
     total: money(row.amount),
-    cancellationReason: row.cancellationReason,
-    cancelledBy: row.cancelledBy,
-    slaBreached: row.slaBreached,
-    autoCancelled: row.autoCancelled,
-    refundStatus: row.refundStatus,
-    refundAmount: row.refundAmount,
-    refundDate: row.refundDate,
-    isReassigned: row.isReassigned,
-    reassignment: row.reassignment,
-    custody: row.custody,
+    ...(row.cancellationReason !== undefined ? { cancellationReason: row.cancellationReason } : {}),
+    ...(row.cancelledBy !== undefined ? { cancelledBy: row.cancelledBy } : {}),
+    ...(row.slaBreached !== undefined ? { slaBreached: row.slaBreached } : {}),
+    ...(row.autoCancelled !== undefined ? { autoCancelled: row.autoCancelled } : {}),
+    ...(row.refundStatus !== undefined ? { refundStatus: row.refundStatus } : {}),
+    ...(row.refundAmount !== undefined ? { refundAmount: row.refundAmount } : {}),
+    ...(row.refundDate !== undefined ? { refundDate: row.refundDate } : {}),
+    ...(row.isReassigned !== undefined ? { isReassigned: row.isReassigned } : {}),
+    ...(row.reassignment !== undefined ? { reassignment: row.reassignment } : {}),
+    ...(row.custody !== undefined ? { custody: row.custody } : {}),
     hasDefectsReported: Boolean(row.hasDefectsReported || (row as any).garmentDefects?.length > 0 || (row as any).garment_defects?.length > 0),
   };
 }

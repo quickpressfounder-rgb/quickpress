@@ -185,9 +185,9 @@ export function RiderVerificationScreen() {
     setResendingAgreement(true);
     try {
       await resendRiderAgreementEmail({
-        token: data?.agreementToken,
-        riderId: data?.riderId,
-        email: data?.email,
+        ...(data?.agreementToken ? { token: data.agreementToken } : {}),
+        ...(data?.riderId ? { riderId: data.riderId } : {}),
+        ...(data?.email ? { email: data.email } : {}),
       });
       toast.success(t("Agreement signing link resent to {email}!", { email: data?.email || t("your registered email") }));
     } catch (err: any) {

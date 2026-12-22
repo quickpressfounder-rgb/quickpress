@@ -10,13 +10,13 @@ export function RiderDesktopTopBar({
   searchQuery = "",
   onSearchChange,
 }: {
-  title?: string;
-  subtitle?: string;
-  captainName?: string;
-  isOnline?: boolean;
-  onToggleStatus?: () => void;
-  searchQuery?: string;
-  onSearchChange?: (q: string) => void;
+  title?: string | undefined;
+  subtitle?: string | undefined;
+  captainName?: string | undefined;
+  isOnline?: boolean | undefined;
+  onToggleStatus?: (() => void) | undefined;
+  searchQuery?: string | undefined;
+  onSearchChange?: ((q: string) => void) | undefined;
 }) {
   const { t } = useLanguage();
   return (

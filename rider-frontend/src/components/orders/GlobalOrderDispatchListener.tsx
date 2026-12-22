@@ -596,8 +596,8 @@ export const GlobalOrderDispatchListener: React.FC = () => {
               orderId: cancelledOrderId,
               orderCode: displayCode,
               cancelledBy,
-              reason: reason || undefined,
-              cancelledAt: cancelTimestamp ? String(cancelTimestamp) : undefined,
+              ...(reason ? { reason } : {}),
+              ...(cancelTimestamp ? { cancelledAt: String(cancelTimestamp) } : {}),
             });
           }
         }

@@ -45,7 +45,6 @@ export type EmailStats = {
   openRate: number;
   totalClicks: number;
   clickRate: number;
-  senderEmail?: string;
   byAudience: {
     customer: number;
     partner: number;
@@ -326,6 +325,7 @@ export type MerchantAgreementsResponse = {
     gateway: string;
     cc: string;
     signatory: string;
+    legalName?: string;
   };
 };
 

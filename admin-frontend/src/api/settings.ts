@@ -272,7 +272,7 @@ const DEFAULTS: AdminSettings = {
     paymentSecret: "••••••••••••••••••••",
     firebaseProject: "quickpress-app-prod",
     googleMapsKey: "AIzaSy_QuickPress_Live_Maps",
-    smsProvider: "Fast2SMS / Twilio Cloud",
+    smsProvider: "Fast2SMS / MSG91",
     smsSenderId: "QKPRES",
   },
   finance: {
@@ -344,27 +344,27 @@ export async function fetchSettings(scope: string = "global", cityId?: string): 
     const doc = await apiGetJson<Record<string, any>>(url);
     const merged = structuredClone(DEFAULTS);
 
-    merged._scope = (doc._scope as any) || (scope === "city" ? "city" : "global");
-    merged._cityId = doc._cityId || cityId || null;
-    merged._cityName = doc._cityName || null;
-    merged._isOverridden = Boolean(doc._isOverridden);
+    merged._scope = (doc["_scope"] as AdminSettings["_scope"]) || (scope === "city" ? "city" : "global");
+    merged._cityId = doc["_cityId"] || cityId || null;
+    merged._cityName = doc["_cityName"] || null;
+    merged._isOverridden = Boolean(doc["_isOverridden"]);
 
-    if (doc.company) Object.assign(merged.company, doc.company);
-    if (doc.platform) Object.assign(merged.platform, doc.platform);
-    if (doc.business) Object.assign(merged.business, doc.business);
-    if (doc.integrations) Object.assign(merged.integrations, doc.integrations);
-    if (doc.finance) Object.assign(merged.finance, doc.finance);
-    if (doc.surge) Object.assign(merged.surge, doc.surge);
-    if (doc.slots) Object.assign(merged.slots, doc.slots);
-    if (doc.referral) Object.assign(merged.referral, doc.referral);
-    if (doc.compliance) Object.assign(merged.compliance, doc.compliance);
-    if (doc.safety) Object.assign(merged.safety, doc.safety);
+    if (doc["company"]) Object.assign(merged.company, doc["company"]);
+    if (doc["platform"]) Object.assign(merged.platform, doc["platform"]);
+    if (doc["business"]) Object.assign(merged.business, doc["business"]);
+    if (doc["integrations"]) Object.assign(merged.integrations, doc["integrations"]);
+    if (doc["finance"]) Object.assign(merged.finance, doc["finance"]);
+    if (doc["surge"]) Object.assign(merged.surge, doc["surge"]);
+    if (doc["slots"]) Object.assign(merged.slots, doc["slots"]);
+    if (doc["referral"]) Object.assign(merged.referral, doc["referral"]);
+    if (doc["compliance"]) Object.assign(merged.compliance, doc["compliance"]);
+    if (doc["safety"]) Object.assign(merged.safety, doc["safety"]);
 
-    if (doc.minimumOrderValue !== undefined) merged.business.minimumOrderValue = String(doc.minimumOrderValue);
-    if (doc.deliveryFee !== undefined) merged.business.deliveryFee = String(doc.deliveryFee);
-    if (doc.handlingFee !== undefined) merged.business.handlingFee = String(doc.handlingFee);
-    if (doc.gstPercent !== undefined) merged.finance.gstPercent = `${doc.gstPercent}%`;
-    if (doc.platformCommissionRate !== undefined) merged.finance.defaultCommission = `${doc.platformCommissionRate}%`;
+    if (doc["minimumOrderValue"] !== undefined) merged.business.minimumOrderValue = String(doc["minimumOrderValue"]);
+    if (doc["deliveryFee"] !== undefined) merged.business.deliveryFee = String(doc["deliveryFee"]);
+    if (doc["handlingFee"] !== undefined) merged.business.handlingFee = String(doc["handlingFee"]);
+    if (doc["gstPercent"] !== undefined) merged.finance.gstPercent = `${doc["gstPercent"]}%`;
+    if (doc["platformCommissionRate"] !== undefined) merged.finance.defaultCommission = `${doc["platformCommissionRate"]}%`;
 
     return merged;
   } catch {

@@ -89,7 +89,7 @@ export function PayoutsCommandCenter() {
     bankName: string;
     accountMasked: string;
     ifsc: string;
-    upiId?: string;
+    upiId?: string | undefined;
   } | null>(null);
   const [utrInput, setUtrInput] = useState("");
   const [paymentMode, setPaymentMode] = useState("IMPS");
@@ -133,8 +133,8 @@ export function PayoutsCommandCenter() {
     bonus: number;
     net: number;
     status: string;
-    utr?: string | null;
-    paidAt?: string | null;
+    utr?: string | null | undefined;
+    paidAt?: string | null | undefined;
   } | null>(null);
 
   // --------------------------------------------------------------------------
@@ -1149,13 +1149,13 @@ export function PayoutsCommandCenter() {
                         {batch.startDate} to {batch.endDate}
                       </td>
                       <td className="py-3.5 px-4 text-right font-bold tabular-nums text-zinc-900">
-                        {batch.summary?.totalPartners || 0}
+                        {batch.partnerCount || 0}
                       </td>
                       <td className="py-3.5 px-4 text-right font-bold tabular-nums text-zinc-900">
-                        {batch.summary?.totalRiders || 0}
+                        {batch.riderCount || 0}
                       </td>
                       <td className="py-3.5 px-4 text-right font-black tabular-nums text-emerald-700 text-sm">
-                        ₹{(batch.summary?.netPayableTotal || 0).toLocaleString("en-IN")}
+                        ₹{((batch.totalPartnerPayable || 0) + (batch.totalRiderPayable || 0)).toLocaleString("en-IN")}
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <span
@@ -1552,8 +1552,8 @@ export function PayoutsCommandCenter() {
                 onClick={() => {
                   bonusMutation.mutate({
                     targetType: bonusTargetType,
-                    targetId: bonusTargetId || undefined,
-                    city: bonusTargetType === "bulk_city" ? bonusTargetCity : undefined,
+                    ...(bonusTargetId ? { targetId: bonusTargetId } : {}),
+                    ...(bonusTargetType === "bulk_city" ? { city: bonusTargetCity } : {}),
                     amount: bonusAmount,
                     title: bonusTitle,
                     reason: bonusReason,
@@ -1683,11 +1683,11 @@ export function PayoutsCommandCenter() {
                     customerId: compCustomerId || "cust_direct",
                     customerName: compCustomerName || "Customer",
                     customerPhone: compCustomerPhone,
-                    orderId: compOrderId || undefined,
+                    ...(compOrderId ? { orderId: compOrderId } : {}),
                     amount: compAmount,
                     reason: compReason,
                     mode: compMode,
-                    utr: compUtr || undefined,
+                    ...(compUtr ? { utr: compUtr } : {}),
                   });
                 }}
                 className="bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-black gap-1.5"

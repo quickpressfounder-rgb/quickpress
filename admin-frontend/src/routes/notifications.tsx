@@ -1496,8 +1496,8 @@ export function NotificationsPage() {
                       disabled={testPushMutation.isPending || (!fcmForm.phone && !fcmForm.fcmToken)}
                       onClick={() =>
                         testPushMutation.mutate({
-                          phone: fcmForm.phone || undefined,
-                          fcmToken: fcmForm.fcmToken || undefined,
+                          ...(fcmForm.phone ? { phone: fcmForm.phone } : {}),
+                          ...(fcmForm.fcmToken ? { fcmToken: fcmForm.fcmToken } : {}),
                           title: fcmForm.title,
                           body: fcmForm.body,
                           url: fcmForm.url,
@@ -1964,8 +1964,8 @@ export function NotificationsPage() {
                             templateName: waBroadcastForm.templateName,
                             title: waBroadcastForm.title,
                             messageBody: waBroadcastForm.messageBody,
-                            couponCode: waBroadcastForm.couponCode || undefined,
-                            phones,
+                            ...(waBroadcastForm.couponCode ? { couponCode: waBroadcastForm.couponCode } : {}),
+                            ...(phones ? { phones } : {}),
                             mode: "template",
                           });
                         }}

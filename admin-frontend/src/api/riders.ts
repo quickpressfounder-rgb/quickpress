@@ -55,8 +55,25 @@ export type RiderStats = {
   fleetUtilization: number;
 };
 
+export type Rider360Profile = AdminRider & {
+  fullName?: string;
+  fatherName?: string;
+  dob?: string;
+  gender?: string;
+  emergencyContact?: string;
+  pincode?: string;
+  vehicleNumber?: string;
+  vehicleBrand?: string;
+  vehicleModel?: string;
+  vehicleColor?: string;
+  rcNumber?: string;
+  drivingLicenseNumber?: string;
+  accountNumber?: string;
+  accountHolder?: string;
+};
+
 export type Rider360Data = {
-  profile: AdminRider;
+  profile: Rider360Profile;
   personal?: {
     fullName: string;
     phone: string;
@@ -97,8 +114,10 @@ export type Rider360Data = {
   };
   vehicle: {
     vehicleType: string;
+    vehicleBrand?: string;
     vehicleModel: string;
     vehicleNumber: string;
+    vehiclePlate?: string;
     drivingLicenseNumber: string;
     rcNumber: string;
     fuelType?: string;

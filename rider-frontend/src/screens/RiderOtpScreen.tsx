@@ -67,7 +67,7 @@ export function RiderOtpScreen() {
   // If no phone at all, redirect to /auth
   useEffect(() => {
     const sess = readSession("rider") || readSession();
-    if (sess && sess.token) return;
+    if (sess && sess.token) return undefined;
 
     if (!targetPhone && !phone) {
       const timerId = setTimeout(() => {
@@ -76,6 +76,7 @@ export function RiderOtpScreen() {
       return () => clearTimeout(timerId);
     }
     inputRefs.current[0]?.focus();
+    return undefined;
   }, [targetPhone, phone, navigate]);
 
   // 30s countdown timer
@@ -164,6 +165,7 @@ export function RiderOtpScreen() {
         ac.abort();
       };
     }
+    return undefined;
   }, [loading]);
 
   // Handle individual digit change (Auto-accept when 6th digit entered!)

@@ -1010,9 +1010,10 @@ type FinanceSearchParams = {
 export const Route = createFileRoute("/finance-engine")({
   beforeLoad: requireAdminSession,
   ssr: false,
-  validateSearch: (search: Record<string, unknown>): FinanceSearchParams => ({
-    tab: typeof search.tab === "string" ? search.tab : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): FinanceSearchParams => {
+    const tab = search["tab"];
+    return typeof tab === "string" ? { tab } : {};
+  },
   head: () =>
     adminHead(
       "QuickPress Finance Engine — Unified Pricing, GST, Commission & Settlement",
@@ -1303,10 +1304,13 @@ export function FinanceEnginePage() {
       const parts = path.split(".");
       let curr = next;
       for (let i = 0; i < parts.length - 1; i++) {
-        if (!curr[parts[i]]) curr[parts[i]] = {};
-        curr = curr[parts[i]];
+        const key = parts[i];
+        if (!key) continue;
+        if (!curr[key]) curr[key] = {};
+        curr = curr[key];
       }
-      curr[parts[parts.length - 1]] = val;
+      const lastKey = parts[parts.length - 1];
+      if (lastKey) curr[lastKey] = val;
       return next;
     });
 
@@ -1607,12 +1611,12 @@ export function FinanceEnginePage() {
 
         {/* Global Instant Multi-Entity Search Bar (Auto-Detect Regex) */}
         <GlobalFinanceSearch
-          onSelectResult={(result) => handleInspectEntity(result.type, result.id)}
+          onSelectEntity={(type, id) => handleInspectEntity(type, id)}
         />
 
         {/* Real-Time Institutional Anomaly Warning Widget (8 Threat Checks) */}
         <AnomalyAlertBanner
-          onSelectAnomaly={(anomaly) => {
+          onSelectAnomaly={(_type, anomaly) => {
             if (anomaly.action_url?.includes("cod")) {
               setActiveTab("cod");
             } else if (anomaly.action_url?.includes("recon")) {

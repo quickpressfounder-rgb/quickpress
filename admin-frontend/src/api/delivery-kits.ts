@@ -11,8 +11,19 @@ export interface DeliveryKitPricing {
   remainingBalance: number;
   upfrontPaid: number;
   installmentWeeklyDeduction: number;
+  installmentWeeks?: number;
   installmentsRecovered: number;
   fullySettled: boolean;
+}
+
+export interface DeliveryKitShippingAddress {
+  recipientName?: string;
+  recipientPhone?: string;
+  addressLine?: string;
+  landmark?: string;
+  city?: string;
+  pincode?: string;
+  [key: string]: any;
 }
 
 export interface DeliveryKitPayment {
@@ -45,7 +56,7 @@ export interface AdminDeliveryKitOrder {
   kitName: string;
   tshirtSize: string;
   deliveryPreference: "home_delivery" | "hub_pickup";
-  shippingAddress?: Record<string, any>;
+  shippingAddress?: DeliveryKitShippingAddress;
   pricing: DeliveryKitPricing;
   payment: DeliveryKitPayment;
   fulfillment: DeliveryKitFulfillment;
@@ -75,10 +86,10 @@ export async function fetchDeliveryKits(
 ): Promise<{ ok: boolean; items: AdminDeliveryKitOrder[]; total: number }> {
   const params: Record<string, any> = { limit };
   if (statusFilter && statusFilter !== "ALL") {
-    params.status = statusFilter;
+    params["status"] = statusFilter;
   }
   if (search && search.trim()) {
-    params.search = search.trim();
+    params["search"] = search.trim();
   }
   return apiGetJson<{ ok: boolean; items: AdminDeliveryKitOrder[]; total: number }>(
     "/api/admin/delivery-kits",

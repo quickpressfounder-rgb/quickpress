@@ -385,14 +385,17 @@ function BrandBlock({ account }: { account?: Account | null | undefined }) {
 export function AdminShell({
   title,
   subtitle,
+  description,
   actions,
   children,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: string | undefined;
+  description?: string | undefined;
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const subtitleText = subtitle ?? description;
   const { theme, toggle } = useTheme();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -567,9 +570,9 @@ export function AdminShell({
                   <span>Realtime Sync</span>
                 </span>
               </div>
-              {subtitle ? (
+              {subtitleText ? (
                 <p className="hidden truncate text-xs font-medium text-zinc-500 sm:block">
-                  {subtitle}
+                  {subtitleText}
                 </p>
               ) : null}
             </div>

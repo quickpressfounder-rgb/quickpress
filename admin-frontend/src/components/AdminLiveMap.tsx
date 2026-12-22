@@ -170,6 +170,7 @@ export function AdminLiveMap({
       // Only plot if authentic GPS telemetry fix exists
       if (typeof lat !== "number" || typeof lng !== "number") return;
 
+      const speedVal = fix?.speedKmph ?? (fix as { speed?: number } | undefined)?.speed;
       const riderUnit: TelemetryUnit = {
         id: r.id,
         type: "rider",
@@ -180,7 +181,7 @@ export function AdminLiveMap({
         phone: r.phone,
         vehicle: r.vehicle || "Motorbike",
         plate: r.plate && r.plate !== "—" ? r.plate : "PENDING-KYC",
-        speed: fix?.speed ? `${fix.speed} km/h` : (r.live === "On delivery" ? "In Motion" : "0 km/h (Standby)"),
+        speed: speedVal ? `${speedVal} km/h` : (r.live === "On delivery" ? "In Motion" : "0 km/h (Standby)"),
         battery: (fix as any)?.battery,
         address: [r.zone, r.city].filter(Boolean).join(", "),
         lastUpdated: fix?.updatedAt ? new Date(fix.updatedAt).toLocaleTimeString() : "Live",
@@ -205,7 +206,7 @@ export function AdminLiveMap({
         name: p.businessName || p.ownerName,
         lat,
         lng,
-        status: p.status === "active" ? "Operational · Accepting Orders" : (p.status || "Store Hub"),
+        status: String(p.status).toLowerCase() === "active" ? "Operational · Accepting Orders" : (p.status || "Store Hub"),
         phone: p.phone,
         address: [p.address, p.zone, p.city].filter(Boolean).join(", "),
         lastUpdated: "Active Hub",

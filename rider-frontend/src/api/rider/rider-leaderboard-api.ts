@@ -49,7 +49,7 @@ export async function fetchCityLeaderboard(
   city?: string
 ): Promise<LeaderboardResponse> {
   const params: Record<string, string> = { period };
-  if (city) params.city = city;
+  if (city) params["city"] = city;
   return apiGetJson<LeaderboardResponse>("/api/rider/leaderboard", {
     params,
   });

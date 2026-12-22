@@ -35,7 +35,11 @@ export interface RiderProfile {
   upiId?: string;
   photoUrl?: string;
   selfieUrl?: string;
+  profilePhoto?: string;
+  photo?: string;
   avatar?: string;
+  address?: string;
+  rto?: string;
   status: string;
   isVerified: boolean;
   isOnboarded: boolean;
@@ -105,7 +109,11 @@ export async function fetchRiderProfile(): Promise<RiderProfile> {
     upiId: res.upiId || "",
     photoUrl: photo,
     selfieUrl: photo,
+    profilePhoto: photo,
+    photo,
     avatar: photo,
+    address: res.address || res.street || "",
+    rto: res.rto || "",
     status: res.status || (res.isVerified ? "active" : "pending"),
     isVerified: Boolean(res.isVerified),
     isOnboarded: Boolean(res.isOnboarded ?? true),

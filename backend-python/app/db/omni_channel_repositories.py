@@ -156,7 +156,7 @@ class OmniChannelRepository:
             "messageId": message_id or f"smsid-{secrets.token_hex(8)}",
             "toPhone": clean_phone,
             "message": message,
-            "provider": provider,  # fast2sms, msg91, twilio, simulation
+            "provider": provider,  # fast2sms, msg91, whatsapp, simulation
             "status": status,
             "hasOtp": bool(otp_code),
             "metadata": metadata or {},

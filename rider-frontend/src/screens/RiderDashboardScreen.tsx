@@ -342,6 +342,7 @@ export function RiderDashboardScreen() {
     } else {
       stopFloatingBubble();
     }
+    return undefined;
   }, [isOnline]);
 
   // Permissions Gate: After login/registration, captain is guided to permissions page once.

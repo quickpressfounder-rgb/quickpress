@@ -8,9 +8,7 @@ export const Route = createFileRoute("/orders")({
     requireRiderAuth();
   },
   validateSearch: (search: Record<string, unknown>): { tab?: string } => {
-    return {
-      tab: typeof search.tab === "string" ? search.tab : undefined,
-    };
+    return typeof search["tab"] === "string" ? { tab: search["tab"] } : {};
   },
   head: () => ({
     meta: [

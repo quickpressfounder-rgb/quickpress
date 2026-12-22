@@ -675,58 +675,58 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                           <div className="bg-white p-3 rounded-xl border border-zinc-200/80">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Bank Name</span>
                             <span className="text-xs font-bold text-zinc-900 mt-0.5 block">
-                              {changes.bankName || "—"}
+                              {changes["bankName"] || "—"}
                             </span>
                           </div>
 
                           <div className="bg-white p-3 rounded-xl border border-zinc-200/80">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Account Holder</span>
                             <span className="text-xs font-bold text-zinc-900 mt-0.5 block">
-                              {changes.accountHolder || changes.accountHolderName || "—"}
+                              {changes["accountHolder"] || changes["accountHolderName"] || "—"}
                             </span>
                           </div>
 
                           <div className="bg-white p-3 rounded-xl border border-zinc-200/80">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Account Number</span>
                             <span className="text-xs font-mono font-bold text-zinc-900 mt-0.5 block">
-                              {changes.accountNumber || "—"}
+                              {changes["accountNumber"] || "—"}
                             </span>
                           </div>
 
                           <div className="bg-white p-3 rounded-xl border border-zinc-200/80">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">IFSC Code</span>
                             <span className="text-xs font-mono font-bold text-emerald-700 mt-0.5 block">
-                              {changes.ifsc || changes.ifscCode || "—"}
+                              {changes["ifsc"] || changes["ifscCode"] || "—"}
                             </span>
                           </div>
                         </div>
 
                         {/* KYC / PAN / Aadhaar fields if in kyc_update */}
-                        {(changes.pan || changes.panNumber || changes.aadhaar || changes.gstin) && (
+                        {(changes["pan"] || changes["panNumber"] || changes["aadhaar"] || changes["gstin"]) && (
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {(changes.pan || changes.panNumber) && (
+                            {(changes["pan"] || changes["panNumber"]) && (
                               <div className="bg-white p-3 rounded-xl border border-zinc-200/80">
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">PAN Number</span>
                                 <span className="text-xs font-mono font-bold text-zinc-900 mt-0.5 block">
-                                  {changes.pan || changes.panNumber}
+                                  {changes["pan"] || changes["panNumber"]}
                                 </span>
                               </div>
                             )}
 
-                            {changes.aadhaar && (
+                            {changes["aadhaar"] && (
                               <div className="bg-white p-3 rounded-xl border border-zinc-200/80">
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Aadhaar UID</span>
                                 <span className="text-xs font-mono font-bold text-zinc-900 mt-0.5 block">
-                                  {changes.aadhaar}
+                                  {changes["aadhaar"]}
                                 </span>
                               </div>
                             )}
 
-                            {changes.gstin && (
+                            {changes["gstin"] && (
                               <div className="bg-white p-3 rounded-xl border border-zinc-200/80">
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">GSTIN</span>
                                 <span className="text-xs font-mono font-bold text-zinc-900 mt-0.5 block">
-                                  {changes.gstin}
+                                  {changes["gstin"]}
                                 </span>
                               </div>
                             )}
@@ -734,20 +734,20 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                         )}
 
                         {/* Attached Photos / Documents (Cheque, PAN, Aadhaar) */}
-                        {(changes.chequePhoto || changes.panCard || changes.aadhaarFront || changes.aadhaarBack) && (
+                        {(changes["chequePhoto"] || changes["panCard"] || changes["aadhaarFront"] || changes["aadhaarBack"]) && (
                           <div className="bg-white p-3.5 rounded-xl border border-zinc-200 space-y-2">
                             <span className="text-[11px] font-bold text-zinc-600 block">
                               Attached Document Verifications
                             </span>
                             <div className="flex flex-wrap gap-3">
-                              {changes.chequePhoto && (
+                              {changes["chequePhoto"] && (
                                 <button
                                   type="button"
-                                  onClick={() => setPreviewDoc({ url: changes.chequePhoto, title: "Cancelled Cheque / Passbook" })}
+                                  onClick={() => setPreviewDoc({ url: changes["chequePhoto"], title: "Cancelled Cheque / Passbook" })}
                                   className="group flex items-center gap-2.5 p-2 rounded-xl border border-zinc-200 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all text-left"
                                 >
                                   <img
-                                    src={changes.chequePhoto}
+                                    src={changes["chequePhoto"]}
                                     alt="Cancelled Cheque"
                                     className="size-12 rounded-lg object-cover border border-zinc-200 bg-zinc-100"
                                   />
@@ -762,14 +762,14 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                                 </button>
                               )}
 
-                              {changes.panCard && (
+                              {changes["panCard"] && (
                                 <button
                                   type="button"
-                                  onClick={() => setPreviewDoc({ url: changes.panCard, title: "Income Tax PAN Card" })}
+                                  onClick={() => setPreviewDoc({ url: changes["panCard"], title: "Income Tax PAN Card" })}
                                   className="group flex items-center gap-2.5 p-2 rounded-xl border border-zinc-200 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all text-left"
                                 >
                                   <img
-                                    src={changes.panCard}
+                                    src={changes["panCard"]}
                                     alt="PAN Card"
                                     className="size-12 rounded-lg object-cover border border-zinc-200 bg-zinc-100"
                                   />
@@ -784,14 +784,14 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                                 </button>
                               )}
 
-                              {changes.aadhaarFront && (
+                              {changes["aadhaarFront"] && (
                                 <button
                                   type="button"
-                                  onClick={() => setPreviewDoc({ url: changes.aadhaarFront, title: "Aadhaar Card Front" })}
+                                  onClick={() => setPreviewDoc({ url: changes["aadhaarFront"], title: "Aadhaar Card Front" })}
                                   className="group flex items-center gap-2.5 p-2 rounded-xl border border-zinc-200 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all text-left"
                                 >
                                   <img
-                                    src={changes.aadhaarFront}
+                                    src={changes["aadhaarFront"]}
                                     alt="Aadhaar Front"
                                     className="size-12 rounded-lg object-cover border border-zinc-200 bg-zinc-100"
                                   />
@@ -806,14 +806,14 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                                 </button>
                               )}
 
-                              {changes.aadhaarBack && (
+                              {changes["aadhaarBack"] && (
                                 <button
                                   type="button"
-                                  onClick={() => setPreviewDoc({ url: changes.aadhaarBack, title: "Aadhaar Card Back" })}
+                                  onClick={() => setPreviewDoc({ url: changes["aadhaarBack"], title: "Aadhaar Card Back" })}
                                   className="group flex items-center gap-2.5 p-2 rounded-xl border border-zinc-200 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all text-left"
                                 >
                                   <img
-                                    src={changes.aadhaarBack}
+                                    src={changes["aadhaarBack"]}
                                     alt="Aadhaar Back"
                                     className="size-12 rounded-lg object-cover border border-zinc-200 bg-zinc-100"
                                   />
@@ -836,16 +836,16 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                         <div className="bg-white p-3 rounded-xl border border-zinc-200/80">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Updated PAN Number</span>
                           <span className="text-sm font-mono font-bold text-zinc-900 mt-1 block">
-                            {changes.pan || changes.panNumber || "—"}
+                            {changes["pan"] || changes["panNumber"] || "—"}
                           </span>
                         </div>
-                        {changes.panCard && (
+                        {changes["panCard"] && (
                           <button
                             type="button"
-                            onClick={() => setPreviewDoc({ url: changes.panCard, title: "PAN Card Document" })}
+                            onClick={() => setPreviewDoc({ url: changes["panCard"], title: "PAN Card Document" })}
                             className="bg-white p-3 rounded-xl border border-zinc-200/80 flex items-center gap-3 text-left hover:border-emerald-300 transition-all"
                           >
-                            <img src={changes.panCard} alt="PAN" className="size-10 rounded-lg object-cover" />
+                            <img src={changes["panCard"]} alt="PAN" className="size-10 rounded-lg object-cover" />
                             <div>
                               <span className="text-xs font-bold text-zinc-800 block">PAN Document Attached</span>
                               <span className="text-[10px] text-emerald-600 font-medium">Click to inspect</span>
@@ -859,30 +859,30 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                           <div className="bg-white p-3.5 rounded-xl border border-zinc-200/80 shadow-2xs">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Service Name</span>
                             <span className="text-sm font-black text-zinc-950 mt-1 block">
-                              {changes.serviceName || changes.name || "—"}
+                              {changes["serviceName"] || changes["name"] || "—"}
                             </span>
                           </div>
 
                           <div className="bg-white p-3.5 rounded-xl border border-zinc-200/80 shadow-2xs">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Category & Unit</span>
                             <span className="text-xs font-bold text-zinc-800 mt-1 block capitalize">
-                              {changes.category || "Laundry"} · per {changes.unit || "kg"}
+                              {changes["category"] || "Laundry"} · per {changes["unit"] || "kg"}
                             </span>
                           </div>
 
                           <div className="bg-white p-3.5 rounded-xl border border-zinc-200/80 shadow-2xs">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
-                              {req.requestType === "service_update" && changes.currentPrice !== undefined ? "Price Change" : "Requested Price"}
+                              {req.requestType === "service_update" && changes["currentPrice"] !== undefined ? "Price Change" : "Requested Price"}
                             </span>
                             <div className="flex items-center gap-2 mt-1">
-                              {req.requestType === "service_update" && changes.currentPrice !== undefined && (
+                              {req.requestType === "service_update" && changes["currentPrice"] !== undefined && (
                                 <>
-                                  <span className="text-xs font-bold text-zinc-400 line-through">₹{changes.currentPrice}</span>
+                                  <span className="text-xs font-bold text-zinc-400 line-through">₹{changes["currentPrice"]}</span>
                                   <span className="text-xs font-bold text-zinc-400">→</span>
                                 </>
                               )}
                               <span className="text-sm font-black text-emerald-700">
-                                ₹{changes.newPrice ?? changes.price ?? "—"}
+                                ₹{changes["newPrice"] ?? changes["price"] ?? "—"}
                               </span>
                             </div>
                           </div>
@@ -890,15 +890,15 @@ export function PartnerRequestsBox({ onSelectPartner }: PartnerRequestsBoxProps)
                           <div className="bg-white p-3.5 rounded-xl border border-zinc-200/80 shadow-2xs">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Turnaround Time</span>
                             <span className="text-xs font-bold text-zinc-800 mt-1 block">
-                              {changes.newTurnaround ?? changes.turnaroundHours ?? 24} Hours
+                              {changes["newTurnaround"] ?? changes["turnaroundHours"] ?? 24} Hours
                             </span>
                           </div>
                         </div>
 
-                        {changes.description && (
+                        {changes["description"] && (
                           <div className="bg-white p-3.5 rounded-xl border border-zinc-200/80 text-xs text-zinc-600">
                             <strong className="text-zinc-900 block font-bold mb-1">Service Description:</strong>
-                            {changes.description}
+                            {changes["description"]}
                           </div>
                         )}
                       </div>

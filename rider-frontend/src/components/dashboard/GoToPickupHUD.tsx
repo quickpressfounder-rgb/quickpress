@@ -119,59 +119,64 @@ import {
 
 export interface ActiveOrderData {
   orderId: string;
-  orderCode?: string;
+  id?: string | undefined;
+  code?: string | undefined;
+  orderCode?: string | undefined;
   customerName: string;
-  customerPhone?: string;
+  customerPhone?: string | undefined;
   pickupAddress: string;
-  pickupTitle?: string;
+  pickupTitle?: string | undefined;
   dropAddress: string;
-  dropTitle?: string;
-  distanceMeters?: number;
-  pickupDistanceKm?: number;
-  dropDistanceKm?: number;
+  dropTitle?: string | undefined;
+  distanceMeters?: number | undefined;
+  pickupDistanceKm?: number | undefined;
+  dropDistanceKm?: number | undefined;
   fare: number;
-  startOtp?: string;
-  deliveryOtp?: string;
-  dispatchOtp?: string;
-  pickupCoords?: { lat: number; lng: number };
-  dropCoords?: { lat: number; lng: number };
-  customerCoords?: { lat: number; lng: number };
-  partnerCoords?: { lat: number; lng: number };
-  currentLeg?: "pickup_to_store" | "store_to_customer";
-  status?: string;
-  rideType?: string;
-  isHandoverTransfer?: boolean;
-  handoverOtp?: string;
-  pickupLegPayout?: number;
-  singleRiderMode?: boolean;
-  payoutStatus?: string;
-  roundTripTotalFare?: number;
-  roundTripPendingPayout?: number;
-  isReassigned?: boolean;
-  extraBonusAmount?: number;
-  reassignmentPool?: number;
-  partnerName?: string;
-  partnerAddress?: string;
-  partnerPhone?: string;
-  custody?: string;
-  partnerHandoverConfirmed?: boolean;
-  paymentMode?: string;
-  amount?: number;
-  totalAmount?: number;
-  payableAmount?: number;
-  grandTotal?: number;
-  codAmount?: number;
-  placedAt?: string;
-  items?: any[];
+  startOtp?: string | undefined;
+  deliveryOtp?: string | undefined;
+  dispatchOtp?: string | undefined;
+  pickupCoords?: { lat: number; lng: number } | undefined;
+  dropCoords?: { lat: number; lng: number } | undefined;
+  customerCoords?: { lat: number; lng: number } | undefined;
+  partnerCoords?: { lat: number; lng: number } | undefined;
+  currentLeg?: "pickup_to_store" | "store_to_customer" | undefined;
+  status?: string | undefined;
+  canonicalStatus?: string | undefined;
+  statusLabel?: string | undefined;
+  dedicatedOtpMode?: "pickup" | "delivery" | "store_dispatch" | undefined;
+  rideType?: string | undefined;
+  isHandoverTransfer?: boolean | undefined;
+  handoverOtp?: string | undefined;
+  pickupLegPayout?: number | undefined;
+  singleRiderMode?: boolean | undefined;
+  payoutStatus?: string | undefined;
+  roundTripTotalFare?: number | undefined;
+  roundTripPendingPayout?: number | undefined;
+  isReassigned?: boolean | undefined;
+  extraBonusAmount?: number | undefined;
+  reassignmentPool?: number | undefined;
+  partnerName?: string | undefined;
+  partnerAddress?: string | undefined;
+  partnerPhone?: string | undefined;
+  custody?: string | undefined;
+  partnerHandoverConfirmed?: boolean | undefined;
+  paymentMode?: string | undefined;
+  amount?: number | undefined;
+  totalAmount?: number | undefined;
+  payableAmount?: number | undefined;
+  grandTotal?: number | undefined;
+  codAmount?: number | undefined;
+  placedAt?: string | undefined;
+  items?: any[] | undefined;
   garmentVerification?: any;
-  processingEstimateMinutes?: number;
-  estimatedReadyAt?: string;
-  processingStartedAt?: string;
-  expectedReadyAt?: string;
-  stage?: TripStage;
-  bagTag?: string;
-  bag_tag?: string;
-  doorstepPiecesVerified?: boolean;
+  processingEstimateMinutes?: number | undefined;
+  estimatedReadyAt?: string | undefined;
+  processingStartedAt?: string | undefined;
+  expectedReadyAt?: string | undefined;
+  stage?: TripStage | undefined;
+  bagTag?: string | undefined;
+  bag_tag?: string | undefined;
+  doorstepPiecesVerified?: boolean | undefined;
 }
 
 interface GoToPickupHUDProps {
@@ -364,7 +369,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
   const isHandoverRide = order.rideType === "handover_delivery" || order.isHandoverTransfer;
   const isDeliveryRide = currentLeg === "store_to_customer" || order.rideType === "delivery" || order.rideType === "handover_delivery" || order.isHandoverTransfer;
-  const isStorePickupForDelivery = isDeliveryRide || order.rideType === "delivery" || isHandoverRide || currentLeg === "store_to_customer";
+  const isStorePickupForDelivery = isDeliveryRide;
   const isPickupRide = currentLeg === "pickup_to_store" && !isStorePickupForDelivery;
 
   const [isInAppNavActive, setIsInAppNavActive] = useState<boolean>(() => {
@@ -2066,7 +2071,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
             bagTag: bagTagCode.trim(),
             verifiedPieces: doorstepPieces,
             notes: doorstepNotes.trim(),
-            bagPhotoUrl: bagPhotoUrl || undefined,
+            ...(bagPhotoUrl ? { bagPhotoUrl } : {}),
           });
           order.bagTag = bagTagCode;
           order.doorstepPiecesVerified = true;
@@ -2710,14 +2715,18 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   triggerHaptic(50);
                   toast.loading(t("Sending SOS alert to QuickPress Safety Desk..."), { id: "sos-alert" });
                   try {
+                    const sosOrderLabel = order.orderCode || order.code || order.orderId || order.id || "";
+                    const sosOrderId = order.orderId || order.id || "";
                     await createCaptainSupportTicket({
-                      subject: `URGENT SOS — Order #${order.code || order.id}`,
+                      subject: `URGENT SOS — Order #${sosOrderLabel}`,
                       category: "Safety & SOS",
-                      description: `Emergency SOS triggered on order #${order.code || order.id} (stage: ${stage}).`,
-                      orderId: order.id,
+                      description: `Emergency SOS triggered on order #${sosOrderLabel} (stage: ${stage}).`,
+                      orderId: sosOrderId,
                       priority: "urgent",
                       callbackRequested: true,
-                      ...(driverLoc ? { location: { lat: driverLoc.lat, lng: driverLoc.lng } } : {}),
+                      ...(captainCoords && (captainCoords.lat || captainCoords.lng)
+                        ? { location: { lat: captainCoords.lat, lng: captainCoords.lng } }
+                        : {}),
                     });
                     toast.error(t("Emergency SOS logged! Opening helpline dialer (112)..."), { id: "sos-alert" });
                   } catch {

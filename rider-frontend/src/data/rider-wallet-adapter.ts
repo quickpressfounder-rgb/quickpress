@@ -5,6 +5,8 @@ import {
   fetchRiderTransactions,
   fetchRiderWallet,
   withdrawRiderEarnings,
+  type RiderWalletDetail,
+  type RiderWalletTransaction,
 } from "@/api/rider/rider-wallet-api";
 import { fetchRiderProfile } from "@/api/rider/rider-profile-api";
 import type { RiderTransaction } from "@/shared/types/rider";
@@ -43,7 +45,7 @@ function isoDateOf(raw: string): string {
   return Number.isNaN(parsed.getTime()) ? raw.slice(0, 10) : parsed.toISOString().slice(0, 10);
 }
 
-function toWalletTransaction(txn: RiderTransaction): WalletTransaction {
+function toWalletTransaction(txn: RiderWalletTransaction | RiderTransaction): WalletTransaction {
   const parsed = new Date(txn.date);
   const valid = !Number.isNaN(parsed.getTime());
   const type = CREDIT_KIND[txn.kind] ?? (txn.direction === "credit" ? "credit" : "debit");
@@ -82,15 +84,20 @@ function sumSince(transactions: WalletTransaction[], cutoffIsoDate: string): num
  * as "Not available" instead of fabricated placeholder data. */
 export async function loadWalletData(): Promise<WalletData> {
   const [wallet, rawTransactions, profile] = await Promise.all([
-    fetchRiderWallet().catch(() => ({ availableBalance: 0, pendingSettlement: 0, lifetimeEarnings: 0 })),
-    fetchRiderTransactions().catch(() => [] as RiderTransaction[]),
+    fetchRiderWallet().catch((): Partial<RiderWalletDetail> => ({
+      balance: 0,
+      availableBalance: 0,
+      pendingSettlement: 0,
+      lifetimeEarnings: 0,
+    })),
+    fetchRiderTransactions().catch(() => [] as RiderWalletTransaction[]),
     fetchRiderProfile().catch(() => null),
   ]);
 
-  const txList = Array.isArray(rawTransactions)
+  const txList: Array<RiderWalletTransaction | RiderTransaction> = Array.isArray(rawTransactions)
     ? rawTransactions
-    : Array.isArray((rawTransactions as any)?.items)
-      ? (rawTransactions as any).items
+    : Array.isArray((rawTransactions as { items?: Array<RiderWalletTransaction | RiderTransaction> } | null)?.items)
+      ? (rawTransactions as { items: Array<RiderWalletTransaction | RiderTransaction> }).items
       : [];
 
   const transactions = txList

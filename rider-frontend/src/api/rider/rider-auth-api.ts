@@ -111,6 +111,7 @@ export async function submitRiderRegistration(payload: unknown): Promise<RiderSe
     fullName: string;
     isVerified: boolean;
     isOnboarded: boolean;
+    agreementToken?: string;
   };
   if (currentSession?.token) {
     try {
@@ -121,6 +122,7 @@ export async function submitRiderRegistration(payload: unknown): Promise<RiderSe
         fullName: string;
         isVerified: boolean;
         isOnboarded: boolean;
+        agreementToken?: string;
       }>("/api/rider/onboarding", { payload }, { timeoutMs: 15_000 });
     } catch {
       res = await apiPostJson<{
@@ -130,6 +132,7 @@ export async function submitRiderRegistration(payload: unknown): Promise<RiderSe
         fullName: string;
         isVerified: boolean;
         isOnboarded: boolean;
+        agreementToken?: string;
       }>("/api/rider/auth/registration", { payload }, { timeoutMs: 15_000, anonymous: true });
     }
   } else {
@@ -162,7 +165,7 @@ export async function submitRiderRegistration(payload: unknown): Promise<RiderSe
   };
   writeSession(updatedSession, ROLE);
 
-  return toRiderSession({
+  const riderSession = toRiderSession({
     token: updatedSession.token,
     refreshToken: currentSession.refreshToken || "",
     expiresAt: currentSession.expiresAt || new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
@@ -181,6 +184,10 @@ export async function submitRiderRegistration(payload: unknown): Promise<RiderSe
       linkedId: res.riderId,
     },
   });
+  return {
+    ...riderSession,
+    ...(res.agreementToken ? { agreementToken: res.agreementToken } : {}),
+  };
 }
 export const registerRider = submitRiderRegistration;
 
@@ -343,8 +350,8 @@ export async function uploadRiderDocument(imageOrDataUrl: string, documentType: 
 
 export async function fetchOnboardingStatus(phone?: string, riderId?: string) {
   const params: Record<string, string> = {};
-  if (phone) params.phone = phone;
-  if (riderId) params.rider_id = riderId;
+  if (phone) params["phone"] = phone;
+  if (riderId) params["rider_id"] = riderId;
   return apiGetJson<{
     ok: boolean;
     riderId: string;
@@ -412,7 +419,8 @@ export async function getMe(): Promise<{
     const isOnboarded = Boolean(me.isOnboarded);
     const currentSession = readSession(ROLE);
     if (currentSession && currentSession.account) {
-      const updatedSession = {
+      const resolvedLinkedId = me.linkedId || currentSession.account.linkedId;
+      const updatedSession: AuthSession = {
         ...currentSession,
         isVerified,
         isOnboarded,
@@ -421,7 +429,7 @@ export async function getMe(): Promise<{
           isVerified,
           isOnboarded,
           name: me.name || currentSession.account.name,
-          linkedId: me.linkedId || currentSession.account.linkedId,
+          ...(resolvedLinkedId ? { linkedId: resolvedLinkedId } : {}),
         },
       };
       writeSession(updatedSession, ROLE);

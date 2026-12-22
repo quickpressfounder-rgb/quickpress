@@ -154,7 +154,8 @@ export const CaptainRouteBookingModal: React.FC<CaptainRouteBookingModalProps> =
     triggerHaptic();
     setActionLoading(true);
     try {
-      const liveCoords = riderLocationEngine.getLatestCoords?.();
+      const currentLoc = riderLocationEngine.getCurrentLocation();
+      const liveCoords = currentLoc.lat && currentLoc.lng ? currentLoc : null;
       const res = await setRouteDestination({
         name: customName.trim(),
         address: customAddress.trim(),

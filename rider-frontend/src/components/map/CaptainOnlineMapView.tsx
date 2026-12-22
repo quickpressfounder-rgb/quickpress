@@ -74,12 +74,15 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
   const drawerScrollRef = useRef<HTMLDivElement | null>(null);
 
   const handleDrawerTouchStart = (e: React.TouchEvent) => {
-    drawerTouchStartYRef.current = e.touches[0].clientY;
+    const touch = e.touches[0];
+    if (!touch) return;
+    drawerTouchStartYRef.current = touch.clientY;
   };
 
   const handleDrawerTouchMove = (e: React.TouchEvent) => {
-    if (drawerTouchStartYRef.current === null) return;
-    const currentY = e.touches[0].clientY;
+    const touch = e.touches[0];
+    if (drawerTouchStartYRef.current === null || !touch) return;
+    const currentY = touch.clientY;
     const deltaY = currentY - drawerTouchStartYRef.current;
 
     // Swipe up on collapsed drawer -> open
@@ -133,7 +136,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
         if (!active) return;
         if (Array.isArray(history) && history.length > 0) {
           const completed =
-            history.find((t) => t.outcome === "completed" || t.status === "completed") || history[0];
+            history.find((t) => t.outcome === "completed" || t["status"] === "completed") || history[0];
           setLastTrip(completed || null);
         } else {
           setLastTrip(null);
@@ -428,7 +431,9 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
           {isDrawerExpanded && (
             <div className="space-y-4 pt-3 animate-in fade-in duration-200">
               {/* DYNAMIC BLUE OFFER BANNER */}
-              {banners.length > 0 && (
+              {banners[0] && (() => {
+                const primaryBanner = banners[0];
+                return (
                 <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#0B2579] via-[#0E359E] to-[#08184C] p-5 text-white shadow-xl border border-blue-400/20">
                   <div className="absolute inset-0 pointer-events-none opacity-40 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-blue-300 via-transparent to-transparent" />
                   
@@ -445,7 +450,7 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                           <Sparkles className="size-4 text-amber-300" />
                         </div>
                         <span className="text-white font-serif font-black text-2xl leading-none tabular-nums">
-                          ₹{banners[0].rewardAmount || 10}
+                          ₹{primaryBanner.rewardAmount || 10}
                         </span>
                       </div>
                       <div className="relative -ml-3 transform rotate-12 size-16 sm:size-18 rounded-2xl bg-gradient-to-b from-indigo-500 to-purple-800 border-2 border-indigo-300/40 p-2 shadow-lg flex flex-col items-center justify-center">
@@ -462,22 +467,22 @@ export const CaptainOnlineMapView: React.FC<CaptainOnlineMapViewProps> = ({
                       type="button"
                       onClick={() => {
                         triggerHaptic(40);
-                        const b = banners[0];
-                        if (b.actionType === "google_form" || b.ctaLink?.startsWith("http")) {
-                          window.open(b.ctaLink, "_blank");
-                        } else if (b.actionType === "internal_route" && b.ctaLink) {
-                          navigate({ to: b.ctaLink as any });
+                        if (primaryBanner.actionType === "google_form" || primaryBanner.ctaLink?.startsWith("http")) {
+                          window.open(primaryBanner.ctaLink, "_blank");
+                        } else if (primaryBanner.actionType === "internal_route" && primaryBanner.ctaLink) {
+                          navigate({ to: primaryBanner.ctaLink as any });
                         } else {
                           setShowRewardModal(true);
                         }
                       }}
                       className="w-full max-w-xs py-3 px-8 rounded-full bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 active:scale-95 text-zinc-950 font-black text-base shadow-lg transition-all cursor-pointer tracking-wide"
                     >
-                      {banners[0].ctaText ? t(banners[0].ctaText) : t("Tap to earn")}
+                      {primaryBanner.ctaText ? t(primaryBanner.ctaText) : t("Tap to earn")}
                     </button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* ADDITIONAL QUICK ACTION BUTTONS */}
               <div className="grid grid-cols-2 gap-2.5">

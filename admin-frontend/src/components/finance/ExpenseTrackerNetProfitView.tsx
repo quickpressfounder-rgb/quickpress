@@ -50,6 +50,14 @@ import {
 } from "@/shared/ui/select";
 import { toast } from "sonner";
 
+const DEFAULT_CATEGORY_CFG = {
+  label: "Miscellaneous",
+  icon: Layers,
+  color: "text-zinc-600",
+  bg: "bg-zinc-50",
+  border: "border-zinc-200",
+};
+
 const CATEGORY_CONFIG: Record<
   string,
   { label: string; icon: any; color: string; bg: string; border: string }
@@ -108,7 +116,7 @@ export function ExpenseTrackerNetProfitView() {
     title: "",
     category: "MARKETING",
     amount: "",
-    date: new Date().toISOString().split("T")[0],
+    date: new Date().toISOString().slice(0, 10),
     paymentMode: "UPI",
     notes: "",
   });
@@ -136,7 +144,7 @@ export function ExpenseTrackerNetProfitView() {
         title: "",
         category: "MARKETING",
         amount: "",
-        date: new Date().toISOString().split("T")[0],
+        date: new Date().toISOString().slice(0, 10),
         paymentMode: "UPI",
         notes: "",
       });
@@ -172,7 +180,7 @@ export function ExpenseTrackerNetProfitView() {
       title: form.title.trim(),
       category: form.category,
       amount: amt,
-      date: form.date,
+      ...(form.date ? { date: form.date } : {}),
       paymentMode: form.paymentMode,
       notes: form.notes.trim(),
     });
@@ -506,7 +514,7 @@ export function ExpenseTrackerNetProfitView() {
             <tbody className="divide-y divide-zinc-100 font-medium">
               {expensesQuery.data?.expenses && expensesQuery.data.expenses.length > 0 ? (
                 expensesQuery.data.expenses.map((exp) => {
-                  const catCfg = CATEGORY_CONFIG[exp.category] || CATEGORY_CONFIG.MISC;
+                  const catCfg = CATEGORY_CONFIG[exp.category] ?? CATEGORY_CONFIG["MISC"] ?? DEFAULT_CATEGORY_CFG;
                   const Icon = catCfg.icon;
                   return (
                     <tr key={exp.id} className="hover:bg-zinc-50/70 transition-colors">

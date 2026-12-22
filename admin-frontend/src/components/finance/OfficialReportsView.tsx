@@ -295,10 +295,13 @@ export function OfficialReportsView() {
       { account_code: 4010, account_name: "Rider Transit Payout Expense", account_type: "EXPENSE", balance: 28400 },
       { account_code: 4020, account_name: "Payment Gateway Merchant Fee (1.8%)", account_type: "EXPENSE", balance: 5120 },
     ];
-    return raw.map((acc) => ({
-      ...acc,
-      balance: acc.balance * hubFactor,
-    }));
+    return raw.map((acc) => {
+      const baseBalance = "net_balance" in acc ? acc.net_balance : acc.balance;
+      return {
+        ...acc,
+        balance: baseBalance * hubFactor,
+      };
+    });
   }, [coaQuery.data, hubFactor]);
 
   return (

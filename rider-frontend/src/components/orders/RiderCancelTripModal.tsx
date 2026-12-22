@@ -19,7 +19,7 @@ interface RiderCancelTripModalProps {
   isOpen: boolean;
   onClose: () => void;
   orderId: string;
-  orderCode?: string;
+  orderCode?: string | undefined;
   onSuccess: () => void;
 }
 
@@ -76,14 +76,16 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
   onSuccess,
 }) => {
   const { t } = useLanguage();
-  const [selectedReason, setSelectedReason] = useState<string>(CANCEL_REASONS[0].label);
+  const [selectedReason, setSelectedReason] = useState<string>(
+    CANCEL_REASONS[0]?.label ?? "Vehicle Puncture / Breakdown"
+  );
   const [customNotes, setCustomNotes] = useState<string>("");
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   if (!isOpen) return null;
 
   const handleConfirmCancel = async () => {
-    triggerHaptic("heavy");
+    triggerHaptic([80, 40, 80]);
     setSubmitting(true);
     const finalReason =
       selectedReason === "Other Issue" && customNotes.trim()
@@ -152,7 +154,7 @@ export const RiderCancelTripModal: React.FC<RiderCancelTripModalProps> = ({
                   key={r.id}
                   type="button"
                   onClick={() => {
-                    triggerHaptic("selection");
+                    triggerHaptic(20);
                     setSelectedReason(r.label);
                   }}
                   className={`w-full text-left p-3 rounded-2xl border transition-all flex items-center gap-3 ${isSelected

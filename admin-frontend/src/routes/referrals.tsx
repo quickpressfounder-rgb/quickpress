@@ -119,9 +119,9 @@ export function ReferralsPage() {
     queryKey: ["admin", "multi-role-referral-overview", selectedRole, selectedCity, selectedStatus],
     queryFn: () =>
       fetchMultiRoleReferralOverview({
-        role: selectedRole === "all" ? undefined : selectedRole,
-        city: selectedCity === "All Cities" ? undefined : selectedCity,
-        status: selectedStatus === "all" ? undefined : selectedStatus,
+        ...(selectedRole !== "all" ? { role: selectedRole } : {}),
+        ...(selectedCity !== "All Cities" ? { city: selectedCity } : {}),
+        ...(selectedStatus !== "all" ? { status: selectedStatus } : {}),
       }),
   });
 
@@ -247,7 +247,6 @@ export function ReferralsPage() {
   const openCreateRuleModal = (rolePreset?: MultiRoleType) => {
     const targetRole = rolePreset || (selectedRole === "all" ? "partner" : selectedRole);
     setRuleForm({
-      id: undefined,
       role: targetRole,
       city: selectedCity === "All Cities" ? "All Cities" : selectedCity,
       referrerReward: targetRole === "partner" ? 500 : targetRole === "rider" ? 300 : 100,

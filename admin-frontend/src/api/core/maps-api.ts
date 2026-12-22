@@ -96,7 +96,12 @@ export type LiveLocation = {
   label: string;
   latitude: number;
   longitude: number;
+  heading?: number | null;
+  speedKmph?: number | null;
   orderId?: string | null;
+  etaMinutes?: number | null;
+  remainingDistanceKm?: number | null;
+  etaSource?: string | null;
   status?: string | null;
   updatedAt?: string | null;
 };

@@ -25,6 +25,7 @@ export interface FinancialRules {
     quickpressGstin: string;
     tcsRate: number;
     tdsRate: number;
+    enableIndividual5LakhExemption?: boolean;
     categoryTaxOverrides?: Array<{ id: string; category: string; gstRate: number; active: boolean }>;
   };
   commission: {
@@ -36,6 +37,9 @@ export interface FinancialRules {
     riderCommissionRate?: number;
     riderFixedFeePerTrip?: number;
     platformCommissionRate?: number;
+    introCommissionEnabled?: boolean;
+    introCommissionRate?: number;
+    introMaxOrders?: number;
     standardRate: number;
     silverRate: number;
     goldRate: number;
@@ -672,7 +676,7 @@ export async function fetchGeneralLedger(params?: Record<string, any>): Promise<
   totalPages: number;
   entries: GeneralLedgerLine[];
 }> {
-  return await apiGetJson("/api/finance-ledger", params);
+  return await apiGetJson("/api/finance-ledger", params ? { params } : undefined);
 }
 
 export async function fetchChartOfAccounts(period?: string): Promise<{
@@ -684,7 +688,7 @@ export async function fetchChartOfAccounts(period?: string): Promise<{
   variance: number;
   accounts: ChartOfAccountItem[];
 }> {
-  return await apiGetJson("/api/finance-ledger/chart-of-accounts", { accounting_period: period });
+  return await apiGetJson("/api/finance-ledger/chart-of-accounts", period ? { params: { accounting_period: period } } : undefined);
 }
 
 export async function fetchAccountingPeriods(): Promise<{
@@ -776,7 +780,7 @@ export async function fetchCodCollections(params?: Record<string, any>): Promise
   totalPages: number;
   collections: CodCollectionRecord[];
 }> {
-  return await apiGetJson("/api/cod/collections", params);
+  return await apiGetJson("/api/cod/collections", params ? { params } : undefined);
 }
 
 export async function verifyCodDeposit(depositId: string, notes?: string): Promise<any> {
@@ -821,7 +825,7 @@ export interface GlobalSearchResult {
 }
 
 export async function performGlobalFinanceSearch(q: string): Promise<GlobalSearchResult> {
-  return await apiGetJson("/api/finance-search", { q });
+  return await apiGetJson("/api/finance-search", { params: { q } });
 }
 
 export async function fetchCustomerFinancialProfile(customerId: string): Promise<any> {
@@ -880,7 +884,7 @@ export async function fetchReconciliationRuns(params?: Record<string, any>): Pro
     created_at: string;
   }>;
 }> {
-  return await apiGetJson("/api/reconciliation/runs", params);
+  return await apiGetJson("/api/reconciliation/runs", params ? { params } : undefined);
 }
 
 export async function resolveReconciliationRun(runId: string, notes: string): Promise<any> {
@@ -1019,7 +1023,7 @@ export async function fetchActiveMembers(params?: Record<string, any>): Promise<
     total_spend: number;
   }>;
 }> {
-  return await apiGetJson("/api/membership-finance/members", params);
+  return await apiGetJson("/api/membership-finance/members", params ? { params } : undefined);
 }
 
 // --------------------------------------------------------------------------
@@ -1082,7 +1086,7 @@ export async function fetchExpenses(category?: string): Promise<{
   totalOpex: number;
   byCategory: Record<string, number>;
 }> {
-  return await apiGetJson("/api/finance-engine/expenses", category && category !== "ALL" ? { category } : undefined);
+  return await apiGetJson("/api/finance-engine/expenses", category && category !== "ALL" ? { params: { category } } : undefined);
 }
 
 export async function createExpense(payload: Partial<BusinessExpense>): Promise<{
@@ -1261,7 +1265,7 @@ export interface AccountingStatementsResponse {
 }
 
 export async function fetchAccountingStatements(period?: string): Promise<AccountingStatementsResponse> {
-  return await apiGetJson("/api/finance-engine/accounting/statements", period ? { period } : undefined);
+  return await apiGetJson("/api/finance-engine/accounting/statements", period ? { params: { period } } : undefined);
 }
 
 // --------------------------------------------------------------------------
@@ -1294,7 +1298,7 @@ export interface ProfitabilityAnalyticsResponse {
 }
 
 export async function fetchProfitabilityAnalytics(period?: string): Promise<ProfitabilityAnalyticsResponse> {
-  return await apiGetJson("/api/finance-engine/profitability", period ? { period } : undefined);
+  return await apiGetJson("/api/finance-engine/profitability", period ? { params: { period } } : undefined);
 }
 
 // --------------------------------------------------------------------------
@@ -1774,7 +1778,7 @@ export interface ApprovalsCenterResponse {
 }
 
 export async function fetchApprovalsCenter(status?: string): Promise<ApprovalsCenterResponse> {
-  return await apiGetJson("/api/finance-engine/approvals", status && status !== "ALL" ? { status } : undefined);
+  return await apiGetJson("/api/finance-engine/approvals", status && status !== "ALL" ? { params: { status } } : undefined);
 }
 
 export async function submitApprovalRequest(payload: {

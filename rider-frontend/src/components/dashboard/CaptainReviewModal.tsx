@@ -8,10 +8,10 @@ interface CaptainReviewModalProps {
   isOpen: boolean;
   onClose: () => void;
   orderId: string;
-  orderCode?: string;
-  customerName?: string;
-  storeName?: string;
-  onSuccess?: () => void;
+  orderCode?: string | undefined;
+  customerName?: string | undefined;
+  storeName?: string | undefined;
+  onSuccess?: (() => void) | undefined;
 }
 
 const CUSTOMER_TAGS = [
@@ -93,12 +93,14 @@ export function CaptainReviewModal({
     e.preventDefault();
     setSubmitting(true);
     try {
+      const trimmedCustomerFeedback = customerFeedback.trim();
+      const trimmedStoreFeedback = storeFeedback.trim();
       const payload: RiderReviewPayload = {
         customerRating,
-        customerFeedback: customerFeedback.trim() || undefined,
+        ...(trimmedCustomerFeedback ? { customerFeedback: trimmedCustomerFeedback } : {}),
         customerTags: selectedCustomerTags,
         storeRating,
-        storeFeedback: storeFeedback.trim() || undefined,
+        ...(trimmedStoreFeedback ? { storeFeedback: trimmedStoreFeedback } : {}),
         storeTags: selectedStoreTags,
       };
 

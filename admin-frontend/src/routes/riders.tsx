@@ -275,7 +275,7 @@ export function RidersPage() {
   const dateWiseBreakdown = useMemo(() => {
     const map = new Map<string, { date: string; signups: number }>();
     allRiders.forEach((r) => {
-      const d = (r.joined || "").slice(0, 10) || "Earlier";
+      const d = (r.joinedOn || "").slice(0, 10) || "Earlier";
       const existing = map.get(d) || { date: d, signups: 0 };
       existing.signups += 1;
       map.set(d, existing);
@@ -869,18 +869,18 @@ export function RidersPage() {
       `  - Customer CSAT Rating:    ${r.rating} / 5.0`,
       `  - Available Wallet Balance:${r.wallet}`,
       `  - Fleet COD Cash In Hand:  ${r.codCash} (Float to settle)`,
-      `  - Lifetime Payouts Drawn:  ₹${(d?.wallet?.lifetimeEarnings || metrics.totalPayouts).toLocaleString("en-IN")}`,
-      `  - Beneficiary Bank Name:   ${d?.wallet?.bankName || "HDFC Bank"}`,
-      `  - Account Number (Masked): ${d?.wallet?.accountNumber || "**** 8821"}`,
-      `  - IFSC Code:               ${d?.wallet?.ifsc || "HDFC0001234"}`,
-      `  - UPI VPA ID:              ${d?.wallet?.upiId || `${r.phone}@upi`}`,
+      `  - Lifetime Payouts Drawn:  ₹${(d?.wallet?.totalEarnings || metrics.totalPayouts).toLocaleString("en-IN")}`,
+      `  - Beneficiary Bank Name:   ${d?.payouts?.bankName || "HDFC Bank"}`,
+      `  - Account Number (Masked): ${d?.payouts?.accountNumber || "**** 8821"}`,
+      `  - IFSC Code:               ${d?.payouts?.ifsc || "HDFC0001234"}`,
+      `  - UPI VPA ID:              ${d?.payouts?.upiId || `${r.phone}@upi`}`,
       "",
       "4. STATUTORY COMPLIANCE & KYC VERIFICATION",
-      `  - Aadhaar Card:            ${d?.kyc.aadhaarVerified ? "VERIFIED (UIDAI) ✓" : "SUBMITTED"}`,
-      `  - Driving License (DL):    ${d?.kyc.dlVerified ? "VERIFIED (SARATHI) ✓" : "SUBMITTED"}`,
-      `  - Vehicle RC Book:         ${d?.kyc.rcVerified ? "VERIFIED (VAHAN) ✓" : "SUBMITTED"}`,
-      `  - Rider Profile Photo:     ${d?.kyc.selfieVerified ? "VERIFIED (FACIAL MATCH) ✓" : "SUBMITTED"}`,
-      `  - Police Verification:     ${d?.kyc.bgCheckStatus || "CLEAR / IN-PROGRESS"}`,
+      `  - Aadhaar Card:            ${d?.kyc.status === "Verified" ? "VERIFIED (UIDAI) ✓" : "SUBMITTED"}`,
+      `  - Driving License (DL):    ${d?.kyc.status === "Verified" ? "VERIFIED (SARATHI) ✓" : "SUBMITTED"}`,
+      `  - Vehicle RC Book:         ${d?.kyc.status === "Verified" ? "VERIFIED (VAHAN) ✓" : "SUBMITTED"}`,
+      `  - Rider Profile Photo:     ${d?.kyc.status === "Verified" ? "VERIFIED (FACIAL MATCH) ✓" : "SUBMITTED"}`,
+      `  - Police Verification:     ${d?.kyc.status === "Verified" ? "CLEAR" : "CLEAR / IN-PROGRESS"}`,
       `  - Agreement Signed:        ${d?.agreement?.isSigned ? `YES (Signer: ${d.agreement.signerName || r.name}, IP: ${d.agreement.ipAddress || "—"}, At: ${formatTimestamp(d.agreement.signedAt)})` : "PENDING"}`,
       "",
       "5. RECENT DISPATCH TRIPS & TELEMETRY",
@@ -2858,7 +2858,7 @@ export function RidersPage() {
               <DataTable
                 loading={ridersQuery.isLoading}
                 rows={rows}
-                onRowClick={(rider) => setSelectedId(rider?.rawId || rider?.id)}
+                onRowClick={(rider) => setSelectedId(rider?.raw?.rawId || rider?.raw?.id || rider?.id)}
                 emptyMessage="No rider accounts found matching the specified filters."
                 columns={[
                 {
@@ -3947,19 +3947,19 @@ export function RidersPage() {
                     </div>
                     <div>
                       <span className="text-[10px] font-bold text-zinc-500 block">Settlement Bank Name</span>
-                      <span className="font-bold text-zinc-950">{data360?.wallet?.bankName || "HDFC Bank"}</span>
+                      <span className="font-bold text-zinc-950">{data360?.payouts?.bankName || "HDFC Bank"}</span>
                     </div>
                     <div>
                       <span className="text-[10px] font-bold text-zinc-500 block">Account Number (Masked)</span>
-                      <span className="font-mono font-bold text-zinc-950">{data360?.wallet?.accountNumber || "**** 8821"}</span>
+                      <span className="font-mono font-bold text-zinc-950">{data360?.payouts?.accountNumber || "**** 8821"}</span>
                     </div>
                     <div>
                       <span className="text-[10px] font-bold text-zinc-500 block">Bank IFSC Code</span>
-                      <span className="font-mono font-bold text-zinc-950">{data360?.wallet?.ifsc || "HDFC0001234"}</span>
+                      <span className="font-mono font-bold text-zinc-950">{data360?.payouts?.ifsc || "HDFC0001234"}</span>
                     </div>
                     <div>
                       <span className="text-[10px] font-bold text-zinc-500 block">NPCI UPI VPA</span>
-                      <span className="font-mono text-zinc-950">{data360?.wallet?.upiId || `${selectedRider.phone}@upi`}</span>
+                      <span className="font-mono text-zinc-950">{data360?.payouts?.upiId || `${selectedRider.phone}@upi`}</span>
                     </div>
                   </div>
                 </div>
@@ -3983,25 +3983,25 @@ export function RidersPage() {
                       <tbody className="divide-y divide-zinc-200 bg-white font-medium">
                         <tr>
                           <td className="p-2.5 font-bold">Aadhaar Card (Signatory)</td>
-                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.kyc.aadhaarVerified ? "VERIFIED ✓" : "SUBMITTED"}</td>
+                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.kyc.status === "Verified" ? "VERIFIED ✓" : "SUBMITTED"}</td>
                           <td className="p-2.5 text-zinc-600 font-mono">UIDAI Online Verification</td>
                           <td className="p-2.5 text-zinc-500">Passed</td>
                         </tr>
                         <tr>
                           <td className="p-2.5 font-bold">Driving License (DL)</td>
-                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.kyc.dlVerified ? "VERIFIED ✓" : "SUBMITTED"}</td>
+                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.kyc.status === "Verified" ? "VERIFIED ✓" : "SUBMITTED"}</td>
                           <td className="p-2.5 text-zinc-600 font-mono">MoRTH Sarathi Portal</td>
                           <td className="p-2.5 text-zinc-500">Passed</td>
                         </tr>
                         <tr>
                           <td className="p-2.5 font-bold">Vehicle RC Certificate</td>
-                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.kyc.rcVerified ? "VERIFIED ✓" : "SUBMITTED"}</td>
+                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.kyc.status === "Verified" ? "VERIFIED ✓" : "SUBMITTED"}</td>
                           <td className="p-2.5 text-zinc-600 font-mono">MoRTH Vahan Portal</td>
                           <td className="p-2.5 text-zinc-500">Passed</td>
                         </tr>
                         <tr>
                           <td className="p-2.5 font-bold">Live Selfie Photo</td>
-                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.kyc.selfieVerified ? "VERIFIED ✓" : "SUBMITTED"}</td>
+                          <td className="p-2.5 text-emerald-700 font-bold">{data360?.kyc.status === "Verified" ? "VERIFIED ✓" : "SUBMITTED"}</td>
                           <td className="p-2.5 text-zinc-600 font-mono">Facial Match Algorithm</td>
                           <td className="p-2.5 text-zinc-500">Passed</td>
                         </tr>

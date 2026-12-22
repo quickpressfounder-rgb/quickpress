@@ -355,7 +355,7 @@ async def get_recommendations(
     city: Optional[str] = Query(default=None),
 ) -> list[dict]:
     apply_cache_headers(response, CACHE_STATIC_CATALOG)
-    live_services = await catalog_repository.services(city=city)
+    live_services = await catalog.services(city=city)
     return [
         {
             "id": str(s.id),

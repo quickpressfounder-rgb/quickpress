@@ -364,7 +364,7 @@ export function FinanceOverviewCommandCenter({ onNavigateTab }: FinanceOverviewC
       sorted.forEach((order) => {
         const d = new Date(order.placedAt);
         const key = isNaN(d.getTime()) ? "Today" : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
-        const amt = parseOrderAmount(order.amount);
+        const amt = parseOrderAmount(order.total);
         const commission = Math.round(amt * 0.18);
         const partnerPayable = Math.max(0, amt - commission);
         const riderPayable = 45;

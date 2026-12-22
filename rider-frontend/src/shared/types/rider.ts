@@ -14,6 +14,7 @@ export type RiderSession = {
   isSuspended?: boolean;
   token?: string;
   refreshToken?: string;
+  agreementToken?: string;
 };
 
 export type VehicleType = "bike" | "scooter" | "ev-scooter" | "cycle" | "mini-truck";
@@ -62,6 +63,7 @@ export type RiderOrderStatus =
 
 export type RiderOrder = {
   id: string;
+  orderId?: string;
   code: string;
   taskType: RiderTaskType;
   status: RiderOrderStatus;

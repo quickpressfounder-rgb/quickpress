@@ -18,10 +18,10 @@ import { useLanguage } from "@/lib/i18n";
 
 interface RiderHandoverWaitingCardProps {
   orderId: string;
-  orderCode?: string;
-  handoverOtp?: string;
-  pickupPayout?: number;
-  onHandoverCompleted?: () => void;
+  orderCode?: string | undefined;
+  handoverOtp?: string | undefined;
+  pickupPayout?: number | undefined;
+  onHandoverCompleted?: (() => void) | undefined;
 }
 
 export const RiderHandoverWaitingCard: React.FC<RiderHandoverWaitingCardProps> = ({

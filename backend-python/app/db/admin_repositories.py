@@ -4617,7 +4617,7 @@ class AdminSettingsRepository:
             "paymentKeyId": "rzp_live_qp99",
             "firebaseProject": "quickpress-app-prod",
             "googleMapsKey": "AIzaSy_Maps_Live",
-            "smsProvider": "Twilio / Fast2SMS",
+            "smsProvider": "Fast2SMS / MSG91",
             "smsSenderId": "QKPRES",
         },
         "finance": {

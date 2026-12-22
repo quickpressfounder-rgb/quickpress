@@ -31,14 +31,14 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 function createSupabaseClient() {
   const envUrl =
     (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_SUPABASE_URL) ||
-    (typeof process !== "undefined" && process.env?.SUPABASE_URL);
+    (typeof process !== "undefined" && process.env?.["SUPABASE_URL"]);
 
   const envKey =
     (typeof import.meta !== "undefined" &&
       ((import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY ||
         (import.meta as any).env?.VITE_SUPABASE_ANON_KEY)) ||
     (typeof process !== "undefined" &&
-      (process.env?.SUPABASE_PUBLISHABLE_KEY || process.env?.SUPABASE_ANON_KEY));
+      (process.env?.["SUPABASE_PUBLISHABLE_KEY"] || process.env?.["SUPABASE_ANON_KEY"]));
 
   const supabaseUrl = envUrl || FALLBACK_SUPABASE_URL;
   const supabaseKey = envKey || FALLBACK_SUPABASE_ANON_KEY;

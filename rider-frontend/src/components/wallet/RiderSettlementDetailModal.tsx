@@ -387,9 +387,9 @@ export const RiderSettlementDetailModal: React.FC<RiderSettlementDetailModalProp
                 `QUICKPRESS CAPTAIN SETTLEMENT STATEMENT`,
                 `Cycle: ${data.cycle.period || cycleId}`,
                 `Status: ${data.cycle.status || "PENDING"}`,
-                `Net Payout: ₹${Number(data.cycle.netPayout ?? 0).toFixed(2)}`,
+                `Net Payout: ₹${Number(data.netPayout ?? 0).toFixed(2)}`,
                 data.bankDetails?.utr ? `UTR: ${data.bankDetails.utr}` : "",
-                data.bankDetails?.accountMasked ? `Bank: ${data.bankDetails.bankName || ""} ${data.bankDetails.accountMasked}` : "",
+                data.bankDetails?.accountNumberMasked ? `Bank: ${data.bankDetails.bankName || ""} ${data.bankDetails.accountNumberMasked}` : "",
                 `Trips Count: ${data.trips?.length ?? 0}`,
                 ...(data.trips || []).map(
                   (tr: any, idx: number) =>

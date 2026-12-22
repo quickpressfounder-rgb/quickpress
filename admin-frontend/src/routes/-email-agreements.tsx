@@ -65,8 +65,8 @@ export function MerchantAgreementsTab() {
     queryKey: ["admin", "merchant-agreements", searchQuery, statusFilter],
     queryFn: () =>
       fetchMerchantAgreements({
-        search: searchQuery.trim() || undefined,
-        status: statusFilter === "all" ? undefined : statusFilter,
+        ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
+        ...(statusFilter !== "all" ? { status: statusFilter } : {}),
       }),
   });
 
@@ -496,7 +496,7 @@ export function MerchantAgreementsTab() {
           setIsDispatchModalOpen(false);
           queryClient.invalidateQueries({ queryKey: ["admin", "merchant-agreements"] });
         }}
-        legalName={stats.legalName}
+        {...(stats.legalName !== undefined ? { legalName: stats.legalName } : {})}
         signatory={stats.signatory}
       />
     </div>
@@ -580,16 +580,16 @@ export function DispatchAgreementModal({
     }
 
     dispatchMutation.mutate({
-      partnerId: selectedPartnerId !== "custom" ? selectedPartnerId : undefined,
+      ...(selectedPartnerId !== "custom" ? { partnerId: selectedPartnerId } : {}),
       email: email.trim().toLowerCase(),
       businessName: businessName.trim(),
       ownerName: ownerName.trim(),
-      phone: phone.trim() || undefined,
+      ...(phone.trim() ? { phone: phone.trim() } : {}),
       city: city.trim() || "Kasganj",
       state: "Uttar Pradesh",
-      address: address.trim() || undefined,
-      pan: pan.trim().toUpperCase() || undefined,
-      customMessage: customNote.trim() || undefined,
+      ...(address.trim() ? { address: address.trim() } : {}),
+      ...(pan.trim() ? { pan: pan.trim().toUpperCase() } : {}),
+      ...(customNote.trim() ? { customMessage: customNote.trim() } : {}),
     });
   };
 

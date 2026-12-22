@@ -1,5 +1,5 @@
 /** GET /api/admin/dashboard/* — real dashboard KPIs and derived views from shared backend. */
-import { apiGetJson } from "@/api/core/transport";
+import { apiGetJson, apiPostJson } from "@/api/core/transport";
 
 import { table, type Kpi, type SeriesPoint, type TableData } from "./client";
 
@@ -165,6 +165,35 @@ export type BackendDashboardSummary = {
   statusBreakdown?: StatusBreakdown[];
 };
 
+export type BackendSeriesPoint = { label: string; value: number; secondary?: number };
+
+export type BackendActivity = {
+  id: string;
+  title: string;
+  meta: string;
+  time: string;
+  tone: "default" | "success" | "warning" | "danger";
+  automationType?: string;
+  orderId?: string;
+  actorId?: string;
+};
+
+export type BackendLatestOrderRow = {
+  id: string;
+  code: string;
+  customer: string;
+  partner: string;
+  rider: string;
+  status: string;
+  statusLabel: string;
+  amount: number;
+  placedOn: string;
+  city: string;
+  paymentMode: string;
+};
+
+const count = (value: number | undefined) => (value ?? 0).toLocaleString("en-IN");
+
 export type GlobalSearchResult = {
   ok: boolean;
   query: string;
@@ -205,11 +234,11 @@ export async function fetchDashboardKpis(): Promise<Kpi[]> {
     { id: "today-orders", label: "Today's Orders", value: count(stats.todayOrders), hint: `${count(stats.totalOrders)} Total Lifetime`, positive: true },
     { id: "active-orders", label: "Active In-Flight", value: count(stats.liveOrders), hint: `${count(stats.unassignedOrders)} Unassigned`, positive: true },
     { id: "today-revenue", label: "Today's Revenue", value: `₹${count(stats.todayRevenue)}`, hint: `₹${count(stats.revenue)} Lifetime`, positive: true },
-    { id: "platform-earnings", label: "Platform Earnings (18%)", value: `₹${count(stats.platformEarnings)}`, hint: "Net Commission", positive: true },
+    { id: "platform-earnings", label: "Platform Earnings (18%)", value: `₹${count(stats.platformEarnings ?? stats.platformCommission)}`, hint: "Net Commission", positive: true },
     { id: "pending-partners", label: "Pending Partners", value: count(stats.pendingPartners), hint: `${count(stats.activePartners)} Active Stores`, positive: stats.pendingPartners === 0 },
-    { id: "online-riders", label: "Online Riders", value: `${count(stats.onlineRiders)} / ${count(stats.riders)}`, hint: `${count(stats.busyRiders)} On Delivery`, positive: true },
-    { id: "active-customers", label: "Active Customers", value: count(stats.activeCustomers), hint: `${count(stats.customers)} Total Registered`, positive: true },
-    { id: "pending-payouts", label: "Pending Payouts", value: `₹${count(stats.pendingPayoutAmount)}`, hint: `${count(stats.pendingPayouts)} Requests`, positive: stats.pendingPayouts === 0 },
+    { id: "online-riders", label: "Online Riders", value: `${count(stats.onlineRiders)} / ${count(stats.totalRiders)}`, hint: `${count(stats.busyRiders)} On Delivery`, positive: true },
+    { id: "active-customers", label: "Active Customers", value: count(stats.activeCustomers), hint: `${count(stats.totalCustomers)} Total Registered`, positive: true },
+    { id: "pending-payouts", label: "Pending Payouts", value: `₹${count(stats.pendingPayoutAmount)}`, hint: `${count(stats.pendingPayouts)} Requests`, positive: (stats.pendingPayouts ?? 0) === 0 },
   ];
 }
 

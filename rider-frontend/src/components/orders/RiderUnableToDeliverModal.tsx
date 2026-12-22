@@ -21,8 +21,8 @@ interface RiderUnableToDeliverModalProps {
   isOpen: boolean;
   onClose: () => void;
   orderId: string;
-  orderCode?: string;
-  currentCoords?: { lat: number; lng: number } | null;
+  orderCode?: string | undefined;
+  currentCoords?: { lat: number; lng: number } | null | undefined;
   onSuccess: (data: {
     handoverOtp: string;
     pickupLegPayout: number;

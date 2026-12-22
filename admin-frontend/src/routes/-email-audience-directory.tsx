@@ -239,6 +239,7 @@ export function AudienceDirectoryTab({ onComposeTo }: AudienceDirectoryTabProps)
     }
     // Pre-fill with the first selected recipient or comma list
     const first = chosen[0];
+    if (!first) return;
     onComposeTo({
       to: chosen.map((c) => c.email).join(", "),
       name: `${chosen.length} Selected Recipients`,

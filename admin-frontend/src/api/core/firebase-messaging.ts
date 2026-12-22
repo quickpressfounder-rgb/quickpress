@@ -90,8 +90,8 @@ export async function requestPushNotificationPermission(): Promise<string | null
       undefined;
 
     const token = await getToken(messaging, {
-      vapidKey: vapidKey || undefined,
-      serviceWorkerRegistration: serviceWorkerRegistration || undefined,
+      ...(vapidKey ? { vapidKey } : {}),
+      ...(serviceWorkerRegistration ? { serviceWorkerRegistration } : {}),
     });
 
     if (token) {
@@ -127,9 +127,9 @@ export async function setupForegroundMessageListener(
       const notification = payload.notification || {};
       const data = payload.data || {};
 
-      const title = notification.title || data.title || "QuickPress System Alert";
-      const body = notification.body || data.body || data.message || "Admin broadcast event received.";
-      const clickUrl = data.url || "/notifications";
+      const title = notification.title || data["title"] || "QuickPress System Alert";
+      const body = notification.body || data["body"] || data["message"] || "Admin broadcast event received.";
+      const clickUrl = data["url"] || "/notifications";
 
       toast(title, {
         description: body,

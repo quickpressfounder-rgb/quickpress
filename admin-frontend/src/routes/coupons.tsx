@@ -1499,7 +1499,7 @@ function CreateCouponDialog({
       if (type === "flat") valStr = `₹${flatDiscount} OFF`;
       if (type === "free_delivery") valStr = "FREE DELIVERY";
 
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = new Date().toISOString().slice(0, 10);
       if (validTill && validTill < todayStr) {
         throw new Error("Coupon expiry date cannot be set in the past.");
       }

@@ -157,6 +157,7 @@ export const CaptainStoryModal: React.FC<CaptainStoryModalProps> = ({
   };
 
   const handleActionClick = () => {
+    if (!currentStory) return;
     triggerHaptic(35);
     const action = currentStory.ctaAction || "";
     const type = currentStory.actionType;

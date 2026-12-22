@@ -93,7 +93,7 @@ export async function loadRiderDashboard(): Promise<RiderDashboardData> {
       name: resolvedName,
       riderId: resolvedRiderId,
       city: profile?.city ?? "—",
-      photo: profile?.photo || "",
+      photo: profile?.photoUrl || profile?.selfieUrl || profile?.photo || "",
       vehicle: profile ? `${profile.vehicleType} · ${profile.vehicleNumber}` : "Two-Wheeler · Active",
     },
     status: isRiderOnline ? (active ? "on-delivery" : "online") : "offline",

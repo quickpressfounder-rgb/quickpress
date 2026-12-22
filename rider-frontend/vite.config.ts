@@ -30,8 +30,27 @@ export default defineConfig({
       sourcemap: false,
       target: ["es2020", "chrome87", "safari14"],
     },
-    esbuild: {
-      drop: process.env.NODE_ENV === "production" ? ["console", "debugger"] : [],
-    },
+    ...(process.env["NODE_ENV"] === "production"
+      ? {
+          environments: {
+            client: {
+              build: {
+                rolldownOptions: {
+                  output: {
+                    minify: {
+                      compress: {
+                        dropConsole: true,
+                        dropDebugger: true,
+                      },
+                      mangle: true,
+                      codegen: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        }
+      : {}),
   },
 });

@@ -68,12 +68,16 @@ export function RiderMenuScreen() {
       const cachedPhone = localStorage.getItem("qp_rider_phone");
       const cachedId = localStorage.getItem("qp_rider_id");
       if (cachedName || cachedPhone || cachedId) {
-        setProfile((prev) => ({
-          ...prev,
-          name: cachedName || prev?.name || "Captain",
-          phone: cachedPhone || prev?.phone,
-          id: cachedId || prev?.id,
-        }));
+        setProfile((prev) => {
+          const resolvedPhone = cachedPhone || prev?.phone;
+          const resolvedId = cachedId || prev?.id;
+          return {
+            ...prev,
+            name: cachedName || prev?.name || "Captain",
+            ...(resolvedPhone ? { phone: resolvedPhone } : {}),
+            ...(resolvedId ? { id: resolvedId } : {}),
+          };
+        });
       }
 
       const cachedEarnings = localStorage.getItem("qp_today_earnings");
@@ -203,7 +207,7 @@ export function RiderMenuScreen() {
 
   const captainName =
     profile?.name ||
-    session?.name ||
+    session?.fullName ||
     (typeof window !== "undefined" ? localStorage.getItem("qp_rider_name") : null) ||
     t("Captain");
 
@@ -214,7 +218,11 @@ export function RiderMenuScreen() {
     (typeof window !== "undefined" ? localStorage.getItem("qp_rider_id") : null) ||
     "";
   const captainPhone = profile?.phone || session?.phone || "";
-  const photoUrl = profile?.profilePhoto || (typeof window !== "undefined" ? localStorage.getItem("qp_rider_profile_photo") : null);
+  const photoUrl =
+    profile?.profilePhoto ||
+    profile?.photoUrl ||
+    profile?.selfieUrl ||
+    (typeof window !== "undefined" ? localStorage.getItem("qp_rider_profile_photo") : null);
 
   const todayEarnedNum = Math.max(Number(wallet?.todayEarned ?? 0), Number(analytics?.totalEarnings ?? 0));
   const todayEarned = todayEarnedNum.toFixed(0);

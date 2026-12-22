@@ -967,9 +967,9 @@ export function SettlementEngineControlHub() {
                       <Input
                         value={lvl.title}
                         onChange={(e) => {
-                          const updated = [...candyLevels];
-                          updated[idx].title = e.target.value;
-                          setCandyLevels(updated);
+                          setCandyLevels((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, title: e.target.value } : item))
+                          );
                         }}
                         className="h-7 text-xs bg-white mt-0.5"
                       />
@@ -980,9 +980,10 @@ export function SettlementEngineControlHub() {
                         type="number"
                         value={lvl.target}
                         onChange={(e) => {
-                          const updated = [...candyLevels];
-                          updated[idx].target = parseInt(e.target.value) || 0;
-                          setCandyLevels(updated);
+                          const targetVal = parseInt(e.target.value) || 0;
+                          setCandyLevels((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, target: targetVal } : item))
+                          );
                         }}
                         className="h-7 text-xs bg-white mt-0.5"
                       />
@@ -993,9 +994,10 @@ export function SettlementEngineControlHub() {
                         type="number"
                         value={lvl.reward}
                         onChange={(e) => {
-                          const updated = [...candyLevels];
-                          updated[idx].reward = parseFloat(e.target.value) || 0;
-                          setCandyLevels(updated);
+                          const rewardVal = parseFloat(e.target.value) || 0;
+                          setCandyLevels((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, reward: rewardVal } : item))
+                          );
                         }}
                         className="h-7 text-xs bg-white mt-0.5 font-bold text-emerald-700"
                       />
@@ -1471,7 +1473,7 @@ export function SettlementEngineControlHub() {
                       yest.setDate(yest.getDate() - 1);
                       setGenStartDate(toStr(yest));
                       setGenEndDate(toStr(yest));
-                    } else {
+                    } else if (typeof preset.days === "number") {
                       const past = new Date(now);
                       past.setDate(past.getDate() - preset.days);
                       setGenStartDate(toStr(past));
@@ -1559,10 +1561,10 @@ export function SettlementEngineControlHub() {
               size="sm"
               onClick={() =>
                 generateBatchMutation.mutate({
-                  startDate: genStartDate || undefined,
-                  endDate: genEndDate || undefined,
+                  ...(genStartDate ? { startDate: genStartDate } : {}),
+                  ...(genEndDate ? { endDate: genEndDate } : {}),
                   cycleType: genCycleType,
-                  partnerId: genPartnerId || undefined,
+                  ...(genPartnerId ? { partnerId: genPartnerId } : {}),
                 })
               }
               disabled={generateBatchMutation.isPending}

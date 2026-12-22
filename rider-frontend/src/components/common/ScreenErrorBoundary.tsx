@@ -54,7 +54,7 @@ export class ScreenErrorBoundary extends Component<Props, State> {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
+  override componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     console.error("[QuickPress Captain ScreenErrorBoundary]", error, errorInfo);
   }
 
@@ -75,7 +75,7 @@ export class ScreenErrorBoundary extends Component<Props, State> {
     this.setState({ hasError: false, error: null });
   };
 
-  render() {
+  override render() {
     if (this.state.hasError) {
       return (
         <ScreenErrorFallback

@@ -411,30 +411,32 @@ export async function fetchCrmDeepProfile(
       `/api/admin/crm/profile/${encodeURIComponent(entityType)}/${encodeURIComponent(id)}`
     );
     if (res?.profile) {
-      if (typeof res.profile.membership === "object" && res.profile.membership !== null) {
-        (res.profile as any).membershipDetails = res.profile.membership;
-        res.profile.membership = (res.profile.membership as any).plan || (res.profile.isVip ? "Gold VIP" : "Standard VIP");
+      if (typeof res.profile["membership"] === "object" && res.profile["membership"] !== null) {
+        const memObj = res.profile["membership"] as Record<string, any>;
+        res.profile["membershipDetails"] = memObj;
+        res.profile["membership"] = memObj["plan"] || (res.profile["isVip"] ? "Gold VIP" : "Standard VIP");
       }
       if (entityType === "rider") {
         const p = res.profile;
-        p.code = p.code || formatCaptainId(p.id || id);
-        p.id = p.code;
-        if (!p.documentsList && (p as any).kyc?.documents) {
-          p.documentsList = (p as any).kyc.documents;
+        p["code"] = p["code"] || formatCaptainId(p["id"] || id);
+        p["id"] = p["code"];
+        const pKyc = p["kyc"] as Record<string, any> | undefined;
+        if (!p["documentsList"] && pKyc?.["documents"]) {
+          p["documentsList"] = pKyc["documents"];
         }
-        if (!p.bankDetails && (p as any).payouts) {
-          p.bankDetails = (p as any).payouts;
+        if (!p["bankDetails"] && p["payouts"]) {
+          p["bankDetails"] = p["payouts"];
         }
-        if (!p.personalDetails && (p as any).personal) {
-          p.personalDetails = (p as any).personal;
+        if (!p["personalDetails"] && p["personal"]) {
+          p["personalDetails"] = p["personal"];
         }
-        if (!p.vehicleDetails && (p as any).vehicle) {
-          p.vehicleDetails = (p as any).vehicle;
+        if (!p["vehicleDetails"] && p["vehicle"]) {
+          p["vehicleDetails"] = p["vehicle"];
         }
       } else if (entityType === "partner") {
         const p = res.profile;
-        p.code = p.code || formatPartnerId(p.id || id);
-        p.id = p.code;
+        p["code"] = p["code"] || formatPartnerId(p["id"] || id);
+        p["id"] = p["code"];
       }
     }
     return res;
@@ -527,14 +529,14 @@ export async function fetchCrmDeepProfile(
           email: data.profile?.email || data.personal?.email || "—",
           city: data.profile?.city || data.personal?.city || "",
           zone: data.profile?.zone || "Operational Zone",
-          vehicleType: data.profile?.vehicle || data.vehicle?.type || "Motorbike",
-          vehicleNumber: data.profile?.plate || data.vehicle?.plate || data.profile?.vehicleNumber || "—",
+          vehicleType: data.profile?.vehicle || data.vehicle?.vehicleType || "Motorbike",
+          vehicleNumber: data.profile?.plate || data.vehicle?.vehiclePlate || data.vehicle?.vehicleNumber || data.profile?.vehicleNumber || "—",
           vehicleDetails: data.vehicle || {
             type: data.profile?.vehicle || "Motorbike",
             plate: data.profile?.plate || data.profile?.vehicleNumber || "—",
             brand: data.profile?.vehicleBrand || "—",
             model: data.profile?.vehicleModel || "—",
-            color: data.profile?.color || "—",
+            color: data.profile?.vehicleColor || "—",
             fuelType: "Petrol",
             rcNumber: data.profile?.rcNumber || data.profile?.plate || "—",
             insuranceValid: true,
@@ -552,14 +554,14 @@ export async function fetchCrmDeepProfile(
             bloodGroup: "—",
             emergencyContact: data.profile?.emergencyContact || "—",
           },
-          bankDetails: data.bank || data.payouts || {
+          bankDetails: data.payouts || {
             bankName: data.profile?.bankName || "Bank Account",
             accountNumber: data.profile?.accountNumber || (data.profile?.accountLast4 ? `•••• •••• •••• ${data.profile.accountLast4}` : "—"),
             ifsc: data.profile?.ifsc || "—",
             upiId: data.profile?.upiId || "—",
             accountHolder: data.profile?.name || "Captain Partner",
           },
-          dlNumber: (data.documents as any)?.dlNumber || (data.vehicle as any)?.dlNumber || "",
+          dlNumber: data.vehicle?.drivingLicenseNumber || data.profile?.drivingLicenseNumber || "",
           joined: data.profile?.joinedOn || data.profile?.registrationTimestamp || "",
           registrationTimestamp: data.profile?.registrationTimestamp || "",
           lastActive: data.profile?.lastActive || data.profile?.lastLoginTimestamp || "Offline",
@@ -571,11 +573,11 @@ export async function fetchCrmDeepProfile(
           codCash: data.profile?.codCashRaw || 0,
           rating: data.profile?.rating || "—",
           documentsList: docsList,
-          tripsList: (data.tripsList || []).map((t: any) => ({
+          tripsList: (data.trips || []).map((t) => ({
             id: t.id,
-            code: t.code || t.orderCode || `QP-${t.id?.slice(0, 6)}`,
-            date: t.date || t.placedAt || t.deliveredAt,
-            amount: t.amount || t.earning || 55,
+            code: t.orderCode || `QP-${t.id?.slice(0, 6)}`,
+            date: t.placedAt || t.deliveredAt,
+            amount: t.earning || 55,
             status: t.status || "Delivered",
             serviceLabel: t.service || "Express Pickup & Delivery",
             customer: t.customer || "QuickPress Customer",
@@ -617,20 +619,20 @@ export async function fetchCrmDeepProfile(
           ordersCount: data.deliveries?.totalOrdersReceived || data.orders?.length || (data.header as any).totalOrders || 0,
           commission: data.commission?.currentRate || (data.header as any).commission || 15,
           rating: data.header.rating || 4.9,
-          businessDetails: data.business || {
+          businessDetails: {
             storeName: data.header.businessName,
-            category: "Laundry Hub",
+            category: data.header.category || "Laundry Hub",
             address: data.header.address || (data.header.city ? `${data.header.city}` : "—"),
-            operatingHours: "08:00 AM - 09:00 PM",
-            isOpen: true,
-            prepTime: "24 Hours Turnaround",
+            operatingHours: data.header.operationalHours || "08:00 AM - 09:00 PM",
+            isOpen: data.header.isOpen ?? true,
+            prepTime: data.header.turnaroundHours ? `${data.header.turnaroundHours} Hours Turnaround` : "24 Hours Turnaround",
           },
-          bankDetails: data.bank || {
-            bankName: "—",
-            accountNumber: "—",
-            ifsc: "—",
+          bankDetails: {
+            bankName: data.header.bankName || data.kyc?.bankName || "—",
+            accountNumber: data.header.accountNumber || data.kyc?.accountNumber || "—",
+            ifsc: data.header.ifsc || data.kyc?.ifsc || "—",
             upiId: "—",
-            accountHolder: data.header.ownerName || data.header.businessName,
+            accountHolder: data.header.accountHolder || data.header.ownerName || data.header.businessName,
           },
           kycDetails: data.kyc || {
             gstin: "—",
@@ -639,9 +641,9 @@ export async function fetchCrmDeepProfile(
             verified: Boolean(data.header.kycStatus === "VERIFIED"),
           },
           earningsDetails: data.earnings || {
-            grossAmount: data.earnings?.grossAmount || 0,
-            commissionDeducted: Math.round((data.earnings?.grossAmount || 0) * 0.15),
-            netEarning: Math.round((data.earnings?.grossAmount || 0) * 0.85),
+            grossAmount: 0,
+            commissionDeducted: 0,
+            netEarning: 0,
           },
           deliveriesDetails: data.deliveries || {},
           settlementsList: data.settlements || [],
@@ -972,7 +974,7 @@ export async function addCrmNote(
       entityId,
       note: data.note,
       priority: data.priority || "normal",
-      followUpDate: data.followUpDate,
+      ...(data.followUpDate !== undefined ? { followUpDate: data.followUpDate } : {}),
       category: data.category || "general",
       author: "Admin Staff",
       createdAt: new Date().toISOString(),

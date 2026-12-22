@@ -66,7 +66,7 @@ export async function sendPhoneOtp(
   };
 }
 
-/** POST /api/auth/phone/verify — verifies Twilio SMS OTP and returns Rider JWT AuthSession. */
+/** POST /api/auth/phone/verify — verifies OTP and returns Rider JWT AuthSession. */
 export async function verifyPhoneOtp(
   phone: string,
   code: string,

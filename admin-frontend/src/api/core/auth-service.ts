@@ -45,7 +45,7 @@ function persist(session: AuthSession): AuthSession {
 
 /* ------------------------------------------------------------------ phone */
 
-/** POST /api/auth/phone/send-otp — Sends OTP via Twilio SMS Gateway. */
+/** POST /api/auth/phone/send-otp — Sends OTP via Meta WhatsApp Cloud API or configured SMS gateway. */
 export async function sendPhoneOtp(
   phone: string,
   explicitRole?: AccountRole,
@@ -63,7 +63,7 @@ export async function sendPhoneOtp(
   };
 }
 
-/** POST /api/auth/phone/verify — verifies Twilio SMS OTP and returns Admin JWT AuthSession. */
+/** POST /api/auth/phone/verify — verifies OTP and returns Admin JWT AuthSession. */
 export async function verifyPhoneOtp(
   phone: string,
   code: string,

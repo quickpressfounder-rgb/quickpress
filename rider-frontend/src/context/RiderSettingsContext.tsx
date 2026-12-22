@@ -200,6 +200,10 @@ export function RiderSettingsProvider({ children }: { children: ReactNode }) {
     void fetchRiderProfile()
       .then((profile) => {
         if (!active) return;
+        const kycStatus: RiderAccountProfile["kycStatus"] =
+          profile.kycStatus === "verified" || profile.kycStatus === "rejected"
+            ? profile.kycStatus
+            : "pending";
         setState((prev) => ({
           ...prev,
           profile: {
@@ -212,7 +216,7 @@ export function RiderSettingsProvider({ children }: { children: ReactNode }) {
             joinedOn: profile.joinedOn,
             rating: profile.rating,
             totalTrips: profile.totalTrips,
-            kycStatus: profile.kycStatus,
+            kycStatus,
           },
           vehicle: {
             ...prev.vehicle,
@@ -239,8 +243,12 @@ export function RiderSettingsProvider({ children }: { children: ReactNode }) {
         return {
           ...prev,
           work: nextWork,
-          notifications: srv?.notifications ? { ...prev.notifications, ...srv.notifications } : prev.notifications,
-          security: srv?.security ? { ...prev.security, ...srv.security } : prev.security,
+          notifications: srv?.["notifications"]
+            ? { ...prev.notifications, ...srv["notifications"] }
+            : prev.notifications,
+          security: srv?.["security"]
+            ? { ...prev.security, ...srv["security"] }
+            : prev.security,
         };
       });
     });

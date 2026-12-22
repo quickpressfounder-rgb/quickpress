@@ -1,4 +1,4 @@
-"""Indian Rapid SMS & OTP Gateway (Fast2SMS / MSG91 / Twilio).
+"""Indian Rapid SMS & OTP Gateway (Fast2SMS / MSG91).
 
 Provides rapid DLT-compliant SMS dispatches, high-speed numeric OTP generation,
 and atomic verification backed by Supabase PostgreSQL for QuickPress.

@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -134,9 +135,15 @@ function StaffLoginForm({ defaultMessage }: { defaultMessage: string }) {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
-  const errorMsg = String(error?.message || error || "");
+  const errorMessageProp =
+    error instanceof Error
+      ? error.message
+      : typeof error === "object" && error !== null && "message" in error
+        ? String((error as { message?: unknown }).message ?? "")
+        : "";
+  const errorMsg = String(errorMessageProp || error || "");
 
   // Suppress expected auth perimeter notices from polluting browser DevTools console
   if (
@@ -213,13 +220,13 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         </h1>
 
         {isAuthError ? (
-          <StaffLoginForm defaultMessage={error?.message || "Enter your registered staff email to access your role console."} />
+          <StaffLoginForm defaultMessage={errorMessageProp || "Enter your registered staff email to access your role console."} />
         ) : (
           <>
             <p className="mt-2 text-xs text-zinc-600 break-words">
               {errorMsg.includes("chunk") || errorMsg.includes("dynamically")
                 ? "A newer version of the console was deployed. Click below to load the latest console."
-                : error?.message || "Click below to reload the console."}
+                : errorMessageProp || "Click below to reload the console."}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button

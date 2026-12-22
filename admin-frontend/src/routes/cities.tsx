@@ -242,7 +242,7 @@ export function CitiesPage() {
         sales: 0,
       };
       existing.citiesCount += 1;
-      if (c.status === "Active" || c.status === "Live") existing.liveCities += 1;
+      if (String(c.status) === "Active" || c.status === "Live") existing.liveCities += 1;
       existing.partners += c.totalPartners || 0;
       existing.riders += c.totalRiders || 0;
       existing.customers += c.totalCustomers || 0;
@@ -1735,7 +1735,7 @@ function AddStateDialog() {
     mutationFn: () =>
       saveState({
         state: stateName.trim(),
-        capitalCity: capitalCity.trim(),
+        capital: capitalCity.trim(),
         tier,
       }),
     onSuccess: () => {
@@ -1982,7 +1982,7 @@ function AddPincodeDialog({ cityId, onClose }: { cityId: string; onClose: () => 
     mutationFn: () =>
       addCityPincode(cityId, {
         pincode: pincode.trim(),
-        areaName: areaName.trim() || undefined,
+        ...(areaName.trim() ? { areaName: areaName.trim() } : {}),
         baseFee: parseFloat(baseFee) || 25,
       }),
     onSuccess: () => {
@@ -2275,11 +2275,12 @@ function AssignPartnerPincodesDialog({
   const currentCityObj = cities.find((c) => c.id === cityId);
   const availablePincodes = currentCityObj?.pincodes || [];
 
+  const firstAvailablePin = availablePincodes[0];
   const [selectedPins, setSelectedPins] = useState<string[]>(
     partner.servicePincodes && partner.servicePincodes.length > 0
       ? partner.servicePincodes
-      : availablePincodes.length > 0
-      ? [availablePincodes[0]]
+      : firstAvailablePin
+      ? [firstAvailablePin]
       : []
   );
 
@@ -2374,11 +2375,12 @@ function AssignRiderPincodesDialog({
   const currentCityObj = cities.find((c) => c.id === cityId);
   const availablePincodes = currentCityObj?.pincodes || [];
 
+  const firstAvailablePin = availablePincodes[0];
   const [selectedPins, setSelectedPins] = useState<string[]>(
     rider.pincodes && rider.pincodes.length > 0
       ? rider.pincodes
-      : availablePincodes.length > 0
-      ? [availablePincodes[0]]
+      : firstAvailablePin
+      ? [firstAvailablePin]
       : []
   );
 

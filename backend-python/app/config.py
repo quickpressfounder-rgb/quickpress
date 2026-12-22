@@ -66,13 +66,6 @@ class Settings(BaseSettings):
     otp_max_sends_per_hour: int = 50
     allow_test_otp_bypass: bool = False
 
-    # --- Twilio & Fast2SMS / Indian SMS Gateways -------------------------
-    twilio_account_sid: str = ""
-    twilio_auth_token: str = ""
-    twilio_phone_number: str = ""
-    twilio_verify_service_sid: str = ""
-    fast2sms_api_key: str = ""
-
     # --- Razorpay Payment Gateway (Sole Official Gateway) ----------------
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""

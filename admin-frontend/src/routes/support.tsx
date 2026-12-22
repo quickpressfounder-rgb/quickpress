@@ -2003,7 +2003,7 @@ export function SupportPage() {
                   ticketId: activeTicket.id,
                   status: targetResolveStatus,
                   reason: resolutionReason,
-                  notes: resolutionNotes.trim() || undefined,
+                  ...(resolutionNotes.trim() ? { notes: resolutionNotes.trim() } : {}),
                 });
               }}
               disabled={statusMutation.isPending}

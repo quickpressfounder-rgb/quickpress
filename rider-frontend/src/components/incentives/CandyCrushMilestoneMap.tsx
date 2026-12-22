@@ -69,7 +69,7 @@ export const CandyCrushMilestoneMap: React.FC<CandyCrushMilestoneMapProps> = ({
       vx: (Math.random() - 0.5) * 14,
       vy: (Math.random() - 0.8) * 15,
       size: Math.random() * 8 + 6,
-      color: colors[Math.floor(Math.random() * colors.length)],
+      color: colors[Math.floor(Math.random() * colors.length)] ?? "#10B981",
       rotation: Math.random() * 360,
       vRotation: (Math.random() - 0.5) * 12,
       alpha: 1,

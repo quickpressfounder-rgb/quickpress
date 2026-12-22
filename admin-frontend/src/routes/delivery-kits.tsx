@@ -116,7 +116,7 @@ export function DeliveryKitsPage() {
       dispatchDeliveryKit(args.kitId, {
         courierName: args.courierName,
         trackingNumber: args.trackingNumber,
-        notes: args.notes,
+        ...(args.notes !== undefined ? { notes: args.notes } : {}),
       }),
     onSuccess: () => {
       toast.success("✓ Delivery Kit dispatched and tracking recorded!");
@@ -134,7 +134,7 @@ export function DeliveryKitsPage() {
     mutationFn: (args: { kitId: string; deliveredBy?: string; notes?: string }) =>
       markDeliveryKitDelivered(args.kitId, {
         deliveredBy: args.deliveredBy || "Hub Operations Manager",
-        notes: args.notes,
+        ...(args.notes !== undefined ? { notes: args.notes } : {}),
       }),
     onSuccess: () => {
       toast.success("✓ Kit marked as successfully Delivered to Captain!");

@@ -1204,10 +1204,10 @@ export function ServicesPage() {
                     label: "Requested Service & Rate",
                     render: (r) => (
                       <div>
-                        <p className="font-bold text-zinc-900 text-xs">{r.requestedChanges?.name || "Service"}</p>
+                        <p className="font-bold text-zinc-900 text-xs">{r.requestedChanges?.["name"] || "Service"}</p>
                         <p className="text-[11px] text-zinc-600">
-                          ₹{r.requestedChanges?.price ?? 0} /{r.requestedChanges?.unit || "pc"} ·{" "}
-                          {r.requestedChanges?.turnaroundHours ?? 24}h
+                          ₹{r.requestedChanges?.["price"] ?? 0} /{r.requestedChanges?.["unit"] || "pc"} ·{" "}
+                          {r.requestedChanges?.["turnaroundHours"] ?? 24}h
                         </p>
                       </div>
                     ),

@@ -32,6 +32,8 @@ export type PartnerDashboardStats = {
 export type BackendPartnerItem = {
   id: string;
   rawId?: string;
+  code?: string;
+  partnerId?: string;
   businessName: string;
   ownerName: string;
   phone: string;
@@ -251,6 +253,7 @@ export type Partner360Data = {
     availableBalance: number;
     paidAmount: number;
     totalPaidOut?: number;
+    totalDisbursed?: number;
     transactions: Array<{ id: string; type: string; amount: number; ref: string; date: string }>;
   };
   settlements: Array<{
@@ -306,6 +309,11 @@ export type Partner360Data = {
     accountNumber: string;
     ifsc: string;
     ownerVerified: boolean;
+    gstinVerified?: boolean;
+    panVerified?: boolean;
+    aadhaarVerified?: boolean;
+    utilityBillVerified?: boolean;
+    chequeVerified?: boolean;
     bankVerified?: boolean;
     agreementSigned?: boolean;
     signedByName?: string;
@@ -401,6 +409,17 @@ export type Partner360Data = {
     ip?: string;
     activeSessions: number;
     device: string;
+  };
+  specs?: {
+    floorAreaSqFt: number;
+    washersCount: number;
+    washersCapacityKg: number;
+    dryersCount: number;
+    dryersCapacityKg: number;
+    ironingTablesCount: number;
+    steamBoilerType: string;
+    staffCount: number;
+    dailyProcessingCapacityKg: number;
   };
   auditLogs: Array<{
     actor?: string;

@@ -73,12 +73,16 @@ export const CaptainHomeOfflineScreen: React.FC<CaptainHomeOfflineScreenProps> =
   const drawerTouchEndYRef = React.useRef<number | null>(null);
 
   const handleDrawerTouchStart = (e: React.TouchEvent) => {
-    drawerTouchStartYRef.current = e.touches[0].clientY;
-    drawerTouchEndYRef.current = e.touches[0].clientY;
+    const touch = e.touches[0];
+    if (!touch) return;
+    drawerTouchStartYRef.current = touch.clientY;
+    drawerTouchEndYRef.current = touch.clientY;
   };
 
   const handleDrawerTouchMove = (e: React.TouchEvent) => {
-    drawerTouchEndYRef.current = e.touches[0].clientY;
+    const touch = e.touches[0];
+    if (!touch) return;
+    drawerTouchEndYRef.current = touch.clientY;
   };
 
   const handleDrawerTouchEnd = () => {

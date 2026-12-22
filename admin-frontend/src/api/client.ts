@@ -8,7 +8,7 @@
  */
 export { request, delay, mock, ADMIN_API_BASE } from "@/api/core/admin-client";
 
-export type Column = { key: string; label: string };
+export type Column = { key: string; label: string; className?: string };
 export type Row = Record<string, string | number>;
 export type TableData = { columns: Column[]; rows: Row[] };
 export type Kpi = {

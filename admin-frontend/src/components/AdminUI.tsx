@@ -25,15 +25,33 @@ export type KpiCardProps = {
   delta?: string;
   positive?: boolean;
   hint?: string;
+  subtitle?: string;
+  change?: string;
+  trend?: string;
+  color?: string;
+};
+
+const KPI_ICON_TONES: Record<string, string> = {
+  neutral: "bg-zinc-100 text-zinc-700 border-zinc-200",
+  amber: "bg-amber-50 text-amber-700 border-amber-200",
+  blue: "bg-sky-50 text-sky-700 border-sky-200",
+  emerald: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  rose: "bg-rose-50 text-rose-700 border-rose-200",
 };
 
 export function KpiCard(props: KpiCardProps) {
   const labelText = props.title || props.label || props.kpi?.label || "";
   const val = props.value !== undefined ? props.value : (props.kpi?.value ?? "—");
   const deltaVal = props.delta || props.kpi?.delta;
-  const isPositive = props.positive !== undefined ? props.positive : (props.kpi?.positive !== false);
+  const isPositive =
+    props.positive !== undefined
+      ? props.positive
+      : props.trend === "down"
+        ? false
+        : (props.kpi?.positive !== false);
   const iconNode = props.icon || <TrendingUp className="size-4" />;
-  const hintText = props.hint || props.kpi?.hint;
+  const hintText = props.hint || props.subtitle || props.change || props.kpi?.hint;
+  const iconToneClass = (props.color && KPI_ICON_TONES[props.color]) || KPI_ICON_TONES["emerald"];
 
   return (
     <div className="group relative overflow-hidden rounded-2xl border border-zinc-200/90 bg-white p-4 sm:p-5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] transition-all duration-300 hover:border-zinc-300 hover:shadow-md">
@@ -44,7 +62,7 @@ export function KpiCard(props: KpiCardProps) {
         <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500 line-clamp-1">
           {labelText}
         </p>
-        <div className="flex size-7 sm:size-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+        <div className={cn("flex size-7 sm:size-8 items-center justify-center rounded-xl border shrink-0", iconToneClass)}>
           {iconNode}
         </div>
       </div>
@@ -173,15 +191,15 @@ export type ColumnDef<T> = {
 export type DataTableProps<T = any> = {
   columns?: ColumnDef<T>[];
   headers?: string[];
-  rows?: any[];
+  rows?: T[];
   loading?: boolean;
   emptyMessage?: string;
-  onRowClick?: (row: any) => void;
+  onRowClick?: (row: T) => void;
 };
 
 import React from "react";
 
-export const DataTable = React.memo(function DataTable<T extends { id?: string } = any>({
+export const DataTable = React.memo(function DataTable<T = any>({
   columns,
   headers,
   rows = [],
@@ -236,7 +254,7 @@ export const DataTable = React.memo(function DataTable<T extends { id?: string }
           <TableBody>
             {safeRows.map((row, rIdx) => (
               <TableRow
-                key={row?.id || rIdx}
+                key={(row as { id?: string } | null | undefined)?.id || rIdx}
                 onClick={() => onRowClick?.(row)}
                 className={cn(
                   "contain-render border-b border-zinc-100 transition-colors hover:bg-zinc-50/80",
@@ -293,7 +311,7 @@ export const DataTable = React.memo(function DataTable<T extends { id?: string }
         <TableBody>
           {safeRows.map((row, rIdx) => (
             <TableRow
-              key={row?.id || rIdx}
+              key={(row as { id?: string } | null | undefined)?.id || rIdx}
               onClick={() => onRowClick?.(row)}
               className={cn(
                 "contain-render border-b border-zinc-100 transition-colors hover:bg-zinc-50/80",
@@ -318,7 +336,7 @@ export const DataTable = React.memo(function DataTable<T extends { id?: string }
       </Table>
     </div>
   );
-}) as <T extends { id?: string } = any>(props: DataTableProps<T>) => React.ReactElement;
+}) as <T = any>(props: DataTableProps<T>) => React.ReactElement;
 
 /* ----------------------------------------------------------------- cards */
 

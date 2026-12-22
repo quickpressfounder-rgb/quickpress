@@ -5,9 +5,23 @@ import { isRiderApproved, isRiderOnboarded, requireRiderSession } from "../lib/a
 
 export const Route = createFileRoute("/registration")({
   validateSearch: (search: Record<string, unknown>): { resubmit?: boolean; edit?: boolean; ref?: string } => ({
-    resubmit: search?.resubmit ? search.resubmit === true || search.resubmit === "true" || search.resubmit === "1" : undefined,
-    edit: search?.edit ? search.edit === true || search.edit === "true" || search.edit === "1" : undefined,
-    ref: typeof search?.ref === "string" ? search.ref : undefined,
+    ...(search?.["resubmit"]
+      ? {
+          resubmit:
+            search["resubmit"] === true ||
+            search["resubmit"] === "true" ||
+            search["resubmit"] === "1",
+        }
+      : {}),
+    ...(search?.["edit"]
+      ? {
+          edit:
+            search["edit"] === true ||
+            search["edit"] === "true" ||
+            search["edit"] === "1",
+        }
+      : {}),
+    ...(typeof search?.["ref"] === "string" ? { ref: search["ref"] } : {}),
   }),
   beforeLoad: ({ search }: { search: { resubmit?: boolean; edit?: boolean; ref?: string } }) => {
     requireRiderSession();

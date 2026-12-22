@@ -2260,7 +2260,7 @@ function FullPageDossierView({
         note: noteText.trim(),
         priority: notePriority,
         category: noteCategory,
-        followUpDate: noteFollowUp || undefined,
+        ...(noteFollowUp ? { followUpDate: noteFollowUp } : {}),
       });
       toast.success("Internal CRM note added!");
       setNoteText("");
