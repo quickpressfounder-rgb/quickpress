@@ -251,3 +251,84 @@ async def test_payment_status_reconciles_live_qr_and_order_payments(client, monk
         monkeypatch.undo()
         get_settings.cache_clear()
 
+
+@pytest.mark.asyncio
+async def test_dynamic_qr_clamps_expiry_and_uses_upi_intent_fallback(monkeypatch):
+    import httpx
+    import time
+    from app.config import get_settings
+
+    monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_customsdk123")
+    monkeypatch.setenv("RAZORPAY_KEY_SECRET", "rzp_test_secret123")
+    get_settings.cache_clear()
+
+    seen_calls: list[tuple[str, dict]] = []
+
+    class _FakeResp:
+        def __init__(self, code: int, payload: dict):
+            self.status_code = code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, **kwargs):
+            if url.endswith("/payments/qr_codes"):
+                seen_calls.append(("qr_codes", kwargs.get("json") or {}))
+                return _FakeResp(400, {"error": {"description": "URL not found"}})
+            if url.endswith("/payments/create/ajax"):
+                seen_calls.append(("create_ajax", kwargs.get("data") or {}))
+                return _FakeResp(
+                    200,
+                    {
+                        "payment_id": "pay_mock_intent_qr_1",
+                        "data": {
+                            "intent_url": "upi://pay?am=199.00&cu=INR&pa=qp.rzp@rxairtel&tr=MOCKTR"
+                        },
+                    },
+                )
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        async def get(self, url, **kwargs):
+            if url.endswith("/payments/pay_mock_intent_qr_1"):
+                return _FakeResp(200, {"id": "pay_mock_intent_qr_1", "status": "captured", "amount": 19900})
+            raise AssertionError(f"Unexpected GET URL: {url}")
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+
+    try:
+        now = int(time.time())
+        qr = await razorpay_client.create_dynamic_qr_code(
+            amount=199.0,
+            name="QuickPress Order",
+            description="Test UPI QR",
+            close_by_ts=now + 600,  # Under Razorpay 15m limit -> must be clamped >= now + 1200
+            gateway_order_id="order_test_123",
+            contact="9876543210",
+        )
+        assert qr["entity"] == "upi_intent_qr"
+        assert qr["id"] == "pay_mock_intent_qr_1"
+        assert qr["qr_string"].startswith("upi://pay?")
+        assert qr["close_by"] >= now + 1190
+        assert seen_calls[0][0] == "qr_codes"
+        assert seen_calls[0][1]["close_by"] >= now + 1190
+        assert seen_calls[1][0] == "create_ajax"
+        assert seen_calls[1][1]["order_id"] == "order_test_123"
+
+        poll = await razorpay_client.fetch_qr_payments("pay_mock_intent_qr_1", entity_type="upi_intent_qr")
+        assert poll["paid"] is True
+        assert poll["status"] == "closed"
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+

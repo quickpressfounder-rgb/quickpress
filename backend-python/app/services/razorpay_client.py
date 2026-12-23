@@ -235,13 +235,20 @@ async def create_dynamic_qr_code(
     description: str,
     close_by_ts: int,
     notes: Optional[Dict[str, Any]] = None,
+    gateway_order_id: Optional[str] = None,
+    contact: Optional[str] = None,
+    email: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Create a Razorpay single-use exact-amount UPI QR (with automatic UPI payment-link fallback)."""
+    """Create a Razorpay single-use exact-amount UPI QR (QR API -> S2S Checkout UPI Intent QR -> Payment Link)."""
+    import re
+    import time
     import uuid
     import urllib.parse
 
     cfg = get_pg_config()
     amount_in_paise = max(100, round(float(amount) * 100))
+    # Razorpay enforces >= 15 minutes future timestamp on expire_by/close_by; clamp safely to >= 20 min.
+    safe_close_by = max(int(close_by_ts or 0), int(time.time()) + 1200)
     safe_notes = {str(k): str(v) for k, v in (notes or {}).items() if v is not None}
 
     if not cfg["is_configured"]:
@@ -259,7 +266,7 @@ async def create_dynamic_qr_code(
                 f"&am={amount:.2f}&cu=INR&tr={qr_id}&tn={encoded_note}"
             ),
             "image_url": "",
-            "close_by": close_by_ts,
+            "close_by": safe_close_by,
             "notes": safe_notes,
             "mode": "test",
         }
@@ -272,9 +279,17 @@ async def create_dynamic_qr_code(
         "fixed_amount": True,
         "payment_amount": amount_in_paise,
         "description": (description or "QuickPress Delivery Payment")[:255],
-        "close_by": close_by_ts,
+        "close_by": safe_close_by,
         "notes": safe_notes,
     }
+
+    clean_contact = re.sub(r"\D", "", contact or "")
+    if len(clean_contact) == 12 and clean_contact.startswith("91"):
+        clean_contact = clean_contact[2:]
+    elif len(clean_contact) > 10:
+        clean_contact = clean_contact[-10:]
+    safe_contact = clean_contact if len(clean_contact) == 10 else "9999999999"
+    safe_email = (email or "").strip() or f"{safe_contact}@customers.withquickpress.com"
 
     async with httpx.AsyncClient(timeout=15.0) as client:
         try:
@@ -292,18 +307,66 @@ async def create_dynamic_qr_code(
                     "payment_amount": data.get("payment_amount") or amount_in_paise,
                     "qr_string": data.get("image_content") or "",
                     "image_url": data.get("image_url") or "",
-                    "close_by": data.get("close_by") or close_by_ts,
+                    "close_by": data.get("close_by") or safe_close_by,
                     "notes": data.get("notes") or safe_notes,
                     "mode": cfg["mode"],
                 }
 
-            # Fallback to Razorpay UPI Payment Link if QR Codes product isn't activated on merchant account
+            # Preferred UPI QR path when merchant Smart QR isn't activated yet:
+            # Generate a live NPCI `upi://pay?...` intent URI via Razorpay checkout AJAX linked to a real order_id
+            resolved_order_id = gateway_order_id
+            if not resolved_order_id:
+                ord_resp = await client.post(
+                    f"{RAZORPAY_API_BASE}/orders",
+                    json={
+                        "amount": amount_in_paise,
+                        "currency": "INR",
+                        "receipt": (safe_notes.get("orderId") or safe_notes.get("paymentId") or f"qr_{uuid.uuid4().hex[:10]}")[:40],
+                        "notes": safe_notes,
+                    },
+                    headers=headers,
+                )
+                if ord_resp.status_code in (200, 201):
+                    resolved_order_id = (ord_resp.json() or {}).get("id")
+
+            if resolved_order_id:
+                ajax_resp = await client.post(
+                    f"{RAZORPAY_API_BASE}/payments/create/ajax",
+                    data={
+                        "key_id": cfg["key_id"],
+                        "order_id": resolved_order_id,
+                        "amount": str(amount_in_paise),
+                        "currency": "INR",
+                        "email": safe_email,
+                        "contact": safe_contact,
+                        "method": "upi",
+                        "_[flow]": "intent",
+                    },
+                )
+                if ajax_resp.status_code in (200, 201):
+                    ajax_data = ajax_resp.json() or {}
+                    intent_url = str((ajax_data.get("data") or {}).get("intent_url") or "").strip()
+                    rzp_pay_id = str(ajax_data.get("payment_id") or "").strip()
+                    if intent_url.startswith("upi://"):
+                        return {
+                            "id": rzp_pay_id or f"upiqr_{resolved_order_id}",
+                            "entity": "upi_intent_qr",
+                            "status": "active",
+                            "payment_amount": amount_in_paise,
+                            "qr_string": intent_url,
+                            "image_url": "",
+                            "close_by": safe_close_by,
+                            "notes": {**safe_notes, "gatewayOrderId": resolved_order_id},
+                            "mode": cfg["mode"],
+                        }
+
+            # Fallback to Razorpay UPI Payment Link if QR & Checkout AJAX are unavailable
             link_payload: Dict[str, Any] = {
                 "upi_link": True,
                 "amount": amount_in_paise,
                 "currency": "INR",
                 "description": (description or "QuickPress Delivery Payment")[:255],
-                "expire_by": close_by_ts,
+                "expire_by": safe_close_by,
                 "notes": safe_notes,
             }
             link_resp = await client.post(
@@ -320,7 +383,7 @@ async def create_dynamic_qr_code(
                     "payment_amount": link_data.get("amount") or amount_in_paise,
                     "qr_string": link_data.get("short_url") or "",
                     "image_url": "",
-                    "close_by": link_data.get("expire_by") or close_by_ts,
+                    "close_by": link_data.get("expire_by") or safe_close_by,
                     "notes": link_data.get("notes") or safe_notes,
                     "mode": cfg["mode"],
                 }
@@ -341,12 +404,29 @@ async def create_dynamic_qr_code(
 
 
 async def fetch_qr_payments(qr_id: str, entity_type: str = "qr_code") -> Dict[str, Any]:
-    """Fetch live payment captures for a Razorpay QR code or fallback payment link."""
+    """Fetch live payment captures for a Razorpay QR code, UPI intent payment, or payment link."""
     cfg = get_pg_config()
     if not cfg["is_configured"] or not qr_id:
         return {"paid": False, "status": "active", "items": []}
 
     headers = _get_auth_header(cfg)
+    if entity_type == "upi_intent_qr" or qr_id.startswith("pay_"):
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            try:
+                resp = await client.get(f"{RAZORPAY_API_BASE}/payments/{qr_id}", headers=headers)
+                if resp.status_code != 200:
+                    return {"paid": False, "status": "active", "items": []}
+                pdata = resp.json() or {}
+                is_paid = str(pdata.get("status") or "").lower() == "captured"
+                return {
+                    "paid": is_paid,
+                    "status": "closed" if is_paid else (pdata.get("status") or "active"),
+                    "items": [pdata] if is_paid else [],
+                    "payment": pdata if is_paid else None,
+                }
+            except httpx.RequestError:
+                return {"paid": False, "status": "active", "items": []}
+
     is_link = entity_type == "payment_link" or qr_id.startswith("plink_")
 
     async with httpx.AsyncClient(timeout=12.0) as client:
@@ -396,6 +476,8 @@ async def close_qr_code(qr_id: str, entity_type: str = "qr_code") -> Dict[str, A
     """Close an active Razorpay single-use QR (e.g. when Rider switches to Physical Cash)."""
     cfg = get_pg_config()
     if not cfg["is_configured"] or not qr_id:
+        return {"id": qr_id, "status": "closed"}
+    if entity_type == "upi_intent_qr" or qr_id.startswith("pay_"):
         return {"id": qr_id, "status": "closed"}
 
     headers = _get_auth_header(cfg)

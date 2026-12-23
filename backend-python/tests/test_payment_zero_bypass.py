@@ -205,7 +205,17 @@ async def test_wallet_membership_rider_and_replay_bypasses_blocked(client, monke
     rider_id = f"rdr-{uuid.uuid4().hex[:8]}"
     rider, r_headers = await _make_user(Role.rider, "sec_rider", linked_id=rider_id)
     await database.collection("rider_profiles").insert_one(
-        {"_id": rider_id, "riderId": rider_id, "userId": rider.id, "floatingCash": 1200.0, "cashInHand": 1200.0}
+        {
+            "_id": rider_id,
+            "riderId": rider_id,
+            "userId": rider.id,
+            "isVerified": True,
+            "isOnboarded": True,
+            "status": "approved",
+            "kycStatus": "approved",
+            "floatingCash": 1200.0,
+            "cashInHand": 1200.0,
+        }
     )
 
     # 1. Customer cannot mint free wallet cash via /wallet/credit or /wallet/add-funds

@@ -132,6 +132,8 @@ declare global {
   interface Window {
     NativeRazorpayCustom?: {
       submitCustomPayment: (optionsJson: string) => void;
+      openCheckout?: (optionsJson: string) => void;
+      cancelActivePayment?: () => void;
       getInstalledUpiApps?: () => string;
     };
     NativeRazorpay?: {
@@ -235,14 +237,18 @@ function buildNativeCustomPayload(
     payload["method"] = "card";
     if (options.tokenId && options.card) {
       payload["token"] = options.tokenId;
-      payload["card[cvv]"] = options.card.cvv;
+      payload["card[cvv]"] = options.card.cvv.replace(/\D/g, "");
     } else if (options.card?.number) {
-      payload["card[number]"] = options.card.number.replace(/\s/g, "");
-      payload["card[expiry_month]"] = options.card.expiryMonth ?? "";
-      payload["card[expiry_year]"] = options.card.expiryYear ?? "";
-      payload["card[cvv]"] = options.card.cvv;
-      if (options.card.name) {
-        payload["card[name]"] = options.card.name;
+      const expMonth = (options.card.expiryMonth ?? "").replace(/\D/g, "").padStart(2, "0").slice(-2);
+      const expYearRaw = (options.card.expiryYear ?? "").replace(/\D/g, "");
+      const expYear = expYearRaw.length === 4 ? expYearRaw.slice(-2) : expYearRaw.slice(-2);
+      const safeName = (options.card.name || "").replace(/[^a-zA-Z. ]/g, "").trim();
+      payload["card[number]"] = options.card.number.replace(/\D/g, "");
+      payload["card[expiry_month]"] = expMonth;
+      payload["card[expiry_year]"] = expYear;
+      payload["card[cvv]"] = options.card.cvv.replace(/\D/g, "");
+      if (safeName) {
+        payload["card[name]"] = safeName;
       }
       if (options.saveCard && resolvedCustomerId) {
         payload["save"] = 1;
@@ -306,14 +312,16 @@ function buildWebCustomPaymentData(
       data["token"] = options.tokenId;
       data["card"] = { cvv: options.card.cvv };
     } else if (options.card?.number) {
-      const yy = (options.card.expiryYear || "").trim();
-      const normalizedYear = yy.length === 4 ? yy.slice(-2) : yy;
+      const expMonth = (options.card.expiryMonth || "").replace(/\D/g, "").padStart(2, "0").slice(-2);
+      const expYearRaw = (options.card.expiryYear || "").replace(/\D/g, "");
+      const normalizedYear = expYearRaw.length === 4 ? expYearRaw.slice(-2) : expYearRaw.slice(-2);
+      const safeName = (options.card.name || "").replace(/[^a-zA-Z. ]/g, "").trim();
       data["card"] = {
-        number: options.card.number.replace(/\s/g, ""),
-        expiry_month: (options.card.expiryMonth || "").padStart(2, "0"),
+        number: options.card.number.replace(/\D/g, ""),
+        expiry_month: expMonth,
         expiry_year: normalizedYear,
-        cvv: options.card.cvv,
-        ...(options.card.name ? { name: options.card.name } : {}),
+        cvv: options.card.cvv.replace(/\D/g, ""),
+        ...(safeName ? { name: safeName } : {}),
       };
       if (options.saveCard && resolvedCustomerId) {
         data["save"] = 1;
@@ -330,16 +338,50 @@ function buildWebCustomPaymentData(
   return data;
 }
 
-function shouldFallbackToStandard(reason: string, code: string): boolean {
+function shouldFallbackToStandard(reason: string, code: string, preferredMethod?: string): boolean {
   const txt = `${code} ${reason}`.toLowerCase();
+  if (
+    preferredMethod === "card" &&
+    !txt.includes("invalid card") &&
+    !txt.includes("expired") &&
+    !txt.includes("incorrect cvv") &&
+    !txt.includes("insufficient") &&
+    !txt.includes("cancel")
+  ) {
+    return true;
+  }
   return (
     txt.includes("custom checkout") ||
     txt.includes("not enabled") ||
     txt.includes("not allowed") ||
+    txt.includes("not supported") ||
+    txt.includes("unauthorized") ||
+    txt.includes("access denied") ||
+    txt.includes("permission") ||
+    txt.includes("bad_request") ||
+    txt.includes("s2s") ||
     txt.includes("pci") ||
     txt.includes("unsupported method") ||
     txt.includes("createpayment is not a function")
   );
+}
+
+function sanitizeStandardPayload(raw: Record<string, unknown>): Record<string, unknown> {
+  const clean: Record<string, unknown> = { ...raw };
+  delete clean["card[number]"];
+  delete clean["card[expiry_month]"];
+  delete clean["card[expiry_year]"];
+  delete clean["card[cvv]"];
+  delete clean["card[name]"];
+  delete clean["card"];
+  delete clean["token"];
+  delete clean["method"];
+  delete clean["_[flow]"];
+  delete clean["upi_app_package_name"];
+  delete clean["vpa"];
+  delete clean["bank"];
+  delete clean["wallet"];
+  return clean;
 }
 
 function parseNativeSuccessDetail(
@@ -460,7 +502,7 @@ async function openStandardWebCheckout(
     };
 
     const instance = new Razorpay({
-      ...payload,
+      ...sanitizeStandardPayload(payload),
       modal: {
         ondismiss: () =>
           finish({
@@ -594,7 +636,10 @@ export async function openRazorpayCheckout(
         }
       });
 
-      if (outcome.status === "failed" && shouldFallbackToStandard(outcome.reason, outcome.code)) {
+      if (
+        outcome.status === "failed" &&
+        shouldFallbackToStandard(outcome.reason, outcome.code, options.preferredMethod)
+      ) {
         return openStandardWebCheckout(nativePayload);
       }
       return outcome;

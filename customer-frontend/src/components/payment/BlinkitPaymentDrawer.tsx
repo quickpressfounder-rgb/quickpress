@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Banknote,
   Building2,
+  CheckCircle2,
   ChevronRight,
   CreditCard,
   Eye,
@@ -15,6 +16,7 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Smartphone,
   Trash2,
   Wallet,
   X,
@@ -259,10 +261,17 @@ export function BlinkitPaymentDrawer({
   const [customVpa, setCustomVpa] = useState<string>("");
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [liveQrPaymentId, setLiveQrPaymentId] = useState<string | null>(null);
+  const [liveQrLinkUrl, setLiveQrLinkUrl] = useState<string | null>(null);
   const [liveQrError, setLiveQrError] = useState<string | null>(null);
   const [isGeneratingQr, setIsGeneratingQr] = useState<boolean>(false);
   const [qrRetryCount, setQrRetryCount] = useState<number>(0);
   const [saveUpiForFuture, setSaveUpiForFuture] = useState<boolean>(true);
+  const [upiCollectState, setUpiCollectState] = useState<{
+    vpa: string;
+    paymentId: string | null;
+    secondsLeft: number;
+  } | null>(null);
+  const collectSettledRef = useRef<boolean>(false);
 
   // Net Banking sub-screen state
   const [selectedBank, setSelectedBank] = useState<string>("HDFC Bank");
@@ -318,7 +327,10 @@ export function BlinkitPaymentDrawer({
     setPaymentFailure(null);
     setQrDataUrl("");
     setLiveQrPaymentId(null);
+    setLiveQrLinkUrl(null);
     setLiveQrError(null);
+    setUpiCollectState(null);
+    collectSettledRef.current = false;
     setCardHolder(customerName || "");
     if (hideWalletAndCod) {
       setUseWallet(false);
@@ -424,16 +436,18 @@ export function BlinkitPaymentDrawer({
           throw new Error("Razorpay QR could not be initialized. Please retry or use UPI App.");
         }
         setLiveQrPaymentId(qrRes.paymentId);
-        if (qrRes.imageUrl) {
-          setQrDataUrl(qrRes.imageUrl);
-        } else {
+        setLiveQrLinkUrl(qrRes.qrString && qrRes.qrString.startsWith("http") ? qrRes.qrString : null);
+        if (qrRes.qrString) {
           const rendered = await generateUpiQrDataUrl(qrRes.qrString);
           if (!cancelled) setQrDataUrl(rendered);
+        } else if (qrRes.imageUrl) {
+          setQrDataUrl(qrRes.imageUrl);
         }
       } catch (err) {
         if (cancelled) return;
         setQrDataUrl("");
         setLiveQrPaymentId(null);
+        setLiveQrLinkUrl(null);
         setLiveQrError(
           err instanceof Error
             ? err.message
@@ -491,6 +505,59 @@ export function BlinkitPaymentDrawer({
     };
   }, [isOpen, currentView, upiTab, liveQrPaymentId, onPaymentSuccess, onClose]);
 
+  const hasActiveCollect = Boolean(upiCollectState);
+  const activeCollectPaymentId = upiCollectState?.paymentId ?? null;
+
+  // Countdown + secondary live status poll for customized in-app UPI Collect screen
+  useEffect(() => {
+    if (!isOpen || !hasActiveCollect) return;
+    const countdown = setInterval(() => {
+      setUpiCollectState((prev) => {
+        if (!prev) return null;
+        return { ...prev, secondsLeft: Math.max(0, prev.secondsLeft - 1) };
+      });
+    }, 1000);
+
+    const pid = activeCollectPaymentId;
+    if (!pid) {
+      return () => clearInterval(countdown);
+    }
+
+    const completeCollect = async () => {
+      if (collectSettledRef.current) return;
+      collectSettledRef.current = true;
+      setUpiCollectState(null);
+      setBusyMethod(null);
+      isProcessingRef.current = false;
+      toast.success("UPI Payment Verified!");
+      await onPaymentSuccess("upi", pid);
+      onClose();
+    };
+
+    const unsubSocket = onRealtimeEvent("checkout.payment_confirmed", (ev: Record<string, unknown>) => {
+      if (String(ev["paymentId"] || "") === pid && ev["verified"]) {
+        void completeCollect();
+      }
+    });
+
+    const poll = setInterval(() => {
+      if (collectSettledRef.current) return;
+      void pollCheckoutRazorpayStatus(pid)
+        .then((res) => {
+          if (res.verified) {
+            void completeCollect();
+          }
+        })
+        .catch(() => { });
+    }, 2500);
+
+    return () => {
+      clearInterval(countdown);
+      unsubSocket();
+      clearInterval(poll);
+    };
+  }, [isOpen, hasActiveCollect, activeCollectPaymentId, onPaymentSuccess, onClose]);
+
   if (!isOpen) return null;
 
   // Derived Wallet split math (real server allocation via Razorpay `walletAmount`)
@@ -543,8 +610,16 @@ export function BlinkitPaymentDrawer({
     setBusyMethod(methodLabel);
     setPaymentFailure(null);
 
+    const isCollectFlow = preferredMethod === "upi" && Boolean(vpa);
+    collectSettledRef.current = false;
+    if (isCollectFlow && vpa) {
+      setUpiCollectState({ vpa, paymentId: null, secondsLeft: 300 });
+    }
+
     try {
-      toast.info(`Connecting to ${methodLabel}...`);
+      if (!isCollectFlow) {
+        toast.info(`Connecting to ${methodLabel}...`);
+      }
 
       const outcome: PayResult = customOrderRunner
         ? await customOrderRunner({
@@ -574,9 +649,22 @@ export function BlinkitPaymentDrawer({
           customerId: rzpCustomerId || undefined,
           tokenId,
           saveCard: saveCardToken,
+          onOrderCreated: isCollectFlow
+            ? (ord) => {
+                setUpiCollectState((prev) =>
+                  prev ? { ...prev, paymentId: ord.paymentId } : { vpa: vpa || "", paymentId: ord.paymentId, secondsLeft: 300 }
+                );
+              }
+            : undefined,
         });
 
+      if (collectSettledRef.current) {
+        return;
+      }
+
       if (outcome.status === "success") {
+        collectSettledRef.current = true;
+        setUpiCollectState(null);
         if (rememberedPref) {
           onRememberOnlineMethod?.(rememberedPref);
         }
@@ -584,6 +672,7 @@ export function BlinkitPaymentDrawer({
         await onPaymentSuccess(outcome.fullyPaidByWallet ? "wallet" : preferredMethod, outcome.paymentId);
         onClose();
       } else if (outcome.status === "user_dropped") {
+        setUpiCollectState(null);
         toast.info("Payment cancelled");
         setPaymentFailure({
           failedMethod: methodLabel,
@@ -592,6 +681,7 @@ export function BlinkitPaymentDrawer({
           isUserCancelled: true,
         });
       } else {
+        setUpiCollectState(null);
         toast.error(outcome.reason || "Payment failed");
         setPaymentFailure({
           failedMethod: methodLabel,
@@ -601,6 +691,8 @@ export function BlinkitPaymentDrawer({
         });
       }
     } catch (err: unknown) {
+      if (collectSettledRef.current) return;
+      setUpiCollectState(null);
       const msg = err instanceof Error ? err.message : "Payment could not be completed.";
       toast.error(msg);
       setPaymentFailure({
@@ -789,9 +881,9 @@ export function BlinkitPaymentDrawer({
 
   const handleCardSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const rawNumber = cardNumber.replace(/\s/g, "");
-    if (rawNumber.length < 15) {
-      toast.error("Enter a valid 16-digit card number");
+    const rawNumber = cardNumber.replace(/\D/g, "");
+    if (rawNumber.length < 13 || rawNumber.length > 19) {
+      toast.error("Enter a valid card number (13 to 19 digits)");
       return;
     }
     if (!cardExpiry || !/^\d{2}\/\d{2}$/.test(cardExpiry)) {
@@ -804,11 +896,13 @@ export function BlinkitPaymentDrawer({
       toast.error("Expiry month must be between 01 and 12");
       return;
     }
-    if (cardCvv.length < 3) {
+    const cleanCvv = cardCvv.replace(/\D/g, "");
+    if (cleanCvv.length < 3 || cleanCvv.length > 4) {
       toast.error("Enter valid 3 or 4 digit CVV");
       return;
     }
-    if (!cardHolder.trim()) {
+    const cleanHolder = cardHolder.replace(/[^a-zA-Z. ]/g, "").trim() || cardHolder.trim();
+    if (!cleanHolder) {
       toast.error("Enter name on card");
       return;
     }
@@ -822,8 +916,8 @@ export function BlinkitPaymentDrawer({
         number: rawNumber,
         expiryMonth: mmStr,
         expiryYear: yyStr,
-        cvv: cardCvv,
-        name: cardHolder.trim(),
+        cvv: cleanCvv,
+        name: cleanHolder,
       },
       undefined,
       undefined,
@@ -948,26 +1042,50 @@ export function BlinkitPaymentDrawer({
       !isFullWalletCover &&
       (savedCardCvv[selected.method.id] || "").length < 3);
 
+  const formatCountdown = (totalSeconds: number) => {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  };
+
+  const handleCancelUpiCollect = () => {
+    collectSettledRef.current = true;
+    try {
+      window.NativeRazorpayCustom?.cancelActivePayment?.();
+    } catch {
+      // Ignore bridge cancellation errors
+    }
+    setUpiCollectState(null);
+    setBusyMethod(null);
+    isProcessingRef.current = false;
+    toast.info("UPI request cancelled");
+  };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busyMethod) onClose();
+        if (e.target === e.currentTarget && !busyMethod && !upiCollectState) onClose();
       }}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[2px] animate-in fade-in duration-200"
     >
       <div
-        className={`w-full sm:max-w-[420px] max-h-[93dvh] bg-[#f8fafc] text-slate-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden select-none ${busyMethod ? "pointer-events-none opacity-90" : ""
-          }`}
+        className={`w-full sm:max-w-[420px] max-h-[93dvh] bg-[#f8fafc] text-slate-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden select-none ${
+          busyMethod && !upiCollectState ? "pointer-events-none opacity-90" : ""
+        }`}
       >
         {/* CLEAN STICKY HEADER */}
-        <header className="sticky top-0 z-10 flex items-center justify-between px-4 py-3.5 bg-white border-b border-zinc-200/80">
+        <header className="sticky top-0 z-10 flex items-center justify-between px-4 py-3.5 pt-[max(0.875rem,env(safe-area-inset-top,0px))] bg-white border-b border-zinc-200/80">
           <div className="flex items-center gap-3">
             <button
               type="button"
-              disabled={Boolean(busyMethod)}
+              disabled={Boolean(busyMethod) && !upiCollectState}
               onClick={() => {
+                if (upiCollectState) {
+                  handleCancelUpiCollect();
+                  return;
+                }
                 if (busyMethod) return;
                 if (currentView !== "main") {
                   setCurrentView("main");
@@ -982,23 +1100,33 @@ export function BlinkitPaymentDrawer({
             </button>
             <div>
               <h2 className="text-[15px] font-bold text-slate-900 leading-tight">
-                {currentView === "main" && "Payment"}
-                {currentView === "card" && "Credit or Debit Card"}
-                {currentView === "upi_id" && "UPI ID or QR"}
-                {currentView === "netbanking" && "Net Banking"}
+                {upiCollectState
+                  ? "Approve UPI Payment"
+                  : currentView === "main"
+                    ? "Payment"
+                    : currentView === "card"
+                      ? "Credit or Debit Card"
+                      : currentView === "upi_id"
+                        ? "UPI ID or QR"
+                        : "Net Banking"}
               </h2>
               <p className="text-[12px] font-medium text-slate-500">
-                {currentView === "main" && "QuickPress Order"}
-                {currentView === "card" && "Visa, Mastercard, RuPay & Amex"}
-                {currentView === "upi_id" && "Instant Verification"}
-                {currentView === "netbanking" && "50+ Indian Banks"}
+                {upiCollectState
+                  ? "QuickPress Secure Collect"
+                  : currentView === "main"
+                    ? "QuickPress Order"
+                    : currentView === "card"
+                      ? "Visa, Mastercard, RuPay & Amex"
+                      : currentView === "upi_id"
+                        ? "Instant Verification"
+                        : "50+ Indian Banks"}
               </p>
             </div>
           </div>
 
           <div className="text-right">
             <p className="text-[17px] font-extrabold text-slate-900 tabular-nums leading-tight">
-              ₹{currentView === "main" ? remainingPayable : grandTotal}
+              ₹{currentView === "main" || upiCollectState ? remainingPayable : grandTotal}
             </p>
             <p className="text-[11px] font-semibold text-[#0c831f] flex items-center justify-end gap-1">
               <Lock className="size-3 stroke-[2.4]" />
@@ -1009,6 +1137,63 @@ export function BlinkitPaymentDrawer({
 
         {/* SCROLLABLE BODY */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {upiCollectState ? (
+            <div className="rounded-[22px] bg-white border border-zinc-200/90 p-5 text-center space-y-5 shadow-xs">
+              <div className="mx-auto relative size-24 flex items-center justify-center">
+                <span className="absolute inset-0 rounded-full border-4 border-emerald-100" />
+                <span className="absolute inset-0 rounded-full border-4 border-[#0c831f] border-t-transparent animate-spin" />
+                <div className="size-16 rounded-full bg-emerald-50 border border-emerald-200/80 flex flex-col items-center justify-center">
+                  <Smartphone className="size-5 text-[#0c831f]" />
+                  <span className="text-[12px] font-black text-slate-900 tabular-nums mt-0.5">
+                    {formatCountdown(upiCollectState.secondsLeft)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Open your UPI app to approve ₹{remainingPayable}
+                </h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  We&apos;ve sent a collect request to your UPI ID
+                </p>
+                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 text-xs font-bold text-[#0c831f]">
+                  <CheckCircle2 className="size-3.5" />
+                  <span>{upiCollectState.vpa}</span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 border border-zinc-200/80 p-3.5 text-left space-y-2.5 text-xs text-slate-700">
+                <div className="flex items-start gap-2.5">
+                  <span className="size-5 rounded-full bg-white border border-zinc-200 text-[11px] font-bold text-slate-900 flex items-center justify-center shrink-0">
+                    1
+                  </span>
+                  <p>Check your Google Pay, PhonePe, Paytm, or BHIM notification.</p>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <span className="size-5 rounded-full bg-white border border-zinc-200 text-[11px] font-bold text-slate-900 flex items-center justify-center shrink-0">
+                    2
+                  </span>
+                  <p>Verify QuickPress Technologies Pvt Ltd and enter your UPI PIN.</p>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <span className="size-5 rounded-full bg-white border border-zinc-200 text-[11px] font-bold text-slate-900 flex items-center justify-center shrink-0">
+                    3
+                  </span>
+                  <p>Stay on this screen — your payment confirms automatically.</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCancelUpiCollect}
+                className="w-full h-11 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition cursor-pointer"
+              >
+                Cancel Request
+              </button>
+            </div>
+          ) : (
+            <>
           {/* FAILURE / RETRY BANNER */}
           {paymentFailure && currentView === "main" && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50/90 p-3.5 space-y-2.5">
@@ -1571,7 +1756,7 @@ export function BlinkitPaymentDrawer({
           )}
 
           {/* ==================== VIEW: UPI ID / QR ==================== */}
-          {currentView === "upi_id" && (
+          {!upiCollectState && currentView === "upi_id" && (
             <div className="space-y-4">
               {!customOrderRunner && (
                 <div className="flex p-1 bg-slate-200/80 rounded-[14px] gap-1">
@@ -1678,10 +1863,20 @@ export function BlinkitPaymentDrawer({
                     </p>
                     <p className="text-xs text-slate-500 mt-0.5">
                       {liveQrPaymentId
-                        ? "Auto-verifying live with Razorpay once you pay"
+                        ? "Scan with Google Pay, PhonePe, Paytm or BHIM · Auto-verifying live"
                         : "Retry QR generation or choose a UPI app above"}
                     </p>
                   </div>
+                  {liveQrLinkUrl ? (
+                    <a
+                      href={liveQrLinkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-[#0c831f]"
+                    >
+                      Open UPI Payment Page
+                    </a>
+                  ) : null}
                   <div className="flex items-center justify-center gap-3 pt-1">
                     <GooglePayLogo className="size-8" />
                     <PhonePeLogo className="size-8" />
@@ -1693,7 +1888,7 @@ export function BlinkitPaymentDrawer({
           )}
 
           {/* ==================== VIEW: CARD ==================== */}
-          {currentView === "card" && (
+          {!upiCollectState && currentView === "card" && (
             <form
               id="qp-card-form"
               onSubmit={handleCardSubmit}
@@ -1789,7 +1984,7 @@ export function BlinkitPaymentDrawer({
           )}
 
           {/* ==================== VIEW: NET BANKING ==================== */}
-          {currentView === "netbanking" && (
+          {!upiCollectState && currentView === "netbanking" && (
             <div className="space-y-4">
               <div>
                 <p className="text-xs font-semibold text-slate-500 mb-2 px-0.5">Popular Banks</p>
@@ -1853,11 +2048,22 @@ export function BlinkitPaymentDrawer({
               </div>
             </div>
           )}
+            </>
+          )}
         </div>
 
         {/* UNIFIED STICKY BOTTOM CTA BAR */}
-        <footer className="sticky bottom-0 z-10 bg-white border-t border-zinc-200/80 px-4 pt-3 pb-4 space-y-2">
-          {currentView === "main" && (
+        <footer className="sticky bottom-0 z-10 bg-white border-t border-zinc-200/80 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))] space-y-2">
+          {upiCollectState ? (
+            <button
+              type="button"
+              onClick={handleCancelUpiCollect}
+              className="w-full h-[50px] rounded-[15px] bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[14px] flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <span>Cancel &amp; Change Payment Method</span>
+            </button>
+          ) : null}
+          {!upiCollectState && currentView === "main" && (
             <button
               type="button"
               disabled={isMainCtaDisabled}
@@ -1875,7 +2081,7 @@ export function BlinkitPaymentDrawer({
             </button>
           )}
 
-          {currentView === "card" && (
+          {!upiCollectState && currentView === "card" && (
             <button
               type="button"
               disabled={Boolean(busyMethod)}
@@ -1893,7 +2099,7 @@ export function BlinkitPaymentDrawer({
             </button>
           )}
 
-          {currentView === "upi_id" && (
+          {!upiCollectState && currentView === "upi_id" && (
             upiTab === "id" ? (
               <button
                 type="button"
@@ -1942,7 +2148,7 @@ export function BlinkitPaymentDrawer({
             )
           )}
 
-          {currentView === "netbanking" && (
+          {!upiCollectState && currentView === "netbanking" && (
             <button
               type="button"
               disabled={Boolean(busyMethod) || !selectedBank}

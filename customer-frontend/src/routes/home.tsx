@@ -169,22 +169,26 @@ function HomeScreen() {
   const popular = sections.popular.data ?? [];
   const recentOrders = sections.recentOrders.data ?? [];
   const rawPartners = sections.partners.data ?? [];
+  const isPartnerOnline = (partner: any): boolean => {
+    const isOpen =
+      partner.open === true ||
+      partner.isOpen === true ||
+      partner.status === "open" ||
+      partner.status === "active";
+    return isOpen && partner.acceptingNewOrders !== false && partner.status !== "closed";
+  };
+
   const partners = useMemo(() => {
-    return rawPartners.filter((partner: any) => {
+    const active = rawPartners.filter((partner: any) => {
       const isInactive =
         partner.status === "inactive" ||
         partner.status === "suspended" ||
         partner.status === "pending" ||
         partner.isActive === false;
-      if (isInactive) return false;
-      const isOpen =
-        partner.open === true ||
-        partner.isOpen === true ||
-        partner.status === "open" ||
-        partner.status === "active";
-      const isAccepting = partner.acceptingNewOrders !== false;
-      return isOpen && isAccepting;
+      return !isInactive;
     });
+    // Sort online stores first and offline stores below (Zomato style)
+    return [...active].sort((a, b) => Number(isPartnerOnline(b)) - Number(isPartnerOnline(a)));
   }, [rawPartners]);
 
   useEffect(() => {
@@ -713,6 +717,7 @@ function HomeScreen() {
                   />
                   <div className="stagger-children mt-4 space-y-4">
                     {partners.map((partner, index) => {
+                      const onlinePartner = isPartnerOnline(partner);
                       const bannerSrc = resolvePartnerImage(
                         partner.cover ?? partner.banner ?? partner.bannerUrl ?? partner.image ?? partner.logo,
                       );
@@ -728,7 +733,9 @@ function HomeScreen() {
                               search: { highlightService: undefined },
                             })
                           }
-                          className="card-soft w-full overflow-hidden rounded-2xl border border-border/80 bg-card text-left transition-all duration-300 hover:border-primary/50 hover:shadow-md active:scale-[0.985]"
+                          className={`card-soft w-full overflow-hidden rounded-2xl border border-border/80 bg-card text-left transition-all duration-300 hover:border-primary/50 hover:shadow-md active:scale-[0.985] ${
+                            onlinePartner ? "" : "opacity-80"
+                          }`}
                         >
                           {/* Full-width Shop Cover Banner + Floating Shop Photo */}
                           <div className="relative h-32 w-full overflow-hidden bg-muted">
@@ -739,21 +746,11 @@ function HomeScreen() {
                               height={420}
                               loading="lazy"
                               decoding="async"
-                              className="size-full object-cover"
+                              className={`size-full object-cover transition-all ${
+                                onlinePartner ? "" : "grayscale saturate-0 brightness-95"
+                              }`}
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-                            <span
-                              className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 shadow-xs ${
-                                partner.open
-                                  ? "bg-[#0c831f] text-white"
-                                  : "bg-zinc-900/90 text-white"
-                              }`}
-                            >
-                              {partner.open ? (
-                                <span className="size-1.5 rounded-full bg-white" />
-                              ) : null}
-                              {partner.open ? "Open now" : "Closed"}
-                            </span>
                             <div className="absolute bottom-2.5 right-2.5 size-11 overflow-hidden rounded-xl border-2 border-white bg-card shadow-md">
                               <img
                                 src={logoSrc}
@@ -762,7 +759,9 @@ function HomeScreen() {
                                 height={96}
                                 loading="lazy"
                                 decoding="async"
-                                className="size-full object-cover"
+                                className={`size-full object-cover transition-all ${
+                                  onlinePartner ? "" : "grayscale saturate-0"
+                                }`}
                               />
                             </div>
                           </div>

@@ -647,7 +647,9 @@ function PartnerDetailScreen() {
                 alt={`${data.partner.name} storefront`}
                 width={960}
                 height={540}
-                className="h-full w-full object-cover"
+                className={`h-full w-full object-cover transition-all ${
+                  isPartnerClosed ? "grayscale saturate-0 brightness-90" : ""
+                }`}
                 loading="eager"
                 decoding="async"
               />
@@ -669,7 +671,9 @@ function PartnerDetailScreen() {
                     alt={`${data.partner.name} logo`}
                     width={256}
                     height={256}
-                    className="size-14 shrink-0 rounded-2xl border border-zinc-200/80 object-cover bg-muted"
+                    className={`size-14 shrink-0 rounded-2xl border border-zinc-200/80 object-cover bg-muted transition-all ${
+                      isPartnerClosed ? "grayscale saturate-0" : ""
+                    }`}
                     loading="eager"
                     decoding="async"
                   />
@@ -706,18 +710,6 @@ function PartnerDetailScreen() {
                         : "New Store"}
                     </span>
                   </button>
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold border ${data.partner.open
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
-                        : "bg-amber-50 text-amber-800 border-amber-200/80"
-                      }`}
-                  >
-                    <span
-                      className={`size-1.5 rounded-full ${data.partner.open ? "bg-emerald-600" : "bg-amber-600"
-                        }`}
-                    />
-                    {data.partner.open ? "Open now" : "Closed"}
-                  </span>
                 </div>
                 {(data.partner as any)?.gstRegistrationType === "regular" ? (
                   <div className="mt-2">

@@ -205,6 +205,7 @@ export interface PayWithRazorpayInput {
   customerId?: string | undefined;
   tokenId?: string | undefined;
   saveCard?: boolean | undefined;
+  onOrderCreated?: ((order: RazorpayOrderResult) => void) | undefined;
 }
 
 /**
@@ -231,6 +232,8 @@ export async function payWithRazorpay(input: PayWithRazorpayInput): Promise<PayR
         fullyPaidByWallet: true,
       };
     }
+
+    input.onOrderCreated?.(order);
 
     const outcome: CheckoutOutcome = await openRazorpayCheckout(order, {
       description: input.purpose || "QuickPress Laundry Order",

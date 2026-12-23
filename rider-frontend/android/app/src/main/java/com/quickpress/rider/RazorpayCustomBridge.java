@@ -9,19 +9,25 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.text.TextUtils;
 import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.razorpay.ApplicationDetails;
 import com.razorpay.BaseRazorpay;
 import com.razorpay.PaymentData;
@@ -55,6 +61,8 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
     private WebView customWebView = null;
     private WebView attachedBridgeWebView = null;
     private JSONObject lastOptions = null;
+    private String activeMethod = "";
+    private String activeUpiFlow = "";
     private boolean triedStandardFallback = false;
     private boolean paymentInProgress = false;
 
@@ -92,6 +100,11 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
         runPayment(optionsJson, true);
     }
 
+    @JavascriptInterface
+    public void cancelActivePayment() {
+        activity.runOnUiThread(() -> cancelActiveOverlay("Payment cancelled by user."));
+    }
+
     private void runPayment(String optionsJson, boolean forceStandardSheet) {
         activity.runOnUiThread(() -> {
             try {
@@ -106,24 +119,29 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
                 razorpay.setWebChromeClient(new RazorpayWebChromeClient(razorpay));
 
                 lastOptions = options;
+                String method = options.optString("method", "").trim().toLowerCase();
+                activeMethod = method;
+                activeUpiFlow = options.optString("_[flow]", "").trim().toLowerCase();
                 triedStandardFallback = false;
                 paymentInProgress = true;
 
                 if (forceStandardSheet || !options.has("method")) {
                     triedStandardFallback = true;
                     showOverlay();
-                    razorpay.openCheckout(options, RazorpayCustomBridge.this);
+                    razorpay.openCheckout(sanitizeStandardFallbackOptions(options), RazorpayCustomBridge.this);
                     return;
                 }
 
-                String method = options.optString("method", "").trim().toLowerCase();
                 if ("upi".equals(method) && options.has("upi_app_package_name")) {
                     if (!options.has("_[flow]")) {
                         options.put("_[flow]", "intent");
+                        activeUpiFlow = "intent";
                     }
                 }
 
-                boolean isNewCard = "card".equals(method) && options.has("card") && !options.has("token");
+                boolean isNewCard = "card".equals(method)
+                    && (options.has("card") || options.has("card[number]"))
+                    && !options.has("token");
                 if (isNewCard) {
                     razorpay.validateFields(options, new ValidationListener() {
                         @Override
@@ -139,9 +157,17 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
 
                         @Override
                         public void onValidationError(Map<String, String> errors) {
-                            String firstMsg = "Please verify your card details.";
-                            if (errors != null && !errors.isEmpty()) {
-                                firstMsg = errors.values().iterator().next();
+                            String firstMsg = "Please verify your card number, expiry (MM/YY), CVV, and name.";
+                            if (errors != null) {
+                                String desc = errors.get("description");
+                                if (desc != null && !desc.trim().isEmpty()) {
+                                    firstMsg = desc.trim();
+                                } else if (!errors.isEmpty()) {
+                                    String candidate = errors.values().iterator().next();
+                                    if (candidate != null && !candidate.trim().isEmpty()) {
+                                        firstMsg = candidate.trim();
+                                    }
+                                }
                             }
                             failPayment(-1, firstMsg);
                         }
@@ -236,6 +262,8 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
     @Override
     public void onPaymentSuccess(String razorpayPaymentID, PaymentData paymentData) {
         paymentInProgress = false;
+        activeMethod = "";
+        activeUpiFlow = "";
         hideOverlay();
         try {
             JSONObject data = new JSONObject();
@@ -253,8 +281,11 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
     @Override
     public void onPaymentError(int code, String response, PaymentData paymentData) {
         String safeResp = response != null ? response : "Payment was not completed.";
-        if (!triedStandardFallback && lastOptions != null && code != BaseRazorpay.PAYMENT_CANCELED
-                && shouldFallbackToStandard(safeResp)) {
+        boolean cardFallbackEligible = "card".equals(activeMethod) && !isUserCardInputError(safeResp);
+        if (!triedStandardFallback
+            && lastOptions != null
+            && code != BaseRazorpay.PAYMENT_CANCELED
+            && (cardFallbackEligible || shouldFallbackToStandard(safeResp))) {
             triedStandardFallback = true;
             activity.runOnUiThread(() -> {
                 try {
@@ -263,7 +294,7 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
                     razorpay.setWebviewClient(new CustomWebViewClient(razorpay));
                     razorpay.setWebChromeClient(new RazorpayWebChromeClient(razorpay));
                     showOverlay();
-                    razorpay.openCheckout(lastOptions, RazorpayCustomBridge.this);
+                    razorpay.openCheckout(sanitizeStandardFallbackOptions(lastOptions), RazorpayCustomBridge.this);
                 } catch (Throwable err) {
                     failPayment(code, safeResp);
                 }
@@ -271,6 +302,45 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
             return;
         }
         failPayment(code, safeResp);
+    }
+
+    private JSONObject sanitizeStandardFallbackOptions(JSONObject src) {
+        try {
+            JSONObject clean = new JSONObject(src.toString());
+            clean.remove("card[number]");
+            clean.remove("card[expiry_month]");
+            clean.remove("card[expiry_year]");
+            clean.remove("card[cvv]");
+            clean.remove("card[name]");
+            clean.remove("card");
+            clean.remove("token");
+            clean.remove("method");
+            clean.remove("_[flow]");
+            clean.remove("upi_app_package_name");
+            clean.remove("vpa");
+            clean.remove("bank");
+            clean.remove("wallet");
+            JSONObject prefill = clean.optJSONObject("prefill");
+            if (prefill == null) {
+                prefill = new JSONObject();
+            }
+            if (!activeMethod.isEmpty()) {
+                prefill.put("method", activeMethod);
+            }
+            clean.put("prefill", prefill);
+            return clean;
+        } catch (Throwable ignored) {
+            return src;
+        }
+    }
+
+    private boolean isUserCardInputError(String response) {
+        String lower = response.toLowerCase();
+        return lower.contains("invalid card")
+            || lower.contains("expired")
+            || lower.contains("incorrect cvv")
+            || lower.contains("insufficient funds")
+            || lower.contains("authentication failed");
     }
 
     private void ensureRazorpayInstance(String apiKey) {
@@ -301,23 +371,34 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        int statusResId = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        final int fallbackTopInset = statusResId > 0
+            ? activity.getResources().getDimensionPixelSize(statusResId)
+            : dpToPx(28);
+
         LinearLayout topBar = new LinearLayout(activity);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setBackgroundColor(Color.WHITE);
-        int padH = dpToPx(16);
-        int padV = dpToPx(12);
-        topBar.setPadding(padH, padV, padH, padV);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            topBar.setElevation(dpToPx(2));
+        }
+        final int padH = dpToPx(16);
+        final int padV = dpToPx(12);
+        topBar.setPadding(padH, fallbackTopInset + padV, padH, padV);
 
         TextView titleView = new TextView(activity);
         titleView.setText("Complete Payment Verification");
-        titleView.setTextColor(Color.parseColor("#0C0C0C"));
+        titleView.setTextColor(Color.parseColor("#0F172A"));
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         titleView.setTypeface(null, Typeface.BOLD);
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 1.0f);
+        titleParams.setMarginEnd(dpToPx(10));
         topBar.addView(titleView, titleParams);
 
         TextView closeBtn = new TextView(activity);
@@ -325,12 +406,29 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
         closeBtn.setTextColor(Color.parseColor("#DC2626"));
         closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         closeBtn.setTypeface(null, Typeface.BOLD);
-        closeBtn.setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6));
+        closeBtn.setPadding(dpToPx(14), dpToPx(7), dpToPx(14), dpToPx(7));
+        GradientDrawable cancelBg = new GradientDrawable();
+        cancelBg.setColor(Color.parseColor("#FEF2F2"));
+        cancelBg.setStroke(dpToPx(1), Color.parseColor("#FECACA"));
+        cancelBg.setCornerRadius(dpToPx(999));
+        closeBtn.setBackground(cancelBg);
         closeBtn.setOnClickListener(v -> cancelActiveOverlay("Payment verification cancelled."));
         topBar.addView(closeBtn);
 
+        ViewCompat.setOnApplyWindowInsetsListener(container, (v, insets) -> {
+            Insets sysBars = insets.getInsets(
+                WindowInsetsCompat.Type.statusBars()
+                    | WindowInsetsCompat.Type.displayCutout()
+                    | WindowInsetsCompat.Type.navigationBars()
+            );
+            int resolvedTop = sysBars.top > 0 ? sysBars.top : fallbackTopInset;
+            topBar.setPadding(padH, resolvedTop + padV, padH, padV);
+            container.setPadding(sysBars.left, 0, sysBars.right, sysBars.bottom);
+            return insets;
+        });
+
         View divider = new View(activity);
-        divider.setBackgroundColor(Color.parseColor("#DDE5ED"));
+        divider.setBackgroundColor(Color.parseColor("#E2E8F0"));
         LinearLayout.LayoutParams divParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dpToPx(1));
@@ -340,8 +438,12 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setDatabaseEnabled(true);
+        ws.setJavaScriptCanOpenWindowsAutomatically(true);
+        ws.setSupportMultipleWindows(false);
+        CookieManager.getInstance().setAcceptCookie(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
         }
 
         LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(
@@ -371,6 +473,7 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
             if (overlayContainer != null) {
                 overlayContainer.setVisibility(View.VISIBLE);
                 overlayContainer.bringToFront();
+                ViewCompat.requestApplyInsets(overlayContainer);
             }
         });
     }
@@ -395,6 +498,8 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
 
     private void failPayment(int code, String message) {
         paymentInProgress = false;
+        activeMethod = "";
+        activeUpiFlow = "";
         hideOverlay();
         dispatchRazorpayEvent("razorpay:error", code, message != null ? message : "Payment failed.", "{}");
     }
@@ -417,6 +522,12 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
         return lower.contains("custom checkout")
                 || lower.contains("not enabled")
                 || lower.contains("not allowed")
+                || lower.contains("not supported")
+                || lower.contains("unauthorized")
+                || lower.contains("access denied")
+                || lower.contains("permission")
+                || lower.contains("bad_request")
+                || lower.contains("s2s")
                 || lower.contains("pci");
     }
 
@@ -476,10 +587,14 @@ public class RazorpayCustomBridge implements PaymentResultWithDataListener {
         @Override
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
             super.onPageStarted(view, url, favicon);
-            if (url != null
-                    && (url.startsWith("https://") || url.startsWith("http://"))
-                    && !"https://api.razorpay.com".equals(url)
-                    && !"https://api.razorpay.com/".equals(url)) {
+            if (url == null) return;
+            boolean isHttp = url.startsWith("https://") || url.startsWith("http://");
+            boolean isBlankRoot = "https://api.razorpay.com".equals(url) || "https://api.razorpay.com/".equals(url);
+            boolean isSilentCollect = "upi".equals(activeMethod)
+                    && "collect".equals(activeUpiFlow)
+                    && !triedStandardFallback
+                    && (url.contains("api.razorpay.com") || url.contains("razorpay.com"));
+            if (!isSilentCollect && isHttp && !isBlankRoot) {
                 showOverlay();
             }
         }

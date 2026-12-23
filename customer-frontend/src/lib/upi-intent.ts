@@ -56,6 +56,8 @@ declare global {
     };
     NativeRazorpayCustom?: {
       submitCustomPayment: (optionsJson: string) => void;
+      openCheckout?: (optionsJson: string) => void;
+      cancelActivePayment?: () => void;
       getInstalledUpiApps?: () => string;
     };
     NativeRazorpay?: {

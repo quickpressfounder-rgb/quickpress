@@ -142,6 +142,8 @@ declare global {
   interface Window {
     NativeRazorpayCustom?: {
       submitCustomPayment: (optionsJson: string) => void;
+      openCheckout?: (optionsJson: string) => void;
+      cancelActivePayment?: () => void;
       getInstalledUpiApps?: () => string;
     };
     NativeRazorpay?: {
@@ -158,12 +160,28 @@ function normalizeContact(raw?: string): string {
   return digits;
 }
 
-function shouldFallbackToStandard(reason: string, code: string): boolean {
+function shouldFallbackToStandard(reason: string, code: string, preferredMethod?: string): boolean {
   const txt = `${code} ${reason}`.toLowerCase();
+  if (
+    preferredMethod === "card" &&
+    !txt.includes("invalid card") &&
+    !txt.includes("expired") &&
+    !txt.includes("incorrect cvv") &&
+    !txt.includes("insufficient") &&
+    !txt.includes("cancel")
+  ) {
+    return true;
+  }
   return (
     txt.includes("custom checkout") ||
     txt.includes("not enabled") ||
     txt.includes("not allowed") ||
+    txt.includes("not supported") ||
+    txt.includes("unauthorized") ||
+    txt.includes("access denied") ||
+    txt.includes("permission") ||
+    txt.includes("bad_request") ||
+    txt.includes("s2s") ||
     txt.includes("pci") ||
     txt.includes("unsupported method") ||
     txt.includes("createpayment is not a function")
@@ -238,11 +256,15 @@ export async function openRazorpayCheckout(
   } else if (options.preferredMethod === "card") {
     basePayload["method"] = "card";
     if (options.card?.number) {
-      basePayload["card[number]"] = options.card.number.replace(/\s/g, "");
-      basePayload["card[expiry_month]"] = options.card.expiryMonth ?? "";
-      basePayload["card[expiry_year]"] = options.card.expiryYear ?? "";
-      basePayload["card[cvv]"] = options.card.cvv;
-      if (options.card.name) basePayload["card[name]"] = options.card.name;
+      const expMonth = (options.card.expiryMonth ?? "").replace(/\D/g, "").padStart(2, "0").slice(-2);
+      const expYearRaw = (options.card.expiryYear ?? "").replace(/\D/g, "");
+      const expYear = expYearRaw.length === 4 ? expYearRaw.slice(-2) : expYearRaw.slice(-2);
+      const safeName = (options.card.name || "").replace(/[^a-zA-Z. ]/g, "").trim();
+      basePayload["card[number]"] = options.card.number.replace(/\D/g, "");
+      basePayload["card[expiry_month]"] = expMonth;
+      basePayload["card[expiry_year]"] = expYear;
+      basePayload["card[cvv]"] = options.card.cvv.replace(/\D/g, "");
+      if (safeName) basePayload["card[name]"] = safeName;
     }
   } else if (options.preferredMethod === "netbanking" && options.bank) {
     basePayload["method"] = "netbanking";

@@ -551,7 +551,7 @@ async def create_checkout_qr(user: User, payment_id: str) -> Dict[str, Any]:
                 "expiresAt": existing_exp,
             }
 
-    close_by_ts = int(time.time()) + 600
+    close_by_ts = int(time.time()) + 1200  # 20 minutes (>= Razorpay 15m expire_by minimum)
     notes = {
         "flow": "checkout_qr",
         "paymentId": payment_id,
@@ -559,13 +559,19 @@ async def create_checkout_qr(user: User, payment_id: str) -> Dict[str, Any]:
         "orderId": payment.get("orderId") or "",
         "purpose": payment.get("purpose") or "QuickPress Checkout",
     }
-    qr_res = await razorpay_client.create_dynamic_qr_code(
-        amount=payable,
-        name=payment.get("purpose") or "QuickPress Order",
-        description=f"QuickPress {payment_id}",
-        close_by_ts=close_by_ts,
-        notes=notes,
-    )
+    try:
+        qr_res = await razorpay_client.create_dynamic_qr_code(
+            amount=payable,
+            name=payment.get("purpose") or "QuickPress Order",
+            description=f"QuickPress {payment_id}",
+            close_by_ts=close_by_ts,
+            notes=notes,
+            gateway_order_id=payment.get("gatewayOrderId"),
+            contact=getattr(user, "phone", None),
+            email=getattr(user, "email", None),
+        )
+    except razorpay_client.RazorpayError as exc:
+        raise PaymentError(exc.message, exc.status_code or 502) from exc
 
     qr_id = str(qr_res.get("id") or "")
     qr_entity = str(qr_res.get("entity") or "qr_code")

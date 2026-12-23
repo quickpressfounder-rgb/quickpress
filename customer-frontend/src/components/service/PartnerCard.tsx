@@ -22,12 +22,18 @@ function resolveImageSrc(src: string | null | undefined): string | null {
 export const PartnerCard = memo(function PartnerCard({ partner, onOpen }: Props) {
   const coverSrc = resolveImageSrc(partner.cover) ?? resolveImageSrc(partner.image) ?? store1;
   const logoSrc = resolveImageSrc(partner.logo);
+  const isOnline =
+    partner.open === true &&
+    partner.status !== "closed" &&
+    partner.acceptingNewOrders !== false;
 
   return (
     <button
       type="button"
       onClick={() => onOpen(partner.id)}
-      className="contain-render card-soft ripple animate-pop w-full overflow-hidden border border-border text-left transition-all duration-300 hover:border-primary/60 active:scale-[0.99]"
+      className={`contain-render card-soft ripple animate-pop w-full overflow-hidden border border-border text-left transition-all duration-300 hover:border-primary/60 active:scale-[0.99] ${
+        isOnline ? "" : "opacity-80"
+      }`}
     >
       <div className="relative h-36 w-full overflow-hidden bg-gradient-to-br from-primary/20 via-card to-muted">
         <img
@@ -37,20 +43,19 @@ export const PartnerCard = memo(function PartnerCard({ partner, onOpen }: Props)
           height={480}
           loading="lazy"
           decoding="async"
-          className="h-full w-full object-cover"
+          className={`h-full w-full object-cover transition-all ${
+            isOnline ? "" : "grayscale saturate-0 brightness-95"
+          }`}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-brand-dark/70 via-brand-dark/10 to-transparent" />
-        <span
-          className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-bold ${
-            partner.open
-              ? "bg-secondary text-secondary-foreground"
-              : "bg-zinc-900/90 text-white"
-          }`}
-        >
-          {partner.open ? "Open now" : "Closed"}
-        </span>
         {partner.offerLabel ? (
-          <span className="absolute bottom-3 left-3 flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-primary-foreground shadow-cta">
+          <span
+            className={`absolute bottom-3 left-3 flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold shadow-cta ${
+              isOnline
+                ? "bg-primary text-primary-foreground"
+                : "bg-zinc-700 text-zinc-100"
+            }`}
+          >
             <Tag className="size-3" /> {partner.offerLabel}
           </span>
         ) : null}
@@ -62,7 +67,9 @@ export const PartnerCard = memo(function PartnerCard({ partner, onOpen }: Props)
             height={96}
             loading="lazy"
             decoding="async"
-            className="absolute bottom-3 right-3 size-11 rounded-2xl border-2 border-card object-cover shadow-cta bg-card"
+            className={`absolute bottom-3 right-3 size-11 rounded-2xl border-2 border-card object-cover shadow-cta bg-card transition-all ${
+              isOnline ? "" : "grayscale saturate-0"
+            }`}
           />
         ) : null}
       </div>
