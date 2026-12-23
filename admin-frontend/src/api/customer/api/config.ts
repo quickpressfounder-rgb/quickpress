@@ -34,27 +34,34 @@ function readString(key: string): string {
 const PRODUCTION_API_URL = "https://api.withquickpress.com";
 
 export function apiBaseUrl(): string {
+  const custom = (readString("VITE_API_BASE_URL") || readString("VITE_API_URL"))
+    .trim()
+    .replace(/\/+$/, "");
+
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
-    // Localhost / loopback development server:
+    // Production operational domains deployed behind Nginx + Cloudflare Zero Trust:
+    // keep same-origin relative URLs ("") so Access headers & cookies flow through Nginx /api/.
+    if (host === "ops.withquickpress.com" || host.endsWith(".withquickpress.com") || host === "withquickpress.com") {
+      return "";
+    }
+    if (custom) {
+      return custom;
+    }
     if (
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host.startsWith("192.168.") ||
-      host.startsWith("10.") ||
-      host.startsWith("172.")
+      env()["DEV"] === true &&
+      (host === "localhost" ||
+        host === "127.0.0.1" ||
+        host.startsWith("192.168.") ||
+        host.startsWith("10.") ||
+        host.startsWith("172."))
     ) {
       return "http://localhost:8000";
     }
-    // Production admin deployment (ops.withquickpress.com or any operational domain):
-    // Always use same-origin relative URLs ("") so:
-    // 1. Cloudflare Zero Trust headers (CF-Access-Authenticated-User-Email, CF-Access-Jwt-Assertion)
-    //    and CF_Authorization cookie are forwarded directly by Nginx to FastAPI on port 8000.
-    // 2. Zero CORS preflight errors, zero cross-origin cookie loss.
-    return "";
+    return PRODUCTION_API_URL;
   }
-  // SSR fallback in Node: reach FastAPI on localhost port 8000
-  return "http://127.0.0.1:8000";
+
+  return custom || PRODUCTION_API_URL;
 }
 
 export function appEnvironment(): AppEnvironment {

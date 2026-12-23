@@ -49,19 +49,16 @@ export function apiBaseUrl(): string {
   if (typeof window !== "undefined") {
     const globalBase = (window as any).__QUICKPRESS_CONFIG__?.API_BASE_URL;
     if (globalBase && typeof globalBase === "string" && globalBase.trim()) {
-      let cleaned = globalBase.trim().replace(/\/+$/, "").replace(/-3292/g, "");
+      const cleaned = globalBase.trim().replace(/\/+$/, "");
       if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
         return cleaned;
       }
     }
   }
 
-  let custom = (readString("VITE_API_BASE_URL") || readString("VITE_API_URL")).replace(/\/+$/, "");
-  if (custom) {
-    custom = custom.replace(/-3292/g, "");
-  }
+  const custom = (readString("VITE_API_BASE_URL") || readString("VITE_API_URL")).replace(/\/+$/, "");
 
-  // Inside Capacitor Android/iOS APK, ALWAYS connect to the live production Railway backend!
+  // Inside Capacitor Android/iOS APK, connect to the configured production backend!
   if (isCapacitorNative()) {
     return custom && custom.startsWith("https://") ? custom : PRODUCTION_API_URL;
   }

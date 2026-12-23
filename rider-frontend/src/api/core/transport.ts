@@ -58,7 +58,6 @@ async function executeFetchWithFallback(
   signal: AbortSignal,
 ): Promise<Response> {
   const cleanBase = targetBase
-    .replace(/-3292\.up\.railway\.app/g, ".up.railway.app")
     .replace(/^http:\/\/api\.withquickpress\.com/i, PRODUCTION_FALLBACK_URL)
     .replace(/\/+$/, "");
 

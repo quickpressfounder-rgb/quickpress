@@ -24,6 +24,10 @@ if not _real_uri:
 os.environ["MONGODB_URI"] = ""
 os.environ["DATABASE_URL"] = ""
 os.environ["SUPABASE_URL"] = ""
+os.environ["APP_ENV"] = "development"
+os.environ["RAZORPAY_KEY_ID"] = ""
+os.environ["RAZORPAY_KEY_SECRET"] = ""
+os.environ["RAZORPAY_WEBHOOK_SECRET"] = ""
 if _real_uri:
     os.environ["REAL_MONGODB_URI"] = _real_uri
 

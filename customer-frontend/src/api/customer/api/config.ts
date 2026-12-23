@@ -50,10 +50,7 @@ export function isCapacitorNative(): boolean {
 
 export function apiBaseUrl(): string {
   // 1. Read explicit environment variable (VITE_API_BASE_URL or VITE_API_URL)
-  let custom = (readString("VITE_API_BASE_URL") || readString("VITE_API_URL")).trim().replace(/\/+$/, "");
-  if (custom.includes("quickpress-api-production-3292.up.railway.app")) {
-    custom = custom.replace("-3292", "");
-  }
+  const custom = (readString("VITE_API_BASE_URL") || readString("VITE_API_URL")).trim().replace(/\/+$/, "");
   if (custom) {
     if (typeof window !== "undefined") {
       const host = window.location.hostname;
@@ -81,8 +78,8 @@ export function apiBaseUrl(): string {
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
 
-    // Localhost development
-    if (host === "localhost" || host === "127.0.0.1") {
+    // Localhost development only when running `vite dev` with no explicit backend URL
+    if ((host === "localhost" || host === "127.0.0.1") && env()["DEV"] === true) {
       return "http://localhost:8000";
     }
 

@@ -1,8 +1,8 @@
 """QuickPress Master Production Pre-Flight Verification Script.
 
-Run before deploying to production (Vercel / Railway / Render) to verify:
+Run before deploying to production to verify:
 1. Environment and Secret Safety
-2. CORS Lockdown including with.quickpress.com
+2. CORS Lockdown including withquickpress.com / api.withquickpress.com
 3. Payment HMAC Signature Verification & Anti-Replay
 4. PII Privacy Masking
 5. Anti-Fraud & Distributed Rate Limiting
@@ -38,11 +38,11 @@ def run_checks():
     # 1. CORS Origin Whitelist Check
     print("\n[1/6] Checking CORS Origins Whitelist...")
     cors_list = settings.cors_origin_list
-    required_domain = "https://with.quickpress.com"
-    if required_domain not in cors_list:
-        errors.append(f"CRITICAL: {required_domain} is missing from CORS_ORIGINS!")
-    else:
-        print(f"  ✓ {required_domain} is whitelisted in CORS_ORIGINS.")
+    for required_domain in ("https://withquickpress.com", "https://api.withquickpress.com"):
+        if required_domain not in cors_list:
+            errors.append(f"CRITICAL: {required_domain} is missing from CORS_ORIGINS!")
+        else:
+            print(f"  ✓ {required_domain} is whitelisted in CORS_ORIGINS.")
     
     if "*" in cors_list:
         errors.append("CRITICAL: Wildcard origin '*' detected in CORS_ORIGINS!")

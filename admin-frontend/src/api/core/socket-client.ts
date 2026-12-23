@@ -43,15 +43,29 @@ type Handler = (payload: AnyRealtimePayload) => void;
 
 const DEDUPE_LIMIT = 500;
 
+const PRODUCTION_SOCKET_URL = "https://api.withquickpress.com";
+
 function socketUrl(): string {
+  const custom = (
+    (import.meta.env["VITE_SOCKET_URL"] as string | undefined) ||
+    (import.meta.env["VITE_API_BASE_URL"] as string | undefined) ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  if (custom) {
+    return custom;
+  }
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
-    if (host === "localhost" || host === "127.0.0.1") {
+    if ((host === "localhost" || host === "127.0.0.1") && import.meta.env.DEV) {
       return "http://localhost:8000";
     }
-    return window.location.origin;
+    if (host.endsWith("withquickpress.com") || host.endsWith("quickpress.online")) {
+      return PRODUCTION_SOCKET_URL;
+    }
   }
-  return "http://127.0.0.1:8000";
+  return PRODUCTION_SOCKET_URL;
 }
 
 export function isRealtimeConfigured(): boolean {

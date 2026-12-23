@@ -80,7 +80,13 @@ class SecurityHeadersMiddleware:
         from app.config import get_settings
         settings = get_settings()
         is_prod = (settings.app_env or "development").strip().lower() == "production"
-        is_local = "localhost" in host or "127.0.0.1" in host or host.startswith("testclient")
+        client_host = ((scope.get("client") or ("",))[0] or "").lower()
+        is_local = (
+            "localhost" in host
+            or "127.0.0.1" in host
+            or host.startswith("testclient")
+            or client_host == "testclient"
+        )
 
         if not is_healthcheck and is_prod and not is_local and proto == "http":
             qs = scope.get("query_string", b"")
@@ -116,7 +122,13 @@ class SecurityHeadersMiddleware:
         from app.config import get_settings
         settings = get_settings()
         is_prod = (settings.app_env or "development").strip().lower() == "production"
-        is_local = "localhost" in host or "127.0.0.1" in host or host.startswith("testclient")
+        client_host = (request.client.host if request.client else "").lower()
+        is_local = (
+            "localhost" in host
+            or "127.0.0.1" in host
+            or host.startswith("testclient")
+            or client_host == "testclient"
+        )
 
         if not is_healthcheck and is_prod and not is_local and proto == "http":
             https_url = str(request.url).replace("http://", "https://", 1)
