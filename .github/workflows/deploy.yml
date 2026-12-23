@@ -64,7 +64,6 @@ jobs:
       - name: Build All 5 Frontends on GitHub Runner (7 GB RAM)
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
-          NODE_ENV: production
           VITE_API_BASE_URL: https://api.withquickpress.com
           VITE_SOCKET_URL: https://api.withquickpress.com
           VITE_APP_ENV: production
@@ -73,28 +72,28 @@ jobs:
 
           echo "🔨 Building Website..."
           cd "$GITHUB_WORKSPACE/website"
-          npm ci --prefer-offline --no-audit || npm install --no-audit
-          npm run build
+          npm ci --include=dev --prefer-offline --no-audit || npm install --include=dev --no-audit
+          NODE_ENV=production npm run build
 
           echo "🏬 Building Partner Portal..."
           cd "$GITHUB_WORKSPACE/partner-frontend"
-          npm ci --prefer-offline --no-audit || npm install --no-audit
-          NITRO_PRESET=node-server npm run build
+          npm ci --include=dev --prefer-offline --no-audit || npm install --include=dev --no-audit
+          NODE_ENV=production NITRO_PRESET=node-server npm run build
 
           echo "🛍️ Building Customer Web App..."
           cd "$GITHUB_WORKSPACE/customer-frontend"
-          npm ci --prefer-offline --no-audit || npm install --no-audit
-          NITRO_PRESET=node-server npm run build
+          npm ci --include=dev --prefer-offline --no-audit || npm install --include=dev --no-audit
+          NODE_ENV=production NITRO_PRESET=node-server npm run build
 
           echo "🛡️ Building Ops / Admin Console..."
           cd "$GITHUB_WORKSPACE/admin-frontend"
-          npm ci --prefer-offline --no-audit || npm install --no-audit
-          NITRO_PRESET=node-server npm run build
+          npm ci --include=dev --prefer-offline --no-audit || npm install --include=dev --no-audit
+          NODE_ENV=production NITRO_PRESET=node-server npm run build
 
           echo "🛵 Building Rider Console..."
           cd "$GITHUB_WORKSPACE/rider-frontend"
-          npm ci --prefer-offline --no-audit || npm install --no-audit
-          npm run build
+          npm ci --include=dev --prefer-offline --no-audit || npm install --include=dev --no-audit
+          NODE_ENV=production npm run build
 
           echo "📦 Packaging compiled frontend bundles..."
           rm -rf /tmp/qp_stage /tmp/quickpress-frontends.tar.gz
