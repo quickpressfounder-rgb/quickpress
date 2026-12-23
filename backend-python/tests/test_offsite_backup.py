@@ -91,3 +91,4 @@ def test_email_vault_skips_when_already_sent_today_and_respects_size_cap(tmp_pat
     )
     assert res_cap["ok"] is False
     assert "exceeds email cap" in res_cap["error"]
+

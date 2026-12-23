@@ -32,6 +32,7 @@ OUT_FILE="$BACKUP_DIR/quickpress_${STAMP}.dump"
 TMP_FILE="${OUT_FILE}.tmp"
 CORE_ARCHIVE="$BACKUP_DIR/latest_core.tar.gz"
 CORE_STAGE="$BACKUP_DIR/.core_stage_${STAMP}"
+trap 'rm -rf "$CORE_STAGE" "$TMP_FILE" "${CORE_ARCHIVE}.tmp"' EXIT
 
 if ! sudo docker ps --format '{{.Names}}' | grep -qx "$PG_CONTAINER"; then
   echo "$(date -Iseconds) [ERROR] Container $PG_CONTAINER is not running." >&2
@@ -60,7 +61,7 @@ cp "$OUT_FILE" "$BACKUP_DIR/latest.dump"
 rm -rf "$CORE_STAGE"
 mkdir -p "$CORE_STAGE"
 sudo docker exec "$PG_CONTAINER" pg_dump -U "$PG_USER" -d "$PG_DB" --exclude-table-data=public.quickpress_documents > "$CORE_STAGE/schema_and_aux.sql"
-sudo docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" -c "\copy (SELECT id, collection, data, created_at, updated_at FROM public.quickpress_documents WHERE collection <> 'refresh_tokens') TO STDOUT" > "$CORE_STAGE/quickpress_documents_core.tsv"
+sudo docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" -c "\copy (SELECT id, collection, data, updated_at FROM public.quickpress_documents WHERE collection <> 'refresh_tokens') TO STDOUT" > "$CORE_STAGE/quickpress_documents_core.tsv"
 
 cat > "$CORE_STAGE/restore_core.sh" << 'RESTORE_EOF'
 #!/usr/bin/env bash
@@ -70,7 +71,7 @@ PG_USER="${PG_USER:-quickpress_app}"
 PG_DB="${PG_DB:-quickpress}"
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sudo docker exec -i "$PG_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 < "$DIR/schema_and_aux.sql"
-sudo docker exec -i "$PG_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" -c "\copy public.quickpress_documents (id, collection, data, created_at, updated_at) FROM STDIN" < "$DIR/quickpress_documents_core.tsv"
+sudo docker exec -i "$PG_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" -c "\copy public.quickpress_documents (id, collection, data, updated_at) FROM STDIN" < "$DIR/quickpress_documents_core.tsv"
 echo "Core restore complete."
 RESTORE_EOF
 chmod +x "$CORE_STAGE/restore_core.sh"
