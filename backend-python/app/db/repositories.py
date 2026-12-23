@@ -491,6 +491,7 @@ class UserRepository:
 
 class RefreshTokenRepository:
     collection_name = "refresh_tokens"
+    max_active_per_user = 10
 
     @property
     def _c(self):
@@ -509,6 +510,65 @@ class RefreshTokenRepository:
                 "replaced_by": None,
             }
         )
+        await self.prune_for_user(user_id, keep_latest=self.max_active_per_user)
+
+    async def prune_for_user(self, user_id: str, keep_latest: int = 10) -> int:
+        """Keep at most `keep_latest` active tokens per user; purge older/revoked bloat."""
+        if not user_id or keep_latest < 1:
+            return 0
+        try:
+            docs = await database.find_many(self.collection_name, {"user_id": user_id}, limit=250)
+        except Exception:
+            return 0
+        if len(docs) <= keep_latest:
+            return 0
+
+        now = datetime.now(timezone.utc)
+        delete_ids: List[str] = []
+        active_docs: List[Dict[str, Any]] = []
+
+        for d in docs:
+            doc_id = str(d.get("_id") or d.get("token_id") or "")
+            if not doc_id:
+                continue
+            if d.get("revoked"):
+                # Retain recently revoked tokens briefly for 60s refresh-concurrency grace check
+                rev_raw = str(d.get("revoked_at") or "")
+                try:
+                    rev_dt = datetime.fromisoformat(rev_raw.replace("Z", "+00:00"))
+                    if rev_dt.tzinfo is None:
+                        rev_dt = rev_dt.replace(tzinfo=timezone.utc)
+                    if (now - rev_dt).total_seconds() > 300:
+                        delete_ids.append(doc_id)
+                        continue
+                except Exception:
+                    delete_ids.append(doc_id)
+                    continue
+            exp_raw = str(d.get("expires_at") or "")
+            if exp_raw:
+                try:
+                    exp_dt = datetime.fromisoformat(exp_raw.replace("Z", "+00:00"))
+                    if exp_dt.tzinfo is None:
+                        exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+                    if exp_dt <= now:
+                        delete_ids.append(doc_id)
+                        continue
+                except Exception:
+                    pass
+            active_docs.append(d)
+
+        active_docs.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+        for surplus in active_docs[keep_latest:]:
+            sid = str(surplus.get("_id") or surplus.get("token_id") or "")
+            if sid:
+                delete_ids.append(sid)
+
+        if not delete_ids:
+            return 0
+        try:
+            return await database.delete_many(self.collection_name, {"_id": {"$in": delete_ids}})
+        except Exception:
+            return 0
 
     async def is_active(self, token_id: str) -> bool:
         doc = await self._c.find_one({"token_id": token_id})
@@ -549,7 +609,11 @@ class RefreshTokenRepository:
 
     async def revoke_all_for_user(self, user_id: str) -> None:
         now_iso = utcnow().isoformat()
-        await self._c.update_one({"user_id": user_id}, {"$set": {"revoked": True, "revoked_at": now_iso}})
+        changes = {"$set": {"revoked": True, "revoked_at": now_iso}}
+        try:
+            await database.update_many(self.collection_name, {"user_id": user_id}, changes)
+        except Exception:
+            await self._c.update_one({"user_id": user_id}, changes)
 
 
 class OtpAttemptRepository:

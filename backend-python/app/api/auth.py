@@ -259,13 +259,24 @@ async def _enrich_account(account: AccountResponse, user: User) -> AccountRespon
     return account
 
 
-async def _issue_session(user: User, is_new: bool = False) -> AuthSessionResponse:
+async def _issue_session(
+    user: User,
+    is_new: bool = False,
+    rotated_token_id: str | None = None,
+) -> AuthSessionResponse:
     # Clear termination timestamp immediately on user object so in-process operations aren't rejected
     user.logged_out_at = None
 
     access_token, access_expires = create_access_token(user.id, user.role.value)
     refresh_token, token_id, refresh_expires = create_refresh_token(user.id, user.role.value)
     
+    # Rotate old refresh token synchronously before returning so concurrent replay sees it immediately
+    if rotated_token_id and rotated_token_id != token_id:
+        try:
+            await refresh_tokens.revoke(rotated_token_id, replaced_by=token_id)
+        except Exception as rev_exc:
+            _log.warning("Rotated refresh token revoke warning: %s", rev_exc)
+
     # Store refresh token & login timestamp in background task to never block the response
     async def _persist_session_background():
         try:
@@ -432,8 +443,20 @@ async def send_otp(payload: SendOtpRequest) -> SendOtpResponse:
     )
     used_channel = "whatsapp"
 
+    if not ok and (settings.fast2sms_configured or settings.msg91_configured):
+        sms_ok, _, _, sms_err = await sms_service.send_phone_otp_sms(
+            phone=phone,
+            role=payload.role.value,
+            otp_length=6,
+        )
+        if sms_ok:
+            ok = True
+            used_channel = "sms"
+        else:
+            err = f"{err or 'WhatsApp failed'}; SMS fallback: {sms_err}"
+
     if not ok:
-        _log.warning("WhatsApp OTP Dispatch failed (%s): %s", provider, err)
+        _log.warning("WhatsApp/OTP Dispatch failed (%s): %s", provider, err)
         if settings.whatsapp_configured and not settings.allow_test_otp_bypass:
             # Never return HTTP 502 from FastAPI behind Cloudflare (Cloudflare strips CORS headers on 502)
             raise HTTPException(
@@ -666,7 +689,26 @@ async def refresh(payload: RefreshRequest) -> AuthSessionResponse:
         except Exception:
             pass
 
-    return await _issue_session(user)
+    # Reject already-revoked / replayed refresh tokens past the 60s concurrency grace window
+    old_jti = str(claims.get("jti") or "")
+    token_type = str(claims.get("type") or claims.get("typ") or "")
+    if old_jti and token_type == "refresh":
+        try:
+            active_or_grace, token_doc = await refresh_tokens.is_active_or_grace(old_jti, grace_seconds=60)
+            if token_doc is not None and not active_or_grace:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Refresh token has been revoked. Please log in again.",
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+    return await _issue_session(
+        user,
+        rotated_token_id=(old_jti if token_type == "refresh" and old_jti else None),
+    )
 
 
 # =========================================================================
@@ -819,7 +861,26 @@ async def admin_2fa_verify(payload: dict, request: Request) -> AuthSessionRespon
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
     await record_successful_login(user.id, email, client_ip, user_agent)
-    return await _issue_session(user)
+    # Reject already-revoked / replayed refresh tokens past the 60s concurrency grace window
+    old_jti = str(claims.get("jti") or "")
+    token_type = str(claims.get("type") or claims.get("typ") or "")
+    if old_jti and token_type == "refresh":
+        try:
+            active_or_grace, token_doc = await refresh_tokens.is_active_or_grace(old_jti, grace_seconds=60)
+            if token_doc is not None and not active_or_grace:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Refresh token has been revoked. Please log in again.",
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+    return await _issue_session(
+        user,
+        rotated_token_id=(old_jti if token_type == "refresh" and old_jti else None),
+    )
 
 
 @router.get("/admin/cf-sso", response_model=AuthSessionResponse)
@@ -1031,7 +1092,26 @@ async def admin_cf_sso_login(request: Request) -> AuthSessionResponse:
         _log.warning("Audit log staff.cf_sso_login failed: %s", exc)
 
     await record_successful_login(user.id, email, client_ip, user_agent)
-    return await _issue_session(user)
+    # Reject already-revoked / replayed refresh tokens past the 60s concurrency grace window
+    old_jti = str(claims.get("jti") or "")
+    token_type = str(claims.get("type") or claims.get("typ") or "")
+    if old_jti and token_type == "refresh":
+        try:
+            active_or_grace, token_doc = await refresh_tokens.is_active_or_grace(old_jti, grace_seconds=60)
+            if token_doc is not None and not active_or_grace:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Refresh token has been revoked. Please log in again.",
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+    return await _issue_session(
+        user,
+        rotated_token_id=(old_jti if token_type == "refresh" and old_jti else None),
+    )
 
 
 @router.post("/staff/register")

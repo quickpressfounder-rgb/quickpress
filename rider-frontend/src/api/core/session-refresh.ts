@@ -5,9 +5,11 @@
  * module keeps the access token *ahead* of expiry so screens never see the
  * 401 at all:
  *
- *   • schedules a refresh ~2 minutes before `expiresAt`
- *   • refreshes when the tab regains focus after being hidden
- *   • refreshes when the device comes back online
+ *   • schedules a refresh ~2 minutes before `expiresAt` (chunked safely below
+ *     the 32-bit `setTimeout` max delay of ~24.85 days so long-lived 30-day
+ *     tokens never integer-overflow into an immediate refresh loop)
+ *   • refreshes when the tab regains focus near expiry
+ *   • refreshes when the device comes back online near expiry
  *
  * Firebase remains the identity provider — refresh only rotates the QuickPress
  * JWT pair issued by FastAPI (POST /api/auth/refresh).
@@ -20,6 +22,8 @@ import { readSession, sessionExpiresAt, subscribeSession } from "./session-store
 
 const EARLY_MS = 2 * 60 * 1000; // refresh 2 minutes before expiry
 const MIN_DELAY_MS = 5 * 1000;
+const MAX_TIMER_CHUNK_MS = 12 * 60 * 60 * 1000; // 12h chunk prevents 32-bit setTimeout overflow
+const MIN_REFRESH_COOLDOWN_MS = 60 * 1000;
 
 /**
  * Start the refresh loop for one role. Returns a stop function; safe to call
@@ -31,6 +35,7 @@ export function startSessionAutoRefresh(role: AccountRole): () => void {
   let timer: number | null = null;
   let stopped = false;
   let running = false;
+  let lastAttemptAt = 0;
 
   const clear = () => {
     if (timer !== null) {
@@ -39,8 +44,23 @@ export function startSessionAutoRefresh(role: AccountRole): () => void {
     }
   };
 
+  const isRefreshDue = () => {
+    const expiresAt = sessionExpiresAt(role);
+    return expiresAt !== null && expiresAt - EARLY_MS <= Date.now();
+  };
+
   const refreshNow = async () => {
-    if (stopped || running) return;
+    if (stopped || running || !readSession(role)) return;
+    if (!isRefreshDue()) {
+      schedule();
+      return;
+    }
+    const now = Date.now();
+    if (now - lastAttemptAt < MIN_REFRESH_COOLDOWN_MS) {
+      schedule();
+      return;
+    }
+    lastAttemptAt = now;
     running = true;
     try {
       await refreshSession(role);
@@ -57,14 +77,21 @@ export function startSessionAutoRefresh(role: AccountRole): () => void {
     if (stopped || !readSession(role)) return;
     const expiresAt = sessionExpiresAt(role);
     if (expiresAt === null) return;
-    const delay = Math.max(MIN_DELAY_MS, expiresAt - EARLY_MS - Date.now());
+    const rawRemaining = expiresAt - EARLY_MS - Date.now();
+    if (rawRemaining > MAX_TIMER_CHUNK_MS) {
+      // Sleep in 12h chunks so 30-day tokens never overflow 32-bit setTimeout (~24.8 days)
+      timer = window.setTimeout(schedule, MAX_TIMER_CHUNK_MS);
+      return;
+    }
+    const sinceLast = Date.now() - lastAttemptAt;
+    const cooldownWait = sinceLast < MIN_REFRESH_COOLDOWN_MS ? MIN_REFRESH_COOLDOWN_MS - sinceLast : 0;
+    const delay = Math.max(MIN_DELAY_MS, rawRemaining, cooldownWait);
     timer = window.setTimeout(() => void refreshNow(), delay);
   };
 
   const onVisible = () => {
     if (document.visibilityState !== "visible") return;
-    const expiresAt = sessionExpiresAt(role);
-    if (expiresAt !== null && expiresAt - EARLY_MS <= Date.now()) void refreshNow();
+    if (isRefreshDue()) void refreshNow();
     else schedule();
   };
 

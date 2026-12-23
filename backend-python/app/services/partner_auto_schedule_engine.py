@@ -404,11 +404,13 @@ class PartnerAutoScheduleEngine:
             if (
                 settings_doc.get("scheduleStatusText") != status_text
                 or settings_doc.get("nextScheduledTransition") != next_trans
+                or settings_doc.get("isOpen") is not target_open
             ):
                 await database.update(
                     SETTINGS,
                     {"_id": partner_id},
                     {
+                        "isOpen": target_open,
                         "scheduleStatusText": status_text,
                         "nextScheduledTransition": next_trans,
                     },
