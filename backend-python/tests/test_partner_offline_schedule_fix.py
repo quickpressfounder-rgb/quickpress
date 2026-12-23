@@ -25,6 +25,10 @@ class _FakeDb:
         doc = store.get(key)
         return dict(doc) if doc else None
 
+    async def find_many(self, col: str, query: dict | None = None):
+        store = self.cols.setdefault(col, {})
+        return [dict(v) for v in store.values()]
+
     async def insert(self, col: str, doc: dict):
         store = self.cols.setdefault(col, {})
         key = str(doc.get("_id") or doc.get("partnerId") or "")
@@ -291,3 +295,124 @@ async def test_manual_hold_never_attaches_timer_or_auto_resumes(monkeypatch):
     }
     assert await engine.evaluate_partner_status("prt-3", settings_doc=stale_snapshot) is False
     assert (await fake_db.find_one("partner_profiles", {"_id": "prt-3"}))["isOnline"] is False
+
+
+@pytest.mark.asyncio
+async def test_partner_approval_syncs_online_status_for_customer_and_partner():
+    """Admin approval must unify partner_profiles, partner_settings, and catalog_partners so Customer never sees Offline."""
+    import uuid
+    from app.db.client import database
+    from app.db.admin_repositories import admin_partner_repository
+    from app.db.catalog_repositories import catalog
+
+    pid = f"prt-sync-{uuid.uuid4().hex[:8]}"
+    await database.insert(
+        "partner_profiles",
+        {
+            "_id": pid,
+            "partnerId": pid,
+            "businessName": "Sync Cleaners",
+            "city": "Kasganj",
+            "pan": "ABCDE1234F",
+            "status": "under_verification",
+            "isVerified": False,
+            "isOnline": False,
+            "isStoreOpen": False,
+        },
+    )
+    await database.insert(
+        "partner_settings",
+        {
+            "_id": pid,
+            "partnerId": pid,
+            "isStoreOpen": False,
+            "acceptingNewOrders": False,
+            "openingTime": "00:00",
+            "closingTime": "23:59",
+            "weeklyOff": "None",
+            "autoScheduleEnabled": False,
+        },
+    )
+
+    try:
+        res = await admin_partner_repository.approve(pid, "adm-test-sync")
+        assert res["ok"] is True
+
+        prof = await database.find_one("partner_profiles", {"_id": pid})
+        sett = await database.find_one("partner_settings", {"_id": pid})
+        cat = await database.find_one("catalog_partners", {"_id": pid})
+        assert prof["isOnline"] is True
+        assert prof["isStoreOpen"] is True
+        assert prof["isOpen"] is True
+        assert sett["isStoreOpen"] is True
+        assert cat["isOnline"] is True
+        assert cat["isOpen"] is True
+        assert cat["status"] == "open"
+
+        cards = await catalog.partner_cards()
+        match = next((c for c in cards if c.id == pid), None)
+        assert match is not None
+        assert match.open is True
+        assert match.status == "open"
+    finally:
+        await database.delete("partner_profiles", {"_id": pid})
+        await database.delete("partner_settings", {"_id": pid})
+        await database.delete("catalog_partners", {"_id": pid})
+        await database.delete("partners", {"_id": pid})
+        await database.delete("admin_partners", {"_id": pid})
+        await database.delete("partner_verifications", {"partnerId": pid})
+
+
+@pytest.mark.asyncio
+async def test_split_brain_profile_and_settings_self_heals_without_toggle():
+    """Legacy split-brain (profile.isOnline=False while settings.isStoreOpen=True) self-heals on profile/schedule read."""
+    import uuid
+    from app.db.client import database
+    from app.db.partner_repositories import partner_repository
+    from app.db.catalog_repositories import catalog
+
+    pid = f"prt-heal-{uuid.uuid4().hex[:8]}"
+    await database.insert(
+        "partner_profiles",
+        {
+            "_id": pid,
+            "partnerId": pid,
+            "businessName": "Heal Cleaners",
+            "city": "Kasganj",
+            "status": "active",
+            "isVerified": True,
+            "isOnline": False,
+            "isStoreOpen": False,
+        },
+    )
+    await database.insert(
+        "partner_settings",
+        {
+            "_id": pid,
+            "partnerId": pid,
+            "isStoreOpen": True,
+            "acceptingNewOrders": True,
+            "autoScheduleEnabled": False,
+            "manualOverride": False,
+        },
+    )
+
+    try:
+        prof = await partner_repository.profile(pid)
+        assert prof["isOnline"] is True
+        assert prof["isStoreOpen"] is True
+
+        cat = await database.find_one("catalog_partners", {"_id": pid})
+        assert cat is not None
+        assert cat["isOnline"] is True
+        assert cat["isOpen"] is True
+
+        cards = await catalog.partner_cards()
+        match = next((c for c in cards if c.id == pid), None)
+        assert match is not None
+        assert match.open is True
+    finally:
+        await database.delete("partner_profiles", {"_id": pid})
+        await database.delete("partner_settings", {"_id": pid})
+        await database.delete("catalog_partners", {"_id": pid})
+        await database.delete("partners", {"_id": pid})

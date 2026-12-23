@@ -1777,6 +1777,18 @@ class AdminPartnerRepository:
             upsert=True,
         )
 
+        # 2b. Reconcile online/store-open status across profile, settings, catalog_partners & caches
+        initial_online = True
+        try:
+            from app.db.partner_repositories import partner_repository
+            synced_state = await partner_repository.sync_store_status_consistency(
+                pid_clean, force_initial_eval=True
+            )
+            if synced_state is not None:
+                initial_online = bool(synced_state)
+        except Exception as sync_err:
+            logger.warning("Could not sync initial online status for approved partner %s: %s", pid_clean, sync_err)
+
         # 3. Find and activate linked user
         p_doc = (
             await database.find_one("partner_profiles", query)
@@ -1836,6 +1848,9 @@ class AdminPartnerRepository:
                 "approvalStatus": "approved",
                 "agreementStatus": "APPROVED",
                 "agreementApproved": True,
+                "isOnline": initial_online,
+                "isStoreOpen": initial_online,
+                "acceptingNewOrders": initial_online,
                 "approvedAt": now,
             }
             # Instant update for Admin Request Box and Directory
@@ -1890,6 +1905,11 @@ class AdminPartnerRepository:
         }
         await database.update(self.collection, {"_id": partner_id}, changes, upsert=True)
         await database.update("partners", {"_id": partner_id}, changes, upsert=True)
+        try:
+            from app.db.partner_repositories import partner_repository
+            await partner_repository.toggle_status(partner_id, False, reason=reason or "Partner suspended", source="admin")
+        except Exception:
+            pass
 
         await database.insert("admin_audit_logs", {
             "id": new_id("audit"),
@@ -1925,6 +1945,11 @@ class AdminPartnerRepository:
         }
         await database.update(self.collection, {"_id": partner_id}, changes, upsert=True)
         await database.update("partners", {"_id": partner_id}, changes, upsert=True)
+        try:
+            from app.db.partner_repositories import partner_repository
+            await partner_repository.toggle_status(partner_id, False, reason=reason or "Partner blocked", source="admin")
+        except Exception:
+            pass
 
         await database.insert("admin_audit_logs", {
             "id": new_id("audit"),
@@ -1950,7 +1975,14 @@ class AdminPartnerRepository:
             "updatedAt": now,
         }
         await database.update(self.collection, {"_id": partner_id}, changes, upsert=True)
+        await database.update("partner_profiles", {"_id": partner_id}, changes, upsert=True)
+        await database.update("admin_partners", {"_id": partner_id}, changes, upsert=True)
         await database.update("partners", {"_id": partner_id}, changes, upsert=True)
+        try:
+            from app.db.partner_repositories import partner_repository
+            await partner_repository.sync_store_status_consistency(partner_id, force_initial_eval=True)
+        except Exception:
+            pass
 
         await database.insert("admin_audit_logs", {
             "id": new_id("audit"),
@@ -1991,13 +2023,29 @@ class AdminPartnerRepository:
             upsert=True,
         )
 
+        synced_online: Optional[bool] = None
+        try:
+            from app.db.partner_repositories import partner_repository
+            if is_ver:
+                synced_online = await partner_repository.sync_store_status_consistency(
+                    partner_id, force_initial_eval=True
+                )
+            elif is_rej:
+                await partner_repository.toggle_status(
+                    partner_id, False, reason=reason or "KYC Rejected", source="admin"
+                )
+                synced_online = False
+        except Exception:
+            pass
+
         try:
             from app.services.socket_service import notify_partner_status_changed
+            eff_online = is_ver if synced_online is None else bool(synced_online)
             await notify_partner_status_changed(
                 partner_id=partner_id,
-                is_online=is_ver,
-                store_open=is_ver,
-                accepting=is_ver,
+                is_online=eff_online,
+                store_open=eff_online,
+                accepting=eff_online,
                 extra={"status": changes.get("status"), "kycStatus": changes.get("kycStatus"), "rejectionReason": reason if is_rej else None},
             )
         except Exception:

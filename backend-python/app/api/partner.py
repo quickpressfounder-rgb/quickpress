@@ -3151,15 +3151,16 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
         upsert=True,
     )
 
-    # Initialize partner store settings with timing, radius, and weekly off
+    # Initialize partner store settings aligned with pending verification state (never split-brain)
     await database.update(
         "partner_settings",
         {"_id": store_id_str},
         {
             "_id": store_id_str,
             "partnerId": store_id_str,
-            "isStoreOpen": True,
-            "acceptingNewOrders": True,
+            "isStoreOpen": False,
+            "isOpen": False,
+            "acceptingNewOrders": False,
             "autoAcceptOrders": True,
             "expressDelivery": True,
             "pickupRadiusKm": payload.pickupRadiusKm or 10,
@@ -3168,6 +3169,7 @@ async def onboarding(payload: OnboardingPayload, user: User = Depends(current_us
             "closingTime": payload.closingTime or "21:00",
             "weeklyOff": payload.weeklyOff or "None",
             "dailyOrderCap": 50,
+            "autoScheduleEnabled": True,
         },
         upsert=True,
     )

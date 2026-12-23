@@ -144,16 +144,43 @@ export function useHomeData(): UseHomeData {
     });
   }, [load]);
 
-  // Real-time catalog and partner sync: debounced re-fetch when any partner onboards or goes online
+  // Real-time catalog and partner sync: instant card patch + debounced cache-busted re-fetch
   useEffect(() => {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleReload = () => {
+      invalidateHomeCache();
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         void load({ forceRefresh: true });
-      }, 300);
+      }, 250);
     };
-    const unsubStatus = onRealtimeEvent("partner.status_changed", scheduleReload);
+    const handlePartnerStatus = (payload: any) => {
+      const pid = String(payload?.partnerId || payload?.id || "").trim();
+      if (pid && typeof payload?.isOnline === "boolean") {
+        const nextOpen = Boolean(payload.isOnline && (payload.isStoreOpen ?? true));
+        setSections((prev) => {
+          if (!Array.isArray(prev.partners.data)) return prev;
+          return {
+            ...prev,
+            partners: {
+              ...prev.partners,
+              data: prev.partners.data.map((p) =>
+                p.id === pid
+                  ? {
+                      ...p,
+                      open: nextOpen,
+                      status: nextOpen ? "open" : "closed",
+                      acceptingNewOrders: nextOpen,
+                    }
+                  : p,
+              ),
+            },
+          };
+        });
+      }
+      scheduleReload();
+    };
+    const unsubStatus = onRealtimeEvent("partner.status_changed", handlePartnerStatus);
     const unsubCatalog = onRealtimeEvent("catalog.updated", scheduleReload);
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);

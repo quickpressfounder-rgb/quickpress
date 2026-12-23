@@ -235,7 +235,145 @@ class PartnerRepository:
             except Exception:
                 pass
 
+            reconciled = await self.sync_store_status_consistency(partner_id)
+            if reconciled is not None:
+                doc["isOnline"] = reconciled
+                doc["isStoreOpen"] = reconciled
+                doc["isOpen"] = reconciled
+                doc["acceptingNewOrders"] = reconciled
+
         return doc
+
+    async def sync_store_status_consistency(
+        self,
+        partner_id: str,
+        *,
+        force_initial_eval: bool = False,
+    ) -> Optional[bool]:
+        """Reconcile partner_profiles, partner_settings, partners, and catalog_partners status flags.
+
+        Prevents split-brain states (e.g. Partner UI showing Online while Customer sees Offline)
+        caused by registration defaults, Admin approval without status init, or cache drift.
+        Returns the authoritative boolean status when a partner profile exists, else None.
+        """
+        prof = (
+            await database.find_one(PROFILES, {"_id": partner_id})
+            or await database.find_one(PROFILES, {"partnerId": partner_id})
+        )
+        if not isinstance(prof, dict):
+            return None
+
+        settings_doc = await database.find_one(SETTINGS, {"_id": partner_id})
+        cat_doc = (
+            await database.find_one("catalog_partners", {"_id": partner_id})
+            or await database.find_one("catalog_partners", {"partnerId": partner_id})
+        )
+
+        st = str(prof.get("status") or "").strip().lower()
+        is_verified = bool(
+            prof.get("isVerified")
+            or prof.get("isApproved")
+            or st in ("active", "approved")
+        )
+        blocked_or_pending = st in (
+            "under_verification",
+            "pending",
+            "pending_verification",
+            "rejected",
+            "suspended",
+            "blocked",
+            "inactive",
+        ) or not is_verified
+
+        if blocked_or_pending:
+            has_live_flag = bool(
+                prof.get("isOnline")
+                or prof.get("isStoreOpen")
+                or prof.get("isOpen")
+                or (isinstance(settings_doc, dict) and settings_doc.get("isStoreOpen"))
+                or (isinstance(cat_doc, dict) and (cat_doc.get("isOnline") or cat_doc.get("isOpen")))
+            )
+            if has_live_flag or force_initial_eval:
+                await self.toggle_status(
+                    partner_id,
+                    False,
+                    reason="Store pending verification or inactive",
+                    source="auto_schedule",
+                )
+            return False
+
+        # Store is verified & active: determine single authoritative online boolean
+        pause_mode = (
+            str(settings_doc.get("pauseMode") or "").strip().lower()
+            if isinstance(settings_doc, dict)
+            else ""
+        )
+        manual_offline = isinstance(settings_doc, dict) and (
+            pause_mode in ("manual", "timed", "closing_today")
+            or (
+                bool(settings_doc.get("manualOverride"))
+                and settings_doc.get("manualOverrideAction") == "offline"
+            )
+        )
+
+        if manual_offline:
+            authoritative = False
+        elif force_initial_eval:
+            from app.services.partner_auto_schedule_engine import calculate_schedule_window
+
+            s_src = settings_doc if isinstance(settings_doc, dict) else prof
+            auto_enabled = bool(s_src.get("autoScheduleEnabled", True))
+            if auto_enabled:
+                is_sched_open, _, _ = calculate_schedule_window(
+                    str(s_src.get("openingTime") or "08:00"),
+                    str(s_src.get("closingTime") or "21:00"),
+                    str(s_src.get("weeklyOff") or "None"),
+                )
+                authoritative = bool(is_sched_open)
+            else:
+                authoritative = True
+        elif isinstance(settings_doc, dict) and settings_doc.get("isStoreOpen") is not None:
+            s_open = bool(settings_doc.get("isStoreOpen"))
+            p_online = prof.get("isOnline")
+            if p_online is not None and bool(p_online) != s_open:
+                # Split-brain between profile & settings -> resolve via auto-schedule when enabled
+                from app.services.partner_auto_schedule_engine import calculate_schedule_window
+
+                if bool(settings_doc.get("autoScheduleEnabled", True)):
+                    is_sched_open, _, _ = calculate_schedule_window(
+                        str(settings_doc.get("openingTime") or "08:00"),
+                        str(settings_doc.get("closingTime") or "21:00"),
+                        str(settings_doc.get("weeklyOff") or "None"),
+                    )
+                    authoritative = bool(is_sched_open)
+                else:
+                    authoritative = s_open
+            else:
+                authoritative = s_open
+        else:
+            authoritative = bool(prof.get("isOnline", prof.get("isStoreOpen", True)))
+
+        needs_sync = (
+            force_initial_eval
+            or not isinstance(settings_doc, dict)
+            or not isinstance(cat_doc, dict)
+            or prof.get("isOnline") is not authoritative
+            or prof.get("isStoreOpen") is not authoritative
+            or prof.get("isOpen") is not authoritative
+            or prof.get("acceptingNewOrders") is not authoritative
+            or settings_doc.get("isStoreOpen") is not authoritative
+            or cat_doc.get("isOnline") is not authoritative
+            or cat_doc.get("isOpen") is not authoritative
+            or cat_doc.get("status") != ("open" if authoritative else "closed")
+        )
+        if needs_sync:
+            await self.toggle_status(
+                partner_id,
+                authoritative,
+                reason="Status sync reconciliation",
+                source="auto_schedule",
+            )
+        return authoritative
 
     async def update_profile(self, partner_id: str, changes: Dict[str, Any]) -> Dict[str, Any]:
         changes = {k: v for k, v in changes.items() if v is not None}
@@ -477,6 +615,7 @@ class PartnerRepository:
         patch: Dict[str, Any] = {
             "isOnline": is_online_b,
             "isStoreOpen": is_online_b,
+            "isOpen": is_online_b,
             "acceptingNewOrders": is_online_b,
             "pauseMode": override_patch.get("pauseMode"),
             "pauseReason": override_patch.get("pauseReason"),
@@ -490,6 +629,7 @@ class PartnerRepository:
         # 2. Update partner_settings (single source of truth for Auto-Schedule Engine)
         settings_patch: Dict[str, Any] = {
             "isStoreOpen": is_online_b,
+            "isOpen": is_online_b,
             "acceptingNewOrders": is_online_b,
             "updatedAt": now_iso,
             **override_patch,
@@ -500,21 +640,36 @@ class PartnerRepository:
         await database.update(
             "partners",
             {"_id": partner_id},
-            {"isOnline": is_online_b, "isStoreOpen": is_online_b, "updated_at": now_iso},
+            {"isOnline": is_online_b, "isStoreOpen": is_online_b, "isOpen": is_online_b, "updated_at": now_iso},
             upsert=True,
         )
+
+        # Read profile metadata before catalog sync so missing catalog_partners docs get complete identity fields
+        p_doc = (
+            await database.find_one(PROFILES, {"_id": partner_id})
+            or await database.find_one(PROFILES, {"partnerId": partner_id})
+            or {}
+        )
+        p_name = p_doc.get("businessName") or p_doc.get("name") or partner_id
 
         # 4. Update catalog_partners (Customer marketplace view)
-        await database.update(
-            "catalog_partners",
-            {"_id": partner_id},
-            {"isOnline": is_online_b, "isStoreOpen": is_online_b, "status": "open" if is_online_b else "closed"},
-            upsert=True,
-        )
+        cat_patch: Dict[str, Any] = {
+            "partnerId": partner_id,
+            "isOnline": is_online_b,
+            "isStoreOpen": is_online_b,
+            "isOpen": is_online_b,
+            "acceptingNewOrders": is_online_b,
+            "status": "open" if is_online_b else "closed",
+        }
+        if p_doc.get("businessName") or p_doc.get("name"):
+            cat_patch["name"] = p_name
+        if p_doc.get("city"):
+            cat_patch["city"] = p_doc.get("city")
+        if p_doc.get("area"):
+            cat_patch["area"] = p_doc.get("area")
+        await database.update("catalog_partners", {"_id": partner_id}, cat_patch, upsert=True)
 
         # 5. Update live_locations (Admin Live Telemetry Map)
-        p_doc = await self.profile(partner_id) or {}
-        p_name = p_doc.get("businessName") or p_doc.get("name") or partner_id
         p_lat = p_doc.get("latitude") or p_doc.get("lat")
         p_lng = p_doc.get("longitude") or p_doc.get("lng")
         if p_lat is not None and p_lng is not None:
@@ -538,6 +693,8 @@ class PartnerRepository:
             from app.core.redis_cache import hybrid_cache
             await hybrid_cache.delete_pattern("catalog:*")
             await hybrid_cache.delete_pattern("partners:*")
+            await hybrid_cache.delete_pattern("services:*")
+            await hybrid_cache.delete_pattern("home:*")
             await hybrid_cache.delete_pattern(f"partner:{partner_id}*")
             await hybrid_cache.delete("partner_schedule:all_settings")
         except Exception:
@@ -556,7 +713,12 @@ class PartnerRepository:
             },
         )
 
-        return await self.profile(partner_id)
+        updated_prof = (
+            await database.find_one(PROFILES, {"_id": partner_id})
+            or await database.find_one(PROFILES, {"partnerId": partner_id})
+            or {}
+        )
+        return updated_prof
 
 
 class PartnerServiceRepository:

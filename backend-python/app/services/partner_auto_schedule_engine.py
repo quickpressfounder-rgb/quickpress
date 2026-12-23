@@ -166,13 +166,38 @@ class PartnerAutoScheduleEngine:
                     logger.error("Failed to query partner_settings: %s", err)
                     return 0
 
+            profiles_map: Dict[str, Dict[str, Any]] = {}
+            catalog_map: Dict[str, Dict[str, Any]] = {}
+            try:
+                all_profiles, all_catalog = await asyncio.gather(
+                    database.find_many(PROFILES, {}),
+                    database.find_many("catalog_partners", {}),
+                )
+                for p in all_profiles:
+                    if isinstance(p, dict):
+                        for k in (p.get("_id"), p.get("partnerId")):
+                            if k:
+                                profiles_map[str(k)] = p
+                for c in all_catalog:
+                    if isinstance(c, dict):
+                        for k in (c.get("_id"), c.get("partnerId"), c.get("id")):
+                            if k:
+                                catalog_map[str(k)] = c
+            except Exception as map_err:
+                logger.debug("Could not prefetch partner profiles/catalog for schedule reconciliation: %s", map_err)
+
             transitions_count = 0
             for doc in settings_list:
                 try:
                     partner_id = str(doc.get("partnerId") or doc.get("_id"))
                     if not partner_id:
                         continue
-                    changed = await self.evaluate_partner_status(partner_id, doc)
+                    changed = await self.evaluate_partner_status(
+                        partner_id,
+                        doc,
+                        profile_doc=profiles_map.get(partner_id),
+                        catalog_doc=catalog_map.get(partner_id),
+                    )
                     if changed:
                         transitions_count += 1
                 except Exception as p_err:
@@ -192,13 +217,38 @@ class PartnerAutoScheduleEngine:
         partner_id: str,
         settings_doc: Optional[Dict[str, Any]] = None,
         now_ist: Optional[datetime] = None,
+        profile_doc: Optional[Dict[str, Any]] = None,
+        catalog_doc: Optional[Dict[str, Any]] = None,
     ) -> bool:
         """
         Evaluates a single partner's operational status against their schedule.
-        Returns True if a status transition was performed.
+        Returns True if a status transition or cross-collection reconciliation was performed.
         """
         if settings_doc is None:
             settings_doc = await database.find_one(SETTINGS, {"_id": partner_id}) or {}
+
+        # Never auto-open partners that are still pending verification, rejected, suspended, or blocked
+        if isinstance(profile_doc, dict):
+            prof_status = str(profile_doc.get("status") or "").strip().lower()
+            is_verified = bool(
+                profile_doc.get("isVerified")
+                or profile_doc.get("isApproved")
+                or prof_status in ("active", "approved")
+            )
+            if (
+                prof_status in ("under_verification", "pending", "pending_verification", "rejected", "suspended", "blocked", "inactive")
+                or not is_verified
+            ):
+                if (
+                    settings_doc.get("isStoreOpen")
+                    or profile_doc.get("isOnline")
+                    or (isinstance(catalog_doc, dict) and (catalog_doc.get("isOnline") or catalog_doc.get("isOpen")))
+                ):
+                    await partner_repository.toggle_status(
+                        partner_id, False, reason="Store pending or inactive", source="auto_schedule"
+                    )
+                    return True
+                return False
 
         # 0. Check explicit timed break (`pauseMode == "timed"` + `autoResumeAt`)
         pause_mode = str(settings_doc.get("pauseMode") or "").strip().lower()
@@ -349,7 +399,7 @@ class PartnerAutoScheduleEngine:
         # 4. Determine target state
         target_open = is_scheduled_open
 
-        # If already in the target state, just ensure status text is up to date
+        # If already in the target state, ensure status text AND cross-collection flags are synced
         if current_store_open == target_open:
             if (
                 settings_doc.get("scheduleStatusText") != status_text
@@ -363,6 +413,24 @@ class PartnerAutoScheduleEngine:
                         "nextScheduledTransition": next_trans,
                     },
                 )
+            if isinstance(profile_doc, dict):
+                drift_detected = (
+                    profile_doc.get("isOnline") is not target_open
+                    or profile_doc.get("isStoreOpen") is not target_open
+                    or profile_doc.get("isOpen") is not target_open
+                    or not isinstance(catalog_doc, dict)
+                    or catalog_doc.get("isOnline") is not target_open
+                    or catalog_doc.get("isOpen") is not target_open
+                    or catalog_doc.get("status") != ("open" if target_open else "closed")
+                )
+                if drift_detected:
+                    await partner_repository.toggle_status(
+                        partner_id,
+                        target_open,
+                        reason="Cross-collection status sync",
+                        source="auto_schedule",
+                    )
+                    return True
             return False
 
         # 5. Perform automatic transition!

@@ -18,6 +18,7 @@ import {
 } from "@/api/partner/partner-auth-api";
 import {
   toggleStoreStatus,
+  fetchBusinessSettings,
   fetchPartnerProfile,
   type ToggleStoreStatusOptions,
 } from "@/api/partner/partner-profile-api";
@@ -104,7 +105,7 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
   const { active: isOperationalSessionActive, sessionRevision, pathname } = usePartnerOperationalSession();
   const [phone, setPhoneState] = useState("");
   const [hydrating, setHydrating] = useState(true);
-  const [isOnline, setIsOnlineState] = useState<boolean>(true);
+  const [isOnline, setIsOnlineState] = useState<boolean>(false);
   const [pauseMode, setPauseMode] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     try {
@@ -181,20 +182,28 @@ export function PartnerProvider({ children }: { children: ReactNode }) {
     };
   }, [setPhone]);
 
-  // Sync real store status & break schedule from backend on session restore or fresh login
+  // Sync real store status & break schedule from backend (reconciled profile + settings)
   useEffect(() => {
     const activeToken = hasActiveSessionToken("partner");
     if (!isOperationalRoute() || (!session && !activeToken) || !activeToken) return;
     let active = true;
-    void fetchPartnerProfile()
-      .then((prof) => {
-        if (!active || !prof) return;
-        const online = prof.isOnline ?? prof.isStoreOpen ?? true;
-        const nextPauseMode = online ? null : (prof.pauseMode ?? "manual");
-        const nextAutoResume = !online && nextPauseMode === "timed" ? (prof.autoResumeAt ?? null) : null;
+    void Promise.allSettled([fetchPartnerProfile(), fetchBusinessSettings()])
+      .then(([profRes, settingsRes]) => {
+        if (!active) return;
+        const prof = profRes.status === "fulfilled" ? profRes.value : null;
+        const settings = settingsRes.status === "fulfilled" ? settingsRes.value : null;
+        if (!prof && !settings) return;
+        const profileOnline = prof ? (prof.isOnline ?? prof.isStoreOpen) : undefined;
+        const settingsOpen = settings ? settings.isStoreOpen : undefined;
+        const online =
+          profileOnline !== undefined && settingsOpen !== undefined
+            ? Boolean(profileOnline && settingsOpen)
+            : Boolean(profileOnline ?? settingsOpen ?? false);
+        const nextPauseMode = online ? null : (prof?.pauseMode ?? "manual");
+        const nextAutoResume = !online && nextPauseMode === "timed" ? (prof?.autoResumeAt ?? null) : null;
         setIsOnlineState(online);
         setPauseMode(nextPauseMode);
-        setPauseReason(online ? null : (prof.pauseReason ?? null));
+        setPauseReason(online ? null : (prof?.pauseReason ?? null));
         setAutoResumeAt(nextAutoResume);
         setRemainingSeconds(computeRemainingSeconds(online, nextPauseMode, nextAutoResume));
         persistPauseStorage(online, nextPauseMode, nextAutoResume);

@@ -31,6 +31,7 @@ import {
 } from "@/api/customer/api/cache";
 import { DEFAULT_CATEGORIES } from "@/api/customer/services/category-service";
 import type { Partner } from "@/api/customer/home-api";
+import { onRealtimeEvent } from "@/api/core/socket-client";
 
 export const Route = createFileRoute("/services/$serviceId")({
   head: () => ({
@@ -144,6 +145,46 @@ function ServiceListingScreen() {
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
+  }, [load]);
+
+  // Live partner online/offline synchronization on category & service listing screens
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const triggerReload = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void load();
+      }, 250);
+    };
+    const unsubStatus = onRealtimeEvent("partner.status_changed", (payload: any) => {
+      const pid = String(payload?.partnerId || payload?.id || "").trim();
+      if (pid && typeof payload?.isOnline === "boolean") {
+        const nextOpen = Boolean(payload.isOnline && (payload.isStoreOpen ?? true));
+        setData((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            partners: prev.partners.map((p) =>
+              p.id === pid
+                ? {
+                    ...p,
+                    open: nextOpen,
+                    status: nextOpen ? "open" : "closed",
+                    acceptingNewOrders: nextOpen,
+                  }
+                : p,
+            ),
+          };
+        });
+      }
+      triggerReload();
+    });
+    const unsubCatalog = onRealtimeEvent("catalog.updated", triggerReload);
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubStatus();
+      unsubCatalog();
+    };
   }, [load]);
 
   /**
