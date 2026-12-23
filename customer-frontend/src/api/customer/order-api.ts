@@ -565,6 +565,10 @@ export type OrderDetail = {
   cancellable: boolean;
   cancelled: boolean;
   cancelledReason: string | null;
+  splitGroupId?: string | null;
+  siblingOrderIds?: string[];
+  partnerIndex?: number | null;
+  partnerCount?: number | null;
   /** Invoices arrive in a later sprint — the screen shows a placeholder. */
   invoice: { available: boolean; label: string };
   otp?: {
@@ -668,6 +672,12 @@ export function toOrderDetail(order: Order): OrderDetail {
     cancelled,
     cancellable: isCancellable(order?.status, order),
     cancelledReason: order?.cancelledReason ?? null,
+    splitGroupId: (order as any)?.splitGroupId ?? null,
+    siblingOrderIds: Array.isArray((order as any)?.siblingOrderIds)
+      ? (order as any).siblingOrderIds.map(String)
+      : [],
+    partnerIndex: (order as any)?.partnerIndex ?? null,
+    partnerCount: (order as any)?.partnerCount ?? null,
     invoice: { available: false, label: "Invoice will be available after delivery" },
     otp: (order as any)?.otp ?? (order as any)?.verificationOtp ?? undefined,
     riderLocation: (order as any)?.riderLocation ?? (

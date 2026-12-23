@@ -83,13 +83,7 @@ async def sync_partner_cart(
         return await cart_repository.cart(user.id)
 
     if quantities:
-        # If switching partner store, clear lines from other partners
-        existing_lines = await cart_repository.lines(user.id)
-        if existing_lines and partner_id:
-            has_other_partner = any(line.partnerId and line.partnerId != partner_id for line in existing_lines)
-            if has_other_partner:
-                await cart_repository.clear(user.id)
-
+        # Preserve items belonging to other partners for unified multi-partner checkout
         for service_id, qty in quantities.items():
             if int(qty) <= 0:
                 continue
@@ -103,6 +97,7 @@ async def sync_partner_cart(
                 continue
 
             resolved_partner_id = partner_id or (svc.get("partnerId") if svc else "")
+            resolved_partner_name = str(body.get("partnerName") or "").strip()
             price = int((svc.get("price") if svc else 0) or 0)
             name = (svc.get("name") if svc else "Laundry Service") or "Laundry Service"
             unit = (svc.get("unit") if svc else "kg") or "kg"
@@ -116,6 +111,7 @@ async def sync_partner_cart(
                     itemId=service_id,
                     serviceId=service_id,
                     partnerId=resolved_partner_id,
+                    partnerName=resolved_partner_name,
                     name=name,
                     price=price,
                     unit=unit,

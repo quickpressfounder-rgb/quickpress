@@ -52,6 +52,7 @@ export type CartItem = {
   itemId?: string;
   serviceId?: string;
   partnerId?: string;
+  partnerName?: string;
   categoryName?: string;
   name: string;
   description: string;
@@ -115,6 +116,19 @@ export const EMPTY_CHARGES: Charges = {
   discount: 0,
 };
 
+export type CartPartnerGroup = {
+  partnerId: string;
+  partnerName: string;
+  partnerCity?: string;
+  partnerImage?: string;
+  isOnline?: boolean;
+  itemCount: number;
+  distanceKm?: number;
+  items: CartItem[];
+  charges: Charges;
+  totals: Totals;
+};
+
 /** GET /api/cart/summary */
 export type CartData = {
   store: CartStore;
@@ -122,6 +136,7 @@ export type CartData = {
   coupons: Coupon[];
   charges: Charges;
   totals: Totals;
+  partnerGroups?: CartPartnerGroup[];
 };
 
 /** GET /api/cart — line items plus live totals. */
@@ -130,6 +145,7 @@ export type CartStateResponse = {
   store: CartStore | null;
   charges: Charges;
   totals: Totals;
+  partnerGroups?: CartPartnerGroup[];
 };
 
 export type Address = {
@@ -178,6 +194,7 @@ export async function fetchCart(couponDiscount = 0, paymentMode = "upi"): Promis
     coupons: data.coupons ?? [],
     charges: data.charges ?? EMPTY_CHARGES,
     totals: data.totals ?? EMPTY_TOTALS,
+    partnerGroups: data.partnerGroups ?? [],
   };
 }
 
@@ -191,6 +208,7 @@ export async function fetchCartState(couponDiscount = 0, paymentMode = "upi"): P
     store: data.store ?? null,
     charges: data.charges ?? EMPTY_CHARGES,
     totals: data.totals ?? EMPTY_TOTALS,
+    partnerGroups: data.partnerGroups ?? [],
   };
 }
 
@@ -215,6 +233,7 @@ export type CartItemPayload = {
   image?: string;
   serviceId?: string;
   partnerId?: string;
+  partnerName?: string;
   categoryName?: string;
   processingTime?: string;
   discountPercent?: number;
@@ -406,7 +425,9 @@ export type PostOrderPayload = {
   total: number;
 };
 
-export async function postOrder(payload: PostOrderPayload): Promise<{ ok: true; orderId: string }> {
+export async function postOrder(
+  payload: PostOrderPayload,
+): Promise<{ ok: true; orderId: string; orders?: Order[]; splitGroupId?: string | null }> {
   let address = payload.address;
   if (!address || !address.line?.trim()) {
     const addresses = await fetchAddresses().catch(() => []);
@@ -448,6 +469,10 @@ export async function postOrder(payload: PostOrderPayload): Promise<{ ok: true; 
         name: item.name,
         qty: item.qty,
         price: item.price,
+        ...(item.partnerId ? { partnerId: item.partnerId } : {}),
+        ...(item.partnerName ? { partnerName: item.partnerName } : {}),
+        ...(item.categoryName ? { categoryName: item.categoryName } : {}),
+        ...(item.unit ? { unit: item.unit } : {}),
       })),
       totals: { grandTotal: payload.total },
       address: {
@@ -487,6 +512,7 @@ export async function postOrder(payload: PostOrderPayload): Promise<{ ok: true; 
 
   const confirmedOrder = res?.order || res;
   const orderId = res?.orderId || res?.order?.id || res?.id || res?.code;
+  const allOrders: Order[] = Array.isArray(res?.orders) && res.orders.length > 0 ? res.orders : [confirmedOrder];
 
   if (!orderId || !confirmedOrder) {
     throw new Error("Order could not be confirmed by server. Please try again.");
@@ -494,18 +520,23 @@ export async function postOrder(payload: PostOrderPayload): Promise<{ ok: true; 
 
   try {
     sessionStorage.setItem("qp_last_order", JSON.stringify(confirmedOrder));
-    localStorage.setItem(`qp_order_${orderId}`, JSON.stringify(confirmedOrder));
-    if (confirmedOrder.id && confirmedOrder.id !== orderId) {
-      localStorage.setItem(`qp_order_${confirmedOrder.id}`, JSON.stringify(confirmedOrder));
-    }
-    if (confirmedOrder.code && confirmedOrder.code !== orderId) {
-      localStorage.setItem(`qp_order_${confirmedOrder.code}`, JSON.stringify(confirmedOrder));
+    for (const ord of allOrders) {
+      if (!ord) continue;
+      if (ord.id) localStorage.setItem(`qp_order_${ord.id}`, JSON.stringify(ord));
+      if (ord.code) localStorage.setItem(`qp_order_${ord.code}`, JSON.stringify(ord));
     }
     const recentList = JSON.parse(localStorage.getItem("qp_recent_orders") || "[]");
-    recentList.unshift(confirmedOrder);
+    for (const ord of [...allOrders].reverse()) {
+      if (ord) recentList.unshift(ord);
+    }
     localStorage.setItem("qp_recent_orders", JSON.stringify(recentList.slice(0, 20)));
   } catch {
     /* storage full or unavailable */
   }
-  return { ok: true, orderId };
+  return {
+    ok: true,
+    orderId,
+    orders: allOrders,
+    splitGroupId: res?.splitGroupId ?? confirmedOrder?.splitGroupId ?? null,
+  };
 }

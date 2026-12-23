@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.core.deps import current_user
 from app.db.address_repositories import address_repository
-from app.db.cart_repositories import cart_repository, compute_totals
+from app.db.cart_repositories import cart_repository
 from app.db.client import database
 from app.db.membership_repositories import membership_repository
 from app.db.order_repositories import delivery_estimate
@@ -138,32 +138,19 @@ async def get_checkout(
             except Exception:
                 pass
 
-    charges = await cart_repository.charges(
-        user.id,
-        items_subtotal=raw_subtotal,
-        distance_km=calc_dist_km,
-        partner_id=partner_id,
+    partner_groups, charges, totals, membership_perks, member_discount_amount = (
+        await cart_repository.build_partner_groups_and_totals(
+            user.id,
+            items,
+            coupon_discount=couponDiscount,
+            selected_addr=selected_addr,
+            default_distance_km=calc_dist_km,
+            apply_member_discount=True,
+        )
     )
     coupons = await cart_repository.coupons(user.id)
-
-    # Evaluate live customer membership perks & quota (tiered MOV: 0-5km ₹249 / 5-8km ₹399)
-    membership_perks = await membership_repository.get_user_membership_perks(
-        user.id,
-        cart_subtotal=float(raw_subtotal),
-        distance_km=calc_dist_km,
-        partner_doc=p_doc,
-    )
+    membership_perks = membership_perks or {}
     is_active_member = bool(membership_perks.get("active"))
-    
-    member_discount_amount = 0
-    if is_active_member:
-        if membership_perks.get("free_pickup"):
-            charges = charges.model_copy(update={"pickup": 0})
-        disc_pct = int(membership_perks.get("discount_percent") or 0)
-        if disc_pct > 0:
-            member_discount_amount = round(raw_subtotal * (disc_pct / 100.0))
-
-    totals = compute_totals(items, charges, couponDiscount + member_discount_amount)
     store = await cart_repository._store(items)
     balance = await wallet_balance(user)
     schedule = pickup_schedule()
@@ -216,6 +203,7 @@ async def get_checkout(
         coupons=coupons,
         charges=charges,
         totals=totals,
+        partnerGroups=partner_groups,
         payments=methods,
         selectedPaymentId="cod",
         walletBalance=balance,

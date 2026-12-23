@@ -304,6 +304,10 @@ export type OrderLine = {
   name: string;
   qty: number;
   price: number;
+  partnerId?: string;
+  partnerName?: string;
+  categoryName?: string;
+  unit?: string;
 };
 
 export type OrderAddress = {
@@ -391,6 +395,10 @@ export type Order = {
   otp: { pickup: string; delivery: string };
   events: OrderEvent[];
   cancelledReason: string | null;
+  splitGroupId?: string | null;
+  siblingOrderIds?: string[];
+  partnerIndex?: number | null;
+  partnerCount?: number | null;
   garmentDefects?: GarmentDefect[];
   hasDefectsReported?: boolean;
   riderLocation?: {
@@ -408,6 +416,7 @@ export type PlaceOrderPayload = {
   /** Optional: the backend resolves it from the bearer token when omitted. */
   customerId?: string;
   partnerId?: string;
+  partnerName?: string;
   items: OrderLine[];
   addressId?: string;
   address?: OrderAddress;
@@ -422,6 +431,7 @@ export type PlaceOrderPayload = {
   };
   totals?: Partial<OrderTotals>;
   serviceLabel?: string;
+  couponCode?: string;
   isExpress?: boolean;
   expressFee?: number;
 };

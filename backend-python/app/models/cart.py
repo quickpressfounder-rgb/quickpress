@@ -111,6 +111,7 @@ class CartItemPayload(BaseModel):
     itemId: Optional[str] = None
     serviceId: Optional[str] = None
     partnerId: Optional[str] = None
+    partnerName: Optional[str] = None
     categoryName: Optional[str] = None
     name: Optional[str] = None
     description: Optional[str] = None
@@ -134,6 +135,7 @@ class CartLineResponse(BaseModel):
     itemId: str
     serviceId: str = ""
     partnerId: str = ""
+    partnerName: str = ""
     categoryName: str = ""
     name: str
     description: str = ""
@@ -191,6 +193,19 @@ class CartTotalsResponse(BaseModel):
     grandTotal: int = 0
 
 
+class CartPartnerGroupResponse(BaseModel):
+    partnerId: str
+    partnerName: str
+    partnerCity: str = ""
+    partnerImage: str = ""
+    isOnline: bool = True
+    itemCount: int = 0
+    distanceKm: float = 2.5
+    items: List[CartLineResponse] = []
+    charges: CartChargesResponse = CartChargesResponse()
+    totals: CartTotalsResponse = CartTotalsResponse()
+
+
 class CartResponse(BaseModel):
     """GET /api/cart — line items plus live totals."""
 
@@ -198,6 +213,7 @@ class CartResponse(BaseModel):
     store: Optional[CartStoreResponse] = None
     charges: CartChargesResponse
     totals: CartTotalsResponse
+    partnerGroups: List[CartPartnerGroupResponse] = []
 
 
 class CartSummaryResponse(BaseModel):
@@ -208,3 +224,4 @@ class CartSummaryResponse(BaseModel):
     coupons: List[CartCouponResponse] = []
     charges: CartChargesResponse
     totals: CartTotalsResponse
+    partnerGroups: List[CartPartnerGroupResponse] = []

@@ -268,6 +268,7 @@ function TrackOrderScreen() {
   const [selectedTip, setSelectedTip] = useState<number>(0);
   const [savingPref, setSavingPref] = useState(false);
   const [activeOrders, setActiveOrders] = useState<OrderDetail[]>([]);
+  const [siblingOrders, setSiblingOrders] = useState<OrderDetail[]>([]);
   const [deviceLocation, setDeviceLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [polledRiderLoc, setPolledRiderLoc] = useState<{
     lat: number;
@@ -450,6 +451,26 @@ function TrackOrderScreen() {
       controller.abort();
     };
   }, [orderId, reloadKey]);
+
+  const siblingIdsKey = (detail?.siblingOrderIds || []).join(",");
+  useEffect(() => {
+    const ids = detail?.siblingOrderIds || [];
+    if (ids.length <= 1) {
+      setSiblingOrders([]);
+      return;
+    }
+    let alive = true;
+    void Promise.all(
+      ids.map((id) => fetchOrderDetail(id).catch(() => null)),
+    ).then((loaded) => {
+      if (!alive) return;
+      const valid = loaded.filter((o): o is OrderDetail => Boolean(o));
+      if (valid.length > 1) setSiblingOrders(valid);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [siblingIdsKey]);
 
   useEffect(() => {
     if (isTerminalStatus) return;
@@ -682,6 +703,44 @@ function TrackOrderScreen() {
           </>
         ) : tracking ? (
           <div className="pb-28">
+            {siblingOrders.length > 1 && (
+              <div className="border-b border-border bg-white px-3.5 py-2.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500 mb-2">
+                  Split Checkout · {siblingOrders.length} Store Orders
+                </p>
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                  {siblingOrders.map((sib, idx) => {
+                    const isCurrent = sib.id === detail?.id || sib.code === detail?.code;
+                    return (
+                      <button
+                        key={sib.id}
+                        type="button"
+                        onClick={() => {
+                          if (!isCurrent) {
+                            void navigate({
+                              to: "/track/$orderId",
+                              params: { orderId: sib.id },
+                            });
+                          }
+                        }}
+                        className={`shrink-0 rounded-xl border px-3 py-1.5 text-left transition-colors cursor-pointer ${
+                          isCurrent
+                            ? "border-[#059669] bg-emerald-50 text-emerald-950"
+                            : "border-zinc-200 bg-zinc-50/70 text-zinc-700 hover:bg-zinc-100"
+                        }`}
+                      >
+                        <p className="text-[11px] font-extrabold leading-tight truncate max-w-[150px]">
+                          {idx + 1}. {sib.partner?.name || "Store"}
+                        </p>
+                        <p className="text-[10px] font-semibold text-zinc-500 mt-0.5 tabular-nums">
+                          #{sib.code || sib.id} · ₹{sib.totals?.grandTotal ?? 0}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {/* Edge-to-Edge Live Blinkit-Style Map (Expand / Compact / Minimize) */}
             {mapViewMode !== "minimized" ? (
               <section className="relative border-b border-border bg-muted">

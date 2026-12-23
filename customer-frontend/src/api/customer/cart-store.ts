@@ -18,6 +18,7 @@ import {
   postCartItem,
   setCartState,
   type CartItem,
+  type CartPartnerGroup,
   type CartStateResponse,
   type CartStore as CartStoreInfo,
   type Charges,
@@ -44,6 +45,7 @@ export type CartSnapshot = {
   totals: Totals;
   charges: Charges;
   store: CartStoreInfo | null;
+  partnerGroups: CartPartnerGroup[];
   count: number;
   total: number;
   loading: boolean;
@@ -96,6 +98,7 @@ const STATIC_EMPTY: CartSnapshot = {
   totals: EMPTY_TOTALS,
   charges: EMPTY_CHARGES,
   store: null,
+  partnerGroups: [],
   count: 0,
   total: 0,
   loading: false,
@@ -121,6 +124,7 @@ function toLine(item: CartItem): CartLine {
     description: item.description,
     serviceId: item.serviceId,
     partnerId: item.partnerId,
+    partnerName: item.partnerName,
     categoryName: item.categoryName,
   };
 }
@@ -228,6 +232,7 @@ function applyServerCart(cart: CartStateResponse) {
       lines: merged,
       charges: cart.charges || snapshot.charges,
       store: cart.store || snapshot.store,
+      partnerGroups: cart.partnerGroups || [],
       error: null,
     });
     return;
@@ -237,7 +242,9 @@ function applyServerCart(cart: CartStateResponse) {
   set({
     lines: serverLines,
     charges: cart.charges || snapshot.charges,
+    totals: cart.totals,
     store: cart.store || snapshot.store,
+    partnerGroups: cart.partnerGroups || [],
     error: null,
   });
 }
@@ -297,27 +304,36 @@ export function lineQty(id: string): number {
  * Add an item or bump quantity. Updates local state in 0ms and debounces server sync.
  */
 export function addCartLine(input: Omit<CartLine, "qty">, qty = 1) {
-  const existing = snapshot.lines.find((line) => line.id === input.id);
-  if (existing) {
-    stepCartLine(input.id, qty);
+  const samePartnerMatch = snapshot.lines.find(
+    (line) =>
+      (line.id === input.id && (!input.partnerId || !line.partnerId || line.partnerId === input.partnerId)) ||
+      (input.partnerId ? line.id === `${input.partnerId}__${input.id}` : false),
+  );
+  if (samePartnerMatch) {
+    stepCartLine(samePartnerMatch.id, qty);
     return;
   }
 
-  const optimistic = [...snapshot.lines, { ...input, qty }];
+  const conflictingIdLine = snapshot.lines.find(
+    (line) => line.id === input.id && input.partnerId && line.partnerId && line.partnerId !== input.partnerId,
+  );
+  const resolvedLineId = conflictingIdLine && input.partnerId ? `${input.partnerId}__${input.id}` : input.id;
+
+  const optimistic = [...snapshot.lines, { ...input, id: resolvedLineId, qty }];
   set({ lines: optimistic });
 
   // Debounce network call by 350ms so rapid taps don't cause race conditions
-  const existingTimer = syncDebounceTimers.get(input.id);
+  const existingTimer = syncDebounceTimers.get(resolvedLineId);
   if (existingTimer) clearTimeout(existingTimer);
 
   const newTimer = setTimeout(async () => {
-    syncDebounceTimers.delete(input.id);
-    const finalQty = lineQty(input.id);
+    syncDebounceTimers.delete(resolvedLineId);
+    const finalQty = lineQty(resolvedLineId);
     if (finalQty <= 0) return;
     try {
       await postCartItem({
-        itemId: input.id,
-        id: input.id,
+        itemId: input.serviceId || input.id,
+        id: input.serviceId || input.id,
         qty: finalQty,
         replace: true,
         name: input.name,
@@ -327,14 +343,16 @@ export function addCartLine(input: Omit<CartLine, "qty">, qty = 1) {
         ...(input.description === undefined ? {} : { description: input.description }),
         ...(input.serviceId === undefined ? {} : { serviceId: input.serviceId }),
         ...(input.partnerId === undefined ? {} : { partnerId: input.partnerId }),
+        ...(input.partnerName === undefined ? {} : { partnerName: input.partnerName }),
         ...(input.categoryName === undefined ? {} : { categoryName: input.categoryName }),
       });
+      await refreshCart();
     } catch {
       // Local state remains authoritative
     }
   }, 350);
 
-  syncDebounceTimers.set(input.id, newTimer);
+  syncDebounceTimers.set(resolvedLineId, newTimer);
 }
 
 /**

@@ -58,8 +58,9 @@ export function FloatingCartBar({
       ? hasBottomNav
       : pagesWithBottomNav.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
-  // Up to 3 item thumbnails
+  // Up to 3 item thumbnails + distinct partner count
   const displayItems = lines.slice(0, 3);
+  const distinctPartnerCount = new Set(lines.map((l) => l.partnerId).filter(Boolean)).size;
 
   const bar = (
     <aside
@@ -111,7 +112,11 @@ export function FloatingCartBar({
                 </span>
               </div>
               <p className="text-[11px] font-medium text-emerald-100/90 leading-tight mt-0.5 truncate">
-                {count === 1 ? "1 item added" : `${count} items in basket`}
+                {distinctPartnerCount > 1
+                  ? `${count} items · ${distinctPartnerCount} stores`
+                  : count === 1
+                    ? "1 item added"
+                    : `${count} items in basket`}
               </p>
             </div>
           </div>

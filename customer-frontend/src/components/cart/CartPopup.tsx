@@ -173,7 +173,8 @@ function CartItemRow({
         )}
         <div className="min-w-0">
           <p className="truncate text-xs font-black text-zinc-900">{item.name}</p>
-          <p className="text-[11px] font-semibold text-zinc-500 mt-0.5">
+          <p className="text-[11px] font-semibold text-zinc-500 mt-0.5 truncate">
+            {item.partnerName ? `${item.partnerName} · ` : ""}
             {item.categoryName ? `${item.categoryName} · ` : ""}₹{item.price}{" "}
             <span className="text-[10px] font-normal">/ {item.unit || "item"}</span>
           </p>

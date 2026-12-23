@@ -34,13 +34,17 @@ from app.models.user import User
 router = APIRouter(tags=["orders"])
 
 
-def _place_order_response(order: OrderResponse) -> PlaceOrderResponse:
+def _place_order_response(orders: List[OrderResponse] | OrderResponse) -> PlaceOrderResponse:
+    order_list = orders if isinstance(orders, list) else [orders]
+    primary = order_list[0]
     return PlaceOrderResponse(
-        orderId=order.id,
-        orderNumber=order.code,
-        pickupEstimate=f"{order.pickup.date} · {order.pickup.slot}",
-        deliveryEstimate=f"{order.delivery.date} · {order.delivery.slot}",
-        order=order,
+        orderId=primary.id,
+        orderNumber=primary.code,
+        pickupEstimate=f"{primary.pickup.date} · {primary.pickup.slot}",
+        deliveryEstimate=f"{primary.delivery.date} · {primary.delivery.slot}",
+        order=primary,
+        orders=order_list,
+        splitGroupId=primary.splitGroupId,
     )
 
 
@@ -59,6 +63,9 @@ async def place_order(
         idemp = await idempotency_engine.acquire_or_wait("order", f"{user.id}:{payload.idempotencyKey}")
         if idemp.is_duplicate:
             if idemp.cached_data:
+                if isinstance(idemp.cached_data, dict) and isinstance(idemp.cached_data.get("orders"), list):
+                    cached_orders = [OrderResponse.model_validate(o) for o in idemp.cached_data["orders"]]
+                    return _place_order_response(cached_orders)
                 cached_order = OrderResponse.model_validate(idemp.cached_data)
                 return _place_order_response(cached_order)
             if idemp.is_processing:
@@ -67,17 +74,22 @@ async def place_order(
                     detail="A transaction with this idempotency key is currently processing. Please do not double submit.",
                 )
 
-    duplicate = await order_repository.find_recent_duplicate(user.id, payload.idempotencyKey)
-    if duplicate is not None:
-        # Same request replayed — return the original order instead of a new one.
+    duplicate_bundle = await order_repository.find_recent_duplicate_bundle(user.id, payload.idempotencyKey)
+    if duplicate_bundle:
+        # Same request replayed — return the original order(s) instead of creating duplicates.
         if payload.idempotencyKey:
             from app.core.idempotency import idempotency_engine
+            cache_payload: Dict[str, Any] = (
+                {"orders": [o.model_dump(mode="json") for o in duplicate_bundle], "splitGroupId": duplicate_bundle[0].splitGroupId}
+                if len(duplicate_bundle) > 1
+                else duplicate_bundle[0].model_dump(mode="json")
+            )
             await idempotency_engine.complete(
                 "order",
                 f"{user.id}:{payload.idempotencyKey}",
-                duplicate.model_dump(mode="json"),
+                cache_payload,
             )
-        return _place_order_response(duplicate)
+        return _place_order_response(duplicate_bundle)
 
     if payload.address is None:
         saved = (
@@ -108,15 +120,20 @@ async def place_order(
         payload.delivery = delivery_estimate(payload.pickup)
 
     try:
-        order = await order_repository.create(
+        orders = await order_repository.create_bundle(
             user, payload, require_verified_online_payment=True
         )
         if payload.idempotencyKey:
             from app.core.idempotency import idempotency_engine
+            cache_payload = (
+                {"orders": [o.model_dump(mode="json") for o in orders], "splitGroupId": orders[0].splitGroupId}
+                if len(orders) > 1
+                else orders[0].model_dump(mode="json")
+            )
             await idempotency_engine.complete(
                 "order",
                 f"{user.id}:{payload.idempotencyKey}",
-                order.model_dump(mode="json"),
+                cache_payload,
             )
     except Exception as error:
         if payload.idempotencyKey:
@@ -131,7 +148,7 @@ async def place_order(
                 raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=msg)
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=msg)
         raise
-    return _place_order_response(order)
+    return _place_order_response(orders)
 
 
 @router.get("/orders", response_model=List[OrderResponse])

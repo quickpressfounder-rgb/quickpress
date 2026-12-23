@@ -8,7 +8,7 @@ import {
   ShoppingBag,
   X,
 } from "lucide-react";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { toast } from "sonner";
 
 import { useCart } from "@/hooks/useCart";
@@ -48,7 +48,7 @@ import { triggerMobileOsNotification, requestDeviceNotificationPermission } from
 
 import { CheckoutAddressCard } from "@/components/checkout/CheckoutAddressCard";
 import { CheckoutSlotPicker } from "@/components/checkout/CheckoutSlotPicker";
-import { CheckoutBasketReview } from "@/components/checkout/CheckoutBasketReview";
+import { CheckoutBasketReview, type BasketPartnerSection } from "@/components/checkout/CheckoutBasketReview";
 import { CheckoutAovProgressBar } from "@/components/checkout/CheckoutAovProgressBar";
 import { CheckoutCouponsSection } from "@/components/checkout/CheckoutCouponsSection";
 import { CheckoutBillBreakdown } from "@/components/checkout/CheckoutBillBreakdown";
@@ -315,6 +315,43 @@ export function CheckoutPage() {
   const isMember = Boolean(membership?.active && membership.planId !== "free");
   const isEffectiveMember = isMember;
 
+  // Group cart items by owning partner store (Model B multi-partner checkout)
+  const serverPartnerGroups = cart.partnerGroups || [];
+  const basketPartnerSections = useMemo<BasketPartnerSection[]>(() => {
+    if (cart.lines.length === 0) return [];
+    const groupedMap = new Map<string, CartLine[]>();
+    for (const line of cart.lines) {
+      const pid = (line.partnerId || "").trim() || "default";
+      const existing = groupedMap.get(pid);
+      if (existing) existing.push(line);
+      else groupedMap.set(pid, [line]);
+    }
+    const sections: BasketPartnerSection[] = [];
+    for (const [pid, lines] of groupedMap.entries()) {
+      const srv = serverPartnerGroups.find(
+        (g) => ((g.partnerId || "").trim() || "default") === pid,
+      );
+      const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+      sections.push({
+        partnerId: pid,
+        partnerName:
+          srv?.partnerName ||
+          lines.find((l) => l.partnerName)?.partnerName ||
+          cart.store?.name ||
+          "QuickPress Partner",
+        distanceKm: srv?.distanceKm,
+        isOnline: srv?.isOnline ?? true,
+        items: lines,
+        subtotal,
+        deliveryFee: srv?.charges?.delivery,
+      });
+    }
+    return sections;
+  }, [cart.lines, cart.store?.name, serverPartnerGroups]);
+
+  const partnerCount = Math.max(1, basketPartnerSections.length);
+  const offlinePartnerSection = basketPartnerSections.find((s) => s.isOnline === false);
+
   // Unified Finance Engine calculations
   const universalBase = financeRules?.pricing?.universalBasePrice ?? 69;
   const itemsSubtotal = cart.lines.reduce((sum, item) => sum + (item.price || universalBase) * item.qty, 0);
@@ -325,7 +362,7 @@ export function CheckoutPage() {
     ? Number(membership?.plan?.discountPercent ?? 10)
     : 0;
   const memberDiscount = isEffectiveMember
-    ? Math.round(itemsSubtotal * (memberDiscountPct / 100))
+    ? basketPartnerSections.reduce((sum, s) => sum + Math.round(s.subtotal * (memberDiscountPct / 100)), 0)
     : 0;
 
   const serverCharges = cart.charges as any;
@@ -339,7 +376,7 @@ export function CheckoutPage() {
         : (financeRules?.delivery?.freeDeliveryThreshold ?? 499))
   );
   const isEligibleForFree = itemsSubtotal >= freeDeliveryThreshold;
-  const baseDeliveryFee = financeRules?.delivery?.slabs?.[0]?.fee ?? (financeRules?.delivery?.baseFee ?? 25);
+  const baseDeliveryFee = (financeRules?.delivery?.slabs?.[0]?.fee ?? (financeRules?.delivery?.baseFee ?? 25)) * partnerCount;
 
   const serverDelFee = serverCharges?.delivery;
   const serverPickupFee = typeof serverCharges?.pickup === "number" ? serverCharges.pickup : 0;
@@ -359,15 +396,15 @@ export function CheckoutPage() {
     typeof serverCharges?.handling === "number" ? serverCharges.handling : null;
   const isHandlingFeeEnabled = Boolean((financeRules as any)?.fees?.handlingFeeEnabled);
   const handlingFee = (itemsSubtotal > 0 && isHandlingFeeEnabled)
-    ? (financeRules?.fees?.handlingFee ?? financeRules?.pricing?.handlingFee ?? 0)
+    ? (financeRules?.fees?.handlingFee ?? financeRules?.pricing?.handlingFee ?? 0) * partnerCount
     : 0;
 
   // Packaging fee
   const isPackagingFeeEnabled = Boolean((financeRules as any)?.fees?.packagingFeeEnabled);
   const packagingFeeAmount = Number((financeRules as any)?.fees?.packagingFee ?? (financeRules?.pricing as any)?.packagingFee ?? 0);
-  const packagingFee = (itemsSubtotal > 0 && isPackagingFeeEnabled && packagingFeeAmount > 0) ? packagingFeeAmount : 0;
+  const packagingFee = (itemsSubtotal > 0 && isPackagingFeeEnabled && packagingFeeAmount > 0) ? packagingFeeAmount * partnerCount : 0;
 
-  const fallbackPlatformFee = financeRules?.pricing?.platformFee ?? 15;
+  const fallbackPlatformFee = (financeRules?.pricing?.platformFee ?? 15) * partnerCount;
   const platformFee = itemsSubtotal > 0
     ? (serverConsolidatedHandling !== null && serverConsolidatedHandling > 0
         ? Math.max(0, serverConsolidatedHandling - handlingFee)
@@ -377,7 +414,7 @@ export function CheckoutPage() {
   const expressFee = financeRules?.pricing?.universalExpressPrice ?? financeRules?.expressPickup?.fee ?? 49;
   const isExpressEnabled = financeRules?.expressPickup?.enabled !== false;
   const isExpressActive = isExpress && isExpressEnabled;
-  const currentExpressFee = isExpressActive ? expressFee : 0;
+  const currentExpressFee = isExpressActive ? expressFee * partnerCount : 0;
 
   // Surge Fee calculation
   const isSurgeActive = Boolean(
@@ -391,13 +428,36 @@ export function CheckoutPage() {
   const isSurgeWaived = Boolean(isEffectiveMember && isSurgeActive);
   const surgeFee = itemsSubtotal > 0 && isSurgeActive ? (isSurgeWaived ? 0 : surgeBaseAmount) : 0;
 
-  // GST (Option A: laundry GST 0% unregistered / 18% regular; 18% on platform & delivery fees)
+  // GST (Option A: per-partner laundry GST + 18% on platform & delivery fees)
   const activeLaundryGstRate =
     typeof serverCharges?.gstRate === "number"
       ? serverCharges.gstRate
       : (financeRules?.gst?.laundryGstRate ?? 0.0);
-  const laundryGst = Math.round(Math.max(0, itemsSubtotal - couponDiscount - memberDiscount) * activeLaundryGstRate);
-  const serviceGst = Math.round((deliveryFee + handlingFee + packagingFee + platformFee + currentExpressFee + surgeFee) * (financeRules?.gst?.platformGstRate ?? 0.18));
+  const platformGstRate = financeRules?.gst?.platformGstRate ?? 0.18;
+
+  const laundryGst = (() => {
+    if (partnerCount <= 1 || itemsSubtotal <= 0) {
+      return Math.round(Math.max(0, itemsSubtotal - couponDiscount - memberDiscount) * activeLaundryGstRate);
+    }
+    let allocatedSoFar = 0;
+    let totalLaundryGst = 0;
+    basketPartnerSections.forEach((sec, idx) => {
+      const srv = serverPartnerGroups.find(
+        (g) => ((g.partnerId || "").trim() || "default") === sec.partnerId,
+      );
+      const secCoupon =
+        idx === basketPartnerSections.length - 1
+          ? Math.max(0, couponDiscount - allocatedSoFar)
+          : Math.round((couponDiscount * sec.subtotal) / Math.max(1, itemsSubtotal));
+      allocatedSoFar += secCoupon;
+      const secMember = isEffectiveMember ? Math.round(sec.subtotal * (memberDiscountPct / 100)) : 0;
+      const secRate = typeof srv?.charges?.gstRate === "number" ? srv.charges.gstRate : activeLaundryGstRate;
+      totalLaundryGst += Math.round(Math.max(0, sec.subtotal - secCoupon - secMember) * secRate);
+    });
+    return totalLaundryGst;
+  })();
+
+  const serviceGst = Math.round((deliveryFee + handlingFee + packagingFee + platformFee + currentExpressFee + surgeFee) * platformGstRate);
   const gst = laundryGst + serviceGst;
 
   const grandTotal = Math.round(
@@ -503,6 +563,13 @@ export function CheckoutPage() {
       return;
     }
 
+    if (offlinePartnerSection) {
+      toast.error(
+        `${offlinePartnerSection.partnerName} is currently offline or closed. Remove its items before placing your order.`,
+      );
+      return;
+    }
+
     const minOrderVal = financeRules?.pricing?.minimumOrderValue ?? 0;
     if (minOrderVal > 0 && itemsSubtotal < minOrderVal) {
       toast.error(
@@ -541,6 +608,10 @@ export function CheckoutPage() {
   // Online Payment Verified
   const handlePaymentSuccess = async (method: string, paymentId: string) => {
     if (isPlacingOrderRef.current || placingOrder) return;
+    if (offlinePartnerSection) {
+      toast.error(`${offlinePartnerSection.partnerName} is currently offline. Please remove its items.`);
+      return;
+    }
     if (!selectedPickup) {
       toast.error("Please select a pickup address.");
       return;
@@ -550,8 +621,8 @@ export function CheckoutPage() {
     try {
       const cleanPhone = normalizeIndianPhone(customerPhone);
       const result = await postOrder({
-        partnerId: cart.lines[0]?.partnerId,
-        partnerName: cart.lines[0]?.partnerName,
+        ...(partnerCount === 1 && cart.lines[0]?.partnerId ? { partnerId: cart.lines[0].partnerId } : {}),
+        ...(partnerCount === 1 && cart.lines[0]?.partnerName ? { partnerName: cart.lines[0].partnerName } : {}),
         items: cart.lines.map((l) => ({
           id: l.id,
           name: l.name,
@@ -561,6 +632,8 @@ export function CheckoutPage() {
           qty: l.qty,
           image: l.image || "",
           description: l.description || "",
+          ...(l.partnerId ? { partnerId: l.partnerId } : {}),
+          ...(l.partnerName ? { partnerName: l.partnerName } : {}),
         })),
         idempotencyKey: checkoutIdempotencyKeyRef.current,
         addressId: selectedPickup.id,
@@ -583,10 +656,15 @@ export function CheckoutPage() {
         customerPhone: cleanPhone,
       });
 
-      toast.success("Order Placed Successfully!");
+      const placedCount = result.orders?.length ?? 1;
+      toast.success(
+        placedCount > 1
+          ? `Placed ${placedCount} separate store orders!`
+          : "Order Placed Successfully!",
+      );
 
       void triggerMobileOsNotification({
-        title: "Order Placed Successfully!",
+        title: placedCount > 1 ? `${placedCount} Orders Confirmed!` : "Order Placed Successfully!",
         body: `Order #${(result.orderId || "").slice(-6).toUpperCase()} is confirmed! Nearest captain arriving shortly.`,
         orderId: result.orderId,
       });
@@ -613,6 +691,10 @@ export function CheckoutPage() {
   // Cash on Delivery
   const handleSelectCod = async () => {
     if (isPlacingOrderRef.current || placingOrder) return;
+    if (offlinePartnerSection) {
+      toast.error(`${offlinePartnerSection.partnerName} is currently offline. Please remove its items.`);
+      return;
+    }
     if (!customerName.trim()) {
       setShowContactModal(true);
       toast.info("Please enter your name for delivery contact.");
@@ -632,8 +714,8 @@ export function CheckoutPage() {
     setPlacingOrder(true);
     try {
       const result = await postOrder({
-        partnerId: cart.lines[0]?.partnerId,
-        partnerName: cart.lines[0]?.partnerName,
+        ...(partnerCount === 1 && cart.lines[0]?.partnerId ? { partnerId: cart.lines[0].partnerId } : {}),
+        ...(partnerCount === 1 && cart.lines[0]?.partnerName ? { partnerName: cart.lines[0].partnerName } : {}),
         items: cart.lines.map((l) => ({
           id: l.id,
           name: l.name,
@@ -643,6 +725,8 @@ export function CheckoutPage() {
           qty: l.qty,
           image: l.image || "",
           description: l.description || "",
+          ...(l.partnerId ? { partnerId: l.partnerId } : {}),
+          ...(l.partnerName ? { partnerName: l.partnerName } : {}),
         })),
         idempotencyKey: checkoutIdempotencyKeyRef.current,
         addressId: selectedPickup.id,
@@ -665,10 +749,15 @@ export function CheckoutPage() {
         customerPhone: cleanPhone,
       });
 
-      toast.success("Order Placed Successfully!");
+      const placedCount = result.orders?.length ?? 1;
+      toast.success(
+        placedCount > 1
+          ? `Placed ${placedCount} separate store orders!`
+          : "Order Placed Successfully!",
+      );
 
       void triggerMobileOsNotification({
-        title: "Order Placed Successfully!",
+        title: placedCount > 1 ? `${placedCount} Orders Confirmed!` : "Order Placed Successfully!",
         body: `Order #${(result.orderId || "").slice(-6).toUpperCase()} is confirmed! Nearest captain arriving shortly.`,
         orderId: result.orderId,
       });
@@ -755,7 +844,10 @@ export function CheckoutPage() {
 
   const totalCartQty = cart.lines.reduce((sum, item) => sum + item.qty, 0);
   const activePartnerId = cart.store?.id || cart.lines[0]?.partnerId;
-  const activePartnerName = cart.store?.name || cart.lines[0]?.partnerName || "QuickPress Hub";
+  const activePartnerName =
+    partnerCount > 1
+      ? `${partnerCount} Stores in Cart`
+      : basketPartnerSections[0]?.partnerName || cart.store?.name || cart.lines[0]?.partnerName || "QuickPress Hub";
   const activePartnerImage =
     cart.store?.image &&
     (cart.store.image.startsWith("http://") ||
@@ -765,11 +857,12 @@ export function CheckoutPage() {
       ? cart.store.image
       : storeImg;
 
-  const handleAddMoreItems = () => {
-    if (activePartnerId) {
+  const handleAddMoreItems = (targetPartnerId?: string) => {
+    const destId = targetPartnerId || activePartnerId;
+    if (destId && destId !== "default") {
       navigate({
         to: "/partner/$partnerId",
-        params: { partnerId: activePartnerId },
+        params: { partnerId: destId },
         search: { highlightService: undefined, category: undefined },
       });
     } else {
@@ -799,7 +892,7 @@ export function CheckoutPage() {
 
           <button
             type="button"
-            onClick={handleAddMoreItems}
+            onClick={() => handleAddMoreItems()}
             className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
           >
             <img
@@ -815,7 +908,11 @@ export function CheckoutPage() {
                 {activePartnerName}
               </h1>
               <p className="text-[11.5px] text-[#059669] font-semibold truncate mt-0.5">
-                {isExpressActive ? "15-min priority pickup selected" : "Pickup in 45–60 mins"}
+                {partnerCount > 1
+                  ? `${partnerCount} separate orders · Single checkout`
+                  : isExpressActive
+                    ? "15-min priority pickup selected"
+                    : "Pickup in 45–60 mins"}
                 {(serverCharges?.partnerGstRegistrationType === "regular" || laundryGst > 0) ? " · Prices excl. 18% GST" : ""}
               </p>
             </div>
@@ -864,10 +961,11 @@ export function CheckoutPage() {
         {/* 4. Storefront-Synced Items Basket & Steppers */}
         <CheckoutBasketReview
           items={cart.lines}
+          partnerGroups={basketPartnerSections}
           partnerName={activePartnerName}
           onStepItem={(id, delta) => cart.step(id, delta)}
           onRemoveItem={(id) => cart.remove(id)}
-          onAddMore={handleAddMoreItems}
+          onAddMore={(pid) => handleAddMoreItems(pid)}
           getServiceImage={getServiceImage}
         />
 
@@ -902,6 +1000,7 @@ export function CheckoutPage() {
           appliedCoupon={appliedCoupon}
           grandTotal={grandTotal}
           savings={savings}
+          partnerCount={partnerCount}
           onOpenPolicyModal={() => setShowFabricPolicyModal(true)}
         />
       </div>

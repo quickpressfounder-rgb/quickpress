@@ -22,6 +22,7 @@ interface CheckoutBillBreakdownProps {
   appliedCoupon: string | null;
   grandTotal: number;
   savings: number;
+  partnerCount?: number;
   onOpenPolicyModal: () => void;
 }
 
@@ -46,6 +47,7 @@ export function CheckoutBillBreakdown({
   appliedCoupon,
   grandTotal,
   savings,
+  partnerCount = 1,
   onOpenPolicyModal,
 }: CheckoutBillBreakdownProps) {
   const combinedFee = handlingFee + packagingFee + platformFee;
@@ -69,7 +71,7 @@ export function CheckoutBillBreakdown({
 
           {/* Delivery Fee */}
           <div className="flex justify-between items-center">
-            <span>Delivery Fee</span>
+            <span>{partnerCount > 1 ? `Delivery Fee (${partnerCount} pickups)` : "Delivery Fee"}</span>
             <div className="flex items-center gap-1.5 tabular-nums">
               {isFreeDelivery ? (
                 <>
@@ -87,6 +89,7 @@ export function CheckoutBillBreakdown({
             <div className="flex justify-between items-center">
               <span>
                 {packagingFee > 0 ? "Platform & Packaging Fee" : "Platform Fee"}
+                {partnerCount > 1 ? ` (${partnerCount} orders)` : ""}
               </span>
               <span className="font-bold text-zinc-950 tabular-nums">₹{combinedFee}</span>
             </div>
@@ -95,7 +98,9 @@ export function CheckoutBillBreakdown({
           {/* Express Pickup */}
           {isExpressActive && (
             <div className="flex justify-between items-center">
-              <span>15-Min Priority Pickup</span>
+              <span>
+                15-Min Priority Pickup{partnerCount > 1 ? ` (${partnerCount} pickups)` : ""}
+              </span>
               <span className="font-bold text-zinc-950 tabular-nums">+₹{expressFee}</span>
             </div>
           )}

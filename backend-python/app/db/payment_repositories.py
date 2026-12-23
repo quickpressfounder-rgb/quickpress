@@ -122,38 +122,52 @@ def _assert_access(user: Optional[User], payment: Dict[str, Any]) -> None:
 
 
 async def mark_order_paid(order_id: Optional[str], payment: Dict[str, Any]) -> None:
-    """Flip the canonical order's payment block to paid. Never touches status.
+    """Flip the canonical order(s)' payment block to paid. Never touches status.
 
     The order lifecycle (status / events / rider assignment) is untouched: only
     `payment.paid`, `payment.mode` and the settled payment reference change.
     """
-    if not order_id:
+    target_ids: List[str] = []
+    raw_multi = payment.get("consumedOrderIds")
+    if isinstance(raw_multi, list) and raw_multi:
+        target_ids.extend([str(oid) for oid in raw_multi if oid])
+    if order_id and str(order_id) not in target_ids:
+        target_ids.append(str(order_id))
+    if not target_ids:
         return
-    order = await database.find_one(ORDERS, {"_id": order_id}) or await database.find_one(
-        ORDERS, {"code": str(order_id).replace("ord-", "")}
-    )
-    if not order:
+
+    orders_found: List[Dict[str, Any]] = []
+    for oid in target_ids:
+        doc = await database.find_one(ORDERS, {"_id": oid}) or await database.find_one(
+            ORDERS, {"code": str(oid).replace("ord-", "")}
+        )
+        if doc:
+            orders_found.append(doc)
+    if not orders_found:
         return
-    block = dict(order.get("payment") or {})
-    if block.get("paid") and block.get("gatewayPaymentId") == payment.get("gatewayPaymentId"):
-        return  # idempotent: already recorded for this gateway payment
-    ord_total = float((order.get("totals") or {}).get("grandTotal") or 0.0)
+
+    combined_ord_total = sum(float((o.get("totals") or {}).get("grandTotal") or 0.0) for o in orders_found)
     pay_total = float(payment.get("amount") or 0.0)
-    if ord_total > 0 and pay_total + 1.0 < ord_total:
+    if combined_ord_total > 0 and pay_total + 1.0 < combined_ord_total:
         logger.warning(
             "Skipping mark_order_paid on %s: paid ₹%.2f < order total ₹%.2f",
-            order.get("_id"),
+            ",".join(target_ids),
             pay_total,
-            ord_total,
+            combined_ord_total,
         )
         return
-    block["paid"] = True
-    block["mode"] = "online"
-    block["paymentId"] = payment.get("_id")
-    block["gatewayPaymentId"] = payment.get("gatewayPaymentId")
-    await database.collection(ORDERS).update_one(
-        {"_id": order["_id"]}, {"$set": {"payment": block, "updatedAt": now_iso()}}
-    )
+
+    for order in orders_found:
+        block = dict(order.get("payment") or {})
+        if block.get("paid") and block.get("gatewayPaymentId") == payment.get("gatewayPaymentId"):
+            continue
+        block["paid"] = True
+        block["mode"] = "online"
+        block["paymentId"] = payment.get("_id")
+        block["gatewayPaymentId"] = payment.get("gatewayPaymentId")
+        await database.collection(ORDERS).update_one(
+            {"_id": order["_id"]}, {"$set": {"payment": block, "updatedAt": now_iso()}}
+        )
 
 
 async def mark_order_qr_paid(

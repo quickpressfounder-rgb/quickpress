@@ -17,6 +17,7 @@ from app.models.cart import (
     CartChargesResponse,
     CartCouponResponse,
     CartLineResponse,
+    CartPartnerGroupResponse,
     CartStoreResponse,
     CartTotalsResponse,
 )
@@ -77,6 +78,7 @@ class CheckoutResponse(BaseModel):
     coupons: List[CartCouponResponse] = []
     charges: CartChargesResponse = CartChargesResponse()
     totals: CartTotalsResponse = CartTotalsResponse()
+    partnerGroups: List[CartPartnerGroupResponse] = []
     couponCode: str = ""
     payments: List[PaymentMethodResponse] = []
     selectedPaymentId: str = ""

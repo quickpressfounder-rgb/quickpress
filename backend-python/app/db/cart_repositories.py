@@ -21,6 +21,7 @@ from app.models.cart import (
     CartCouponResponse,
     CartItemPayload,
     CartLineResponse,
+    CartPartnerGroupResponse,
     CartResponse,
     CartStoreResponse,
     CartSummaryResponse,
@@ -108,6 +109,7 @@ class CartRepository:
         distance_km: float = 2.0,
         partner_id: Optional[str] = None,
         payment_mode: str = "upi",
+        coupon_discount: int = 0,
     ) -> CartChargesResponse:
         # 1. Primary: Live Unified Financial Rules (Option A GST + Consolidated Platform Fee)
         delivery = 25
@@ -129,11 +131,42 @@ class CartRepository:
             p = rules.get("pricing", {})
             f = rules.get("fees", {})
             g = rules.get("gst", {})
-            delivery = int(round(float(d.get("baseFee", 25.0))))
-            handling = int(round(float(f.get("handlingFee", p.get("handlingFee", 0.0)))))
-            platform_fee_val = float(f.get("platformFee", p.get("platformFee", 15.0)))
-            gst_rate = float(g.get("laundryGstRate", 0.0))
-            service_gst_rate = float(g.get("platformGstRate", 0.18))
+
+            base_fee_val = float(d.get("baseFee", 30.0))
+            per_km_val = float(d.get("perKmRate", 8.0))
+            min_del_val = float(d.get("minimumDeliveryFee", 25.0))
+            slabs = d.get("slabs", [])
+            matched_slab = (
+                next((s for s in slabs if s["minKm"] <= distance_km < s["maxKm"]), None)
+                if isinstance(slabs, list)
+                else None
+            )
+            if matched_slab:
+                calc_del_fee = float(matched_slab["fee"])
+            else:
+                base_dist_val = float(d.get("baseDistanceKm", 2.0))
+                calc_del_fee = round(base_fee_val + max(0.0, distance_km - base_dist_val) * per_km_val, 2)
+            delivery = int(round(max(calc_del_fee, min_del_val)))
+
+            def _rule_fee(key: str, default_v: float) -> float:
+                enabled_key = f"{key}Enabled"
+                if enabled_key in f:
+                    ev = f.get(enabled_key)
+                    if isinstance(ev, bool) and not ev:
+                        return 0.0
+                    if str(ev).strip().lower() in ("false", "0", "off", "no"):
+                        return 0.0
+                if key in p:
+                    return float(p[key])
+                if key in f:
+                    return float(f[key])
+                return float(default_v)
+
+            handling = int(round(_rule_fee("handlingFee", 0.0)))
+            platform_fee_val = _rule_fee("platformFee", 15.0)
+            gst_enabled = bool(g.get("enabled", True))
+            gst_rate = float(g.get("laundryGstRate", 0.0)) if gst_enabled else 0.0
+            service_gst_rate = float(g.get("platformGstRate", 0.18)) if gst_enabled else 0.0
             free_thresh = float(d.get("freeDeliveryThreshold", 499.0))
             dynamic_free_mov = int(round(free_thresh))
         except Exception:
@@ -235,8 +268,20 @@ class CartRepository:
                 d_cfg = rules.get("delivery", {}) if isinstance(rules, dict) else {}
                 rp_cfg = rules.get("riderPayout", {}) if isinstance(rules, dict) else {}
                 g_cfg = rules.get("gst", {}) if isinstance(rules, dict) else {}
+                gst_enabled_flag = bool(g_cfg.get("enabled", True))
+                pricing_mode_str = str(g_cfg.get("pricingMode", "exclusive")).lower()
                 member_disc_pct = int(perks.get("discount_percent") or 0) if is_member else 0
-                disc_val = float(discount) + (round(subtotal_val * (member_disc_pct / 100.0)) if member_disc_pct > 0 else 0)
+                disc_val = (
+                    float(discount)
+                    + float(coupon_discount or 0)
+                    + (round(subtotal_val * (member_disc_pct / 100.0)) if member_disc_pct > 0 else 0)
+                )
+                taxable_laundry = max(0.0, float(subtotal_val) - disc_val)
+                prelim_laundry_gst = (
+                    round(taxable_laundry - (taxable_laundry / (1.0 + gst_rate)), 2)
+                    if (gst_enabled_flag and pricing_mode_str == "inclusive" and gst_rate > 0)
+                    else (round(taxable_laundry * gst_rate, 2) if (gst_enabled_flag and gst_rate > 0) else 0.0)
+                )
                 plus_mov_5km = float(d_cfg.get("plusFreeDeliveryMinOrder", 249.0))
                 plus_base_max_km = float(d_cfg.get("plusFreeDeliveryBaseMaxKm", 5.0))
                 plus_mov_8km = float(d_cfg.get("plusFreeDelivery8KmMinOrder", 399.0))
@@ -261,8 +306,10 @@ class CartRepository:
                     partner_rating=partner_rating,
                     base_commission_rate=base_comm_rate,
                     tier_rules=tier_rules,
+                    commission_base_amount=taxable_laundry,
                     partner_doc=p_doc,
-                    commission_gst_rate=float(g_cfg.get("commissionGstRate", 0.18)),
+                    commission_gst_rate=float(g_cfg.get("commissionGstRate", 0.18)) if gst_enabled_flag else 0.0,
+                    commission_gst_exclusive=bool(g_cfg.get("commissionGstExclusive", True)),
                     is_member=is_member,
                     eligible_for_free_delivery=eligible_free,
                     configured_free_delivery_min=free_thresh,
@@ -272,6 +319,10 @@ class CartRepository:
                     plus_free_delivery_max_km=plus_max_km_val,
                     plus_quota_remaining=plus_quota_val,
                     single_rider_mode=bool(rp_cfg.get("singleRiderMode", True)),
+                    laundry_gst=prelim_laundry_gst,
+                    service_gst_rate=float(g_cfg.get("deliveryGstRate", 0.18)) if gst_enabled_flag else 0.0,
+                    gst_enabled=gst_enabled_flag,
+                    gst_inclusive=(pricing_mode_str == "inclusive"),
                 )
                 delivery = int(round(mg_eval["customerDeliveryFee"]))
                 handling = int(round(mg_eval["handlingFee"] + mg_eval["platformFee"]))
@@ -363,24 +414,64 @@ class CartRepository:
         if not item_id:
             raise ValueError("An item id is required")
 
-        # Guard against cross-store ghost items when customer switches partners
+        # Apply multi-partner safe line keying without wiping existing partner items
         target_partner_id = str(payload.partnerId or "").strip()
-        if target_partner_id:
-            existing_lines = await database.find_many(COLLECTION, {"userId": user_id})
-            if any(str(d.get("partnerId") or "").strip() not in ("", target_partner_id) for d in existing_lines):
-                await self.clear(user_id)
+        catalog = await self._catalog_defaults(item_id, payload)
+        resolved_partner_id = target_partner_id or str(catalog.get("partnerId") or "").strip()
+        resolved_partner_name = str(payload.partnerName or "").strip()
+        if not resolved_partner_name and resolved_partner_id:
+            try:
+                p_doc = (
+                    await database.find_one("partner_profiles", {"_id": resolved_partner_id})
+                    or await database.find_one("partner_profiles", {"partnerId": resolved_partner_id})
+                )
+                if p_doc:
+                    resolved_partner_name = str(p_doc.get("businessName") or p_doc.get("name") or "").strip()
+            except Exception:
+                pass
 
-        line_id = f"{user_id}:{item_id}"
-        existing = await database.collection(COLLECTION).find_one({"_id": line_id})
+        legacy_line_id = f"{user_id}:{item_id}"
+        partner_line_id = f"{user_id}:{resolved_partner_id}:{item_id}" if resolved_partner_id else legacy_line_id
+
+        existing = None
+        line_id = legacy_line_id
+        line_key = item_id
+
+        if resolved_partner_id:
+            partner_doc_match = await database.collection(COLLECTION).find_one({"_id": partner_line_id})
+            if partner_doc_match is not None:
+                existing = partner_doc_match
+                line_id = partner_line_id
+                line_key = str(partner_doc_match.get("lineKey") or f"{resolved_partner_id}__{item_id}")
+
+        if existing is None:
+            legacy_doc = await database.collection(COLLECTION).find_one({"_id": legacy_line_id})
+            if legacy_doc is not None:
+                existing_pid = str(legacy_doc.get("partnerId") or "").strip()
+                if not resolved_partner_id or not existing_pid or existing_pid == resolved_partner_id:
+                    existing = legacy_doc
+                    line_id = legacy_line_id
+                    line_key = str(legacy_doc.get("lineKey") or item_id)
+                else:
+                    # Different partner has the same catalog itemId — store independently without wiping
+                    line_id = partner_line_id
+                    line_key = f"{resolved_partner_id}__{item_id}"
+            elif resolved_partner_id:
+                existing = None
+                line_id = legacy_line_id
+                line_key = item_id
+
         if existing is not None:
             if getattr(payload, "replace", False):
                 qty = max(1, int(payload.qty or 1))
             else:
                 qty = max(1, int(existing.get("qty") or 0) + max(1, payload.qty))
-            await database.collection(COLLECTION).update_one({"_id": line_id}, {"$set": {"qty": qty}})
-            return _line({**existing, "qty": qty})
+            patch: Dict[str, Any] = {"qty": qty}
+            if resolved_partner_name and not existing.get("partnerName"):
+                patch["partnerName"] = resolved_partner_name
+            await database.collection(COLLECTION).update_one({"_id": line_id}, {"$set": patch})
+            return _line({**existing, **patch})
 
-        catalog = await self._catalog_defaults(item_id, payload)
         # Server-side pricing is strictly derived from the database catalog (partner_services or services)
         if catalog.get("price") is not None:
             verified_price = int(catalog["price"])
@@ -395,10 +486,12 @@ class CartRepository:
 
         document = {
             "_id": line_id,
+            "lineKey": line_key,
             "userId": user_id,
             "itemId": item_id,
             "serviceId": payload.serviceId or item_id,
-            "partnerId": payload.partnerId or catalog.get("partnerId", ""),
+            "partnerId": resolved_partner_id,
+            "partnerName": resolved_partner_name,
             "categoryName": verified_cat_name,
             "name": verified_name,
             "description": payload.description or catalog.get("description", ""),
@@ -415,18 +508,33 @@ class CartRepository:
 
     async def update_qty(self, user_id: str, item_id: str, qty: int) -> Optional[CartLineResponse]:
         """PUT /api/cart/items/{id} — qty 0 removes the line."""
-        line_id = item_id if item_id.startswith(f"{user_id}:") else f"{user_id}:{item_id}"
-        document = await database.collection(COLLECTION).find_one({"_id": line_id})
+        clean_id = str(item_id or "").strip()
+        document = None
+        if clean_id.startswith(f"{user_id}:"):
+            document = await database.collection(COLLECTION).find_one({"_id": clean_id})
+        if document is None and "__" in clean_id:
+            parts = clean_id.split("__", 1)
+            document = await database.collection(COLLECTION).find_one({"_id": f"{user_id}:{parts[0]}:{parts[1]}"})
+            if document is None:
+                document = await database.collection(COLLECTION).find_one({"userId": user_id, "lineKey": clean_id})
         if document is None:
-            # Fallback: search by itemId for this user
-            document = await database.collection(COLLECTION).find_one({"userId": user_id, "itemId": item_id})
-            if document:
-                line_id = str(document["_id"])
+            document = await database.collection(COLLECTION).find_one({"_id": f"{user_id}:{clean_id}"})
+        if document is None:
+            document = await database.collection(COLLECTION).find_one({"userId": user_id, "lineKey": clean_id})
+        if document is None:
+            document = await database.collection(COLLECTION).find_one({"userId": user_id, "itemId": clean_id})
+        line_id = str(document["_id"]) if document else f"{user_id}:{clean_id}"
         if document is None:
             if qty <= 0:
                 return None
             # If not in backend DB yet, add it as a new cart line
-            clean_item_id = item_id.split(":")[-1]
+            if "__" in clean_id:
+                p_part, i_part = clean_id.split("__", 1)
+                return await self.add_item(
+                    user_id,
+                    CartItemPayload(id=i_part, itemId=i_part, partnerId=p_part, qty=qty, replace=True),
+                )
+            clean_item_id = clean_id.split(":")[-1]
             return await self.add_item(
                 user_id,
                 CartItemPayload(id=clean_item_id, itemId=clean_item_id, qty=qty, replace=True),
@@ -439,10 +547,24 @@ class CartRepository:
 
     async def remove_item(self, user_id: str, item_id: str) -> bool:
         """DELETE /api/cart/items/{id}."""
-        line_id = item_id if item_id.startswith(f"{user_id}:") else f"{user_id}:{item_id}"
-        removed = await database.collection(COLLECTION).delete_many(
-            {"_id": line_id, "userId": user_id}
-        )
+        clean_id = str(item_id or "").strip()
+        if clean_id.startswith(f"{user_id}:"):
+            removed = await database.collection(COLLECTION).delete_many({"_id": clean_id, "userId": user_id})
+            if removed:
+                return True
+        if "__" in clean_id:
+            parts = clean_id.split("__", 1)
+            removed = await database.collection(COLLECTION).delete_many(
+                {"_id": f"{user_id}:{parts[0]}:{parts[1]}", "userId": user_id}
+            )
+            if removed:
+                return True
+            removed = await database.collection(COLLECTION).delete_many({"userId": user_id, "lineKey": clean_id})
+            if removed:
+                return True
+        removed = await database.collection(COLLECTION).delete_many({"_id": f"{user_id}:{clean_id}", "userId": user_id})
+        if not removed:
+            removed = await database.collection(COLLECTION).delete_many({"userId": user_id, "itemId": clean_id})
         return bool(removed)
 
     async def clear(self, user_id: str) -> None:
@@ -450,28 +572,181 @@ class CartRepository:
 
     # -------------------------------------------------------------- projections
 
+    async def build_partner_groups_and_totals(
+        self,
+        user_id: str,
+        items: List[CartLineResponse],
+        *,
+        coupon_discount: int = 0,
+        payment_mode: str = "upi",
+        selected_addr: Any = None,
+        default_distance_km: float = 2.5,
+        apply_member_discount: bool = False,
+    ) -> tuple[List[CartPartnerGroupResponse], CartChargesResponse, CartTotalsResponse, Optional[Dict[str, Any]], int]:
+        """Group cart lines by partner and compute exact combined charges & totals."""
+        if not items:
+            empty_charges = await self.charges(
+                user_id, items_subtotal=0, distance_km=default_distance_km, payment_mode=payment_mode
+            )
+            return [], empty_charges, compute_totals([], empty_charges, 0), None, 0
+
+        if selected_addr is None and user_id and not user_id.startswith("guest"):
+            try:
+                from app.db.address_repositories import address_repository
+                addrs = await address_repository.list(user_id)
+                selected_addr = next((a for a in addrs if a.isDefault), addrs[0] if addrs else None)
+            except Exception:
+                selected_addr = None
+
+        grouped_order: List[str] = []
+        grouped_map: Dict[str, List[CartLineResponse]] = {}
+        for it in items:
+            pid = str(it.partnerId or "").strip()
+            if pid not in grouped_map:
+                grouped_order.append(pid)
+                grouped_map[pid] = []
+            grouped_map[pid].append(it)
+
+        base_weights = [sum(it.price * it.qty for it in grouped_map[pid]) for pid in grouped_order]
+        alloc_coupons = allocate_proportional_ints(max(0, int(coupon_discount or 0)), base_weights)
+
+        groups: List[CartPartnerGroupResponse] = []
+        first_member_perks: Optional[Dict[str, Any]] = None
+        total_member_discount = 0
+
+        for idx, pid in enumerate(grouped_order):
+            g_items = grouped_map[pid]
+            g_subtotal = sum(it.price * it.qty for it in g_items)
+
+            p_doc = None
+            settings_doc = None
+            if pid:
+                try:
+                    p_doc = (
+                        await database.find_one("partner_profiles", {"_id": pid})
+                        or await database.find_one("partner_profiles", {"partnerId": pid})
+                        or await database.find_one("partners", {"_id": pid})
+                        or await database.find_one("catalog_partners", {"_id": pid})
+                    )
+                    settings_doc = (
+                        await database.find_one("partner_settings", {"_id": pid})
+                        or await database.find_one("partner_settings", {"partnerId": pid})
+                    )
+                except Exception:
+                    p_doc = None
+
+            g_dist = compute_partner_distance_km(
+                selected_addr, p_doc, fallback_km=default_distance_km
+            ) if len(grouped_order) > 1 or selected_addr is not None else float(default_distance_km or 2.5)
+
+            g_charges = await self.charges(
+                user_id,
+                items_subtotal=g_subtotal,
+                distance_km=g_dist,
+                partner_id=pid or None,
+                payment_mode=payment_mode,
+                coupon_discount=alloc_coupons[idx],
+            )
+
+            g_member_discount = 0
+            if apply_member_discount and user_id and not user_id.startswith("guest"):
+                try:
+                    from app.db.membership_repositories import membership_repository
+                    perks = await membership_repository.get_user_membership_perks(
+                        user_id,
+                        cart_subtotal=float(g_subtotal),
+                        distance_km=g_dist,
+                        payment_mode=payment_mode,
+                        partner_doc=p_doc,
+                    )
+                    if idx == 0:
+                        first_member_perks = perks
+                    if perks.get("active"):
+                        if perks.get("free_pickup"):
+                            g_charges = g_charges.model_copy(update={"pickup": 0})
+                        disc_pct = int(perks.get("discount_percent") or 0)
+                        if disc_pct > 0:
+                            g_member_discount = round(g_subtotal * (disc_pct / 100.0))
+                            total_member_discount += g_member_discount
+                except Exception:
+                    pass
+
+            g_totals = compute_totals(g_items, g_charges, alloc_coupons[idx] + g_member_discount)
+            p_name = (
+                str((p_doc or {}).get("businessName") or (p_doc or {}).get("name") or "").strip()
+                or next((it.partnerName for it in g_items if it.partnerName), "")
+                or "QuickPress Partner"
+            )
+            p_city = f"{(p_doc or {}).get('address') or (p_doc or {}).get('area', '')}, {(p_doc or {}).get('city', '')}".strip(", ")
+            p_image = str(
+                (p_doc or {}).get("bannerUrl")
+                or (p_doc or {}).get("cover")
+                or (p_doc or {}).get("logoUrl")
+                or (p_doc or {}).get("logo")
+                or ""
+            )
+            is_online = is_partner_document_open(p_doc, settings_doc) if pid else True
+
+            groups.append(
+                CartPartnerGroupResponse(
+                    partnerId=pid,
+                    partnerName=p_name,
+                    partnerCity=p_city,
+                    partnerImage=p_image,
+                    isOnline=is_online,
+                    itemCount=sum(it.qty for it in g_items),
+                    distanceKm=g_dist,
+                    items=g_items,
+                    charges=g_charges,
+                    totals=g_totals,
+                )
+            )
+
+        if len(groups) == 1:
+            return groups, groups[0].charges, groups[0].totals, first_member_perks, total_member_discount
+
+        combined_charges = CartChargesResponse(
+            pickup=sum(g.charges.pickup for g in groups),
+            delivery=sum(g.charges.delivery for g in groups),
+            handling=sum(g.charges.handling for g in groups),
+            gstRate=groups[0].charges.gstRate,
+            serviceGstRate=groups[0].charges.serviceGstRate,
+            discount=sum(g.charges.discount for g in groups),
+            freeDeliveryMinOrder=max(g.charges.freeDeliveryMinOrder for g in groups),
+            freeDeliveryDistanceBand=groups[0].charges.freeDeliveryDistanceBand,
+        )
+        combined_totals = CartTotalsResponse(
+            count=sum(g.totals.count for g in groups),
+            itemsTotal=sum(g.totals.itemsTotal for g in groups),
+            discount=sum(g.totals.discount for g in groups),
+            pickup=sum(g.totals.pickup for g in groups),
+            delivery=sum(g.totals.delivery for g in groups),
+            handling=sum(g.totals.handling for g in groups),
+            gst=sum(g.totals.gst for g in groups),
+            couponDiscount=sum(g.totals.couponDiscount for g in groups),
+            grandTotal=sum(g.totals.grandTotal for g in groups),
+        )
+        return groups, combined_charges, combined_totals, first_member_perks, total_member_discount
+
     async def cart(self, user_id: str, coupon_discount: int = 0, *, payment_mode: str = "upi") -> CartResponse:
         """GET /api/cart — items + live totals."""
         items = await self.lines(user_id)
-        items_sub = sum(item.price * item.qty for item in items)
-        pid = next((item.partnerId for item in items if item.partnerId), None)
-        charges = await self.charges(
-            user_id, items_subtotal=items_sub, partner_id=pid, payment_mode=payment_mode
+        groups, charges, totals, _, _ = await self.build_partner_groups_and_totals(
+            user_id, items, coupon_discount=coupon_discount, payment_mode=payment_mode
         )
         return CartResponse(
             items=items,
             store=await self._store(items),
             charges=charges,
-            totals=compute_totals(items, charges, coupon_discount),
+            totals=totals,
+            partnerGroups=groups,
         )
 
     async def summary(self, user_id: str, coupon_discount: int = 0, *, payment_mode: str = "upi") -> CartSummaryResponse:
         """GET /api/cart/summary — store, items, coupons, charges and totals."""
         items = await self.lines(user_id)
-        items_sub = sum(item.price * item.qty for item in items)
-        pid = next((item.partnerId for item in items if item.partnerId), None)
-        charges = await self.charges(
-            user_id, items_subtotal=items_sub, partner_id=pid, payment_mode=payment_mode
+        groups, charges, totals, _, _ = await self.build_partner_groups_and_totals(
+            user_id, items, coupon_discount=coupon_discount, payment_mode=payment_mode
         )
         store = await self._store(items)
         return CartSummaryResponse(
@@ -479,7 +754,8 @@ class CartRepository:
             items=items,
             coupons=await self.coupons(user_id),
             charges=charges,
-            totals=compute_totals(items, charges, coupon_discount),
+            totals=totals,
+            partnerGroups=groups,
         )
 
     async def _store(self, items: List[CartLineResponse]) -> Optional[CartStoreResponse]:
@@ -555,6 +831,106 @@ class CartRepository:
         }
 
 
+def allocate_proportional_ints(total: int, weights: List[int]) -> List[int]:
+    """Split integer `total` proportionally across `weights` with zero rounding loss."""
+    n = len(weights)
+    if n == 0:
+        return []
+    if n == 1:
+        cap = max(0, int(weights[0]))
+        return [min(max(0, int(total)), cap)]
+    safe_weights = [max(0, int(w)) for w in weights]
+    weight_sum = sum(safe_weights)
+    if weight_sum <= 0 or total <= 0:
+        return [0] * n
+    capped_total = min(int(total), weight_sum)
+    raw = [(capped_total * w) / weight_sum for w in safe_weights]
+    alloc = [min(safe_weights[i], int(raw[i])) for i in range(n)]
+    rem = capped_total - sum(alloc)
+    order = sorted(range(n), key=lambda i: (raw[i] - alloc[i], safe_weights[i]), reverse=True)
+    while rem > 0:
+        progressed = False
+        for i in order:
+            if alloc[i] < safe_weights[i]:
+                alloc[i] += 1
+                rem -= 1
+                progressed = True
+                if rem == 0:
+                    break
+        if not progressed:
+            break
+    return alloc
+
+
+def is_partner_document_open(
+    document: Optional[Dict[str, Any]],
+    settings_doc: Optional[Dict[str, Any]] = None,
+) -> bool:
+    """Return False when a partner store is explicitly offline, paused, or suspended."""
+    if document is None and settings_doc is None:
+        return True
+    doc = document or {}
+    prof_status = str(doc.get("status", "")).strip().lower()
+    kyc_status = str(doc.get("kycStatus", "")).strip().lower()
+    settings_open = True
+    if isinstance(settings_doc, dict):
+        settings_open = (
+            settings_doc.get("isStoreOpen") is not False
+            and settings_doc.get("acceptingNewOrders") is not False
+        )
+    return (
+        doc.get("isOnline") is not False
+        and doc.get("isStoreOpen") is not False
+        and doc.get("isOpen") is not False
+        and doc.get("open") is not False
+        and doc.get("acceptingNewOrders") is not False
+        and settings_open
+        and prof_status
+        not in (
+            "suspended",
+            "blocked",
+            "rejected",
+            "pending",
+            "under_verification",
+            "offline",
+            "closed",
+            "inactive",
+        )
+        and kyc_status not in ("rejected", "suspended")
+    )
+
+
+def compute_partner_distance_km(
+    address_obj: Any,
+    partner_doc: Optional[Dict[str, Any]],
+    *,
+    fallback_km: float = 2.5,
+) -> float:
+    """Compute bounded Customer <-> Partner geodesic distance in km."""
+    calc_dist_km = float(fallback_km or 2.5)
+    if not address_obj or not isinstance(partner_doc, dict):
+        return calc_dist_km
+    try:
+        from app.core.maps import haversine_km
+
+        c_lat = address_obj.get("latitude") if isinstance(address_obj, dict) else getattr(address_obj, "latitude", None)
+        if c_lat is None:
+            c_lat = address_obj.get("lat") if isinstance(address_obj, dict) else getattr(address_obj, "lat", None)
+        c_lng = address_obj.get("longitude") if isinstance(address_obj, dict) else getattr(address_obj, "longitude", None)
+        if c_lng is None:
+            c_lng = address_obj.get("lng") if isinstance(address_obj, dict) else getattr(address_obj, "lng", None)
+
+        p_lat = partner_doc.get("latitude") or partner_doc.get("lat") or ((partner_doc.get("location") or {}).get("latitude"))
+        p_lng = partner_doc.get("longitude") or partner_doc.get("lng") or ((partner_doc.get("location") or {}).get("longitude"))
+        if c_lat is not None and c_lng is not None and p_lat is not None and p_lng is not None:
+            dist = round(haversine_km((float(c_lat), float(c_lng)), (float(p_lat), float(p_lng))), 1)
+            if dist > 0:
+                calc_dist_km = max(0.5, min(50.0, dist))
+    except Exception:
+        pass
+    return calc_dist_km
+
+
 def compute_totals(
     items: List[CartLineResponse],
     charges: CartChargesResponse,
@@ -595,10 +971,11 @@ def _line(document: Dict[str, Any]) -> CartLineResponse:
     qty = int(document.get("qty") or 0)
     final = round(price * (100 - discount) / 100) if discount else price
     return CartLineResponse(
-        id=str(document.get("itemId") or document["_id"]),
+        id=str(document.get("lineKey") or document.get("itemId") or document["_id"]),
         itemId=str(document.get("itemId") or document["_id"]),
         serviceId=document.get("serviceId", ""),
         partnerId=document.get("partnerId", ""),
+        partnerName=document.get("partnerName", ""),
         categoryName=document.get("categoryName", ""),
         name=document.get("name", ""),
         description=document.get("description", ""),

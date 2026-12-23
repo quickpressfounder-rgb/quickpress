@@ -13,12 +13,19 @@ from __future__ import annotations
 
 import logging
 import random
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
-from app.db.cart_repositories import cart_repository, compute_totals
+from app.db.cart_repositories import (
+    allocate_proportional_ints,
+    cart_repository,
+    compute_partner_distance_km,
+    compute_totals,
+    is_partner_document_open,
+)
 from app.db.client import database
 from app.models.cart import CartItemPayload, CartLineResponse
 from app.models.order import (
@@ -431,10 +438,10 @@ class OrderRepository:
             await self._enrich_rider(d)
         return [self._to_order_response(d) for d in docs]
 
-    async def find_recent_duplicate(
+    async def find_recent_duplicate_bundle(
         self, user_id: str, idempotency_key: Optional[str]
-    ) -> Optional[OrderResponse]:
-        """Guard against double taps / retries creating a second order."""
+    ) -> Optional[List[OrderResponse]]:
+        """Guard against double taps / retries creating duplicate order(s) or split bundles."""
         if not idempotency_key:
             return None
 
@@ -443,30 +450,46 @@ class OrderRepository:
             from app.core.idempotency import idempotency_engine
             cached = await idempotency_engine.get("order", f"{user_id}:{idempotency_key}")
             if cached and isinstance(cached, dict):
-                return OrderResponse.model_validate(cached)
+                if isinstance(cached.get("orders"), list) and cached["orders"]:
+                    return [OrderResponse.model_validate(item) for item in cached["orders"]]
+                return [OrderResponse.model_validate(cached)]
         except Exception:
             pass
 
         # 2. Database query fallback
-        document = await database.collection(COLLECTION).find_one(
-            {"userId": user_id, "idempotencyKey": idempotency_key}
+        docs = await database.find_many(
+            COLLECTION,
+            {"userId": user_id, "idempotencyKey": idempotency_key},
         )
-        if document is None:
+        if not docs:
             return None
-        res = self._to_order_response(document)
+        docs.sort(key=lambda d: int(d.get("partnerIndex") or 0))
+        res_list = [self._to_order_response(d) for d in docs]
 
         # Populate idempotency cache for fast replay
         try:
             from app.core.idempotency import idempotency_engine
+            cache_payload: Dict[str, Any] = (
+                {"orders": [r.model_dump(mode="json") for r in res_list], "splitGroupId": res_list[0].splitGroupId}
+                if len(res_list) > 1
+                else res_list[0].model_dump(mode="json")
+            )
             await idempotency_engine.complete(
                 "order",
                 f"{user_id}:{idempotency_key}",
-                res.model_dump(mode="json"),
+                cache_payload,
             )
         except Exception:
             pass
 
-        return res
+        return res_list
+
+    async def find_recent_duplicate(
+        self, user_id: str, idempotency_key: Optional[str]
+    ) -> Optional[OrderResponse]:
+        """Single-order wrapper for callers expecting OrderResponse."""
+        bundle = await self.find_recent_duplicate_bundle(user_id, idempotency_key)
+        return bundle[0] if bundle else None
 
     async def _validate_and_compute_coupon(
         self,
@@ -548,6 +571,103 @@ class OrderRepository:
 
         return final_discount, clean_code
 
+    def _enqueue_order_background_tasks(
+        self,
+        *,
+        document: Dict[str, Any],
+        code: str,
+        user_id: str,
+        partner_id: str,
+        partner_name: str,
+        pickup_code: str,
+        delivery_code: str,
+        fin_calc: Dict[str, Any],
+        mg_snapshot: Optional[Dict[str, Any]],
+        cust_payable: float,
+        customer_del_fee: float,
+        partner_monthly_orders_val: int,
+        is_wallet_payment: bool,
+        mode: str,
+    ) -> None:
+        from app.core.async_queue import async_task_queue
+        from app.db.automation_repositories import automation_repository
+        from app.services.unified_finance_service import unified_finance_service
+
+        async def _record_background_order_tasks() -> None:
+            try:
+                await automation_repository.log_event(
+                    automation_type="otp",
+                    title=f"Order #{code} Dynamic OTPs Generated",
+                    description=f"Generated fresh unique cryptographic OTPs: Pickup [***{pickup_code[-2:]}], Delivery [***{delivery_code[-2:]}]",
+                    order_id=document["_id"],
+                    order_code=code,
+                    actor_id=user_id,
+                    actor_type="customer",
+                    severity="success",
+                    metadata={"pickupOtpLast2": pickup_code[-2:], "deliveryOtpLast2": delivery_code[-2:]},
+                )
+                await automation_repository.log_event(
+                    automation_type="notification",
+                    title=f"Order #{code} Placed (₹{cust_payable:.0f})",
+                    description=f"Automated partner routing initiated for {partner_name or partner_id}.",
+                    order_id=document["_id"],
+                    order_code=code,
+                    actor_id=user_id,
+                    actor_type="customer",
+                    severity="info",
+                )
+            except Exception as auto_err:
+                logger.debug(f"[Automation] Order creation log error: {auto_err}")
+
+            try:
+                if mg_snapshot:
+                    from app.services.margin_guard_service import margin_guard_service
+                    await margin_guard_service.persist_order_margin_audit(
+                        document["_id"],
+                        code,
+                        mg_snapshot,
+                        user_id=user_id,
+                        partner_id=partner_id,
+                    )
+                await unified_finance_service.initialize_order_financials(
+                    order_id=document["_id"],
+                    customer_id=user_id,
+                    pricing_data={
+                        "itemsSubtotal": fin_calc["itemsSubtotal"],
+                        "taxableLaundry": fin_calc["taxableLaundrySubtotal"],
+                        "customerPayable": cust_payable,
+                        "actualDeliveryFee": fin_calc["deliveryFee"],
+                        "customerDeliveryFee": customer_del_fee,
+                        "deliverySubsidy": fin_calc["deliverySubsidy"],
+                        "platformFee": fin_calc["platformFee"],
+                        "handlingFee": fin_calc["handlingFee"],
+                        "expressFee": fin_calc.get("expressFee", 0.0),
+                        "partnerExpressBonus": fin_calc.get("partnerExpressBonus", 0.0),
+                        "riderExpressBonus": fin_calc.get("riderExpressBonus", 0.0),
+                        "totalGst": fin_calc["totalGst"],
+                        "cgst": fin_calc["cgst"],
+                        "sgst": fin_calc["sgst"],
+                        "igst": fin_calc["igst"],
+                    },
+                    partner_id=partner_id,
+                    rider_id=None,
+                    monthly_partner_orders=partner_monthly_orders_val,
+                    margin_guard_snapshot=mg_snapshot,
+                )
+
+                if is_wallet_payment or (mode in ("online", "card", "upi")):
+                    await unified_finance_service.record_payment(
+                        order_id=document["_id"],
+                        amount=cust_payable,
+                        payment_method="wallet" if is_wallet_payment else str(mode),
+                        payment_gateway="WALLET" if is_wallet_payment else "RAZORPAY",
+                        transaction_ref=f"pay-{code}",
+                    )
+            except Exception as fin_err:
+                logger.error("Failed to initialize unified order financials for %s: %s", code, fin_err)
+
+        async_task_queue.enqueue(_record_background_order_tasks)
+
     async def create(
         self,
         user: User,
@@ -555,25 +675,43 @@ class OrderRepository:
         *,
         require_verified_online_payment: bool = False,
     ) -> OrderResponse:
+        orders = await self.create_bundle(
+            user,
+            payload,
+            require_verified_online_payment=require_verified_online_payment,
+        )
+        return orders[0]
+
+    async def create_bundle(
+        self,
+        user: User,
+        payload: PlaceOrderPayload,
+        *,
+        require_verified_online_payment: bool = False,
+    ) -> List[OrderResponse]:
         if payload.items:
             # Synchronize server cart to match the exact line items & quantities confirmed at Checkout
-            # so stale leftover DB rows or retry accumulations can never inflate an order.
             await cart_repository.clear(user.id)
-            seen_ids: set[str] = set()
+            seen_keys: set[tuple[str, str]] = set()
             for it in payload.items:
                 clean_id = str(it.id or "").strip()
-                if not clean_id or clean_id in seen_ids:
+                raw_item_id = clean_id.split("__", 1)[1] if "__" in clean_id else clean_id
+                if not raw_item_id:
                     continue
-                seen_ids.add(clean_id)
-                svc = await database.find_one("partner_services", {"_id": clean_id}) or await database.find_one("partner_services", {"id": clean_id})
-                partner_id = (svc.get("partnerId") if svc else None) or payload.partnerId
+                svc = await database.find_one("partner_services", {"_id": raw_item_id}) or await database.find_one("partner_services", {"id": raw_item_id})
+                partner_id = str(getattr(it, "partnerId", None) or (svc.get("partnerId") if svc else None) or payload.partnerId or "").strip()
+                dedupe_key = (partner_id, raw_item_id)
+                if dedupe_key in seen_keys:
+                    continue
+                seen_keys.add(dedupe_key)
                 await cart_repository.add_item(
                     user.id,
                     CartItemPayload(
-                        id=clean_id,
-                        itemId=clean_id,
-                        serviceId=clean_id,
-                        partnerId=partner_id,
+                        id=raw_item_id,
+                        itemId=raw_item_id,
+                        serviceId=raw_item_id,
+                        partnerId=partner_id or None,
+                        partnerName=getattr(it, "partnerName", None),
                         categoryName=getattr(it, "categoryName", "") or "",
                         name=it.name,
                         price=it.price,
@@ -587,36 +725,34 @@ class OrderRepository:
         if not items:
             raise ValueError("Your cart is empty — add an item before placing the order")
 
+        address = payload.address
+        if address is None:
+            raise ValueError("Select a pickup address before placing the order")
+        if not (address.line.strip() and address.phone.strip()):
+            raise ValueError("The selected pickup address is incomplete")
+
+        # Group cart items cleanly by owning partner store (Model B multi-partner split)
+        grouped_order: List[str] = []
+        grouped_map: Dict[str, List[CartLineResponse]] = {}
+        for it in items:
+            resolved_it_pid = str(it.partnerId or "").strip()
+            if not resolved_it_pid:
+                svc_lookup = await database.find_one("partner_services", {"_id": it.itemId or it.id}) or await database.find_one("partner_services", {"id": it.itemId or it.id})
+                if svc_lookup and svc_lookup.get("partnerId"):
+                    resolved_it_pid = str(svc_lookup["partnerId"]).strip()
+            if not resolved_it_pid:
+                resolved_it_pid = str(payload.partnerId or "").strip()
+            if resolved_it_pid not in grouped_map:
+                grouped_order.append(resolved_it_pid)
+                grouped_map[resolved_it_pid] = []
+            grouped_map[resolved_it_pid].append(it)
+
         raw_subtotal = sum(it.price * it.qty for it in items)
-        partner_id_hint = payload.partnerId or next((it.partnerId for it in items if it.partnerId), None)
         pay_mode_hint = (
             "wallet"
             if (payload.payment.mode == "wallet" or (payload.payment.label and "wallet" in payload.payment.label.lower()))
             else (payload.payment.mode or "upi")
         )
-        charges = await cart_repository.charges(
-            user.id,
-            items_subtotal=raw_subtotal,
-            partner_id=partner_id_hint,
-            payment_mode=pay_mode_hint,
-        )
-
-        # Check customer membership (silent Margin Guard enforces safe MOV threshold)
-        from app.db.membership_repositories import membership_repository
-        membership_perks = await membership_repository.get_user_membership_perks(
-            user.id,
-            cart_subtotal=float(raw_subtotal),
-            payment_mode=pay_mode_hint,
-        )
-        is_member = bool(membership_perks.get("active"))
-
-        member_discount_amount = 0
-        if is_member:
-            if membership_perks.get("free_pickup"):
-                charges = charges.model_copy(update={"pickup": 0})
-            disc_pct = int(membership_perks.get("discount_percent") or 0)
-            if disc_pct > 0:
-                member_discount_amount = round(raw_subtotal * (disc_pct / 100.0))
 
         # Strict Server-Side Coupon Verification (Anti-Tampering)
         verified_coupon_discount, verified_coupon_code = await self._validate_and_compute_coupon(
@@ -626,24 +762,62 @@ class OrderRepository:
             user_id=user.id,
         )
 
-        totals = compute_totals(items, charges, verified_coupon_discount + member_discount_amount)
-
         # Check live minimum order value rule from Unified Finance Engine
         from app.services.unified_finance_service import unified_finance_service
         active_rules = await unified_finance_service.get_active_rules()
         min_order = float(active_rules.get("pricing", {}).get("minimumOrderValue", 0.0))
-        if min_order > 0 and totals.itemsTotal < min_order:
-            raise ValueError(f"Minimum order amount is ₹{int(min_order)}. Your current items total is ₹{totals.itemsTotal}. Please add more items to checkout.")
+        if min_order > 0 and raw_subtotal < min_order:
+            raise ValueError(f"Minimum order amount is ₹{int(min_order)}. Your current items total is ₹{raw_subtotal}. Please add more items to checkout.")
 
-        address = payload.address
-        if address is None:
-            raise ValueError("Select a pickup address before placing the order")
-        if not (address.line.strip() and address.phone.strip()):
-            raise ValueError("The selected pickup address is incomplete")
+        # Pre-flight validate EVERY target partner strictly BEFORE claiming payment or wallet
+        validated_partners: List[Tuple[str, List[CartLineResponse], OrderPartnerParty, Optional[Dict[str, Any]]]] = []
+        for g_pid in grouped_order:
+            g_items = grouped_map[g_pid]
+            partner_party, p_doc = await self._partner_with_doc(g_items, payload_partner_id=g_pid or None)
+            validated_partners.append((g_pid, g_items, partner_party, p_doc))
 
-        partner = await self._partner(items, payload_partner_id=payload.partnerId)
-        code = await self.next_number()
-        reserved_order_id = f"ord-{code}"
+        # Resolve customer coordinates once if missing on address payload
+        if (getattr(address, "latitude", None) is None or getattr(address, "longitude", None) is None) and payload.addressId:
+            try:
+                from app.db.address_repositories import address_repository
+                saved_addr = await address_repository.get(user.id, payload.addressId)
+                if saved_addr:
+                    if getattr(address, "latitude", None) is None:
+                        address.latitude = getattr(saved_addr, "latitude", None)
+                        address.lat = address.latitude
+                    if getattr(address, "longitude", None) is None:
+                        address.longitude = getattr(saved_addr, "longitude", None)
+                        address.lng = address.longitude
+            except Exception:
+                pass
+
+        customer_name = (payload.customerName or user.display_name or "").strip() or (payload.customerPhone or user.phone or "")
+        customer_phone = (payload.customerPhone or user.phone or "").strip()
+        if payload.customerName or payload.customerPhone:
+            user_updates = {}
+            if payload.customerName and payload.customerName.strip():
+                clean_cname = payload.customerName.strip()
+                user_updates["name"] = clean_cname
+                user_updates["display_name"] = clean_cname
+                user_updates["displayName"] = clean_cname
+                try:
+                    await database.collection("customers").update_one(
+                        {"user_id": user.id},
+                        {"$set": {"name": clean_cname, "displayName": clean_cname}},
+                    )
+                except Exception:
+                    pass
+            if payload.customerPhone and payload.customerPhone.strip():
+                user_updates["phone"] = payload.customerPhone.strip()
+            if user_updates:
+                await database.collection("users").update_one(
+                    {"_id": user.id},
+                    {"$set": user_updates},
+                )
+
+        from app.db.membership_repositories import membership_repository
+        from app.services.rider_dispatch import create_otp_record, generate_secure_4digit_otp
+
         created = _iso(_now())
         pickup = OrderPickup(
             date=pickup_date_label(payload.pickup),
@@ -655,158 +829,162 @@ class OrderRepository:
         is_wallet_payment = (mode == "wallet") or (
             payload.payment.label and "wallet" in payload.payment.label.lower()
         )
-        debited_wallet_amount = 0.0
+        is_express_order = bool((payload.pickup and payload.pickup.express) or getattr(payload, "isExpress", False))
 
-        # Permanent item price snapshots — historical order numbers never change on future rate updates
-        item_snapshots = []
-        for item in items:
-            svc = await database.find_one("partner_services", {"_id": item.itemId or item.id}) or {}
-            item_snapshots.append(
+        group_subtotals = [sum(it.price * it.qty for it in grp[1]) for grp in validated_partners]
+        allocated_coupons = allocate_proportional_ints(verified_coupon_discount, group_subtotals)
+
+        prepared: List[Dict[str, Any]] = []
+        for idx, (g_pid, g_items, partner, p_doc) in enumerate(validated_partners):
+            g_subtotal = group_subtotals[idx]
+            g_coupon_discount = allocated_coupons[idx]
+            calc_dist_km = compute_partner_distance_km(address, p_doc, fallback_km=2.5)
+
+            membership_perks = await membership_repository.get_user_membership_perks(
+                user.id,
+                cart_subtotal=float(g_subtotal),
+                distance_km=calc_dist_km,
+                payment_mode=pay_mode_hint,
+                partner_doc=p_doc,
+            )
+            is_member = bool(membership_perks.get("active"))
+            base_rem_orders = int(membership_perks.get("remaining_orders") or 0)
+            rem_orders = max(0, base_rem_orders - idx)
+            member_discount_amount = 0
+            if is_member:
+                disc_pct = int(membership_perks.get("discount_percent") or 0)
+                if disc_pct > 0:
+                    member_discount_amount = round(g_subtotal * (disc_pct / 100.0))
+
+            partner_comm_override = None
+            partner_rating_val = None
+            partner_monthly_orders_val = 0
+            try:
+                from app.services.commission_engine import commission_engine
+                if isinstance(p_doc, dict):
+                    if p_doc.get("commissionRate") is not None:
+                        partner_comm_override = float(p_doc["commissionRate"])
+                    elif p_doc.get("commissionPercent") is not None:
+                        partner_comm_override = float(p_doc["commissionPercent"])
+                    if p_doc.get("rating") is not None:
+                        partner_rating_val = float(p_doc["rating"])
+                partner_monthly_orders_val = await commission_engine.get_partner_monthly_order_count(partner.id)
+            except Exception:
+                pass
+
+            fin_calc = await unified_finance_service.calculate_checkout_price(
+                items=[{"price": it.price, "quantity": it.qty, "name": it.name} for it in g_items],
+                distance_km=calc_dist_km,
+                coupon_code=verified_coupon_code,
+                coupon_discount=float(g_coupon_discount) + float(member_discount_amount),
+                is_express=is_express_order,
+                is_member=is_member,
+                customer_state=str(getattr(address, "cityLine", None) or getattr(address, "city", None) or "Uttar Pradesh"),
+                partner_state=str((p_doc or {}).get("state") or "Uttar Pradesh"),
+                payment_mode=("wallet" if is_wallet_payment else mode),
+                partner_commission_rate=partner_comm_override,
+                partner_monthly_orders=partner_monthly_orders_val,
+                partner_rating=partner_rating_val,
+                is_b2b=bool(getattr(payload, "isB2B", False)),
+                plus_quota_remaining=rem_orders,
+                include_internal_guard=True,
+                partner_id=partner.id,
+                partner_doc=p_doc,
+            )
+            mg_snapshot = fin_calc.pop("_marginGuardSnapshot", None)
+
+            customer_del_fee = float(fin_calc["customerDeliveryFee"])
+            cust_payable = float(fin_calc["customerPayable"])
+            effective_grand_total = round(cust_payable)
+
+            code = await self.next_number()
+            reserved_order_id = f"ord-{code}"
+
+            item_snapshots = []
+            for item in g_items:
+                svc = await database.find_one("partner_services", {"_id": item.itemId or item.id}) or {}
+                item_snapshots.append(
+                    {
+                        "id": item.id,
+                        "partnerServiceId": str(svc.get("_id") or item.itemId or item.id),
+                        "masterServiceId": str(svc.get("masterServiceId") or item.serviceId or ""),
+                        "partnerId": partner.id,
+                        "partnerName": partner.name,
+                        "categoryName": str(getattr(item, "categoryName", "") or svc.get("categoryName") or svc.get("category") or "").strip(),
+                        "name": item.name,
+                        "qty": item.qty,
+                        "price": item.price,
+                        "unit": item.unit or "kg",
+                        "subtotal": item.price * item.qty,
+                    }
+                )
+
+            pickup_code = generate_secure_4digit_otp()
+            delivery_code = generate_secure_4digit_otp()
+            while delivery_code == pickup_code:
+                delivery_code = generate_secure_4digit_otp()
+
+            prepared.append(
                 {
-                    "id": item.id,
-                    "partnerServiceId": str(svc.get("_id") or item.itemId or item.id),
-                    "masterServiceId": str(svc.get("masterServiceId") or item.serviceId or ""),
-                    "categoryName": str(getattr(item, "categoryName", "") or svc.get("categoryName") or svc.get("category") or "").strip(),
-                    "name": item.name,
-                    "qty": item.qty,
-                    "price": item.price,
-                    "unit": item.unit or "kg",
-                    "subtotal": item.price * item.qty,
+                    "idx": idx,
+                    "partner": partner,
+                    "p_doc": p_doc,
+                    "items": g_items,
+                    "item_snapshots": item_snapshots,
+                    "code": code,
+                    "order_id": reserved_order_id,
+                    "fin_calc": fin_calc,
+                    "mg_snapshot": mg_snapshot,
+                    "customer_del_fee": customer_del_fee,
+                    "cust_payable": cust_payable,
+                    "effective_grand_total": effective_grand_total,
+                    "coupon_discount": g_coupon_discount,
+                    "membership_perks": membership_perks,
+                    "is_member": is_member,
+                    "member_discount_amount": member_discount_amount,
+                    "partner_monthly_orders_val": partner_monthly_orders_val,
+                    "pickup_code": pickup_code,
+                    "delivery_code": delivery_code,
+                    "pickup_otp_record": create_otp_record(code=pickup_code),
+                    "delivery_otp_record": create_otp_record(code=delivery_code),
                 }
             )
 
-        from app.services.rider_dispatch import create_otp_record, generate_secure_4digit_otp
-        from app.db.automation_repositories import automation_repository
+        is_split_bundle = len(prepared) > 1
+        split_group_id = f"grp-{uuid.uuid4().hex[:10]}" if is_split_bundle else None
+        child_order_ids = [g["order_id"] for g in prepared]
+        combined_grand_total = sum(int(g["effective_grand_total"]) for g in prepared)
 
-        pickup_code = generate_secure_4digit_otp()
-        delivery_code = generate_secure_4digit_otp()
-        while delivery_code == pickup_code:
-            delivery_code = generate_secure_4digit_otp()
-
-        pickup_otp_record = create_otp_record(code=pickup_code)
-        delivery_otp_record = create_otp_record(code=delivery_code)
-
-        customer_name = (payload.customerName or user.display_name or "").strip() or (payload.customerPhone or user.phone or "")
-        customer_phone = (payload.customerPhone or user.phone or "").strip()
-
-        if payload.customerName or payload.customerPhone:
-            user_updates = {}
-            if payload.customerName and payload.customerName.strip():
-                clean_cname = payload.customerName.strip()
-                user_updates["name"] = clean_cname
-                user_updates["display_name"] = clean_cname
-                user_updates["displayName"] = clean_cname
-                try:
-                    await database.collection("customers").update_one(
-                        {"user_id": user.id},
-                        {"$set": {"name": clean_cname, "displayName": clean_cname}}
-                    )
-                except Exception:
-                    pass
-            if payload.customerPhone and payload.customerPhone.strip():
-                user_updates["phone"] = payload.customerPhone.strip()
-            if user_updates:
-                await database.collection("users").update_one(
-                    {"_id": user.id},
-                    {"$set": user_updates}
-                )
-
-        from app.services.unified_finance_service import unified_finance_service
-
-        is_express_order = bool((payload.pickup and payload.pickup.express) or getattr(payload, "isExpress", False))
-
-        # Real distance calculation between customer address and partner store
-        calc_dist_km = 2.5
-        p_doc = None
-        try:
-            from app.core.maps import haversine_km
-            c_lat = getattr(address, "latitude", None)
-            c_lng = getattr(address, "longitude", None)
-            if (c_lat is None or c_lng is None) and payload.addressId:
-                saved_addr = await address_repository.get(user.id, payload.addressId)
-                if saved_addr:
-                    c_lat = getattr(saved_addr, "latitude", None)
-                    c_lng = getattr(saved_addr, "longitude", None)
-
-            p_doc = await database.find_one("partner_profiles", {"$or": [{"_id": partner.id}, {"partnerId": partner.id}]})
-            p_lat = (p_doc or {}).get("latitude") or (p_doc or {}).get("lat") or ((p_doc or {}).get("location") or {}).get("latitude")
-            p_lng = (p_doc or {}).get("longitude") or (p_doc or {}).get("lng") or ((p_doc or {}).get("location") or {}).get("longitude")
-
-            if c_lat is not None and c_lng is not None and p_lat is not None and p_lng is not None:
-                computed_dist = round(haversine_km((float(c_lat), float(c_lng)), (float(p_lat), float(p_lng))), 1)
-                if computed_dist > 0:
-                    calc_dist_km = max(0.5, min(50.0, computed_dist))
-        except Exception:
-            calc_dist_km = 2.5
-
-        partner_comm_override = None
-        partner_rating_val = None
-        partner_monthly_orders_val = 0
-        try:
-            from app.services.commission_engine import commission_engine
-            if isinstance(p_doc, dict):
-                if p_doc.get("commissionRate") is not None:
-                    partner_comm_override = float(p_doc["commissionRate"])
-                elif p_doc.get("commissionPercent") is not None:
-                    partner_comm_override = float(p_doc["commissionPercent"])
-                if p_doc.get("rating") is not None:
-                    partner_rating_val = float(p_doc["rating"])
-            partner_monthly_orders_val = await commission_engine.get_partner_monthly_order_count(partner.id)
-        except Exception:
-            pass
-
-        fin_calc = await unified_finance_service.calculate_checkout_price(
-            items=[{"price": it.price, "quantity": it.qty, "name": it.name} for it in items],
-            distance_km=calc_dist_km,
-            coupon_code=verified_coupon_code,
-            coupon_discount=float(verified_coupon_discount) + float(member_discount_amount),
-            is_express=is_express_order,
-            is_member=is_member,
-            customer_state=str(getattr(address, "cityLine", None) or getattr(address, "city", None) or "Uttar Pradesh"),
-            partner_state=str((p_doc or {}).get("state") or "Uttar Pradesh"),
-            payment_mode=("wallet" if is_wallet_payment else mode),
-            partner_commission_rate=partner_comm_override,
-            partner_monthly_orders=partner_monthly_orders_val,
-            partner_rating=partner_rating_val,
-            is_b2b=bool(getattr(payload, "isB2B", False)),
-            plus_quota_remaining=int(membership_perks.get("remaining_orders") or 0),
-            include_internal_guard=True,
-            partner_id=partner.id,
-            partner_doc=p_doc,
-        )
-        mg_snapshot = fin_calc.pop("_marginGuardSnapshot", None)
-
-        customer_del_fee = float(fin_calc["customerDeliveryFee"])
-        cust_payable = float(fin_calc["customerPayable"])
-        effective_grand_total = round(cust_payable)
-
-        # Enforce Zero-Bypass Payment Verification & Atomic Payment Claim BEFORE inserting order
+        # Enforce Zero-Bypass Payment Verification & Atomic Payment Claim across total bundle amount
         order_paid_flag = False
         verified_payment_id_val: Optional[str] = "cod" if mode == "cod" else None
         verified_gw_payment_id_val: Optional[str] = None
         claimed_gateway_doc_id: Optional[str] = None
         gw_consume_key: Optional[str] = None
+        debited_wallet_amount = 0.0
 
         if is_wallet_payment:
             from app.db.wallet_repositories import wallet_repository
             wallet_doc = await wallet_repository._wallet_document(user)
             available_balance = float(wallet_doc.get("balance", 0.0))
-            charge_wallet = float(effective_grand_total)
+            charge_wallet = float(combined_grand_total)
             if available_balance < charge_wallet:
                 raise ValueError(
                     f"Insufficient wallet balance (₹{available_balance:.2f} available, ₹{charge_wallet:.2f} required). Please add funds to your wallet or choose UPI / Pay on Delivery."
                 )
-            if charge_wallet > 0:
-                await wallet_repository.debit(
-                    user,
-                    charge_wallet,
-                    kind="order-payment",
-                    title="Order Payment",
-                    description=f"Payment for Order #{code}",
-                    method="wallet",
-                    reference=reserved_order_id,
-                )
-            debited_wallet_amount = charge_wallet
+            for g in prepared:
+                child_charge = float(g["effective_grand_total"])
+                if child_charge > 0:
+                    await wallet_repository.debit(
+                        user,
+                        child_charge,
+                        kind="order-payment",
+                        title="Order Payment",
+                        description=f"Payment for Order #{g['code']}" + (f" ({g['partner'].name})" if is_split_bundle else ""),
+                        method="wallet",
+                        reference=g["order_id"],
+                    )
+                    debited_wallet_amount += child_charge
             order_paid_flag = True
             verified_payment_id_val = "wallet"
         elif mode == "cod":
@@ -814,7 +992,7 @@ class OrderRepository:
             verified_payment_id_val = "cod"
             verified_gw_payment_id_val = None
         elif require_verified_online_payment:
-            if effective_grand_total <= 0:
+            if combined_grand_total <= 0:
                 order_paid_flag = True
                 verified_payment_id_val = "promo_free"
             else:
@@ -840,22 +1018,29 @@ class OrderRepository:
                     gw_payment.get("consumedByOrderId")
                     or gw_payment.get("consumedByWallet")
                     or gw_payment.get("consumedByMembership")
-                    or (gw_payment.get("orderId") and str(gw_payment.get("orderId")) != reserved_order_id)
+                    or (gw_payment.get("orderId") and str(gw_payment.get("orderId")) != child_order_ids[0])
                 ):
                     raise ValueError("This payment has already been claimed by another order or flow.")
                 paid_amt = float(gw_payment.get("amount") or 0.0)
-                if paid_amt + 1.0 < float(effective_grand_total):
+                if paid_amt + 1.0 < float(combined_grand_total):
                     raise ValueError(
-                        f"Paid amount (₹{paid_amt:.0f}) does not match order total (₹{effective_grand_total:.0f})."
+                        f"Paid amount (₹{paid_amt:.0f}) does not match order total (₹{combined_grand_total:.0f})."
                     )
                 from app.core.idempotency import idempotency_engine
                 gw_consume_key = str(gw_payment["_id"])
                 gw_lock = await idempotency_engine.acquire_or_wait("gw_pay_consume", gw_consume_key)
                 if gw_lock.is_duplicate:
                     raise ValueError("This payment has already been claimed by another order.")
+                claim_patch: Dict[str, Any] = {
+                    "consumedByOrderId": child_order_ids[0],
+                    "orderId": child_order_ids[0],
+                }
+                if is_split_bundle:
+                    claim_patch["splitGroupId"] = split_group_id
+                    claim_patch["consumedOrderIds"] = child_order_ids
                 await database.collection("gateway_payments").update_one(
                     {"_id": gw_payment["_id"]},
-                    {"$set": {"consumedByOrderId": reserved_order_id, "orderId": reserved_order_id}},
+                    {"$set": claim_patch},
                 )
                 claimed_gateway_doc_id = gw_consume_key
                 order_paid_flag = True
@@ -866,153 +1051,183 @@ class OrderRepository:
             verified_payment_id_val = payload.payment.paymentId or payload.payment.gatewayPaymentId
             verified_gw_payment_id_val = payload.payment.gatewayPaymentId or payload.payment.paymentId
 
-        financial_snapshot = {
-            "pricingRuleVersionId": str(fin_calc.get("pricingRuleVersionId") or "v2.5.0"),
-            "ruleEffectiveFrom": str(fin_calc.get("ruleEffectiveFrom") or "2026-01-01T00:00:00Z"),
-            "basePrice": fin_calc.get("basePrice", fin_calc.get("itemsSubtotal", 0.0)),
-            "servicePrice": fin_calc.get("servicePrice", fin_calc.get("grossServiceValue", 0.0)),
-            "itemsSubtotal": fin_calc.get("itemsSubtotal", 0.0),
-            "couponDiscount": fin_calc.get("couponDiscount", 0.0),
-            "membershipDiscount": float(member_discount_amount),
-            "discount": fin_calc.get("discount", fin_calc.get("totalDiscount", 0.0)),
-            "taxableLaundrySubtotal": fin_calc.get("taxableLaundrySubtotal", fin_calc.get("taxableLaundry", 0.0)),
-            "laundryGst": fin_calc.get("laundryGst", 0.0),
-            "serviceGst": fin_calc.get("serviceGst", 0.0),
-            "totalGst": fin_calc.get("totalGst", 0.0),
-            "tax": fin_calc.get("tax", fin_calc.get("totalGst", 0.0)),
-            "deliveryFee": customer_del_fee,
-            "actualDeliveryFee": fin_calc.get("actualDeliveryFee", fin_calc.get("deliveryFee", 0.0)),
-            "deliverySubsidy": fin_calc.get("deliverySubsidy", 0.0),
-            "deliverySubsidySource": fin_calc.get("deliverySubsidySource"),
-            "handlingFee": fin_calc.get("handlingFee", 0.0),
-            "platformFee": fin_calc.get("platformFee", 0.0),
-            "convenienceFee": fin_calc.get("convenienceFee", 0.0),
-            "packagingFee": fin_calc.get("packagingFee", 0.0),
-            "serviceCharge": fin_calc.get("serviceCharge", 0.0),
-            "isExpress": fin_calc.get("isExpress", is_express_order),
-            "expressFee": fin_calc.get("expressFee", 0.0),
-            "partnerExpressBonus": fin_calc.get("partnerExpressBonus", 0.0),
-            "riderExpressBonus": fin_calc.get("riderExpressBonus", 0.0),
-            "expressPartnerSharePercent": fin_calc.get("expressPartnerSharePercent", 20.0),
-            "expressRiderSharePercent": fin_calc.get("expressRiderSharePercent", 80.0),
-            "commission": fin_calc.get("commission", 0.0),
-            "commissionRate": fin_calc.get("commissionRate", 0.25),
-            "commissionGst": fin_calc.get("commissionGst", 0.0),
-            "tdsRate": fin_calc.get("tdsRate", 0.001),
-            "tcsRate": fin_calc.get("tcsRate", 0.0),
-            "tdsDeduction": fin_calc.get("tdsDeduction", 0.0),
-            "tcsDeduction": fin_calc.get("tcsDeduction", 0.0),
-            "sacCode": fin_calc.get("sacCode", "9997"),
-            "partnerGstRegistrationType": fin_calc.get("partnerGstRegistrationType", "unregistered"),
-            "partnerAmount": fin_calc.get("partnerAmount", 0.0),
-            "riderAmount": fin_calc.get("riderAmount", 0.0),
-            "gatewayFee": fin_calc.get("gatewayFee", 0.0),
-            "grandTotal": cust_payable,
-            "customerPayable": cust_payable,
-            "finalPayable": cust_payable,
-            "cgst": fin_calc.get("cgst", 0.0),
-            "sgst": fin_calc.get("sgst", 0.0),
-            "igst": fin_calc.get("igst", 0.0),
-            "snapshotTimestamp": datetime.now(timezone.utc).isoformat(),
-            "isImmutable": True,
-        }
+        documents: List[Dict[str, Any]] = []
+        for g in prepared:
+            fin_calc = g["fin_calc"]
+            partner = g["partner"]
+            g_items = g["items"]
+            code = g["code"]
+            reserved_order_id = g["order_id"]
+            cust_payable = g["cust_payable"]
+            customer_del_fee = g["customer_del_fee"]
+            is_member = g["is_member"]
+            membership_perks = g["membership_perks"]
+            member_discount_amount = g["member_discount_amount"]
 
-        document: Dict[str, Any] = {
-            "_id": reserved_order_id,
-            "userId": user.id,
-            "code": code,
-            "status": lifecycle.PENDING,
-            "createdAt": created,
-            "updatedAt": created,
-            "placedAt": created,
-            "isExpress": fin_calc.get("isExpress", is_express_order),
-            "expressFee": fin_calc.get("expressFee", 0.0),
-            "partnerExpressBonus": fin_calc.get("partnerExpressBonus", 0.0),
-            "riderExpressBonus": fin_calc.get("riderExpressBonus", 0.0),
-            "expressPartnerSharePercent": fin_calc.get("expressPartnerSharePercent", 20.0),
-            "expressRiderSharePercent": fin_calc.get("expressRiderSharePercent", 80.0),
-            "partnerAcceptDeadline": (datetime.now(timezone.utc) + timedelta(seconds=lifecycle.PARTNER_ACCEPT_SLA_SECONDS)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
-            "partnerSlaSeconds": lifecycle.PARTNER_ACCEPT_SLA_SECONDS,
-            "riderAcceptDeadline": None,
-            "riderSlaSeconds": lifecycle.RIDER_ACCEPT_SLA_SECONDS,
-            "customerName": customer_name,
-            "customerPhone": customer_phone,
-            "customerEmail": (getattr(user, "email", None) or "").strip(),
-            "customer": OrderParty(
-                id=user.id, name=customer_name, phone=customer_phone
-            ).model_dump(),
-            "partner": partner.model_dump(),
-            "partner_id": partner.id,
-            "partnerId": partner.id,
-            "rider": None,
-            "serviceLabel": payload.serviceLabel or (items[0].name if items else "Laundry"),
-            "items": item_snapshots,
-            "financialSnapshot": financial_snapshot,
-            "pricingSnapshot": financial_snapshot,
-            "membership": {
-                "active": is_member,
-                "planId": membership_perks.get("plan_id", "free"),
-                "planName": membership_perks.get("plan_name", "Free"),
-                "isMemberOrder": is_member,
-                "discountPercent": membership_perks.get("discount_percent", 0),
-                "memberDiscountAmount": member_discount_amount,
-                "freeDeliveryApplied": bool(fin_calc.get("isFreeDelivery")),
-                "priorityProcessing": is_member and bool(membership_perks.get("priority_processing")),
-            },
-            "totals": OrderTotals(
-                itemsTotal=round(fin_calc.get("itemsSubtotal", 0.0)),
-                pickup=0,
-                delivery=round(customer_del_fee),
-                handling=round(fin_calc.get("handlingFee", 0.0) + fin_calc.get("platformFee", 0.0)),
-                gst=round(fin_calc.get("totalGst", 0.0)),
-                discount=round(fin_calc.get("discount", fin_calc.get("totalDiscount", fin_calc.get("couponDiscount", 0.0)))),
-                grandTotal=round(cust_payable),
-            ).model_dump(),
-            "address": address.model_dump(),
-            "pickup": pickup.model_dump(),
-            "delivery": delivery.model_dump(),
-            "payment": OrderPayment(
-                mode="wallet" if is_wallet_payment else mode,
-                label="QuickPress Wallet" if is_wallet_payment else payload.payment.label,
-                note="Paid from QuickPress wallet balance" if is_wallet_payment else (payload.payment.note or ("Paid online" if mode == "online" else "Pay on delivery")),
-                paid=order_paid_flag,
-                paymentId=verified_payment_id_val,
-                gatewayPaymentId=verified_gw_payment_id_val,
-            ).model_dump(),
-            "pickupOtp": str(pickup_otp_record["code"]),
-            "deliveryOtp": str(delivery_otp_record["code"]),
-            "dispatchOtp": None,
-            "otp": {
-                "pickup": pickup_otp_record,
-                "delivery": delivery_otp_record,
-            },
-            "events": [
-                OrderEvent(
-                    id=f"{code}-evt-0",
-                    status=lifecycle.PENDING,
-                    label=STATUS_LABEL[lifecycle.PENDING],
-                    at=created,
-                    actor="customer",
-                ).model_dump()
-            ],
-            "cancelledReason": None,
-            "couponCode": verified_coupon_code or "",
-            "couponDiscount": verified_coupon_discount,
-            "idempotencyKey": payload.idempotencyKey,
-        }
+            financial_snapshot = {
+                "pricingRuleVersionId": str(fin_calc.get("pricingRuleVersionId") or "v2.5.0"),
+                "ruleEffectiveFrom": str(fin_calc.get("ruleEffectiveFrom") or "2026-01-01T00:00:00Z"),
+                "basePrice": fin_calc.get("basePrice", fin_calc.get("itemsSubtotal", 0.0)),
+                "servicePrice": fin_calc.get("servicePrice", fin_calc.get("grossServiceValue", 0.0)),
+                "itemsSubtotal": fin_calc.get("itemsSubtotal", 0.0),
+                "couponDiscount": fin_calc.get("couponDiscount", 0.0),
+                "membershipDiscount": float(member_discount_amount),
+                "discount": fin_calc.get("discount", fin_calc.get("totalDiscount", 0.0)),
+                "taxableLaundrySubtotal": fin_calc.get("taxableLaundrySubtotal", fin_calc.get("taxableLaundry", 0.0)),
+                "laundryGst": fin_calc.get("laundryGst", 0.0),
+                "serviceGst": fin_calc.get("serviceGst", 0.0),
+                "totalGst": fin_calc.get("totalGst", 0.0),
+                "tax": fin_calc.get("tax", fin_calc.get("totalGst", 0.0)),
+                "deliveryFee": customer_del_fee,
+                "actualDeliveryFee": fin_calc.get("actualDeliveryFee", fin_calc.get("deliveryFee", 0.0)),
+                "deliverySubsidy": fin_calc.get("deliverySubsidy", 0.0),
+                "deliverySubsidySource": fin_calc.get("deliverySubsidySource"),
+                "handlingFee": fin_calc.get("handlingFee", 0.0),
+                "platformFee": fin_calc.get("platformFee", 0.0),
+                "convenienceFee": fin_calc.get("convenienceFee", 0.0),
+                "packagingFee": fin_calc.get("packagingFee", 0.0),
+                "serviceCharge": fin_calc.get("serviceCharge", 0.0),
+                "isExpress": fin_calc.get("isExpress", is_express_order),
+                "expressFee": fin_calc.get("expressFee", 0.0),
+                "partnerExpressBonus": fin_calc.get("partnerExpressBonus", 0.0),
+                "riderExpressBonus": fin_calc.get("riderExpressBonus", 0.0),
+                "expressPartnerSharePercent": fin_calc.get("expressPartnerSharePercent", 20.0),
+                "expressRiderSharePercent": fin_calc.get("expressRiderSharePercent", 80.0),
+                "commission": fin_calc.get("commission", 0.0),
+                "commissionRate": fin_calc.get("commissionRate", 0.25),
+                "commissionGst": fin_calc.get("commissionGst", 0.0),
+                "tdsRate": fin_calc.get("tdsRate", 0.001),
+                "tcsRate": fin_calc.get("tcsRate", 0.0),
+                "tdsDeduction": fin_calc.get("tdsDeduction", 0.0),
+                "tcsDeduction": fin_calc.get("tcsDeduction", 0.0),
+                "sacCode": fin_calc.get("sacCode", "9997"),
+                "partnerGstRegistrationType": fin_calc.get("partnerGstRegistrationType", "unregistered"),
+                "partnerAmount": fin_calc.get("partnerAmount", 0.0),
+                "riderAmount": fin_calc.get("riderAmount", 0.0),
+                "gatewayFee": fin_calc.get("gatewayFee", 0.0),
+                "grandTotal": cust_payable,
+                "customerPayable": cust_payable,
+                "finalPayable": cust_payable,
+                "cgst": fin_calc.get("cgst", 0.0),
+                "sgst": fin_calc.get("sgst", 0.0),
+                "igst": fin_calc.get("igst", 0.0),
+                "snapshotTimestamp": datetime.now(timezone.utc).isoformat(),
+                "isImmutable": True,
+            }
+
+            documents.append(
+                {
+                    "_id": reserved_order_id,
+                    "userId": user.id,
+                    "code": code,
+                    "status": lifecycle.PENDING,
+                    "createdAt": created,
+                    "updatedAt": created,
+                    "placedAt": created,
+                    "splitGroupId": split_group_id,
+                    "siblingOrderIds": child_order_ids if is_split_bundle else [],
+                    "partnerIndex": (g["idx"] + 1) if is_split_bundle else None,
+                    "partnerCount": len(prepared) if is_split_bundle else None,
+                    "isExpress": fin_calc.get("isExpress", is_express_order),
+                    "expressFee": fin_calc.get("expressFee", 0.0),
+                    "partnerExpressBonus": fin_calc.get("partnerExpressBonus", 0.0),
+                    "riderExpressBonus": fin_calc.get("riderExpressBonus", 0.0),
+                    "expressPartnerSharePercent": fin_calc.get("expressPartnerSharePercent", 20.0),
+                    "expressRiderSharePercent": fin_calc.get("expressRiderSharePercent", 80.0),
+                    "partnerAcceptDeadline": (datetime.now(timezone.utc) + timedelta(seconds=lifecycle.PARTNER_ACCEPT_SLA_SECONDS)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+                    "partnerSlaSeconds": lifecycle.PARTNER_ACCEPT_SLA_SECONDS,
+                    "riderAcceptDeadline": None,
+                    "riderSlaSeconds": lifecycle.RIDER_ACCEPT_SLA_SECONDS,
+                    "customerName": customer_name,
+                    "customerPhone": customer_phone,
+                    "customerEmail": (getattr(user, "email", None) or "").strip(),
+                    "customer": OrderParty(
+                        id=user.id, name=customer_name, phone=customer_phone
+                    ).model_dump(),
+                    "partner": partner.model_dump(),
+                    "partner_id": partner.id,
+                    "partnerId": partner.id,
+                    "rider": None,
+                    "serviceLabel": payload.serviceLabel or (g_items[0].name if g_items else "Laundry"),
+                    "items": g["item_snapshots"],
+                    "financialSnapshot": financial_snapshot,
+                    "pricingSnapshot": financial_snapshot,
+                    "membership": {
+                        "active": is_member,
+                        "planId": membership_perks.get("plan_id", "free"),
+                        "planName": membership_perks.get("plan_name", "Free"),
+                        "isMemberOrder": is_member,
+                        "discountPercent": membership_perks.get("discount_percent", 0),
+                        "memberDiscountAmount": member_discount_amount,
+                        "freeDeliveryApplied": bool(fin_calc.get("isFreeDelivery")),
+                        "priorityProcessing": is_member and bool(membership_perks.get("priority_processing")),
+                    },
+                    "totals": OrderTotals(
+                        itemsTotal=round(fin_calc.get("itemsSubtotal", 0.0)),
+                        pickup=0,
+                        delivery=round(customer_del_fee),
+                        handling=round(fin_calc.get("handlingFee", 0.0) + fin_calc.get("platformFee", 0.0)),
+                        gst=round(fin_calc.get("totalGst", 0.0)),
+                        discount=round(fin_calc.get("discount", fin_calc.get("totalDiscount", fin_calc.get("couponDiscount", 0.0)))),
+                        grandTotal=round(cust_payable),
+                    ).model_dump(),
+                    "address": address.model_dump(),
+                    "pickup": pickup.model_dump(),
+                    "delivery": delivery.model_dump(),
+                    "payment": OrderPayment(
+                        mode="wallet" if is_wallet_payment else mode,
+                        label="QuickPress Wallet" if is_wallet_payment else payload.payment.label,
+                        note="Paid from QuickPress wallet balance" if is_wallet_payment else (payload.payment.note or ("Paid online" if mode == "online" else "Pay on delivery")),
+                        paid=order_paid_flag,
+                        paymentId=verified_payment_id_val,
+                        gatewayPaymentId=verified_gw_payment_id_val,
+                    ).model_dump(),
+                    "pickupOtp": str(g["pickup_otp_record"]["code"]),
+                    "deliveryOtp": str(g["delivery_otp_record"]["code"]),
+                    "dispatchOtp": None,
+                    "otp": {
+                        "pickup": g["pickup_otp_record"],
+                        "delivery": g["delivery_otp_record"],
+                    },
+                    "events": [
+                        OrderEvent(
+                            id=f"{code}-evt-0",
+                            status=lifecycle.PENDING,
+                            label=STATUS_LABEL[lifecycle.PENDING],
+                            at=created,
+                            actor="customer",
+                        ).model_dump()
+                    ],
+                    "cancelledReason": None,
+                    "couponCode": verified_coupon_code or "",
+                    "couponDiscount": g["coupon_discount"],
+                    "idempotencyKey": payload.idempotencyKey,
+                }
+            )
+
+        inserted_ids: List[str] = []
         try:
-            await database.collection(COLLECTION).insert_one(document)
+            for doc in documents:
+                await database.collection(COLLECTION).insert_one(doc)
+                inserted_ids.append(str(doc["_id"]))
             if claimed_gateway_doc_id and gw_consume_key:
                 from app.core.idempotency import idempotency_engine
                 await idempotency_engine.complete(
-                    "gw_pay_consume", gw_consume_key, {"orderId": reserved_order_id}
+                    "gw_pay_consume",
+                    gw_consume_key,
+                    {"orderId": child_order_ids[0], "consumedOrderIds": child_order_ids},
                 )
         except Exception as exc:
+            for partial_id in inserted_ids:
+                try:
+                    await database.collection(COLLECTION).delete_many({"_id": partial_id})
+                except Exception:
+                    pass
             if claimed_gateway_doc_id and gw_consume_key:
                 try:
                     await database.collection("gateway_payments").update_one(
                         {"_id": claimed_gateway_doc_id},
-                        {"$set": {"consumedByOrderId": None}},
+                        {"$set": {"consumedByOrderId": None, "orderId": None, "splitGroupId": None, "consumedOrderIds": None}},
                     )
                     from app.core.idempotency import idempotency_engine
                     await idempotency_engine.release("gw_pay_consume", gw_consume_key)
@@ -1027,9 +1242,9 @@ class OrderRepository:
                         debited_wallet_amount,
                         kind="order-failed-auto-refund",
                         title="Automatic Refund (Order Failed)",
-                        description=f"Auto-refund because Order #{code} creation encountered an error",
+                        description=f"Auto-refund because Order #{documents[0]['code']} creation encountered an error",
                         method="wallet",
-                        reference=f"refund-ord-{code}",
+                        reference=f"refund-ord-{documents[0]['code']}",
                     )
                 except Exception as ref_err:
                     logger.critical("CRITICAL: Failed to auto-refund debited wallet for user %s: %s", user.id, ref_err)
@@ -1049,131 +1264,71 @@ class OrderRepository:
             except Exception as c_err:
                 logger.warning("Failed to increment coupon stats for %s: %s", verified_coupon_code, c_err)
 
-        from app.core.async_queue import async_task_queue
-
-        # High-Speed Non-blocking Offload: Background Audit & Unified Finance Tracking
-        async def _record_background_order_tasks():
-            try:
-                await automation_repository.log_event(
-                    automation_type="otp",
-                    title=f"Order #{code} Dynamic OTPs Generated",
-                    description=f"Generated fresh unique cryptographic OTPs: Pickup [***{pickup_code[-2:]}], Delivery [***{delivery_code[-2:]}]",
-                    order_id=document["_id"],
-                    order_code=code,
-                    actor_id=user.id,
-                    actor_type="customer",
-                    severity="success",
-                    metadata={"pickupOtpLast2": pickup_code[-2:], "deliveryOtpLast2": delivery_code[-2:]},
-                )
-                await automation_repository.log_event(
-                    automation_type="notification",
-                    title=f"Order #{code} Placed (₹{cust_payable:.0f})",
-                    description=f"Automated partner routing initiated for {partner.name or partner.id}.",
-                    order_id=document["_id"],
-                    order_code=code,
-                    actor_id=user.id,
-                    actor_type="customer",
-                    severity="info",
-                )
-            except Exception as auto_err:
-                logger.debug(f"[Automation] Order creation log error: {auto_err}")
-
-            try:
-                if mg_snapshot:
-                    from app.services.margin_guard_service import margin_guard_service
-                    await margin_guard_service.persist_order_margin_audit(
-                        document["_id"],
-                        code,
-                        mg_snapshot,
-                        user_id=user.id,
-                        partner_id=partner.id,
-                    )
-                await unified_finance_service.initialize_order_financials(
-                    order_id=document["_id"],
-                    customer_id=user.id,
-                    pricing_data={
-                        "itemsSubtotal": fin_calc["itemsSubtotal"],
-                        "taxableLaundry": fin_calc["taxableLaundrySubtotal"],
-                        "customerPayable": cust_payable,
-                        "actualDeliveryFee": fin_calc["deliveryFee"],
-                        "customerDeliveryFee": customer_del_fee,
-                        "deliverySubsidy": fin_calc["deliverySubsidy"],
-                        "platformFee": fin_calc["platformFee"],
-                        "handlingFee": fin_calc["handlingFee"],
-                        "expressFee": fin_calc.get("expressFee", 0.0),
-                        "partnerExpressBonus": fin_calc.get("partnerExpressBonus", 0.0),
-                        "riderExpressBonus": fin_calc.get("riderExpressBonus", 0.0),
-                        "totalGst": fin_calc["totalGst"],
-                        "cgst": fin_calc["cgst"],
-                        "sgst": fin_calc["sgst"],
-                        "igst": fin_calc["igst"],
-                    },
-                    partner_id=partner.id,
-                    rider_id=None,
-                    monthly_partner_orders=partner_monthly_orders_val,
-                    margin_guard_snapshot=mg_snapshot,
-                )
-
-                if is_wallet_payment or (mode in ("online", "card", "upi")):
-                    await unified_finance_service.record_payment(
-                        order_id=document["_id"],
-                        amount=cust_payable,
-                        payment_method="wallet" if is_wallet_payment else str(mode),
-                        payment_gateway="WALLET" if is_wallet_payment else "RAZORPAY",
-                        transaction_ref=f"pay-{code}",
-                    )
-            except Exception as fin_err:
-                logger.error("Failed to initialize unified order financials for %s: %s", code, fin_err)
-
-        async_task_queue.enqueue(_record_background_order_tasks)
-
-        # Canonical audit trail: every order starts its life with ORDER_CREATED.
-        await lifecycle.record_event(
-            document,
-            "ORDER_CREATED",
-            actor_id=user.id,
-            actor_role="customer",
-            metadata={"code": code, "grandTotal": cust_payable},
-            at=created,
-        )
-
         import asyncio
-        from app.core.async_queue import async_task_queue
         from app.services.socket_service import EVENT_ORDER_CREATED, broadcast_order_event
         from app.services.order_notifications import dispatch_order_created_notifications
 
-        # ⚡ Instantaneous Zero-Lag Socket Broadcast & Push Notifications (<0.010s):
-        # Fire once into asyncio event loop microtick (avoid duplicate FCM dispatches / double bells).
-        asyncio.create_task(broadcast_order_event(EVENT_ORDER_CREATED, document))
-        asyncio.create_task(dispatch_order_created_notifications(document))
+        for idx, g in enumerate(prepared):
+            doc = documents[idx]
+            self._enqueue_order_background_tasks(
+                document=doc,
+                code=g["code"],
+                user_id=user.id,
+                partner_id=g["partner"].id,
+                partner_name=g["partner"].name,
+                pickup_code=g["pickup_code"],
+                delivery_code=g["delivery_code"],
+                fin_calc=g["fin_calc"],
+                mg_snapshot=g["mg_snapshot"],
+                cust_payable=g["cust_payable"],
+                customer_del_fee=g["customer_del_fee"],
+                partner_monthly_orders_val=g["partner_monthly_orders_val"],
+                is_wallet_payment=is_wallet_payment,
+                mode=mode,
+            )
 
-        # Partner Acceptance Gate: Rider assignment will ONLY occur after partner reviews and accepts the order.
-        logger.info("Order %s placed successfully. Awaiting partner acceptance before rider dispatch.", code)
+            await lifecycle.record_event(
+                doc,
+                "ORDER_CREATED",
+                actor_id=user.id,
+                actor_role="customer",
+                metadata={"code": g["code"], "grandTotal": g["cust_payable"], "splitGroupId": split_group_id},
+                at=created,
+            )
 
-        # The cart belongs to the order now.
+            asyncio.create_task(broadcast_order_event(EVENT_ORDER_CREATED, doc))
+            asyncio.create_task(dispatch_order_created_notifications(doc))
+            logger.info("Order %s placed successfully (%s). Awaiting partner acceptance.", g["code"], g["partner"].id)
+
+        # The cart belongs to the placed orders now.
         await cart_repository.clear(user.id)
 
-        # Issue post-order Scratch Card per Admin Panel campaign rules (on_order_placed)
+        # Issue post-order Scratch Card per checkout (primary order)
         try:
             from app.db.loyalty_repositories import loyalty_repository
-            await loyalty_repository.issue_order_scratch_card(document, trigger_source="on_order_placed")
+            await loyalty_repository.issue_order_scratch_card(documents[0], trigger_source="on_order_placed")
         except Exception as loyalty_err:
-            logger.warning("Post-order scratch card trigger skipped for %s: %s", code, loyalty_err)
+            logger.warning("Post-order scratch card trigger skipped for %s: %s", documents[0]["code"], loyalty_err)
 
-        order_resp = self._to_order_response(document)
+        order_resps = [self._to_order_response(doc) for doc in documents]
 
         if payload.idempotencyKey:
             try:
                 from app.core.idempotency import idempotency_engine
+                cache_payload: Dict[str, Any] = (
+                    {"orders": [r.model_dump(mode="json") for r in order_resps], "splitGroupId": split_group_id}
+                    if is_split_bundle
+                    else order_resps[0].model_dump(mode="json")
+                )
                 await idempotency_engine.complete(
                     "order",
                     f"{user.id}:{payload.idempotencyKey}",
-                    order_resp.model_dump(mode="json"),
+                    cache_payload,
                 )
             except Exception:
                 pass
 
-        return order_resp
+        return order_resps
 
     async def cancel(self, user_id: str, order_id: str, reason: str) -> Optional[OrderResponse]:
         """Customers can cancel until the rider has picked the laundry up."""
@@ -1440,7 +1595,9 @@ class OrderRepository:
             )
         return order
 
-    async def _partner(self, items: List[CartLineResponse], payload_partner_id: Optional[str] = None) -> OrderPartnerParty:
+    async def _partner_with_doc(
+        self, items: List[CartLineResponse], payload_partner_id: Optional[str] = None
+    ) -> Tuple[OrderPartnerParty, Optional[Dict[str, Any]]]:
         partner_id = payload_partner_id or next((item.partnerId for item in items if item.partnerId), None)
         if not partner_id and items:
             for it in items:
@@ -1450,45 +1607,56 @@ class OrderRepository:
                     break
 
         document = None
+        settings_doc = None
         if partner_id:
-            document = await database.find_one("partner_profiles", {"_id": partner_id})
+            document = (
+                await database.find_one("partner_profiles", {"_id": partner_id})
+                or await database.find_one("partner_profiles", {"partnerId": partner_id})
+                or await database.find_one("partners", {"_id": partner_id})
+                or await database.find_one("catalog_partners", {"_id": partner_id})
+            )
+            settings_doc = (
+                await database.find_one("partner_settings", {"_id": partner_id})
+                or await database.find_one("partner_settings", {"partnerId": partner_id})
+            )
+
+            # Strict offline/closed rejection: NEVER silently reroute to an unrelated open partner
+            if (document is not None or settings_doc is not None) and not is_partner_document_open(document, settings_doc):
+                store_name = str(
+                    (document or {}).get("businessName")
+                    or (document or {}).get("name")
+                    or next((it.partnerName for it in items if it.partnerName), None)
+                    or partner_id
+                ).strip()
+                raise ValueError(
+                    f"{store_name} is currently offline or closed and cannot accept new orders right now. Please remove its items from your cart or try again later."
+                )
+
             if document is None:
-                document = await database.find_one("partner_profiles", {"partnerId": partner_id})
-
-        # Check if the store is open and active
-        is_open = True
-        if document:
-            is_open = (
-                document.get("isStoreOpen") is not False
-                and document.get("acceptingNewOrders") is not False
-                and str(document.get("status", "")).lower() != "suspended"
-            )
-
-        if not document or not is_open:
-            # Look for an active, open partner store
-            open_partners = await database.find_many(
-                "partner_profiles",
-                {
-                    "isStoreOpen": {"$ne": False},
-                    "acceptingNewOrders": {"$ne": False},
-                    "status": {"$ne": "suspended"},
-                },
-            )
-            if open_partners:
-                document = open_partners[0]
-            elif document is None:
-                partners = await database.find_many("partner_profiles")
-                document = partners[0] if partners else None
+                fallback_name = next((it.partnerName for it in items if it.partnerName), None) or "QuickPress Partner"
+                return OrderPartnerParty(id=str(partner_id), name=fallback_name, phone="", image="", city="Kasganj"), None
+        else:
+            candidates = await database.find_many("partner_profiles")
+            for cand in candidates or []:
+                cid = str(cand.get("_id") or cand.get("partnerId") or "")
+                cand_settings = (
+                    await database.find_one("partner_settings", {"_id": cid})
+                    or await database.find_one("partner_settings", {"partnerId": cid})
+                ) if cid else None
+                if is_partner_document_open(cand, cand_settings):
+                    document = cand
+                    break
 
         if document is None:
-            return OrderPartnerParty(id=partner_id or "", name="QuickPress Partner", phone="", image="", city="")
+            return OrderPartnerParty(id=partner_id or "", name="QuickPress Partner", phone="", image="", city=""), None
+
         image = document.get("bannerUrl") or document.get("cover") or document.get("logoUrl") or document.get("logo") or ""
         city_area = f"{document.get('address') or document.get('area', '')}, {document.get('city', '')}".strip(", ")
         p_lat = document.get("latitude") or document.get("lat") or (document.get("location") or {}).get("latitude")
         p_lng = document.get("longitude") or document.get("lng") or (document.get("location") or {}).get("longitude")
         lat_f = float(p_lat) if p_lat is not None else None
         lng_f = float(p_lng) if p_lng is not None else None
-        return OrderPartnerParty(
+        party = OrderPartnerParty(
             id=str(document.get("_id") or document.get("partnerId") or partner_id),
             name=document.get("businessName") or document.get("name") or "QuickPress Partner",
             phone=document.get("phone", ""),
@@ -1499,6 +1667,11 @@ class OrderRepository:
             lat=lat_f,
             lng=lng_f,
         )
+        return party, document
+
+    async def _partner(self, items: List[CartLineResponse], payload_partner_id: Optional[str] = None) -> OrderPartnerParty:
+        party, _ = await self._partner_with_doc(items, payload_partner_id=payload_partner_id)
+        return party
 
 
 order_repository = OrderRepository()

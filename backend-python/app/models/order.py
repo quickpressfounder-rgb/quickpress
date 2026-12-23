@@ -23,6 +23,8 @@ class OrderLine(BaseModel):
     price: int
     categoryName: str = ""
     unit: str = ""
+    partnerId: Optional[str] = None
+    partnerName: Optional[str] = None
 
 
 class OrderAddress(BaseModel):
@@ -190,6 +192,10 @@ class OrderResponse(BaseModel):
     instructions: Optional[str] = ""
     deliveryInstructions: List[str] = []
     tipAmount: Optional[int] = 0
+    splitGroupId: Optional[str] = None
+    siblingOrderIds: List[str] = []
+    partnerIndex: Optional[int] = None
+    partnerCount: Optional[int] = None
 
 
 class PlaceOrderResponse(BaseModel):
@@ -200,6 +206,8 @@ class PlaceOrderResponse(BaseModel):
     pickupEstimate: str
     deliveryEstimate: str
     order: OrderResponse
+    orders: List[OrderResponse] = []
+    splitGroupId: Optional[str] = None
 
 
 OrderRiderParty.model_rebuild()
