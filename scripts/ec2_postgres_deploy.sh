@@ -352,3 +352,15 @@ EXISTING_CRON="$((crontab -l 2>/dev/null || true) | grep -v "backup_postgres.sh"
 } | crontab -
 echo "✅ Installed daily backup & 2-min DB watchdog cron jobs."
 
+# 12. Docker disk hygiene & systemd journald size cap (prevents disk exhaustion on EC2)
+echo "🧹 Running post-deploy Docker & journal disk hygiene..."
+sudo docker image prune -f >/dev/null 2>&1 || true
+sudo docker image prune -a -f --filter "until=168h" >/dev/null 2>&1 || true
+sudo docker builder prune -f --keep-storage 1GB >/dev/null 2>&1 || sudo docker builder prune -f --filter "until=168h" >/dev/null 2>&1 || true
+if command -v journalctl >/dev/null 2>&1; then
+  sudo mkdir -p /etc/systemd/journald.conf.d
+  printf "[Journal]\nSystemMaxUse=100M\nMaxRetentionSec=7day\n" | sudo tee /etc/systemd/journald.conf.d/quickpress.conf >/dev/null || true
+  sudo journalctl --vacuum-size=100M >/dev/null 2>&1 || true
+fi
+echo "✅ Disk hygiene complete ($(df -h / | awk 'NR==2{print $4 " free / " $5 " used"}'))."
+

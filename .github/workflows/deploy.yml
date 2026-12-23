@@ -4,12 +4,128 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy to EC2 via SSH
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            website/package-lock.json
+            partner-frontend/package-lock.json
+            customer-frontend/package-lock.json
+            admin-frontend/package-lock.json
+            rider-frontend/package-lock.json
+
+      - name: Configure EC2 SSH Key
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.EC2_KEY }}" > ~/.ssh/quickpress_deploy
+          chmod 600 ~/.ssh/quickpress_deploy
+          HOST_CLEAN="$(printf '%s' "${{ secrets.EC2_HOST }}" | tr -d '\r\n ')"
+          ssh-keyscan -H "$HOST_CLEAN" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Fetch Public Vite Build Config from EC2
+        shell: bash
+        run: |
+          set +x
+          HOST_CLEAN="$(printf '%s' "${{ secrets.EC2_HOST }}" | tr -d '\r\n ')"
+          USER_CLEAN="$(printf '%s' "${{ secrets.EC2_USER }}" | tr -d '\r\n ')"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i ~/.ssh/quickpress_deploy \
+            "${USER_CLEAN}@${HOST_CLEAN}" \
+            "grep -hE '^VITE_[A-Z0-9_]+=' ~/quickpress/.env ~/quickpress/backend-python/.env 2>/dev/null || true" \
+            | tr -d '\r' | awk -F= '!seen[$1]++' > .env.production.raw
+
+          # Enforce canonical production API endpoints for all builds
+          grep -vE '^(VITE_API_BASE_URL|VITE_SOCKET_URL|VITE_APP_ENV)=' .env.production.raw > .env.production || true
+          printf '%s\n' \
+            'VITE_API_BASE_URL=https://api.withquickpress.com' \
+            'VITE_SOCKET_URL=https://api.withquickpress.com' \
+            'VITE_APP_ENV=production' >> .env.production
+          rm -f .env.production.raw
+
+          cp .env.production .env
+          cp .env.production website/.env.production
+          cp .env.production website/.env
+
+      - name: Build All 5 Frontends on GitHub Runner (7 GB RAM)
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_ENV: production
+          VITE_API_BASE_URL: https://api.withquickpress.com
+          VITE_SOCKET_URL: https://api.withquickpress.com
+          VITE_APP_ENV: production
+        run: |
+          set -e
+
+          echo "🔨 Building Website..."
+          cd "$GITHUB_WORKSPACE/website"
+          npm ci --prefer-offline --no-audit || npm install --no-audit
+          npm run build
+
+          echo "🏬 Building Partner Portal..."
+          cd "$GITHUB_WORKSPACE/partner-frontend"
+          npm ci --prefer-offline --no-audit || npm install --no-audit
+          NITRO_PRESET=node-server npm run build
+
+          echo "🛍️ Building Customer Web App..."
+          cd "$GITHUB_WORKSPACE/customer-frontend"
+          npm ci --prefer-offline --no-audit || npm install --no-audit
+          NITRO_PRESET=node-server npm run build
+
+          echo "🛡️ Building Ops / Admin Console..."
+          cd "$GITHUB_WORKSPACE/admin-frontend"
+          npm ci --prefer-offline --no-audit || npm install --no-audit
+          NITRO_PRESET=node-server npm run build
+
+          echo "🛵 Building Rider Console..."
+          cd "$GITHUB_WORKSPACE/rider-frontend"
+          npm ci --prefer-offline --no-audit || npm install --no-audit
+          npm run build
+
+          echo "📦 Packaging compiled frontend bundles..."
+          rm -rf /tmp/qp_stage /tmp/quickpress-frontends.tar.gz
+          mkdir -p /tmp/qp_stage/website /tmp/qp_stage/partner /tmp/qp_stage/customer /tmp/qp_stage/admin /tmp/qp_stage/rider
+          cp -a "$GITHUB_WORKSPACE/website/dist/." /tmp/qp_stage/website/
+          rm -rf /tmp/qp_stage/website/apks
+          cp -a "$GITHUB_WORKSPACE/partner-frontend/.output/." /tmp/qp_stage/partner/
+          cp -a "$GITHUB_WORKSPACE/customer-frontend/.output/." /tmp/qp_stage/customer/
+          cp -a "$GITHUB_WORKSPACE/admin-frontend/.output/." /tmp/qp_stage/admin/
+          if [ -d "$GITHUB_WORKSPACE/rider-frontend/.output/public" ]; then
+            cp -a "$GITHUB_WORKSPACE/rider-frontend/.output/public/." /tmp/qp_stage/rider/
+          elif [ -d "$GITHUB_WORKSPACE/rider-frontend/dist" ]; then
+            cp -a "$GITHUB_WORKSPACE/rider-frontend/dist/." /tmp/qp_stage/rider/
+          fi
+
+          tar -C /tmp/qp_stage -czf /tmp/quickpress-frontends.tar.gz .
+          ls -lh /tmp/quickpress-frontends.tar.gz
+
+          # Scrub temporary build env files immediately
+          rm -f "$GITHUB_WORKSPACE/.env" "$GITHUB_WORKSPACE/.env.production" \
+            "$GITHUB_WORKSPACE/website/.env" "$GITHUB_WORKSPACE/website/.env.production"
+
+      - name: Upload Pre-Built Frontends to EC2
+        run: |
+          HOST_CLEAN="$(printf '%s' "${{ secrets.EC2_HOST }}" | tr -d '\r\n ')"
+          USER_CLEAN="$(printf '%s' "${{ secrets.EC2_USER }}" | tr -d '\r\n ')"
+          scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i ~/.ssh/quickpress_deploy \
+            /tmp/quickpress-frontends.tar.gz \
+            "${USER_CLEAN}@${HOST_CLEAN}:/tmp/quickpress-frontends.tar.gz"
+
+      - name: Deploy Pre-Built Frontends & Backend to EC2
         uses: appleboy/ssh-action@v1.0.3
         env:
           EC2_POSTGRES_PASSWORD: ${{ secrets.EC2_POSTGRES_PASSWORD }}
@@ -26,63 +142,83 @@ jobs:
           envs: EC2_POSTGRES_PASSWORD,SUPABASE_FALLBACK_DATABASE_URL,SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY,JWT_SECRET,ALLOW_TEST_OTP_BYPASS
           script: |
             set -e
-            echo "🚀 [1/6] Pulling latest changes from GitHub..."
+            echo "🚀 [1/5] Pulling latest changes from GitHub..."
             cd ~/quickpress
             git checkout -- scripts/ '**/package-lock.json' package-lock.json 2>/dev/null || true
             git pull origin main
 
-            echo "🔨 [2/6] Building Website & updating /var/www/quickpress/website (preserving APKs)..."
-            cd ~/quickpress/website
-            npm install --prefer-offline --no-audit || npm install
-            npm run build
+            echo "📦 [2/5] Extracting & verifying pre-built frontend bundles..."
+            rm -rf /tmp/qp_stage
+            mkdir -p /tmp/qp_stage
+            tar -xzf /tmp/quickpress-frontends.tar.gz -C /tmp/qp_stage
+            test -f /tmp/qp_stage/website/index.html
+            test -f /tmp/qp_stage/partner/server/index.mjs
+            test -f /tmp/qp_stage/customer/server/index.mjs
+            test -f /tmp/qp_stage/admin/server/index.mjs
+            test -d /tmp/qp_stage/rider/assets
+
+            echo "🌐 [3/5] Updating Website & Rider static assets (preserving live APKs)..."
             sudo mkdir -p /var/www/quickpress/website/apks
             sudo find /var/www/quickpress/website -mindepth 1 -maxdepth 1 ! -name 'apks' -exec rm -rf {} +
-            sudo cp -r dist/* /var/www/quickpress/website/
+            sudo cp -a /tmp/qp_stage/website/. /var/www/quickpress/website/
+            sudo find /var/www/quickpress/website -mindepth 1 -maxdepth 1 ! -name 'apks' -exec chown -R www-data:www-data {} +
 
-            echo "🏬 [3/6] Building Partner Portal & restarting PM2..."
-            cd ~/quickpress/partner-frontend
-            npm install --prefer-offline --no-audit || npm install
-            NITRO_PRESET=node-server npm run build
-            pm2 delete quickpress-partner 2>/dev/null || true
-            PORT=8082 NITRO_PORT=8082 pm2 start .output/server/index.mjs --name quickpress-partner
-            pm2 save
-
-            echo "🛍️ [3b/6] Building Customer Web App & restarting PM2..."
-            cd ~/quickpress/customer-frontend
-            npm install --prefer-offline --no-audit || npm install
-            NITRO_PRESET=node-server VITE_API_BASE_URL=https://api.withquickpress.com npm run build
-            pm2 delete quickpress-customer 2>/dev/null || true
-            PORT=8081 NITRO_PORT=8081 HOST=127.0.0.1 NITRO_HOST=127.0.0.1 pm2 start .output/server/index.mjs --name quickpress-customer
-            pm2 save
-            sleep 2
-            echo "🔍 Verifying Customer Web App health on port 8081..."
-            curl -s -f http://127.0.0.1:8081/ > /dev/null && echo "✅ Customer Web App responding healthy on port 8081" || echo "⚠️ Customer Web App warming up"
-
-            echo "🛡️ [4/6] Building Ops / Admin Console & restarting PM2..."
-            cd ~/quickpress/admin-frontend
-            npm install --prefer-offline --no-audit || npm install
-            NITRO_PRESET=node-server npm run build
-            pm2 delete quickpress-admin 2>/dev/null || true
-            PORT=8084 NITRO_PORT=8084 HOST=127.0.0.1 NITRO_HOST=127.0.0.1 pm2 start .output/server/index.mjs --name quickpress-admin
-            pm2 save
-            sleep 2
-            echo "🔍 Verifying Admin Console health on port 8084..."
-            curl -s -f http://127.0.0.1:8084/ > /dev/null && echo "✅ Admin Console responding healthy on port 8084" || echo "⚠️ Admin console warming up"
-
-            echo "🛵 [5/6] Building Rider Console & updating static files..."
-            cd ~/quickpress/rider-frontend
-            npm install --prefer-offline --no-audit || npm install
-            npm run build
             sudo mkdir -p /var/www/quickpress/rider
             sudo rm -rf /var/www/quickpress/rider/*
-            if [ -d ".output/public" ]; then
-              sudo cp -r .output/public/* /var/www/quickpress/rider/
-            elif [ -d "dist" ]; then
-              sudo cp -r dist/* /var/www/quickpress/rider/
-            fi
+            sudo cp -a /tmp/qp_stage/rider/. /var/www/quickpress/rider/
             sudo chown -R www-data:www-data /var/www/quickpress/rider
 
-            echo "🐳 [6/6] Ensuring Persistent EC2 Docker PostgreSQL, Migrating Data & Restarting FastAPI Backend..."
+            echo "⚡ [4/5] Atomically swapping Nitro SSR bundles & starting PM2 with RAM caps..."
+            swap_output() {
+              local app_dir="$1"
+              local stage_dir="$2"
+              cd "$app_dir"
+              rm -rf .output.new .output.old
+              cp -a "$stage_dir" .output.new
+              if [ -d .output ]; then
+                mv .output .output.old
+              fi
+              mv .output.new .output
+              rm -rf .output.old
+            }
+
+            swap_output ~/quickpress/partner-frontend /tmp/qp_stage/partner
+            cd ~/quickpress/partner-frontend
+            pm2 delete quickpress-partner 2>/dev/null || true
+            PORT=8082 NITRO_PORT=8082 HOST=127.0.0.1 NITRO_HOST=127.0.0.1 NODE_ENV=production \
+              pm2 start .output/server/index.mjs --name quickpress-partner \
+              --max-memory-restart 160M --node-args="--max-old-space-size=144"
+
+            swap_output ~/quickpress/customer-frontend /tmp/qp_stage/customer
+            cd ~/quickpress/customer-frontend
+            pm2 delete quickpress-customer 2>/dev/null || true
+            PORT=8081 NITRO_PORT=8081 HOST=127.0.0.1 NITRO_HOST=127.0.0.1 NODE_ENV=production \
+              pm2 start .output/server/index.mjs --name quickpress-customer \
+              --max-memory-restart 160M --node-args="--max-old-space-size=144"
+
+            swap_output ~/quickpress/admin-frontend /tmp/qp_stage/admin
+            cd ~/quickpress/admin-frontend
+            pm2 delete quickpress-admin 2>/dev/null || true
+            PORT=8084 NITRO_PORT=8084 HOST=127.0.0.1 NITRO_HOST=127.0.0.1 NODE_ENV=production \
+              pm2 start .output/server/index.mjs --name quickpress-admin \
+              --max-memory-restart 160M --node-args="--max-old-space-size=144"
+
+            pm2 save
+            sleep 2
+            curl -s -f http://127.0.0.1:8082/ > /dev/null && echo "✅ Partner Portal healthy on 8082" || echo "⚠️ Partner Portal warming up"
+            curl -s -f http://127.0.0.1:8081/ > /dev/null && echo "✅ Customer App healthy on 8081" || echo "⚠️ Customer App warming up"
+            curl -s -f http://127.0.0.1:8084/ > /dev/null && echo "✅ Admin Console healthy on 8084" || echo "⚠️ Admin Console warming up"
+
+            # Remove unused on-EC2 frontend node_modules & staging tar (builds run on GitHub Actions)
+            rm -rf /tmp/qp_stage /tmp/quickpress-frontends.tar.gz \
+              ~/quickpress/node_modules \
+              ~/quickpress/website/node_modules \
+              ~/quickpress/partner-frontend/node_modules \
+              ~/quickpress/customer-frontend/node_modules \
+              ~/quickpress/admin-frontend/node_modules \
+              ~/quickpress/rider-frontend/node_modules
+
+            echo "🐳 [5/5] Deploying FastAPI Backend, Postgres Parity & Disk Hygiene..."
             cd ~/quickpress
             REPO_ROOT=/home/ubuntu/quickpress bash scripts/ec2_postgres_deploy.sh
 
@@ -90,3 +226,7 @@ jobs:
             sudo cp ~/quickpress/scripts/quickpress_nginx.conf /etc/nginx/sites-available/quickpress.conf
             sudo nginx -t && sudo systemctl reload nginx
             echo "✅ QuickPress Full Auto-Deployment Finished Successfully!"
+
+      - name: Cleanup runner temp credentials
+        if: always()
+        run: rm -rf ~/.ssh/quickpress_deploy /tmp/qp_stage /tmp/quickpress-frontends.tar.gz
