@@ -20,8 +20,48 @@ OLD_ARTIFACT_DIRS = [
     "/Users/himanshupal/.gemini/antigravity-ide/brain/3ab9df93-0c34-4b9b-8fdb-99d5f33cf43f",
 ]
 
+def read_env_secret(key, candidate_files=None):
+    val = (os.environ.get(key) or "").strip()
+    if val:
+        return val
+    for rel in (candidate_files or [".env.production", "customer-frontend/.env.production", ".env"]):
+        fpath = os.path.join(ROOT_DIR, rel)
+        if not os.path.exists(fpath):
+            continue
+        with open(fpath, "r", encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                s = line.strip()
+                if not s or s.startswith("#") or "=" not in s:
+                    continue
+                k, v = s.split("=", 1)
+                if k.strip() == key:
+                    cleaned = v.strip().strip('"').strip("'")
+                    if cleaned:
+                        return cleaned
+    return ""
+
+
+def resolve_razorpay_key_id():
+    key = read_env_secret(
+        "VITE_RAZORPAY_KEY_ID",
+        ["customer-frontend/.env.production", ".env.production", ".env"],
+    ) or read_env_secret("RAZORPAY_KEY_ID", [".env", "backend-python/.env"])
+    if not key:
+        raise RuntimeError(
+            "VITE_RAZORPAY_KEY_ID (or RAZORPAY_KEY_ID) must be set in environment or .env.production before building release APKs."
+        )
+    return key
+
+
 def get_extended_env():
     env = os.environ.copy()
+    env.setdefault("VITE_RAZORPAY_KEY_ID", resolve_razorpay_key_id())
+    maps_key = read_env_secret(
+        "VITE_GOOGLE_MAPS_API_KEY",
+        ["rider-frontend/.env.production", "customer-frontend/.env.production", ".env"],
+    )
+    if maps_key:
+        env.setdefault("VITE_GOOGLE_MAPS_API_KEY", maps_key)
     node_bins = [
         "/Users/himanshupal/.nvm/versions/node/v22.23.4/bin",
         "/Users/himanshupal/.nvm/versions/node/v22.23.2/bin",
@@ -79,7 +119,6 @@ def generate_index_html(app_dir, port):
     env["VITE_API_BASE_URL"] = "https://api.withquickpress.com"
     env["VITE_SOCKET_URL"] = "https://api.withquickpress.com"
     env["VITE_APP_ENV"] = "production"
-    env["VITE_RAZORPAY_KEY_ID"] = "rzp_live_UDB1iNVwAyssT5"
     node_bin = shutil.which("node", path=env["PATH"]) or "/usr/local/bin/node"
     proc = subprocess.Popen([node_bin, server_script], cwd=app_dir, env=env)
     
@@ -172,8 +211,7 @@ PROD_BUILD_ENV = (
     "NITRO_PRESET=node-server NODE_ENV=production "
     "VITE_API_BASE_URL=https://api.withquickpress.com "
     "VITE_SOCKET_URL=https://api.withquickpress.com "
-    "VITE_APP_ENV=production "
-    "VITE_RAZORPAY_KEY_ID=rzp_live_UDB1iNVwAyssT5"
+    "VITE_APP_ENV=production"
 )
 
 

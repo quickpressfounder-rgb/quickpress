@@ -316,7 +316,7 @@ async def test_payment_creation_and_signature_verification(monkeypatch):
     gateway_order_id = order_res["gatewayOrderId"]
 
     # Retrieve active secret used by backend
-    secret = get_settings().razorpay_key_secret or "local_test_key_secret_for_local_development_only"
+    secret = get_settings().razorpay_key_secret or razorpay_client.LOCAL_TEST_SECRET
     razorpay_payment_id = f"pay_{uuid.uuid4().hex[:14]}"
     message = f"{gateway_order_id}|{razorpay_payment_id}".encode("utf-8")
     signature = hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()

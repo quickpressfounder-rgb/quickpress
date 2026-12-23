@@ -1296,7 +1296,7 @@ export function NotificationsPage() {
                         Firebase Cloud Messaging (FCM) Live Device Dispatcher
                       </h3>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                        Project: quickpress-b1e19
+                        Project: {import.meta.env["VITE_FIREBASE_PROJECT_ID"] || "Firebase Server Env"}
                       </span>
                     </div>
                     <p className="text-xs text-blue-200/80 mt-0.5">
@@ -1645,7 +1645,7 @@ export function NotificationsPage() {
                     <p className="text-xs text-zinc-500 mt-0.5">
                       Webhook Verification:{" "}
                       <code className="font-mono text-zinc-700 bg-zinc-100 px-1 py-0.5 rounded text-[10px]">
-                        quickpress_meta_verify_2026
+                        Configured via Server Env
                       </code>{" "}
                       · Phone ID:{" "}
                       <span className="font-mono text-zinc-600 text-[10px]">

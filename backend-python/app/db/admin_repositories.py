@@ -4614,9 +4614,9 @@ class AdminSettingsRepository:
         },
         "integrations": {
             "paymentGateway": "Razorpay Live / UPI",
-            "paymentKeyId": "rzp_live_qp99",
-            "firebaseProject": "quickpress-app-prod",
-            "googleMapsKey": "AIzaSy_Maps_Live",
+            "paymentKeyId": "",
+            "firebaseProject": "",
+            "googleMapsKey": "",
             "smsProvider": "Fast2SMS / MSG91",
             "smsSenderId": "QKPRES",
         },

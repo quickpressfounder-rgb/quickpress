@@ -2,7 +2,11 @@
  * OneSignal Web Push Notification Engine — QuickPress Admin.
  */
 
-export const ONESIGNAL_APP_ID = "184bda82-7c5b-4319-a977-4fcffbcca270";
+export const ONESIGNAL_APP_ID =
+  (typeof import.meta !== "undefined" &&
+    typeof (import.meta as any).env?.VITE_ONESIGNAL_APP_ID === "string" &&
+    (import.meta as any).env.VITE_ONESIGNAL_APP_ID.trim()) ||
+  "";
 
 declare global {
   interface Window {
@@ -14,7 +18,7 @@ declare global {
 let isInitialized = false;
 
 export function initOneSignal(): void {
-  if (typeof window === "undefined" || isInitialized) return;
+  if (typeof window === "undefined" || isInitialized || !ONESIGNAL_APP_ID) return;
   isInitialized = true;
 
   window.OneSignalDeferred = window.OneSignalDeferred || [];

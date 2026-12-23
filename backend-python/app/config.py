@@ -1,6 +1,7 @@
 """Environment-driven settings. Nothing is hardcoded."""
 
 import logging
+import secrets
 from functools import lru_cache
 from typing import Any, List
 
@@ -8,6 +9,11 @@ from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _log = logging.getLogger(__name__)
+
+# Per-process ephemeral fallback secrets used strictly outside production when `.env` is absent.
+_DEV_EPHEMERAL_JWT_SECRET = secrets.token_hex(32)
+_DEV_EPHEMERAL_REFRESH_SECRET = secrets.token_hex(32)
+_DEV_EPHEMERAL_DB_ENCRYPTION_KEY = secrets.token_hex(32)
 
 
 class Settings(BaseSettings):
@@ -46,12 +52,13 @@ class Settings(BaseSettings):
     firebase_credentials_file: str = ""
     firebase_credentials_json: str = ""
     # Authorized OAuth 2.0 Web Client IDs for native Android/iOS Google Sign-In ID tokens.
-    google_oauth_client_ids: str = "153431888504-e58kaqdpq7mggegdcnn3181j27a0ssei.apps.googleusercontent.com"
+    google_oauth_client_ids: str = ""
 
-    # --- JWT ----------------------------------------------------------
-    jwt_secret: str = "09ff549484d531972841b95d2a540fe23d864e21e1bb111d56b6a3ed3bf47b9a"
+    # --- JWT & Field Encryption (Loaded strictly from .env in production) ---
+    jwt_secret: str = ""
     # Optional dedicated refresh secret; falls back to jwt_secret when unset.
-    jwt_refresh_secret: str = "89b63a276a580ed8225b2fe50e003408e6845b69ca2f4df354286b450d936525"
+    jwt_refresh_secret: str = ""
+    database_encryption_key: str = ""
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 43200  # 30 days — partner / merchant apps stay logged in permanently
     refresh_token_ttl_days: int = 180      # 180 days (6 months)
@@ -90,7 +97,7 @@ class Settings(BaseSettings):
     resend_from_email: str = "QuickPress Security <onboarding@resend.dev>"
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 465
-    smtp_user: str = "official.quickpress@gmail.com"
+    smtp_user: str = ""
     smtp_password: str = ""
     smtp_from_name: str = "QuickPress"
     hostinger_email_api_key: str = ""
@@ -99,14 +106,14 @@ class Settings(BaseSettings):
     hostinger_smtp_port: int = 465
     company_legal_name: str = ""
     company_signatory_name: str = ""
-    notification_email: str = "official.quickpress@gmail.com"
-    support_phone: str = "+919258730561"
-    support_whatsapp: str = "919258730561"
+    notification_email: str = ""
+    support_phone: str = ""
+    support_whatsapp: str = ""
     # --- WhatsApp Business Cloud API (Meta Graph API) --------------------
     whatsapp_phone_number_id: str = ""
     whatsapp_access_token: str = ""
     whatsapp_business_account_id: str = ""
-    whatsapp_webhook_verify_token: str = "quickpress_meta_verify_2026"
+    whatsapp_webhook_verify_token: str = ""
     whatsapp_app_secret: str = ""
     whatsapp_template_language: str = "en_US"
     whatsapp_use_templates: bool = True
@@ -127,7 +134,7 @@ class Settings(BaseSettings):
     # --- Geofence Radius Threshold (Meters) ------------------------------
     geofence_radius_meters: float = 250.0
     # --- OneSignal Push Notifications ------------------------------------
-    onesignal_app_id: str = "184bda82-7c5b-4319-a977-4fcffbcca270"
+    onesignal_app_id: str = ""
     onesignal_rest_api_key: str = ""
     # --- Distributed Cache & Sentry Monitoring ---------------------------
     redis_url: str = ""
@@ -142,6 +149,18 @@ class Settings(BaseSettings):
     # --- Internal Backend-Only Platform Margin Guard ---------------------
     # Never expose or serialize to Customer, Partner, or Rider responses.
     min_platform_net_earning_inr: float = 50.0
+
+    @model_validator(mode="after")
+    def populate_non_prod_dev_secrets(self) -> "Settings":
+        """Supply per-process ephemeral secrets strictly in non-production dev/test runs."""
+        if (self.app_env or "development").strip().lower() not in ("production", "prod"):
+            if not self.jwt_secret.strip():
+                self.jwt_secret = _DEV_EPHEMERAL_JWT_SECRET
+            if not self.jwt_refresh_secret.strip():
+                self.jwt_refresh_secret = _DEV_EPHEMERAL_REFRESH_SECRET
+            if not self.database_encryption_key.strip():
+                self.database_encryption_key = self.jwt_secret or _DEV_EPHEMERAL_DB_ENCRYPTION_KEY
+        return self
 
     @property
     def cors_origin_list(self) -> List[str]:
@@ -220,6 +239,8 @@ def get_settings() -> Settings:
         missing = []
         if not settings.jwt_secret.strip():
             missing.append("JWT_SECRET")
+        if not (settings.database_encryption_key.strip() or settings.jwt_secret.strip()):
+            missing.append("DATABASE_ENCRYPTION_KEY")
         # A production deploy must talk to real Supabase PostgreSQL — never silently
         # degrade to the in-memory preview store.
         if not (settings.database_url.strip() or settings.supabase_url.strip()):

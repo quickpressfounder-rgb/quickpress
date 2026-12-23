@@ -58,20 +58,33 @@ public class MainActivity extends BridgeActivity {
     private GoogleSignInClient googleSignInClient = null;
     private ActivityResultLauncher<Intent> googleSignInLauncher = null;
 
-    private static final String FALLBACK_WEB_CLIENT_ID = "153431888504-e58kaqdpq7mggegdcnn3181j27a0ssei.apps.googleusercontent.com";
+    private String resolveWebClientId() {
+        int resId = getResources().getIdentifier("default_web_client_id", "string", getPackageName());
+        if (resId != 0) {
+            String val = getString(resId);
+            if (val != null && !val.trim().isEmpty()) {
+                return val.trim();
+            }
+        }
+        int customResId = getResources().getIdentifier("google_oauth_web_client_id", "string", getPackageName());
+        if (customResId != 0) {
+            String val = getString(customResId);
+            if (val != null && !val.trim().isEmpty()) {
+                return val.trim();
+            }
+        }
+        return "";
+    }
 
     private void initNativeGoogleSignIn() {
         try {
-            int resId = getResources().getIdentifier("default_web_client_id", "string", getPackageName());
-            String clientId = resId != 0 ? getString(resId) : FALLBACK_WEB_CLIENT_ID;
-            if (clientId == null || clientId.trim().isEmpty()) {
-                clientId = FALLBACK_WEB_CLIENT_ID;
+            String clientId = resolveWebClientId();
+            GoogleSignInOptions.Builder gsoBuilder =
+                new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail();
+            if (!clientId.isEmpty()) {
+                gsoBuilder.requestIdToken(clientId);
             }
-            GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                    .requestIdToken(clientId.trim())
-                    .requestEmail()
-                    .build();
-            googleSignInClient = GoogleSignIn.getClient(this, gso);
+            googleSignInClient = GoogleSignIn.getClient(this, gsoBuilder.build());
             googleSignInLauncher = registerForActivityResult(
                     new ActivityResultContracts.StartActivityForResult(),
                     result -> {

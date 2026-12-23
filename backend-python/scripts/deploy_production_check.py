@@ -51,7 +51,8 @@ def run_checks():
 
     # 2. Cryptographic Payment Verification Check
     print("\n[2/6] Verifying Payment HMAC SHA256 Signature Engine...")
-    test_key_secret = "test_rzp_secret_9876543210"
+    import secrets
+    test_key_secret = secrets.token_hex(16)
     test_order = "order_9988776655"
     test_payment = "pay_1122334455"
     valid_sig = hmac.new(

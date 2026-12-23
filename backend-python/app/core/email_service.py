@@ -370,7 +370,11 @@ async def _log_skipped_email(
     """Record skipped/missing-email events in email_logs so Admin Panel Emails retains full audit visibility."""
     try:
         settings = get_settings()
-        sender_addr = "info@withquickpress.com" if settings.hostinger_email_api_key else (settings.smtp_user or "official.quickpress@gmail.com")
+        sender_addr = (
+            "info@withquickpress.com"
+            if settings.hostinger_email_api_key
+            else (settings.smtp_user or settings.notification_email or "noreply@withquickpress.com")
+        )
         await email_repository.log_email(
             recipient=recipient or "no-email@missing.quickpress",
             recipient_name=recipient_name,
@@ -431,7 +435,11 @@ async def dispatch_email(
     else:
         final_html = f"{html}\n{tracking_pixel}"
 
-    default_sender = "info@withquickpress.com" if settings.hostinger_email_api_key else (settings.smtp_user or "official.quickpress@gmail.com")
+    default_sender = (
+        "info@withquickpress.com"
+        if settings.hostinger_email_api_key
+        else (settings.smtp_user or settings.notification_email or "noreply@withquickpress.com")
+    )
 
     # 0. Global Sliding-Window Rate Limit (Max 30 outbound emails/minute platform-wide)
     allowed, current_count, retry_after = await email_rate_limiter.check_and_increment(

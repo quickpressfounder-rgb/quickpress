@@ -14,6 +14,8 @@ import base64
 import hashlib
 import hmac
 import logging
+import os
+import secrets
 from typing import Any, Dict, Optional, Union
 import httpx
 
@@ -22,7 +24,7 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 
 RAZORPAY_API_BASE = "https://api.razorpay.com/v1"
-LOCAL_TEST_SECRET = "local_test_key_secret_for_local_development_only"
+LOCAL_TEST_SECRET = (os.getenv("RAZORPAY_LOCAL_TEST_SECRET") or "").strip() or secrets.token_hex(24)
 
 
 class RazorpayError(Exception):

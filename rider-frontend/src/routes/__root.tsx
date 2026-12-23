@@ -146,7 +146,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     scripts: [
       ...(typeof import.meta !== "undefined" &&
         (import.meta as any).env?.VITE_ONESIGNAL_APP_ID &&
-        !(import.meta as any).env?.VITE_ONESIGNAL_APP_ID.includes("184bda82")
+        String((import.meta as any).env?.VITE_ONESIGNAL_WEB_PUSH_ENABLED || "").toLowerCase() === "true"
         ? [
           {
             src: "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js",

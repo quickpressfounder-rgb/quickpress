@@ -117,7 +117,7 @@ async def test_wallet_topup_no_double_credit_and_rejects_unverified(client, monk
     assert order_res.status_code == 200
     order_data = order_res.json()
 
-    secret = razorpay_client.get_pg_config()["key_secret"] or "local_test_key_secret_for_local_development_only"
+    secret = razorpay_client.get_pg_config()["key_secret"] or razorpay_client.LOCAL_TEST_SECRET
     rzp_pay_id = f"pay_{uuid.uuid4().hex[:12]}"
     sig = _sign_payment(order_data["gatewayOrderId"], rzp_pay_id, secret)
 
@@ -204,7 +204,7 @@ async def test_rider_cod_deposit_strict_signature_and_amount_check(client, monke
     assert bad_sig.status_code == 400
 
     # Valid signature succeeds and clears floating cash cleanly once
-    secret = razorpay_client.get_pg_config()["key_secret"] or "local_test_key_secret_for_local_development_only"
+    secret = razorpay_client.get_pg_config()["key_secret"] or razorpay_client.LOCAL_TEST_SECRET
     pay_id = f"pay_{uuid.uuid4().hex[:12]}"
     valid_sig = _sign_payment(gw_order_id, pay_id, secret)
 
@@ -267,7 +267,7 @@ async def test_membership_rejects_simulated_bypass_and_verifies_hmac(client, mon
     assert sim_res.status_code == 400
 
     # Valid signature activates membership cleanly and replay stays idempotent
-    secret = razorpay_client.get_pg_config()["key_secret"] or "local_test_key_secret_for_local_development_only"
+    secret = razorpay_client.get_pg_config()["key_secret"] or razorpay_client.LOCAL_TEST_SECRET
     pay_id = f"pay_{uuid.uuid4().hex[:12]}"
     valid_sig = _sign_payment(gw_order_id, pay_id, secret)
 

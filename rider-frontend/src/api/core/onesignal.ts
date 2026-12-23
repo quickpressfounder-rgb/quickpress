@@ -2,7 +2,7 @@
  * OneSignal Web & Mobile Push Notification Engine — QuickPress Rider Captain.
  *
  * Provides:
- * 1. Client initialization with App ID 184bda82-7c5b-4319-a977-4fcffbcca270
+ * 1. Client initialization using VITE_ONESIGNAL_APP_ID from environment.
  * 2. User identification (login / logout) mapping to Backend Rider ID.
  * 3. High-priority foreground notification listener & continuous siren alarm trigger.
  */
@@ -13,6 +13,10 @@ import { startOrderAlertRing } from "@/lib/order-alert-sound";
 export const ONESIGNAL_APP_ID =
   (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_ONESIGNAL_APP_ID) ||
   "";
+
+const WEB_PUSH_ENABLED =
+  typeof import.meta !== "undefined" &&
+  String((import.meta as any).env?.VITE_ONESIGNAL_WEB_PUSH_ENABLED || "").toLowerCase() === "true";
 
 declare global {
   interface Window {
@@ -28,9 +32,8 @@ let isInitialized = false;
  */
 export function initOneSignal(): void {
   if (typeof window === "undefined" || isInitialized) return;
-  if (!ONESIGNAL_APP_ID || ONESIGNAL_APP_ID.includes("184bda82")) {
-    // OneSignal App ID is not configured for Web Push in this environment.
-    // Skip to prevent "App not configured for web push" warnings.
+  if (!ONESIGNAL_APP_ID || !WEB_PUSH_ENABLED) {
+    // OneSignal Web Push is disabled unless explicitly enabled for this origin.
     return;
   }
   isInitialized = true;

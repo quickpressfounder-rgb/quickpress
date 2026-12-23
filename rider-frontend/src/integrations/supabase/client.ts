@@ -1,10 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
 
-const FALLBACK_SUPABASE_URL = "https://acpxzppgjnqqhckzxcmk.supabase.co";
-const FALLBACK_SUPABASE_ANON_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFjcHh6cHBnam5xcWhja3p4Y21rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc3NTM5NzksImV4cCI6MjEwMzMyOTk3OX0.EL5oL0v4BQ-4dN58Yeqm-SN6LzyPGv7fpDkZQfIS794";
-
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");
 }
@@ -40,8 +36,14 @@ function createSupabaseClient() {
     (typeof process !== "undefined" &&
       (process.env?.["SUPABASE_PUBLISHABLE_KEY"] || process.env?.["SUPABASE_ANON_KEY"]));
 
-  const supabaseUrl = envUrl || FALLBACK_SUPABASE_URL;
-  const supabaseKey = envKey || FALLBACK_SUPABASE_ANON_KEY;
+  const supabaseUrl = typeof envUrl === "string" ? envUrl.trim() : "";
+  const supabaseKey = typeof envKey === "string" ? envKey.trim() : "";
+
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error(
+      "Supabase client requires VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in environment."
+    );
+  }
 
   return createClient<Database>(supabaseUrl, supabaseKey, {
     global: {

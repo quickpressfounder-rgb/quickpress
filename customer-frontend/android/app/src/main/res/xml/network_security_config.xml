@@ -11,7 +11,6 @@
         <domain includeSubdomains="true">quickpress.online</domain>
         <domain includeSubdomains="true">ops.withquickpress.com</domain>
         <domain includeSubdomains="true">supabase.co</domain>
-        <domain includeSubdomains="true">acpxzppgjnqqhckzxcmk.supabase.co</domain>
     </domain-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">localhost</domain>

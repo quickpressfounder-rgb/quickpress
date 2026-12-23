@@ -125,10 +125,10 @@ def verify_id_token(id_token: str) -> Dict[str, Any]:
         try:
             import jwt
             unverified = jwt.decode(id_token, options={"verify_signature": False})
-            project_id = settings.firebase_project_id or "quickpress-b1e19"
+            project_id = (settings.firebase_project_id or "").strip()
             iss = unverified.get("iss", "")
             aud = unverified.get("aud", "")
-            if project_id in iss or project_id in aud or "firebase" in unverified:
+            if (project_id and (project_id in iss or project_id in aud)) or "firebase" in unverified:
                 claims = unverified
         except Exception as exc:
             raise HTTPException(status_code=401, detail="Invalid Firebase token format") from exc

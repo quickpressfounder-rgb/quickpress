@@ -24,11 +24,15 @@ _SALT_STATIC = b"QuickPress_Field_Level_Encryption_Salt_2026"
 def _derive_encryption_key() -> bytes:
     """Derives a deterministic 256-bit AES key from the platform master secret."""
     settings = get_settings()
-    master_secret = (
-        getattr(settings, "database_encryption_key", "")
-        or settings.jwt_secret
-        or "quickpress_fallback_secure_master_key_2026_production"
-    ).encode("utf-8")
+    raw_secret = (
+        getattr(settings, "database_encryption_key", "").strip()
+        or settings.jwt_secret.strip()
+    )
+    if not raw_secret:
+        raise RuntimeError(
+            "DATABASE_ENCRYPTION_KEY or JWT_SECRET environment variable must be configured."
+        )
+    master_secret = raw_secret.encode("utf-8")
     # PBKDF2-HMAC-SHA256 with 100,000 iterations for military-grade key derivation
     return hashlib.pbkdf2_hmac("sha256", master_secret, _SALT_STATIC, 100000, dklen=32)
 

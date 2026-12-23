@@ -30,8 +30,14 @@ backup_full() {
         exit 1
     fi
 
-    # Stream pg_dump -> gzip -> openssl AES-256-CBC
-    BACKUP_ENCRYPTION_KEY="${BACKUP_ENCRYPTION_KEY:-QuickPressMasterVaultBackupKey2026}"
+    # Load BACKUP_ENCRYPTION_KEY from server .env if not already exported
+    if [[ -z "${BACKUP_ENCRYPTION_KEY:-}" ]] && [[ -f ".env" ]]; then
+        BACKUP_ENCRYPTION_KEY="$(grep -E '^BACKUP_ENCRYPTION_KEY=' .env | head -n1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" || true)"
+    fi
+    if [[ -z "${BACKUP_ENCRYPTION_KEY:-}" ]]; then
+        log "ERROR: BACKUP_ENCRYPTION_KEY environment variable is required (set it in server .env)."
+        exit 1
+    fi
     
     log "Executing pg_dump stream with AES-256 encryption..."
     pg_dump "${DATABASE_URL}" \

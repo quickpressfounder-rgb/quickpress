@@ -253,6 +253,9 @@ async def test_google_login_dual_token_verification_and_single_pass_upsert():
 
     google_email = "fast.google.test@quickpress.in"
     created_user_ids = []
+    settings = get_settings()
+    orig_google_ids = settings.google_oauth_client_ids
+    settings.google_oauth_client_ids = "test-google-client-id.apps.googleusercontent.com"
 
     try:
         # 1. Native Android Google OAuth2 ID token (verify_oauth2_token path) -> Customer & Partner
@@ -307,12 +310,11 @@ async def test_google_login_dual_token_verification_and_single_pass_upsert():
                 created_user_ids.append(d3["account"]["id"])
 
         # 2. Strict rejection (401) in production when signature verification fails
-        settings = get_settings()
         orig_env = settings.app_env
         try:
             settings.app_env = "production"
             import jwt as pyjwt
-            fake_jwt = pyjwt.encode({"sub": "fake", "iss": "quickpress-b1e19"}, "secret", algorithm="HS256")
+            fake_jwt = pyjwt.encode({"sub": "fake", "iss": settings.firebase_project_id or "quickpress-test"}, "secret", algorithm="HS256")
             with (
                 patch("app.core.firebase._firebase_app", return_value=None),
                 patch("google.oauth2.id_token.verify_oauth2_token", side_effect=ValueError("Bad sig")),
@@ -323,6 +325,7 @@ async def test_google_login_dual_token_verification_and_single_pass_upsert():
         finally:
             settings.app_env = orig_env
     finally:
+        settings.google_oauth_client_ids = orig_google_ids
         for uid in created_user_ids:
             await database.collection("users").delete_one({"_id": uid})
             await database.collection("customers").delete_many({"user_id": uid})

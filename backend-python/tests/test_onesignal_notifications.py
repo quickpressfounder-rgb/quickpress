@@ -6,6 +6,7 @@ from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.config import get_settings
 from app.core.security import create_access_token
 from app.db.client import database
 from app.models.user import Role, User, UserStatus
@@ -45,13 +46,15 @@ def _auth(user: User) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_onesignal_config_endpoint(client):
+async def test_onesignal_config_endpoint(client, monkeypatch):
     """GET /api/notifications/onesignal/config returns configured OneSignal App ID."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "onesignal_app_id", "test-onesignal-app-id")
     res = client.get("/api/notifications/onesignal/config")
     assert res.status_code == 200
     data = res.json()
     assert data["ok"] is True
-    assert data["appId"] == "184bda82-7c5b-4319-a977-4fcffbcca270"
+    assert data["appId"] == "test-onesignal-app-id"
 
 
 @pytest.mark.asyncio
@@ -80,8 +83,11 @@ async def test_register_onesignal_player_id(client):
 
 
 @pytest.mark.asyncio
-async def test_send_onesignal_notification_mock():
+async def test_send_onesignal_notification_mock(monkeypatch):
     """Test send_onesignal_notification builds and sends correct payload."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "onesignal_app_id", "test-onesignal-app-id")
+    monkeypatch.setattr(settings, "onesignal_rest_api_key", "test-onesignal-rest-key")
     user_id = f"usr-{uuid.uuid4().hex[:8]}"
 
     mock_resp = MagicMock()
@@ -116,8 +122,11 @@ async def test_send_onesignal_notification_mock():
 
 
 @pytest.mark.asyncio
-async def test_onesignal_test_endpoint(client):
+async def test_onesignal_test_endpoint(client, monkeypatch):
     """POST /api/notifications/onesignal/test triggers push dispatch."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "onesignal_app_id", "test-onesignal-app-id")
+    monkeypatch.setattr(settings, "onesignal_rest_api_key", "test-onesignal-rest-key")
     user = await _create_test_user(Role.customer, "Customer Test")
 
     mock_resp = MagicMock()

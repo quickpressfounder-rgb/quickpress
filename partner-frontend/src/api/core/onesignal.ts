@@ -14,6 +14,10 @@ export const ONESIGNAL_APP_ID =
   (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_ONESIGNAL_APP_ID) ||
   "";
 
+const WEB_PUSH_ENABLED =
+  typeof import.meta !== "undefined" &&
+  String((import.meta as any).env?.VITE_ONESIGNAL_WEB_PUSH_ENABLED || "").toLowerCase() === "true";
+
 declare global {
   interface Window {
     OneSignalDeferred?: Array<(OneSignal: any) => void | Promise<void>>;
@@ -30,8 +34,8 @@ let isConfiguredForWebPush = false;
 export function initOneSignal(): void {
   if (typeof window === "undefined" || isInitialized) return;
 
-  // If App ID is missing or is the placeholder ID without web push configured, skip gracefully
-  if (!ONESIGNAL_APP_ID || ONESIGNAL_APP_ID.includes("184bda82")) {
+  // Skip web SDK init unless explicitly enabled for this origin
+  if (!ONESIGNAL_APP_ID || !WEB_PUSH_ENABLED) {
     return;
   }
   isInitialized = true;
@@ -121,7 +125,7 @@ async function syncPlayerIdWithBackend(playerId: string): Promise<void> {
  */
 export async function onesignalLogin(partnerId: string): Promise<void> {
   if (typeof window === "undefined" || !partnerId) return;
-  if (!isConfiguredForWebPush && (!ONESIGNAL_APP_ID || ONESIGNAL_APP_ID.includes("184bda82"))) {
+  if (!isConfiguredForWebPush && (!ONESIGNAL_APP_ID || !WEB_PUSH_ENABLED)) {
     return;
   }
 
