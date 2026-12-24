@@ -331,7 +331,7 @@ async def get_omni_settings(user: User = Depends(require_roles(Role.admin))):
         "dispatch": {
             "autoDispatchEnabled": bool(dispatch_cfg.get("autoDispatchEnabled", True)),
             "geofenceRadiusMeters": float(dispatch_cfg.get("geofenceRadiusMeters", getattr(settings, "geofence_radius_meters", 250.0))),
-            "geofenceStrictEnforcement": bool(dispatch_cfg.get("geofenceStrictEnforcement", False)),
+            "geofenceStrictEnforcement": bool(dispatch_cfg.get("geofenceStrictEnforcement", True)),
             "searchRadiusKm": float(dispatch_cfg.get("searchRadiusKm", 5.0)),
             "captainTimeoutSeconds": int(dispatch_cfg.get("captainTimeoutSeconds", 30)),
         },

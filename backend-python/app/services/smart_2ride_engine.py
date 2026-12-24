@@ -168,8 +168,16 @@ def check_geofence(
     except (ValueError, TypeError):
         return {"verified": True, "distanceMeters": 0.0, "anomaly": False, "note": "Invalid coordinates - bypassed"}
 
-    if (r_lat == 0.0 and r_lng == 0.0) or (t_lat == 0.0 and t_lng == 0.0):
-        return {"verified": True, "distanceMeters": 0.0, "anomaly": False, "note": "Zero coordinates bypassed"}
+    if (r_lat == 0.0 and r_lng == 0.0) and (t_lat != 0.0 or t_lng != 0.0):
+        return {
+            "verified": False,
+            "distanceMeters": 999999.0,
+            "anomaly": True,
+            "allowedRadiusMeters": max_radius_meters,
+            "note": "Zero rider coordinates rejected",
+        }
+    if t_lat == 0.0 and t_lng == 0.0:
+        return {"verified": True, "distanceMeters": 0.0, "anomaly": False, "note": "Target coordinates missing"}
 
     dist_km = haversine_distance_km(r_lat, r_lng, t_lat, t_lng)
     dist_meters = round(dist_km * 1000, 1)
@@ -262,20 +270,31 @@ class Smart2RideEngine:
                 or await database.find_one("admin_partners", {"partnerId": partner_id})
             )
             if db_partner:
+                pr_loc = db_partner.get("location") if isinstance(db_partner.get("location"), dict) else {}
                 partner = {
+                    "id": str(partner_id),
                     "name": db_partner.get("storeName") or db_partner.get("businessName") or db_partner.get("name") or partner.get("name") or "QuickPress Partner Store",
                     "phone": db_partner.get("phone") or partner.get("phone") or "",
-                    "address": db_partner.get("address") or partner.get("address") or "Partner Store",
+                    "address": db_partner.get("address") or db_partner.get("formattedAddress") or pr_loc.get("address") or partner.get("address") or "Partner Store",
                     "city": db_partner.get("city") or partner.get("city") or "",
-                    "latitude": db_partner.get("latitude") or db_partner.get("lat") or cust_lat,
-                    "longitude": db_partner.get("longitude") or db_partner.get("lng") or cust_lng,
+                    "latitude": db_partner.get("latitude") or db_partner.get("lat") or pr_loc.get("latitude") or pr_loc.get("lat") or 0.0,
+                    "longitude": db_partner.get("longitude") or db_partner.get("lng") or pr_loc.get("longitude") or pr_loc.get("lng") or 0.0,
                 }
 
-        p_lat = float(partner.get("latitude") or partner.get("lat") or cust_lat)
-        p_lng = float(partner.get("longitude") or partner.get("lng") or cust_lng)
+        p_lat = float(partner.get("latitude") or partner.get("lat") or 0.0)
+        p_lng = float(partner.get("longitude") or partner.get("lng") or 0.0)
         partner_name = partner.get("name") or "QuickPress Partner Store"
         partner_phone = partner.get("phone") or ""
-        drop_addr = partner.get("address") or "QuickPress Partner Store"
+        drop_addr = partner.get("address") or order.get("partnerAddress") or "QuickPress Partner Store"
+        if abs(p_lat) < 0.001 and abs(p_lng) < 0.001 and drop_addr not in ("Partner Store", "QuickPress Partner Store", ""):
+            try:
+                from app.core import maps as maps_svc
+                pgeo = await maps_svc.geocode(str(drop_addr))
+                if pgeo.get("latitude") and pgeo.get("longitude"):
+                    p_lat = float(pgeo["latitude"])
+                    p_lng = float(pgeo["longitude"])
+            except Exception:
+                pass
 
         # Calculate trip distance and dynamic fare using Master Distance Rate Engine
         distance_km = max(0.5, haversine_distance_km(cust_lat, cust_lng, p_lat, p_lng))
@@ -556,20 +575,31 @@ class Smart2RideEngine:
                 or await database.find_one("admin_partners", {"partnerId": partner_id})
             )
             if db_partner:
+                pr_loc = db_partner.get("location") if isinstance(db_partner.get("location"), dict) else {}
                 partner = {
+                    "id": str(partner_id),
                     "name": db_partner.get("storeName") or db_partner.get("businessName") or db_partner.get("name") or partner.get("name") or "QuickPress Partner Store",
                     "phone": db_partner.get("phone") or partner.get("phone") or "",
-                    "address": db_partner.get("address") or partner.get("address") or "Partner Store",
+                    "address": db_partner.get("address") or db_partner.get("formattedAddress") or pr_loc.get("address") or partner.get("address") or "Partner Store",
                     "city": db_partner.get("city") or partner.get("city") or "",
-                    "latitude": db_partner.get("latitude") or db_partner.get("lat") or cust_lat,
-                    "longitude": db_partner.get("longitude") or db_partner.get("lng") or cust_lng,
+                    "latitude": db_partner.get("latitude") or db_partner.get("lat") or pr_loc.get("latitude") or pr_loc.get("lat") or 0.0,
+                    "longitude": db_partner.get("longitude") or db_partner.get("lng") or pr_loc.get("longitude") or pr_loc.get("lng") or 0.0,
                 }
 
-        p_lat = float(partner.get("latitude") or partner.get("lat") or cust_lat)
-        p_lng = float(partner.get("longitude") or partner.get("lng") or cust_lng)
+        p_lat = float(partner.get("latitude") or partner.get("lat") or 0.0)
+        p_lng = float(partner.get("longitude") or partner.get("lng") or 0.0)
         partner_name = partner.get("name") or "QuickPress Partner Store"
         partner_phone = partner.get("phone") or ""
-        pickup_addr = partner.get("address") or "QuickPress Partner Store"
+        pickup_addr = partner.get("address") or order.get("partnerAddress") or "QuickPress Partner Store"
+        if abs(p_lat) < 0.001 and abs(p_lng) < 0.001 and pickup_addr not in ("Partner Store", "QuickPress Partner Store", ""):
+            try:
+                from app.core import maps as maps_svc
+                pgeo = await maps_svc.geocode(str(pickup_addr))
+                if pgeo.get("latitude") and pgeo.get("longitude"):
+                    p_lat = float(pgeo["latitude"])
+                    p_lng = float(pgeo["longitude"])
+            except Exception:
+                pass
 
         distance_km = max(0.5, haversine_distance_km(p_lat, p_lng, cust_lat, cust_lng))
         partner_city = str((partner or {}).get("city") or "").strip()
@@ -2131,6 +2161,9 @@ class Smart2RideEngine:
         verified_pieces: Optional[int] = None,
         notes: Optional[str] = None,
         bag_photo_url: Optional[str] = None,
+        rider_is_mock: bool = False,
+        rider_accuracy: Optional[float] = None,
+        require_gps: bool = False,
     ) -> Dict[str, Any]:
         """Phase 1.5 OTP: Customer gives Pickup OTP to Rider upon clothes pickup."""
         order = await lifecycle.find_order(order_id)
@@ -2156,49 +2189,20 @@ class Smart2RideEngine:
         ):
             return {"ok": True, "status": "PICKED_UP", "orderId": canonical_id, "alreadyPickedUp": True}
 
-        # Geofence Verification Guard (Default 250m)
-        r_lat, r_lng = rider_lat, rider_lng
-        if r_lat is None or r_lng is None:
-            live_doc = await database.find_one("live_locations", {"_id": f"rider:{rider_id}"})
-            if live_doc:
-                r_lat = live_doc.get("latitude")
-                r_lng = live_doc.get("longitude")
-
-        addr = order.get("address") or order.get("pickupAddress") or {}
-        t_lat = addr.get("latitude") or addr.get("lat")
-        t_lng = addr.get("longitude") or addr.get("lng")
-
-        # Geofence Verification Guard with Dynamic Admin Policy
-        from app.db.admin_repositories import admin_settings_repository
-        admin_settings = await admin_settings_repository.get()
-        dispatch_cfg = admin_settings.get("dispatch") or {}
-        max_geofence_meters = float(dispatch_cfg.get("geofenceRadiusMeters") or 250.0)
-        strict_geofence = bool(dispatch_cfg.get("geofenceStrictEnforcement", False))
-
-        geofence_status = check_geofence(
-            r_lat, r_lng, t_lat, t_lng, max_radius_meters=max_geofence_meters
+        # Unified Zero-Bypass Geofence & Anti-Spoof Guard
+        from app.services.geofence_guard_service import evaluate_and_enforce_geofence
+        geofence_status = await evaluate_and_enforce_geofence(
+            order=order,
+            rider_id=rider_id,
+            stage="PICKUP_OTP",
+            target_kind="customer",
+            rider_lat=rider_lat,
+            rider_lng=rider_lng,
+            is_mock=rider_is_mock,
+            accuracy=rider_accuracy,
+            require_gps=require_gps,
+            default_radius_meters=250.0,
         )
-        if geofence_status.get("anomaly"):
-            logger.warning(
-                "🚨 [GEOFENCE ALERT] Order #%s Pickup: Rider #%s is %.1fm away (Allowed: %.0fm)",
-                canonical_id, rider_id, geofence_status["distanceMeters"], geofence_status["allowedRadiusMeters"]
-            )
-            try:
-                from app.core.email_service import send_geofence_fraud_alert_email
-                asyncio.create_task(
-                    send_geofence_fraud_alert_email(
-                        rider_id=str(rider_id),
-                        order_id=str(canonical_id),
-                        order_code=str(order.get("code") or order.get("orderCode") or canonical_id),
-                        distance_km=round(float(geofence_status.get("distanceMeters") or 0.0) / 1000.0, 2),
-                    )
-                )
-            except Exception:
-                pass
-            if strict_geofence:
-                raise ValueError(
-                    f"Geofence security violation: Captain is {geofence_status['distanceMeters']:.0f}m away (Maximum allowed: {max_geofence_meters:.0f}m). Strict Geofence Enforcement is enabled by Admin."
-                )
 
         otp_dict = order.get("otp") or {}
         pickup_record = otp_dict.get("pickup")
@@ -2446,7 +2450,17 @@ class Smart2RideEngine:
             )
         return {"ok": True, "status": "STORE_DROP_CONFIRMED", "orderId": canonical_id, "processingTimeline": timeline_info}
 
-    async def verify_dispatch_otp(self, order_id: str, otp: str, rider_id: str) -> Dict[str, Any]:
+    async def verify_dispatch_otp(
+        self,
+        order_id: str,
+        otp: str,
+        rider_id: str,
+        rider_lat: Optional[float] = None,
+        rider_lng: Optional[float] = None,
+        rider_is_mock: bool = False,
+        rider_accuracy: Optional[float] = None,
+        require_gps: bool = False,
+    ) -> Dict[str, Any]:
         """Phase 2.5 OTP: Delivery Captain enters the 4-digit Dispatch Code shared by Partner Store.
         Immediately transitions order to OUT_FOR_DELIVERY with custody transfer & Customer Delivery OTP."""
         clean_otp = str(otp or "").strip()
@@ -2522,40 +2536,34 @@ class Smart2RideEngine:
             else:
                 delivery_record = create_otp_record(code=d_code)
 
-        # Custody GPS proximity check between Captain and Store
+        # Unified Zero-Bypass Geofence check against Partner Store
+        from app.services.geofence_guard_service import evaluate_and_enforce_geofence
+        geo_dispatch = await evaluate_and_enforce_geofence(
+            order=order,
+            rider_id=rider_id,
+            stage="DISPATCH_OTP",
+            target_kind="partner",
+            rider_lat=rider_lat,
+            rider_lng=rider_lng,
+            is_mock=rider_is_mock,
+            accuracy=rider_accuracy,
+            require_gps=require_gps,
+            default_radius_meters=350.0,
+        )
+        proximity_meters = geo_dispatch.get("distanceMeters")
+        proximity_verified = bool(geo_dispatch.get("verified", True))
+        if not proximity_verified:
+            logger.warning(
+                "Dispatch custody note: Captain %s verified Dispatch OTP %s for order %s at %sm from store",
+                rider_id, clean_otp, canonical_id, proximity_meters,
+            )
+
         partner_id = str(
             (order.get("partner") or {}).get("id")
             or order.get("partnerId")
             or order.get("partner_id")
             or ""
         )
-        proximity_meters = None
-        proximity_verified = True
-        try:
-            partner_profile = (
-                await database.find_one("partner_profiles", {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]})
-                if partner_id
-                else None
-            )
-            store_lat = float((partner_profile or {}).get("latitude") or 0.0)
-            store_lng = float((partner_profile or {}).get("longitude") or 0.0)
-            rider_loc = await database.find_one("live_locations", {"_id": f"rider:{rider_id}"})
-            if not rider_loc:
-                rider_loc = await database.find_one("rider_locations", {"$or": [{"rider_id": rider_id}, {"riderId": rider_id}]})
-            rider_lat = float((rider_loc or {}).get("lat") or (rider_loc or {}).get("latitude") or 0.0)
-            rider_lng = float((rider_loc or {}).get("lng") or (rider_loc or {}).get("longitude") or 0.0)
-            if store_lat and store_lng and rider_lat and rider_lng:
-                dist_km = haversine_distance_km(store_lat, store_lng, rider_lat, rider_lng)
-                proximity_meters = round(dist_km * 1000.0, 1)
-                proximity_verified = proximity_meters <= 350.0
-                if not proximity_verified:
-                    logger.warning(
-                        "Dispatch custody note: Captain %s verified Dispatch OTP %s for order %s at %sm from store",
-                        rider_id, clean_otp, canonical_id, proximity_meters,
-                    )
-        except Exception as exc:
-            logger.warning("Dispatch proximity check fallback: %s", exc)
-
         custody_audit = {
             "handshakeType": "RIDER_ENTERED_STORE_DISPATCH_OTP",
             "dispatchOtpVerified": True,
@@ -2872,6 +2880,9 @@ class Smart2RideEngine:
         verified_pieces: Optional[int] = None,
         require_payment_confirmed: bool = False,
         cash_collected: bool = False,
+        rider_is_mock: bool = False,
+        rider_accuracy: Optional[float] = None,
+        require_gps: bool = False,
     ) -> Dict[str, Any]:
         """Phase 3 OTP: Customer provides final Delivery OTP to Rider at doorstep."""
         clean_otp = str(otp or "").strip()
@@ -2925,37 +2936,20 @@ class Smart2RideEngine:
         if (require_payment_confirmed or is_online_mode) and not is_paid_already:
             raise ValueError("Payment pending! Collect Razorpay UPI or Cash before verifying Delivery OTP.")
 
-        # Geofence Verification Guard at Doorstep Delivery (<250m)
-        r_lat, r_lng = rider_lat, rider_lng
-        if r_lat is None or r_lng is None:
-            live_doc = await database.find_one("live_locations", {"_id": f"rider:{rider_id}"})
-            if live_doc:
-                r_lat = live_doc.get("latitude")
-                r_lng = live_doc.get("longitude")
-
-        addr = order.get("address") or order.get("deliveryAddress") or {}
-        t_lat = addr.get("latitude") or addr.get("lat")
-        t_lng = addr.get("longitude") or addr.get("lng")
-
-        # Geofence Verification Guard at Doorstep Delivery with Dynamic Admin Policy
-        from app.db.admin_repositories import admin_settings_repository
-        admin_settings = await admin_settings_repository.get()
-        dispatch_cfg = admin_settings.get("dispatch") or {}
-        max_geofence_meters = float(dispatch_cfg.get("geofenceRadiusMeters") or 250.0)
-        strict_geofence = bool(dispatch_cfg.get("geofenceStrictEnforcement", False))
-
-        geofence_status = check_geofence(
-            r_lat, r_lng, t_lat, t_lng, max_radius_meters=max_geofence_meters
+        # Unified Zero-Bypass Geofence Guard at Customer Doorstep
+        from app.services.geofence_guard_service import evaluate_and_enforce_geofence
+        geofence_status = await evaluate_and_enforce_geofence(
+            order=order,
+            rider_id=rider_id,
+            stage="DELIVERY_OTP",
+            target_kind="customer",
+            rider_lat=rider_lat,
+            rider_lng=rider_lng,
+            is_mock=rider_is_mock,
+            accuracy=rider_accuracy,
+            require_gps=require_gps,
+            default_radius_meters=250.0,
         )
-        if geofence_status.get("anomaly"):
-            logger.warning(
-                "🚨 [GEOFENCE ALERT] Order #%s Delivery: Rider #%s is %.1fm away (Allowed: %.0fm)",
-                canonical_id, rider_id, geofence_status["distanceMeters"], geofence_status["allowedRadiusMeters"]
-            )
-            if strict_geofence:
-                raise ValueError(
-                    f"Geofence security violation: Captain is {geofence_status['distanceMeters']:.0f}m away (Maximum allowed: {max_geofence_meters:.0f}m). Strict Geofence Enforcement is enabled by Admin."
-                )
 
         otp_dict = order.get("otp") or {}
         delivery_record = otp_dict.get("delivery")

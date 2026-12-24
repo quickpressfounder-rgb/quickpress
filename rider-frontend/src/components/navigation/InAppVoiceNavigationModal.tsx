@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
+  ArrowLeft,
   Compass,
   CornerDownLeft,
   CornerDownRight,
@@ -332,6 +333,40 @@ export function InAppVoiceNavigationModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, targetCoords.lat, targetCoords.lng]);
 
+  const handleCloseMapRef = useRef(onClose);
+  handleCloseMapRef.current = onClose;
+
+  // Support Android/Browser Back gesture & Escape key to close Map cleanly without leaving the trip
+  useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+    let pushedHistory = false;
+    try {
+      window.history.pushState({ qpVoiceNavModal: true }, "");
+      pushedHistory = true;
+    } catch { }
+
+    const handlePopState = () => {
+      pushedHistory = false;
+      handleCloseMapRef.current();
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        handleCloseMapRef.current();
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("keydown", handleKeyDown);
+      if (pushedHistory && window.history.state?.qpVoiceNavModal) {
+        try {
+          window.history.back();
+        } catch { }
+      }
+    };
+  }, [isOpen]);
+
   // Move marker cleanly along snapped road, evaluate monotonic turns, trim route, and reroute if >45m off polyline
   useEffect(() => {
     if (!isOpen || !riderCoords) return;
@@ -535,32 +570,48 @@ export function InAppVoiceNavigationModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label={t("Close")}
-              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer shrink-0"
+              aria-label={t("Back / Close Map")}
+              title={t("Know route? Back / Close Map")}
+              className="h-9 px-2.5 rounded-full bg-white/15 hover:bg-white/25 flex items-center gap-1 text-white text-xs font-extrabold cursor-pointer shrink-0"
             >
-              <X className="size-4.5" />
+              <ArrowLeft className="size-3.5" />
+              <span>{t("Close")}</span>
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => upcomingTurns.length > 1 && setShowTurnsList((p) => !p)}
-            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#086217] text-white text-[11px] font-extrabold shadow-md max-w-full cursor-pointer"
-          >
-            <span className="opacity-80 shrink-0">{t("Then")}</span>
-            <span className="truncate">{nextTurnText || targetAddress}</span>
-          </button>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => upcomingTurns.length > 0 && setShowTurnsList((p) => !p)}
+              className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#086217] text-white text-[11px] font-extrabold shadow-md max-w-full cursor-pointer"
+            >
+              <span className="opacity-80 shrink-0">{t("Then")}</span>
+              <span className="truncate">{nextTurnText || targetAddress}</span>
+              {upcomingTurns.length > 0 && (
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-white/20 text-[10px]">
+                  {showTurnsList ? t("Hide Steps") : `${upcomingTurns.length} ${t("Turns")}`}
+                </span>
+              )}
+            </button>
+          </div>
 
           {showTurnsList && upcomingTurns.length > 0 && (
-            <div className="pointer-events-auto rounded-2xl bg-white/95 backdrop-blur-md border border-zinc-200 shadow-xl p-2.5 space-y-1.5 text-zinc-900">
-              {upcomingTurns.slice(0, 3).map((st, idx) => (
+            <div className="pointer-events-auto rounded-2xl bg-white/95 backdrop-blur-md border border-zinc-200 shadow-xl p-2.5 space-y-1.5 text-zinc-900 max-h-56 overflow-y-auto">
+              {upcomingTurns.map((st, idx) => (
                 <div
                   key={st.id || idx}
-                  className="flex items-center justify-between gap-2 text-[11.5px] font-bold px-2 py-1 rounded-lg bg-zinc-50"
+                  className={`flex items-center justify-between gap-2 text-[11.5px] font-bold px-2.5 py-1.5 rounded-lg ${
+                    idx === 0 ? "bg-emerald-50 border border-emerald-200 text-emerald-950" : "bg-zinc-50 text-zinc-900"
+                  }`}
                 >
-                  <span className="truncate text-zinc-900">
-                    {language.startsWith("hi") ? st.instructionHi : st.instructionEn}
-                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[10px] font-mono font-extrabold text-emerald-700 shrink-0">
+                      {idx + 1}.
+                    </span>
+                    <span className="truncate">
+                      {language.startsWith("hi") ? st.instructionHi : st.instructionEn}
+                    </span>
+                  </div>
                   <span className="text-zinc-500 font-mono shrink-0 tabular-nums">
                     {st.distanceMeters >= 1000 ? `${(st.distanceMeters / 1000).toFixed(1)}km` : `${st.distanceMeters}m`}
                   </span>
@@ -679,24 +730,34 @@ export function InAppVoiceNavigationModal({
 
         <div className="grid grid-cols-1 gap-2">
           {onArrived ? (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic([80, 40, 80]);
-                onArrived();
-                onClose();
-              }}
-              className="w-full h-12 rounded-2xl bg-[#0C831F] hover:bg-[#096918] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-600/20"
-            >
-              <span>{t("Reached Location")}</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-12 px-4 rounded-2xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xs font-extrabold cursor-pointer shrink-0 flex items-center gap-1.5 border border-zinc-200"
+              >
+                <ArrowLeft className="size-3.5" />
+                <span>{t("Close Map")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic([80, 40, 80]);
+                  onArrived();
+                  onClose();
+                }}
+                className="flex-1 h-12 rounded-2xl bg-[#0C831F] hover:bg-[#096918] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-600/20"
+              >
+                <span>{t("Reached Location")}</span>
+              </button>
+            </div>
           ) : (
             <button
               type="button"
               onClick={onClose}
               className="w-full h-12 rounded-2xl bg-zinc-950 hover:bg-zinc-800 text-white text-sm font-extrabold cursor-pointer"
             >
-              {t("Close Navigation")}
+              {t("Back / Close Map")}
             </button>
           )}
           <button

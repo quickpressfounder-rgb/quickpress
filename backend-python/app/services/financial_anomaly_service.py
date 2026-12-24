@@ -191,6 +191,38 @@ class FinancialAnomalyService:
                 "action_label": "Inspect Orders",
             })
 
+        # 9. Rider Geofence / Location Bypass Incidents (Named per Rider for Admin Action)
+        geofence_bypasses = await database.find_many(
+            "financial_anomalies",
+            {"type": "RIDER_GEOFENCE_BYPASS", "status": "OPEN"},
+        ) or []
+        geofence_bypasses.sort(key=lambda x: str(x.get("updatedAt") or x.get("createdAt") or ""), reverse=True)
+        for gb in geofence_bypasses[:10]:
+            r_name = str(gb.get("riderName") or gb.get("riderId") or "Captain")
+            o_code = str(gb.get("orderCode") or gb.get("orderId") or "")
+            anomalies.append({
+                "id": str(gb.get("id") or gb.get("_id") or f"GEO_{r_name}_{o_code}"),
+                "type": "RIDER_GEOFENCE_BYPASS",
+                "title": str(gb.get("title") or f"Location Bypass Alert: {r_name}"),
+                "description": str(gb.get("description") or f"{r_name} attempted location bypass on #{o_code}. Ride count voided."),
+                "severity": "CRITICAL_RED",
+                "count": 1,
+                "total_impact_amount": 0.0,
+                "riderId": str(gb.get("riderId") or ""),
+                "riderName": r_name,
+                "riderPhone": str(gb.get("riderPhone") or ""),
+                "orderId": str(gb.get("orderId") or ""),
+                "orderCode": o_code,
+                "stage": str(gb.get("stageLabel") or gb.get("stage") or ""),
+                "bypassType": str(gb.get("bypassType") or "OUTSIDE_GEOFENCE"),
+                "distanceMeters": float(gb.get("distanceMeters") or 0.0),
+                "allowedRadiusMeters": float(gb.get("allowedRadiusMeters") or 250.0),
+                "rideCountExcluded": True,
+                "createdAt": str(gb.get("createdAt") or now_iso),
+                "action_url": "/riders",
+                "action_label": f"Inspect {r_name}",
+            })
+
         # Calculate high-level threat score
         critical_count = sum(1 for a in anomalies if a["severity"] == "CRITICAL_RED")
         warning_count = sum(1 for a in anomalies if a["severity"] == "WARNING_AMBER")
@@ -207,8 +239,33 @@ class FinancialAnomalyService:
             "criticalCount": critical_count,
             "warningCount": warning_count,
             "anomalies": anomalies,
+            "geofenceAlerts": [a for a in anomalies if a.get("type") == "RIDER_GEOFENCE_BYPASS"],
             "generatedAt": now_iso,
         }
+
+    async def resolve_anomaly(self, anomaly_id: str, resolved_by: str = "admin") -> Dict[str, Any]:
+        """Marks an open anomaly/alert resolved in Supabase and clears any spoof lock if geofence-related."""
+        now_iso = _now_iso()
+        existing = await database.find_one(
+            "financial_anomalies",
+            {"$or": [{"_id": anomaly_id}, {"id": anomaly_id}]},
+        )
+        await database.update(
+            "financial_anomalies",
+            {"$or": [{"_id": anomaly_id}, {"id": anomaly_id}]},
+            {"status": "RESOLVED", "resolvedBy": resolved_by, "resolvedAt": now_iso, "updatedAt": now_iso},
+            upsert=False,
+        )
+        if isinstance(existing, dict) and existing.get("type") == "RIDER_GEOFENCE_BYPASS":
+            rid = str(existing.get("riderId") or "").strip()
+            if rid:
+                await database.update(
+                    "rider_profiles",
+                    {"$or": [{"_id": rid}, {"riderId": rid}, {"id": rid}]},
+                    {"telematicsAnomalyFlagged": False, "telematicsAnomalyResolvedAt": now_iso},
+                    upsert=False,
+                )
+        return {"ok": True, "id": anomaly_id, "status": "RESOLVED", "resolvedAt": now_iso}
 
 
 financial_anomaly_service = FinancialAnomalyService()

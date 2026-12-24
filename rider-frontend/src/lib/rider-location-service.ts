@@ -19,6 +19,7 @@ export interface RiderLocationData {
   speed: number | null;
   heading: number | null;
   accuracy: number | null;
+  isMock: boolean;
   isTracking: boolean;
   error: string | null;
   lastUpdated: string | null;
@@ -50,6 +51,7 @@ class RiderLocationEngine {
     speed: null,
     heading: null,
     accuracy: null,
+    isMock: false,
     isTracking: false,
     error: null,
     lastUpdated: null,
@@ -229,6 +231,13 @@ class RiderLocationEngine {
       return;
     }
 
+    const isMockDetected = Boolean(
+      (pos.coords as any).isMock ||
+      (pos as any).isMock ||
+      (pos.coords as any).isFromMockProvider ||
+      (pos.coords as any).mocked
+    );
+
     // Update internal reference
     this.currentData = {
       lat: latitude,
@@ -236,6 +245,7 @@ class RiderLocationEngine {
       speed,
       heading,
       accuracy,
+      isMock: isMockDetected,
       isTracking: true,
       error: null,
       lastUpdated: new Date().toLocaleTimeString("en-IN", {
@@ -283,12 +293,7 @@ class RiderLocationEngine {
       this.lastHttpPushTime = now;
       this.lastHttpPushCoords = { lat: latitude, lng: longitude };
 
-      const isMock = Boolean(
-        (pos.coords as any).isMock ||
-        (pos as any).isMock ||
-        (pos.coords as any).isFromMockProvider ||
-        (pos.coords as any).mocked
-      );
+      const isMock = isMockDetected;
 
       void pushRiderLocation(latitude, longitude, {
         isMock,

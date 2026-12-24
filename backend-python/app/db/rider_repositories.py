@@ -362,18 +362,37 @@ class RiderDeliveryRepository:
     async def _enrich_real_locations(
         self, order: Dict[str, Any], task: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Guarantee real Partner Store & Customer Drop coordinates (zero fake fallbacks)."""
+        """Guarantee exact real Partner Store & Customer addresses and coords (never mixes them up)."""
         p_coords = task.get("partnerCoords") or {}
-        if abs(float(p_coords.get("lat") or 0.0)) < 0.001 and abs(float(p_coords.get("lng") or 0.0)) < 0.001:
+        c_coords = task.get("customerCoords") or {}
+        p_lat_curr = float(p_coords.get("lat") or 0.0)
+        p_lng_curr = float(p_coords.get("lng") or 0.0)
+        c_lat_curr = float(c_coords.get("lat") or 0.0)
+        c_lng_curr = float(c_coords.get("lng") or 0.0)
+
+        is_partner_missing = abs(p_lat_curr) < 0.001 and abs(p_lng_curr) < 0.001
+        is_partner_cloned_from_customer = (
+            (abs(c_lat_curr) > 0.001 or abs(c_lng_curr) > 0.001)
+            and abs(p_lat_curr - c_lat_curr) < 0.0001
+            and abs(p_lng_curr - c_lng_curr) < 0.0001
+        )
+        cur_p_addr = str(task.get("partnerAddress") or "").strip()
+        is_generic_partner_addr = cur_p_addr in ("", "QuickPress Partner Store Hub", "QuickPress Partner Store", "Partner Store", "Partner Store Location")
+
+        if is_partner_missing or is_partner_cloned_from_customer or is_generic_partner_addr:
             partner_id = str(
                 (order.get("partner") or {}).get("id")
                 or order.get("partnerId")
+                or order.get("partner_id")
                 or ""
             ).strip()
             if partner_id:
                 prof = await database.find_one(
                     "partner_profiles",
                     {"$or": [{"_id": partner_id}, {"partnerId": partner_id}]},
+                ) or await database.find_one(
+                    "partners",
+                    {"$or": [{"_id": partner_id}, {"partner_id": partner_id}]},
                 )
                 if prof:
                     ploc = prof.get("location") if isinstance(prof.get("location"), dict) else {}
@@ -385,18 +404,52 @@ class RiderDeliveryRepository:
                         task["partnerLocation"] = {"latitude": f_plat, "longitude": f_plng}
                         if task.get("taskType") == "delivery":
                             task["pickupCoords"] = {"lat": f_plat, "lng": f_plng}
+                            task["pickupLocation"] = {"latitude": f_plat, "longitude": f_plng}
                         else:
                             task["dropCoords"] = {"lat": f_plat, "lng": f_plng}
                     p_addr = prof.get("address") or prof.get("formattedAddress") or ploc.get("address")
-                    if p_addr and (not task.get("partnerAddress") or task.get("partnerAddress") == "QuickPress Partner Store Hub"):
-                        task["partnerAddress"] = str(p_addr)
+                    if p_addr and (is_generic_partner_addr or len(str(p_addr).strip()) > len(cur_p_addr)):
+                        task["partnerAddress"] = str(p_addr).strip()
+                        if task.get("taskType") == "delivery":
+                            task["pickupAddress"] = task["partnerAddress"]
+                    p_name = prof.get("storeName") or prof.get("businessName") or prof.get("name")
+                    if p_name and (not task.get("partnerName") or task.get("partnerName") == "QuickPress Laundry Store"):
+                        task["partnerName"] = str(p_name).strip()
+
+        # Geocode partnerAddress if coordinates remain empty
+        p_coords_after = task.get("partnerCoords") or {}
+        if abs(float(p_coords_after.get("lat") or 0.0)) < 0.001 and abs(float(p_coords_after.get("lng") or 0.0)) < 0.001:
+            p_addr_text = str(task.get("partnerAddress") or "").strip()
+            if p_addr_text and len(p_addr_text) >= 5 and p_addr_text not in (
+                "QuickPress Partner Store Hub",
+                "QuickPress Partner Store",
+                "Partner Store",
+                "Partner Store Location",
+            ):
+                try:
+                    from app.core import maps as maps_svc
+
+                    pgeo = await maps_svc.geocode(p_addr_text)
+                    g_plat, g_plng = pgeo.get("latitude"), pgeo.get("longitude")
+                    if g_plat is not None and g_plng is not None and (abs(float(g_plat)) > 0.001 or abs(float(g_plng)) > 0.001):
+                        f_plat, f_plng = float(g_plat), float(g_plng)
+                        task["partnerCoords"] = {"lat": f_plat, "lng": f_plng}
+                        task["partnerLocation"] = {"latitude": f_plat, "longitude": f_plng}
+                        if task.get("taskType") == "delivery":
+                            task["pickupCoords"] = {"lat": f_plat, "lng": f_plng}
+                            task["pickupLocation"] = {"latitude": f_plat, "longitude": f_plng}
+                        else:
+                            task["dropCoords"] = {"lat": f_plat, "lng": f_plng}
+                except Exception:
+                    pass
 
         c_coords = task.get("customerCoords") or {}
         if abs(float(c_coords.get("lat") or 0.0)) < 0.001 and abs(float(c_coords.get("lng") or 0.0)) < 0.001:
-            cust_addr_text = str(task.get("pickupAddress") or task.get("deliveryAddress") or "").strip()
+            cust_addr_text = str(task.get("customerAddress") or task.get("deliveryAddress") or task.get("pickupAddress") or "").strip()
             if cust_addr_text and len(cust_addr_text) >= 5 and cust_addr_text not in (
                 "Customer Pickup Location",
                 "Customer Delivery Address",
+                "Customer Address",
             ):
                 try:
                     from app.core import maps as maps_svc
@@ -406,12 +459,12 @@ class RiderDeliveryRepository:
                     if g_lat is not None and g_lng is not None and (abs(float(g_lat)) > 0.001 or abs(float(g_lng)) > 0.001):
                         f_clat, f_clng = float(g_lat), float(g_lng)
                         task["customerCoords"] = {"lat": f_clat, "lng": f_clng}
-                        task["pickupLocation"] = {"latitude": f_clat, "longitude": f_clng}
                         task["deliveryLocation"] = {"latitude": f_clat, "longitude": f_clng}
                         if task.get("taskType") == "delivery":
                             task["dropCoords"] = {"lat": f_clat, "lng": f_clng}
                         else:
                             task["pickupCoords"] = {"lat": f_clat, "lng": f_clng}
+                            task["pickupLocation"] = {"latitude": f_clat, "longitude": f_clng}
                 except Exception:
                     pass
         return task
@@ -570,7 +623,13 @@ class RiderDeliveryRepository:
                     0.0,
                 )
 
-                if status in (lifecycle.DELIVERED, "completed", "delivery_otp_verified"):
+                from app.services.geofence_guard_service import is_ride_excluded_from_stats
+                ride_excluded = is_ride_excluded_from_stats(document)
+
+                if ride_excluded:
+                    outcome = "excluded"
+                    payout = 0.0
+                elif status in (lifecycle.DELIVERED, "completed", "delivery_otp_verified"):
                     outcome = "completed"
                     payout = actual_payout or 45.0
                 elif status in (lifecycle.CANCELLED, "cancelled"):
@@ -786,9 +845,13 @@ class RiderEarningsRepository:
         quality_bonus = sum(float(t.get("amount") or 0) for t in today_credits if t.get("kind") == "quality_bonus")
         tips = sum(float(t.get("amount") or 0) for t in today_credits if t.get("kind") == "tip")
 
-        # Query all orders assigned/completed by this rider
+        # Query all orders assigned/completed by this rider (exclude location-bypassed rides from ride counts)
+        from app.services.geofence_guard_service import is_ride_excluded_from_stats
         all_orders = await rider_delivery_repository._orders_for(rider_id)
-        completed_orders = [o for o in all_orders if o.get("status") in ("delivered", "completed")]
+        completed_orders = [
+            o for o in all_orders
+            if o.get("status") in ("delivered", "completed") and not is_ride_excluded_from_stats(o)
+        ]
         today_deliveries = [
             o for o in completed_orders
             if str(o.get("deliveredAt") or o.get("updatedAt") or o.get("createdAt") or "")[:10] == today_prefix

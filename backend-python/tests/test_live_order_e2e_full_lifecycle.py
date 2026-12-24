@@ -245,11 +245,11 @@ def test_complete_live_order_e2e_journey(client, live_actors):
     live_pickup_otp = cust_view.get("otp", {}).get("pickup") or cust_view.get("pickupOtp")
     assert live_pickup_otp is not None
 
-    # Rider submits Pickup OTP
+    # Rider submits Pickup OTP at customer doorstep
     pickup_res = client.post(
         f"/api/rider/orders/{order_id}/pickup",
         headers=_auth(rider_pickup),
-        json={"otp": str(live_pickup_otp)},
+        json={"otp": str(live_pickup_otp), "latitude": 27.8180, "longitude": 78.6540},
     )
     assert pickup_res.status_code == 200, pickup_res.text
     assert pickup_res.json()["status"].lower() in ("picked", "picked_up")
@@ -260,6 +260,7 @@ def test_complete_live_order_e2e_journey(client, live_actors):
     drop_res = client.post(
         f"/api/rider/orders/{order_id}/drop-at-partner",
         headers=_auth(rider_pickup),
+        json={"latitude": 27.8118, "longitude": 78.6477},
     )
     assert drop_res.status_code == 200, drop_res.text
     assert drop_res.json()["status"].lower() in ("at-partner", "at_partner", "at_store")
@@ -298,7 +299,7 @@ def test_complete_live_order_e2e_journey(client, live_actors):
     out_res = client.post(
         f"/api/rider/orders/{order_id}/start-delivery",
         headers=_auth(rider_pickup),
-        json={"otp": dispatch_code},
+        json={"otp": dispatch_code, "latitude": 27.8118, "longitude": 78.6477},
     )
     assert out_res.status_code == 200, out_res.text
     assert out_res.json()["status"].lower() in ("out_for_delivery", "ready-for-delivery")
@@ -314,7 +315,7 @@ def test_complete_live_order_e2e_journey(client, live_actors):
     deliv_res = client.post(
         f"/api/rider/orders/{order_id}/deliver",
         headers=_auth(rider_pickup),
-        json={"otp": del_code},
+        json={"otp": del_code, "latitude": 27.8180, "longitude": 78.6540},
     )
     assert deliv_res.status_code == 200, deliv_res.text
     assert deliv_res.json()["status"].lower() == "delivered"

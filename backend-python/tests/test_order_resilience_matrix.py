@@ -265,7 +265,11 @@ def _accept_and_advance_to_at_store(client: TestClient, env: dict, order_id: str
     )
     assert pk_res.status_code == 200, pk_res.text
 
-    drop_res = client.post(f"/api/rider/orders/{order_id}/drop-at-partner", headers=_auth(rider_user))
+    drop_res = client.post(
+        f"/api/rider/orders/{order_id}/drop-at-partner",
+        headers=_auth(rider_user),
+        json={"latitude": 27.8120, "longitude": 78.6460},
+    )
     assert drop_res.status_code == 200, drop_res.text
 
     ho_res = client.post(f"/api/partner/orders/{order_id}/confirm-handover", headers=_auth(partner_user))
@@ -322,7 +326,7 @@ def test_pillar1_happy_path_continuous_ride2_and_wallets(client, matrix_env):
     deliv = client.post(
         f"/api/rider/orders/{oid}/deliver",
         headers=_auth(r1),
-        json={"otp": del_otp, "cashCollected": True, "amountCollected": order["totals"]["grandTotal"]},
+        json={"otp": del_otp, "cashCollected": True, "amountCollected": order["totals"]["grandTotal"], "latitude": 27.8180, "longitude": 78.6540},
     )
     assert deliv.status_code == 200, deliv.text
     assert deliv.json()["canonicalStatus"] == "delivered"
@@ -400,8 +404,8 @@ def test_pillar2_midway_cancellations_all_stages(client, matrix_env):
     r2 = env["rider2"]
     assert client.post(f"/api/rider/orders/{oid3}/accept", headers=_auth(r2)).status_code == 200
     oid3_doc = anyio.run(lambda: database.find_one("customer_orders", {"_id": oid3}))
-    assert client.post(f"/api/rider/orders/{oid3}/pickup", headers=_auth(r2), json={"otp": oid3_doc["otp"]["pickup"]["code"]}).status_code == 200
-    assert client.post(f"/api/rider/orders/{oid3}/drop-at-partner", headers=_auth(r2)).status_code == 200
+    assert client.post(f"/api/rider/orders/{oid3}/pickup", headers=_auth(r2), json={"otp": oid3_doc["otp"]["pickup"]["code"], "latitude": 27.8180, "longitude": 78.6540}).status_code == 200
+    assert client.post(f"/api/rider/orders/{oid3}/drop-at-partner", headers=_auth(r2), json={"latitude": 27.8120, "longitude": 78.6460}).status_code == 200
     assert client.post(f"/api/partner/orders/{oid3}/confirm-handover", headers=_auth(pa)).status_code == 200
     assert client.post(f"/api/partner/orders/{oid3}/start-processing", headers=_auth(pa)).status_code == 200
     assert client.post(f"/api/partner/orders/{oid3}/ready", headers=_auth(pa)).status_code == 200
@@ -629,7 +633,7 @@ def test_financial_no_duplicate_wallet_payout_and_real_cod_amount(client, matrix
     del_otp = live_doc["otp"]["delivery"]["code"]
     assert client.post(f"/api/partner/orders/{oid}/verify-dispatch-otp", headers=_auth(pa), json={"otp": disp_otp}).status_code == 200
     assert client.post(f"/api/rider/orders/{oid}/collect-cash", headers=_auth(r1), json={"amount": rj["totalAmount"]}).status_code == 200
-    assert client.post(f"/api/rider/orders/{oid}/deliver", headers=_auth(r1), json={"otp": del_otp, "garmentVerified": True}).status_code == 200
+    assert client.post(f"/api/rider/orders/{oid}/deliver", headers=_auth(r1), json={"otp": del_otp, "garmentVerified": True, "latitude": 27.8180, "longitude": 78.6540}).status_code == 200
 
     final_doc = anyio.run(lambda: database.find_one("customer_orders", {"_id": oid}))
     anyio.run(lambda: settlement_engine.settle_order_on_completion(final_doc))

@@ -971,28 +971,30 @@ async def transition(
     # Real Rider Delivery Stats & Earnings increment hook on order delivery / handover
     if target in (DELIVERED, COMPLETED, AT_PARTNER):
         try:
-            rider_info = updated.get("rider") or updated.get("deliveryRider") or updated.get("pickupRider") or {}
-            target_rider_id = rider_info.get("id") or updated.get("assignedRiderId") or updated.get("riderId")
-            if target_rider_id:
-                payout = float(updated.get("deliveryFee") or (updated.get("delivery") or {}).get("fee") or 60.0)
-                await database.update(
-                    "rider_profiles",
-                    {"$or": [{"_id": target_rider_id}, {"riderId": target_rider_id}, {"id": target_rider_id}]},
-                    {
-                        "$inc": {
-                            "todayDeliveries": 1,
-                            "totalDeliveries": 1,
-                            "lifetimeDeliveries": 1,
-                            "todayEarnings": payout,
-                            "totalEarnings": payout,
-                            "walletBalance": payout,
+            from app.services.geofence_guard_service import is_ride_excluded_from_stats
+            if not is_ride_excluded_from_stats(updated):
+                rider_info = updated.get("rider") or updated.get("deliveryRider") or updated.get("pickupRider") or {}
+                target_rider_id = rider_info.get("id") or updated.get("assignedRiderId") or updated.get("riderId")
+                if target_rider_id:
+                    payout = float(updated.get("deliveryFee") or (updated.get("delivery") or {}).get("fee") or 60.0)
+                    await database.update(
+                        "rider_profiles",
+                        {"$or": [{"_id": target_rider_id}, {"riderId": target_rider_id}, {"id": target_rider_id}]},
+                        {
+                            "$inc": {
+                                "todayDeliveries": 1,
+                                "totalDeliveries": 1,
+                                "lifetimeDeliveries": 1,
+                                "todayEarnings": payout,
+                                "totalEarnings": payout,
+                                "walletBalance": payout,
+                            },
+                            "$set": {
+                                "lastDeliveredAt": at,
+                            },
                         },
-                        "$set": {
-                            "lastDeliveredAt": at,
-                        },
-                    },
-                    upsert=False,
-                )
+                        upsert=False,
+                    )
         except Exception as r_err:
             logger.warning(f"Rider profile real stats update warning: {r_err}")
 
@@ -1574,11 +1576,15 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         or max(8, round(dist_km * 4.5))
     )
 
+    raw_partner_addr = partner.get("address")
+    ploc_dict = _safe_dict(order.get("partnerLocation") or order.get("storeLocation"))
     partner_addr = (
-        partner.get("address")
-        or order.get("partnerAddress")
-        or order.get("storeAddress")
-        or "QuickPress Partner Store Hub"
+        (_address_line(raw_partner_addr) if isinstance(raw_partner_addr, dict) else str(raw_partner_addr or "").strip())
+        or str(partner.get("formattedAddress") or "").strip()
+        or str(order.get("partnerAddress") or "").strip()
+        or str(order.get("storeAddress") or "").strip()
+        or str(ploc_dict.get("address") or "").strip()
+        or "Partner Store Location"
     )
 
     def _valid_pair(*candidates: tuple[Any, Any]) -> tuple[float, float]:
@@ -1662,12 +1668,14 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         )
     )
 
+    task_type = "delivery" if status in (READY_FOR_DELIVERY, READY, OUT_FOR_DELIVERY, DELIVERY_OTP_PENDING, DELIVERED) else "pickup"
+
     return {
         "id": order_id_of(order),
         "orderId": order_id_of(order),
         "riderId": rider_obj.get("id", "") or str(order.get("assignedRiderId") or order.get("riderId") or ""),
         "code": order.get("code", "") or order.get("orderCode", ""),
-        "taskType": "delivery" if status in (READY_FOR_DELIVERY, READY, OUT_FOR_DELIVERY, DELIVERY_OTP_PENDING, DELIVERED) else "pickup",
+        "taskType": task_type,
         "status": RIDER_STATUS.get(status, "assigned"),
         "riderStage": "out_for_delivery" if status in (DISPATCH_OTP_VERIFIED, OUT_FOR_DELIVERY, DELIVERY_OTP_PENDING) else RIDER_STATUS.get(status, "assigned"),
         "canonicalStatus": status,
@@ -1682,15 +1690,17 @@ def to_rider_delivery(order: Dict[str, Any]) -> Dict[str, Any]:
         "partnerName": partner.get("name", "") or order.get("partnerName", "") or "QuickPress Laundry Store",
         "partnerPhone": partner.get("phone", "") or order.get("partnerPhone", "") or "",
         "partnerAddress": partner_addr,
-        "pickupAddress": address or "Customer Pickup Location",
+        "customerAddress": address or "Customer Address",
+        "pickupAddress": partner_addr if task_type == "delivery" else (address or "Customer Pickup Location"),
         "deliveryAddress": address or "Customer Delivery Address",
-        "pickupLocation": {"latitude": c_lat, "longitude": c_lng},
+        "pickupLocation": {"latitude": p_lat, "longitude": p_lng} if task_type == "delivery" else {"latitude": c_lat, "longitude": c_lng},
         "deliveryLocation": {"latitude": c_lat, "longitude": c_lng},
         "partnerLocation": {"latitude": p_lat, "longitude": p_lng},
         "customerCoords": {"lat": c_lat, "lng": c_lng},
         "partnerCoords": {"lat": p_lat, "lng": p_lng},
-        "pickupCoords": {"lat": c_lat, "lng": c_lng},
-        "dropCoords": {"lat": p_lat, "lng": p_lng},
+        "pickupCoords": {"lat": p_lat, "lng": p_lng} if task_type == "delivery" else {"lat": c_lat, "lng": c_lng},
+        "dropCoords": {"lat": c_lat, "lng": c_lng} if task_type == "delivery" else {"lat": p_lat, "lng": p_lng},
+        "rideCountExcluded": bool(order.get("rideCountExcluded") or order.get("geofenceBypassDetected") or order.get("geofenceBypassed")),
         "orderCode": order.get("code") or order.get("orderNumber") or order.get("id"),
         "distanceKm": round(dist_km, 1),
         "etaMinutes": eta_mins,

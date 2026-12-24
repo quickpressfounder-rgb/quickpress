@@ -14,7 +14,66 @@ import type { RiderHistoryEntry, RiderOrder } from "@/shared/types/rider";
 import { ApiError } from "../core/errors";
 import { apiGetJson, apiPostJson, apiDeleteJson } from "../core/transport";
 import { offlineSyncQueue } from "@/lib/offline-sync-queue";
+import { riderLocationEngine } from "@/lib/rider-location-service";
 import { safeStorage } from "@/lib/safe-storage";
+
+async function collectLiveGpsTelemetry(override?: {
+  lat?: number | undefined;
+  lng?: number | undefined;
+}): Promise<{ latitude?: number; longitude?: number; accuracy?: number; isMock: boolean }> {
+  if (
+    typeof override?.lat === "number" &&
+    typeof override?.lng === "number" &&
+    (Math.abs(override.lat) > 0.001 || Math.abs(override.lng) > 0.001)
+  ) {
+    return {
+      latitude: override.lat,
+      longitude: override.lng,
+      isMock: Boolean(riderLocationEngine.getCurrentLocation()?.isMock),
+    };
+  }
+
+  const snap = riderLocationEngine.getCurrentLocation();
+  if (
+    snap &&
+    typeof snap.lat === "number" &&
+    typeof snap.lng === "number" &&
+    (Math.abs(snap.lat) > 0.001 || Math.abs(snap.lng) > 0.001)
+  ) {
+    return {
+      latitude: snap.lat,
+      longitude: snap.lng,
+      ...(typeof snap.accuracy === "number" ? { accuracy: snap.accuracy } : {}),
+      isMock: Boolean(snap.isMock),
+    };
+  }
+
+  if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 3500,
+          maximumAge: 10000,
+        });
+      });
+      return {
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        ...(typeof pos.coords.accuracy === "number" ? { accuracy: pos.coords.accuracy } : {}),
+        isMock: Boolean(
+          (pos.coords as any).isMock ||
+            (pos.coords as any).isFromMockProvider ||
+            (pos.coords as any).mocked
+        ),
+      };
+    } catch {
+      // Let backend enforce missing GPS if device location is unavailable
+    }
+  }
+
+  return { isMock: Boolean(snap?.isMock) };
+}
 
 const RIDER_ORDERS_CACHE_KEY = "qp_cached_rider_orders_v1";
 
@@ -224,14 +283,14 @@ export async function confirmPickup(
     lng?: number;
   }
 ) {
+  const gps = await collectLiveGpsTelemetry(options);
   const payload = {
     otp,
     bagTag: options?.bagTag,
     verifiedPieces: options?.verifiedPieces,
     notes: options?.notes,
     bagPhotoUrl: options?.bagPhotoUrl,
-    latitude: options?.lat,
-    longitude: options?.lng,
+    ...gps,
   };
   try {
     const order = await apiPostJson<RiderOrder>(`/api/rider/orders/${orderId}/pickup`, payload);
@@ -362,7 +421,11 @@ export async function fetchRiderOffers(): Promise<any[]> {
 
 /** POST /api/rider/orders/{id}/drop-at-partner */
 export async function confirmDropAtPartner(orderId: string, optOut: boolean = false) {
-  const payload = optOut ? { opt_out: true, unable_to_deliver: true } : {};
+  const gps = await collectLiveGpsTelemetry();
+  const payload = {
+    ...(optOut ? { opt_out: true, unable_to_deliver: true } : {}),
+    ...gps,
+  };
   try {
     const order = await apiPostJson<RiderOrder>(
       `/api/rider/orders/${orderId}/drop-at-partner`,
@@ -379,7 +442,11 @@ export async function confirmDropAtPartner(orderId: string, optOut: boolean = fa
 
 /** POST /api/rider/orders/{id}/start-delivery — handover from partner to rider. */
 export async function startDelivery(orderId: string, otp?: string) {
-  const payload = otp ? { otp } : {};
+  const gps = await collectLiveGpsTelemetry();
+  const payload = {
+    ...(otp ? { otp } : {}),
+    ...gps,
+  };
   try {
     const order = await apiPostJson<RiderOrder>(
       `/api/rider/orders/${orderId}/start-delivery`,
@@ -411,11 +478,13 @@ export async function confirmDelivery(
     cashCollected?: boolean;
   }
 ) {
+  const gps = await collectLiveGpsTelemetry();
   const payload = {
     otp,
     garmentVerified: options?.garmentVerified ?? true,
     verifiedPieces: options?.verifiedPieces,
     notes: options?.notes,
+    ...gps,
     ...(options?.requirePaymentConfirmed !== undefined
       ? { requirePaymentConfirmed: options.requirePaymentConfirmed }
       : {}),
@@ -579,17 +648,20 @@ export async function updateOrderStatus(orderId: string, status: string, otp?: s
 
 /** POST /api/rider/orders/{id}/arrived — rider reached pickup location */
 export async function confirmArrivalAtPickup(orderId: string) {
-  return apiPostJson<{ ok: boolean; status: string; orderId: string }>(`/api/rider/orders/${orderId}/arrived`);
+  const gps = await collectLiveGpsTelemetry();
+  return apiPostJson<{ ok: boolean; status: string; orderId: string }>(`/api/rider/orders/${orderId}/arrived`, gps);
 }
 
 /** POST /api/rider/orders/{id}/arrived-store — rider reached partner store */
 export async function confirmArrivalAtStore(orderId: string) {
-  return apiPostJson<{ ok: boolean; status: string; orderId: string }>(`/api/rider/orders/${orderId}/arrived-store`);
+  const gps = await collectLiveGpsTelemetry();
+  return apiPostJson<{ ok: boolean; status: string; orderId: string }>(`/api/rider/orders/${orderId}/arrived-store`, gps);
 }
 
 /** POST /api/rider/orders/{id}/arrived-customer — rider reached customer delivery location */
 export async function confirmArrivalAtCustomer(orderId: string) {
-  return apiPostJson<{ ok: boolean; status: string; orderId: string }>(`/api/rider/orders/${orderId}/arrived-customer`);
+  const gps = await collectLiveGpsTelemetry();
+  return apiPostJson<{ ok: boolean; status: string; orderId: string }>(`/api/rider/orders/${orderId}/arrived-customer`, gps);
 }
 
 /** POST /api/rider/orders/{id}/collect-cash — rider confirmed cash collection */

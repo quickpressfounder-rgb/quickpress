@@ -41,6 +41,8 @@ import { adminNavItems, adminRoutes } from "../navigation/admin-routes";
 import { useTheme } from "../hooks/use-theme";
 import { adminLogout } from "../api/auth";
 import { clearSession, readSession, subscribeSession } from "../api/core/session-store";
+import { joinRoom, onRealtimeEvent } from "../api/core/socket-client";
+import { fetchGeofenceAlerts, resolveAnomalyAlert, type AnomalyItem } from "../api/finance-api";
 import type { Account, AuthSession } from "@/shared/types";
 
 const NAV_GROUPS = [
@@ -439,6 +441,41 @@ export function AdminShell({
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<any | null>(null);
 
+  // Live Rider Location Bypass Alerts across the entire Admin Console
+  const [geofenceAlerts, setGeofenceAlerts] = useState<AnomalyItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadAlerts = async () => {
+      try {
+        const res = await fetchGeofenceAlerts();
+        if (active && Array.isArray(res?.alerts)) {
+          setGeofenceAlerts(res.alerts);
+        }
+      } catch {
+        /* ignore background poll failure */
+      }
+    };
+    void loadAlerts();
+    const timer = setInterval(loadAlerts, 20000);
+    const leaveRoom = joinRoom("admins");
+    const unsubAlert = onRealtimeEvent("admin:geofence_alert", (payload: any) => {
+      const rName = String(payload?.riderName || payload?.riderId || "Captain");
+      const oCode = String(payload?.orderCode || payload?.orderId || "");
+      toast.error(`Location Bypass Alert: ${rName}`, {
+        description: `${rName} flagged on #${oCode} — ride excluded from rider count.`,
+        duration: 8000,
+      });
+      void loadAlerts();
+    });
+    return () => {
+      active = false;
+      clearInterval(timer);
+      leaveRoom();
+      unsubAlert();
+    };
+  }, []);
+
   const handleSearchInput = async (val: string) => {
     setSearchQuery(val);
     if (!val.trim()) {
@@ -720,11 +757,20 @@ export function AdminShell({
             {canAccessModule("notifications", account) && (
               <button
                 type="button"
-                onClick={() => navigate({ to: adminRoutes.notifications })}
+                onClick={() => navigate({ to: geofenceAlerts.length > 0 ? adminRoutes.riders : adminRoutes.notifications })}
+                title={
+                  geofenceAlerts.length > 0
+                    ? `${geofenceAlerts.length} Rider Location Bypass Alert(s)`
+                    : "Notifications"
+                }
                 className="relative flex size-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 shadow-sm"
               >
                 <Bell className="size-4" />
-                <span className="absolute top-2 right-2 size-2 rounded-full bg-emerald-600" />
+                <span
+                  className={`absolute top-1.5 right-1.5 size-2 rounded-full ${
+                    geofenceAlerts.length > 0 ? "bg-rose-600" : "bg-emerald-600"
+                  }`}
+                />
               </button>
             )}
 
@@ -804,6 +850,66 @@ export function AdminShell({
 
         {/* Content wrapper with strict RBAC permission check */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
+          {geofenceAlerts.length > 0 && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 shadow-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="size-4 text-rose-700 shrink-0" />
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-rose-900">
+                    Rider Location Bypass Alerts ({geofenceAlerts.length})
+                  </span>
+                  <span className="text-[11px] font-semibold text-rose-700">
+                    Affected rides are excluded from rider trip stats &amp; counts
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate({ to: adminRoutes.riders })}
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-700 hover:bg-rose-800 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                >
+                  <span>Open Riders Desk</span>
+                  <ArrowRight className="size-3" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                {geofenceAlerts.slice(0, 6).map((alert) => (
+                  <div
+                    key={alert.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-white border border-rose-200 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-zinc-900 truncate">
+                        {alert.riderName || alert.riderId || "Unknown Rider"}
+                        {alert.orderCode ? ` · #${alert.orderCode}` : ""}
+                      </p>
+                      <p className="text-[11px] font-semibold text-rose-700 truncate">
+                        {alert.stage || alert.bypassType || "Location Bypass"}
+                        {alert.distanceMeters && alert.distanceMeters > 0
+                          ? ` · ${Math.round(alert.distanceMeters)}m away`
+                          : ""}{" "}
+                        · Ride Not Counted
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await resolveAnomalyAlert(alert.id);
+                          setGeofenceAlerts((prev) => prev.filter((item) => item.id !== alert.id));
+                          toast.success(`Resolved alert for ${alert.riderName || alert.riderId}`);
+                        } catch {
+                          toast.error("Could not resolve alert");
+                        }
+                      }}
+                      className="rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-2 py-1 text-[10px] font-bold text-zinc-700 shrink-0 cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {!isModuleAllowed ? (
             <div className="flex flex-col items-center justify-center min-h-[60vh] p-4 text-center">
               <div className="max-w-md w-full rounded-3xl border border-rose-200 bg-white p-8 shadow-xl">

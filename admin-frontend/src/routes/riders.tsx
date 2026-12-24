@@ -98,6 +98,7 @@ import {
 } from "../api/riders";
 import { adminHead } from "../lib/head";
 import { requireAdminSession } from "../lib/require-admin-session";
+import { fetchGeofenceAlerts, resolveAnomalyAlert } from "../api/finance-api";
 import { onRealtimeEvent } from "../api/core/socket-client";
 import { RiderRequestsBox } from "./-rider-requests-box";
 
@@ -357,6 +358,12 @@ export function RidersPage() {
   // Notes state
   const [newNoteText, setNewNoteText] = useState("");
   const [resendingAgreement, setResendingAgreement] = useState(false);
+
+  const geofenceAlertsQuery = useQuery({
+    queryKey: ["admin", "geofence-alerts"],
+    queryFn: fetchGeofenceAlerts,
+    refetchInterval: 20000,
+  });
 
   const isAgreementApproved = Boolean(
     selectedRider?.agreementStatus === "APPROVED" ||
@@ -2674,6 +2681,68 @@ export function RidersPage() {
               </div>
             )}
           </div>
+
+          {/* Location Bypass Security Alerts Panel */}
+          {(geofenceAlertsQuery.data?.alerts?.length ?? 0) > 0 && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="size-4 text-rose-700" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-950">
+                    Location Bypass &amp; Spoof Alerts ({geofenceAlertsQuery.data?.alerts?.length ?? 0})
+                  </h3>
+                </div>
+                <span className="text-[11px] font-semibold text-rose-800">
+                  Flagged riders below have their bypassed ride excluded from trip counts
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {(geofenceAlertsQuery.data?.alerts || []).map((al) => (
+                  <div
+                    key={al.id}
+                    className="rounded-xl bg-white border border-rose-200 p-3 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-xs font-black text-zinc-950 truncate">
+                        {al.riderName || al.riderId}
+                      </p>
+                      <p className="text-[11px] font-medium text-zinc-600 line-clamp-2">
+                        {al.description}
+                      </p>
+                      <span className="inline-block text-[10px] font-bold text-rose-700">
+                        Order #{al.orderCode || al.orderId} · Ride Excluded From Count
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1 shrink-0">
+                      {al.riderId && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setSelectedId(al.riderId!)}
+                          className="h-7 px-2 text-[10px] font-bold rounded-lg"
+                        >
+                          Inspect
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          await resolveAnomalyAlert(al.id);
+                          geofenceAlertsQuery.refetch();
+                          queryClient.invalidateQueries({ queryKey: ["finance", "anomalies", "attention-required"] });
+                          toast.success(`Resolved alert for ${al.riderName || al.riderId}`);
+                        }}
+                        className="h-6 px-2 text-[10px] font-semibold text-zinc-500"
+                      >
+                        Resolve
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Directory SectionCard */}
           <SectionCard

@@ -80,6 +80,7 @@ import {
   getDistanceKm,
   voiceNavEngine,
   type ManeuverType,
+  type NavigationStep,
 } from "../../lib/voice-navigation-engine";
 import {
   createBlinkitMap,
@@ -108,6 +109,8 @@ import {
   isPickupLegSupersededStatus,
   upsertWaitingOrderFromPayload,
   confirmArrivalAtPickup,
+  confirmArrivalAtStore,
+  confirmArrivalAtCustomer,
   confirmPickup,
   confirmDelivery,
   confirmDoorstepGarments,
@@ -340,17 +343,30 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const [routeEtaMins, setRouteEtaMins] = useState<number | null>(null);
   const [routeDistKm, setRouteDistKm] = useState<number | null>(null);
   const [nextStepText, setNextStepText] = useState<string>("");
+  const [roadSteps, setRoadSteps] = useState<NavigationStep[]>([]);
+  const [showHudTurnsList, setShowHudTurnsList] = useState<boolean>(false);
+  const [isMapDismissed, setIsMapDismissed] = useState<boolean>(false);
+  const isMapDismissedRef = useRef<boolean>(false);
+  isMapDismissedRef.current = isMapDismissed;
   const [trafficDelayMins, setTrafficDelayMins] = useState<number>(0);
   const [liveCustomerCoords, setLiveCustomerCoords] = useState<{ lat: number; lng: number } | undefined>(() => {
-    const c = order?.customerCoords || order?.pickupCoords || order?.dropCoords;
-    return c && (Math.abs(Number(c.lat)) > 0.001 || Math.abs(Number(c.lng)) > 0.001)
-      ? { lat: Number(c.lat), lng: Number(c.lng) }
+    const isDel = order?.rideType === "delivery" || order?.rideType === "handover_delivery";
+    const c =
+      order?.customerCoords ||
+      (order as any)?.deliveryLocation ||
+      (isDel ? order?.dropCoords : order?.pickupCoords);
+    return c && (Math.abs(Number(c.lat ?? (c as any).latitude)) > 0.001 || Math.abs(Number(c.lng ?? (c as any).longitude)) > 0.001)
+      ? { lat: Number(c.lat ?? (c as any).latitude), lng: Number(c.lng ?? (c as any).longitude) }
       : undefined;
   });
   const [livePartnerCoords, setLivePartnerCoords] = useState<{ lat: number; lng: number } | undefined>(() => {
-    const p = order?.partnerCoords;
-    return p && (Math.abs(Number(p.lat)) > 0.001 || Math.abs(Number(p.lng)) > 0.001)
-      ? { lat: Number(p.lat), lng: Number(p.lng) }
+    const isDel = order?.rideType === "delivery" || order?.rideType === "handover_delivery";
+    const p =
+      order?.partnerCoords ||
+      (order as any)?.partnerLocation ||
+      (isDel ? order?.pickupCoords : order?.dropCoords);
+    return p && (Math.abs(Number(p.lat ?? (p as any).latitude)) > 0.001 || Math.abs(Number(p.lng ?? (p as any).longitude)) > 0.001)
+      ? { lat: Number(p.lat ?? (p as any).latitude), lng: Number(p.lng ?? (p as any).longitude) }
       : undefined;
   });
 
@@ -566,7 +582,16 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   );
   const [partnerStoreName, setPartnerStoreName] = useState(order.partnerName || t("QuickPress Partner Store"));
   const [partnerStoreAddress, setPartnerStoreAddress] = useState(
-    order.partnerAddress || order.pickupAddress || t("Partner Store")
+    order.partnerAddress ||
+    (order.rideType === "delivery" || order.rideType === "handover_delivery" ? order.pickupAddress : "") ||
+    t("Partner Store")
+  );
+  const [customerAddress, setCustomerAddress] = useState(
+    (order as any).customerAddress ||
+    (order.rideType === "delivery" || order.rideType === "handover_delivery"
+      ? order.dropAddress
+      : order.pickupAddress || order.dropAddress) ||
+    t("Customer Address")
   );
   const [showManualHandoverInput, setShowManualHandoverInput] = useState(false);
   const [showCaptainReviewModal, setShowCaptainReviewModal] = useState(false);
@@ -933,13 +958,18 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         if (liveBag) setBagTagCode(String(liveBag));
         if ((liveOrder as any)?.partnerName) setPartnerStoreName(String((liveOrder as any).partnerName));
         if ((liveOrder as any)?.partnerAddress) setPartnerStoreAddress(String((liveOrder as any).partnerAddress));
-        const srvCust = (liveOrder as any)?.customerCoords || (liveOrder as any)?.pickupLocation || (liveOrder as any)?.deliveryLocation;
+        const srvCustAddr =
+          (liveOrder as any)?.customerAddress ||
+          (liveOrder as any)?.deliveryAddress ||
+          ((liveOrder as any)?.taskType !== "delivery" ? (liveOrder as any)?.pickupAddress : "");
+        if (srvCustAddr) setCustomerAddress(String(srvCustAddr));
+        const srvCust = (liveOrder as any)?.customerCoords || (liveOrder as any)?.deliveryLocation || ((liveOrder as any)?.taskType !== "delivery" ? (liveOrder as any)?.pickupLocation : null);
         const clat = Number(srvCust?.lat ?? srvCust?.latitude ?? 0);
         const clng = Number(srvCust?.lng ?? srvCust?.longitude ?? 0);
         if (Math.abs(clat) > 0.001 || Math.abs(clng) > 0.001) {
           setLiveCustomerCoords({ lat: clat, lng: clng });
         }
-        const srvPart = (liveOrder as any)?.partnerCoords || (liveOrder as any)?.partnerLocation;
+        const srvPart = (liveOrder as any)?.partnerCoords || (liveOrder as any)?.partnerLocation || ((liveOrder as any)?.taskType === "delivery" ? (liveOrder as any)?.pickupLocation : null);
         const plat = Number(srvPart?.lat ?? srvPart?.latitude ?? 0);
         const plng = Number(srvPart?.lng ?? srvPart?.longitude ?? 0);
         if (Math.abs(plat) > 0.001 || Math.abs(plng) > 0.001) {
@@ -1438,8 +1468,12 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     }
   };
 
-  // Live Device GPS Coordinates for Captain (Hydrated strictly from real GPS / cached GPS, zero fake Delhi fallback)
+  // Live Device GPS Coordinates for Captain (Hydrated strictly from real GPS / cached GPS, zero customer/store fallback)
   const [captainCoords, setCaptainCoords] = useState<{ lat: number; lng: number }>(() => {
+    const snap = riderLocationEngine.getCurrentLocation();
+    if (snap && (Math.abs(snap.lat) > 0.001 || Math.abs(snap.lng) > 0.001)) {
+      return { lat: snap.lat, lng: snap.lng };
+    }
     if (typeof window !== "undefined") {
       try {
         const cached = localStorage.getItem("qp_rider_last_gps");
@@ -1451,12 +1485,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         }
       } catch { }
     }
-    return (
-      order.customerCoords ||
-      order.partnerCoords ||
-      order.pickupCoords ||
-      { lat: 0, lng: 0 }
-    );
+    return { lat: 0, lng: 0 };
   });
 
   // Track Captain's real-time device GPS coordinates via Singleton Engine
@@ -1486,23 +1515,20 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const customerCoords =
     liveCustomerCoords ||
     validGeo(order.customerCoords) ||
-    validGeo(order.pickupCoords) ||
-    validGeo(order.dropCoords) ||
-    validGeo(captainCoords) ||
+    validGeo((order as any).deliveryLocation) ||
+    (order.rideType === "delivery" || order.rideType === "handover_delivery"
+      ? validGeo(order.dropCoords)
+      : validGeo(order.pickupCoords)) ||
     { lat: 0, lng: 0 };
   const storeCoords =
     livePartnerCoords ||
     validGeo(order.partnerCoords) ||
-    (order.rideType === "pickup" ? validGeo(order.dropCoords) : validGeo(order.pickupCoords)) ||
-    customerCoords;
+    validGeo((order as any).partnerLocation) ||
+    (order.rideType === "delivery" || order.rideType === "handover_delivery"
+      ? validGeo(order.pickupCoords)
+      : validGeo(order.dropCoords)) ||
+    { lat: 0, lng: 0 };
 
-  // Target Destination based on current leg and stage:
-  // In Leg 1 (Pickup -> Store):
-  //   - en_route_pickup / arrived_pickup: destination is customerCoords
-  //   - in_trip: destination is storeCoords
-  // In Leg 2 (Store -> Customer):
-  //   - store_processing / ready_pickup_store: at storeCoords
-  //   - in_trip / completed: destination is customerCoords
   const activeDestCoords =
     currentLeg === "pickup_to_store"
       ? stage === "in_trip" || stage === "arrived_store"
@@ -1516,7 +1542,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     currentLeg === "pickup_to_store"
       ? stage === "in_trip" || stage === "arrived_store"
         ? (partnerStoreName || t("Partner Store"))
-        : (order.pickupTitle || order.customerName || t("Customer Pickup"))
+        : (order.customerName || t("Customer Pickup"))
       : stage === "ready_pickup_store" || (stage === "arrived_pickup" && isStorePickupForDelivery)
         ? (partnerStoreName || t("Partner Store"))
         : (order.customerName || t("Customer Delivery"));
@@ -1525,10 +1551,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     currentLeg === "pickup_to_store"
       ? stage === "in_trip" || stage === "arrived_store"
         ? (partnerStoreAddress || t("Partner Store"))
-        : (order.pickupAddress || t("Customer Pickup Address"))
+        : (customerAddress || t("Customer Pickup Address"))
       : stage === "ready_pickup_store" || (stage === "arrived_pickup" && isStorePickupForDelivery)
         ? (partnerStoreAddress || t("Partner Store"))
-        : (order.dropAddress || order.pickupAddress || t("Customer Delivery Address"));
+        : (customerAddress || t("Customer Delivery Address"));
 
   const activeDestPhone =
     currentLeg === "pickup_to_store"
@@ -1567,6 +1593,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
 
   // Initialize Unified 3D MapLibre GL HUD Map (zero WebView Google Maps JS key errors)
   useEffect(() => {
+    if (isMapDismissed || stage === "store_processing" || stage === "completed") return;
     let isMounted = true;
     if (typeof window === "undefined" || !mapContainerRef.current) return;
 
@@ -1602,7 +1629,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       setHudMapReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isMapDismissed]);
 
   // Sync Roadmap <-> Satellite view cleanly
   useEffect(() => {
@@ -1713,6 +1740,7 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         if (routeData.totalDistanceMeters > 0) setDistanceMeters(routeData.totalDistanceMeters);
 
         if (routeData.steps && routeData.steps.length > 0) {
+          setRoadSteps(routeData.steps);
           const sNext =
             routeData.steps.find((s) => s.maneuver !== "depart") || routeData.steps[0]!;
           setNextTurnManeuver(sNext.maneuver);
@@ -1861,13 +1889,14 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
     });
   };
 
-  // Launch Rapido-Style In-App Turn-by-Turn Voice Navigation (100% In-App, Zero External App Redirects)
+  // Launch Rapido-Style In-App Turn-by-Turn Voice Navigation (100% In-App, respects Close Map preference)
   const launchTurnByTurnGoogleMaps = (
     dest: { lat: number; lng: number },
     origin?: { lat: number; lng: number },
     destName?: string
   ) => {
     triggerHaptic(40);
+    if (isMapDismissedRef.current) return;
     // Rapido-style In-App Turn-by-Turn Navigation directly inside QuickPress (No external Google Maps redirect)
     handleStartInAppNavigation();
   };
@@ -2009,7 +2038,19 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   };
 
   // Action Handlers
-  const handleMarkArrived = () => {
+  const handleMarkArrived = async () => {
+    // Enforce live backend geofence verification before advancing pickup arrival
+    if (order.orderId && !order.orderId.startsWith("TEST-")) {
+      try {
+        await confirmArrivalAtPickup(order.orderId);
+      } catch (err: any) {
+        if (err?.status === 400 || err?.status === 403 || /geofence|gps|location|mock/i.test(String(err?.message || ""))) {
+          toast.error(err?.message || t("Reach customer location with GPS enabled before marking arrived."));
+          return;
+        }
+      }
+    }
+
     stopOrderAlertSound();
     unlockAudioContext();
     triggerHaptic();
@@ -2039,11 +2080,6 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       localStorage.setItem("qp_active_rider_order", JSON.stringify(parsed));
       localStorage.setItem("qp_active_delivery_order", JSON.stringify(parsed));
     } catch { }
-
-    // Real backend notification
-    if (order.orderId && !order.orderId.startsWith("TEST-")) {
-      confirmArrivalAtPickup(order.orderId).catch(() => { });
-    }
   };
 
   const handleStartTrip = async (directOtp?: string) => {
@@ -2216,7 +2252,17 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
   const handleStoreIntakeVerifiedRef = useRef(handleStoreIntakeVerified);
   handleStoreIntakeVerifiedRef.current = handleStoreIntakeVerified;
 
-  const handleMarkArrivedAtStore = () => {
+  const handleMarkArrivedAtStore = async () => {
+    if (order.orderId && !order.orderId.startsWith("TEST-")) {
+      try {
+        await confirmArrivalAtStore(order.orderId);
+      } catch (err: any) {
+        if (err?.status === 400 || err?.status === 403 || /geofence|gps|location|mock/i.test(String(err?.message || ""))) {
+          toast.error(err?.message || t("Reach partner store geofence with GPS enabled."));
+          return;
+        }
+      }
+    }
     setStage("arrived_store");
     void handleCompleteTrip();
   };
@@ -2232,7 +2278,17 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
       isCashCollected
     );
 
-  const handleReachedAtCustomer = () => {
+  const handleReachedAtCustomer = async () => {
+    if (order.orderId && !order.orderId.startsWith("TEST-")) {
+      try {
+        await confirmArrivalAtCustomer(order.orderId);
+      } catch (err: any) {
+        if (err?.status === 400 || err?.status === 403 || /geofence|gps|location|mock/i.test(String(err?.message || ""))) {
+          toast.error(err?.message || t("Reach customer doorstep with GPS enabled before delivery OTP."));
+          return;
+        }
+      }
+    }
     unlockAudioContext();
     triggerHaptic(30);
     playArrivalChime();
@@ -2565,13 +2621,122 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         </div>
       )}
 
-      {/* Full-Bleed Free-Size Map (No Box Borders, No Top White Header) */}
-      {stage !== "store_processing" && stage !== "completed" && (
+      {/* Compact Address Card Mode When Rider Dismisses Map ("Rasta Pata Hai · Close Map") */}
+      {stage !== "store_processing" && stage !== "completed" && isMapDismissed && (
+        <div className="shrink-0 bg-[#F9FAFC] border-b border-slate-200">
+          <header
+            className="flex items-center justify-between gap-2 px-3.5 pb-2.5 bg-white border-b border-slate-200"
+            style={{ paddingTop: "max(calc(env(safe-area-inset-top, 0px) + 12px), 44px)" }}
+          >
+            <button
+              type="button"
+              onClick={handleBack}
+              className="flex items-center justify-center w-9 h-9 text-slate-900 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all cursor-pointer shrink-0"
+              aria-label={t("Back to Trips")}
+            >
+              <ArrowLeft className="w-4 h-4 stroke-[2.2]" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-extrabold text-slate-950 truncate">
+                {activeDestTitle}
+              </p>
+              <p className="text-[11px] font-medium text-slate-500 truncate">
+                {distanceMeters > 0 ? `${distanceMeters} m · ` : ""}
+                {t("Map hidden · Know Route")}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(25);
+                setIsMapDismissed(false);
+              }}
+              className="px-3 h-8 rounded-full bg-[#05AC5F] hover:bg-[#048A4C] text-white text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>{t("Show Map")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(20);
+                setShowUnableModal(true);
+              }}
+              className="px-2.5 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-semibold border border-slate-200 flex items-center cursor-pointer shrink-0"
+            >
+              {t("Help")}
+            </button>
+          </header>
+
+          {/* Exact Customer & Partner Store Addresses Card (Zero Mix-Up) */}
+          <div className="p-3.5 space-y-2.5">
+            <div className="rounded-2xl bg-white border border-slate-200 p-3 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
+                    {currentLeg === "store_to_customer" ? t("Customer Delivery") : t("Customer Pickup")}
+                  </span>
+                  <p className="text-xs font-bold text-slate-950 truncate">
+                    {order.customerName || t("Customer")}
+                  </p>
+                  <p className="text-[11.5px] font-medium text-slate-600 leading-snug">
+                    {customerAddress}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopyAddress(customerAddress)}
+                  className="size-8 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+                  aria-label={t("Copy Customer Address")}
+                >
+                  {isAddressCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+
+              <div className="border-t border-slate-100 pt-2 flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">
+                    {t("Partner Store")}
+                  </span>
+                  <p className="text-xs font-bold text-slate-950 truncate">
+                    {partnerStoreName}
+                  </p>
+                  <p className="text-[11.5px] font-medium text-slate-600 leading-snug">
+                    {partnerStoreAddress}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopyAddress(partnerStoreAddress)}
+                  className="size-8 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0 cursor-pointer"
+                  aria-label={t("Copy Partner Address")}
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {roadSteps.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowVoiceNavModal(true)}
+                className="w-full h-10 rounded-xl bg-[#FACC15] hover:bg-yellow-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Navigation className="w-3.5 h-3.5" />
+                <span>{t("Open Road-by-Road Navigation")}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Full-Bleed Free-Size Map (Can be closed/hidden by rider who knows the route) */}
+      {stage !== "store_processing" && stage !== "completed" && !isMapDismissed && (
         <div className="relative flex-1 w-full min-h-[380px] overflow-hidden bg-[#eef5f0] flex flex-col">
           <div className="relative w-full h-full overflow-hidden">
             <div ref={mapContainerRef} className="w-full h-full z-0" style={{ touchAction: "none" }} />
 
-            {/* Blinkit-Style Floating Top Turn-by-Turn Navigation Header Over Free Google Map */}
+            {/* Blinkit-Style Floating Top Turn-by-Turn Navigation Header Over Free Map */}
             <div
               className="absolute inset-x-3.5 z-20 pointer-events-auto flex flex-col gap-2"
               style={{ top: "max(calc(env(safe-area-inset-top, 0px) + 12px), 44px)" }}
@@ -2600,7 +2765,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex-1 flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-[#0c831f] text-white shadow-lg shadow-emerald-900/25 min-w-0">
+                    <div
+                      onClick={() => roadSteps.length > 0 && setShowHudTurnsList((p) => !p)}
+                      className="flex-1 flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-[#0c831f] text-white shadow-lg shadow-emerald-900/25 min-w-0 cursor-pointer"
+                    >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="size-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
                           {nextTurnManeuver === "turn-right" || nextTurnManeuver === "slight-right" ? (
@@ -2627,7 +2795,10 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setNavVoiceMuted(voiceNavEngine.toggleMute())}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setNavVoiceMuted(voiceNavEngine.toggleMute());
+                        }}
                         className="size-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center shrink-0 cursor-pointer"
                         aria-label={navVoiceMuted ? t("Unmute Voice") : t("Mute Voice")}
                       >
@@ -2643,6 +2814,19 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                   type="button"
                   onClick={() => {
                     triggerHaptic(20);
+                    setIsMapDismissed(true);
+                  }}
+                  title={t("Know route? Hide Map")}
+                  className="px-2.5 h-9 rounded-full bg-white/95 hover:bg-white text-slate-900 text-xs font-bold border border-slate-200 shadow-sm flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{t("Close Map")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(20);
                     setShowUnableModal(true);
                   }}
                   className="px-3 h-9 rounded-full bg-white/95 hover:bg-white text-slate-900 text-xs font-semibold border border-slate-200 shadow-sm flex items-center cursor-pointer shrink-0"
@@ -2651,10 +2835,32 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
                 </button>
               </div>
 
-              {(stage === "en_route_pickup" || stage === "in_trip") && nextStepText && distanceMeters > 150 && (
-                <div className="self-center inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 text-white px-3 py-1 text-[11px] font-semibold shadow-sm max-w-[270px]">
+              {(stage === "en_route_pickup" || stage === "in_trip") && (nextStepText || roadSteps.length > 0) && distanceMeters > 150 && (
+                <button
+                  type="button"
+                  onClick={() => roadSteps.length > 0 && setShowHudTurnsList((p) => !p)}
+                  className="self-center inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 text-white px-3 py-1 text-[11px] font-semibold shadow-sm max-w-[290px] cursor-pointer"
+                >
                   <span className="text-emerald-300 shrink-0">{t("Then")}</span>
-                  <span className="truncate">{nextStepText}</span>
+                  <span className="truncate">{nextStepText || roadSteps[0]?.instructionEn}</span>
+                  {roadSteps.length > 0 && (
+                    <ChevronDown className={`w-3 h-3 shrink-0 transition-transform ${showHudTurnsList ? "rotate-180" : ""}`} />
+                  )}
+                </button>
+              )}
+
+              {showHudTurnsList && roadSteps.length > 0 && (
+                <div className="rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-xl p-2.5 space-y-1 max-h-44 overflow-y-auto text-slate-900">
+                  {roadSteps.map((st, idx) => (
+                    <div key={st.id || idx} className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-slate-50 text-[11px] font-semibold">
+                      <span className="truncate">
+                        {idx + 1}. {st.instructionEn || st.instructionHi}
+                      </span>
+                      <span className="text-slate-500 font-mono shrink-0">
+                        {st.distanceMeters >= 1000 ? `${(st.distanceMeters / 1000).toFixed(1)}km` : `${st.distanceMeters}m`}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -2749,9 +2955,9 @@ export const GoToPickupHUD: React.FC<GoToPickupHUDProps> = ({
         </div>
       )}
 
-      {/* Sleek Bottom Sheet Card Over Free Map */}
+      {/* Sleek Bottom Sheet Card Over Free Map (expands when map dismissed) */}
       <div
-        className={`relative z-30 bg-white transition-all duration-300 ${stage === "store_processing" || stage === "completed"
+        className={`relative z-30 bg-white transition-all duration-300 ${stage === "store_processing" || stage === "completed" || isMapDismissed
           ? "flex-1 max-h-none overflow-y-auto"
           : isSheetCollapsed
             ? "rounded-t-[26px] -mt-3 shadow-[0_-8px_28px_rgba(15,23,42,0.08)] shrink-0 flex flex-col max-h-20 overflow-hidden"

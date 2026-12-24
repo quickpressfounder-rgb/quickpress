@@ -2000,6 +2000,16 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
     is_mock = bool(body.get("isMock") or body.get("isFromMockProvider") or body.get("mocked"))
     if is_mock:
         logger.warning("Fake GPS / Mock location provider rejected for rider %s", rider_id)
+        try:
+            from app.services.geofence_guard_service import record_geofence_bypass_incident
+            await record_geofence_bypass_incident(
+                rider_id=rider_id,
+                stage="PUSH_LOCATION",
+                bypass_type="MOCK_GPS",
+                reason="Fake GPS / Mock Location provider active while pushing telemetry.",
+            )
+        except Exception:
+            pass
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Fake GPS / Mock Location detected. Please disable mock location apps to go online.",
@@ -2039,15 +2049,28 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
                         "Teleportation detected for rider %s: %s km in %s sec",
                         rider_id, dist_km, time_diff_sec,
                     )
-                    await database.update(
-                        "rider_profiles",
-                        {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"userId": user_candidate_id}]},
-                        {
-                            "telematicsAnomalyFlagged": True,
-                            "telematicsAnomalyReason": f"Unrealistic location jump: {round(dist_km, 2)} km in {round(time_diff_sec, 1)}s",
-                            "telematicsAnomalyAt": now_iso,
-                        },
-                    )
+                    jump_reason = f"Unrealistic location jump: {round(dist_km, 2)} km in {round(time_diff_sec, 1)}s"
+                    try:
+                        from app.services.geofence_guard_service import record_geofence_bypass_incident
+                        await record_geofence_bypass_incident(
+                            rider_id=rider_id,
+                            stage="PUSH_LOCATION",
+                            bypass_type="TELEPORT_JUMP",
+                            reason=jump_reason,
+                            distance_meters=round(dist_km * 1000.0, 1),
+                            rider_lat=lat_f,
+                            rider_lng=lng_f,
+                        )
+                    except Exception:
+                        await database.update(
+                            "rider_profiles",
+                            {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"userId": user_candidate_id}]},
+                            {
+                                "telematicsAnomalyFlagged": True,
+                                "telematicsAnomalyReason": jump_reason,
+                                "telematicsAnomalyAt": now_iso,
+                            },
+                        )
                     raise HTTPException(
                         status_code=status.HTTP_403_FORBIDDEN,
                         detail="Unrealistic location jump / Teleportation detected. Please turn off fake GPS.",
@@ -2060,15 +2083,28 @@ async def push_location(body: dict, user: User = Depends(current_user)) -> dict:
                             "Impossible velocity detected for rider %s: %s km/h over %s km",
                             rider_id, speed_kmh, dist_km,
                         )
-                        await database.update(
-                            "rider_profiles",
-                            {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"userId": user_candidate_id}]},
-                            {
-                                "telematicsAnomalyFlagged": True,
-                                "telematicsAnomalyReason": f"Excessive velocity: {round(speed_kmh)} km/h over {round(dist_km, 2)} km",
-                                "telematicsAnomalyAt": now_iso,
-                            },
-                        )
+                        vel_reason = f"Excessive velocity: {round(speed_kmh)} km/h over {round(dist_km, 2)} km"
+                        try:
+                            from app.services.geofence_guard_service import record_geofence_bypass_incident
+                            await record_geofence_bypass_incident(
+                                rider_id=rider_id,
+                                stage="PUSH_LOCATION",
+                                bypass_type="IMPOSSIBLE_VELOCITY",
+                                reason=vel_reason,
+                                distance_meters=round(dist_km * 1000.0, 1),
+                                rider_lat=lat_f,
+                                rider_lng=lng_f,
+                            )
+                        except Exception:
+                            await database.update(
+                                "rider_profiles",
+                                {"$or": [{"_id": rider_id}, {"riderId": rider_id}, {"userId": user_candidate_id}]},
+                                {
+                                    "telematicsAnomalyFlagged": True,
+                                    "telematicsAnomalyReason": vel_reason,
+                                    "telematicsAnomalyAt": now_iso,
+                                },
+                            )
                         raise HTTPException(
                             status_code=status.HTTP_403_FORBIDDEN,
                             detail=f"Impossible speed detected ({round(speed_kmh)} km/h). Location update rejected.",
@@ -2321,15 +2357,20 @@ async def get_profile(user: User = Depends(current_user)) -> dict:
             if v is not None and v != "" and (existing_val is None or existing_val == ""):
                 profile[k] = v
 
-    # Calculate real total trips from completed orders
+    # Calculate real total trips from non-excluded completed orders
     real_total_trips = 0
+    all_orders_seen: list[dict] = []
     try:
-        all_orders = await rider_delivery_repository._orders_for(rider_id or user.id)
-        completed_orders = [o for o in all_orders if o.get("status") in ("delivered", "completed")]
+        from app.services.geofence_guard_service import is_ride_excluded_from_stats
+        all_orders_seen = await rider_delivery_repository._orders_for(rider_id or user.id)
+        completed_orders = [
+            o for o in all_orders_seen
+            if o.get("status") in ("delivered", "completed") and not is_ride_excluded_from_stats(o)
+        ]
         real_total_trips = len(completed_orders)
     except Exception:
         pass
-    if real_total_trips == 0 and profile.get("totalTrips"):
+    if not all_orders_seen and real_total_trips == 0 and profile.get("totalTrips"):
         try:
             real_total_trips = int(profile.get("totalTrips"))
         except Exception:
@@ -4133,7 +4174,9 @@ async def accept_order(order_id: str, user: User = Depends(current_user)) -> dic
             res = await smart_2ride_engine.handle_rider_accept(ride["_id"], rider_id)
             ord_doc = await lifecycle.find_order(canonical_ord_id)
             if ord_doc:
-                return lifecycle.to_rider_delivery(ord_doc)
+                return await rider_delivery_repository._enrich_real_locations(
+                    ord_doc, lifecycle.to_rider_delivery(ord_doc)
+                )
             return res
         except ValueError as err:
             logger.warning("smart_2ride_engine.handle_rider_accept failed for rider %s ride %s: %s", rider_id, ride.get("_id"), err)
@@ -4141,7 +4184,9 @@ async def accept_order(order_id: str, user: User = Depends(current_user)) -> dic
             if latest_ride.get("riderId") == rider_id:
                 ord_doc = await lifecycle.find_order(canonical_ord_id)
                 if ord_doc:
-                    return lifecycle.to_rider_delivery(ord_doc)
+                    return await rider_delivery_repository._enrich_real_locations(
+                        ord_doc, lifecycle.to_rider_delivery(ord_doc)
+                    )
             err_str = str(err)
             if "RIDE_ALREADY_ASSIGNED" in err_str:
                 raise HTTPException(
@@ -4226,8 +4271,10 @@ async def pickup_order(
     rider_id = await _rider_id(user)
     payload = body or {}
     otp = payload.get("otp") or payload.get("code")
-    r_lat = payload.get("latitude") or payload.get("lat")
-    r_lng = payload.get("longitude") or payload.get("lng")
+    r_lat = payload.get("latitude") if payload.get("latitude") is not None else payload.get("lat")
+    r_lng = payload.get("longitude") if payload.get("longitude") is not None else payload.get("lng")
+    r_is_mock = bool(payload.get("isMock") or payload.get("isFromMockProvider") or payload.get("mocked"))
+    r_accuracy = payload.get("accuracy")
     bag_tag = payload.get("bagTag") or payload.get("bag_tag")
     verified_pieces = payload.get("verifiedPieces") or payload.get("verified_pieces")
     notes = payload.get("notes")
@@ -4245,6 +4292,9 @@ async def pickup_order(
             verified_pieces=verified_pieces,
             notes=notes,
             bag_photo_url=bag_photo_url,
+            rider_is_mock=r_is_mock,
+            rider_accuracy=r_accuracy,
+            require_gps=True,
         )
     except (PermissionError, ValueError) as err:
         logger.error("verify_pickup_otp failed with error: %s", err)
@@ -4358,12 +4408,36 @@ async def drop_at_partner(
         and ord_pre.get("riderHandoverInitiated")
         and ord_pre.get("droppedAtPartnerAt")
     ):
-        return lifecycle.to_rider_delivery(ord_pre)
+        return await rider_delivery_repository._enrich_real_locations(
+            ord_pre, lifecycle.to_rider_delivery(ord_pre)
+        )
     if was_already_post_drop or pre_status in (lifecycle.CANCELLED, lifecycle.REFUNDED):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Cannot drop at partner: order is already {pre_status}",
         )
+
+    # Zero-Bypass Geofence Enforcement against Partner Store Location
+    from app.services.geofence_guard_service import evaluate_and_enforce_geofence
+    r_lat = payload.get("latitude") if payload.get("latitude") is not None else payload.get("lat")
+    r_lng = payload.get("longitude") if payload.get("longitude") is not None else payload.get("lng")
+    r_is_mock = bool(payload.get("isMock") or payload.get("isFromMockProvider") or payload.get("mocked"))
+    r_accuracy = payload.get("accuracy")
+    try:
+        await evaluate_and_enforce_geofence(
+            order=ord_pre,
+            rider_id=rider_id,
+            stage="DROP_AT_PARTNER",
+            target_kind="partner",
+            rider_lat=r_lat,
+            rider_lng=r_lng,
+            is_mock=r_is_mock,
+            accuracy=r_accuracy,
+            require_gps=True,
+            default_radius_meters=350.0,
+        )
+    except ValueError as geo_err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(geo_err)) from geo_err
 
     if ride:
         await database.collection(RIDES_COLLECTION).update_one(
@@ -4396,10 +4470,24 @@ async def start_delivery(
     order_id: str, body: dict | None = None, user: User = Depends(current_user)
 ) -> dict:
     rider_id = await _rider_id(user)
-    otp = (body or {}).get("otp") or (body or {}).get("code")
+    payload = body or {}
+    otp = payload.get("otp") or payload.get("code")
+    r_lat = payload.get("latitude") if payload.get("latitude") is not None else payload.get("lat")
+    r_lng = payload.get("longitude") if payload.get("longitude") is not None else payload.get("lng")
+    r_is_mock = bool(payload.get("isMock") or payload.get("isFromMockProvider") or payload.get("mocked"))
+    r_accuracy = payload.get("accuracy")
     from app.services.smart_2ride_engine import smart_2ride_engine
     try:
-        return await smart_2ride_engine.verify_dispatch_otp(order_id, str(otp or ""), rider_id)
+        return await smart_2ride_engine.verify_dispatch_otp(
+            order_id,
+            str(otp or ""),
+            rider_id,
+            rider_lat=r_lat,
+            rider_lng=r_lng,
+            rider_is_mock=r_is_mock,
+            rider_accuracy=r_accuracy,
+            require_gps=True,
+        )
     except (PermissionError, ValueError) as err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err))
     except LookupError:
@@ -4413,8 +4501,10 @@ async def deliver_order(
     rider_id = await _rider_id(user)
     payload = body or {}
     otp = payload.get("otp") or payload.get("code")
-    r_lat = payload.get("latitude") or payload.get("lat")
-    r_lng = payload.get("longitude") or payload.get("lng")
+    r_lat = payload.get("latitude") if payload.get("latitude") is not None else payload.get("lat")
+    r_lng = payload.get("longitude") if payload.get("longitude") is not None else payload.get("lng")
+    r_is_mock = bool(payload.get("isMock") or payload.get("isFromMockProvider") or payload.get("mocked"))
+    r_accuracy = payload.get("accuracy")
     garment_verified = payload.get("garmentVerified", True)
     verified_pieces = payload.get("verifiedPieces")
     require_payment_confirmed = bool(payload.get("requirePaymentConfirmed", False))
@@ -4431,6 +4521,9 @@ async def deliver_order(
             verified_pieces=verified_pieces,
             require_payment_confirmed=require_payment_confirmed,
             cash_collected=cash_collected,
+            rider_is_mock=r_is_mock,
+            rider_accuracy=r_accuracy,
+            require_gps=True,
         )
     except (PermissionError, ValueError) as err:
         logger.warning(f"smart_2ride_engine.verify_delivery_otp failed for {order_id} otp={otp}: {err}")
@@ -4683,11 +4776,33 @@ async def get_dispatch_otp(
 
 @router.post("/orders/{order_id}/arrived")
 @router.post("/orders/{order_id}/arrived-pickup")
-async def arrived_at_pickup(order_id: str, user: User = Depends(current_user)) -> dict:
+async def arrived_at_pickup(order_id: str, body: dict | None = None, user: User = Depends(current_user)) -> dict:
     rider_id = await _rider_id(user)
+    payload = body or {}
     from app.services.smart_2ride_engine import RIDES_COLLECTION
     ride = await database.find_one(RIDES_COLLECTION, {"_id": order_id})
     target_order_id = ride.get("orderId") if ride else order_id
+    order_doc = await lifecycle.find_order(target_order_id)
+    if order_doc:
+        from app.services.geofence_guard_service import evaluate_and_enforce_geofence
+        r_lat = payload.get("latitude") if payload.get("latitude") is not None else payload.get("lat")
+        r_lng = payload.get("longitude") if payload.get("longitude") is not None else payload.get("lng")
+        r_is_mock = bool(payload.get("isMock") or payload.get("isFromMockProvider") or payload.get("mocked"))
+        try:
+            await evaluate_and_enforce_geofence(
+                order=order_doc,
+                rider_id=rider_id,
+                stage="ARRIVED_PICKUP",
+                target_kind="customer",
+                rider_lat=r_lat,
+                rider_lng=r_lng,
+                is_mock=r_is_mock,
+                accuracy=payload.get("accuracy"),
+                require_gps=True,
+                default_radius_meters=250.0,
+            )
+        except ValueError as geo_err:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(geo_err)) from geo_err
     now_iso = lifecycle.now_iso()
     if ride:
         await database.collection(RIDES_COLLECTION).update_one(
@@ -4700,7 +4815,7 @@ async def arrived_at_pickup(order_id: str, user: User = Depends(current_user)) -
     await database.update("customer_orders", {"_id": target_order_id}, patch, upsert=False)
     try:
         from app.services.socket_service import broadcast_order_event
-        order_doc = await lifecycle.find_order(target_order_id)
+        order_doc = order_doc or await lifecycle.find_order(target_order_id)
         if order_doc:
             await broadcast_order_event("order.rider_arrived", order_doc, extra_data={"arrivedAt": now_iso})
     except Exception:
@@ -4709,14 +4824,36 @@ async def arrived_at_pickup(order_id: str, user: User = Depends(current_user)) -
 
 
 @router.post("/orders/{order_id}/arrived-store")
-async def arrived_at_store(order_id: str, user: User = Depends(current_user)) -> dict:
+async def arrived_at_store(order_id: str, body: dict | None = None, user: User = Depends(current_user)) -> dict:
     """Captain reports arrival at the Partner Store to hand over customer clothes (Leg 1)
     or collect packed clean laundry for delivery (Leg 2).
     """
     rider_id = await _rider_id(user)
+    payload = body or {}
     from app.services.smart_2ride_engine import RIDES_COLLECTION
     ride = await database.find_one(RIDES_COLLECTION, {"_id": order_id})
     target_order_id = ride.get("orderId") if ride else order_id
+    order_doc = await lifecycle.find_order(target_order_id)
+    if order_doc:
+        from app.services.geofence_guard_service import evaluate_and_enforce_geofence
+        r_lat = payload.get("latitude") if payload.get("latitude") is not None else payload.get("lat")
+        r_lng = payload.get("longitude") if payload.get("longitude") is not None else payload.get("lng")
+        r_is_mock = bool(payload.get("isMock") or payload.get("isFromMockProvider") or payload.get("mocked"))
+        try:
+            await evaluate_and_enforce_geofence(
+                order=order_doc,
+                rider_id=rider_id,
+                stage="ARRIVED_STORE",
+                target_kind="partner",
+                rider_lat=r_lat,
+                rider_lng=r_lng,
+                is_mock=r_is_mock,
+                accuracy=payload.get("accuracy"),
+                require_gps=True,
+                default_radius_meters=350.0,
+            )
+        except ValueError as geo_err:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(geo_err)) from geo_err
     now_iso = lifecycle.now_iso()
     if ride:
         await database.collection(RIDES_COLLECTION).update_one(
@@ -4736,7 +4873,7 @@ async def arrived_at_store(order_id: str, user: User = Depends(current_user)) ->
 
     try:
         from app.services.socket_service import broadcast_order_event
-        order_doc = await lifecycle.find_order(target_order_id)
+        order_doc = order_doc or await lifecycle.find_order(target_order_id)
         if order_doc:
             await broadcast_order_event("order.rider_arrived_store", order_doc, extra_data={"riderArrivedAtStore": True})
             await broadcast_order_event(lifecycle.AT_STORE, order_doc)
@@ -4746,12 +4883,34 @@ async def arrived_at_store(order_id: str, user: User = Depends(current_user)) ->
 
 
 @router.post("/orders/{order_id}/arrived-customer")
-async def arrived_at_customer(order_id: str, user: User = Depends(current_user)) -> dict:
+async def arrived_at_customer(order_id: str, body: dict | None = None, user: User = Depends(current_user)) -> dict:
     """Delivery Captain reports arrival at Customer Doorstep for final delivery."""
     rider_id = await _rider_id(user)
+    payload = body or {}
     from app.services.smart_2ride_engine import RIDES_COLLECTION
     ride = await database.find_one(RIDES_COLLECTION, {"_id": order_id})
     target_order_id = ride.get("orderId") if ride else order_id
+    order_doc = await lifecycle.find_order(target_order_id)
+    if order_doc:
+        from app.services.geofence_guard_service import evaluate_and_enforce_geofence
+        r_lat = payload.get("latitude") if payload.get("latitude") is not None else payload.get("lat")
+        r_lng = payload.get("longitude") if payload.get("longitude") is not None else payload.get("lng")
+        r_is_mock = bool(payload.get("isMock") or payload.get("isFromMockProvider") or payload.get("mocked"))
+        try:
+            await evaluate_and_enforce_geofence(
+                order=order_doc,
+                rider_id=rider_id,
+                stage="ARRIVED_CUSTOMER",
+                target_kind="customer",
+                rider_lat=r_lat,
+                rider_lng=r_lng,
+                is_mock=r_is_mock,
+                accuracy=payload.get("accuracy"),
+                require_gps=True,
+                default_radius_meters=250.0,
+            )
+        except ValueError as geo_err:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(geo_err)) from geo_err
     now_iso = lifecycle.now_iso()
     if ride:
         await database.collection(RIDES_COLLECTION).update_one(
@@ -4769,7 +4928,7 @@ async def arrived_at_customer(order_id: str, user: User = Depends(current_user))
 
     try:
         from app.services.socket_service import broadcast_order_event
-        order_doc = await lifecycle.find_order(target_order_id)
+        order_doc = order_doc or await lifecycle.find_order(target_order_id)
         if order_doc:
             await broadcast_order_event("order.rider_arrived_customer", order_doc, extra_data={"riderArrivedAtCustomer": True})
     except Exception:
@@ -5782,19 +5941,23 @@ async def get_rider_incentives(
         except Exception:
             return s[:10]
 
-    # Calculate real today's deliveries from customer_orders in IST
+    # Calculate real today's deliveries from customer_orders in IST (excluding geofence-bypassed rides)
+    from app.services.geofence_guard_service import is_ride_excluded_from_stats
     all_orders = await rider_delivery_repository._orders_for(rider_id)
     completed_orders = [
         o for o in all_orders
-        if str(lifecycle.order_status(o) or "").lower() in ("delivered", "completed", "delivery_otp_verified")
-        or str(o.get("status") or "").lower() in ("delivered", "completed")
+        if (
+            str(lifecycle.order_status(o) or "").lower() in ("delivered", "completed", "delivery_otp_verified")
+            or str(o.get("status") or "").lower() in ("delivered", "completed")
+        )
+        and not is_ride_excluded_from_stats(o)
     ]
     today_deliveries = [
         o for o in completed_orders
         if _to_ist_date(o.get("deliveredAt") or o.get("completedAt") or o.get("updatedAt") or o.get("createdAt")) == today_prefix
     ]
     completed_today = len(today_deliveries)
-    if completed_today == 0 and my_profile.get("todayDeliveries"):
+    if not all_orders and completed_today == 0 and my_profile.get("todayDeliveries"):
         try:
             completed_today = int(my_profile.get("todayDeliveries"))
         except Exception:
@@ -6058,18 +6221,22 @@ async def claim_rider_incentive(
         except Exception:
             return s[:10]
 
+    from app.services.geofence_guard_service import is_ride_excluded_from_stats
     all_orders = await rider_delivery_repository._orders_for(effective_id)
     completed_orders = [
         o for o in all_orders
-        if str(lifecycle.order_status(o) or "").lower() in ("delivered", "completed", "delivery_otp_verified")
-        or str(o.get("status") or "").lower() in ("delivered", "completed")
+        if (
+            str(lifecycle.order_status(o) or "").lower() in ("delivered", "completed", "delivery_otp_verified")
+            or str(o.get("status") or "").lower() in ("delivered", "completed")
+        )
+        and not is_ride_excluded_from_stats(o)
     ]
     today_deliveries = [
         o for o in completed_orders
         if _to_ist_date(o.get("deliveredAt") or o.get("completedAt") or o.get("updatedAt") or o.get("createdAt")) == today_prefix
     ]
     completed_today = len(today_deliveries)
-    if completed_today == 0:
+    if not all_orders and completed_today == 0:
         my_profile = await database.find_one("rider_profiles", {"$or": [{"_id": effective_id}, {"riderId": effective_id}]}) or {}
         try:
             completed_today = int(my_profile.get("todayDeliveries") or 0)
@@ -6674,8 +6841,10 @@ async def get_city_leaderboard(
     else:
         city_riders = db_riders
 
-    # Map of rider ID -> real stats
+    # Map of rider ID -> real stats (count only non-bypassed trips!)
+    from app.services.geofence_guard_service import is_ride_excluded_from_stats
     rider_stats: dict[str, dict] = {}
+    has_orders_in_db: set[str] = set()
     for r in city_riders:
         rid = str(r.get("_id") or r.get("riderId") or "")
         if not rid:
@@ -6688,8 +6857,10 @@ async def get_city_leaderboard(
             "riderId": rid,
             "avatar": "".join([p[0].upper() for p in rname.split() if p][:2]) or "CP",
             "photoUrl": rphoto,
-            "trips": int(r.get("todayDeliveries" if period == "today" else "totalDeliveries", 0)),
-            "earnings": float(r.get("todayEarnings" if period == "today" else "totalEarnings", 0.0)),
+            "trips": 0,
+            "_profileFallbackTrips": int(r.get("todayDeliveries" if period == "today" else "totalDeliveries", 0)),
+            "earnings": 0.0,
+            "_profileFallbackEarnings": float(r.get("todayEarnings" if period == "today" else "totalEarnings", 0.0)),
             "rating": float(r.get("rating", 4.9)),
             "isMe": bool(rider_id and rid == rider_id),
             "city": target_city,
@@ -6706,8 +6877,10 @@ async def get_city_leaderboard(
             "riderId": rider_id,
             "avatar": "".join([p[0].upper() for p in my_name.split() if p][:2]) or "CP",
             "photoUrl": my_photo,
-            "trips": int(my_profile.get("todayDeliveries" if period == "today" else "totalDeliveries", 0)),
-            "earnings": float(my_profile.get("todayEarnings" if period == "today" else "totalEarnings", 0.0)),
+            "trips": 0,
+            "_profileFallbackTrips": int(my_profile.get("todayDeliveries" if period == "today" else "totalDeliveries", 0)),
+            "earnings": 0.0,
+            "_profileFallbackEarnings": float(my_profile.get("todayEarnings" if period == "today" else "totalEarnings", 0.0)),
             "rating": my_rating,
             "isMe": True,
             "city": target_city,
@@ -6715,20 +6888,30 @@ async def get_city_leaderboard(
             "reward": "Contender",
         }
 
-    # Aggregate real completed orders per rider
+    # Aggregate real completed orders per rider (exclude geofence/location-bypassed rides!)
     for ord_doc in all_orders:
         ord_at = str(ord_doc.get("updatedAt") or ord_doc.get("createdAt") or "")
         if ord_at and ord_at < since_iso:
             continue
-        
+
         r_info = ord_doc.get("rider") or ord_doc.get("deliveryRider") or ord_doc.get("pickupRider") or {}
         oid_rider = str(r_info.get("id") or ord_doc.get("assignedRiderId") or ord_doc.get("riderId") or "")
         if oid_rider and oid_rider in rider_stats:
+            has_orders_in_db.add(oid_rider)
+            if is_ride_excluded_from_stats(ord_doc):
+                continue
             rider_stats[oid_rider]["trips"] += 1
             fee = float(ord_doc.get("deliveryFee") or (ord_doc.get("delivery") or {}).get("fee") or 60.0)
             rider_stats[oid_rider]["earnings"] += fee
 
-    entries = list(rider_stats.values())
+    entries = []
+    for rid, item in rider_stats.items():
+        if rid not in has_orders_in_db:
+            item["trips"] = item["_profileFallbackTrips"]
+            item["earnings"] = item["_profileFallbackEarnings"]
+        item.pop("_profileFallbackTrips", None)
+        item.pop("_profileFallbackEarnings", None)
+        entries.append(item)
 
     # Sort descending by trips, then earnings, then rating
     entries.sort(key=lambda x: (x["trips"], x["earnings"], x["rating"]), reverse=True)

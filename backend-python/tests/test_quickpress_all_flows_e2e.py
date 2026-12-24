@@ -326,14 +326,19 @@ def test_full_customer_partner_rider_flows_and_regressions(client, sandbox_actor
     pickup_otp = str(cust_view.get("otp", {}).get("pickup") or cust_view.get("pickupOtp"))
     assert len(pickup_otp) == 4
 
+    # Clear the simulated teleportation spoof lock after verifying 403 block, and provide real doorstep coords
+    import anyio
+    from app.db.client import database
+    anyio.run(lambda: database.update("rider_profiles", {"_id": rider1_id}, {"telematicsAnomalyFlagged": False}))
+
     wrong_otp = "0000" if pickup_otp != "0000" else "9999"
-    bad_pickup = client.post(f"/api/rider/orders/{order_id}/pickup", headers=_auth(rider1), json={"otp": wrong_otp})
+    bad_pickup = client.post(f"/api/rider/orders/{order_id}/pickup", headers=_auth(rider1), json={"otp": wrong_otp, "latitude": 27.8180, "longitude": 78.6540})
     assert bad_pickup.status_code == 400
 
-    ok_pickup = client.post(f"/api/rider/orders/{order_id}/pickup", headers=_auth(rider1), json={"otp": pickup_otp})
+    ok_pickup = client.post(f"/api/rider/orders/{order_id}/pickup", headers=_auth(rider1), json={"otp": pickup_otp, "latitude": 27.8180, "longitude": 78.6540})
     assert ok_pickup.status_code == 200, ok_pickup.text
 
-    drop_res = client.post(f"/api/rider/orders/{order_id}/drop-at-partner", headers=_auth(rider1))
+    drop_res = client.post(f"/api/rider/orders/{order_id}/drop-at-partner", headers=_auth(rider1), json={"latitude": 27.8120, "longitude": 78.6460})
     assert drop_res.status_code == 200, drop_res.text
 
     # Dropped order must no longer pollute pickup offers
@@ -350,14 +355,14 @@ def test_full_customer_partner_rider_flows_and_regressions(client, sandbox_actor
     dispatch_otp_raw = partner_ord.get("dispatchOtp") or (partner_ord.get("otp") or {}).get("dispatch")
     dispatch_otp = str(dispatch_otp_raw.get("code") if isinstance(dispatch_otp_raw, dict) else dispatch_otp_raw)
 
-    start_del = client.post(f"/api/rider/orders/{order_id}/start-delivery", headers=_auth(rider1), json={"otp": dispatch_otp})
+    start_del = client.post(f"/api/rider/orders/{order_id}/start-delivery", headers=_auth(rider1), json={"otp": dispatch_otp, "latitude": 27.8120, "longitude": 78.6460})
     assert start_del.status_code == 200, start_del.text
 
     cust_del_view = client.get(f"/api/orders/{order_id}", headers=_auth(customer)).json()
     del_otp_raw = cust_del_view.get("otp", {}).get("delivery") or cust_del_view.get("deliveryOtp")
     delivery_otp = str(del_otp_raw.get("code") if isinstance(del_otp_raw, dict) else del_otp_raw)
 
-    ok_del = client.post(f"/api/rider/orders/{order_id}/deliver", headers=_auth(rider1), json={"otp": delivery_otp})
+    ok_del = client.post(f"/api/rider/orders/{order_id}/deliver", headers=_auth(rider1), json={"otp": delivery_otp, "latitude": 27.8180, "longitude": 78.6540})
     assert ok_del.status_code == 200, ok_del.text
     assert ok_del.json()["status"].lower() == "delivered"
 

@@ -3511,6 +3511,31 @@ class AdminDashboardRepository:
         ]
         
         attention_alerts = []
+        try:
+            open_geo_bypasses = await database.find_many(
+                "financial_anomalies",
+                {"type": "RIDER_GEOFENCE_BYPASS", "status": "OPEN"},
+            ) or []
+            for gb in open_geo_bypasses[:5]:
+                r_name = str(gb.get("riderName") or gb.get("riderId") or "Captain").strip()
+                o_code = str(gb.get("orderCode") or gb.get("orderId") or "").strip()
+                b_type = str(gb.get("bypassType") or "GEOFENCE").replace("_", " ").title()
+                dist_m = float(gb.get("distanceMeters") or 0.0)
+                attention_alerts.append({
+                    "id": str(gb.get("id") or gb.get("_id") or f"geo_{r_name}_{o_code}"),
+                    "severity": "critical",
+                    "title": f"Location Bypass Alert: {r_name}",
+                    "description": f"{r_name} attempted {b_type} on #{o_code}" + (f" ({dist_m:.0f}m away)" if dist_m > 0 else "") + ". Ride count excluded.",
+                    "count": 1,
+                    "riderId": str(gb.get("riderId") or ""),
+                    "riderName": r_name,
+                    "orderCode": o_code,
+                    "actionText": f"Inspect {r_name}",
+                    "actionRoute": "/riders",
+                    "filterParam": str(gb.get("riderId") or ""),
+                })
+        except Exception:
+            pass
         if len(unassigned_orders) > 0:
             attention_alerts.append({
                 "id": "unassigned_orders",
@@ -4728,7 +4753,7 @@ class AdminSettingsRepository:
         "dispatch": {
             "autoDispatchEnabled": True,
             "geofenceRadiusMeters": 250,
-            "geofenceStrictEnforcement": False,
+            "geofenceStrictEnforcement": True,
             "searchRadiusKm": 5.0,
             "captainTimeoutSeconds": 30,
             "maxActiveRidesPerCaptain": 1,

@@ -901,6 +901,17 @@ export interface AnomalyItem {
   total_impact_amount: number;
   action_url: string;
   action_label: string;
+  riderId?: string;
+  riderName?: string;
+  riderPhone?: string;
+  orderId?: string;
+  orderCode?: string;
+  stage?: string;
+  bypassType?: string;
+  distanceMeters?: number;
+  allowedRadiusMeters?: number;
+  rideCountExcluded?: boolean;
+  createdAt?: string;
 }
 
 export async function fetchAttentionRequiredAnomalies(): Promise<{
@@ -910,9 +921,23 @@ export async function fetchAttentionRequiredAnomalies(): Promise<{
   criticalCount: number;
   warningCount: number;
   anomalies: AnomalyItem[];
+  geofenceAlerts?: AnomalyItem[];
   generatedAt: string;
 }> {
   return await apiGetJson("/api/finance-anomalies/attention-required");
+}
+
+export async function fetchGeofenceAlerts(): Promise<{
+  ok: boolean;
+  alerts: AnomalyItem[];
+  count: number;
+  generatedAt: string;
+}> {
+  return await apiGetJson("/api/finance-anomalies/geofence-alerts");
+}
+
+export async function resolveAnomalyAlert(anomalyId: string): Promise<{ ok: boolean; id: string; status: string }> {
+  return await apiPostJson(`/api/finance-anomalies/${encodeURIComponent(anomalyId)}/resolve`, {});
 }
 
 // ============================================================================
